@@ -338,7 +338,7 @@ impl GenAiProjector {
             if let Ok(response) = serde_json::from_value::<InitializeResponse>(result.clone())
                 && let Some(info) = response.agent_info
             {
-                self.harness = Harness::from_agent_info(&info.name);
+                self.harness = self.harness.apply_announcement(&info.name);
             }
             return;
         }
@@ -910,13 +910,10 @@ impl GenAiProjector {
         }
     }
 
-    /// Recognize the harness from a tool frame when no `initialize` named it.
+    /// Recognize or refine the harness from a tool frame when no specific
+    /// `initialize` named it yet.
     fn sniff_harness(&mut self, frame: &ToolFrame<'_>) {
-        if self.harness == Harness::Unknown
-            && let Some(harness) = Harness::sniff(frame)
-        {
-            self.harness = harness;
-        }
+        self.harness = self.harness.refine_from_frame(frame);
     }
 }
 

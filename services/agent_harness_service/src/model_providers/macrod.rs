@@ -69,22 +69,24 @@ impl MacrodModels {
                 Ok(())
             }
             ModelProbeEvent::ProbeModels { harness } => {
-                let result =
-                    match tokio::time::timeout(self.timeout, self.runtimes.probe_models(harness))
-                        .await
-                    {
-                        // Only the socket-owning replica answers.
-                        Ok(None) => return Ok(()),
-                        Ok(Some(Ok(config_options))) => {
-                            ModelProbeResult::Available { config_options }
-                        }
-                        Ok(Some(Err(error))) => ModelProbeResult::Error {
-                            message: error.to_string(),
-                        },
-                        Err(_) => ModelProbeResult::Error {
-                            message: "the ACP model probe timed out".to_owned(),
-                        },
-                    };
+                // `probe_models_with_timeout` returns `None` immediately without
+                // opening a span when this replica does not hold `harness`.
+                let Some(outcome) = self
+                    .runtimes
+                    .probe_models_with_timeout(harness, self.timeout)
+                    .await
+                else {
+                    return Ok(());
+                };
+                let result = match outcome {
+                    Ok(Ok(config_options)) => ModelProbeResult::Available { config_options },
+                    Ok(Err(error)) => ModelProbeResult::Error {
+                        message: error.to_string(),
+                    },
+                    Err(_) => ModelProbeResult::Error {
+                        message: "the ACP model probe timed out".to_owned(),
+                    },
+                };
                 self.publish(ModelProbeEvent::ModelsProbed { harness, result })
                     .await
             }

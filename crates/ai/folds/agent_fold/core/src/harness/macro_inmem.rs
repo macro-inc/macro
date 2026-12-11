@@ -47,7 +47,7 @@ struct ErrorOutput {
 
 impl HarnessReader for MacroInmem {
     fn announces(&self, name: &str) -> bool {
-        regex_is_match!(r"(?i)^macro", name)
+        regex_is_match!(r"(?i)^macro(?:$|[^a-z0-9])", name)
     }
 
     fn wrote(&self, frame: &ToolFrame<'_>) -> bool {

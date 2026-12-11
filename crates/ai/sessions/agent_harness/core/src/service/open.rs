@@ -3,6 +3,10 @@
 //! where there is a sandbox to give it to, and attaches the runtime.
 
 use crate::model::{ReplyPlacement, is_coding_agent, with_coding_preferences};
+use crate::telemetry::{
+    ErrorCategory, HarnessMetrics, HarnessVariant, RuntimeRpcOutcome, SessionBridgeKind,
+    SessionEventKind, TransportKind,
+};
 use agent_session_core::model::session_owner_user;
 use agent_session_core::repository_branch::RepositoryBranch;
 use model_owner::Owner;
@@ -49,10 +53,54 @@ where
     Lifecycle: AgentSessionLifecyclePublisher,
     Notifier: AgentSessionNotifier,
 {
+    #[tracing::instrument(
+        name = "agent.session.open_external",
+        skip_all,
+        fields(
+            agent.session.id = tracing::field::Empty,
+            agent.harness.variant = tracing::field::Empty,
+            agent.session.bridge_kind = tracing::field::Empty,
+            agent.runtime.transport = tracing::field::Empty,
+            agent.runtime.rpc_outcome = tracing::field::Empty,
+            agent.runtime.error_category = tracing::field::Empty,
+        )
+    )]
     async fn open_external_session(
         &self,
         request: agent_session_core::ports::OpenExternalAgentSession,
     ) -> agent_session_core::error::Result<AgentSession> {
+        let span = tracing::Span::current();
+        let defaults = self.inner.defaults.for_bot(request.bot_id);
+        let initial_harness = request
+            .profile
+            .as_ref()
+            .map_or(defaults.harness.as_str(), |profile| {
+                profile.harness.as_str()
+            });
+        let kind =
+            AgentKind::for_session(request.bot_id, initial_harness).unwrap_or(AgentKind::External);
+        let harness_variant = HarnessVariant::from_agent_kind(kind, initial_harness);
+        let bridge_kind = if kind != AgentKind::External {
+            SessionBridgeKind::Managed
+        } else if request.acp_session_id.is_some() {
+            SessionBridgeKind::Adopted
+        } else {
+            SessionBridgeKind::Primary
+        };
+        // External sessions are not bound to a runtime connection at open time
+        // unless adoption attaches them locally below; do not query Postgres
+        // (`bound_harness`) solely for telemetry.
+        let transport = match kind {
+            AgentKind::InMemory => TransportKind::InProcess,
+            AgentKind::SandboxedCoder | AgentKind::Cursor | AgentKind::CodexCloud => {
+                TransportKind::Container
+            }
+            AgentKind::External => TransportKind::Unknown,
+        };
+        span.record("agent.harness.variant", harness_variant.as_str());
+        span.record("agent.session.bridge_kind", bridge_kind.as_str());
+
+        let result: agent_session_core::error::Result<AgentSession> = async {
         let owner_user = session_owner_user(&request.owner)?;
         let initial_name = request
             .name
@@ -87,7 +135,6 @@ where
                     AgentSessionError::Forbidden
                 })?;
         }
-        let defaults = self.inner.defaults.for_bot(request.bot_id);
         let (model, harness, profile_instructions, mcp_servers) = match request.profile {
             Some(profile) => (
                 profile.model,
@@ -280,6 +327,41 @@ where
             return Err(AgentSessionError::ThreadSessionExists);
         }
         Ok(session)
+        }
+        .await;
+        match &result {
+            Ok(session) => {
+                let final_transport = self.inner.live_session_transport(kind, session.id);
+                span.record("agent.session.id", tracing::field::display(session.id));
+                span.record("agent.runtime.transport", final_transport.as_str());
+                span.record("agent.runtime.rpc_outcome", RuntimeRpcOutcome::Ok.as_str());
+                span.record("agent.runtime.error_category", ErrorCategory::None.as_str());
+                HarnessMetrics::global().record_session_event(
+                    SessionEventKind::Opened,
+                    harness_variant,
+                    final_transport,
+                    bridge_kind,
+                    RuntimeRpcOutcome::Ok,
+                    ErrorCategory::None,
+                );
+            }
+            Err(error) => {
+                let category = ErrorCategory::from_agent_session_error(error);
+                let outcome = RuntimeRpcOutcome::from_error_category(category);
+                span.record("agent.runtime.transport", transport.as_str());
+                span.record("agent.runtime.rpc_outcome", outcome.as_str());
+                span.record("agent.runtime.error_category", category.as_str());
+                HarnessMetrics::global().record_session_event(
+                    SessionEventKind::Opened,
+                    harness_variant,
+                    transport,
+                    bridge_kind,
+                    outcome,
+                    category,
+                );
+            }
+        }
+        result
     }
 
     /// Provision the selected managed persona's runtime, open a session on it,

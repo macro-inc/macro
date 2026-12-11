@@ -1111,6 +1111,8 @@ export type Harness =
 "cursor" |
 /**  Macro's own in-process agent, `agent_inmem`. */
 "macro" |
+/**  Macro's local daemon bridge (`macrod-herdr`, `macrod-adopted`, `macrod-mcp`). */
+"macrod" |
 /**  Nous Research's Hermes agent. */
 "hermes" |
 /**  OpenClaw. */

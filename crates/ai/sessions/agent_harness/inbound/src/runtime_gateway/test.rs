@@ -352,3 +352,75 @@ fn a_runtime_accepts_only_the_messages_it_lists() {
     headers.insert(RUNTIME_ACCEPTS_HEADER, HeaderValue::from_static("agents"));
     assert!(!super::runtime_accepts(&headers).agents_changed);
 }
+
+#[test]
+fn runtime_client_version_extracts_bounded_version_and_drops_pii() {
+    use axum::http::{HeaderMap, HeaderValue};
+
+    let mut headers = HeaderMap::new();
+    headers.insert(
+        RUNTIME_VERSION_HEADER,
+        HeaderValue::from_static("2026.12.1"),
+    );
+    assert_eq!(
+        super::runtime_client_version(&headers).as_str(),
+        "2026.12.1"
+    );
+
+    let mut ua_only = HeaderMap::new();
+    ua_only.insert(USER_AGENT, HeaderValue::from_static("macrod/v0.9.1"));
+    assert_eq!(super::runtime_client_version(&ua_only).as_str(), "0.9.1");
+
+    let mut pii_headers = HeaderMap::new();
+    pii_headers.insert(
+        RUNTIME_VERSION_HEADER,
+        HeaderValue::from_static("123-45-6789"),
+    );
+    pii_headers.insert(
+        USER_AGENT,
+        HeaderValue::from_static("Mozilla/5.0 (Linux; x86_64)"),
+    );
+    assert_eq!(
+        super::runtime_client_version(&pii_headers).as_str(),
+        "unknown"
+    );
+}
+
+#[tokio::test]
+async fn a_valid_dial_records_ws_transport_and_sanitized_client_version() {
+    let (runtimes, base) = serve().await;
+    let mut request = dial_request(&base, Some(HARNESS_TOKEN));
+    request.headers_mut().insert(
+        RUNTIME_VERSION_HEADER,
+        "2026.12.5+deadbeef".parse().unwrap(),
+    );
+
+    let (_socket, _) = tokio_tungstenite::connect_async(request)
+        .await
+        .expect("the dial is valid");
+
+    let metadata = tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if let Some(metadata) = runtimes.metadata_of(HarnessId::TEST_A) {
+                return metadata;
+            }
+            tokio::task::yield_now().await;
+        }
+    })
+    .await
+    .expect("metadata recorded after upgrade");
+
+    assert_eq!(metadata.transport, TransportKind::Ws);
+    assert_eq!(metadata.client_version.as_str(), "2026.12.5");
+    assert_eq!(
+        runtimes.transport_of(HarnessId::TEST_A),
+        Some(TransportKind::Ws)
+    );
+    let connection_id = runtimes
+        .connection_of(HarnessId::TEST_A)
+        .expect("connected harness has a connection id");
+    assert_eq!(
+        runtimes.transport_of_connection(connection_id),
+        Some(TransportKind::Ws)
+    );
+}

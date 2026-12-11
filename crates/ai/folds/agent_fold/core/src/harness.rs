@@ -68,6 +68,8 @@ pub mod hermes;
 pub mod macro_inmem;
 /// Macro's tools: their names and what they return.
 pub mod macro_tools;
+/// Macro's local daemon bridge (`macrod-herdr`, `macrod-adopted`, `macrod-mcp`).
+pub mod macrod;
 /// MCP's result envelope.
 pub mod mcp;
 /// OpenClaw's ACP gateway.
@@ -363,16 +365,62 @@ impl Harness {
             .find(|harness| harness.reader().wrote(frame))
     }
 
+    /// Whether a session currently classified as `self` can still be refined
+    /// from tool-frame `_meta` signals.
+    ///
+    /// Both [`Self::Unknown`] (no `initialize` seen yet) and [`Self::Macrod`]
+    /// (a generic local bridge wrapping an underlying CLI) refine once a tool
+    /// frame carries a specific harness's `_meta` namespace.
+    #[must_use]
+    pub const fn can_refine_from_frame(self) -> bool {
+        matches!(self, Self::Unknown | Self::Macrod)
+    }
+
+    /// Update `self` with an `initialize` response's `agentInfo.name`.
+    ///
+    /// A specific announcement outranks an earlier sniff, while a generic
+    /// [`Self::Macrod`] bridge announcement never downgrades an already-known
+    /// wrapped CLI harness on reconnect.
+    #[must_use]
+    pub fn apply_announcement(self, name: &str) -> Self {
+        let announced = Self::from_agent_info(name);
+        if announced == Self::Macrod && !self.can_refine_from_frame() {
+            return self;
+        }
+        announced
+    }
+
+    /// Refine `self` from `frame` when [`Self::can_refine_from_frame`] holds.
+    ///
+    /// A [`Self::Macrod`] bridge never refines into [`Self::Macro`] because
+    /// `macrod` bridges external CLIs rather than Macro's in-process agent.
+    #[must_use]
+    pub fn refine_from_frame(self, frame: &ToolFrame<'_>) -> Self {
+        if !self.can_refine_from_frame() {
+            return self;
+        }
+        match Self::sniff(frame) {
+            Some(Self::Macro) if self == Self::Macrod => self,
+            Some(harness) => harness,
+            None => self,
+        }
+    }
+
     /// Every harness with a reader of its own, in the order recognition
     /// tries them.
+    ///
+    /// Specific CLI harnesses precede [`Self::Macro`] and [`Self::Macrod`] so
+    /// bridge-qualified names like `macrod-herdr-claude` or
+    /// `macrod-herdr-codex` resolve directly to their wrapped CLI.
     const KNOWN: &'static [Self] = &[
         Self::ClaudeCode,
-        Self::Macro,
         Self::Codex,
         Self::OpenCode,
         Self::Cursor,
         Self::Hermes,
         Self::OpenClaw,
+        Self::Macro,
+        Self::Macrod,
     ];
 
     /// How to read this harness's frames.
@@ -381,6 +429,7 @@ impl Harness {
         match self {
             Self::ClaudeCode => &claude_code::ClaudeCode,
             Self::Macro => &macro_inmem::MacroInmem,
+            Self::Macrod => &macrod::Macrod,
             Self::OpenCode => &opencode::OpenCode,
             Self::Codex => &codex::Codex,
             Self::Cursor => &cursor::Cursor,

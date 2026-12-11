@@ -34,6 +34,8 @@ pub enum Harness {
     Cursor,
     /// Macro's own in-process agent, `agent_inmem`.
     Macro,
+    /// Macro's local daemon bridge (`macrod-herdr`, `macrod-adopted`, `macrod-mcp`).
+    Macrod,
     /// Nous Research's Hermes agent.
     Hermes,
     /// OpenClaw.

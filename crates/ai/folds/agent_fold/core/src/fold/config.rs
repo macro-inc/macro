@@ -27,9 +27,9 @@ impl FoldState {
 
     /// Read the harness off the `initialize` response's `agentInfo`.
     ///
-    /// An announcement outranks a sniff: a response that names an agent
-    /// replaces whatever a tool frame's `_meta` suggested. One that names
-    /// nothing changes nothing, so a sniffed harness survives it.
+    /// A specific announcement outranks a sniff; a generic [`Harness::Macrod`]
+    /// bridge preserves an already-sniffed wrapped CLI on reconnect. A response
+    /// that names nothing changes nothing, so a sniffed harness survives it.
     pub(super) fn apply_initialize_response(&mut self, result: &serde_json::Value) -> bool {
         let Ok(response) = serde_json::from_value::<InitializeResponse>(result.clone()) else {
             return false;
@@ -37,21 +37,17 @@ impl FoldState {
         let Some(info) = response.agent_info else {
             return false;
         };
-        self.set_harness(Harness::from_agent_info(&info.name))
+        let next = self.metadata.harness.apply_announcement(&info.name);
+        self.set_harness(next)
     }
 
-    /// Recognize the harness from a tool frame when the log never showed an
-    /// `initialize` - a resumed session, or a recording that starts mid-turn.
-    /// Only ever fills in an unknown; an announced harness is never
-    /// second-guessed by a frame.
+    /// Recognize or refine the harness from a tool frame when the log never
+    /// showed an `initialize` (a resumed session, or a recording that starts
+    /// mid-turn) or only announced the generic [`Harness::Macrod`] bridge.
+    /// A specific announced harness is never second-guessed by a frame.
     pub(super) fn sniff_harness(&mut self, frame: &ToolFrame<'_>) -> bool {
-        if self.metadata.harness != Harness::Unknown {
-            return false;
-        }
-        match Harness::sniff(frame) {
-            Some(harness) => self.set_harness(harness),
-            None => false,
-        }
+        let next = self.metadata.harness.refine_from_frame(frame);
+        self.set_harness(next)
     }
 
     fn set_harness(&mut self, harness: Harness) -> bool {

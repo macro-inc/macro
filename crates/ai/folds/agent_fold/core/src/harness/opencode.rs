@@ -48,7 +48,7 @@ struct TaskModel {
 
 impl HarnessReader for OpenCode {
     fn announces(&self, name: &str) -> bool {
-        regex_is_match!(r"(?i)^opencode", name)
+        regex_is_match!(r"(?i)(?:^|[^a-z0-9])opencode", name)
     }
 
     fn subagent_result(&self, frame: &ToolFrame<'_>) -> Option<SubagentResult> {

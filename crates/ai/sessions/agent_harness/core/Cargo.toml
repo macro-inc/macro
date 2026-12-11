@@ -41,6 +41,7 @@ messages_core = { workspace = true, default-features = true, features = ["broker
 model_notifications = { workspace = true }
 model_owner = { workspace = true }
 notification_core = { workspace = true, default-features = true }
+opentelemetry = { workspace = true, features = ["metrics"] }
 rand = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
@@ -63,8 +64,8 @@ agent_session_core = {workspace = true, features = ["admission", "schema", "test
 tokio = { workspace = true, features = ["net", "test-util"] }
 bot_id = { workspace = true, features = ["test-utils"] }
 harness_id = { workspace = true, features = ["test-utils"] }
-opentelemetry = { workspace = true, features = ["trace"] }
-opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+opentelemetry = { workspace = true, features = ["trace", "metrics"] }
+opentelemetry_sdk = { workspace = true, features = ["metrics", "testing", "trace"] }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 uuid = { workspace = true }

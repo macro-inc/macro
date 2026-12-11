@@ -8,6 +8,10 @@ use std::time::Duration;
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::{CommandOutcome, HarnessCommand};
 use agent_harness_core::ports::{CommandForwarder, CommandTarget};
+use agent_harness_core::telemetry::{
+    ErrorCategory, HarnessMetrics, RuntimeRpcOperation, RuntimeRpcOutcome, TransportKind,
+    duration_ms_i64,
+};
 use agent_harness_rpc::client::{AgentHarnessRpcClient, DEFAULT_TIMEOUT};
 use agent_harness_rpc::{AgentHarnessRpcError, CommandForwarding as _, ForwardCommandRequest};
 use agent_session_core::model::{AgentSessionId, ReplicaAddress, ReplicaId};
@@ -232,6 +236,10 @@ where
         fields(
             agent.session.id = %session,
             agent.command.target = ?target,
+            agent.runtime.transport = TransportKind::Grpc.as_str(),
+            agent.runtime.rpc_outcome = tracing::field::Empty,
+            agent.runtime.error_category = tracing::field::Empty,
+            agent.runtime.duration_ms = tracing::field::Empty,
             peer.replica = tracing::field::Empty,
         )
     )]
@@ -241,7 +249,29 @@ where
         command: HarnessCommand,
         target: CommandTarget,
     ) -> Result<CommandOutcome> {
+        let span = tracing::Span::current();
+        let started = tokio::time::Instant::now();
+        let record_result =
+            |outcome: RuntimeRpcOutcome, category: ErrorCategory, transport: TransportKind| {
+                let elapsed = started.elapsed();
+                span.record("agent.runtime.rpc_outcome", outcome.as_str());
+                span.record("agent.runtime.error_category", category.as_str());
+                span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+                HarnessMetrics::global().record_runtime_rpc(
+                    RuntimeRpcOperation::ForwardCommandClient,
+                    transport,
+                    outcome,
+                    category,
+                    elapsed,
+                );
+            };
+
         if matches!(target, CommandTarget::Replica(replica) if replica == self.own_replica) {
+            record_result(
+                RuntimeRpcOutcome::Error,
+                ErrorCategory::NotOwner,
+                TransportKind::Grpc,
+            );
             return Err(HarnessError::NotOwner(session));
         }
 
@@ -250,27 +280,64 @@ where
                 .peers
                 .resolve_replica(replica)
                 .await
-                .map_err(HarnessError::Forward)?
+                .map_err(HarnessError::Forward)
             {
-                Some(peer) => peer,
+                Ok(Some(peer)) => peer,
                 // Target replica is stale or draining; let the caller re-read ownership once.
-                None => return Err(HarnessError::NotOwner(session)),
+                Ok(None) => {
+                    record_result(
+                        RuntimeRpcOutcome::Error,
+                        ErrorCategory::NotOwner,
+                        TransportKind::Grpc,
+                    );
+                    return Err(HarnessError::NotOwner(session));
+                }
+                Err(error) => {
+                    let category = ErrorCategory::from_harness_error(&error);
+                    record_result(
+                        RuntimeRpcOutcome::from_error_category(category),
+                        category,
+                        TransportKind::Grpc,
+                    );
+                    return Err(error);
+                }
             },
             CommandTarget::Harness(harness) => match self
                 .peers
                 .resolve_harness(harness)
                 .await
-                .map_err(HarnessError::Forward)?
+                .map_err(HarnessError::Forward)
             {
-                Some(peer) => peer,
-                None => return Err(HarnessError::Disconnected(session)),
+                Ok(Some(peer)) => peer,
+                Ok(None) => {
+                    record_result(
+                        RuntimeRpcOutcome::Error,
+                        ErrorCategory::Disconnected,
+                        TransportKind::Grpc,
+                    );
+                    return Err(HarnessError::Disconnected(session));
+                }
+                Err(error) => {
+                    let category = ErrorCategory::from_harness_error(&error);
+                    record_result(
+                        RuntimeRpcOutcome::from_error_category(category),
+                        category,
+                        TransportKind::Grpc,
+                    );
+                    return Err(error);
+                }
             },
         };
 
-        tracing::Span::current().record("peer.replica", tracing::field::display(resolved.replica));
+        span.record("peer.replica", tracing::field::display(resolved.replica));
 
         // Guard against self-dial loops if ownership moved back to this replica.
         if resolved.replica == self.own_replica {
+            record_result(
+                RuntimeRpcOutcome::Error,
+                ErrorCategory::NotOwner,
+                TransportKind::Grpc,
+            );
             return Err(HarnessError::NotOwner(session));
         }
 
@@ -284,8 +351,22 @@ where
                 "peer replica has no rpc address; using legacy redis fallback during rolling deploy"
             );
             if let Some(fallback) = &self.legacy_fallback {
-                return fallback.forward(session, command, target).await;
+                let result = fallback.forward(session, command, target).await;
+                let (outcome, category) = match &result {
+                    Ok(_) => (RuntimeRpcOutcome::Ok, ErrorCategory::None),
+                    Err(error) => {
+                        let category = ErrorCategory::from_harness_error(error);
+                        (RuntimeRpcOutcome::from_error_category(category), category)
+                    }
+                };
+                record_result(outcome, category, TransportKind::Unknown);
+                return result;
             }
+            record_result(
+                RuntimeRpcOutcome::Error,
+                ErrorCategory::Forward,
+                TransportKind::Grpc,
+            );
             return Err(HarnessError::Forward(
                 rootcause::report!(
                     "peer replica {} has no advertised rpc address",
@@ -295,23 +376,57 @@ where
             ));
         };
 
-        let validated =
-            validate_peer_address(raw_address.as_str(), self.address_policy).map_err(|error| {
-                HarnessError::Forward(
+        let validated = match validate_peer_address(raw_address.as_str(), self.address_policy) {
+            Ok(validated) => validated,
+            Err(error) => {
+                record_result(
+                    RuntimeRpcOutcome::Error,
+                    ErrorCategory::Forward,
+                    TransportKind::Grpc,
+                );
+                return Err(HarnessError::Forward(
                     rootcause::report!(
                         "refusing to dial invalid peer address for replica {}: {error}",
                         resolved.replica
                     )
                     .into_dynamic(),
-                )
-            })?;
+                ));
+            }
+        };
 
         if self.own_address == Some(validated.socket_addr()) {
+            record_result(
+                RuntimeRpcOutcome::Error,
+                ErrorCategory::NotOwner,
+                TransportKind::Grpc,
+            );
             return Err(HarnessError::NotOwner(session));
         }
 
-        let envelope = encode_command(&command)?;
-        let client = self.client_for(validated.socket_addr(), validated.as_url())?;
+        let envelope = match encode_command(&command) {
+            Ok(envelope) => envelope,
+            Err(error) => {
+                let category = ErrorCategory::from_harness_error(&error);
+                record_result(
+                    RuntimeRpcOutcome::from_error_category(category),
+                    category,
+                    TransportKind::Grpc,
+                );
+                return Err(error);
+            }
+        };
+        let client = match self.client_for(validated.socket_addr(), validated.as_url()) {
+            Ok(client) => client,
+            Err(error) => {
+                let category = ErrorCategory::from_harness_error(&error);
+                record_result(
+                    RuntimeRpcOutcome::from_error_category(category),
+                    category,
+                    TransportKind::Grpc,
+                );
+                return Err(error);
+            }
+        };
         let request = ForwardCommandRequest {
             request_id: macro_uuid::Uuid::new_v4(),
             session_id: session,
@@ -320,13 +435,32 @@ where
         };
 
         match client.forward_command(request).await {
-            Ok(outcome) => Ok(outcome_from_rpc(outcome)),
+            Ok(outcome) => {
+                record_result(
+                    RuntimeRpcOutcome::Ok,
+                    ErrorCategory::None,
+                    TransportKind::Grpc,
+                );
+                Ok(outcome_from_rpc(outcome))
+            }
             Err(error) => {
                 // Evict broken/stale transport channels so the next forward reconnects cleanly.
                 if !matches!(error, AgentHarnessRpcError::Service { .. }) {
                     self.clients.remove(&validated.socket_addr());
                 }
-                Err(rpc_error_to_harness(session, error))
+                let is_timeout = matches!(error, AgentHarnessRpcError::DeadlineExceeded);
+                let is_transport = matches!(error, AgentHarnessRpcError::Unavailable(_));
+                let harness_error = rpc_error_to_harness(session, error);
+                let (outcome, category) = if is_timeout {
+                    (RuntimeRpcOutcome::Timeout, ErrorCategory::Timeout)
+                } else if is_transport {
+                    (RuntimeRpcOutcome::Error, ErrorCategory::Transport)
+                } else {
+                    let category = ErrorCategory::from_harness_error(&harness_error);
+                    (RuntimeRpcOutcome::from_error_category(category), category)
+                };
+                record_result(outcome, category, TransportKind::Grpc);
+                Err(harness_error)
             }
         }
     }

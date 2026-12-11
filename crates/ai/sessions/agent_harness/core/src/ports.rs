@@ -442,6 +442,20 @@ pub trait RuntimeConnections: Send + Sync + 'static {
     /// The dial `harness`'s runtime is connected on in this process, if any.
     fn connection_of(&self, harness: HarnessId) -> Option<RuntimeConnectionId>;
 
+    /// Transport carrying `harness`'s live runtime connection in this process, if known.
+    fn transport_of(&self, _harness: HarnessId) -> Option<crate::telemetry::TransportKind> {
+        None
+    }
+
+    /// Transport carrying a specific live `connection` in this process (O(1)
+    /// in-memory lookup, no database access).
+    fn transport_of_connection(
+        &self,
+        _connection: RuntimeConnectionId,
+    ) -> Option<crate::telemetry::TransportKind> {
+        None
+    }
+
     /// The sessions a runtime dialing in for `harness` reported as live, as
     /// [`HarnessBindings::sessions_on_harness`] resolves them.
     fn sessions_on_harness(

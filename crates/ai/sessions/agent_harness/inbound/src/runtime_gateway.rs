@@ -34,7 +34,7 @@ use agent_runtime_protocol_core::schema::v0::{
 use axum::Router;
 use axum::extract::ws::{WebSocket, WebSocketUpgrade};
 use axum::extract::{FromRef, State};
-use axum::http::header::RETRY_AFTER;
+use axum::http::header::{RETRY_AFTER, USER_AGENT};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse as _, Response};
 use axum::routing::get;
@@ -50,6 +50,10 @@ use {
 
 use agent_harness_core::ports::RuntimeAccepts;
 use agent_harness_core::runtime_registry::RuntimeRegistry;
+use agent_harness_core::telemetry::{
+    ClientVersion, DialOutcome, HarnessMetrics, RUNTIME_VERSION_HEADER, RuntimeDialMetadata,
+    TransportKind,
+};
 
 #[cfg(test)]
 mod test;
@@ -125,6 +129,8 @@ where
     skip_all,
     fields(
         harness = %caller.authorization.harness_id,
+        agent.runtime.transport = TransportKind::Ws.as_str(),
+        agent.runtime.client_version = tracing::field::Empty,
         agent.runtime.dial_outcome = tracing::field::Empty,
         agent.runtime.dial_retry_after_seconds = tracing::field::Empty,
     )
@@ -140,6 +146,8 @@ where
 {
     let harness = caller.authorization.harness_id;
     let span = tracing::Span::current();
+    let client_version = runtime_client_version(&headers);
+    span.record("agent.runtime.client_version", client_version.as_str());
 
     if let DialAdmission::Refused { retry_after } = state.dials.admit(harness, Instant::now()) {
         let retry_after_seconds = whole_seconds_after(retry_after);
@@ -149,10 +157,14 @@ where
         );
         span.record(
             "agent.runtime.dial_retry_after_seconds",
-            retry_after_seconds,
+            i64::try_from(retry_after_seconds).unwrap_or(i64::MAX),
         );
+        HarnessMetrics::global()
+            .record_runtime_connect(TransportKind::Ws, DialOutcome::RateLimited);
         tracing::warn!(
             %harness,
+            transport = %TransportKind::Ws,
+            %client_version,
             retry_after_seconds,
             "refused a runtime dial: the harness is redialing faster than its budget"
         );
@@ -163,21 +175,45 @@ where
             .into_response();
     }
     span.record("agent.runtime.dial_outcome", DialOutcome::Accepted.as_str());
+    HarnessMetrics::global().record_runtime_connect(TransportKind::Ws, DialOutcome::Accepted);
 
     let runtimes = Arc::clone(&state.runtimes);
-    let accepts = runtime_accepts(&headers);
+    let metadata = RuntimeDialMetadata {
+        transport: TransportKind::Ws,
+        client_version,
+        accepts: runtime_accepts(&headers),
+    };
     let adapt_socket = state.adapt_socket;
     ws.on_upgrade(move |socket| {
         async move {
             let transport = adapt_socket(socket);
+            let transport_kind = metadata.transport;
+            let version = metadata.client_version.clone();
             // Last dial wins. A runtime that redials has lost its old socket
             // whether or not this side has noticed, so displacing is the only
             // answer that lets it recover.
-            runtimes.attach_accepting(harness, transport, accepts);
-            tracing::info!(%harness, "a runtime dialed in");
+            runtimes.attach_with_metadata(harness, transport, metadata);
+            tracing::info!(
+                %harness,
+                transport = %transport_kind,
+                client_version = %version,
+                "a runtime dialed in"
+            );
         }
         .instrument(span)
     })
+}
+
+/// Sanitize the runtime client version from `x-macro-runtime-version` or a
+/// `macrod/<version>` `User-Agent` header.
+fn runtime_client_version(headers: &HeaderMap) -> ClientVersion {
+    let version_header = headers
+        .get(RUNTIME_VERSION_HEADER)
+        .and_then(|value| value.to_str().ok());
+    let user_agent = headers
+        .get(USER_AGENT)
+        .and_then(|value| value.to_str().ok());
+    ClientVersion::from_headers(version_header, user_agent)
 }
 
 /// The optional messages the dialing runtime listed in
@@ -190,22 +226,6 @@ fn runtime_accepts(headers: &HeaderMap) -> RuntimeAccepts {
         .flat_map(|value| value.split(','))
         .any(|message| message.trim() == ACCEPTS_AGENTS_CHANGED);
     RuntimeAccepts { agents_changed }
-}
-
-/// What the gateway did with a dial, as recorded on its span.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum DialOutcome {
-    Accepted,
-    RateLimited,
-}
-
-impl DialOutcome {
-    fn as_str(self) -> &'static str {
-        match self {
-            Self::Accepted => "accepted",
-            Self::RateLimited => "rate_limited",
-        }
-    }
 }
 
 /// `Retry-After` is whole seconds; round up so a runtime that honors it is

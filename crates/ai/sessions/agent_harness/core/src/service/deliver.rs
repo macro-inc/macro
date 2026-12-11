@@ -3,6 +3,10 @@
 
 use super::*;
 use crate::model::SandboxEgress;
+use crate::telemetry::{
+    ActionKind, ErrorCategory, HarnessMetrics, HarnessVariant, RuntimeRpcOperation,
+    RuntimeRpcOutcome, SessionBridgeKind, SessionEventKind, TransportKind, duration_ms_i64,
+};
 
 /// How long a session goes without user-visible activity before a runtime's
 /// dial stops restoring it.
@@ -81,6 +85,28 @@ where
     Lifecycle: AgentSessionLifecyclePublisher,
     Notifier: AgentSessionNotifier,
 {
+    /// O(1) in-memory transport lookup for a session (zero database queries).
+    ///
+    /// Falls back to [`TransportKind::Unknown`] when an external session is not
+    /// currently attached to a local runtime connection.
+    pub(super) fn live_session_transport(
+        &self,
+        kind: AgentKind,
+        session_id: AgentSessionId,
+    ) -> TransportKind {
+        match kind {
+            AgentKind::InMemory => TransportKind::InProcess,
+            AgentKind::SandboxedCoder | AgentKind::Cursor | AgentKind::CodexCloud => {
+                TransportKind::Container
+            }
+            AgentKind::External => self
+                .sessions
+                .attached_connection(session_id)
+                .and_then(|connection| self.runtimes.transport_of_connection(connection))
+                .unwrap_or(TransportKind::Unknown),
+        }
+    }
+
     /// Restore the runtime transport without starting a new invocation.
     ///
     /// Every resume (a prompt to a disconnected session, notification
@@ -95,13 +121,86 @@ where
     /// `prefer_load` is true, an external runtime that supports `session/load`
     /// is asked to load (replaying history) even if it also supports
     /// `session/resume`.
+    #[tracing::instrument(
+        name = "agent.session.reconnect",
+        err,
+        skip_all,
+        fields(
+            agent.session.id = %session_id,
+            agent.session.prefer_load = prefer_load,
+            agent.harness.variant = tracing::field::Empty,
+            agent.session.bridge_kind = tracing::field::Empty,
+            agent.runtime.transport = tracing::field::Empty,
+            agent.runtime.rpc_outcome = tracing::field::Empty,
+            agent.runtime.error_category = tracing::field::Empty,
+            agent.runtime.duration_ms = tracing::field::Empty,
+        )
+    )]
     async fn reconnect_with(
         &self,
         session_id: AgentSessionId,
         prefer_load: bool,
     ) -> Result<AgentSession> {
-        let session = self.sessions.get_session(session_id).await?;
-        let kind = AgentKind::for_session(session.bot_id, &session.harness)?;
+        let span = tracing::Span::current();
+        let started = tokio::time::Instant::now();
+        let mut harness_variant = HarnessVariant::Unknown;
+        let mut bridge_kind = SessionBridgeKind::Unknown;
+        let mut transport = TransportKind::Unknown;
+
+        let result = match self.sessions.get_session(session_id).await {
+            Ok(session) => match AgentKind::for_session(session.bot_id, &session.harness) {
+                Ok(kind) => {
+                    harness_variant = HarnessVariant::from_agent_kind(kind, &session.harness);
+                    bridge_kind =
+                        SessionBridgeKind::for_session(kind, session.acp_session_id.as_ref());
+                    let res = self.reconnect_loaded(session, kind, prefer_load).await;
+                    transport = self.live_session_transport(kind, session_id);
+                    res
+                }
+                Err(error) => Err(error.into()),
+            },
+            Err(error) => Err(error.into()),
+        };
+
+        let elapsed = started.elapsed();
+        let (outcome, error_category) = match &result {
+            Ok(_) => (RuntimeRpcOutcome::Ok, ErrorCategory::None),
+            Err(error) => {
+                let category = ErrorCategory::from_harness_error(error);
+                (RuntimeRpcOutcome::from_error_category(category), category)
+            }
+        };
+        span.record("agent.harness.variant", harness_variant.as_str());
+        span.record("agent.session.bridge_kind", bridge_kind.as_str());
+        span.record("agent.runtime.transport", transport.as_str());
+        span.record("agent.runtime.rpc_outcome", outcome.as_str());
+        span.record("agent.runtime.error_category", error_category.as_str());
+        span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+        HarnessMetrics::global().record_session_event(
+            SessionEventKind::Reconnected,
+            harness_variant,
+            transport,
+            bridge_kind,
+            outcome,
+            error_category,
+        );
+        HarnessMetrics::global().record_runtime_rpc(
+            RuntimeRpcOperation::SessionReconnect,
+            transport,
+            outcome,
+            error_category,
+            elapsed,
+        );
+        result
+    }
+
+    async fn reconnect_loaded(
+        &self,
+        session: AgentSession,
+        kind: AgentKind,
+        prefer_load: bool,
+    ) -> Result<AgentSession> {
+        let session_id = session.id;
         super::admission::hold_coder_to_staff(kind, session.bot_id, session.owner_id.as_user())?;
         let permission_policy = self
             .permission_policy_for_session(session_id, session.bot_id)
@@ -141,7 +240,11 @@ where
                         .session_credential(session.bot_id, acp)
                         .instrument(tracing::info_span!(
                             "agent.session.credential_ask",
-                            agent.session.id = %session.id
+                            agent.session.id = %session.id,
+                            agent.runtime.transport = tracing::field::Empty,
+                            agent.runtime.rpc_outcome = tracing::field::Empty,
+                            agent.runtime.error_category = tracing::field::Empty,
+                            agent.runtime.duration_ms = tracing::field::Empty,
                         ))
                         .await
                 }
@@ -189,29 +292,76 @@ where
     /// task that answers `session/load`, and here `AttachAdopted` routes to the
     /// replica holding `RuntimeRegistry`'s WebSocket connection while the
     /// session actor runs on its own spawned task.
-    #[tracing::instrument(err, skip(self), fields(agent.session.id = %session_id))]
+    #[tracing::instrument(
+        name = "agent.session.attach_adopted",
+        err,
+        skip(self),
+        fields(
+            agent.session.id = %session_id,
+            agent.harness.variant = tracing::field::Empty,
+            agent.session.bridge_kind = SessionBridgeKind::Adopted.as_str(),
+            agent.runtime.transport = tracing::field::Empty,
+            agent.runtime.rpc_outcome = tracing::field::Empty,
+            agent.runtime.error_category = tracing::field::Empty,
+            agent.runtime.duration_ms = tracing::field::Empty,
+        )
+    )]
     pub(super) async fn attach_adopted(&self, session_id: AgentSessionId) -> Result<()> {
-        if let Err(error) = self.reconnect_with(session_id, true).await {
-            let _ = self.sessions.close_session(session_id).await;
-            return Err(error);
-        }
-        match tokio::time::timeout(ADOPT_ATTACH_TIMEOUT, self.sessions.wait_opened(session_id))
-            .await
-        {
-            Ok(Ok(true)) => Ok(()),
-            Ok(Ok(false)) | Ok(Err(_)) => {
+        let span = tracing::Span::current();
+        let started = tokio::time::Instant::now();
+        let session = match self.reconnect_with(session_id, true).await {
+            Ok(session) => session,
+            Err(error) => {
+                let elapsed = started.elapsed();
+                let category = ErrorCategory::from_harness_error(&error);
+                let outcome = RuntimeRpcOutcome::from_error_category(category);
+                span.record("agent.runtime.transport", TransportKind::Unknown.as_str());
+                span.record("agent.runtime.rpc_outcome", outcome.as_str());
+                span.record("agent.runtime.error_category", category.as_str());
+                span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
                 let _ = self.sessions.close_session(session_id).await;
-                Err(HarnessError::Handshake(
-                    "the runtime did not load the adopted session".to_owned(),
-                ))
+                return Err(error);
             }
-            Err(_) => {
-                let _ = self.sessions.close_session(session_id).await;
-                Err(HarnessError::Handshake(
-                    "timed out waiting for the runtime to load the adopted session".to_owned(),
-                ))
-            }
-        }
+        };
+        let kind =
+            AgentKind::for_session(session.bot_id, &session.harness).unwrap_or(AgentKind::External);
+        let harness_variant = HarnessVariant::from_agent_kind(kind, &session.harness);
+        let transport = self.live_session_transport(kind, session_id);
+        span.record("agent.harness.variant", harness_variant.as_str());
+        span.record("agent.runtime.transport", transport.as_str());
+
+        let (result, outcome, category) =
+            match tokio::time::timeout(ADOPT_ATTACH_TIMEOUT, self.sessions.wait_opened(session_id))
+                .await
+            {
+                Ok(Ok(true)) => (Ok(()), RuntimeRpcOutcome::Ok, ErrorCategory::None),
+                Ok(Ok(false)) | Ok(Err(_)) => {
+                    let _ = self.sessions.close_session(session_id).await;
+                    (
+                        Err(HarnessError::Handshake(
+                            "the runtime did not load the adopted session".to_owned(),
+                        )),
+                        RuntimeRpcOutcome::Error,
+                        ErrorCategory::Handshake,
+                    )
+                }
+                Err(_) => {
+                    let _ = self.sessions.close_session(session_id).await;
+                    (
+                        Err(HarnessError::Handshake(
+                            "timed out waiting for the runtime to load the adopted session"
+                                .to_owned(),
+                        )),
+                        RuntimeRpcOutcome::Timeout,
+                        ErrorCategory::Timeout,
+                    )
+                }
+            };
+        let elapsed = started.elapsed();
+        span.record("agent.runtime.rpc_outcome", outcome.as_str());
+        span.record("agent.runtime.error_category", category.as_str());
+        span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+        result
     }
 
     /// The egress environment an external session binds with.
@@ -293,18 +443,40 @@ where
     /// loaded, so the caller can dispatch what it holds. That holds for a
     /// session an earlier attempt attached before failing to load its queue,
     /// so a retry finishes the job instead of stranding the queue.
-    #[tracing::instrument(err, skip(self), fields(agent.session.id = %session_id, agent.session.reattached = tracing::field::Empty, agent.session.displaced_connection = tracing::field::Empty))]
+    #[tracing::instrument(
+        err,
+        skip(self),
+        fields(
+            agent.session.id = %session_id,
+            agent.harness.variant = tracing::field::Empty,
+            agent.session.bridge_kind = tracing::field::Empty,
+            agent.runtime.transport = tracing::field::Empty,
+            agent.session.reattached = tracing::field::Empty,
+            agent.session.displaced_connection = tracing::field::Empty,
+        )
+    )]
     pub(super) async fn reattach(&self, session_id: AgentSessionId) -> Result<bool> {
         let span = tracing::Span::current();
         let session = self.sessions.get_session(session_id).await?;
-        if session.is_archived()
-            || AgentKind::for_session(session.bot_id, &session.harness)? != AgentKind::External
-        {
+        let kind = AgentKind::for_session(session.bot_id, &session.harness)?;
+        let harness_variant = HarnessVariant::from_agent_kind(kind, &session.harness);
+        let bridge_kind = SessionBridgeKind::for_session(kind, session.acp_session_id.as_ref());
+        span.record("agent.harness.variant", harness_variant.as_str());
+        span.record("agent.session.bridge_kind", bridge_kind.as_str());
+        if session.is_archived() || kind != AgentKind::External {
+            span.record(
+                "agent.runtime.transport",
+                self.live_session_transport(kind, session_id).as_str(),
+            );
             span.record("agent.session.reattached", false);
             return Ok(false);
         }
         if self.sessions.attached_mcp_servers(session_id).is_some() {
             if self.on_current_connection(&session).await? {
+                span.record(
+                    "agent.runtime.transport",
+                    self.live_session_transport(kind, session_id).as_str(),
+                );
                 span.record("agent.session.reattached", false);
                 self.ensure_hydrated(session_id).await?;
                 return Ok(true);
@@ -319,9 +491,37 @@ where
                 .instrument(tracing::info_span!("agent.session.close_displaced"))
                 .await?;
         }
-        self.reconnect(session_id).await?;
-        span.record("agent.session.reattached", true);
-        Ok(true)
+        match self.reconnect(session_id).await {
+            Ok(_) => {
+                let transport = self.live_session_transport(kind, session_id);
+                span.record("agent.runtime.transport", transport.as_str());
+                span.record("agent.session.reattached", true);
+                HarnessMetrics::global().record_session_event(
+                    SessionEventKind::Reattached,
+                    harness_variant,
+                    transport,
+                    bridge_kind,
+                    RuntimeRpcOutcome::Ok,
+                    ErrorCategory::None,
+                );
+                Ok(true)
+            }
+            Err(error) => {
+                let transport = self.live_session_transport(kind, session_id);
+                let category = ErrorCategory::from_harness_error(&error);
+                let outcome = RuntimeRpcOutcome::from_error_category(category);
+                span.record("agent.runtime.transport", transport.as_str());
+                HarnessMetrics::global().record_session_event(
+                    SessionEventKind::Reattached,
+                    harness_variant,
+                    transport,
+                    bridge_kind,
+                    outcome,
+                    category,
+                );
+                Err(error)
+            }
+        }
     }
 
     /// Whether `session`'s live actor here rides on the connection its
@@ -694,11 +894,96 @@ where
     /// belong to dispatch (see [`Self::dispatch_next`]), which is the only
     /// path a turn-occupying prompt travels. Non-turn-occupying actions
     /// (set-model, stop) arrive here directly and need neither.
-    #[tracing::instrument(err, skip(self, command), fields(agent.session.id = %session_id))]
+    #[tracing::instrument(
+        err,
+        skip(self, command),
+        fields(
+            agent.session.id = %session_id,
+            agent.action.kind = tracing::field::Empty,
+            agent.harness.variant = tracing::field::Empty,
+            agent.session.bridge_kind = tracing::field::Empty,
+            agent.runtime.transport = tracing::field::Empty,
+            agent.runtime.rpc_outcome = tracing::field::Empty,
+            agent.runtime.error_category = tracing::field::Empty,
+            agent.runtime.duration_ms = tracing::field::Empty,
+        )
+    )]
     pub(super) async fn deliver(
         &self,
         session_id: AgentSessionId,
         command: DeliverAction,
+    ) -> Result<()> {
+        let span = tracing::Span::current();
+        let action_kind = ActionKind::of(&command.action);
+        span.record("agent.action.kind", action_kind.as_str());
+
+        let started = tokio::time::Instant::now();
+        let mut observed_session = None;
+        let result = self
+            .deliver_action(session_id, command, &mut observed_session)
+            .await;
+        let elapsed = started.elapsed();
+
+        // Populate session telemetry solely from in-memory connection state and
+        // any session row `deliver_action` already loaded (zero extra DB reads).
+        let (harness_variant, bridge_kind, transport) = match observed_session.as_ref() {
+            Some(session) => {
+                let kind = AgentKind::for_session(session.bot_id, &session.harness)
+                    .unwrap_or(AgentKind::External);
+                let variant = HarnessVariant::from_agent_kind(kind, &session.harness);
+                let bridge = SessionBridgeKind::for_session(kind, session.acp_session_id.as_ref());
+                let transport = self.live_session_transport(kind, session_id);
+                (variant, bridge, transport)
+            }
+            None => {
+                let transport = self
+                    .sessions
+                    .attached_connection(session_id)
+                    .and_then(|connection| self.runtimes.transport_of_connection(connection))
+                    .unwrap_or(TransportKind::Unknown);
+                (
+                    HarnessVariant::Unknown,
+                    SessionBridgeKind::Unknown,
+                    transport,
+                )
+            }
+        };
+        let (outcome, error_category) = match &result {
+            Ok(()) => (RuntimeRpcOutcome::Ok, ErrorCategory::None),
+            Err(error) => {
+                let category = ErrorCategory::from_harness_error(error);
+                (RuntimeRpcOutcome::from_error_category(category), category)
+            }
+        };
+        span.record("agent.harness.variant", harness_variant.as_str());
+        span.record("agent.session.bridge_kind", bridge_kind.as_str());
+        span.record("agent.runtime.transport", transport.as_str());
+        span.record("agent.runtime.rpc_outcome", outcome.as_str());
+        span.record("agent.runtime.error_category", error_category.as_str());
+        span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+        HarnessMetrics::global().record_session_event(
+            SessionEventKind::ActionDelivered,
+            harness_variant,
+            transport,
+            bridge_kind,
+            outcome,
+            error_category,
+        );
+        HarnessMetrics::global().record_runtime_rpc(
+            RuntimeRpcOperation::ActionDeliver,
+            transport,
+            outcome,
+            error_category,
+            elapsed,
+        );
+        result
+    }
+
+    async fn deliver_action(
+        &self,
+        session_id: AgentSessionId,
+        command: DeliverAction,
+        observed_session: &mut Option<AgentSession>,
     ) -> Result<()> {
         let DeliverAction {
             id,
@@ -713,7 +998,7 @@ where
         if !matches!(action, AgentAction::Stop)
             && let Some(policy) = &self.conversations
         {
-            let session = self.sessions.get_session(session_id).await?;
+            let session = observed_session.insert(self.sessions.get_session(session_id).await?);
             policy
                 .authorize_prompt(session_id, session.bot_id, if matches!(&action, AgentAction::Prompt(prompt) if prompt.notifications.as_ref().is_some_and(|input| input.system_turn)) { session.owner_id.as_user() } else { actor.as_ref() })
                 .await?;
@@ -743,6 +1028,7 @@ where
                 if action.occupies_turn() {
                     self.admit_session(&session).await?;
                 }
+                *observed_session = Some(session);
                 self.sessions
                     .send_action(session_id, actor, action, id)
                     .await?;

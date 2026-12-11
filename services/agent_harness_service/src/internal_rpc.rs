@@ -6,6 +6,10 @@ use std::time::Duration;
 
 use agent_harness_core::error::HarnessError;
 use agent_harness_core::service::ForwardedCommands;
+use agent_harness_core::telemetry::{
+    ErrorCategory, HarnessMetrics, RuntimeRpcOperation, RuntimeRpcOutcome, TransportKind,
+    duration_ms_i64,
+};
 use agent_harness_outbound::forward::{decode_command, error_to_rpc, outcome_to_rpc};
 use agent_harness_rpc::{
     CommandForwarding, CommandOutcome, ErrorCode, ErrorResponse, ForwardCommandRequest,
@@ -90,6 +94,10 @@ where
             agent.session.id = %request.session_id,
             agent.command.forwarded = tracing::field::Empty,
             agent.command.kind = %request.command.kind,
+            agent.runtime.transport = TransportKind::Grpc.as_str(),
+            agent.runtime.rpc_outcome = tracing::field::Empty,
+            agent.runtime.error_category = tracing::field::Empty,
+            agent.runtime.duration_ms = tracing::field::Empty,
             rpc.request_id = %request.request_id,
         )
     )]
@@ -97,19 +105,44 @@ where
         &self,
         request: ForwardCommandRequest,
     ) -> Result<CommandOutcome, ErrorResponse> {
-        tracing::Span::current().record("agent.command.forwarded", true);
+        let span = tracing::Span::current();
+        let started = tokio::time::Instant::now();
+        let record_server_rpc = |category: ErrorCategory| {
+            let elapsed = started.elapsed();
+            let outcome = RuntimeRpcOutcome::from_error_category(category);
+            span.record("agent.runtime.rpc_outcome", outcome.as_str());
+            span.record("agent.runtime.error_category", category.as_str());
+            span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+            HarnessMetrics::global().record_runtime_rpc(
+                RuntimeRpcOperation::ForwardCommandServer,
+                TransportKind::Grpc,
+                outcome,
+                category,
+                elapsed,
+            );
+            elapsed
+        };
+        span.record("agent.command.forwarded", true);
         if self.draining.is_cancelled() {
+            record_server_rpc(ErrorCategory::Draining);
             return Err(ErrorResponse::new(
                 ErrorCode::Draining,
                 "target replica is draining",
             ));
         }
 
-        let command = decode_command(&request.command)?;
+        let command = match decode_command(&request.command) {
+            Ok(command) => command,
+            Err(response) => {
+                record_server_rpc(ErrorCategory::Runtime);
+                return Err(response);
+            }
+        };
 
         match request.target {
             ForwardTarget::Replica(target_replica) => {
                 if target_replica != self.own_replica {
+                    record_server_rpc(ErrorCategory::NotOwner);
                     return Err(ErrorResponse::new(
                         ErrorCode::NotOwner,
                         "target replica does not match this replica",
@@ -118,12 +151,14 @@ where
                 match self.sessions.management(request.session_id).await {
                     Ok(SessionManagement::Ours) => {}
                     Ok(SessionManagement::Draining) => {
+                        record_server_rpc(ErrorCategory::Draining);
                         return Err(ErrorResponse::new(
                             ErrorCode::Draining,
                             "target replica is draining",
                         ));
                     }
                     Ok(SessionManagement::Peer(_) | SessionManagement::Unmanaged) => {
+                        record_server_rpc(ErrorCategory::NotOwner);
                         return Err(ErrorResponse::new(
                             ErrorCode::NotOwner,
                             "this replica does not own the session",
@@ -131,8 +166,11 @@ where
                     }
                     Err(error) => {
                         let harness_error: HarnessError = error.into();
+                        let category = ErrorCategory::from_harness_error(&harness_error);
+                        record_server_rpc(category);
                         tracing::error!(
                             error = ?harness_error,
+                            error_category = %category,
                             session_id = %request.session_id,
                             "failed to verify session ownership for forwarded command"
                         );
@@ -142,6 +180,7 @@ where
             }
             ForwardTarget::Harness(harness_id) => {
                 if !(self.connected)(harness_id) {
+                    record_server_rpc(ErrorCategory::NotOwner);
                     return Err(ErrorResponse::new(
                         ErrorCode::NotOwner,
                         "this replica does not hold the target harness socket",
@@ -156,15 +195,19 @@ where
             .await
         {
             Ok(outcome) => {
+                let elapsed = record_server_rpc(ErrorCategory::None);
                 tracing::info!(
                     session_id = %request.session_id,
                     ?outcome,
+                    duration_ms = duration_ms_i64(elapsed),
                     "executed forwarded command via internal rpc"
                 );
                 Ok(outcome_to_rpc(outcome))
             }
             Err(error) => {
+                let category = ErrorCategory::from_harness_error(&error);
                 let response = error_to_rpc(&error);
+                let elapsed = record_server_rpc(category);
                 if matches!(
                     response.code,
                     ErrorCode::Failed | ErrorCode::AdmissionUnavailable | ErrorCode::Disconnected
@@ -172,14 +215,18 @@ where
                     tracing::error!(
                         error = ?error,
                         code = %response.code,
+                        error_category = %category,
                         session_id = %request.session_id,
+                        duration_ms = duration_ms_i64(elapsed),
                         "forwarded command failed on target replica"
                     );
                 } else {
                     tracing::warn!(
                         error = ?error,
                         code = %response.code,
+                        error_category = %category,
                         session_id = %request.session_id,
+                        duration_ms = duration_ms_i64(elapsed),
                         "forwarded command rejected on target replica"
                     );
                 }

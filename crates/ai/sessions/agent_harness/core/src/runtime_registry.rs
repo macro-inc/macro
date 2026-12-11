@@ -12,25 +12,33 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_client_protocol::schema::v1::SessionId;
+use agent_client_protocol::RawJsonRpcMessage;
+use agent_client_protocol::schema::v1::{InitializeResponse, Response as AcpResponse, SessionId};
+use agent_fold_core::model::Harness as FoldHarness;
 
 use agent_runtime_protocol_core::credential::PresentedCredential;
 use agent_runtime_protocol_core::ports::{Transport, TransportSender};
-use agent_runtime_protocol_core::schema::v0::{ToRuntimeMessage, ToServerMessage};
+use agent_runtime_protocol_core::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
 use agent_session_core::connection::{
     ListedSession, RuntimeAttachment, RuntimeConnection, SessionChannel,
 };
 use agent_session_core::model::AgentSessionId;
+use agent_session_core::session::HandshakeStatus;
 use bot_id::BotId;
 use dashmap::DashMap;
 use harness_id::HarnessId;
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
+use tokio::time::Instant;
 use tracing::Instrument as _;
 
 use crate::ports::{
     ConnectionRecorded, HarnessBindings, HarnessPresence, RuntimeAccepts, RuntimeConnectionId,
     RuntimeConnections,
+};
+use crate::telemetry::{
+    ClientVersion, DisconnectReason, ErrorCategory, HarnessMetrics, HarnessVariant,
+    RuntimeDialMetadata, RuntimeRpcOperation, RuntimeRpcOutcome, TransportKind, duration_ms_i64,
 };
 
 #[cfg(test)]
@@ -60,7 +68,8 @@ struct ListedConnection<Sender> {
     /// Always `connection.id()`.
     id: RuntimeConnectionId,
     connection: Arc<RuntimeConnection<Sender>>,
-    accepts: RuntimeAccepts,
+    metadata: RuntimeDialMetadata,
+    connected_at: Instant,
 }
 
 // Manual Clone impl: the sender itself is behind the Arc.
@@ -69,7 +78,8 @@ impl<Sender> Clone for ListedConnection<Sender> {
         Self {
             id: self.id,
             connection: Arc::clone(&self.connection),
-            accepts: self.accepts,
+            metadata: self.metadata.clone(),
+            connected_at: self.connected_at,
         }
     }
 }
@@ -77,6 +87,9 @@ impl<Sender> Clone for ListedConnection<Sender> {
 /// Every harness's live runtime connection.
 pub struct RuntimeRegistry<Sender> {
     connections: DashMap<HarnessId, ListedConnection<Sender>>,
+    /// O(1) index from live `RuntimeConnectionId` to its `TransportKind`, so
+    /// session hot paths resolve transport without querying Postgres.
+    connection_transports: DashMap<RuntimeConnectionId, TransportKind>,
     presence: Option<Arc<dyn HarnessPresence>>,
     live_sessions: Option<mpsc::UnboundedSender<LiveRuntimeSessions>>,
 }
@@ -85,6 +98,7 @@ impl<Sender> Default for RuntimeRegistry<Sender> {
     fn default() -> Self {
         Self {
             connections: DashMap::new(),
+            connection_transports: DashMap::new(),
             presence: None,
             live_sessions: None,
         }
@@ -110,6 +124,7 @@ where
     ) -> Arc<Self> {
         Arc::new(Self {
             connections: DashMap::new(),
+            connection_transports: DashMap::new(),
             presence: Some(presence),
             live_sessions: Some(live_sessions),
         })
@@ -139,6 +154,33 @@ where
         self.connections.get(&harness).map(|listed| listed.id)
     }
 
+    /// The transport carrying `harness`'s live runtime connection, if any.
+    #[must_use]
+    pub fn transport_of(&self, harness: HarnessId) -> Option<TransportKind> {
+        self.connections
+            .get(&harness)
+            .map(|listed| listed.metadata.transport)
+    }
+
+    /// The transport carrying a specific live `connection`, in O(1) memory.
+    #[must_use]
+    pub fn transport_of_connection(
+        &self,
+        connection: RuntimeConnectionId,
+    ) -> Option<TransportKind> {
+        self.connection_transports
+            .get(&connection)
+            .map(|entry| *entry.value())
+    }
+
+    /// The dial metadata recorded for `harness`'s live runtime connection, if any.
+    #[must_use]
+    pub fn metadata_of(&self, harness: HarnessId) -> Option<RuntimeDialMetadata> {
+        self.connections
+            .get(&harness)
+            .map(|listed| listed.metadata.clone())
+    }
+
     /// Ask a harness's live runtime to probe a fresh ACP process.
     ///
     /// Returns `None` when no live connection exists. The caller owns the
@@ -152,11 +194,95 @@ where
             agent_session_core::connection::ModelProbeError,
         >,
     > {
-        let connection = self
+        let (connection, transport) = self
             .connections
             .get(&harness)
-            .map(|entry| Arc::clone(&entry.connection))?;
-        Some(connection.probe_models().await)
+            .map(|entry| (Arc::clone(&entry.connection), entry.metadata.transport))?;
+        let span = tracing::info_span!(
+            "agent.runtime.probe_models",
+            %harness,
+            agent.runtime.transport = transport.as_str(),
+            agent.runtime.rpc_outcome = tracing::field::Empty,
+            agent.runtime.error_category = tracing::field::Empty,
+            agent.runtime.duration_ms = tracing::field::Empty,
+        );
+        let started = Instant::now();
+        let result = connection.probe_models().instrument(span.clone()).await;
+        let elapsed = started.elapsed();
+        let (outcome, error_category) = match &result {
+            Ok(_) => (RuntimeRpcOutcome::Ok, ErrorCategory::None),
+            Err(error) => {
+                let category = ErrorCategory::from_model_probe_error(error);
+                (RuntimeRpcOutcome::from_error_category(category), category)
+            }
+        };
+        span.record("agent.runtime.rpc_outcome", outcome.as_str());
+        span.record("agent.runtime.error_category", error_category.as_str());
+        span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+        HarnessMetrics::global().record_runtime_rpc(
+            RuntimeRpcOperation::ProbeModels,
+            transport,
+            outcome,
+            error_category,
+            elapsed,
+        );
+        Some(result)
+    }
+
+    /// Ask a harness's live runtime to probe a fresh ACP process under a single
+    /// bounded deadline, emitting one `agent.runtime.probe_models` span and one
+    /// metric sample only when this replica holds `harness`.
+    ///
+    /// Returns `None` when this replica holds no live connection for `harness`.
+    pub async fn probe_models_with_timeout(
+        &self,
+        harness: HarnessId,
+        timeout: Duration,
+    ) -> Option<
+        Result<
+            Result<
+                Vec<agent_client_protocol::schema::v1::SessionConfigOption>,
+                agent_session_core::connection::ModelProbeError,
+            >,
+            tokio::time::error::Elapsed,
+        >,
+    > {
+        let (connection, transport) = self
+            .connections
+            .get(&harness)
+            .map(|entry| (Arc::clone(&entry.connection), entry.metadata.transport))?;
+        let span = tracing::info_span!(
+            "agent.runtime.probe_models",
+            %harness,
+            agent.runtime.transport = transport.as_str(),
+            agent.runtime.rpc_outcome = tracing::field::Empty,
+            agent.runtime.error_category = tracing::field::Empty,
+            agent.runtime.duration_ms = tracing::field::Empty,
+        );
+        let started = Instant::now();
+        let result = tokio::time::timeout(timeout, connection.probe_models())
+            .instrument(span.clone())
+            .await;
+        let elapsed = started.elapsed();
+        let (outcome, error_category) = match &result {
+            Ok(Ok(_)) => (RuntimeRpcOutcome::Ok, ErrorCategory::None),
+            Ok(Err(error)) => {
+                let category = ErrorCategory::from_model_probe_error(error);
+                (RuntimeRpcOutcome::from_error_category(category), category)
+            }
+            Err(_) => (RuntimeRpcOutcome::Timeout, ErrorCategory::Timeout),
+        };
+        span.record("agent.runtime.rpc_outcome", outcome.as_str());
+        span.record("agent.runtime.error_category", error_category.as_str());
+        span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+        HarnessMetrics::global().record_runtime_rpc(
+            RuntimeRpcOperation::ProbeModels,
+            transport,
+            outcome,
+            error_category,
+            elapsed,
+        );
+        Some(result)
     }
 }
 
@@ -187,22 +313,49 @@ where
     ) where
         Carrier: Transport<ToRuntimeMessage, ToServerMessage, Sender = Sender>,
     {
+        self.attach_with_metadata(
+            harness,
+            carrier,
+            RuntimeDialMetadata {
+                transport: TransportKind::Ws,
+                client_version: ClientVersion::unknown(),
+                accepts,
+            },
+        );
+    }
+
+    /// [`Self::attach`] a runtime along with its dial-time transport and
+    /// sanitized client version metadata.
+    pub fn attach_with_metadata<Carrier>(
+        self: &Arc<Self>,
+        harness: HarnessId,
+        carrier: Carrier,
+        metadata: RuntimeDialMetadata,
+    ) where
+        Carrier: Transport<ToRuntimeMessage, ToServerMessage, Sender = Sender>,
+    {
         let connection = RuntimeConnection::connect(carrier);
+        let transport = metadata.transport;
         let listed = ListedConnection {
             id: connection.id(),
             connection,
-            accepts,
+            metadata,
+            connected_at: Instant::now(),
         };
 
         // Listed before it is watched: a socket that dies immediately would
         // otherwise have its eviction run before the entry it is meant to
         // remove exists, leaving the dead connection listed for good.
+        self.connection_transports.insert(listed.id, transport);
         if let Some(displaced) = self.connections.insert(harness, listed.clone()) {
             displaced.connection.evict();
             tracing::info!(
                 %harness,
                 connection = %listed.id,
                 displaced_connection = %displaced.id,
+                transport = %listed.metadata.transport,
+                client_version = %listed.metadata.client_version,
+                disconnect_reason = %DisconnectReason::Displaced,
                 "a redialed runtime replaced this harness's connection"
             );
         }
@@ -216,6 +369,7 @@ where
         if let Some(live_sessions) = &self.live_sessions {
             tokio::spawn(report_live_sessions(
                 harness,
+                transport,
                 Arc::clone(&listed.connection),
                 live_sessions.clone(),
             ));
@@ -309,10 +463,24 @@ where
         // Only if it is still this connection: a redial that already replaced
         // it owns the entry now, and evicting that would take the live socket
         // down along with the dead one.
+        self.connection_transports.remove(&listed.id);
         let removed = self
             .connections
             .remove_if(&harness, |_, current| current.id == listed.id)
             .is_some();
+        let reason = if removed {
+            DisconnectReason::TransportClosed
+        } else {
+            DisconnectReason::Displaced
+        };
+        let duration = listed.connected_at.elapsed();
+        let harness_variant = announced_harness_variant(&listed.connection);
+        HarnessMetrics::global().record_runtime_disconnect(
+            listed.metadata.transport,
+            reason,
+            harness_variant,
+            duration,
+        );
         if let Some(presence) = &self.presence {
             // A socket that dies immediately must not have its close recorded
             // before its attach, which would leave the attach standing.
@@ -325,10 +493,40 @@ where
             tracing::info!(
                 %harness,
                 connection = %listed.id,
+                transport = %listed.metadata.transport,
+                client_version = %listed.metadata.client_version,
+                disconnect_reason = %reason,
+                harness_variant = %harness_variant,
+                duration_ms = duration_ms_i64(duration),
                 "dropped this harness's closed runtime connection"
             );
         }
     }
+}
+
+/// Extract the bounded [`HarnessVariant`] from a connection's completed ACP
+/// `initialize` handshake, when one has finished.
+fn announced_harness_variant<Sender>(connection: &RuntimeConnection<Sender>) -> HarnessVariant
+where
+    Sender: TransportSender<ToRuntimeMessage>,
+{
+    let handshake = connection.handshake();
+    let status = handshake.borrow();
+    let HandshakeStatus::ReadyWithContext { context, .. } = &*status else {
+        return HarnessVariant::Unknown;
+    };
+    let ToServerMessage::Acp(AcpMessage(RawJsonRpcMessage::Response(AcpResponse::Result {
+        result,
+        ..
+    }))) = &context.response
+    else {
+        return HarnessVariant::Unknown;
+    };
+    serde_json::from_value::<InitializeResponse>(result.clone())
+        .ok()
+        .and_then(|response| response.agent_info)
+        .map(|info| HarnessVariant::from_fold_harness(FoldHarness::from_agent_info(&info.name)))
+        .unwrap_or(HarnessVariant::Unknown)
 }
 
 /// Record a dial with presence, and when that bound an agent, tell the
@@ -346,8 +544,10 @@ async fn record_connected<Sender>(
 ) where
     Sender: TransportSender<ToRuntimeMessage>,
 {
-    let recorded = presence.connected(harness, listed.id, listed.accepts).await;
-    if recorded != ConnectionRecorded::AgentBound || !listed.accepts.agents_changed {
+    let recorded = presence
+        .connected(harness, listed.id, listed.metadata.accepts)
+        .await;
+    if recorded != ConnectionRecorded::AgentBound || !listed.metadata.accepts.agents_changed {
         return;
     }
     if let Err(error) = listed.connection.agents_changed().await {
@@ -362,35 +562,98 @@ async fn record_connected<Sender>(
 #[tracing::instrument(
     name = "agent.runtime.live_sessions",
     skip_all,
-    fields(%harness, agent.runtime.live_sessions = tracing::field::Empty)
+    fields(
+        %harness,
+        agent.runtime.transport = transport.as_str(),
+        agent.runtime.live_sessions = tracing::field::Empty,
+        agent.runtime.rpc_outcome = tracing::field::Empty,
+        agent.runtime.error_category = tracing::field::Empty,
+        agent.runtime.duration_ms = tracing::field::Empty,
+    )
 )]
 async fn report_live_sessions<Sender>(
     harness: HarnessId,
+    transport: TransportKind,
     connection: Arc<RuntimeConnection<Sender>>,
     live_sessions: mpsc::UnboundedSender<LiveRuntimeSessions>,
 ) where
     Sender: TransportSender<ToRuntimeMessage>,
 {
+    let span = tracing::Span::current();
+    let started = Instant::now();
     let listed = match tokio::time::timeout(LIVE_SESSIONS_TIMEOUT, connection.list_sessions()).await
     {
-        Ok(Ok(listed)) => listed,
+        Ok(Ok(listed)) => {
+            let elapsed = started.elapsed();
+            span.record("agent.runtime.rpc_outcome", RuntimeRpcOutcome::Ok.as_str());
+            span.record("agent.runtime.error_category", ErrorCategory::None.as_str());
+            span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+            HarnessMetrics::global().record_runtime_rpc(
+                RuntimeRpcOperation::ListSessions,
+                transport,
+                RuntimeRpcOutcome::Ok,
+                ErrorCategory::None,
+                elapsed,
+            );
+            listed
+        }
         Ok(Err(error)) => {
-            tracing::debug!(error = %error, "the runtime listed no live sessions");
+            let elapsed = started.elapsed();
+            let category = ErrorCategory::from_list_sessions_error(&error);
+            span.record(
+                "agent.runtime.rpc_outcome",
+                RuntimeRpcOutcome::Error.as_str(),
+            );
+            span.record("agent.runtime.error_category", category.as_str());
+            span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+            HarnessMetrics::global().record_runtime_rpc(
+                RuntimeRpcOperation::ListSessions,
+                transport,
+                RuntimeRpcOutcome::Error,
+                category,
+                elapsed,
+            );
+            tracing::debug!(error_category = %category, "the runtime listed no live sessions");
             return;
         }
         Err(_) => {
-            tracing::warn!("the runtime did not list its live sessions in time");
+            let elapsed = started.elapsed();
+            span.record(
+                "agent.runtime.rpc_outcome",
+                RuntimeRpcOutcome::Timeout.as_str(),
+            );
+            span.record(
+                "agent.runtime.error_category",
+                ErrorCategory::Timeout.as_str(),
+            );
+            span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+            HarnessMetrics::global().record_runtime_rpc(
+                RuntimeRpcOperation::ListSessions,
+                transport,
+                RuntimeRpcOutcome::Timeout,
+                ErrorCategory::Timeout,
+                elapsed,
+            );
+            tracing::warn!(
+                %harness,
+                %transport,
+                error_category = %ErrorCategory::Timeout,
+                "the runtime did not list its live sessions in time"
+            );
             return;
         }
     };
-    tracing::Span::current().record("agent.runtime.live_sessions", listed.len());
+    span.record(
+        "agent.runtime.live_sessions",
+        i64::try_from(listed.len()).unwrap_or(i64::MAX),
+    );
     if listed.is_empty() {
         return;
     }
     let _ = live_sessions.send(LiveRuntimeSessions {
         harness,
         acp_sessions: listed,
-        span: tracing::Span::current(),
+        span,
     });
 }
 
@@ -451,24 +714,80 @@ where
                 return None;
             }
         };
-        let connection = self
+        let (connection, transport) = self
             .registry
             .connections
             .get(&harness)
-            .map(|entry| Arc::clone(&entry.connection))?;
+            .map(|entry| (Arc::clone(&entry.connection), entry.metadata.transport))?;
+        let span = tracing::Span::current();
+        span.record("agent.runtime.transport", transport.as_str());
+        let started = Instant::now();
         match tokio::time::timeout(
             SESSION_CREDENTIAL_TIMEOUT,
             connection.session_credential(session),
         )
         .await
         {
-            Ok(Ok(credential)) => credential,
+            Ok(Ok(credential)) => {
+                let elapsed = started.elapsed();
+                span.record("agent.runtime.rpc_outcome", RuntimeRpcOutcome::Ok.as_str());
+                span.record("agent.runtime.error_category", ErrorCategory::None.as_str());
+                span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+                HarnessMetrics::global().record_runtime_rpc(
+                    RuntimeRpcOperation::SessionCredential,
+                    transport,
+                    RuntimeRpcOutcome::Ok,
+                    ErrorCategory::None,
+                    elapsed,
+                );
+                credential
+            }
             Ok(Err(error)) => {
-                tracing::warn!(error = %error, "the runtime could not present its agent's credential");
+                let elapsed = started.elapsed();
+                let category = ErrorCategory::from_list_sessions_error(&error);
+                span.record(
+                    "agent.runtime.rpc_outcome",
+                    RuntimeRpcOutcome::Error.as_str(),
+                );
+                span.record("agent.runtime.error_category", category.as_str());
+                span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+                HarnessMetrics::global().record_runtime_rpc(
+                    RuntimeRpcOperation::SessionCredential,
+                    transport,
+                    RuntimeRpcOutcome::Error,
+                    category,
+                    elapsed,
+                );
+                tracing::warn!(
+                    error_category = %category,
+                    %transport,
+                    "the runtime could not present its agent's credential"
+                );
                 None
             }
             Err(_) => {
-                tracing::warn!("the runtime did not present its agent's credential in time");
+                let elapsed = started.elapsed();
+                span.record(
+                    "agent.runtime.rpc_outcome",
+                    RuntimeRpcOutcome::Timeout.as_str(),
+                );
+                span.record(
+                    "agent.runtime.error_category",
+                    ErrorCategory::Timeout.as_str(),
+                );
+                span.record("agent.runtime.duration_ms", duration_ms_i64(elapsed));
+                HarnessMetrics::global().record_runtime_rpc(
+                    RuntimeRpcOperation::SessionCredential,
+                    transport,
+                    RuntimeRpcOutcome::Timeout,
+                    ErrorCategory::Timeout,
+                    elapsed,
+                );
+                tracing::warn!(
+                    error_category = %ErrorCategory::Timeout,
+                    %transport,
+                    "the runtime did not present its agent's credential in time"
+                );
                 None
             }
         }
@@ -484,6 +803,14 @@ where
 
     fn connection_of(&self, harness: HarnessId) -> Option<RuntimeConnectionId> {
         self.registry.connection_of(harness)
+    }
+
+    fn transport_of(&self, harness: HarnessId) -> Option<TransportKind> {
+        self.registry.transport_of(harness)
+    }
+
+    fn transport_of_connection(&self, connection: RuntimeConnectionId) -> Option<TransportKind> {
+        self.registry.transport_of_connection(connection)
     }
 
     async fn access_facts(
