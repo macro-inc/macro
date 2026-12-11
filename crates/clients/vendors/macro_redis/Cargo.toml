@@ -8,3 +8,7 @@ version = "0.1.0"
 anyhow = { workspace = true }
 redis = { workspace = true, features = ["tokio-rustls-comp"] }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+macro_env_var = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

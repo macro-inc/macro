@@ -18781,7 +18781,9 @@ name = "macro_redis"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "macro_env_var",
  "redis",
+ "tokio",
  "workspace-hack",
 ]
 

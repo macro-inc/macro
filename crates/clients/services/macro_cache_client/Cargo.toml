@@ -8,6 +8,7 @@ version = "0.1.0"
 all = [
   "auth",
   "auth_rate_limit",
+  "email_code_signup_rate_limit",
   "login_code_rate_limit",
   "mobile_welcome_email_rate_limit",
   "notification_rate_limit",
@@ -16,6 +17,7 @@ all = [
 auth = []
 auth_rate_limit = ["dep:email_validator"]
 default = ["all"]
+email_code_signup_rate_limit = []
 login_code_rate_limit = ["dep:email_validator"]
 mobile_welcome_email_rate_limit = []
 notification_rate_limit = ["dep:email_validator"]

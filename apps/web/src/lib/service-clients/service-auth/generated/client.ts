@@ -3683,6 +3683,11 @@ export type passwordlessLoginResponse403 = {
   status: 403;
 };
 
+export type passwordlessLoginResponse429 = {
+  data: string;
+  status: 429;
+};
+
 export type passwordlessLoginResponse500 = {
   data: string;
   status: 500;
@@ -3697,6 +3702,7 @@ export type passwordlessLoginResponseSuccess = (
 export type passwordlessLoginResponseError = (
   | passwordlessLoginResponse400
   | passwordlessLoginResponse403
+  | passwordlessLoginResponse429
   | passwordlessLoginResponse500
 ) & {
   headers: Headers;

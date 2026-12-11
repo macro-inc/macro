@@ -4762,6 +4762,7 @@ export type PasswordlessLoginData = {
 export type PasswordlessLoginErrors = {
     400: string;
     403: string;
+    429: string;
     500: string;
 };
 

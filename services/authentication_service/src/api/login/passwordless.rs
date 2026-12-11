@@ -4,17 +4,20 @@ use axum::{
     http::{HeaderMap, StatusCode, header::USER_AGENT},
     response::{IntoResponse, Response},
 };
+use chrono::Utc;
 use macro_middleware::tracking::ClientIp;
 
 use std::borrow::Cow;
 
 use crate::{
     api::{
-        context::ApiContext, signup_policy::signup_forbidden_response,
+        context::ApiContext, middleware::rate_limit::RATE_LIMIT_ENABLED,
+        signup_policy::signup_forbidden_response,
         webhooks::user::create_user_webhook::revert_unconfirmed_agent,
     },
     generate_password::generate_random_password,
     service::user::email_code_signup::email_code_signup_data,
+    service::user::email_code_signup_ceiling::admit_new_address,
     service::user::signup_meta::SignupClickIds,
 };
 use fusionauth::error::FusionAuthClientError;
@@ -33,6 +36,7 @@ use shared_types::authentication::login::{
             (status = 202, body = SsoRequiredResponse),
             (status = 400, body=String),
             (status = 403, body=String),
+            (status = 429, body=String),
             (status = 500, body=String),
         )
     )]
@@ -129,6 +133,18 @@ pub async fn handler(
                             signup_forbidden_response()
                         })?;
 
+                // Every request that gets this far would make an account, and
+                // per-address and per-IP limits see each one once: count them
+                // across the service and refuse new addresses while they run
+                // far above normal sign-up traffic.
+                if RATE_LIMIT_ENABLED
+                    && admit_new_address(ctx.macro_cache_client.as_ref(), Utc::now())
+                        .await
+                        .is_refused()
+                {
+                    return Err(email_code_signup_paused_response());
+                }
+
                 let mut signup_data = email_code_signup_data(req.is_agent);
                 SignupClickIds::from_parts(
                     header_text(&headers, "x-macro-fbp").as_deref(),
@@ -219,6 +235,14 @@ pub async fn handler(
     };
 
     Ok((StatusCode::OK, Json(body)).into_response())
+}
+
+/// What a new address is told while the email-code signup ceiling is
+/// reached. Plain text: the web app shows the body as the error.
+const EMAIL_CODE_SIGNUP_PAUSED: &str = "We can't create new accounts by email code right now. Please try again later, or continue with Google.";
+
+fn email_code_signup_paused_response() -> Response {
+    (StatusCode::TOO_MANY_REQUESTS, EMAIL_CODE_SIGNUP_PAUSED).into_response()
 }
 
 fn header_text(headers: &HeaderMap, name: &str) -> Option<String> {

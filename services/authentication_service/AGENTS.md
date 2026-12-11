@@ -18,9 +18,9 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
   `/jwt/macro_api_token` refuse programs (403), as new credential routes must;
   minting, linking, merge, delete use `AccountHolderOrInternal`. Never gate on
   `isAgent`; `/internal/artifact_credential` signs only artifact scopes.
-- `POST /login/passwordless` creates the account before any code is used: grant
-  nothing (domain team, referral) until the first redeem
-  (`src/service/user/email_code_signup.rs`).
+- `POST /login/passwordless` makes the account before a code is used, under
+  a global ceiling (`email_code_signup_ceiling.rs`): grant nothing (domain team,
+  referral) until the first redeem (`email_code_signup.rs`).
 - Signup denials never disclose allowlist addresses.
 - Third-party failures answer 502/503 (`UpstreamErrorResponse`), not 500;
   internal gRPC (`authentication_service_rpc`, port 8445, unconditional

@@ -9,6 +9,9 @@ pub mod passwordless_rate_limit;
 #[cfg(feature = "auth_rate_limit")]
 pub mod create_user_rate_limit;
 
+#[cfg(feature = "email_code_signup_rate_limit")]
+mod email_code_signup_rate_limit;
+
 #[cfg(feature = "notification_rate_limit")]
 pub mod notification_rate_limit;
 

@@ -14,6 +14,9 @@
    clears the boxes and refocuses them for retyping. The auth service allows five code
    checks a minute per address; past that the step shows "Too many attempts. Wait a minute,
    then try again." and keeps the code. Requesting a new code does not lift that wait.
+   Deployed auth also answers 429 to a new address (an existing one still gets its code)
+   while more than 10 new addresses asked for codes in five minutes, or 35 in an hour,
+   across the service; the local stack builds without it.
 5. First login auto-creates the user, seeds onboarding content (a "Macro Support x <name>"
    channel, a "Macro how to guide" doc favorite, three sample tasks), and lands on
    `/app/home`. The starter documents share a personal `docs` tag; the
