@@ -1412,7 +1412,9 @@ listed or not.
 Anything CRM has again by domain or address is not restored: it leaves the
 Trash with the rest, and the toast counts it. Sharing again leaves the Trash alone. Removal never
 changes the blocked domains. The SDK has the same through `crm.sharedMailboxes`
-and `crm.trash`.
+and `crm.trash`. A removal or restore reads pipeline rows again at once, as an
+archive does, rather than at the open pipeline's next poll: verify a restored
+company's row gets its Last Interaction back without a reload.
 
 On a local stack, seed sources for a mailbox, stop sharing, remove, and restore one
 company and then all; use made-up `example.*` domains and never a real mailbox.

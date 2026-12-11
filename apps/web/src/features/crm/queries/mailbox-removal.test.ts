@@ -268,7 +268,27 @@ it('reports the counts it was shown for a removal the queue sent later', async (
   expect(effects.forget).not.toHaveBeenCalled();
 });
 
-it('restores what was named and keeps restored records in the cache', async () => {
+it('restores what was named, keeps restored records in the cache, and reads their pipeline rows again', async () => {
+  const pipelineRows = [
+    'crm',
+    'pipeline',
+    'pipe-1',
+    'database-editor',
+    'table-1',
+    'rows',
+    { filter: null, sort: [] },
+  ] as const;
+  const restoredPreview = crmKeys.pipelineRecordPreview(
+    'pipe-1',
+    'company-1'
+  ).queryKey;
+  const otherPreview = crmKeys.pipelineRecordPreview(
+    'pipe-1',
+    'company-2'
+  ).queryKey;
+  client.setQueryData(pipelineRows, { rows: [], version: 1 });
+  client.setQueryData(restoredPreview, null);
+  client.setQueryData(otherPreview, { id: 'company-2', name: 'Globex' });
   effects.restore.mockResolvedValueOnce({
     payload: {
       restoredCompanyIds: ['company-1'],
@@ -309,4 +329,9 @@ it('restores what was named and keeps restored records in the cache', async () =
   );
   await refreshed();
   expect(effects.forget).not.toHaveBeenCalled();
+  await vi.waitFor(() =>
+    expect(client.getQueryState(pipelineRows)?.isInvalidated).toBe(true)
+  );
+  expect(client.getQueryState(restoredPreview)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(otherPreview)?.isInvalidated).toBe(false);
 });

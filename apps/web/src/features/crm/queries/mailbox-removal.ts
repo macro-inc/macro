@@ -28,6 +28,7 @@ import type {
 import { refreshCrmCreateLists } from './create-refresh';
 import type { CrmCreateDependencies } from './dependencies';
 import { crmKeys } from './keys';
+import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
 
 export type RemovalEffects = {
   remove: typeof removeGraphqlCrmMailboxRecords;
@@ -204,9 +205,10 @@ type RemovedRecords = {
 /**
  * Everything a removal or restore changed reads again: the Trash, the shared
  * mailboxes, blocked domains, the records' own reads and lookups by address,
- * the sharing a removal may have stopped, Soup lists, and contacts' company
- * summaries. A removed record's unopened reads go. When the answer could not
- * drop the removed records from the cache, they are dropped here.
+ * pipeline rows and the records' names in pipelines, the sharing a removal
+ * may have stopped, Soup lists, and contacts' company summaries. A removed
+ * record's unopened reads go. When the answer could not drop the removed
+ * records from the cache, they are dropped here.
  */
 async function refreshAfterRemoval(
   deps: RemovalDependencies,
@@ -256,6 +258,12 @@ async function refreshAfterRemoval(
           recordReads(query),
       }),
       deps.client.invalidateQueries({ queryKey: soupKeys._def }),
+      invalidatePipelineRecordQueries(
+        deps.client,
+        [...records.companies, ...records.contacts],
+        () => true,
+        false
+      ),
     ])
   );
   await span.span('crm.mailbox_removal.refresh.soup', async () =>
