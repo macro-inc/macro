@@ -1,3 +1,4 @@
+import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import { DEFAULT_VIEW_SHELL_BREAKPOINT_THRESHOLDS } from '@app/components/view-shell/view-shell-layout';
 import { AgentSessionProvider } from '@app/features/block-agent/agent-session-provider';
 import { AgentComposer } from '@app/features/block-agent/component/AgentComposer';
@@ -457,9 +458,16 @@ export function AgentSessionPane(props: {
   onSessionId: (sessionId: string) => void;
   onDeleted: (sessionId: string) => void;
 }) {
+  const inlinePreviewLayout = useInlinePreviewLayout();
   return (
     <>
-      <FloatRegion region="dock" priority={10} />
+      {/* Beside the list on a wide touch pane the session is part of the
+          Agents view, which has no Back, so the dock stays its way out. */}
+      <FloatRegion
+        region="dock"
+        priority={10}
+        active={() => !inlinePreviewLayout()}
+      />
       <AgentSessionProvider blockId={props.id} onSessionId={props.onSessionId}>
         <AgentChangesProvider>
           <ChangesSplit>

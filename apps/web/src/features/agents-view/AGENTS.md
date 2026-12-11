@@ -36,8 +36,8 @@ model selector. Transcripts and runtime live in `features/block-agent`.
 - The phone composer keeps file inputs and overlay owners mounted while
   collapsed. Item drops follow the
   [AI composer guide](../../lib/core/component/AI/AGENTS.md).
-- Suppress the mobile dock only in active session hosts, via an empty
-  `FloatRegion`; mark drawer destinations `referredFrom: 'agents'`.
+- Hide the mobile dock (empty `FloatRegion`) only in full-pane session hosts,
+  never beside a wide touch list; mark drawer destinations `referredFrom: 'agents'`.
 - Omit `SplitHeaderScope.TopBar.leading` when a mobile Routines header owns
   navigation: a hidden placeholder still renders an empty island.
 
