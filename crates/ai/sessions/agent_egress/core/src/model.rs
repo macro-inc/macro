@@ -286,14 +286,22 @@ impl SessionGrant {
     /// for: [`Self::held_prompter`] for every call spending their access,
     /// and the owner's own turn too for a write they confirm
     /// ([`owner_confirms`](crate::approval::owner_confirms)).
-    pub fn approval_prompter(&self, server_slug: &str, tool: &str) -> Option<&TurnPrompter> {
+    ///
+    /// `endpoint` is the endpoint of the integration the call goes to,
+    /// where the upstream names one.
+    pub fn approval_prompter(
+        &self,
+        server_slug: &str,
+        endpoint: Option<&str>,
+        tool: &str,
+    ) -> Option<&TurnPrompter> {
         use crate::approval::{owner_confirms, spends_owner_access};
         match self.held_prompter() {
             Some(prompter) => spends_owner_access(server_slug, tool).then_some(prompter),
             None => self
                 .prompter
                 .as_ref()
-                .filter(|_| owner_confirms(server_slug, tool)),
+                .filter(|_| owner_confirms(server_slug, endpoint, tool)),
         }
     }
 
@@ -1010,6 +1018,12 @@ pub struct UpstreamCall {
     scope: Vec<(HeaderName, HeaderValue)>,
     on_failure: Option<UpstreamFailed>,
     served_by: Option<integrations_core::served::ServedBy>,
+    /// The named endpoint of its integration the call addresses, where the
+    /// source names one (a Macro Connect provider's MCP server).
+    endpoint: Option<String>,
+    /// Every endpoint of an integration served from more than one address;
+    /// empty when [`Self::url`] is the only one. See [`Self::fanned`].
+    endpoints: Vec<UpstreamCall>,
 }
 
 impl UpstreamCall {
@@ -1036,6 +1050,8 @@ impl UpstreamCall {
             scope: Vec::new(),
             on_failure: None,
             served_by: None,
+            endpoint: None,
+            endpoints: Vec::new(),
         }
     }
 
@@ -1079,6 +1095,8 @@ impl UpstreamCall {
             scope: Vec::new(),
             on_failure: None,
             served_by: None,
+            endpoint: None,
+            endpoints: Vec::new(),
         })
     }
 
@@ -1111,6 +1129,8 @@ impl UpstreamCall {
             scope: Vec::new(),
             on_failure: None,
             served_by: None,
+            endpoint: None,
+            endpoints: Vec::new(),
         })
     }
 
@@ -1148,6 +1168,34 @@ impl UpstreamCall {
     pub fn served_by(mut self, by: integrations_core::served::ServedBy) -> Self {
         self.served_by = Some(by);
         self
+    }
+
+    /// The same call, addressing its integration's endpoint `endpoint`.
+    #[must_use]
+    pub fn at_endpoint(mut self, endpoint: Option<String>) -> Self {
+        self.endpoint = endpoint;
+        self
+    }
+
+    /// The endpoint of its integration the call addresses, where named.
+    pub fn endpoint(&self) -> Option<&str> {
+        self.endpoint.as_deref()
+    }
+
+    /// The same call, standing for every one of `endpoints`: an
+    /// integration whose tools are served from more than one address.
+    #[must_use]
+    pub fn with_endpoints(mut self, endpoints: Vec<UpstreamCall>) -> Self {
+        self.endpoints = endpoints;
+        self
+    }
+
+    /// The endpoints of an integration served from more than one address,
+    /// when it is one: the proxy then answers the MCP session itself, lists
+    /// every endpoint's tools as one server's, and sends each call to the
+    /// endpoint that listed its tool. `None` for a call to one address.
+    pub fn fanned(&self) -> Option<&[UpstreamCall]> {
+        (self.endpoints.len() > 1).then_some(self.endpoints.as_slice())
     }
 
     /// Who serves the call, where a connection backs it.
@@ -1198,6 +1246,7 @@ impl UpstreamCall {
         call.scope = scope;
         call.on_failure = on_failure;
         call.served_by = served_by;
+        call.endpoint = self.endpoint;
         Ok(call)
     }
 }

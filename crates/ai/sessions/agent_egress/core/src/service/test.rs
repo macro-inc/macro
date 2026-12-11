@@ -2120,4 +2120,5 @@ async fn an_approved_held_call_strips_echoed_sensitive_custom_headers() {
 mod account;
 mod actor;
 mod connector;
+mod fanout;
 mod telemetry;

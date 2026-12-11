@@ -520,7 +520,15 @@ fn only_drives_writes_wait_for_the_owner_in_their_own_turn() {
         "trash_file",
         "update_file",
     ] {
-        assert!(owner_confirms("google_drive", write), "{write}");
+        assert!(owner_confirms("google_drive", None, write), "{write}");
+        assert!(
+            owner_confirms("google", Some("drive"), write),
+            "{write} reached through the whole integration"
+        );
+        assert!(
+            !owner_confirms("google", Some("sheets"), write),
+            "{write} on another endpoint of the integration"
+        );
     }
     for read in [
         "download_file_content",
@@ -532,13 +540,18 @@ fn only_drives_writes_wait_for_the_owner_in_their_own_turn() {
         "read_file_content",
         "search_files",
     ] {
-        assert!(!owner_confirms("google_drive", read), "{read}");
+        assert!(!owner_confirms("google_drive", None, read), "{read}");
+        assert!(!owner_confirms("google", Some("drive"), read), "{read}");
     }
     assert!(
-        !owner_confirms("linear", "create_file"),
+        !owner_confirms("linear", None, "create_file"),
         "another app's tool of the same name is not Drive's"
     );
-    assert!(!owner_confirms(MACRO_SERVER_SLUG, "trash_file"));
+    assert!(!owner_confirms(MACRO_SERVER_SLUG, None, "trash_file"));
+    assert!(
+        !owner_confirms("google", None, "trash_file"),
+        "an unnamed endpoint of the integration is not Drive"
+    );
 }
 
 /// Hold `call` in-process on a task, and the approval it is waiting on once

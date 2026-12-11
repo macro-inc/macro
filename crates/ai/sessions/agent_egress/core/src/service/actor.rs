@@ -151,7 +151,7 @@ where
                     connected_since_listing_text(&connect_tool_owner(grant, destination)),
                 ));
             }
-            Reach::Upstream(upstream) => upstream,
+            Reach::Upstream(upstream) => *upstream,
             Reach::Listed(result) => return listing_response(id, result, destination),
             Reach::Refused(text) => return Ok(tool_result_response(id, text)),
         };
@@ -170,9 +170,8 @@ where
                 ));
             }
         }
-        exchange_result(
+        self.exchange_result(
             transport.as_ref(),
-            self.audit.as_ref(),
             caller,
             acting_user,
             upstream,
@@ -232,9 +231,9 @@ where
             Err(error) => return Err(error),
         };
         Ok(match resolution {
-            McpResolution::Connected(call) => Reach::Upstream(call),
+            McpResolution::Connected(call) => Reach::Upstream(Box::new(call)),
             // Lists the app's real tools; a call waits for a connection.
-            McpResolution::Unconnected(call) if listing => Reach::Upstream(call),
+            McpResolution::Unconnected(call) if listing => Reach::Upstream(Box::new(call)),
             McpResolution::NotConnected | McpResolution::Unavailable if listing => {
                 Reach::Listed(connect_prompt_listing(&name()))
             }
@@ -264,7 +263,7 @@ fn connect_tool_owner(grant: &SessionGrant, destination: &McpDestination) -> Str
 /// Where an actor's MCP exchange goes.
 pub(super) enum Reach {
     /// The upstream the account's connection reaches.
-    Upstream(UpstreamCall),
+    Upstream(Box<UpstreamCall>),
     /// No upstream: list these tools in its place.
     Listed(Value),
     /// No upstream: answer a tool call with this text.
@@ -322,31 +321,49 @@ where
                     &connect_tool_owner(grant, destination),
                 )));
             }
-            Reach::Upstream(upstream) => upstream,
+            Reach::Upstream(upstream) => *upstream,
             Reach::Listed(result) => return Ok(result),
             Reach::Refused(text) => return Ok(tool_error_result(text)),
         };
-        if !listing
-            && let Some(text) = self
-                .hold_owner_call(grant, user, destination, &request)
-                .await?
-        {
-            return Ok(tool_error_result(text));
-        }
         let transport = self
             .actor_mcp
             .clone()
             .ok_or(EgressError::Unauthenticated("actor transport unavailable"))?;
-        match traced_exchange(
-            transport.as_ref(),
-            self.audit.as_ref(),
-            McpCaller::of(grant),
-            user.clone(),
-            upstream,
-            destination,
-            request,
-        )
-        .await
+        if !listing {
+            // The endpoint a fanned integration's call goes to decides
+            // whether the owner confirms it.
+            let endpoint = match upstream.fanned() {
+                Some(_) => self
+                    .route(
+                        transport.as_ref(),
+                        McpCaller::of(grant),
+                        user,
+                        &upstream,
+                        destination,
+                        request.clone(),
+                    )
+                    .await?
+                    .endpoint()
+                    .map(str::to_owned),
+                None => upstream.endpoint().map(str::to_owned),
+            };
+            if let Some(text) = self
+                .hold_owner_call(grant, user, destination, endpoint.as_deref(), &request)
+                .await?
+            {
+                return Ok(tool_error_result(text));
+            }
+        }
+        match self
+            .exchange_upstream(
+                transport.as_ref(),
+                McpCaller::of(grant),
+                user.clone(),
+                upstream,
+                destination,
+                request,
+            )
+            .await
         {
             Ok(result) => Ok(result),
             // Refused before it ran: the caller paces and retries it.
@@ -376,6 +393,7 @@ where
         grant: &SessionGrant,
         user: &MacroUserIdStr<'static>,
         destination: &McpDestination,
+        endpoint: Option<&str>,
         request: &Value,
     ) -> Result<Option<String>, EgressError> {
         if *user != grant.owner {
@@ -396,7 +414,7 @@ where
             .as_str()
             .unwrap_or_default()
             .to_owned();
-        let Some(prompter) = grant.approval_prompter(&server_slug, &tool) else {
+        let Some(prompter) = grant.approval_prompter(&server_slug, endpoint, &tool) else {
             return Ok(None);
         };
         let status = self
@@ -422,7 +440,7 @@ where
 }
 
 /// What a call the upstream refused with HTTP 429 says: it did not run.
-const RATE_LIMITED: &str = "The app is rate limiting the selected account; this call did not run. Make fewer calls and try again later.";
+pub(super) const RATE_LIMITED: &str = "The app is rate limiting the selected account; this call did not run. Make fewer calls and try again later.";
 
 /// One MCP exchange with an upstream server, as an outbound span: where it
 /// went, how big it was and how it ended. Never its arguments or result.
@@ -450,6 +468,7 @@ pub(super) async fn traced_exchange(
         server.address = upstream.url().host_str().unwrap_or_default(),
         app.kind = app_kind,
         app.key = app_key,
+        mcp.endpoint = upstream.endpoint().unwrap_or_default(),
         mcp.method = request["method"].as_str().unwrap_or_default(),
         mcp.request_bytes = tracing::field::Empty,
         mcp.response_bytes = tracing::field::Empty,
@@ -550,52 +569,51 @@ fn json_bytes(value: &Value) -> i64 {
 /// What a failed call says: it may have run upstream before failing.
 pub(super) const UNKNOWN_OUTCOME: &str = "The selected account's tool could not complete. Its outcome may be unknown; check state before retrying writes.";
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "one exchange's parts, passed through"
-)]
-async fn exchange_result(
-    transport: &dyn crate::ports::ActorMcpTransport,
-    audit: Option<&std::sync::Arc<dyn integrations_core::served::AuditSink>>,
-    caller: McpCaller,
-    actor: macro_user_id::user_id::MacroUserIdStr<'static>,
-    upstream: UpstreamCall,
-    destination: &McpDestination,
-    request: Value,
-    listing: bool,
-) -> Result<ProxyResponse, EgressError> {
-    let id = request["id"].clone();
-    let result = match traced_exchange(
-        transport,
-        audit,
-        caller,
-        actor,
-        upstream,
-        destination,
-        request,
-    )
-    .await
-    {
-        Ok(result) => result,
-        Err(EgressError::RateLimited { .. }) if !listing => {
-            return Ok(tool_result_response(id, RATE_LIMITED.into()));
+impl<Sessions, Credentials, Tokens, Forward, Approvals>
+    EgressServiceImpl<Sessions, Credentials, Tokens, Forward, Approvals>
+{
+    /// One exchange as the JSON-RPC response the sandbox reads; a call that
+    /// could not run is an `isError` result saying why.
+    #[expect(
+        clippy::too_many_arguments,
+        reason = "one exchange's parts, passed through"
+    )]
+    async fn exchange_result(
+        &self,
+        transport: &dyn crate::ports::ActorMcpTransport,
+        caller: McpCaller,
+        actor: macro_user_id::user_id::MacroUserIdStr<'static>,
+        upstream: UpstreamCall,
+        destination: &McpDestination,
+        request: Value,
+        listing: bool,
+    ) -> Result<ProxyResponse, EgressError> {
+        let id = request["id"].clone();
+        let result = match self
+            .exchange_upstream(transport, caller, actor, upstream, destination, request)
+            .await
+        {
+            Ok(result) => result,
+            Err(EgressError::RateLimited { .. }) if !listing => {
+                return Ok(tool_result_response(id, RATE_LIMITED.into()));
+            }
+            Err(error) if !listing => {
+                tracing::warn!(?error, "actor MCP exchange failed");
+                return Ok(tool_result_response(id, UNKNOWN_OUTCOME.into()));
+            }
+            Err(error) => return Err(error),
+        };
+        if listing {
+            return listing_response(id, result, destination);
         }
-        Err(error) if !listing => {
-            tracing::warn!(?error, "actor MCP exchange failed");
-            return Ok(tool_result_response(id, UNKNOWN_OUTCOME.into()));
-        }
-        Err(error) => return Err(error),
-    };
-    if listing {
-        return listing_response(id, result, destination);
+        json_response(&json!({"jsonrpc": "2.0", "id": id, "result": result}))
     }
-    json_response(&json!({"jsonrpc": "2.0", "id": id, "result": result}))
 }
 
 /// A `tools/list` answer as the sandbox sees it: tools that already choose
 /// an account are left out, and every tool that spends one takes
 /// `acting_as`.
-fn listing_response(
+pub(super) fn listing_response(
     id: Value,
     mut result: Value,
     destination: &McpDestination,
@@ -624,7 +642,7 @@ fn listing_response(
     json_response(&json!({"jsonrpc": "2.0", "id": id, "result": result}))
 }
 
-fn json_response(body: &Value) -> Result<ProxyResponse, EgressError> {
+pub(super) fn json_response(body: &Value) -> Result<ProxyResponse, EgressError> {
     let body = serde_json::to_vec(body)
         .map_err(|error| EgressError::Internal(rootcause::report!(error).into()))?;
     let mut response = ProxyResponse::new(full_body(body.into()));

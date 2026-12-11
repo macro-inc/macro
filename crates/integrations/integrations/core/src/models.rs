@@ -1185,6 +1185,14 @@ pub struct Upstream {
     signer: Option<Arc<dyn RequestSigner>>,
     on_failure: Option<UpstreamFailed>,
     by: crate::served::ServedBy,
+    /// The named endpoint (MCP server) of its integration this addresses,
+    /// where the source names one.
+    endpoint: Option<crate::serving::EndpointName>,
+    /// Every endpoint of an integration that has more than one, each its
+    /// own upstream: the proxy serves their tools as one server and sends
+    /// each call to the endpoint that listed its tool. Empty for an
+    /// integration reached at one address.
+    endpoints: Vec<Upstream>,
 }
 
 /// What a source hands out with an [`Upstream`] it caches (an agent
@@ -1242,7 +1250,36 @@ impl Upstream {
             signer: None,
             on_failure: None,
             by,
+            endpoint: None,
+            endpoints: Vec::new(),
         }
+    }
+
+    /// The same upstream, naming the endpoint of its integration it
+    /// addresses.
+    #[must_use]
+    pub fn at_endpoint(mut self, endpoint: crate::serving::EndpointName) -> Self {
+        self.endpoint = Some(endpoint);
+        self
+    }
+
+    /// The endpoint of its integration this addresses, if named.
+    pub fn endpoint(&self) -> Option<&crate::serving::EndpointName> {
+        self.endpoint.as_ref()
+    }
+
+    /// The same upstream, standing for every one of `endpoints`: an
+    /// integration whose tools are served from more than one address.
+    #[must_use]
+    pub fn with_endpoints(mut self, endpoints: Vec<Upstream>) -> Self {
+        self.endpoints = endpoints;
+        self
+    }
+
+    /// Every endpoint of an integration served from more than one address;
+    /// empty when [`Self::url`] is the only one.
+    pub fn endpoints(&self) -> &[Upstream] {
+        &self.endpoints
     }
 
     /// The same upstream, telling `on_failure` when a call through it fails.
@@ -1272,6 +1309,8 @@ impl Upstream {
             signer: Some(signer),
             on_failure: None,
             by,
+            endpoint: None,
+            endpoints: Vec::new(),
         }
     }
 
@@ -1312,6 +1351,8 @@ impl fmt::Debug for Upstream {
             .field("signed", &self.signer.is_some())
             .field("reports_failures", &self.on_failure.is_some())
             .field("by", &self.by)
+            .field("endpoint", &self.endpoint)
+            .field("endpoints", &self.endpoints.len())
             .finish_non_exhaustive()
     }
 }

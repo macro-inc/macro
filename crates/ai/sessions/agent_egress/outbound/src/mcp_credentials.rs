@@ -273,11 +273,27 @@ fn actor(caller: McpCaller) -> Actor {
 
 /// The upstream as the proxy stamps it. Its constructors are what refuse a
 /// non-https endpoint, and they are the only way to pair a URL with a
-/// credential.
+/// credential. An integration served from several endpoints carries each,
+/// stamped the same way.
 fn upstream_call(
     upstream: Upstream,
     connector: Option<&ConnectorOrigin>,
 ) -> Result<UpstreamCall, EgressError> {
+    let endpoints = upstream
+        .endpoints()
+        .iter()
+        .cloned()
+        .map(|endpoint| one_call(endpoint, connector))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(one_call(upstream, connector)?.with_endpoints(endpoints))
+}
+
+/// [`upstream_call`] for one address.
+fn one_call(
+    upstream: Upstream,
+    connector: Option<&ConnectorOrigin>,
+) -> Result<UpstreamCall, EgressError> {
+    let endpoint = upstream.endpoint().map(|name| name.as_str().to_owned());
     if let Some(signer) = upstream.signer() {
         let connector =
             connector.ok_or_else(|| EgressError::InsecureUpstream(upstream.url().clone()))?;
@@ -291,6 +307,7 @@ fn upstream_call(
             call.scoped_by(upstream.headers().clone())
                 .reporting_failures_to(upstream.on_failure().cloned())
                 .served_by(upstream.served_by().clone())
+                .at_endpoint(endpoint)
         });
     }
     let call = match upstream.bearer() {
@@ -303,7 +320,8 @@ fn upstream_call(
     Ok(call
         .scoped_by(upstream.headers().clone())
         .reporting_failures_to(upstream.on_failure().cloned())
-        .served_by(upstream.served_by().clone()))
+        .served_by(upstream.served_by().clone())
+        .at_endpoint(endpoint))
 }
 
 impl<Connections> McpCredentials for ConnectorsMcpCredentials<Connections>

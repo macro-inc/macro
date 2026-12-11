@@ -1,6 +1,6 @@
 //! An account's own MCP exchanges, outside any session.
 
-use super::actor::{Reach, UNKNOWN_OUTCOME, traced_exchange};
+use super::actor::{Reach, UNKNOWN_OUTCOME};
 use super::*;
 use crate::model::{McpCaller, calls_connect_tool, tool_error_result};
 use integrations_core::models::Selection;
@@ -56,7 +56,7 @@ where
                     name()
                 )));
             }
-            Reach::Upstream(upstream) => upstream,
+            Reach::Upstream(upstream) => *upstream,
             Reach::Listed(result) => return Ok(result),
             Reach::Refused(text) => return Ok(tool_error_result(text)),
         };
@@ -64,16 +64,16 @@ where
             .actor_mcp
             .clone()
             .ok_or(EgressError::Unauthenticated("actor transport unavailable"))?;
-        match traced_exchange(
-            transport.as_ref(),
-            self.audit.as_ref(),
-            McpCaller::Account,
-            user.clone(),
-            upstream,
-            destination,
-            request,
-        )
-        .await
+        match self
+            .exchange_upstream(
+                transport.as_ref(),
+                McpCaller::Account,
+                user.clone(),
+                upstream,
+                destination,
+                request,
+            )
+            .await
         {
             Ok(result) => Ok(result),
             // Refused before it ran: the caller paces and retries it.

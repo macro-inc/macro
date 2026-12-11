@@ -80,7 +80,7 @@ impl GrantConnection {
     }
 
     /// The first MCP server the catalog lists for the grant's provider: the
-    /// one a single address (the egress proxy's) reaches.
+    /// one a single address reaches.
     fn first_server(&self) -> Result<&str, Report> {
         self.mcp_servers.first().map(String::as_str).ok_or_else(|| {
             rootcause::report!("the connector lists no MCP server for this grant's provider")
@@ -366,15 +366,45 @@ impl McpConnection<McpServer> for ConnectorApp {
         }
     }
 
+    /// The provider's MCP server for the egress proxy, named; a provider
+    /// with more than one stands for all of them
+    /// ([`Upstream::with_endpoints`]), so the proxy serves every server's
+    /// tools at the one address a session reaches the integration by, not
+    /// only the first's. A server Macro can't name is left out.
     async fn upstream(&self) -> Result<Upstream, Report> {
         self.0.token().await?;
-        let url = self.0.mcp_endpoint(self.0.first_server()?).await?;
-        Ok(Upstream::signed(
+        let first = self.0.first_server()?;
+        let primary = self.addressed(first).await?;
+        if self.0.mcp_servers.len() <= 1 {
+            return Ok(primary);
+        }
+        let mut endpoints = Vec::with_capacity(self.0.mcp_servers.len());
+        for server in &self.0.mcp_servers {
+            if EndpointName::parse(server).is_err() {
+                tracing::warn!(server = %server, "the connector names an MCP server Macro can't name; leaving it out");
+                continue;
+            }
+            endpoints.push(self.addressed(server).await?);
+        }
+        Ok(primary.with_endpoints(endpoints))
+    }
+}
+
+impl ConnectorApp {
+    /// The grant's MCP server `server` as an upstream, signed per request
+    /// and named by its endpoint where Macro can name it.
+    async fn addressed(&self, server: &str) -> Result<Upstream, Report> {
+        let url = self.0.mcp_endpoint(server).await?;
+        let upstream = Upstream::signed(
             url,
             self.0.clone() as Arc<dyn RequestSigner>,
             HeaderMap::new(),
             self.served_by(),
-        ))
+        );
+        Ok(match EndpointName::parse(server) {
+            Ok(endpoint) => upstream.at_endpoint(endpoint),
+            Err(_) => upstream,
+        })
     }
 }
 

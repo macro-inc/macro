@@ -89,10 +89,12 @@ pub fn spends_owner_access(server_slug: &str, tool: &str) -> bool {
 }
 
 /// Connected apps whose tools that change the owner's data wait for the
-/// owner even in a turn they prompted themselves, by tool name: Macro
-/// Connect's Google Drive, whose users confirm every change to their Drive.
-const OWNER_CONFIRMED_WRITES: [(&str, &[&str]); 1] = [(
-    "google_drive",
+/// owner even in a turn they prompted themselves, by integration, endpoint
+/// and tool name: Macro Connect's Google Drive, whose users confirm every
+/// change to their Drive, however the session reaches it.
+const OWNER_CONFIRMED_WRITES: [(&str, &str, &[&str]); 1] = [(
+    "google",
+    "drive",
     &[
         "copy_file",
         "create_file",
@@ -105,11 +107,22 @@ const OWNER_CONFIRMED_WRITES: [(&str, &[&str]); 1] = [(
 
 /// Whether calling `tool` on `server_slug` waits for the owner's approval
 /// even in their own turn: it changes their data in an app that asks first.
+///
+/// `endpoint` is the endpoint of the integration the call goes to, where
+/// the upstream names one (`google` reached at its `drive` server). A slug
+/// that names an endpoint itself (`google_drive`, as agents pinned it
+/// before integrations were reached whole) counts as that endpoint.
 #[must_use]
-pub fn owner_confirms(server_slug: &str, tool: &str) -> bool {
+pub fn owner_confirms(server_slug: &str, endpoint: Option<&str>, tool: &str) -> bool {
     OWNER_CONFIRMED_WRITES
         .iter()
-        .any(|(slug, tools)| *slug == server_slug && tools.contains(&tool))
+        .any(|(integration, confirmed, tools)| {
+            let reached = match endpoint {
+                Some(endpoint) => server_slug == *integration && endpoint == *confirmed,
+                None => server_slug == format!("{integration}_{confirmed}"),
+            };
+            reached && tools.contains(&tool)
+        })
 }
 
 /// Sends an approved call upstream. Built by the proxy over its own

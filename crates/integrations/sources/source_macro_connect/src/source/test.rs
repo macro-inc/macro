@@ -591,7 +591,47 @@ async fn a_linear_grant_serves_linears_mcp_server_through_the_proxy(pool: PgPool
         format!("{}/proxy/linear/mcp/linear", server.uri())
     );
     assert!(upstream.headers().is_empty());
+    assert!(upstream.endpoints().is_empty(), "one server, one address");
     assert!(upstream.signer().is_some());
+}
+
+/// Google's grant reaches every MCP server its provider lists: the upstream
+/// addresses the first and carries each, named, so the egress proxy serves
+/// Docs and Sheets too, not only Drive.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../integrations/outbound/fixtures", scripts("users"))
+)]
+async fn a_google_grant_carries_every_mcp_server_as_an_endpoint(pool: PgPool) {
+    let (server, upstream) = rest_grant_upstream(&pool, "google", "google").await;
+    assert_eq!(
+        upstream.url().as_str(),
+        format!("{}/proxy/google/mcp/drive", server.uri())
+    );
+    let endpoints: Vec<(String, String)> = upstream
+        .endpoints()
+        .iter()
+        .map(|endpoint| {
+            (
+                endpoint.endpoint().unwrap().as_str().to_owned(),
+                endpoint.url().path().to_owned(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        endpoints,
+        [
+            ("drive".to_owned(), "/proxy/google/mcp/drive".to_owned()),
+            ("docs".to_owned(), "/proxy/google/mcp/docs".to_owned()),
+            ("sheets".to_owned(), "/proxy/google/mcp/sheets".to_owned()),
+        ]
+    );
+    assert!(
+        upstream
+            .endpoints()
+            .iter()
+            .all(|endpoint| endpoint.signer().is_some())
+    );
 }
 
 /// Slack's MCP server is named by the catalog and reached only through the

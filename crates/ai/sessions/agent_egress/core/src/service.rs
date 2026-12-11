@@ -91,6 +91,8 @@ pub struct EgressServiceImpl<Sessions, Credentials, Tokens, Forward, Approvals =
     approvals: Approvals,
     actor_mcp: Option<Arc<dyn crate::ports::ActorMcpTransport>>,
     audit: Option<Arc<dyn integrations_core::served::AuditSink>>,
+    /// Which endpoint of a fanned integration serves each listed tool.
+    routes: Arc<fanout::EndpointRoutes>,
 }
 
 impl<Sessions, Credentials, Tokens, Forward>
@@ -133,6 +135,7 @@ where
             approvals: RefuseHeldCalls,
             actor_mcp: None,
             audit: None,
+            routes: Arc::default(),
         }
     }
 }
@@ -170,6 +173,7 @@ impl<Sessions, Credentials, Tokens, Forward, Approvals>
             approvals,
             actor_mcp: self.actor_mcp,
             audit: self.audit,
+            routes: self.routes,
         }
     }
 }
@@ -418,6 +422,16 @@ where
             }
         };
 
+        // An integration served from several endpoints has no one upstream
+        // to forward to: the proxy serves it as one MCP server.
+        if let EgressTarget::McpServer(destination) = &target
+            && call.fanned().is_some()
+        {
+            return self
+                .serve_fanned(token, &grant, destination, call, request)
+                .await;
+        }
+
         tracing::info!(
             session = %grant.session,
             upstream = %target.name(),
@@ -480,7 +494,9 @@ where
                 }
             };
             if let Some((call, prompter)) = ToolsCall::parse(&bytes).and_then(|call| {
-                let prompter = grant.approval_prompter(&server_slug, &call.name)?.clone();
+                let prompter = grant
+                    .approval_prompter(&server_slug, upstream.endpoint(), &call.name)?
+                    .clone();
                 Some((call, prompter))
             }) {
                 let forward = Arc::clone(&self.forward);
@@ -906,3 +922,4 @@ fn cancelled_request_id(body: &[u8]) -> Option<serde_json::Value> {
 mod account;
 mod actor;
 mod audit;
+mod fanout;
