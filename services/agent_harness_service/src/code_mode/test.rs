@@ -644,6 +644,10 @@ enum ScopeEnforcement {
     /// The service accepts no Macro API token, so the credential grants
     /// nothing there.
     NoMacroCredential,
+    /// `agent_correlation_inbound::refuse_signed_scopes`: the service
+    /// fetches whatever its caller names, so it refuses every credential that
+    /// signs a scope and only an unscoped session reaches it.
+    RefusesScopes,
 }
 
 /// Decided per host when it is added.
@@ -666,19 +670,19 @@ fn enforcement(host: SdkHost) -> ScopeEnforcement {
         // CloudFront serves document content only to URLs the storage service
         // signs; the editing worker accepts only document tokens the storage
         // service mints with a POST a generation session can't make, and its
-        // routes edit documents, which a run that sends nothing may do;
-        // unfurl previews public links for any caller.
-        SdkHost::DocumentContent | SdkHost::EditingWorker | SdkHost::Unfurl => {
-            ScopeEnforcement::NoMacroCredential
-        }
+        // routes edit documents, which a run that sends nothing may do.
+        SdkHost::DocumentContent | SdkHost::EditingWorker => ScopeEnforcement::NoMacroCredential,
+        // Unfurl fetches the URL its caller names, which carries whatever the
+        // caller puts in it.
+        SdkHost::Unfurl => ScopeEnforcement::RefusesScopes,
     }
 }
 
 /// Every host the SDK can reach, including the ones it falls back to when
 /// code mode passes none, is one code mode knows, and its service holds a
 /// scoped session's credential to its scope: it checks the scope on a path
-/// the scope understands, or accepts no Macro credential and the SDK calls
-/// nothing there outside either scope.
+/// the scope understands, refuses every scoped credential, or accepts no
+/// Macro credential and the SDK calls nothing there outside either scope.
 #[test]
 fn every_sdk_host_holds_a_scoped_credential_to_its_scope() {
     use std::str::FromStr;
@@ -710,7 +714,7 @@ fn every_sdk_host_holds_a_scoped_credential_to_its_scope() {
                     ),
                     "{environment} {name} ({url}) serves under a prefix the scope doesn't strip"
                 ),
-                ScopeEnforcement::NoMacroCredential => {}
+                ScopeEnforcement::NoMacroCredential | ScopeEnforcement::RefusesScopes => {}
             }
         }
     }

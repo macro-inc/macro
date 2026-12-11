@@ -30337,19 +30337,27 @@ dependencies = [
 name = "unfurl_service"
 version = "0.1.0"
 dependencies = [
+ "agent_correlation_inbound",
  "anyhow",
+ "aws-sdk-secretsmanager",
  "axum",
  "bytes",
  "doppler-config",
  "futures",
- "http 1.4.0",
  "http-body-util",
+ "jsonwebtoken 10.3.0",
+ "macro_auth",
+ "macro_authorization_core",
+ "macro_authorization_inbound",
+ "macro_authorization_outbound",
+ "macro_aws_config",
  "macro_config",
  "macro_cors",
  "macro_entrypoint",
  "macro_env",
  "reqwest 0.13.4",
  "scraper",
+ "secretsmanager_client",
  "serde",
  "serde_json",
  "tokio",
@@ -30361,6 +30369,7 @@ dependencies = [
  "url",
  "utoipa",
  "utoipa-swagger-ui",
+ "uuid",
  "workspace-hack",
 ]
 

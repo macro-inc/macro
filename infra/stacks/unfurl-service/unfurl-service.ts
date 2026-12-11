@@ -34,6 +34,7 @@ type CreateUnfurlServiceArgs = {
   serviceContainerPort: number;
   containerEnvVars?: { name: string; value: pulumi.Output<string> | string }[];
   healthCheckPath: string;
+  secretKeyArns: (pulumi.Output<string> | string)[];
   tags: { [key: string]: string };
 };
 
@@ -56,6 +57,7 @@ export class UnfurlService extends pulumi.ComponentResource {
       healthCheckPath,
       containerEnvVars,
       cloudStorageClusterName,
+      secretKeyArns,
       tags,
     }: CreateUnfurlServiceArgs,
     opts?: pulumi.ComponentResourceOptions
@@ -124,6 +126,34 @@ export class UnfurlService extends pulumi.ComponentResource {
         },
         managedPolicyArns: [],
         tags: this.tags,
+      },
+      { parent: this }
+    );
+
+    // Secrets Manager access for JWT validation
+    const secretsPolicy = new aws.iam.Policy(
+      `${BASE_NAME}-secrets-policy`,
+      {
+        policy: {
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Action: ['secretsmanager:GetSecretValue'],
+              Resource: [...secretKeyArns],
+              Effect: 'Allow',
+            },
+          ],
+        },
+        tags: this.tags,
+      },
+      { parent: this }
+    );
+
+    new aws.iam.RolePolicyAttachment(
+      `${BASE_NAME}-secrets-policy-attachment`,
+      {
+        role: this.role.name,
+        policyArn: secretsPolicy.arn,
       },
       { parent: this }
     );

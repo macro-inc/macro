@@ -1,10 +1,10 @@
 import { t } from '@app/lib/i18n';
+import { ProxiedImage } from '@core/component/ProxiedImage';
 import { useUnfurl } from '@core/signal/unfurl';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import LinkIcon from '@icon/system/regular/link.svg';
 import DeleteIcon from '@icon/system/regular/x.svg';
-import { proxyResource } from '@service-unfurl/client';
 import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { useProperty } from '../../core/context';
@@ -218,7 +218,7 @@ const LinkChip: Component<LinkChipProps> = (props) => {
   const faviconUrl = () => {
     const data = unfurl();
     if (data?.type === 'success' && data.data.favicon_url) {
-      return proxyResource(data.data.favicon_url);
+      return data.data.favicon_url;
     }
     return null;
   };
@@ -250,10 +250,9 @@ const LinkChip: Component<LinkChipProps> = (props) => {
             }
             fallback={<LinkIcon class="size-3.5 text-ink-muted" />}
           >
-            <img
+            <ProxiedImage
               src={faviconUrl()!}
               class="size-4 object-cover rounded-sm"
-              crossorigin="anonymous"
               alt="favicon"
               onError={() => {
                 setImageError(true);

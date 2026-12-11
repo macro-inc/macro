@@ -965,10 +965,6 @@ Each step is useful by itself and ships behind the artifacts feature flag.
 
 Known gaps in the code:
 
-- The unfurl service takes no credential and fetches any URL it is given,
-  so a page could carry data out through it, and so can a background run
-  today (`POST /unfurl/bulk` is a read in every scope). Either the frame
-  refuses it for pages or the service learns to refuse scoped credentials.
 - The runtime must use `POST /databases/query/read` for a page at
   "Can view". The generic SQL route also accepts writes.
 - Starting an agent session is refused by both scopes. The exception that

@@ -78,6 +78,15 @@ describe('displayImageUrl', () => {
       'data:image/png;base64,AAAA'
     );
   });
+
+  it('preserves the complete image URL inside the proxy parameter', () => {
+    const image =
+      'https://cdn.example/logo.png?size=32&signature=fixture+value#icon';
+    const proxied = new URL(proxyImageUrl(image));
+    expect(proxied.searchParams.get('url')).toBe(image);
+    expect([...proxied.searchParams.keys()]).toEqual(['url']);
+    expect(proxied.hash).toBe('');
+  });
 });
 
 describe('isImageProxyUrl', () => {

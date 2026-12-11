@@ -1,11 +1,11 @@
 import { openExternalUrl } from '@core/util/url';
 import LinkIcon from '@icon/system/regular/link.svg';
-import { proxyResource } from '@service-unfurl/client';
 import type { GetUnfurlResponse } from '@service-unfurl/generated/schemas/getUnfurlResponse';
 import { UnfurlEmbedType } from '@service-unfurl/generated/schemas/unfurlEmbedType';
 import { cn } from '@ui';
 import { Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { ProxiedImage } from './ProxiedImage';
 
 function extractDomain(url: string) {
   try {
@@ -77,12 +77,11 @@ export function LinkHoverCard(props: LinkHoverCardProps) {
                   when={!badLinks[icon()]}
                   fallback={<LinkIcon class="size-4 text-ink-muted" />}
                 >
-                  <img
-                    src={proxyResource(icon())}
+                  <ProxiedImage
+                    src={icon()}
                     class="size-5 rounded-md object-cover"
-                    crossorigin="anonymous"
                     alt=""
-                    on:error={() => {
+                    onError={() => {
                       setBadLinks(icon(), true);
                     }}
                   />
@@ -126,12 +125,11 @@ export function UnfurlLink(props: UnfurlLinkProps) {
                 when={!badLinks[icon()]}
                 fallback={<LinkIcon class="size-4" />}
               >
-                <img
-                  src={proxyResource(icon())}
+                <ProxiedImage
+                  src={icon()}
                   class="content-center rounded-sm size-4 object-cover"
-                  crossorigin="anonymous"
                   alt="ico"
-                  on:error={() => {
+                  onError={() => {
                     setBadLinks(icon(), true);
                   }}
                 />

@@ -1,3 +1,4 @@
+import { ProxiedImage } from '@core/component/ProxiedImage';
 import { useUnfurl } from '@core/signal/unfurl';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
@@ -19,7 +20,6 @@ import {
   hasValue as propertyHasValue,
 } from '@property/utils';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
-import { proxyResource } from '@service-unfurl/client';
 import {
   children,
   createSignal,
@@ -375,7 +375,7 @@ const LinkValuePill = (props: { url: string }) => {
   const faviconUrl = () => {
     const data = unfurlData();
     if (data?.type === 'success' && data.data.favicon_url) {
-      return proxyResource(data.data.favicon_url);
+      return data.data.favicon_url;
     }
     return null;
   };
@@ -392,10 +392,9 @@ const LinkValuePill = (props: { url: string }) => {
         when={faviconUrl() && !imageError()}
         fallback={<LinkIcon class="size-4 text-ink-muted" />}
       >
-        <img
+        <ProxiedImage
           src={faviconUrl()!}
           class="size-4 object-cover rounded"
-          crossorigin="anonymous"
           alt=""
           onError={() => setImageError(true)}
         />

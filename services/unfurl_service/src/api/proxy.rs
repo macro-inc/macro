@@ -4,10 +4,14 @@ use axum::extract::{Query, State};
 use axum::http::{HeaderMap, HeaderName, HeaderValue, Request, header};
 use axum::response::Response;
 use axum::routing::get;
+use macro_authorization_inbound::{
+    InternalOnly, MacroAuthorizationExtractor, MacroAuthorizationState,
+};
 use serde::Deserialize;
 use tracing::Level;
 use utoipa::{self, ToSchema};
 
+use crate::api::context::{ApiContext, AuthorizationService};
 use crate::http_safety::{
     FetchError, MAX_REDIRECTS, SsrfSafeHttpClient, apply_size_limit, assert_not_internal,
     build_error_chain, check_content_length, redirect_target, validate_url,
@@ -138,7 +142,7 @@ fn is_allowed_response_header(header: &HeaderName) -> bool {
 }
 
 /// The image proxy's Content-Security-Policy (`image_proxy_service`'s
-/// `/proxy`). Favicons load through `<img>`, which ignores it.
+/// `/proxy`), kept in case a response ever reaches a browser.
 const SANDBOX_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; sandbox";
 
 /// Applied to every response of the proxy route, errors included.
@@ -155,9 +159,18 @@ async fn sandbox_headers(mut response: Response) -> Response {
     response
 }
 
-pub fn router() -> Router<crate::api::context::ApiContext> {
+/// Only our own services call the proxy (company logo imports), always for a
+/// user. Browsers load favicons through the image proxy, which checks the
+/// signed-in user itself.
+pub fn router(
+    authorization_state: MacroAuthorizationState<AuthorizationService>,
+) -> Router<ApiContext> {
     Router::new()
         .route("/", get(proxy_request_handler))
+        .route_layer(axum::middleware::from_extractor_with_state::<
+            MacroAuthorizationExtractor<AuthorizationService, InternalOnly>,
+            _,
+        >(authorization_state))
         .layer(axum::middleware::map_response(sandbox_headers))
 }
 

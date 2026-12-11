@@ -1,4 +1,5 @@
 use anyhow::Context;
+use macro_auth::InternalApiKey;
 
 pub use macro_env::Environment;
 
@@ -19,6 +20,9 @@ pub struct Config {
     /// The environment we are in
     #[macro_config_default(Environment::new_or_prod())]
     pub environment: Environment,
+
+    /// The internal API key our own services authorize with.
+    pub internal_api_key: InternalApiKey,
 }
 
 impl Config {
