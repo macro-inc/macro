@@ -1744,6 +1744,40 @@ export const compose = {
       source: ['src/features/email-compose/views/compose-recipients.tsx'],
     },
     {
+      id: 'STC-988',
+      surface: 'SC-07',
+      fn: ['F-100'],
+      state:
+        'the keyboard is back on From after a pick, including one that moved the draft to another inbox, once the composer can be edited again',
+      trigger: 'Enter on a row of the From menu',
+      source: ['src/features/email-compose/components/from-inbox-selector.tsx'],
+      viewports: ['desktop'],
+    },
+    {
+      id: 'STC-989',
+      surface: 'SC-07',
+      fn: ['F-100', 'F-138'],
+      state:
+        'another address of the same inbox is taken at once: the body, the fields and Send stay usable while the draft saves it',
+      trigger: 'From menu, pick an alias of the inbox the draft is in',
+      source: [
+        'src/features/email-compose/primitives/email-composer.ts',
+        'src/features/email-compose/primitives/reply-composer.ts',
+      ],
+      providers: ['gmail'],
+    },
+    {
+      id: 'STC-990',
+      surface: 'SC-07',
+      fn: ['F-100'],
+      state:
+        'a long From fits the screen: From cuts it short with an ellipsis, and the menu wraps each row so its whole address shows',
+      trigger: 'a phone, an inbox with a long send-as address',
+      source: ['src/features/email-compose/components/from-inbox-selector.tsx'],
+      providers: ['gmail'],
+      viewports: ['phone'],
+    },
+    {
       id: 'STC-970',
       surface: 'SC-01',
       fn: ['F-102'],

@@ -2434,6 +2434,14 @@ do not repeat a portrait. A single selected inbox shows its own portrait.
 `New email` prefills From with the selected inbox, or the primary
 inbox when All inboxes is selected; reopening a draft keeps its saved sender.
 The From menu groups each connected inbox with its verified Gmail send-as aliases.
+Another address of the draft's own inbox is an ordinary edit: it saves like typed
+text and never locks the composer. Only a pick in another inbox locks it while
+the draft moves. In a composer that stays open (the new-email page), the
+keyboard returns to From once it is editable again, unless the user has moved
+focus elsewhere; a draft opened from its thread follows the move to the
+destination thread instead. The menu is never wider than
+the screen; its rows wrap so each whole address shows, while From itself cuts a
+long address short with an ellipsis.
 Replies default to an address on the thread's own inbox: preserve an outgoing
 message's From, otherwise match To before Cc/Bcc (prefer an alias within each
 recipient group). A manual choice or saved draft takes precedence over late

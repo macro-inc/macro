@@ -1,10 +1,13 @@
 // The touch composer: how the phone folds its recipient, Cc/Bcc/From and
 // subject rows, the Draft options sheet of Go Back and the draft it saves,
-// and the From it shows once another inbox is chosen.
+// the From it shows once another inbox is chosen, and a From too long for
+// the screen.
 
+import type { Locator } from '@playwright/test';
 import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { anInbox, PROVIDERS } from './harness/providers';
+import { linkInboxWithAliases } from './harness/states-compose';
 import { phoneRecipientInput } from './harness/ways-compose-more';
 import {
   openPhoneComposer,
@@ -142,3 +145,59 @@ for (const provider of PROVIDERS) {
     });
   });
 }
+
+test.describe('the phone composer of a Gmail inbox with a long send-as address', () => {
+  test.use({ ...phone, provider: 'GMAIL' });
+
+  // When this fails, a long From runs past the phone's right edge, in the
+  // From row or in its menu, and the end of the address cannot be read.
+  // Send-as aliases are Gmail's.
+  test('a long From and its menu stay on the screen', async ({
+    page,
+    mailbox,
+  }) => {
+    const escalations = 'customer-support-escalations@example.com';
+    await linkInboxWithAliases(mailbox, WORK, [
+      { email: escalations, name: 'Customer Support Escalations' },
+    ]);
+    await openPhoneComposer(page, mailbox);
+    await page
+      .getByRole('button', { name: `Cc/Bcc, From: ${mailbox.inbox.email}` })
+      .tap();
+    const width = page.viewportSize()?.width ?? 0;
+    const onScreen = async (locator: Locator) => {
+      const box = await locator.boundingBox();
+      return !!box && box.x >= 0 && box.x + box.width <= width;
+    };
+    const from = page.getByRole('button', { name: 'From address' });
+    await from.tap();
+    const menu = page.getByRole('menu');
+    const alias = menu.getByRole('menuitem').filter({ hasText: escalations });
+    await expect(alias).toBeVisible();
+    await expect.poll(() => onScreen(menu)).toBe(true);
+    // The row wraps instead of cutting the address off: a truncated row clips
+    // its text without overflowing, so where the address is laid out is asked.
+    expect(
+      await alias.evaluate((row, address) => {
+        const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+        for (let node = texts.nextNode(); node; node = texts.nextNode()) {
+          const at = node.textContent?.indexOf(address) ?? -1;
+          if (at < 0) continue;
+          const range = document.createRange();
+          range.setStart(node, at);
+          range.setEnd(node, at + address.length);
+          return (
+            range.getBoundingClientRect().right <=
+            row.getBoundingClientRect().right
+          );
+        }
+        return false;
+      }, escalations)
+    ).toBe(true);
+    await alias.tap();
+    await expect(from).toContainText(escalations);
+    await expect(from).toBeEnabled();
+    await expect.poll(() => onScreen(from)).toBe(true);
+    saw('STC-990');
+  });
+});

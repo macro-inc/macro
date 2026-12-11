@@ -64,17 +64,7 @@ export function SignatureWorkspace(props: {
 
   return (
     <div class="min-w-0">
-      <Show
-        when={!props.mobile}
-        fallback={
-          <div class="flex min-w-0 flex-col gap-2">
-            {preview()}
-            <p class="text-sm text-ink-muted">
-              Update your signature on desktop.
-            </p>
-          </div>
-        }
-      >
+      <Show when={!props.mobile} fallback={preview()}>
         <TabSelector.Root
           value={view()}
           onChange={changeView}

@@ -1,20 +1,24 @@
 // The new-email composer on a desktop before it sends: the hints of an empty
 // form, what each refused send names, the toolbar before a draft exists, the
 // From of a single inbox, a file dragged over the body, a file attached
-// offline, and a chosen sending inbox that was removed elsewhere.
+// offline, a chosen sending inbox that was removed elsewhere, and what From
+// does with the keyboard and the composer while a pick is saved.
 
-import { body, loadAppSteadily } from './harness/drafts';
+import { body, graphqlOperation, loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { anInbox, PROVIDERS } from './harness/providers';
 import {
   chooseFileToAttach,
   dragFile,
+  holdRequests,
+  linkInboxWithAliases,
   returnToTab,
   toolbarButtons,
 } from './harness/states-compose';
 import { saw } from './ledger/record';
 
 const WORK = 'ada.work@example.com';
+const SALES = 'ada.sales@example.com';
 
 test.beforeEach(({ page }) => loadAppSteadily(page));
 
@@ -160,4 +164,77 @@ test('a chosen sending inbox removed elsewhere leaves From asking for one, and S
     'Unable to find linked email account. Select a sending inbox.'
   );
   saw('STC-016');
+});
+
+// When this fails, a From picked with the keyboard leaves the keyboard on the
+// page once the draft has moved to the other inbox, so Tab starts over from
+// the top of the app instead of going on from From. The composer's own focus,
+// the same whatever the provider: Gmail only.
+test('the keyboard is back on From once a pick has moved the draft', async ({
+  page,
+  mailbox,
+}) => {
+  await mailbox.stack.link(mailbox.user, 'GMAIL', WORK);
+  await mailbox.open('/app/mail/new');
+  const saved = page.waitForResponse(
+    (response) =>
+      graphqlOperation(response.request()) === 'SaveEmailDraft' && response.ok()
+  );
+  await body(page).click();
+  await page.keyboard.type('Numbers are in.');
+  await saved;
+  const move = await holdRequests(
+    page,
+    (request) =>
+      request.method() === 'POST' &&
+      /\/email\/drafts\/[^/]+\/transfer$/.test(new URL(request.url()).pathname)
+  );
+  const from = page.getByRole('button', { name: 'From address' });
+  await from.focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('menuitem').filter({ hasText: WORK }).focus();
+  await page.keyboard.press('Enter');
+  await move.arrived;
+  await expect(page.getByRole('menu')).toHaveCount(0);
+  await expect(from).toBeDisabled();
+  await move.release();
+  await expect(from).toContainText(WORK);
+  await expect(from).toBeFocused();
+  saw('STC-988');
+});
+
+// When this fails, picking another address of the inbox the draft is in
+// locks the whole composer until the draft is saved, which takes seconds
+// against Gmail, where Gmail and Outlook switch From at once. Send-as
+// aliases are Gmail's.
+test('another address of the same inbox is taken without locking the composer', async ({
+  page,
+  mailbox,
+}) => {
+  await linkInboxWithAliases(mailbox, WORK, [{ email: SALES }]);
+  await mailbox.open('/app/mail/new');
+  const from = page.getByRole('button', { name: 'From address' });
+  await from.click();
+  await page.getByRole('menuitem').filter({ hasText: WORK }).first().click();
+  await expect(from).toContainText(WORK);
+  await expect(from).toBeEnabled();
+  await body(page).click();
+  await page.keyboard.type('Numbers are in.');
+
+  const save = await holdRequests(
+    page,
+    (request) => graphqlOperation(request) === 'SaveEmailDraft'
+  );
+  await from.click();
+  await page.getByRole('menuitem').filter({ hasText: SALES }).click();
+  await save.arrived;
+  await expect(from).toContainText(SALES);
+  await expect(from).toBeEnabled();
+  await expect(body(page)).toBeEditable();
+  await body(page).click();
+  await page.keyboard.press('End');
+  await page.keyboard.type(' Prices too.');
+  await expect(body(page)).toContainText('Numbers are in. Prices too.');
+  saw('STC-989', 'F-138');
+  await save.release();
 });

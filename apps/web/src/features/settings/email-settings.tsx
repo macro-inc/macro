@@ -30,6 +30,7 @@ import { useSettingsState } from '@core/constant/SettingsState';
 import { useSettingsTabAvailable } from '@core/constant/settingsTabsConfig';
 import { useUserId } from '@core/context/user';
 import { useEmailLinks } from '@core/email-link';
+import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   useDraftReplySettingsQuery,
@@ -98,7 +99,11 @@ export function EmailSettings(props: { displayOptions: boolean }) {
       </SettingsSection>
       <SettingsSection
         title="Signatures"
-        description="Create a signature for each email address and preview it before sending."
+        description={
+          isMobile()
+            ? 'Update your signatures on desktop.'
+            : 'Create a signature for each email address and preview it before sending.'
+        }
       >
         <Suspense fallback={<SignatureSkeleton />}>
           <EmailSignatures />

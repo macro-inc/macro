@@ -1019,11 +1019,12 @@ export const settings = {
       surface: 'SX-04',
       fn: ['F-149'],
       state:
-        'Touch layout: preview only ("No signature saved." when empty) with "Update your signature on desktop."; no tabs, Save or Import',
+        'Touch layout: preview only ("No signature saved." when empty), with "Update your signatures on desktop." once for the whole section, not under each inbox or alias; no tabs, Save or Import',
       trigger: 'phone width on a touch device (isMobile)',
       source: [
         'src/features/settings/components/signature-workspace.tsx',
         'src/features/settings/components/signature-form.tsx',
+        'src/features/settings/email-settings.tsx',
       ],
       viewports: ['phone'],
     },

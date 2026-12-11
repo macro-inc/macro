@@ -364,6 +364,91 @@ describe('standalone compose controller', () => {
     }
   });
 
+  // When this fails, every From pick within one inbox locks the composer
+  // until the draft save returns, which takes seconds against Gmail.
+  it('keeps the composer editable while another address of its inbox saves', async () => {
+    const context = createComposeContext();
+    context.accounts.inboxes = () => [
+      {
+        id: 'inbox',
+        email_address: 'me@example.com',
+        sendAs: [
+          { email_address: 'sales@example.com' },
+          { email_address: 'support@example.com' },
+        ],
+        settings: {},
+      },
+    ];
+    const saves: (() => void)[] = [];
+    vi.mocked(context.drafts.saveDraft).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          saves.push(() =>
+            resolve({ draftId: 'draft', threadId: 'thread', inboxId: 'inbox' })
+          );
+        })
+    );
+    const settle = async () => {
+      while (saves.length > 0) {
+        for (const resolve of saves.splice(0)) resolve();
+        await vi.advanceTimersByTimeAsync(600);
+      }
+    };
+    const root = mountEmailComposer(context);
+    try {
+      root.edit('Typed before switching');
+      root.state.context.onSelectInbox?.('inbox', 'sales@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(saves).toHaveLength(1);
+      expect(root.state.context.disabled()).toBe(false);
+
+      root.state.context.onSelectInbox?.('inbox', 'support@example.com');
+      expect(root.state.context.fromAddress?.()).toBe('support@example.com');
+      root.edit('Typed after switching');
+      await settle();
+      const draft = vi.mocked(context.drafts.saveDraft).mock.lastCall?.[0]
+        .draft;
+      expect(draft?.sender_email).toBe('support@example.com');
+      expect(decodeBase64Utf8(draft?.body_html ?? '')).toContain(
+        'Typed after switching'
+      );
+      expect(context.notices.feedback.failure).not.toHaveBeenCalled();
+    } finally {
+      await settle();
+      root.dispose();
+    }
+  });
+
+  // When this fails, a failed save of another address of the same inbox also
+  // offers "Retry inbox change", which puts back that older pick after a
+  // newer one or a send.
+  it('leaves a failed sender save within the inbox to the save notice', async () => {
+    const context = createComposeContext();
+    context.accounts.inboxes = () => [
+      {
+        id: 'inbox',
+        email_address: 'me@example.com',
+        sendAs: [{ email_address: 'sales@example.com' }],
+        settings: {},
+      },
+    ];
+    vi.mocked(context.drafts.saveDraft).mockRejectedValue(
+      new Error('Gmail is unavailable')
+    );
+    const root = mountEmailComposer(context);
+    try {
+      root.state.context.onSelectInbox?.('inbox', 'sales@example.com');
+      await vi.advanceTimersByTimeAsync(0);
+      expect(context.notices.feedback.failure).toHaveBeenCalledOnce();
+      expect(
+        vi.mocked(context.notices.feedback.failure).mock.calls[0][1]?.actions
+      ).toBeUndefined();
+      expect(root.state.context.fromAddress?.()).toBe('sales@example.com');
+    } finally {
+      root.dispose();
+    }
+  });
+
   it('saves a composed draft after debounce and preserves the recipients and HTML', async () => {
     const context = createComposeContext();
     const root = mountEmailComposer(context);

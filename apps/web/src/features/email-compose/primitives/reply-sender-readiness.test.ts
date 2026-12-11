@@ -79,3 +79,84 @@ it('refuses Send without recipients and says so under To until someone is added'
     composer.dispose();
   }
 });
+
+// When this fails, every From pick within one inbox locks the reply until the
+// draft save returns, which takes seconds against Gmail.
+it('keeps the reply editable while another address of its inbox saves', async () => {
+  const context = createComposeContext();
+  context.accounts.inboxes = () => [
+    {
+      id: 'inbox',
+      email_address: 'me@example.com',
+      settings: {},
+      sendAs: [
+        { email_address: 'sales@example.com' },
+        { email_address: 'support@example.com' },
+      ],
+    },
+  ];
+  const saves: (() => void)[] = [];
+  vi.mocked(context.drafts.saveDraft).mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        saves.push(() =>
+          resolve({ draftId: 'draft', threadId: 'thread', inboxId: 'inbox' })
+        );
+      })
+  );
+  const settle = async () => {
+    while (saves.length > 0) {
+      for (const resolve of saves.splice(0)) resolve();
+      await vi.advanceTimersByTimeAsync(600);
+    }
+  };
+  const composer = mountReplyComposer(context);
+  try {
+    composer.persistDraftOnSenderSwitch('inbox', 'sales@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saves).toHaveLength(1);
+    expect(composer.editingDisabled()).toBe(false);
+    expect(composer.sendActionDisabled()).toBe(false);
+
+    composer.persistDraftOnSenderSwitch('inbox', 'support@example.com');
+    expect(composer.form.senderEmail()).toBe('support@example.com');
+    composer.edit('Typed after switching');
+    await settle();
+    const draft = vi.mocked(context.drafts.saveDraft).mock.lastCall?.[0].draft;
+    expect(draft?.sender_email).toBe('support@example.com');
+    expect(context.notices.feedback.failure).not.toHaveBeenCalled();
+  } finally {
+    await settle();
+    composer.dispose();
+  }
+});
+
+// When this fails, a failed save of another address of the reply's inbox also
+// offers "Retry inbox change", which puts back that older pick after a newer
+// one or a send.
+it('leaves a failed sender save within the reply inbox to the save notice', async () => {
+  const context = createComposeContext();
+  context.accounts.inboxes = () => [
+    {
+      id: 'inbox',
+      email_address: 'me@example.com',
+      settings: {},
+      sendAs: [{ email_address: 'sales@example.com' }],
+    },
+  ];
+  vi.mocked(context.drafts.saveDraft).mockRejectedValue(
+    new Error('Gmail is unavailable')
+  );
+  const composer = mountReplyComposer(context);
+  try {
+    composer.persistDraftOnSenderSwitch('inbox', 'sales@example.com');
+    await vi.advanceTimersByTimeAsync(0);
+    expect(context.notices.feedback.failure).toHaveBeenCalledOnce();
+    expect(
+      vi.mocked(context.notices.feedback.failure).mock.calls[0][1]?.actions
+    ).toBeUndefined();
+    expect(composer.form.senderEmail()).toBe('sales@example.com');
+  } finally {
+    composer.dispose();
+  }
+});

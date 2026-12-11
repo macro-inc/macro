@@ -4,6 +4,7 @@
 import { devices } from '@playwright/test';
 import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
+import { linkInboxWithAliases } from './harness/states-compose';
 import { holdRequests, settingsSection } from './harness/states-settings';
 import { signatureTabs } from './harness/ways-settings';
 import { openSettled } from './harness/ways-settings-more';
@@ -83,19 +84,24 @@ test.describe('the signature of a Gmail inbox on a phone', () => {
   test.use({ ...phone, provider: 'GMAIL' });
 
   // When this fails, a phone shows an empty box instead of saying no
-  // signature is saved and where to write one, or offers editing (tabs,
-  // Save, Import) it is not meant to.
+  // signature is saved and where to write one, says where to write one again
+  // under every inbox and alias, or offers editing (tabs, Save, Import) it is
+  // not meant to.
   test('a phone shows the saved signature only and sends editing to the desktop', async ({
     page,
     mailbox,
   }) => {
     const own = mailbox.inbox.email;
+    await linkInboxWithAliases(mailbox, 'ada.work@example.com', [
+      { email: 'ada.sales@example.com' },
+    ]);
     await openSettled(page, mailbox);
     const signatures = settingsSection(page, 'Signatures');
-    await expect(signatures.getByText('No signature saved.')).toBeVisible();
+    await expect(signatures.getByText('No signature saved.')).toHaveCount(3);
     await expect(
-      signatures.getByText('Update your signature on desktop.')
+      signatures.getByText('Update your signatures on desktop.')
     ).toBeVisible();
+    await expect(signatures.getByText(/on desktop\.$/)).toHaveCount(1);
     await expect(signatureTabs(page, own)).toHaveCount(0);
     await expect(
       signatures.getByRole('button', { name: 'Save signature' })

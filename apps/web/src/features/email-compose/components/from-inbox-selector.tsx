@@ -3,10 +3,10 @@ import { UserIcon } from '@core/component/UserIcon';
 import ChevronDown from '@icon/system/regular/caret-down.svg';
 import Check from '@icon/system/regular/check.svg';
 import { cn, Dropdown, Tooltip } from '@ui';
-import { For, Show } from 'solid-js';
+import { createEffect, createSignal, For, Show } from 'solid-js';
 import type { FromInboxOption } from '../core/email-sender';
 
-function SenderRow(props: { inbox: FromInboxOption }) {
+function SenderRow(props: { inbox: FromInboxOption; wrap?: boolean }) {
   return (
     <>
       <UserIcon
@@ -16,7 +16,9 @@ function SenderRow(props: { inbox: FromInboxOption }) {
         suppressClick
         class="shrink-0"
       />
-      <span class="flex-1 truncate">
+      <span
+        class={cn('min-w-0 flex-1', props.wrap ? 'wrap-anywhere' : 'truncate')}
+      >
         <Show
           when={props.inbox.displayName}
           fallback={props.inbox.email_address}
@@ -32,7 +34,7 @@ function SenderPill(props: { inbox: FromInboxOption; selectable: boolean }) {
   return (
     <div
       class={cn(
-        'flex flex-row shrink-0 py-1 pl-2 gap-1 pr-2 overflow-hidden items-center bg-active rounded-full text-ink',
+        'flex flex-row min-w-0 py-1 pl-2 gap-1 pr-2 overflow-hidden items-center bg-active rounded-full text-ink',
         props.selectable && 'hover:bg-hover'
       )}
     >
@@ -43,7 +45,7 @@ function SenderPill(props: { inbox: FromInboxOption; selectable: boolean }) {
         suppressClick
         class="shrink-0"
       />
-      <p class="text-sm whitespace-nowrap truncate max-w-60">
+      <p class="min-w-0 text-sm whitespace-nowrap truncate max-w-60">
         {props.inbox.email_address}
       </p>
       <Show when={props.selectable}>
@@ -89,8 +91,27 @@ export function FromInboxSelector(props: {
         : undefined)
     );
   };
+  let trigger: HTMLButtonElement | undefined;
+  // A pick that moves the draft disables the trigger until the move ends, so
+  // the closing menu can't hand the keyboard back to it.
+  const [refocus, setRefocus] = createSignal(false);
+  createEffect(() => {
+    if (!refocus() || props.disabled) return;
+    setRefocus(false);
+    const active = document.activeElement;
+    if (trigger?.isConnected && (!active || active === document.body))
+      trigger.focus();
+  });
   const choices = () => (
-    <Dropdown.Content portalScope={props.portalScope}>
+    <Dropdown.Content
+      portalScope={props.portalScope}
+      class="max-w-[calc(100vw-1rem)]"
+      onCloseAutoFocus={(event) => {
+        if (!trigger?.disabled) return;
+        event.preventDefault();
+        setRefocus(true);
+      }}
+    >
       <Dropdown.Group>
         <For each={props.links}>
           {(option, index) => (
@@ -113,11 +134,9 @@ export function FromInboxSelector(props: {
                 }
                 class={cn(option.isAlias && 'pl-7')}
               >
-                <Tooltip label={option.email_address}>
-                  <span class="flex items-center gap-2 min-w-0 flex-1">
-                    <SenderRow inbox={option} />
-                  </span>
-                </Tooltip>
+                <span class="flex items-center gap-2 min-w-0 flex-1">
+                  <SenderRow inbox={option} wrap />
+                </span>
                 <Show
                   when={
                     option.inboxId === props.activeInboxId &&
@@ -182,8 +201,12 @@ export function FromInboxSelector(props: {
         }
       >
         <Dropdown>
-          <Tooltip label={active()?.email_address ?? 'Select sending inbox'}>
+          <Tooltip
+            label={active()?.email_address ?? 'Select sending inbox'}
+            class="min-w-0 max-w-full"
+          >
             <Dropdown.Trigger
+              ref={trigger}
               disabled={props.disabled}
               aria-label={active() ? 'From address' : 'Select sending inbox'}
               class={cn(

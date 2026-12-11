@@ -822,6 +822,9 @@ STC-984	The queued-sends panel drops the reason of a send whose draft changed in
 STC-985	The queued-sends panel drops the reason of a send Outlook refused and says only "Send failed before delivery. Cancel to recover this draft." in queued-send-status.tsx
 STC-986	The queued-sends panel drops the reason of a send whose draft Outlook no longer lets Macro write and says only "Send failed before delivery. Cancel to recover this draft." in queued-send-status.tsx
 STC-987	The queued-sends panel drops the reason of a send whose draft content Outlook refused and says only "Send failed before delivery. Cancel to recover this draft." in queued-send-status.tsx
+STC-988	From is not focused once a pick that moved the draft unlocks the composer: in src/features/email-compose/components/from-inbox-selector.tsx the closing menu's onCloseAutoFocus does not note the disabled trigger, and nothing focuses From when it is enabled again.
+STC-989	From stays disabled while the sender save of another address of the draft's inbox is held: selectInbox in src/features/email-compose/primitives/email-composer.ts sets movingInbox for every pick, not only one that moves the draft to another inbox.
+STC-990	The From menu runs past a phone's right edge: src/features/email-compose/components/from-inbox-selector.tsx drops the menu's max-w-[calc(100vw-1rem)] cap and the rows' wrap-anywhere, and the trigger's Tooltip wrapper loses min-w-0 max-w-full.
 STL-001	not shown as the row says (spinner aria-label "Loading email" (lazy list fallback)): its rendering is switched off or changed in src/features/email-view/email-view.tsx
 STL-002	not shown as the row says (list loading spinner aria-label "Loading email"): its rendering is switched off or changed in src/features/email-view/components/EmailList.tsx
 STL-003	The failed list's message "Email couldn’t be loaded." is emptied in EmailList.tsx; its Try again button stays.
@@ -1070,7 +1073,7 @@ STX-013	not shown as the row says (Toast "Failed to update read receipts."): its
 STX-014	The inbox keeps offering Turn off after the calendar is turned off: TurnOffCalendarDialog.tsx does not close or refresh the inbox list. Not yet run against this assertion: its success notice was removed.
 STX-015	The signature save and clear toasts ("Signature saved" / "Signature removed") both read "Signature updated" in SignatureSection.tsx.
 STX-016	The imported signature is saved but not shown: SignatureSection.tsx does not put it into the editor. Not yet run against this assertion: its success notice was removed.
-STX-018	not shown as the row says (Touch layout: preview only ("No signature saved." when empty) with "Update your signature on desktop."; no tabs, Save or Import): its rendering is switched off or changed in src/features/settings/components/signature-workspace.tsx
+STX-018	The phone Signatures section has no "Update your signatures on desktop." description, and every preview repeats "Update your signature on desktop.": src/features/settings/email-settings.tsx keeps the desktop description on a phone, and src/features/settings/components/signature-workspace.tsx renders the note under each inbox and alias.
 STX-019	The Settings › Email operation line's "Waiting for mailbox confirmation." is shortened to "Pending." in InboxSettingsOperations.tsx.
 STX-020	The success toast "Account connected" reads "Inbox added" in link-outcome.ts.
 STX-021	The already-connected toast reads "<address> was added" instead of "<address> is already connected" in link-outcome.ts.

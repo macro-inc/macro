@@ -82,7 +82,8 @@ when Gmail has no signature. Outlook inboxes offer Rich text and HTML editing
 without a Gmail import action. The import action uses the inbox's provider,
 not its email domain. Unsaved drafts
 survive switching settings pages. On phones, the signature preview, replies/forwards
-toggle, and clear action are available; editing and import remain desktop-only.
+toggle, and clear action are available; editing and import remain desktop-only,
+which the section says once in its description instead of under each address.
 A Gmail inbox's send-as aliases are listed under it, indented, after one line
 saying an alias without a signature uses the inbox's, each with the same
 editor, **Save signature** and **Clear signature**; **Import from Gmail** and

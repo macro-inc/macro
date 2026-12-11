@@ -1083,8 +1083,10 @@ export function createReplyComposer(
     },
   });
   const saveSelectedInbox = async (inboxId: string, senderEmail?: string) => {
-    // Another address of the same inbox changes only the sender, an edit.
-    const sameInbox = inboxId === activeInboxId();
+    const sourceInboxId = activeInboxId();
+    // Another address of the same inbox changes only the sender, an edit: it
+    // saves like typed text, without locking the composer.
+    const sameInbox = inboxId === sourceInboxId;
     if (
       props.generating?.() ||
       restoring() ||
@@ -1100,23 +1102,24 @@ export function createReplyComposer(
     )
       return;
     hasLocalChanges = true;
-    setMovingInbox(true);
+    const moveFrom = sameInbox ? undefined : sourceInboxId;
+    if (moveFrom) setMovingInbox(true);
     try {
-      const sourceInboxId = activeInboxId();
       const destination = props.accounts
         .inboxes()
         .find((inbox) => inbox.id === inboxId);
       if (!sourceInboxId || !destination) return;
       autosave.cancel();
-      if (sourceInboxId !== inboxId) {
-        await draftTransfer?.move(destination, sourceInboxId);
-      }
+      if (moveFrom) await draftTransfer?.move(destination, moveFrom);
       form.setSelectedInbox(inboxId, senderEmail);
       editVersion += 1;
       hasLocalChanges = true;
       props.onEngaged?.();
       await executeSaveDraft();
     } catch (error) {
+      // The save reports its own failure, as for typed text; a Retry here
+      // could put back this pick after a newer one.
+      if (sameInbox) return;
       props.notices.reportError(error);
       props.notices.feedback.failure(
         error instanceof Error
@@ -1137,7 +1140,7 @@ export function createReplyComposer(
         }
       );
     } finally {
-      setMovingInbox(false);
+      if (moveFrom) setMovingInbox(false);
     }
   };
   const persistDraftOnSenderSwitch = (

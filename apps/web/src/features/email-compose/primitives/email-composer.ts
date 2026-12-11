@@ -1505,8 +1505,10 @@ export function createEmailComposer(props: EmailComposerOptions) {
     }
   };
   const selectInbox = async (inboxId: string, senderEmail?: string) => {
-    // Another address of the same inbox changes only the sender, an edit.
-    const sameInbox = inboxId === activeInboxId();
+    const sourceInboxId = activeInboxId();
+    // Another address of the same inbox changes only the sender, an edit: it
+    // saves like typed text, without locking the composer.
+    const sameInbox = inboxId === sourceInboxId;
     if (
       sendLocked() ||
       restoring() ||
@@ -1520,9 +1522,9 @@ export function createEmailComposer(props: EmailComposerOptions) {
       session.alreadySent()
     )
       return;
-    setMovingInbox(true);
+    const moveFrom = sameInbox ? undefined : sourceInboxId;
+    if (moveFrom) setMovingInbox(true);
     try {
-      const sourceInboxId = activeInboxId();
       const destination = props.accounts
         .inboxes()
         .find((inbox) => inbox.id === inboxId);
@@ -1533,10 +1535,9 @@ export function createEmailComposer(props: EmailComposerOptions) {
         );
       }
       autosave.cancel();
-      const moved =
-        sourceInboxId && sourceInboxId !== inboxId
-          ? await draftTransfer?.move(destination, sourceInboxId)
-          : undefined;
+      const moved = moveFrom
+        ? await draftTransfer?.move(destination, moveFrom)
+        : undefined;
       form.setSelectedInbox(inboxId, senderEmail);
       editVersion += 1;
       setDraftDirty(true);
@@ -1546,6 +1547,9 @@ export function createEmailComposer(props: EmailComposerOptions) {
       if (moved) showMovedDraft(moved);
       await saved;
     } catch (error) {
+      // The save reports its own failure, as for typed text; a Retry here
+      // could put back this pick after a newer one.
+      if (sameInbox) return;
       props.notices.reportError(error);
       props.notices.feedback.failure(
         error instanceof Error
@@ -1566,7 +1570,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
         }
       );
     } finally {
-      setMovingInbox(false);
+      if (moveFrom) setMovingInbox(false);
     }
   };
 

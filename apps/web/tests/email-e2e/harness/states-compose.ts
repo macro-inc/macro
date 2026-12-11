@@ -11,6 +11,7 @@ import {
   type Route,
 } from '@playwright/test';
 import type { Mailbox, ThreadPreview } from './fixtures';
+import type { LinkedInbox } from './stack';
 import { openThread, PHONE } from './ways-compose2';
 import { anotherDevice, type OtherDevice } from './ways-send-more';
 
@@ -45,6 +46,27 @@ export async function holdRequests(
       );
     },
   };
+}
+
+/**
+ * Links another Gmail inbox whose account has these send-as aliases, made in
+ * the emulator, and gives that inbox.
+ */
+export async function linkInboxWithAliases(
+  mailbox: Mailbox,
+  email: string,
+  aliases: { email: string; name?: string }[]
+): Promise<LinkedInbox> {
+  const created = await fetch(
+    `${mailbox.stack.info.gmailUrl}/_emulator/mailboxes`,
+    {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ email, send_as: aliases }),
+    }
+  );
+  expect(created.ok, await created.text()).toBe(true);
+  return mailbox.stack.link(mailbox.user, 'GMAIL', email);
 }
 
 /** A request that confirms (PUT) or cancels (DELETE) a draft's send time. */
