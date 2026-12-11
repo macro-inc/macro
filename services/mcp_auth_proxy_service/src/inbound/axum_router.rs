@@ -137,6 +137,9 @@ struct EmailSignInPage<'a> {
     session: &'a str,
     form_token: &'a str,
     code_sent_to: Option<&'a str>,
+    /// The address a refused code request asked for, kept in the field so it
+    /// can be corrected rather than retyped.
+    entered_email: Option<&'a str>,
     error: Option<&'a str>,
 }
 
@@ -418,6 +421,7 @@ fn email_sign_in_page(
     session: &str,
     browser: &BrowserBinding,
     code_sent_to: Option<&str>,
+    entered_email: Option<&str>,
     error: Option<&str>,
 ) -> Response {
     render_page(
@@ -425,6 +429,7 @@ fn email_sign_in_page(
             session,
             form_token: &browser.form_token(),
             code_sent_to,
+            entered_email,
             error,
         },
         "email_sign_in",
@@ -532,7 +537,7 @@ async fn show_email_sign_in<I: InflightAuthStore + 'static>(
     {
         Ok(()) => {
             tracing::info!(session_id = %query.session, "showing the email sign-in form");
-            email_sign_in_page(&query.session, &browser, None, None)
+            email_sign_in_page(&query.session, &browser, None, None, None)
         }
         Err(error) => email_sign_in_error_response(error),
     }
@@ -600,7 +605,7 @@ async fn submit_email_sign_in<I: InflightAuthStore + 'static>(
                 Err(error) => match email_code_refusal(&error) {
                     Some(refusal) => {
                         tracing::warn!(session_id = %session, refusal, "email sign-in code refused");
-                        email_sign_in_page(&session, &browser, Some(&email), Some(refusal))
+                        email_sign_in_page(&session, &browser, Some(&email), None, Some(refusal))
                     }
                     None => email_sign_in_error_response(error),
                 },
@@ -612,7 +617,7 @@ async fn submit_email_sign_in<I: InflightAuthStore + 'static>(
         {
             Ok(EmailSignInStep::EnterCode) => {
                 tracing::info!(session_id = %session, "sent an email sign-in code");
-                email_sign_in_page(&session, &browser, Some(&email), None)
+                email_sign_in_page(&session, &browser, Some(&email), None, None)
             }
             Ok(EmailSignInStep::Sso(url)) => (
                 [(header::REFERRER_POLICY, "no-referrer")],
@@ -622,7 +627,7 @@ async fn submit_email_sign_in<I: InflightAuthStore + 'static>(
             Err(error) => match email_code_refusal(&error) {
                 Some(refusal) => {
                     tracing::warn!(session_id = %session, refusal, "email sign-in code request refused");
-                    email_sign_in_page(&session, &browser, None, Some(refusal))
+                    email_sign_in_page(&session, &browser, None, Some(&email), Some(refusal))
                 }
                 None => email_sign_in_error_response(error),
             },

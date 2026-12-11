@@ -1002,6 +1002,37 @@ async fn the_code_field_takes_letters_up_to_a_code_s_length() {
     assert!(!sent.body.contains(r#"inputmode="numeric""#));
 }
 
+/// A refused address stays in the field, escaped, so it can be corrected
+/// instead of retyped.
+#[tokio::test]
+async fn a_refused_address_stays_in_the_email_field() {
+    let flow = EmailSignIn::start(LOOPBACK_REDIRECT_URI).await;
+
+    let refused = flow.submit("someone@example.com", None).await;
+    let hostile = flow.submit(r#"x"><b>@example.com"#, None).await;
+
+    assert_eq!(refused.status, StatusCode::OK);
+    assert!(
+        refused.body.contains("sign in to Macro."),
+        "{}",
+        refused.body
+    );
+    assert!(
+        refused.body.contains(r#"value="someone@example.com""#),
+        "{}",
+        refused.body
+    );
+    assert_eq!(hostile.status, StatusCode::OK);
+    assert!(!hostile.body.contains(r#"x"><b>"#), "{}", hostile.body);
+    assert!(
+        hostile
+            .body
+            .contains(r#"value="x&#34;&#62;&#60;b&#62;@example.com""#),
+        "{}",
+        hostile.body
+    );
+}
+
 /// An address on a single sign-on domain goes to its provider, on the same
 /// session, so the upstream callback still finishes the flow.
 #[tokio::test]

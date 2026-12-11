@@ -51,7 +51,7 @@
         <input type="hidden" name="session" value="{{ session }}" />
         <input type="hidden" name="form_token" value="{{ form_token }}" />
         <label for="email">Email</label>
-        <input id="email" name="email" type="email" autocomplete="email" placeholder="you@example.com" required autofocus />
+        <input id="email" name="email" type="email" autocomplete="email" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="254" placeholder="you@example.com"{% if let Some(entered) = entered_email %} value="{{ entered }}"{% endif %} required autofocus />
         <div class="stack">
           <button class="approve" type="submit">Send code</button>
         </div>
