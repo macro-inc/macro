@@ -25,8 +25,9 @@ import {
 } from '@entity';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
-import { PROPERTY_OPTION_IDS } from '@property/identifiers';
+import { statusOf } from '@property/core/task-dependencies';
 import { createTaskDependencyStatesSource } from '@property/queries/task-dependencies';
+import { isCompletedStatus } from '@property/utils/task-status';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
@@ -518,13 +519,7 @@ export function useTasksDataSource(
         ),
         ...updated,
       ];
-      const status = dependency.properties.find(
-        (property) =>
-          property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
-      );
-      const completed =
-        status?.value?.__typename === 'GraphqlSelectOptionPropertyValue' &&
-        status.value.optionIds.includes(PROPERTY_OPTION_IDS.STATUS.COMPLETED);
+      const completed = isCompletedStatus(statusOf(dependency.properties));
       return {
         ...entity,
         properties,

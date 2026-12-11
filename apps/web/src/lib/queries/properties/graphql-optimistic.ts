@@ -6,13 +6,16 @@
  */
 
 import { timeRangeToInstants } from '@app/features/database/core/cell-date-range';
+// The concrete module (not the `@property/utils` barrel): the barrel pulls
+// in UI/side-effect imports that break in non-browser test environments.
+import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type {
   Property,
   PropertyApiValues,
   PropertyDefinitionDomain,
+  PropertyOption,
 } from '@property/types';
-// The concrete module (not the `@property/utils` barrel): the barrel pulls
-// in UI/side-effect imports that break in non-browser test environments.
+import { SYSTEM_STATUS_OPTIONS } from '@property/utils/task-status';
 import { isInstantiatedProperty } from '@property/utils/typeGuards';
 import { writeStoredDate } from '@property/utils/whole-day';
 import type { SoupPropertyFieldsFragment } from '../../service-clients/service-storage/graphql/generated/graphql';
@@ -72,6 +75,7 @@ export function apiValuesToGraphqlPropertyValue(
         ? {
             __typename: 'GraphqlSelectOptionPropertyValue',
             optionIds: apiValues.values,
+            selectedOptions: null,
           }
         : null;
     case 'ENTITY':
@@ -110,11 +114,12 @@ function optimisticPropertyRecord(
   value: GraphqlPropertyValue | null,
   id: string
 ): SoupPropertyFieldsFragment {
+  const definitionId = isInstantiatedProperty(property)
+    ? property.propertyDefinitionId
+    : property.id;
   return {
     id,
-    propertyDefinitionId: isInstantiatedProperty(property)
-      ? property.propertyDefinitionId
-      : property.id,
+    propertyDefinitionId: definitionId,
     displayName: property.displayName,
     dataType: property.valueType,
     isMultiSelect: property.isMultiSelect,
@@ -123,8 +128,62 @@ function optimisticPropertyRecord(
       ? (property.isSystemProperty ?? false)
       : property.isSystem,
     isMetadata: property.isMetadata ?? false,
-    value,
+    value:
+      value?.__typename === 'GraphqlSelectOptionPropertyValue' &&
+      definitionId === SYSTEM_PROPERTY_IDS.STATUS
+        ? {
+            ...value,
+            selectedOptions: optimisticStatusOptions(
+              value.optionIds,
+              'options' in property ? property.options : undefined
+            ),
+          }
+        : value,
   };
+}
+
+type GraphqlSelectedOptions = Extract<
+  GraphqlPropertyValue,
+  { __typename: 'GraphqlSelectOptionPropertyValue' }
+>['selectedOptions'];
+
+/**
+ * The selected Status options as the server would describe them, so readers
+ * and the cache's dependency replay see the new status's group at once.
+ * System options come from their fixed rows; a catalog option needs the
+ * group the server sent with the property's options. Anything else is left
+ * for the server to describe, rather than guessing values into the shared
+ * option rows.
+ */
+function optimisticStatusOptions(
+  optionIds: readonly string[],
+  options: readonly PropertyOption[] | undefined
+): GraphqlSelectedOptions {
+  const described: NonNullable<GraphqlSelectedOptions> = [];
+  for (const id of optionIds) {
+    const system = SYSTEM_STATUS_OPTIONS.get(id);
+    const option = options?.find((candidate) => candidate.id === id);
+    if (system) {
+      described.push({
+        __typename: 'GraphqlPropertyOption',
+        id,
+        group: system.category,
+        sourceOptionId: null,
+        displayOrder: system.displayOrder,
+      });
+    } else if (option?.group) {
+      described.push({
+        __typename: 'GraphqlPropertyOption',
+        id,
+        group: option.group,
+        sourceOptionId: option.source_option_id ?? null,
+        displayOrder: option.display_order,
+      });
+    } else {
+      return null;
+    }
+  }
+  return described;
 }
 
 const TEMPORARY_PROPERTY_PREFIX = 'optimistic-property:';
@@ -199,6 +258,7 @@ export function buildOptimisticEntityPropertyOptions(
       ? {
           __typename: 'GraphqlSelectOptionPropertyValue',
           optionIds: [...optionIds],
+          selectedOptions: null,
         }
       : null,
     id

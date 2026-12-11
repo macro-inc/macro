@@ -30,7 +30,7 @@ import EmptyStateTasksGraphic from '@design/empty-state-tasks.svg';
 import {
   type EntityData,
   EntitySelectionToolbar,
-  getTaskStatusOptionId,
+  getTaskStatus,
   ListLayoutProvider,
   type TaskEntityWithProperties,
 } from '@entity';
@@ -38,6 +38,7 @@ import { soupPropertyToProperty } from '@entity/extractors-property';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
+import { isCompletedStatus } from '@property/utils/task-status';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Button, EmptyStatePanel } from '@ui';
@@ -449,7 +450,7 @@ export function TaskList(props: TaskListProps) {
     const task = tasksById().get(taskId);
     if (!task || saveProperties.isPending) return false;
     return (
-      getTaskStatusOptionId(task) !== PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
+      !isCompletedStatus(getTaskStatus(task)) &&
       getStatusProperty(task) !== undefined
     );
   };

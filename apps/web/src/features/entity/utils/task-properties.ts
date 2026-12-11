@@ -1,10 +1,12 @@
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import {
-  builtinStatusCategory,
   isClosedCategory,
   isCompletedCategory,
-  type TaskStatusCategories,
+  selectedOption,
+  systemTaskStatusId,
+  type TaskStatus,
   type TaskStatusCategory,
+  taskStatusCategory,
 } from '@property/utils/task-status';
 import { storedDateInstant } from '@property/utils/whole-day';
 import type { TaskEntityWithProperties } from '../types/entity';
@@ -62,9 +64,10 @@ const PROPERTY_OPTION_LABELS: Record<string, string> = {
 };
 
 export const getPropertyOptionLabel = (
-  optionId: string
+  option: TaskStatus
 ): string | undefined => {
-  return PROPERTY_OPTION_LABELS[optionId];
+  const id = typeof option === 'string' ? option : option.id;
+  return PROPERTY_OPTION_LABELS[systemTaskStatusId(option) ?? id];
 };
 
 const isStringArray = (value: unknown): value is string[] => {
@@ -157,6 +160,23 @@ export const getTaskStatusOptionId = (
 };
 
 /**
+ * The task's Status option, with the group and source the server sent for it.
+ */
+export const getTaskStatus = (
+  entity: TaskEntityWithProperties
+): TaskStatus | undefined => {
+  const status = getTaskPropertyByDefinitionId(
+    entity,
+    SYSTEM_PROPERTY_IDS.STATUS
+  );
+  const value = status?.value;
+  if (value?.type !== 'SelectOption' || !isStringArray(value.value)) {
+    return undefined;
+  }
+  return selectedOption(status?.selected_options, value.value[0]);
+};
+
+/**
  * Gets the priority option id from task properties.
  */
 export const getTaskPriorityOptionId = (
@@ -179,16 +199,12 @@ export const getTaskPriorityOptionId = (
   return value.value[0];
 };
 
-/** Completion follows the same authorized category snapshot as closed-state checks. */
-export const isTaskCompleted = (
-  entity: TaskEntityWithProperties,
-  categories?: TaskStatusCategories
-): boolean => isCompletedCategory(getStatusCategory(entity, categories));
+export const isTaskCompleted = (entity: TaskEntityWithProperties): boolean =>
+  isCompletedCategory(getStatusCategory(entity));
 
 /** A present Status assignment wins over the stored subtype completion hint. */
 export const getStatusCategory = (
-  entity: TaskEntityWithProperties,
-  categories?: TaskStatusCategories
+  entity: TaskEntityWithProperties
 ): TaskStatusCategory | undefined => {
   const status = getTaskPropertyByDefinitionId(
     entity,
@@ -202,17 +218,16 @@ export const getStatusCategory = (
       value.value.length !== 1
     )
       return undefined;
-    const id = value.value[0];
-    return categories?.get(id) ?? builtinStatusCategory(id);
+    return taskStatusCategory(
+      selectedOption(status.selected_options, value.value[0])
+    );
   }
   return entity.subType?.is_completed === true ? 'completed' : undefined;
 };
 
 /** Whether a task has a completed or canceled status. */
-export const isTaskClosed = (
-  entity: TaskEntityWithProperties,
-  categories?: TaskStatusCategories
-): boolean => isClosedCategory(getStatusCategory(entity, categories));
+export const isTaskClosed = (entity: TaskEntityWithProperties): boolean =>
+  isClosedCategory(getStatusCategory(entity));
 
 /**
  * Checks if the current user is assigned to the task.

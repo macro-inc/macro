@@ -1433,6 +1433,7 @@ describe('createGraphqlBulkSaveEntityPropertiesMutation', () => {
                 value: {
                   __typename: 'GraphqlSelectOptionPropertyValue',
                   optionIds: ['urgent'],
+                  selectedOptions: null,
                 },
               }),
             },

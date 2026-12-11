@@ -84,7 +84,16 @@ fragment GraphqlDocumentQuickAccessProperties on GraphqlSoupDocument {
 		isMetadata
 		value {
 			__typename
-			... on GraphqlSelectOptionPropertyValue { optionIds }
+			... on GraphqlSelectOptionPropertyValue {
+				optionIds
+				selectedOptions {
+					__typename
+					id
+					group
+					sourceOptionId
+					displayOrder
+				}
+			}
 		}
 	}
 }

@@ -124,7 +124,7 @@ const PropertyDebug: Component = () => {
                   >
                     <TaskStatusIcon
                       size="fill"
-                      statusId={PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS}
+                      status={PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS}
                       blocked
                       badgeSize={badge.size}
                     />

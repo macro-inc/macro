@@ -20,6 +20,7 @@ import type {
   SingleValueProperty,
   StringProperty,
 } from '../types';
+import { selectedOption, type TaskStatus } from './task-status';
 
 export const isStringProperty = (
   property: Property
@@ -155,6 +156,16 @@ export function getSelectValues(property: Property): string[] {
     return property.value ?? [];
   }
   return [];
+}
+
+/**
+ * A Status property's selected option, with the group and source its options
+ * carry, else its bare option id.
+ */
+export function getSelectedTaskStatus(
+  property: Property
+): TaskStatus | undefined {
+  return selectedOption(property.options, getSelectValues(property)[0]);
 }
 
 /**

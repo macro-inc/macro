@@ -20,7 +20,7 @@ import { createTaskDependencyQuery } from '@property/queries/task-dependencies';
 import type { PropertyApiValues, Property as PropertyT } from '@property/types';
 import {
   getEntityValues,
-  getSelectValues,
+  getSelectedTaskStatus,
   hasValue,
   toPropertyApiValue,
 } from '@property/utils';
@@ -69,16 +69,16 @@ export const InlinePropertyValue: Component<InlinePropertyValueProps> = (
   const dependency = createTaskDependencyQuery(() =>
     isTaskStatus() ? (props.entityId ?? '') : ''
   );
-  const statusId = () => getSelectValues(props.property)[0];
+  const status = () => getSelectedTaskStatus(props.property);
   const blocked = () => dependency.data?.taskDependencies?.isBlocked;
   const statusIcon = () => (
     <TaskDependencyHoverCard
       taskId={props.entityId ?? ''}
-      disabled={!blocked() || !isOpenStatus(resolveTaskStatusId(statusId()))}
+      disabled={!blocked() || !isOpenStatus(resolveTaskStatusId(status()))}
       class="size-3 shrink-0 touch:size-4"
     >
       <TaskStatusIcon
-        statusId={statusId()}
+        status={status()}
         blocked={blocked()}
         badgeSize={isTouchDevice() ? 'md' : 'sm'}
         size="fill"

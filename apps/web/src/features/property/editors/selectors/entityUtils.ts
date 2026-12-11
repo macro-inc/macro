@@ -34,7 +34,6 @@ import type {
 } from '@entity';
 import { isTaskEntity } from '@entity';
 import { isTaskClosed } from '@entity/utils/task-properties';
-import type { TaskStatusCategories } from '@property/utils/task-status';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { type Accessor, createMemo, untrack } from 'solid-js';
 import { match, P } from 'ts-pattern';
@@ -213,12 +212,11 @@ export function canChooseBlockingTask(
 /** Selected links stay removable; only new closed-task choices are hidden. */
 export function canChooseDependencyTask(
   entity: CombinedEntity,
-  selected = false,
-  categories?: TaskStatusCategories
+  selected = false
 ): boolean {
   if (selected) return true;
   if (entity.kind !== 'entity' || !isTaskEntity(entity.data)) return true;
-  return !isTaskClosed(entity.data, categories);
+  return !isTaskClosed(entity.data);
 }
 
 /** Selected guests stay shown; automated mailboxes are hidden until their full address is typed. */

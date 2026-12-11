@@ -48,6 +48,9 @@ const definitions: PropertyCatalogDefinitionsWithOptionsQuery = {
                 propertyDefinitionId: id,
                 displayOrder: 0,
                 color: null,
+                group: null,
+                owner: null,
+                sourceOptionId: null,
                 createdAt: '2026-01-01T00:00:00Z',
                 updatedAt: '2026-01-01T00:00:00Z',
                 value: {

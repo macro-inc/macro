@@ -146,7 +146,7 @@ describe('task-list controls', () => {
       taskId: 'task-id',
     };
     const notStartedTask = {
-      statusOptionId: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
+      status: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
       priorityOptionId: null,
       assigneeIds: [],
       due: null,
@@ -171,7 +171,7 @@ describe('task-list controls', () => {
         },
         {
           ...notStartedTask,
-          statusOptionId: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+          status: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
         },
         (id) => id
       ),

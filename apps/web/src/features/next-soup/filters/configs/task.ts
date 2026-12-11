@@ -6,8 +6,10 @@ import {
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import {
   hasNoPriority,
+  isBacklog,
   isCanceled,
   isCompleted,
+  isDuplicate,
   isHighPriority,
   isInProgress,
   isInReview,
@@ -60,6 +62,12 @@ const priorityFilter = <TId extends string>(
     },
   });
 
+const taskBacklogFilter = statusFilter(
+  'task-backlog',
+  PROPERTY_OPTION_IDS.STATUS.BACKLOG,
+  isBacklog
+);
+
 const taskNotStartedFilter = statusFilter(
   'task-not-started',
   PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
@@ -90,6 +98,12 @@ const taskCanceledFilter = statusFilter(
   isCanceled
 );
 
+const taskDuplicateFilter = statusFilter(
+  'task-duplicate',
+  PROPERTY_OPTION_IDS.STATUS.DUPLICATE,
+  isDuplicate
+);
+
 export const activeTaskFilter = config({
   id: 'active-task',
   predicate: (e) => taskPredicate(e) && isOpen(e),
@@ -107,17 +121,24 @@ export const activeTaskFilter = config({
           'select',
           PROPERTY_OPTION_IDS.STATUS.CANCELED
         ),
+        propFilter(
+          SYSTEM_PROPERTY_IDS.STATUS,
+          'select',
+          PROPERTY_OPTION_IDS.STATUS.DUPLICATE
+        ),
       ],
     },
   },
 });
 
 export const TASK_STATUS_FILTERS = [
+  taskBacklogFilter,
   taskNotStartedFilter,
   taskInProgressFilter,
   taskInReviewFilter,
   taskCompletedFilter,
   taskCanceledFilter,
+  taskDuplicateFilter,
 ] as const;
 
 const taskUrgentFilter = priorityFilter(

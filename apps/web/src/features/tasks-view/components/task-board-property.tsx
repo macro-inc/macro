@@ -15,6 +15,7 @@ import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property as PropertyValue } from '@property/types';
 import {
   getEntityValues,
+  getSelectedTaskStatus,
   getSelectValues,
   hasValue,
 } from '@property/utils/typeGuards';
@@ -181,13 +182,13 @@ export function TaskBoardProperty(props: {
                       disabled={
                         !props.blocked ||
                         !isOpenStatus(
-                          resolveTaskStatusId(getSelectValues(shown())[0])
+                          resolveTaskStatusId(getSelectedTaskStatus(shown()))
                         )
                       }
                       class="size-3 shrink-0"
                     >
                       <TaskStatusIcon
-                        statusId={getSelectValues(shown())[0]}
+                        status={getSelectedTaskStatus(shown())}
                         blocked={props.blocked}
                         size="fill"
                         badgeSize="sm"

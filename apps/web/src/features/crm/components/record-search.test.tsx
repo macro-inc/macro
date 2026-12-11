@@ -5,6 +5,11 @@ import { afterEach, expect, it, vi } from 'vitest';
 import type { RecordOption } from '../core/pipeline-record';
 import { RecordSearch } from './record-search';
 
+// A company row's icon reads its logo through the live preview query and
+// GraphQL cache, which this test has no data for; there it can loop and use
+// memory until the worker is killed. The rows' icons aren't under test.
+vi.mock('@core/component/CrmRecordIcon', () => ({ CrmRecordIcon: () => null }));
+
 afterEach(cleanup);
 
 const COMPANIES: RecordOption[] = [

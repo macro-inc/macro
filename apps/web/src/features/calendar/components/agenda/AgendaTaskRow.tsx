@@ -34,7 +34,7 @@ export function AgendaTaskRow(props: {
       <div class="calendar-task-due-chip flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md border border-(--fc-event-border-color) bg-(--fc-event-bg-color) px-2 text-(--fc-event-text-color)">
         <TaskCheck
           title={title()}
-          statusId={props.task.statusId}
+          status={props.task.status}
           completed={props.task.completed}
           canComplete={props.canComplete}
           onComplete={props.onComplete}

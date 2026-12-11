@@ -746,6 +746,7 @@ it.each([
           value: {
             __typename: 'GraphqlSelectOptionPropertyValue',
             optionIds: [PROPERTY_OPTION_IDS.STATUS.COMPLETED],
+            selectedOptions: null,
           },
         },
       ],
@@ -1056,6 +1057,7 @@ it('applies view facets to canonical search properties without reordering surviv
         value: {
           __typename: 'GraphqlSelectOptionPropertyValue' as const,
           optionIds,
+          selectedOptions: null,
         },
       },
     ],

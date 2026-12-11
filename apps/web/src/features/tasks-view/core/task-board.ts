@@ -67,6 +67,8 @@ export type TaskBoardMove = {
   toLane: string;
   /** Resolved UTC instant, or null to clear; supplied before a deadline move saves. */
   dueDate?: string | null;
+  /** The destination Status option's category; supplied before a status move applies. */
+  toCategory?: string;
 };
 
 export function taskBoardGroupKeys(

@@ -134,7 +134,7 @@ function MobileSessionDetailsBody(
           {(task) => (
             <TaskCheck
               title={title()}
-              statusId={task().statusId}
+              status={task().status}
               completed={task().completed}
               canComplete={props.canComplete ?? false}
               onComplete={() => props.onComplete?.()}

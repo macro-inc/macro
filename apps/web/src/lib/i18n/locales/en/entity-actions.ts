@@ -5,6 +5,8 @@ export default {
   taskStatusInReview: 'In review',
   taskStatusCompleted: 'Completed',
   taskStatusCanceled: 'Canceled',
+  taskStatusBacklog: 'Backlog',
+  taskStatusDuplicate: 'Duplicate',
   taskStatusIconLabel: 'Task: {{status}}',
   taskBlockedStatusIconLabel: 'Task: {{status}}, {{blocked}}',
   taskBlockedCompletion: 'Task is blocked',

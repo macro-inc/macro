@@ -7,7 +7,6 @@ import {
 } from '@property/identifiers';
 import type { EntityProperty, Property } from '@property/types';
 import { updateEntityReferences } from '@property/utils/entityConversion';
-import type { TaskStatusCategory } from '@property/utils/task-status';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 
@@ -177,31 +176,29 @@ describe('dependency task choices', () => {
           ],
         },
       };
-    const categories = new Map<string, TaskStatusCategory>([
-      [PROPERTY_OPTION_IDS.STATUS.COMPLETED, 'started'],
-      ['custom-complete', 'completed'],
-      ['duplicate-canceled', 'canceled'],
-    ]);
+    task.data.properties![0].selected_options = [
+      { id: 'custom-complete', group: 'completed', display_order: 3 },
+      { id: 'duplicate-canceled', group: 'canceled', display_order: 6 },
+    ];
     expect(canChooseDependencyTask(task)).toBe(false);
     expect(canChooseDependencyTask(task, true)).toBe(true);
-    expect(canChooseDependencyTask(task, false, categories)).toBe(true);
 
     task.data.properties![0].value = {
       type: 'SelectOption',
       value: ['custom-complete'],
     };
-    expect(canChooseDependencyTask(task, false, categories)).toBe(false);
-    expect(canChooseDependencyTask(task, true, categories)).toBe(true);
+    expect(canChooseDependencyTask(task, false)).toBe(false);
+    expect(canChooseDependencyTask(task, true)).toBe(true);
     task.data.properties![0].value = {
       type: 'SelectOption',
       value: ['duplicate-canceled'],
     };
-    expect(canChooseDependencyTask(task, false, categories)).toBe(false);
+    expect(canChooseDependencyTask(task, false)).toBe(false);
     task.data.properties![0].value = {
       type: 'SelectOption',
       value: ['unmapped'],
     };
-    expect(canChooseDependencyTask(task, false, categories)).toBe(true);
+    expect(canChooseDependencyTask(task, false)).toBe(true);
     task.data.properties![0].value = {
       type: 'SelectOption',
       value: [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS],

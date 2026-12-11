@@ -88,7 +88,7 @@ export function TaskDueChip(props: {
     >
       <TaskCheck
         title={title()}
-        statusId={props.task.statusId}
+        status={props.task.status}
         completed={props.task.completed}
         canComplete={props.canComplete}
         onComplete={props.onComplete}
@@ -142,7 +142,7 @@ export function TaskDueTimedMarker(props: {
               fallback={<TaskDueFlag overdue={props.overdue} class="size-3" />}
             >
               <TaskStatusIcon
-                statusId={props.task.statusId}
+                status={props.task.status}
                 completed
                 decorative
                 class="size-3 shrink-0"
@@ -153,7 +153,7 @@ export function TaskDueTimedMarker(props: {
           <TaskDueFlag overdue={props.overdue} class="size-3" />
           <TaskCheck
             title={title()}
-            statusId={props.task.statusId}
+            status={props.task.status}
             completed={props.task.completed}
             canComplete={props.canComplete}
             onComplete={props.onComplete}

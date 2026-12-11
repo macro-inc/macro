@@ -8,7 +8,7 @@ import { createTaskDependencyQuery } from '@property/queries/task-dependencies';
 import { isOpenStatus } from '../../core/task-dependencies';
 import { SYSTEM_PROPERTY_IDS } from '../../identifiers';
 import type { PropertyApiValues, Property as PropertyValue } from '../../types';
-import { getSelectValues } from '../../utils';
+import { getSelectedTaskStatus } from '../../utils';
 import { TaskDependencyHoverCard } from '../../views/task-dependency-hover-card';
 import { TaskDependencyPills } from '../../views/task-dependency-pills';
 
@@ -17,16 +17,16 @@ export function TaskSidePanelStatusIcon(props: {
   taskId: string;
 }) {
   const query = createTaskDependencyQuery(() => props.taskId);
-  const statusId = () => getSelectValues(props.property)[0];
+  const status = () => getSelectedTaskStatus(props.property);
   const blocked = () => query.data?.taskDependencies?.isBlocked;
   return (
     <TaskDependencyHoverCard
       taskId={props.taskId}
-      disabled={!blocked() || !isOpenStatus(resolveTaskStatusId(statusId()))}
+      disabled={!blocked() || !isOpenStatus(resolveTaskStatusId(status()))}
       class="size-3 shrink-0 touch:size-4"
     >
       <TaskStatusIcon
-        statusId={statusId()}
+        status={status()}
         blocked={blocked()}
         size="fill"
         badgeSize={isTouchDevice() ? 'md' : 'sm'}

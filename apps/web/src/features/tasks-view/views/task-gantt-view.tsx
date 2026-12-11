@@ -3,10 +3,11 @@ import { Gantt } from '@app/components/gantt/gantt';
 import { deriveGanttRange } from '@app/components/gantt/gantt-date';
 import type { SoupLoadMoreRow } from '@app/features/soup';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
+import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   getPropertyOptionLabel,
-  getTaskStatusOptionId,
+  getTaskStatus,
   type TaskEntityWithProperties,
 } from '@entity';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
@@ -30,7 +31,7 @@ import {
 import {
   EMPTY_GROUP_PROPERTY_IDS,
   isNoDateGroup,
-  STATUS_GROUP_HEADER_TINTS,
+  statusGroupHeaderTint,
 } from '../components/task-list/TaskGroupHeader';
 import { taskGanttDates } from '../queries/task-gantt';
 import type { TasksDataSource } from '../queries/use-tasks-query';
@@ -231,14 +232,15 @@ export function TaskGanttView(props: {
                                         props.onOpen(item().entity, event)
                                       }
                                     >
-                                      <PropertyValueIcon
-                                        optionId={
-                                          getTaskStatusOptionId(
-                                            item().entity
-                                          ) ?? ''
-                                        }
-                                        class="size-3.5 shrink-0"
-                                      />
+                                      <Show when={getTaskStatus(item().entity)}>
+                                        {(status) => (
+                                          <TaskStatusIcon
+                                            decorative
+                                            status={status()}
+                                            class="size-3.5 shrink-0"
+                                          />
+                                        )}
+                                      </Show>
                                       <span class="min-w-0 flex-1 leading-3.5">
                                         <TruncatedCellText
                                           class="block"
@@ -266,7 +268,7 @@ export function TaskGanttView(props: {
                             <Gantt.GroupHeader
                               class={
                                 props.groupBy === 'status'
-                                  ? STATUS_GROUP_HEADER_TINTS[group().groupId]
+                                  ? statusGroupHeaderTint(group().groupId)
                                   : undefined
                               }
                             >

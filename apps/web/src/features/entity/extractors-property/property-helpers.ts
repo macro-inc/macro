@@ -4,10 +4,14 @@ import {
   SYSTEM_PROPERTY_IDS,
 } from '@property/constants';
 import type { Property, PropertyOption, ValueType } from '@property/types';
+import {
+  type SelectedOption,
+  SYSTEM_STATUS_OPTIONS,
+  systemTaskStatusId,
+} from '@property/utils/task-status';
 import { readStoredDate } from '@property/utils/whole-day';
-import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { timeRangeFromInstants } from '../../database/core/cell-date-range';
-import { TASK_STATUS_OPTIONS } from '../utils/task-properties';
+import type { SoupPropertyWithOptions } from '../types/entity';
 
 const EPOCH_ZERO = new Date(0);
 
@@ -21,23 +25,11 @@ const PROPERTY_SORT_ORDER = [
 ] as const;
 
 /**
- * Static options for system properties (Status and Priority).
+ * Static options for Priority; Status options come from the known catalogs.
  * These match the backend seed data and allow tooltips to display
  * human-readable values without fetching options from the API.
  */
 const SYSTEM_PROPERTY_OPTIONS: Record<string, PropertyOption[]> = {
-  [SYSTEM_PROPERTY_IDS.STATUS]: TASK_STATUS_OPTIONS.map(
-    ({ value, label }, displayOrder) => ({
-      id: value,
-      property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
-      value: { type: 'string', value: label },
-      display_order: displayOrder,
-      color: null,
-      // TODO: need to properly handle dates. does not seem like these are even used/upserted anywhere?
-      created_at: EPOCH_ZERO.toISOString(),
-      updated_at: EPOCH_ZERO.toISOString(),
-    })
-  ),
   [SYSTEM_PROPERTY_IDS.PRIORITY]: [
     {
       id: PROPERTY_OPTION_IDS.PRIORITY.LOW,
@@ -78,14 +70,53 @@ const SYSTEM_PROPERTY_OPTIONS: Record<string, PropertyOption[]> = {
   ],
 };
 
+function statusOption(
+  id: string,
+  name: string,
+  displayOrder: number
+): PropertyOption {
+  return {
+    id,
+    property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+    value: { type: 'string', value: name },
+    display_order: displayOrder,
+    color: null,
+    created_at: EPOCH_ZERO.toISOString(),
+    updated_at: EPOCH_ZERO.toISOString(),
+  };
+}
+
 /**
  * Get static options for a system property definition ID.
  * Returns undefined if not a known system property with static options.
  */
 function getSystemPropertyOptions(
-  propertyDefinitionId: string
+  propertyDefinitionId: string,
+  selected: readonly SelectedOption[] = []
 ): PropertyOption[] | undefined {
-  return SYSTEM_PROPERTY_OPTIONS[propertyDefinitionId];
+  if (propertyDefinitionId !== SYSTEM_PROPERTY_IDS.STATUS)
+    return SYSTEM_PROPERTY_OPTIONS[propertyDefinitionId];
+
+  // The system catalog, plus the task's own catalog option under the name of
+  // the system status it presents as.
+  const options: PropertyOption[] = [...SYSTEM_STATUS_OPTIONS].map(
+    ([id, option]) => statusOption(id, option.name, option.displayOrder)
+  );
+  for (const option of selected) {
+    if (SYSTEM_STATUS_OPTIONS.has(option.id)) continue;
+    const system = SYSTEM_STATUS_OPTIONS.get(systemTaskStatusId(option) ?? '');
+    if (!system) continue;
+    options.push({
+      ...statusOption(
+        option.id,
+        system.name,
+        option.display_order ?? system.displayOrder
+      ),
+      group: option.group,
+      source_option_id: option.source_option_id,
+    });
+  }
+  return options;
 }
 
 /**
@@ -136,13 +167,18 @@ function isEntityReferenceArray(
  * SoupProperty is a simplified representation from the document storage service,
  * while Property is the full domain model used by UI components.
  */
-export function soupPropertyToProperty(soupProperty: SoupProperty): Property {
+export function soupPropertyToProperty(
+  soupProperty: SoupPropertyWithOptions
+): Property {
   const definition = soupProperty.definition;
   const propertyValue = soupProperty.value;
 
   // Get static options for system properties (Status, Priority)
   // This allows tooltips to display human-readable values
-  const options = getSystemPropertyOptions(definition.id);
+  const options = getSystemPropertyOptions(
+    definition.id,
+    soupProperty.selected_options
+  );
 
   const baseProperty = {
     propertyId: soupProperty.id,
@@ -288,7 +324,7 @@ export function soupPropertyToProperty(soupProperty: SoupProperty): Property {
  * Convert array of SoupProperty to Property array
  */
 function _soupPropertiesToProperties(
-  soupProperties: SoupProperty[]
+  soupProperties: SoupPropertyWithOptions[]
 ): Property[] {
   return soupProperties.map(soupPropertyToProperty);
 }

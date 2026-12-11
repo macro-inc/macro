@@ -636,11 +636,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       return false;
     if (
       props.config.filterClosedTasks &&
-      !canChooseDependencyTask(
-        entity,
-        selected,
-        props.config.statusCategories?.()
-      )
+      !canChooseDependencyTask(entity, selected)
     )
       return false;
     return (

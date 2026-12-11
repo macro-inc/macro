@@ -1,4 +1,5 @@
 import type { DateValue } from '@core/util/date';
+import type { SelectedOption } from '@property/utils/task-status';
 import type { ArchiveCause } from '@service-agent-harness/generated/schemas';
 import type { ApiLabel } from '@service-email/generated/schemas';
 import type {
@@ -23,6 +24,14 @@ import type {
   GraphqlEmailFocusCategory,
   GraphqlEmailImportanceTrend,
 } from '@service-storage/graphql/generated/graphql';
+
+/**
+ * A property as the web reads it: select values carry the options the server
+ * described with them (group, source, order), so status reads need no lookup.
+ */
+export type SoupPropertyWithOptions = SoupProperty & {
+  selected_options?: SelectedOption[];
+};
 
 export type EntityBase = {
   id: string;
@@ -226,7 +235,7 @@ export type ChatEntity = EntityBase & {
   type: 'chat';
   model?: string | null;
   projectId?: string;
-  properties?: SoupProperty[];
+  properties?: SoupPropertyWithOptions[];
 };
 
 export type AgentSessionEntity = EntityBase & {
@@ -258,7 +267,7 @@ export type AgentSessionEntity = EntityBase & {
    */
   visibility?: 'listed' | 'unlisted' | 'hidden';
   status: string;
-  properties?: SoupProperty[];
+  properties?: SoupPropertyWithOptions[];
 };
 
 /** Named sub types - 'task', 'snippet' and 'skill' */
@@ -286,7 +295,7 @@ export type BaseDocumentEntity = EntityBase & {
   fileType?: string;
   projectId?: string;
   subType?: SubType;
-  properties?: SoupProperty[];
+  properties?: SoupPropertyWithOptions[];
   /** Cached viewer access, absent on non-Soup history. */
   viewerPermission?: GraphqlDocumentQuickAccessPermissionFragment['viewerPermission'];
   /** Batched authoritative dependency facts from GraphQL. */
@@ -378,7 +387,7 @@ export type EmailEntity = EntityBase & {
   /** A sent file, not an inline image or calendar invite, is on the thread. */
   hasFileAttachment?: boolean;
   attachments?: EmailAttachment[];
-  properties?: SoupProperty[];
+  properties?: SoupPropertyWithOptions[];
   /** ISO 8601 time of the thread draft's confirmed scheduled send. */
   scheduledSendTime?: string;
   focus?: EmailFocus;
@@ -389,7 +398,7 @@ export type ProjectEntity = EntityBase & {
   projectId?: string;
   /** Present when this folder is the backing container of a native project (initiative). */
   initiativeId?: string;
-  properties?: SoupProperty[];
+  properties?: SoupPropertyWithOptions[];
 };
 
 export type CallStatus = StorageCallStatus;
@@ -413,7 +422,7 @@ export type CallEntity = EntityBase & {
   participantIds: string[];
   guests?: CallGuest[];
   summary?: string;
-  properties?: SoupProperty[];
+  properties?: SoupPropertyWithOptions[];
 };
 
 /**
@@ -484,7 +493,7 @@ export type CrmCompanyEntity = EntityBase & {
   /** CRM properties (Stage / Owner / Revenue + custom) attached to the
    * company. Populated by the soup queries; search results don't carry
    * them. */
-  properties?: SoupProperty[];
+  properties?: SoupPropertyWithOptions[];
 };
 
 export type CrmContactEntity = EntityBase & {
@@ -571,7 +580,7 @@ export type CalendarEventEntity = EntityBase & {
   conferenceUrl?: string;
   /** Whether the canonical source prohibits mutation. */
   isReadOnly: boolean;
-  properties?: SoupProperty[];
+  properties?: SoupPropertyWithOptions[];
 };
 
 /** A native project, distinct from folder entities. */
@@ -581,7 +590,7 @@ export type InitiativeEntity = EntityBase & {
   folderId?: string;
   /** Parent folder ID where this project sits in Drive (undefined at Drive root). */
   parentFolderId?: string;
-  properties?: SoupProperty[];
+  properties?: SoupPropertyWithOptions[];
 };
 
 export type EntityData =
@@ -800,7 +809,7 @@ export type EntityType = EntityData['type'];
 export type ExpandedEntityType = EntityType | 'task' | 'snippet' | 'skill';
 
 export type EntityWithProperties<T extends EntityData> = T & {
-  properties?: SoupProperty[];
+  properties?: SoupPropertyWithOptions[];
 };
 
 export type TaskEntityWithProperties = EntityWithProperties<TaskEntity>;

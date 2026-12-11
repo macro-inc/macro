@@ -80,6 +80,7 @@ export {
   getTaskDueDate,
   getTaskPriorityOptionId,
   getTaskReferencedEntityIds,
+  getTaskStatus,
   getTaskStatusOptionId,
   taskCustomPropertyReferences,
 } from './utils/task-properties';

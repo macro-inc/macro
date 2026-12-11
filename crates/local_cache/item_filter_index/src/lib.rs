@@ -845,6 +845,8 @@ fn compile_document_literal(
     })
 }
 
+/// A system Status option also matches its catalog copies: the server lists
+/// each task's option and the system option it was copied from.
 fn compile_status_property_literal(
     literal: &PropertiesLiteral,
 ) -> Result<PredicateExpr, CompileError> {

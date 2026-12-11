@@ -162,7 +162,7 @@ export function TaskStatusBlockers(props: {
                     visible={
                       !!state()?.visibleBlockerIds.includes(reference.entityId)
                     }
-                    statusId={statusOf(
+                    status={statusOf(
                       related.states().get(reference.entityId)?.properties ?? []
                     )}
                     blocked={

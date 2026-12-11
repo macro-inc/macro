@@ -1258,3 +1258,72 @@ describe('TaskTemplate date defaults', () => {
     expect((await requests[0].json()).configuration.dates).toEqual(dates);
   });
 });
+
+describe('Task.completed', () => {
+  const TASK_ID = '0198a4cc-e138-7670-a308-a6b766602740';
+  const STATUS = '00000001-0000-0000-0000-000000000002';
+
+  function serveTaskWithStatus(selected: string) {
+    globalThis.fetch = (async (input, init) => {
+      const request =
+        input instanceof Request ? input : new Request(input, init);
+      const path = new URL(request.url).pathname;
+      if (path === `/documents/${TASK_ID}`) {
+        return Response.json({
+          data: {
+            documentMetadata: {
+              documentId: TASK_ID,
+              documentName: 'Ship the release',
+              subType: 'task',
+            },
+            userAccessLevel: 'owner',
+          },
+        });
+      }
+      if (path.startsWith('/properties/entities/')) {
+        const option = (id: string, category: string) => ({
+          id,
+          property_definition_id: STATUS,
+          value: { type: 'string', value: id },
+          display_order: 0,
+          color: null,
+          group: category,
+          owner: { scope: 'team', team_id: 'team-1' },
+          created_at: '2026-01-01T00:00:00Z',
+          updated_at: '2026-01-01T00:00:00Z',
+        });
+        return Response.json({
+          properties: [
+            {
+              definition: { id: STATUS, display_name: 'Status' },
+              property: { id: 'status-1' },
+              value: { type: 'SelectOption', value: [selected] },
+              options: [
+                option('team-done', 'completed'),
+                option('team-doing', 'started'),
+              ],
+            },
+          ],
+        });
+      }
+      return Response.json({ error: `unexpected ${path}` }, { status: 404 });
+    }) as typeof fetch;
+  }
+
+  test('reads completion from the selected option category', async () => {
+    const macro = new Macro({
+      token: 'user-token',
+      hosts: {
+        storage: 'https://storage.example.test',
+        properties: 'https://properties.example.test',
+      },
+    });
+    const task = macro.tasks.byId(TASK_ID);
+
+    serveTaskWithStatus('team-done');
+    expect(await task.completed()).toBe(true);
+
+    serveTaskWithStatus('team-doing');
+    expect(await macro.tasks.byId(TASK_ID).completed()).toBe(false);
+  });
+});

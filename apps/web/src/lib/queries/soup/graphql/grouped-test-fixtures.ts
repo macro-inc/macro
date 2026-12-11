@@ -35,7 +35,11 @@ export function groupedDocument(
         specificEntityType: null,
         isSystem: false,
         isMetadata: false,
-        value: { __typename: 'GraphqlSelectOptionPropertyValue', optionIds },
+        value: {
+          __typename: 'GraphqlSelectOptionPropertyValue',
+          optionIds,
+          selectedOptions: null,
+        },
       },
     ],
   };

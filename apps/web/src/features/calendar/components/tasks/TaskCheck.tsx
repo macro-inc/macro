@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
+import type { TaskStatus } from '@property/utils/task-status';
 import { cn } from '@ui/utils/classname';
 
 /**
@@ -10,7 +11,7 @@ import { cn } from '@ui/utils/classname';
  */
 export function TaskCheck(props: {
   title: string;
-  statusId?: string;
+  status?: TaskStatus;
   completed: boolean;
   canComplete: boolean;
   onComplete: () => void;
@@ -46,7 +47,7 @@ export function TaskCheck(props: {
       }}
     >
       <TaskStatusIcon
-        statusId={props.statusId}
+        status={props.status}
         completed={props.completed}
         decorative
         class="size-full"

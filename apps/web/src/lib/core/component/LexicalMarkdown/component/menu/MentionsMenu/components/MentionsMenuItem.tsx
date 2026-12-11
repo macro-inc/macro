@@ -7,7 +7,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import { getShownEmailFor } from '@core/user';
 import { formatDuration } from '@core/util/duration';
 import { type ChannelEntity, isTaskEntity } from '@entity/types/entity';
-import { getTaskStatusOptionId } from '@entity/utils/task-properties';
+import { getTaskStatus } from '@entity/utils/task-properties';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import EmailIcon from '@icon/system/regular/envelope.svg';
@@ -141,7 +141,7 @@ export function MentionsMenuItem(props: {
         if (isTaskEntity(props.item.data)) {
           return (
             <TaskStatusIcon
-              statusId={getTaskStatusOptionId(props.item.data)}
+              status={getTaskStatus(props.item.data)}
               completed={props.item.data.subType.is_completed}
               blocked={props.item.data.isBlocked}
               size="xs"

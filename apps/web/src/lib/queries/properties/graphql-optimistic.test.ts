@@ -1,3 +1,7 @@
+import {
+  PROPERTY_OPTION_IDS,
+  SYSTEM_PROPERTY_IDS,
+} from '@property/identifiers';
 import type {
   Property,
   PropertyApiValues,
@@ -94,6 +98,7 @@ describe('apiValuesToGraphqlPropertyValue', () => {
     ).toEqual({
       __typename: 'GraphqlSelectOptionPropertyValue',
       optionIds: ['opt-1'],
+      selectedOptions: null,
     });
     expect(
       apiValuesToGraphqlPropertyValue({
@@ -103,6 +108,7 @@ describe('apiValuesToGraphqlPropertyValue', () => {
     ).toEqual({
       __typename: 'GraphqlSelectOptionPropertyValue',
       optionIds: ['opt-1', 'opt-2'],
+      selectedOptions: null,
     });
 
     expect(
@@ -185,6 +191,7 @@ describe('buildOptimisticEntityPropertyOptions', () => {
       value: {
         __typename: 'GraphqlSelectOptionPropertyValue',
         optionIds: ['cool'],
+        selectedOptions: null,
       },
     });
   });
@@ -290,8 +297,59 @@ describe('buildOptimisticSetEntityProperty', () => {
       value: {
         __typename: 'GraphqlSelectOptionPropertyValue',
         optionIds: ['opt-done'],
+        selectedOptions: null,
       },
     });
+  });
+
+  it('describes the selected Status option so readers see its group at once', () => {
+    const status = {
+      ...instantiated,
+      propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+      options: [
+        {
+          id: 'team-done',
+          property_definition_id: SYSTEM_PROPERTY_IDS.STATUS,
+          value: { type: 'string' as const, value: 'Done' },
+          display_order: 3,
+          color: null,
+          group: 'completed',
+          source_option_id: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+          created_at: '',
+          updated_at: '',
+        },
+      ],
+    };
+    const selected = (values: string[]) => {
+      const value = buildOptimisticSetEntityProperty(status, {
+        valueType: 'SELECT_STRING',
+        values,
+      })?.value;
+      return value?.__typename === 'GraphqlSelectOptionPropertyValue'
+        ? value.selectedOptions
+        : undefined;
+    };
+
+    expect(selected([PROPERTY_OPTION_IDS.STATUS.IN_REVIEW])).toEqual([
+      {
+        __typename: 'GraphqlPropertyOption',
+        id: PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
+        group: 'started',
+        sourceOptionId: null,
+        displayOrder: 2,
+      },
+    ]);
+    expect(selected(['team-done'])).toEqual([
+      {
+        __typename: 'GraphqlPropertyOption',
+        id: 'team-done',
+        group: 'completed',
+        sourceOptionId: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+        displayOrder: 3,
+      },
+    ]);
+    // Never guess an option the client has no row for.
+    expect(selected(['unknown'])).toBeNull();
   });
 
   it('scopes new assignments to their entity and preserves persisted assignment IDs', () => {
@@ -314,6 +372,7 @@ describe('buildOptimisticSetEntityProperty', () => {
     expect(first.value).toEqual({
       __typename: 'GraphqlSelectOptionPropertyValue',
       optionIds: ['urgent'],
+      selectedOptions: null,
     });
     expect(
       buildOptimisticSetEntityProperty(instantiated, value, target)?.id

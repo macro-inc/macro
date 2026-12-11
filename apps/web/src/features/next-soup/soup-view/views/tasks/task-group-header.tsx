@@ -1,11 +1,12 @@
 import type { GroupHeaderProps } from '@app/features/next-soup/create-soup-state';
 import { SoupSectionHeader } from '@app/features/next-soup/soup-view/section-header';
 import { useSoupView } from '@app/features/next-soup/soup-view/soup-view-context';
+import { statusGroupHeaderTint } from '@app/features/tasks-view/components/task-list/TaskGroupHeader';
 import { UserIcon } from '@core/component/UserIcon';
 import { getDisplayName, type MacroId, tryMacroId } from '@core/user';
 import ChevronRightIcon from '@icon/system/regular/caret-right.svg';
 import CircleDashed from '@icon/system/regular/circle-dashed.svg';
-import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
+import { SYSTEM_PROPERTY_IDS } from '@property';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { cn, Layer } from '@ui';
 import { createMemo, Match, Switch } from 'solid-js';
@@ -29,19 +30,6 @@ const AssigneeGroupContent = (props: {
       </span>
     </>
   );
-};
-
-const STATUS_GROUP_HEADER_TINTS: Record<string, string> = {
-  [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED]:
-    'bg-task-status-not-started/5 border-task-status-not-started/10 data-highlighted:bg-task-status-not-started/10 hover:bg-task-status-not-started/10',
-  [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]:
-    'bg-task-status-in-progress/5 border-task-status-in-progress/10 data-highlighted:bg-task-status-in-progress/10 hover:bg-task-status-in-progress/10',
-  [PROPERTY_OPTION_IDS.STATUS.IN_REVIEW]:
-    'bg-task-status-in-review/5 border-task-status-in-review/10 data-highlighted:bg-task-status-in-review/10 hover:bg-task-status-in-review/10',
-  [PROPERTY_OPTION_IDS.STATUS.COMPLETED]:
-    'bg-task-status-completed/5 border-task-status-completed/10 data-highlighted:bg-task-status-completed/10 hover:bg-task-status-completed/10',
-  [PROPERTY_OPTION_IDS.STATUS.CANCELED]:
-    'bg-task-status-canceled/5 border-task-status-canceled/10 data-highlighted:bg-task-status-canceled/10 hover:bg-task-status-canceled/10',
 };
 
 export const TaskGroupHeader = (
@@ -72,7 +60,7 @@ export const TaskGroupHeader = (
     const optionId = props.group.value ?? props.group.key;
     if (typeof optionId !== 'string') return;
 
-    return STATUS_GROUP_HEADER_TINTS[optionId];
+    return statusGroupHeaderTint(optionId);
   });
 
   return (

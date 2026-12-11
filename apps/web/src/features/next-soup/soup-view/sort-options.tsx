@@ -9,7 +9,7 @@ import { compareDateDesc } from '@core/util/date';
 import type { EntityData, TaskEntityWithProperties } from '@entity';
 import {
   getTaskPriorityOptionId,
-  getTaskStatusOptionId,
+  getTaskStatus,
 } from '@entity/utils/task-properties';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
@@ -20,6 +20,7 @@ import EditIcon from '@icon/system/regular/pencil-simple.svg';
 import SortAscendingIcon from '@icon/system/regular/sort-ascending.svg';
 import SortDescendingIcon from '@icon/system/regular/sort-descending.svg';
 import { PROPERTY_OPTION_IDS } from '@property/constants';
+import { compareTaskStatuses } from '@property/utils/task-status';
 import type { JSX } from 'solid-js';
 
 export type SystemSortOption =
@@ -130,25 +131,6 @@ const getPriorityOrder = (priority: string | undefined) => {
 };
 
 /**
- * Status sort order: Not Started -> In Progress -> In Review -> Completed -> Canceled
- */
-const STATUS_ORDER: Record<string, number> = {
-  [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED]: 0,
-  [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]: 1,
-  [PROPERTY_OPTION_IDS.STATUS.IN_REVIEW]: 2,
-  [PROPERTY_OPTION_IDS.STATUS.COMPLETED]: 3,
-  [PROPERTY_OPTION_IDS.STATUS.CANCELED]: 4,
-};
-
-const NO_STATUS_ORDER = 5;
-
-const getStatusOrder = (status: string | undefined) => {
-  if (!status) return NO_STATUS_ORDER;
-
-  return STATUS_ORDER[status] ?? NO_STATUS_ORDER;
-};
-
-/**
  * Sort tasks by priority (Urgent first, no priority last).
  * Non-task entities are sorted to the end.
  */
@@ -174,15 +156,11 @@ function sortByPriority<T extends EntityData>(a: T, b: T): number {
  */
 function sortByStatus<T extends EntityData>(a: T, b: T): number {
   // Cast to TaskEntityWithProperties - the getter safely handles missing properties
-  const aStatus = getTaskStatusOptionId(a as TaskEntityWithProperties);
-  const bStatus = getTaskStatusOptionId(b as TaskEntityWithProperties);
+  const aStatus = getTaskStatus(a as TaskEntityWithProperties);
+  const bStatus = getTaskStatus(b as TaskEntityWithProperties);
 
-  const aOrder = getStatusOrder(aStatus);
-  const bOrder = getStatusOrder(bStatus);
-
-  if (aOrder !== bOrder) {
-    return aOrder - bOrder;
-  }
+  const order = compareTaskStatuses(aStatus, bStatus);
+  if (order !== 0) return order;
 
   // Fall back to updated_at for same status
   return sortByUpdatedAt(a, b);

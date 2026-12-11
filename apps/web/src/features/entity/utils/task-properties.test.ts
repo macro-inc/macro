@@ -3,7 +3,11 @@ import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
 } from '@property/identifiers';
-import type { TaskStatusCategory } from '@property/utils/task-status';
+import {
+  compareTaskStatuses,
+  sourceTaskStatusId,
+  systemTaskStatusId,
+} from '@property/utils/task-status';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { expect, it } from 'vitest';
 import type { TaskEntityWithProperties } from '../types/entity';
@@ -80,7 +84,7 @@ it.each([
   }
 );
 
-it('uses supplied categories for custom and duplicate status IDs without guessing unknown ones', () => {
+it('reads catalog option categories from the options the server sent, without guessing', () => {
   const task: TaskEntityWithProperties = {
     id: 'task',
     name: 'Task',
@@ -107,37 +111,36 @@ it('uses supplied categories for custom and duplicate status IDs without guessin
       },
     ],
   };
-  const categories = new Map<string, TaskStatusCategory>([
-    ['custom-status-id', 'completed'],
-    ['duplicate-status-id', 'canceled'],
-    [PROPERTY_OPTION_IDS.STATUS.COMPLETED, 'started'],
-  ]);
 
   expect(getStatusCategory(task)).toBeUndefined();
   expect(isTaskClosed(task)).toBe(false);
-  expect(getStatusCategory(task, categories)).toBe('completed');
-  expect(isTaskClosed(task, categories)).toBe(true);
+
+  task.properties![0].selected_options = [
+    { id: 'custom-status-id', group: 'completed', display_order: 3 },
+    { id: 'duplicate-status-id', group: 'canceled', display_order: 6 },
+  ];
+  expect(getStatusCategory(task)).toBe('completed');
+  expect(isTaskClosed(task)).toBe(true);
 
   task.properties![0].value = {
     type: 'SelectOption',
     value: ['duplicate-status-id'],
   };
-  expect(getStatusCategory(task, categories)).toBe('canceled');
-  expect(isTaskClosed(task, categories)).toBe(true);
+  expect(getStatusCategory(task)).toBe('canceled');
+  expect(isTaskClosed(task)).toBe(true);
 
   task.properties![0].value = {
     type: 'SelectOption',
     value: [PROPERTY_OPTION_IDS.STATUS.COMPLETED],
   };
-  expect(isTaskClosed(task, categories)).toBe(false);
   expect(isTaskClosed(task)).toBe(true);
 
   task.properties![0].value = {
     type: 'SelectOption',
     value: ['unknown-status-id'],
   };
-  expect(getStatusCategory(task, categories)).toBeUndefined();
-  expect(isTaskClosed(task, categories)).toBe(false);
+  expect(getStatusCategory(task)).toBeUndefined();
+  expect(isTaskClosed(task)).toBe(false);
 });
 it('counts only proven open dependents and suppresses terminal-task Blocking', () => {
   const members = [
@@ -145,19 +148,19 @@ it('counts only proven open dependents and suppresses terminal-task Blocking', (
       id: 'open',
       visible: true,
       factsKnown: true,
-      statusId: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+      status: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
     },
     {
       id: 'complete',
       visible: true,
       factsKnown: true,
-      statusId: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+      status: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
     },
     {
       id: 'canceled',
       visible: true,
       factsKnown: true,
-      statusId: PROPERTY_OPTION_IDS.STATUS.CANCELED,
+      status: PROPERTY_OPTION_IDS.STATUS.CANCELED,
     },
     { id: 'loading', visible: true, factsKnown: false },
     { id: 'default-open', visible: true, factsKnown: true },
@@ -175,4 +178,47 @@ it('counts only proven open dependents and suppresses terminal-task Blocking', (
   expect(
     openDependentMembers(members, PROPERTY_OPTION_IDS.STATUS.CANCELED)
   ).toEqual([]);
+});
+
+it('maps Status options to their source, else to their category', () => {
+  const STATUS = PROPERTY_OPTION_IDS.STATUS;
+  const review = {
+    id: 'team-review',
+    group: 'started',
+    display_order: 2,
+    source_option_id: STATUS.IN_REVIEW,
+  };
+  const doing = { id: 'team-doing', group: 'started', display_order: 7 };
+  const wontfix = { id: 'team-wontfix', group: 'canceled', display_order: 8 };
+
+  expect(sourceTaskStatusId(STATUS.IN_REVIEW)).toBe(STATUS.IN_REVIEW);
+  expect(sourceTaskStatusId(review)).toBe(STATUS.IN_REVIEW);
+  expect(sourceTaskStatusId(doing)).toBeUndefined();
+  expect(sourceTaskStatusId('team-review')).toBeUndefined();
+
+  expect(systemTaskStatusId(review)).toBe(STATUS.IN_REVIEW);
+  expect(systemTaskStatusId(doing)).toBe(STATUS.IN_PROGRESS);
+  expect(systemTaskStatusId(wontfix)).toBe(STATUS.CANCELED);
+  expect(systemTaskStatusId({ id: 'other', group: 'unknown' })).toBeUndefined();
+  expect(systemTaskStatusId('unknown')).toBeUndefined();
+});
+
+it('orders statuses by category, then catalog order, unknown last', () => {
+  const STATUS = PROPERTY_OPTION_IDS.STATUS;
+  const sorted = [
+    'unknown',
+    { id: 'team-done', group: 'completed', display_order: 0 },
+    STATUS.IN_REVIEW,
+    { id: 'team-doing', group: 'started', display_order: 7 },
+    STATUS.BACKLOG,
+  ].sort(compareTaskStatuses);
+  expect(
+    sorted.map((status) => (typeof status === 'string' ? status : status.id))
+  ).toEqual([
+    STATUS.BACKLOG,
+    STATUS.IN_REVIEW,
+    'team-doing',
+    'team-done',
+    'unknown',
+  ]);
 });

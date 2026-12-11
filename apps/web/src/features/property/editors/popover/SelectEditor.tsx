@@ -3,6 +3,7 @@ import { useFlow } from '@app/observability/flow';
 import { usePropertyEditor } from '@property/hooks/usePropertyEditor';
 import { createTaskDependencyQuery } from '@property/queries/task-dependencies';
 import { selectablePropertyOptions } from '@property/utils/select-options';
+import { isCompletedStatus } from '@property/utils/task-status';
 import {
   useAddPropertyOptionMutation,
   usePropertyOptionsQuery,
@@ -12,7 +13,6 @@ import { onMount, Show } from 'solid-js';
 import { SYSTEM_PROPERTY_IDS } from '../../constants';
 import { useProperty } from '../../core/context';
 import { PropertyEmptyIcon } from '../../extractors/PropertyEmpty';
-import { PROPERTY_OPTION_IDS } from '../../identifiers';
 import type { PropertyApiValues, SelectProperty } from '../../types';
 import { formatOptionValue, isSelectProperty } from '../../utils';
 import { TaskStatusBlockers } from '../../views/task-status-blockers';
@@ -128,12 +128,9 @@ function SelectEditorBody(props: { taskId?: string }) {
           options={options().map((opt) => ({
             id: opt.id,
             label: formatOptionValue(opt),
-            disabled:
-              opt.id === PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
-              completionDisabled(),
+            disabled: isCompletedStatus(opt) && completionDisabled(),
             disabledReason:
-              opt.id === PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
-              completionDisabled()
+              isCompletedStatus(opt) && completionDisabled()
                 ? t('entityActions.taskBlockedCompletion')
                 : undefined,
           }))}
@@ -147,11 +144,8 @@ function SelectEditorBody(props: { taskId?: string }) {
           error={null}
           selectedOptions={editor.selectedOptions}
           onToggleOption={(id) => {
-            if (
-              id === PROPERTY_OPTION_IDS.STATUS.COMPLETED &&
-              completionDisabled()
-            )
-              return;
+            const option = options().find((candidate) => candidate.id === id);
+            if (isCompletedStatus(option ?? id) && completionDisabled()) return;
             editor.toggleOption(id);
           }}
           onAddOption={property.isSystemProperty ? undefined : editor.addOption}

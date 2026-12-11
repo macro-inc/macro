@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import type { Woke } from '@macro-inc/muppet/core/agent';
 import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
-import type { TaskPriority } from '@macro-inc/sdk';
+import type { TaskPriority, TaskStatus } from '@macro-inc/sdk';
 import { invoke } from '../../../../test/invoke.ts';
 import type { TraceSpan } from '../../../agent/trace.ts';
 import { cancelledWake, wakeStops } from '../../../agent/wake.ts';
@@ -1456,15 +1456,7 @@ test('a task write that fails is tried again next time; at boot, ended jobs are 
     ...context,
     tasks: {
       ...context.tasks,
-      setStatus: async (
-        taskId: string,
-        status:
-          | 'in_progress'
-          | 'completed'
-          | 'canceled'
-          | 'not_started'
-          | 'in_review'
-      ) => {
+      setStatus: async (taskId: string, status: TaskStatus) => {
         if (failing) throw new Error('503');
         await context.tasks.setStatus(taskId, status);
       },

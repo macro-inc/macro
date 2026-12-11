@@ -105,6 +105,7 @@ describe('the calendar event tag filter', () => {
             value: {
               __typename: 'GraphqlSelectOptionPropertyValue' as const,
               optionIds: ['tag'],
+              selectedOptions: null,
             },
           },
         ],

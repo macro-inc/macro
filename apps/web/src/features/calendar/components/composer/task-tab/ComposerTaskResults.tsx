@@ -33,7 +33,7 @@ export function ComposerTaskResults<T extends CalendarTask>(props: {
       {(task) => (
         <div class="flex min-w-0 flex-1 items-center gap-2">
           <TaskStatusIcon
-            statusId={task.statusId}
+            status={task.status}
             completed={task.completed}
             decorative
             class="size-4 shrink-0"

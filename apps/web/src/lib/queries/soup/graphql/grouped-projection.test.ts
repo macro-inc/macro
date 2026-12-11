@@ -76,6 +76,7 @@ function row(
         value: {
           __typename: 'GraphqlSelectOptionPropertyValue',
           optionIds: ['initial'],
+          selectedOptions: null,
         },
       },
     ],

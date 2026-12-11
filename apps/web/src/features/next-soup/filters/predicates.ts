@@ -1,7 +1,7 @@
 import {
   type EntityData,
   getTaskAssigneeIds,
-  getTaskStatusOptionId,
+  getTaskStatus,
   isGithubPrEntity,
   isTaskEntity,
   type TaskEntityWithProperties,
@@ -11,6 +11,10 @@ import {
 import { getTaskPriorityOptionId } from '@entity/utils/task-properties';
 import { compositeEntity, type NotificationSource } from '@notifications';
 import { PROPERTY_OPTION_IDS } from '@property/constants';
+import {
+  isClosedStatus,
+  sourceTaskStatusId,
+} from '@property/utils/task-status';
 
 function getPredicateNotifications(
   entity: EntityData,
@@ -305,9 +309,14 @@ function _isUnassigned(entity: EntityData): boolean {
   return getTaskAssigneeIds(entity).length === 0;
 }
 
-function hasStatus(entity: EntityData, statusOptionId: string): boolean {
+/** Matches the system option itself or any catalog copy made from it. */
+function hasStatus(entity: EntityData, systemStatusId: string): boolean {
   if (!isTaskEntity(entity)) return false;
-  return getTaskStatusOptionId(entity) === statusOptionId;
+  return sourceTaskStatusId(getTaskStatus(entity)) === systemStatusId;
+}
+
+export function isBacklog(entity: EntityData): boolean {
+  return hasStatus(entity, PROPERTY_OPTION_IDS.STATUS.BACKLOG);
 }
 
 export function isNotStarted(entity: EntityData): boolean {
@@ -333,8 +342,14 @@ export function isCanceled(entity: EntityData): boolean {
   return hasStatus(entity, PROPERTY_OPTION_IDS.STATUS.CANCELED);
 }
 
+export function isDuplicate(entity: EntityData): boolean {
+  return hasStatus(entity, PROPERTY_OPTION_IDS.STATUS.DUPLICATE);
+}
+
 function isClosed(entity: EntityData): boolean {
-  return isCompleted(entity) || isCanceled(entity);
+  if (!isTaskEntity(entity)) return false;
+  if (entity.subType?.is_completed) return true;
+  return isClosedStatus(getTaskStatus(entity));
 }
 
 export function isOpen(entity: EntityData): boolean {

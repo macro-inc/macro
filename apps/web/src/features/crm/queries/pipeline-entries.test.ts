@@ -89,6 +89,7 @@ it('reads stored values the way the pipeline table does', () => {
         value: {
           __typename: 'GraphqlSelectOptionPropertyValue',
           optionIds: ['lead'],
+          selectedOptions: null,
         },
       },
       {
@@ -102,6 +103,7 @@ it('reads stored values the way the pipeline table does', () => {
         value: {
           __typename: 'GraphqlSelectOptionPropertyValue',
           optionIds: ['tier', 'gone'],
+          selectedOptions: null,
         },
       },
       {

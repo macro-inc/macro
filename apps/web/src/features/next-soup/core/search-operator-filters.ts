@@ -53,15 +53,13 @@ import {
  */
 
 const TASK_STATUS_IDS: Record<SearchOperatorTaskStatus, string> = {
-  // The system Status options the search service's `status:` also reads
-  // (`StatusOption::BACKLOG_UUID`, `DUPLICATE_UUID`).
-  backlog: '00000001-0000-0000-0002-000000000006',
+  backlog: PROPERTY_OPTION_IDS.STATUS.BACKLOG,
   not_started: PROPERTY_OPTION_IDS.STATUS.NOT_STARTED,
   in_progress: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
   in_review: PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
   completed: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
   canceled: PROPERTY_OPTION_IDS.STATUS.CANCELED,
-  duplicate: '00000001-0000-0000-0002-000000000007',
+  duplicate: PROPERTY_OPTION_IDS.STATUS.DUPLICATE,
 };
 
 const PRIORITY_IDS: Record<SearchOperatorPriority, string> = {

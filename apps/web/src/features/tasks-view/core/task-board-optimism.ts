@@ -1,4 +1,3 @@
-import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import {
   moveTaskAssignees,
   type TaskBoardColumn,
@@ -36,11 +35,11 @@ export function movedTask(
       return {
         ...task,
         statusId: move.toLane || undefined,
-        completed: move.toLane === PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+        completed: move.toCategory === 'completed',
         closed:
           task.subtypeCompleted ||
-          move.toLane === PROPERTY_OPTION_IDS.STATUS.COMPLETED ||
-          move.toLane === PROPERTY_OPTION_IDS.STATUS.CANCELED,
+          move.toCategory === 'completed' ||
+          move.toCategory === 'canceled',
       };
     case 'priority':
       return { ...task, priorityId: move.toLane || undefined };

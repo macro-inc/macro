@@ -113,7 +113,7 @@ export function SidebarTaskPicker(props: {
             {(task) => (
               <>
                 <TaskStatusIcon
-                  statusId={task.statusId}
+                  status={task.status}
                   completed={task.completed}
                   decorative
                   class="size-4 shrink-0"

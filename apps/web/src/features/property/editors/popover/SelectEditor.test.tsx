@@ -173,6 +173,8 @@ it('keeps all task statuses available', () => {
     'IN_REVIEW',
     'COMPLETED',
     'CANCELED',
+    'BACKLOG',
+    'DUPLICATE',
   ]);
 });
 

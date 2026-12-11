@@ -48,10 +48,10 @@ export function TaskSidebarRow(props: {
       <span class="absolute top-1/2 left-(--sidebar-item-inset) z-1 flex size-(--sidebar-icon-slot) -translate-y-1/2 items-center justify-center">
         <TaskCheck
           title={title()}
-          statusId={
+          status={
             props.completing
               ? PROPERTY_OPTION_IDS.STATUS.COMPLETED
-              : props.task.statusId
+              : props.task.status
           }
           completed={props.completing || props.task.completed}
           canComplete={props.canComplete && !props.completing}

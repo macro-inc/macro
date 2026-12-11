@@ -1,4 +1,8 @@
 import { PROPERTY_OPTION_IDS } from '@property/identifiers';
+import {
+  isCompletedStatus,
+  systemTaskStatusId,
+} from '@property/utils/task-status';
 import { addMinutes, differenceInCalendarDays } from 'date-fns';
 import type { CalendarTask } from './calendar-task';
 
@@ -57,15 +61,13 @@ export type SessionStatusTone =
   | 'completed';
 
 export function sessionStatusTone(
-  task: Pick<CalendarTask, 'completed' | 'statusId'> | undefined
+  task: Pick<CalendarTask, 'completed' | 'status'> | undefined
 ): SessionStatusTone {
   if (!task) return 'open';
-  if (task.completed || task.statusId === PROPERTY_OPTION_IDS.STATUS.COMPLETED)
-    return 'completed';
-  if (task.statusId === PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS)
-    return 'in-progress';
-  if (task.statusId === PROPERTY_OPTION_IDS.STATUS.IN_REVIEW)
-    return 'in-review';
+  if (task.completed || isCompletedStatus(task.status)) return 'completed';
+  const systemId = systemTaskStatusId(task.status);
+  if (systemId === PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS) return 'in-progress';
+  if (systemId === PROPERTY_OPTION_IDS.STATUS.IN_REVIEW) return 'in-review';
   return 'open';
 }
 

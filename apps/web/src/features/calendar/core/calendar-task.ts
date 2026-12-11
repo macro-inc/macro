@@ -1,3 +1,4 @@
+import type { TaskStatus } from '@property/utils/task-status';
 import {
   addDays,
   addMinutes,
@@ -18,7 +19,8 @@ export interface CalendarTask {
   /** Whether the due date has its time of day. */
   timed: boolean;
   completed: boolean;
-  statusId?: string;
+  /** The task's Status option. */
+  status?: TaskStatus;
 }
 
 /** A local-day range, end exclusive. */

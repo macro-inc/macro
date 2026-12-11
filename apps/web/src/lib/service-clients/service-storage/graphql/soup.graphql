@@ -568,6 +568,13 @@ fragment SoupPropertyValueFields on GraphqlPropertyValue {
 	}
 	... on GraphqlSelectOptionPropertyValue {
 		optionIds
+		selectedOptions {
+			__typename
+			id
+			group
+			sourceOptionId
+			displayOrder
+		}
 	}
 	... on GraphqlEntityReferencePropertyValue {
 		references {

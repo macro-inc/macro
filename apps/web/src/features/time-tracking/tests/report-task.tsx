@@ -27,6 +27,7 @@ function selectProperty(
     value: {
       __typename: 'GraphqlSelectOptionPropertyValue',
       optionIds: [optionId],
+      selectedOptions: null,
     },
   };
 }

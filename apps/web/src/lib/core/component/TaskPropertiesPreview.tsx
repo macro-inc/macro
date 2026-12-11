@@ -17,7 +17,7 @@ import {
 import { isOpenStatus } from '@property/core/task-dependencies';
 import { useEntityProperties } from '@property/hooks';
 import type { Property, PropertyApiValues } from '@property/types';
-import { getSelectValues } from '@property/utils/typeGuards';
+import { getSelectedTaskStatus } from '@property/utils/typeGuards';
 import type { PreviewDocumentProperties } from '@queries/preview/types';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { useDocumentAccessLevelQuery } from '@queries/storage/document-metadata';
@@ -261,7 +261,7 @@ function TaskPropertiesPreviewContent(
                       >
                         <span class="size-4 shrink-0">
                           <TaskStatusIcon
-                            statusId={getSelectValues(shown())[0]}
+                            status={getSelectedTaskStatus(shown())}
                             blocked={props.blocked}
                             size="fill"
                             badgeSize="md"
@@ -278,7 +278,9 @@ function TaskPropertiesPreviewContent(
                             when={
                               props.blocked &&
                               isOpenStatus(
-                                resolveTaskStatusId(getSelectValues(shown())[0])
+                                resolveTaskStatusId(
+                                  getSelectedTaskStatus(shown())
+                                )
                               )
                             }
                           >

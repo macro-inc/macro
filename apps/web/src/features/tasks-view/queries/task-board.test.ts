@@ -170,6 +170,7 @@ describe('board query projection', () => {
       id: task.id,
       fromLane: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
       toLane: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+      toCategory: 'started',
     });
     expect(reopened).toMatchObject({
       subtypeCompleted: false,

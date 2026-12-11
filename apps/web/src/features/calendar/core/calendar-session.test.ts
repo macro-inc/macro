@@ -315,20 +315,20 @@ describe('sessionStatusTone', () => {
     expect(
       sessionStatusTone({
         completed: false,
-        statusId: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
+        status: PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS,
       })
     ).toBe('in-progress');
     expect(
       sessionStatusTone({
         completed: false,
-        statusId: PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
+        status: PROPERTY_OPTION_IDS.STATUS.IN_REVIEW,
       })
     ).toBe('in-review');
     expect(sessionStatusTone({ completed: true })).toBe('completed');
     expect(
       sessionStatusTone({
         completed: false,
-        statusId: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
+        status: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
       })
     ).toBe('completed');
   });

@@ -1,3 +1,7 @@
+import {
+  systemTaskStatusId,
+  type TaskStatus,
+} from '@property/utils/task-status';
 /**
  * @file Pure data model for task-list controls: the per-item metadata
  * collected from a check list, the effective task fields after real task
@@ -49,7 +53,8 @@ export type ChecklistMeta = {
 
 /** Task properties resolved for a task mention. */
 export type TaskInfo = {
-  statusOptionId: string | null;
+  /** The task's Status option. */
+  status: TaskStatus | null;
   priorityOptionId: string | null;
   assigneeIds: string[];
   /** ISO date string. */
@@ -189,9 +194,8 @@ export function effectiveItem(
   task: TaskInfo | undefined,
   resolveName: (userId: string) => string
 ): EffectiveItem {
-  const taskStatus = task?.statusOptionId
-    ? STATUS_BY_OPTION_ID[task.statusOptionId]
-    : undefined;
+  const statusId = systemTaskStatusId(task?.status ?? undefined);
+  const taskStatus = statusId ? STATUS_BY_OPTION_ID[statusId] : undefined;
   const taskPriority = task?.priorityOptionId
     ? PRIORITY_BY_OPTION_ID[task.priorityOptionId]
     : undefined;

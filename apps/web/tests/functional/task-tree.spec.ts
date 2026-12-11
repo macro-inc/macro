@@ -76,9 +76,9 @@ const statusDefinition: PropertyCatalogDefinitionsWithOptionsQuery = {
         createdAt: '2026-01-01T00:00:00Z',
         updatedAt: '2026-01-01T00:00:00Z',
         options: [
-          [NOT_STARTED, 'Not started'],
-          [IN_PROGRESS, 'In progress'],
-        ].map(([id, name], index) => ({
+          [NOT_STARTED, 'Not started', 'unstarted'],
+          [IN_PROGRESS, 'In progress', 'started'],
+        ].map(([id, name, group], index) => ({
           __typename: 'GraphqlPropertyOption',
           id,
           propertyDefinitionId: STATUS,
@@ -88,6 +88,9 @@ const statusDefinition: PropertyCatalogDefinitionsWithOptionsQuery = {
             stringValue: name,
           },
           color: null,
+          group,
+          owner: null,
+          sourceOptionId: null,
           createdAt: '2026-01-01T00:00:00Z',
           updatedAt: '2026-01-01T00:00:00Z',
         })),

@@ -22,7 +22,7 @@ import {
   getTaskAssigneeIds,
   getTaskDueDate,
   getTaskPriorityOptionId,
-  getTaskStatusOptionId,
+  getTaskStatus,
 } from '@entity/utils/task-properties';
 import CalendarBlank from '@icon/system/regular/calendar-blank.svg';
 import Flag from '@icon/system/regular/flag.svg';
@@ -96,7 +96,7 @@ export function TaskListControlsRenderer(props: {
       if (!isTaskEntity(entity)) continue;
       const task = entity as TaskEntityWithProperties;
       map[task.id] = {
-        statusOptionId: getTaskStatusOptionId(task) ?? null,
+        status: getTaskStatus(task) ?? null,
         priorityOptionId: getTaskPriorityOptionId(task) ?? null,
         assigneeIds: getTaskAssigneeIds(task),
         due: getTaskDueDate(task) ?? null,

@@ -37,6 +37,7 @@ const priority: SoupPropertyFieldsFragment = {
   value: {
     __typename: 'GraphqlSelectOptionPropertyValue',
     optionIds: ['high'],
+    selectedOptions: null,
   },
 };
 

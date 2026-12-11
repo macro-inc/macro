@@ -140,6 +140,11 @@ export function toPropertyOption(
     display_order: option.displayOrder,
     value,
     color: option.color ?? null,
+    ...(option.group ? { group: option.group } : {}),
+    ...(option.owner ? { owner: toPropertyOwner(option.owner) ?? null } : {}),
+    ...(option.sourceOptionId
+      ? { source_option_id: option.sourceOptionId }
+      : {}),
     created_at: option.createdAt,
     updated_at: option.updatedAt,
   };

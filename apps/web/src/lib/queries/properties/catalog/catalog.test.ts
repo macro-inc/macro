@@ -42,6 +42,7 @@ import {
   toAddOptionInput,
   toCreateDefinitionInput,
   toDefinitionWithOptions,
+  toPropertyOption,
   toPropertyOwner,
   toTagSet,
 } from './map';
@@ -84,6 +85,9 @@ function option(
       stringValue: value,
     },
     color: null,
+    group: null,
+    owner: null,
+    sourceOptionId: null,
     createdAt: EPOCH,
     updatedAt: EPOCH,
   };
@@ -113,6 +117,25 @@ describe('catalog records as REST shapes', () => {
         ? mapped.property_options.map(({ id }) => id)
         : undefined
     ).toEqual(['a', 'b', 'c']);
+  });
+
+  it("carries an option's group, owner and source, and omits them when empty", () => {
+    expect(
+      toPropertyOption({
+        ...option('team-done', 3, 'Completed'),
+        group: 'completed',
+        owner: { scope: 'TEAM', principalId: 'team-1' },
+        sourceOptionId: 'system-done',
+      })
+    ).toMatchObject({
+      group: 'completed',
+      owner: { scope: 'team', team_id: 'team-1' },
+      source_option_id: 'system-done',
+    });
+    const plain = toPropertyOption(option('a', 0, 'A'));
+    expect(plain).not.toHaveProperty('group');
+    expect(plain).not.toHaveProperty('owner');
+    expect(plain).not.toHaveProperty('source_option_id');
   });
 
   it('lists an unprovisioned tag set without a definition and drops an unnamed owner', () => {

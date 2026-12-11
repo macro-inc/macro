@@ -1,3 +1,4 @@
+import { taskStatusCategory } from '@property/utils/task-status';
 import {
   type Accessor,
   createEffect,
@@ -141,7 +142,10 @@ export function createTaskBoard(options: {
       )
         return false;
       placement = {
-        task: movedTask(task, grouping, resolved),
+        task: movedTask(task, grouping, {
+          ...resolved,
+          toCategory: taskStatusCategory(resolved.toLane),
+        }),
         previousGroupKeys: taskBoardGroupKeys(task, grouping),
         grouping,
         scope,

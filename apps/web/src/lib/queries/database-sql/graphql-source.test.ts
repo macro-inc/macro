@@ -100,6 +100,7 @@ const acme = row(ACME, DEALS, '80', [
   property(STAGE, {
     __typename: 'GraphqlSelectOptionPropertyValue',
     optionIds: [WON],
+    selectedOptions: null,
   }),
   property(OWNER, {
     __typename: 'GraphqlEntityReferencePropertyValue',
@@ -120,6 +121,7 @@ const globex = row(GLOBEX, DEALS, '8180', [
   property(STAGE, {
     __typename: 'GraphqlSelectOptionPropertyValue',
     optionIds: [WON],
+    selectedOptions: null,
   }),
 ]);
 const initech = row(INITECH, DEALS, '8280', [
@@ -134,6 +136,7 @@ const initech = row(INITECH, DEALS, '8280', [
   property(STAGE, {
     __typename: 'GraphqlSelectOptionPropertyValue',
     optionIds: [LEAD],
+    selectedOptions: null,
   }),
 ]);
 const sam = row(SAM, PEOPLE, '80', [

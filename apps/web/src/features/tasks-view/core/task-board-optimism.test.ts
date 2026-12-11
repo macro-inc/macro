@@ -49,15 +49,13 @@ describe('optimistic task placements', () => {
   );
 
   it('keeps a task neutral immediately when moved into a closed status', () => {
-    for (const status of [
-      PROPERTY_OPTION_IDS.STATUS.COMPLETED,
-      PROPERTY_OPTION_IDS.STATUS.CANCELED,
-    ]) {
+    for (const category of ['completed', 'canceled']) {
       expect(
         movedTask(task, 'status', {
           id: task.id,
           fromLane: 'todo',
-          toLane: status,
+          toLane: 'team-closed-status',
+          toCategory: category,
         }).closed
       ).toBe(true);
     }
@@ -68,6 +66,7 @@ describe('optimistic task placements', () => {
       id: task.id,
       fromLane: PROPERTY_OPTION_IDS.STATUS.COMPLETED,
       toLane: 'todo',
+      toCategory: 'unstarted',
     };
     expect(
       movedTask(

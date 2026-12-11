@@ -14,7 +14,7 @@ import {
   type EntityData,
   isTaskEntity,
 } from '../types/entity';
-import { getTaskStatusOptionId } from '../utils/task-properties';
+import { getTaskStatus } from '../utils/task-properties';
 
 interface EntityIconProps {
   entity: EntityData;
@@ -80,7 +80,7 @@ export function EntityIcon(props: EntityIconProps) {
       <Match when={task()}>
         {(entity) => (
           <TaskStatusIcon
-            statusId={getTaskStatusOptionId(entity())}
+            status={getTaskStatus(entity())}
             completed={entity().subType.is_completed}
             blocked={entity().isBlocked}
             size="fill"

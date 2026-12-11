@@ -3,6 +3,7 @@ import PriorityUrgent from '@icon/system/fill/priority-urgent-fill.svg';
 import PriorityHigh from '@icon/wide-priority-high.svg';
 import PriorityLow from '@icon/wide-priority-low.svg';
 import PriorityMedium from '@icon/wide-priority-medium.svg';
+import { isKnownTaskStatus } from '@property/utils/task-status';
 import { type Component, Match, Switch } from 'solid-js';
 import { twMerge } from 'tailwind-merge';
 import { PROPERTY_OPTION_IDS } from '../../constants';
@@ -14,9 +15,6 @@ type PropertyValueIconProps = {
 
 const knownPropertyIds = new Set<string>(
   Object.values(PROPERTY_OPTION_IDS).flatMap((group) => Object.values(group))
-);
-const taskStatusIds = new Set<string>(
-  Object.values(PROPERTY_OPTION_IDS.STATUS)
 );
 
 /**
@@ -31,7 +29,8 @@ const taskStatusIds = new Set<string>(
  * ```
  */
 export const PropertyValueIcon: Component<PropertyValueIconProps> = (props) => {
-  if (!knownPropertyIds.has(props.optionId)) {
+  const isTaskStatus = () => isKnownTaskStatus(props.optionId);
+  if (!knownPropertyIds.has(props.optionId) && !isTaskStatus()) {
     return null;
   }
   return (
@@ -63,10 +62,10 @@ export const PropertyValueIcon: Component<PropertyValueIconProps> = (props) => {
       </Match>
 
       {/* Status */}
-      <Match when={taskStatusIds.has(props.optionId)}>
+      <Match when={isTaskStatus()}>
         <TaskStatusIcon
           decorative
-          statusId={props.optionId}
+          status={props.optionId}
           class={twMerge('size-3 shrink-0', props.class)}
         />
       </Match>

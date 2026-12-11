@@ -15,6 +15,7 @@ import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
+import { systemTaskStatusId } from '@property/utils/task-status';
 import { ComposerSurface, cn, Layer } from '@ui';
 import { createMemo, Match, Show, Switch } from 'solid-js';
 import type { TaskGroupBy } from '../../types';
@@ -36,7 +37,7 @@ export function isNoDateGroup(groupBy: TaskGroupBy, groupId: string) {
   );
 }
 
-export const STATUS_GROUP_HEADER_TINTS: Record<string, string> = {
+const STATUS_GROUP_HEADER_TINTS: Record<string, string> = {
   [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED]:
     'bg-task-status-not-started/5 border-task-status-not-started/10 data-highlighted:bg-task-status-not-started/10 hover:bg-task-status-not-started/10',
   [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]:
@@ -48,6 +49,12 @@ export const STATUS_GROUP_HEADER_TINTS: Record<string, string> = {
   [PROPERTY_OPTION_IDS.STATUS.CANCELED]:
     'bg-task-status-canceled/5 border-task-status-canceled/10 data-highlighted:bg-task-status-canceled/10 hover:bg-task-status-canceled/10',
 };
+
+/** A status group's header tint, from the system option it stands for. */
+export function statusGroupHeaderTint(statusId: string): string | undefined {
+  const systemId = systemTaskStatusId(statusId);
+  return systemId ? STATUS_GROUP_HEADER_TINTS[systemId] : undefined;
+}
 
 export function TaskGroupHeader(props: {
   /** The row's element id, for `aria-activedescendant`. */
@@ -102,7 +109,7 @@ export function TaskGroupHeader(props: {
   });
   const statusTint = createMemo(() =>
     props.groupBy === 'status'
-      ? STATUS_GROUP_HEADER_TINTS[props.row.groupId]
+      ? statusGroupHeaderTint(props.row.groupId)
       : undefined
   );
 

@@ -1,7 +1,7 @@
 import type { GanttCreation } from '@app/components/gantt/create-gantt-creation';
 import { Gantt } from '@app/components/gantt/gantt';
 import { deriveGanttRange } from '@app/components/gantt/gantt-date';
-import { STATUS_GROUP_HEADER_TINTS } from '@app/features/tasks-view/components/task-list/TaskGroupHeader';
+import { statusGroupHeaderTint } from '@app/features/tasks-view/components/task-list/TaskGroupHeader';
 import { GanttSkeleton } from '@app/features/tasks-view/tasks-skeleton';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
@@ -217,7 +217,7 @@ export function ProjectsGantt(props: {
                             <Gantt.GroupHeader
                               class={
                                 collection.groupBy() === 'status'
-                                  ? STATUS_GROUP_HEADER_TINTS[group().groupId]
+                                  ? statusGroupHeaderTint(group().groupId)
                                   : undefined
                               }
                             >

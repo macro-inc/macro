@@ -13,6 +13,7 @@ import type { NamedSubType } from '@entity';
 import EyeSlash from '@icon/system/regular/eye-slash.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
+import { getSelectedTaskStatus } from '@property/utils/typeGuards';
 import {
   enqueuePreviewWakeup,
   type ItemEntity,
@@ -123,9 +124,7 @@ export function useItemPreviewData(
         (property) =>
           property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
       );
-      return property?.valueType === 'SELECT_STRING'
-        ? property.value?.[0]
-        : undefined;
+      return property ? getSelectedTaskStatus(property) : undefined;
     };
     const completed = () => {
       const preview = item();
@@ -184,7 +183,7 @@ export function useItemPreviewData(
             {...iconProps}
             size="fill"
             theme="monochrome"
-            statusId={statusId()}
+            status={statusId()}
             completed={completed()}
             blocked={blocked()}
           />

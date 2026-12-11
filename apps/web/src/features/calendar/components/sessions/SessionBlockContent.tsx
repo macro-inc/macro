@@ -127,7 +127,7 @@ export function SessionBlockContent(props: {
                 {(task) => (
                   <TaskCheck
                     title={title()}
-                    statusId={task().statusId}
+                    status={task().status}
                     completed={task().completed}
                     canComplete={props.canComplete}
                     onComplete={props.onComplete}
@@ -160,7 +160,7 @@ export function SessionBlockContent(props: {
           {(task) => (
             <TaskCheck
               title={title()}
-              statusId={task().statusId}
+              status={task().status}
               completed={task().completed}
               canComplete={props.canComplete}
               onComplete={props.onComplete}

@@ -27,6 +27,7 @@ import {
 import { validate as validateUuid } from 'uuid';
 import {
   type DependencyMember,
+  isOpenStatus,
   openDependentMembers,
   statusOf,
 } from '../core/task-dependencies';
@@ -321,14 +322,14 @@ export function createTaskDependencyModel(
           id: reference.entityId,
           visible,
           factsKnown: !!target,
-          statusId: target ? statusOf(target.properties) : undefined,
+          status: target ? statusOf(target.properties) : undefined,
           blocked: target?.isBlocked,
         };
         const prior = previous.find((item) => item.id === member.id);
         return prior &&
           prior.visible === member.visible &&
           prior.factsKnown === member.factsKnown &&
-          prior.statusId === member.statusId &&
+          isOpenStatus(prior.status) === isOpenStatus(member.status) &&
           prior.blocked === member.blocked
           ? prior
           : member;
@@ -340,16 +341,16 @@ export function createTaskDependencyModel(
     }, []);
   const blockers = createMembers(SYSTEM_PROPERTY_IDS.DEPENDS_ON);
   const dependents = createMembers(SYSTEM_PROPERTY_IDS.BLOCKING);
-  const statusId = () => statusOf(state()?.properties ?? []);
+  const status = () => statusOf(state()?.properties ?? []);
   const properties = createMemo(() =>
     mapGraphqlProperties(state()?.properties ?? []).map(soupPropertyToProperty)
   );
   return {
     state,
     properties,
-    statusId,
+    status,
     blockers,
-    blocking: () => openDependentMembers(dependents(), statusId()),
+    blocking: () => openDependentMembers(dependents(), status()),
     pending: () => !!taskId() && (query.isLoading || related.pending()),
     retrying,
     error: () => query.error || related.error() || retrying(),

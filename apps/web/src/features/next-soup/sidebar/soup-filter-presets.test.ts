@@ -111,7 +111,12 @@ describe('task view presets', () => {
     ]);
     expect(preset?.clientFilters).toEqual({
       and: ['task', 'my-tasks'],
-      or: ['task-not-started', 'task-in-progress', 'task-in-review'],
+      or: [
+        'task-backlog',
+        'task-not-started',
+        'task-in-progress',
+        'task-in-review',
+      ],
     });
     expect(preset?.groupBy).toBe(`property:${SYSTEM_PROPERTY_IDS.PRIORITY}`);
     expect(

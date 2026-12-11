@@ -21,7 +21,7 @@ export function PhoneMonthTask(props: {
     >
       <TaskCheck
         title={title()}
-        statusId={props.task.statusId}
+        status={props.task.status}
         completed={props.task.completed}
         canComplete={props.actions.canComplete(props.task)}
         onComplete={() => props.actions.complete(props.task)}

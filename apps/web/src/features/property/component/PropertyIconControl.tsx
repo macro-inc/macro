@@ -10,7 +10,7 @@ import { PropertyEmptyIcon } from '../extractors/PropertyEmpty';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import { Property } from '../property';
 import type { Property as PropertyValue } from '../types';
-import { hasValue } from '../utils/typeGuards';
+import { getSelectedTaskStatus, hasValue } from '../utils/typeGuards';
 import { TaskDependencyHoverCard } from '../views/task-dependency-hover-card';
 
 /** Shared leading Status/Priority editor for task and project rows. */
@@ -32,12 +32,7 @@ export function PropertyIconControl(props: {
       onSave={props.onSave}
     >
       {(shown) => {
-        const statusId = () => {
-          const property = shown();
-          return property.valueType === 'SELECT_STRING'
-            ? property.value?.[0]
-            : undefined;
-        };
+        const status = () => getSelectedTaskStatus(shown());
         return (
           <>
             <Property.Tooltip property={shown()}>
@@ -58,13 +53,13 @@ export function PropertyIconControl(props: {
                       disabled={
                         !props.blocked ||
                         !isOpenStatus(
-                          resolveTaskStatusId(statusId(), props.completed)
+                          resolveTaskStatusId(status(), props.completed)
                         )
                       }
                       class="size-4"
                     >
                       <TaskStatusIcon
-                        statusId={statusId()}
+                        status={status()}
                         completed={props.completed ?? false}
                         blocked={props.blocked}
                         size="fill"

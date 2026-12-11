@@ -1,3 +1,4 @@
+import type { SoupPropertyWithOptions } from '@entity/types/entity';
 import {
   type CacheHost,
   readRecordsByKeys,
@@ -6,21 +7,20 @@ import {
 } from '@graphql-cache/index';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
-import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { GraphqlDocumentQuickAccessPropertiesFragmentDoc } from '@service-storage/graphql/generated/graphql';
 
 /** Optional task properties cannot make a complete cached name row disappear. */
 export async function readTaskPickerProperties(
   cacheHost: Pick<CacheHost, 'readRecordsByKeys'>,
   documents: SearchDocumentWire[]
-): Promise<Map<string, SoupProperty[]>> {
+): Promise<Map<string, SoupPropertyWithOptions[]>> {
   const keys = documents
     .filter(
       ({ bucket, recordKey }) =>
         bucket === 'task' && recordKey.startsWith('GraphqlSoupDocument:')
     )
     .map(({ recordKey }) => recordKey);
-  const propertiesByKey = new Map<string, SoupProperty[]>();
+  const propertiesByKey = new Map<string, SoupPropertyWithOptions[]>();
   if (!keys.length) return propertiesByKey;
 
   try {
@@ -30,7 +30,7 @@ export async function readTaskPickerProperties(
       keys
     );
     for (const { recordKey, record } of records) {
-      const statuses: SoupProperty[] = [];
+      const statuses: SoupPropertyWithOptions[] = [];
       for (const property of record.properties) {
         if (property.propertyDefinitionId !== SYSTEM_PROPERTY_IDS.STATUS)
           continue;

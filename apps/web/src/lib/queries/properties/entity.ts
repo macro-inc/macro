@@ -12,7 +12,7 @@ import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimis
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { entityPropertyFromApi } from '@property/api/converters';
-import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type {
   Property,
   PropertyApiValues,
@@ -24,6 +24,7 @@ import {
   needsDefinitionOptions,
   withDefinitionOptions,
 } from '@property/utils/select-options';
+import { isCompletedStatus } from '@property/utils/task-status';
 import { refreshCrmAssociatedSoupQueries } from '@queries/soup/crm-association';
 import { DeleteEntityPropertyDocument } from '@service-storage/graphql/generated/graphql';
 import {
@@ -492,7 +493,7 @@ function trackTaskPropertySave(
         : undefined;
     if (!newStatus) return;
     detail.newStatus = newStatus;
-    detail.completed = newStatus === PROPERTY_OPTION_IDS.STATUS.COMPLETED;
+    detail.completed = isCompletedStatus(newStatus);
   } else if (property === 'priority') {
     detail.newPriority =
       apiValues.valueType === 'SELECT_STRING'

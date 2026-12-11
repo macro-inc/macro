@@ -68,12 +68,18 @@ export type ViewTabConfig = {
 
 // Default statuses for the open-task tabs; keep the ids and include props in sync.
 const OPEN_TASK_STATUS_FILTER_IDS: FilterID[] = [
+  'task-backlog',
   'task-not-started',
   'task-in-progress',
   'task-in-review',
 ];
 
 const OPEN_TASK_STATUS_INCLUDE_PROPS = [
+  {
+    propertyId: SYSTEM_PROPERTY_IDS.STATUS,
+    type: 'select' as const,
+    value: PROPERTY_OPTION_IDS.STATUS.BACKLOG,
+  },
   {
     propertyId: SYSTEM_PROPERTY_IDS.STATUS,
     type: 'select' as const,
