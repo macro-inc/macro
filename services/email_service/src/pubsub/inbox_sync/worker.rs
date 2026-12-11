@@ -27,46 +27,6 @@ pub(crate) struct InboxSyncContext {
     pub(crate) service: Arc<InboxSync>,
 }
 
-/// method that ingests sqs messages and calls the process function for each
-#[expect(clippy::too_many_arguments, reason = "too annoying to fix right now")]
-pub async fn run_worker(
-    db: sqlx::Pool<sqlx::Postgres>,
-    worker: sqs_worker::SQSWorker,
-    sqs_client: sqs_client::SQS,
-    contacts_ingress: Arc<crate::composition::ContactsProducer>,
-    email_api: GmailApi,
-    redis_client: RedisClient,
-    notification_ingress_service: Arc<NotificationIngressType>,
-    sfs_client: StaticFileServiceClient,
-    connection_gateway_client: ConnectionGatewayClient,
-    dss_client: DocumentStorageServiceClient,
-    system_properties_service: Arc<SystemPropertiesServiceImpl<PgSystemPropertiesRepository>>,
-    crm_service: CrmServiceType,
-    macro_event_broker: PubSubEventBroker,
-    notifications_enabled: bool,
-    retry_worker: bool,
-) {
-    run_worker_with_cancellation(
-        db,
-        worker,
-        sqs_client,
-        contacts_ingress,
-        email_api,
-        redis_client,
-        notification_ingress_service,
-        sfs_client,
-        connection_gateway_client,
-        dss_client,
-        system_properties_service,
-        crm_service,
-        macro_event_broker,
-        notifications_enabled,
-        retry_worker,
-        CancellationToken::new(),
-    )
-    .await;
-}
-
 /// Builds the production context for the worker loop.
 #[expect(
     clippy::too_many_arguments,
@@ -87,6 +47,7 @@ pub(crate) fn context(
     _crm_service: CrmServiceType,
     macro_event_broker: PubSubEventBroker,
     notifications_enabled: bool,
+    label_change_reads: email_core::mailbox::inbox_sync::LabelChangeReads,
     retry_worker: bool,
 ) -> InboxSyncContext {
     let effects = InboxSyncEffects {
@@ -125,6 +86,7 @@ pub(crate) fn context(
             attachment_upload: cfg!(feature = "attachment_upload"),
             contacts_sync: cfg!(feature = "contacts_sync"),
             notifications_enabled,
+            label_change_reads,
         },
     });
     InboxSyncContext {
@@ -152,6 +114,7 @@ pub async fn run_worker_with_cancellation(
     crm_service: CrmServiceType,
     macro_event_broker: PubSubEventBroker,
     notifications_enabled: bool,
+    label_change_reads: email_core::mailbox::inbox_sync::LabelChangeReads,
     retry_worker: bool,
     cancellation_token: CancellationToken,
 ) {
@@ -170,6 +133,7 @@ pub async fn run_worker_with_cancellation(
         crm_service,
         macro_event_broker,
         notifications_enabled,
+        label_change_reads,
         retry_worker,
     );
 

@@ -734,7 +734,11 @@ async fn gmail_pushes_read_the_labels_only_for_a_label_macro_lacks() -> Result<(
     }
     assert_eq!(label_reads(), reads, "pushes of plain mail read the labels");
 
+    // Gmail's notification of the new label is lost, as when it lands with
+    // mail in one history read: the label is read once a message gains it.
+    gmail.lose_notifications(inbox.email(), true)?;
     let label = stack.make_provider_label(&inbox, "Receipts").await?;
+    gmail.lose_notifications(inbox.email(), false)?;
     let delivered = inbox.deliver(&Mail::new(
         "Grace <grace@example.com>",
         "Filed later",
@@ -810,9 +814,9 @@ async fn wait_for_catalog_pushes(stack: &Stack, inbox: &Inbox, count: usize) -> 
     .await
 }
 
-/// A label added or renamed in Gmail tells the owner's open app to read the
-/// labels again, once the push that finds it lands; a push that changes no
-/// label tells it nothing.
+/// A label added or renamed in Gmail whose notification is lost tells the
+/// owner's open app to read the labels again, once the first push of mail
+/// after the window finds it; a push that changes no label tells it nothing.
 ///
 /// When this fails: the sidebar, the Labels dialog and label suggestions keep
 /// a label's old name, or miss a new one, until the page is reloaded.
@@ -824,14 +828,18 @@ async fn gmail_a_label_added_or_renamed_in_gmail_reaches_the_open_app() -> Resul
     sync_barrier(&inbox, "Before any label").await?;
     let before = catalog_pushes(&stack, &inbox);
 
+    stack.gmail().lose_notifications(inbox.email(), true)?;
     let label = stack.make_provider_label(&inbox, "Clients").await?;
+    stack.gmail().lose_notifications(inbox.email(), false)?;
     stack.end_label_catalog_window(&inbox).await?;
     sync_barrier(&inbox, "After the new label").await?;
     wait_for_catalog_pushes(&stack, &inbox, before + 1).await?;
 
+    stack.gmail().lose_notifications(inbox.email(), true)?;
     stack
         .gmail()
         .rename_label(inbox.email(), &label, "Customers")?;
+    stack.gmail().lose_notifications(inbox.email(), false)?;
     stack.end_label_catalog_window(&inbox).await?;
     sync_barrier(&inbox, "After the rename").await?;
     wait_for_catalog_pushes(&stack, &inbox, before + 2).await?;
@@ -842,6 +850,54 @@ async fn gmail_a_label_added_or_renamed_in_gmail_reaches_the_open_app() -> Resul
         catalog_pushes(&stack, &inbox),
         before + 2,
         "a push that changed no label told the app it did"
+    );
+    stack.finish().await
+}
+
+/// A label created, renamed or deleted in Gmail within five minutes of
+/// Macro's last read of the labels reaches Macro and the open app with its
+/// own notification: Gmail's history records no message for it, so the
+/// notification reads the labels inside the window too.
+///
+/// When this fails: a label just made in Gmail can't be picked in Macro (an
+/// Email labeled routine, the sidebar, label suggestions), a renamed one
+/// keeps its old name and a deleted one stays listed, for up to five minutes
+/// or until new mail arrives.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_a_label_changed_in_gmail_inside_the_window_reaches_the_open_app()
+-> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link_gmail().await?;
+    let gmail = stack.gmail();
+    stack.end_label_catalog_window(&inbox).await?;
+    // This read of the labels starts the inbox's five-minute window.
+    sync_barrier(&inbox, "Before the changes").await?;
+    let pushes = catalog_pushes(&stack, &inbox);
+
+    let notified = gmail_notifications(&stack, &inbox);
+    let label = stack.make_provider_label(&inbox, "Clients").await?;
+    wait_for_gmail_notification(&stack, &inbox, notified).await?;
+    wait_for_catalog_pushes(&stack, &inbox, pushes + 1).await?;
+    assert_eq!(stored_label_name(&inbox, &label).await?, "Clients");
+
+    let notified = gmail_notifications(&stack, &inbox);
+    gmail.rename_label(inbox.email(), &label, "Customers")?;
+    wait_for_gmail_notification(&stack, &inbox, notified).await?;
+    wait_for_catalog_pushes(&stack, &inbox, pushes + 2).await?;
+    assert_eq!(stored_label_name(&inbox, &label).await?, "Customers");
+
+    let notified = gmail_notifications(&stack, &inbox);
+    gmail.delete_label(inbox.email(), &label)?;
+    wait_for_gmail_notification(&stack, &inbox, notified).await?;
+    wait_for_catalog_pushes(&stack, &inbox, pushes + 3).await?;
+    assert_eq!(stored_label_name(&inbox, &label).await?, "");
+
+    sync_barrier(&inbox, "After the changes").await?;
+    assert_eq!(
+        catalog_pushes(&stack, &inbox),
+        pushes + 3,
+        "a push of mail told the app the labels changed"
     );
     stack.finish().await
 }
@@ -869,9 +925,9 @@ async fn wait_for_catalog_pushes_to(
 
 /// A label created, renamed or deleted in Macro tells the open apps of the
 /// inbox's owner and of everyone it is delegated to to read the labels again,
-/// once per change. The provider's own notification of the change, inside
-/// the inbox's window, tells nobody again. Creating in Macro the name Gmail
-/// gave a stored label inside the window is told as well.
+/// once per change. Gmail's own notification of the change, which reads the
+/// labels, tells nobody again. Creating in Macro the name Gmail gave a stored
+/// label, whose notification was lost, is told as well.
 ///
 /// When this fails: the owner's other tabs and the delegate's tabs keep the
 /// old label list (a new label missing, a renamed one under its old name, a
@@ -960,13 +1016,13 @@ async fn a_label_changed_in_macro_reaches_every_open_app(provider: Provider) -> 
     }
 
     if let Some(vendors) = &vendors {
-        // Gmail renames a label inside the window, so Macro keeps its old
-        // name; creating the new name in Macro finds Gmail's label.
-        let notified = gmail_notifications(&stack, &inbox);
+        // Gmail renames a label and its notification is lost, so Macro keeps
+        // the old name; creating the new name in Macro finds Gmail's label.
+        stack.gmail().lose_notifications(inbox.email(), true)?;
         stack
             .gmail()
             .rename_label(inbox.email(), vendors, "Suppliers")?;
-        wait_for_gmail_notification(&stack, &inbox, notified).await?;
+        stack.gmail().lose_notifications(inbox.email(), false)?;
         assert_eq!(stored_label_name(&inbox, vendors).await?, "Vendors");
         create_label(&inbox, "Suppliers").await?;
         changes += 1;
@@ -1084,16 +1140,15 @@ fn gmail_notifications(stack: &Stack, inbox: &Inbox) -> usize {
         .count()
 }
 
-/// A label renamed in Gmail within five minutes of Macro's last read of the
-/// labels waits for someone to look at them: Gmail's notification of the
-/// rename reads nothing inside the inbox's window, and neither does a look.
-/// The first look after the window reads the labels, so the new name reaches
-/// Macro and the open app with no new mail; another look within the new
-/// window reads Gmail nothing.
+/// A label renamed in Gmail whose notification is lost (or lands with mail
+/// in one history read) waits for someone to look at the labels: a look
+/// inside the inbox's five-minute window reads nothing, and the first look
+/// after it reads the labels, so the new name reaches Macro and the open app
+/// with no new mail; another look within the new window reads Gmail nothing.
 ///
-/// When this fails: a label renamed in Gmail soon after Macro last read the
-/// labels keeps its old name in Macro until new mail arrives in that inbox,
-/// or every look reads Gmail's labels again.
+/// When this fails: a label renamed in Gmail keeps its old name in Macro
+/// until new mail arrives in that inbox, or every look reads Gmail's labels
+/// again.
 #[tokio::test(flavor = "multi_thread")]
 async fn gmail_a_look_after_the_window_finds_a_rename_its_notification_missed() -> Result<(), Report>
 {
@@ -1120,12 +1175,12 @@ async fn gmail_a_look_after_the_window_finds_a_rename_its_notification_missed() 
     assert_eq!(stored_label_name(&inbox, &label).await?, "Clients");
     let (pushes, reads) = (catalog_pushes(&stack, &inbox), label_reads());
 
-    // Gmail notifies Macro of the rename, inside the window: nothing reads it.
-    let notified = gmail_notifications(&stack, &inbox);
+    gmail.lose_notifications(inbox.email(), true)?;
     gmail.rename_label(inbox.email(), &label, "Customers")?;
-    wait_for_gmail_notification(&stack, &inbox, notified).await?;
+    gmail.lose_notifications(inbox.email(), false)?;
     let look = ada.post("/email/labels/refresh", None).await?;
     assert_eq!(look.status, 202, "{}", look.text);
+    sync_barrier(&inbox, "After a look inside the window").await?;
     assert_eq!(label_reads(), reads, "a read inside the window");
     assert_eq!(stored_label_name(&inbox, &label).await?, "Clients");
 

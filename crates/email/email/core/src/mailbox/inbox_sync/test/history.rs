@@ -3,7 +3,9 @@ use super::{
     import_fakes::job,
     *,
 };
-use email_api_client_core::models::{EmailApiError, RateLimitOrigin};
+use email_api_client_core::models::{
+    ChangeBatch, EmailApiError, InboxChanges, RateLimitOrigin, SyncCursor,
+};
 fn names(calls: &[Call]) -> Vec<&'static str> {
     calls
         .iter()
@@ -48,6 +50,8 @@ async fn equal_or_newer_history_skips_every_provider_and_journal_call() {
 #[tokio::test]
 async fn incremental_history_reads_and_accepts_changes_on_the_stored_catalog() {
     let (svc, fake) = make_service(false);
+    // Mail inside the window reads no catalog, label change reads on or off.
+    svc.features.label_change_reads.set(true);
     fake.0.lock().unwrap().import.history = Some("1".into());
     assert!(matches!(
         svc.process(Ok(input(gmail_notification()))).await,
@@ -82,6 +86,158 @@ async fn a_due_catalog_refresh_reconciles_the_catalog_before_reading_changes() {
         ]
     );
 }
+// When this fails, a label created, renamed or deleted in Gmail within five
+// minutes of Macro's last read of its labels waits for a later read.
+#[tokio::test]
+async fn a_push_with_no_message_change_reads_the_catalog_inside_the_window() {
+    let (svc, fake) = make_service(false);
+    svc.features.label_change_reads.set(true);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.import.history = Some("1".into());
+        s.import.changes = Ok(ChangeBatch::new(
+            InboxChanges::default(),
+            SyncCursor::gmail("101"),
+        ));
+        s.import.provider_catalog = Ok(vec![super::fakes::label("added").into()]);
+    }
+    assert!(matches!(
+        svc.process(Ok(input(gmail_notification()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    assert_eq!(
+        names(&fake.calls()),
+        vec![
+            "history",
+            "claim_catalog_refresh",
+            "changes",
+            "accept",
+            "provider_catalog",
+            "catalog",
+            "upsert_catalog",
+            "catalog_delegates",
+            "refresh_catalog"
+        ]
+    );
+}
+
+// When this fails, a push Gmail's history hasn't caught up with yet reads
+// Gmail's labels for nothing.
+#[tokio::test]
+async fn a_push_whose_history_has_not_moved_reads_no_catalog() {
+    let (svc, fake) = make_service(false);
+    svc.features.label_change_reads.set(true);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.import.history = Some("1".into());
+        s.import.changes = Ok(ChangeBatch::new(
+            InboxChanges::default(),
+            SyncCursor::gmail("1"),
+        ));
+    }
+    assert!(matches!(
+        svc.process(Ok(input(gmail_notification()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    assert_eq!(
+        names(&fake.calls()),
+        vec!["history", "claim_catalog_refresh", "changes", "accept"]
+    );
+}
+
+// When this fails, turning the label change reads off doesn't stop them, so
+// the flag can't take back their Gmail reads.
+#[tokio::test]
+async fn a_push_with_no_message_change_reads_nothing_inside_the_window_while_label_change_reads_are_off()
+ {
+    let (svc, fake) = make_service(false);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.import.history = Some("1".into());
+        s.import.changes = Ok(ChangeBatch::new(
+            InboxChanges::default(),
+            SyncCursor::gmail("101"),
+        ));
+    }
+    assert!(matches!(
+        svc.process(Ok(input(gmail_notification()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    assert_eq!(
+        names(&fake.calls()),
+        vec!["history", "claim_catalog_refresh", "changes", "accept"]
+    );
+}
+
+#[tokio::test]
+async fn a_push_with_no_message_change_reads_the_catalog_once_when_the_window_is_due() {
+    let (svc, fake) = make_service(false);
+    svc.features.label_change_reads.set(true);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.import.history = Some("1".into());
+        s.import.catalog_refresh_due = true;
+        s.import.changes = Ok(ChangeBatch::new(
+            InboxChanges::default(),
+            SyncCursor::gmail("101"),
+        ));
+    }
+    assert!(matches!(
+        svc.process(Ok(input(gmail_notification()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    assert_eq!(
+        names(&fake.calls()),
+        vec![
+            "history",
+            "claim_catalog_refresh",
+            "provider_catalog",
+            "catalog",
+            "changes",
+            "accept"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_catalog_read_for_a_push_with_no_message_change_that_fails_still_accepts_it() {
+    for failure in ["provider", "read"] {
+        let (svc, fake) = make_service(false);
+        svc.features.label_change_reads.set(true);
+        {
+            let mut s = fake.0.lock().unwrap();
+            s.import.history = Some("1".into());
+            s.import.changes = Ok(ChangeBatch::new(
+                InboxChanges::default(),
+                SyncCursor::gmail("101"),
+            ));
+            match failure {
+                "provider" => {
+                    s.import.provider_catalog = Err(EmailApiError::RateLimited {
+                        retry_after: None,
+                        origin: RateLimitOrigin::Local,
+                    })
+                }
+                _ => s.failures.push(("catalog", 1)),
+            }
+        }
+        assert!(
+            matches!(
+                svc.process(Ok(input(gmail_notification()))).await,
+                InboxSyncDisposition::DoneDelete
+            ),
+            "{failure}"
+        );
+        let calls = fake.calls();
+        assert!(names(&calls).contains(&"accept"), "{failure}");
+        assert!(!names(&calls).contains(&"refresh_catalog"), "{failure}");
+        assert!(
+            !calls.iter().any(|c| matches!(c, Call::Enqueue(_, _))),
+            "{failure}"
+        );
+    }
+}
+
 // A push no longer waits on Gmail's catalog: when the refresh can't run, the
 // stored catalog serves it and nothing is requeued.
 #[tokio::test]

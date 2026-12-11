@@ -724,7 +724,8 @@ fn stand_in_answer(
 }
 
 /// PostHog's flag evaluation, in the shape `feature_flags_outbound::posthog`
-/// reads. Label management is on, for the label journeys' renames. IMAP
+/// reads. Label management is on, for the label journeys' renames, and so are
+/// the reads of Gmail's labels for a push that records no message change. IMAP
 /// enrollment is active only for stacks running the IMAP lab, and the live
 /// import pass only for stacks that ask for it; every other flag is off.
 async fn flags(State(routes): State<Routes>) -> axum::Json<Value> {
@@ -733,6 +734,11 @@ async fn flags(State(routes): State<Routes>) -> axum::Json<Value> {
     flags.insert(
         label_management.to_owned(),
         serde_json::json!({ "key": label_management, "enabled": true }),
+    );
+    let label_change_reads = feature_flags_core::flags::ENABLE_GMAIL_LABEL_CHANGE_READS.key();
+    flags.insert(
+        label_change_reads.to_owned(),
+        serde_json::json!({ "key": label_change_reads, "enabled": true }),
     );
     if routes.live_import_pass {
         flags.insert(

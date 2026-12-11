@@ -8,7 +8,7 @@ use email_types::service::backfill::{
 use uuid::Uuid;
 // handle the initial message received from gmail notifying us of inbox changes.
 // ensure the message is valid, then send off pubsub messages for each change.
-#[tracing::instrument(skip(ctx))]
+#[tracing::instrument(skip(ctx), fields(history.changes = tracing::field::Empty))]
 pub(super) async fn gmail_message<L, R, G, Q, E>(
     ctx: &InboxSyncService<L, R, G, Q, E>,
     link: &Link,
@@ -60,7 +60,7 @@ where
     // than dropped: an idle mailbox may get no later notification to cover
     // this cursor range.
     let operation = || InboxSyncOperation::GmailMessage(payload.clone());
-    super::stored_catalog::refresh_if_due(ctx, link).await;
+    let read_catalog = super::stored_catalog::refresh_if_due(ctx, link).await;
 
     let change_batch = match ctx
         .gmail
@@ -92,6 +92,15 @@ where
         }
     };
 
+    tracing::Span::current().record(
+        "history.changes",
+        super::super::telemetry::span_int(change_batch.changes.len()),
+    );
+    // Gmail moves the history id for a label created, renamed or deleted but
+    // records nothing for it; mail always comes with records.
+    let unrecorded_change =
+        change_batch.changes.is_empty() && change_batch.next_cursor.as_str() != db_history_id;
+
     ctx.effects
         .accept_history(link.id, &db_history_id, change_batch)
         .await
@@ -102,6 +111,10 @@ where
                     .context("Failed to atomically accept Gmail history and its work"),
             })
         })?;
+
+    if unrecorded_change && !read_catalog && ctx.features.label_change_reads.enabled() {
+        super::stored_catalog::refresh_for_unrecorded_change(ctx, link).await;
+    }
 
     Ok(())
 }

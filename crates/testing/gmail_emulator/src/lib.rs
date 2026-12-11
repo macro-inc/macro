@@ -492,12 +492,32 @@ impl GmailEmulator {
         })
     }
 
+    /// Deletes a user label, as the mailbox's owner would in Gmail: messages
+    /// lose it, no change to them is recorded, and the watch is notified.
+    pub fn delete_label(&self, email: &str, label_id: &str) -> Result<(), EmulatorError> {
+        self.with_state(|state| {
+            state.mailbox_mut(email)?.delete_label(label_id)?;
+            Ok(())
+        })
+    }
+
     /// Takes a user label out of `labels.list` but leaves its id on the
     /// messages that carry it, as Gmail does for some labels deleted long
     /// ago: their messages keep an id no label list names.
     pub fn unlist_label(&self, email: &str, label_id: &str) -> Result<(), EmulatorError> {
         self.with_state(|state| {
             state.mailbox_mut(email)?.unlist_label(label_id)?;
+            Ok(())
+        })
+    }
+
+    /// While `lose` is set, the mailbox's changes send its watch no push
+    /// notification, as when Gmail's is lost or a history read that also finds
+    /// mail covers it. Unlike `set_push(None)`, a change made meanwhile is never
+    /// pushed later.
+    pub fn lose_notifications(&self, email: &str, lose: bool) -> Result<(), EmulatorError> {
+        self.with_state(|state| {
+            state.mailbox_mut(email)?.losing_notifications = lose;
             Ok(())
         })
     }

@@ -149,6 +149,8 @@ pub(crate) struct Mailbox {
     pub(crate) history_floor: u64,
     /// The history id of the last push notification queued.
     pub(crate) notified_history_id: u64,
+    /// While set, a change sends no push notification.
+    pub(crate) losing_notifications: bool,
     pub(crate) filters: Vec<(String, Value)>,
     pub(crate) send_as: Vec<SeedSendAs>,
     /// The HTML signature of the primary address: the seed's, until
@@ -194,6 +196,7 @@ impl Mailbox {
             history_id,
             history_floor: history_id,
             notified_history_id: history_id,
+            losing_notifications: false,
             filters: Vec::new(),
             send_as: seed.send_as.clone(),
             signature: seed.signature.clone().unwrap_or_default(),
@@ -616,7 +619,7 @@ impl Mailbox {
         }
 
         self.notified_history_id = self.history_id;
-        Some(self.history_id)
+        (!self.losing_notifications).then_some(self.history_id)
     }
 
     /// Spends quota units, or says how many seconds until they are free.

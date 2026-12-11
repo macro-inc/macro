@@ -17,6 +17,14 @@ use email_types::{db, service};
 use futures::future::BoxFuture;
 use std::collections::{HashMap, VecDeque};
 
+/// A history read with a message in it, as a push for mail reads.
+pub(super) fn mail_change() -> InboxChanges {
+    InboxChanges {
+        message_ids_to_upsert: ["m-1".to_owned()].into(),
+        ..InboxChanges::default()
+    }
+}
+
 pub(super) struct ImportState {
     pub history: Option<String>,
     pub committed: Option<service::message::SimpleMessage>,
@@ -57,10 +65,7 @@ impl Default for ImportState {
             catalog_refresh_due: false,
             catalog_delegates: Vec::new(),
             unlisted: Vec::new(),
-            changes: Ok(ChangeBatch::new(
-                InboxChanges::default(),
-                SyncCursor::gmail("101"),
-            )),
+            changes: Ok(ChangeBatch::new(mail_change(), SyncCursor::gmail("101"))),
             fetched: Ok(None),
             thread_messages: Ok(vec![]),
             thread_exists: true,

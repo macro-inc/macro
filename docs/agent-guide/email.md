@@ -312,15 +312,18 @@ the emails. A failed write keeps the entered name for retry; an accepted change
 still syncing says so and offers **Refresh labels** to reload the catalog.
 Outlook category names cannot be renamed through its API. A Gmail label added,
 renamed or removed in Gmail itself reaches the label list in open tabs without
-a reload: the inbox sync that finds it (the next push that names a new label,
-or the first push or look after a five-minute catalog window) sends
-`refresh_email` (`label_catalog_updated`) to the inbox's owner and delegates,
-and the mounted label readers read the catalog again through the GraphQL cache,
-as they do after a gateway reconnect. Gmail pushes a notification for a label
-created, renamed or deleted, but one that lands within five minutes of the last
-catalog read reads nothing, and no later push may come. So a label reader
-turning on (opening Mail, the Labels dialog, a `label:` search suggestion), or
-the tab coming back with one on, is a look:
+a reload: the inbox sync that finds it sends `refresh_email`
+(`label_catalog_updated`) to the inbox's owner and delegates, and the mounted
+label readers read the catalog again through the GraphQL cache, as they do
+after a gateway reconnect. Gmail pushes a notification for a label created,
+renamed or deleted and records no message change for it; a push whose history
+holds no message change reads the catalog at once, inside the five-minute
+catalog window too (`enable-gmail-label-change-reads`, the pubsub workers'
+kill switch), while pushes of mail read it once per window (or for a label
+they name that Macro lacks). A notification can still be lost, or land
+with mail in one history read, so a label reader turning on (opening Mail, the
+Labels dialog, a `label:` search suggestion), or the tab coming back with one
+on, is a look:
 once the login is confirmed, the tab calls `POST /email/labels/refresh` at most
 once per five minutes (again at the next look if it failed), and the server
 queues a `label_catalog` inbox-sync read for each Gmail inbox the person owns

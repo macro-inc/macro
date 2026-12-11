@@ -1,10 +1,12 @@
 //! Reading Gmail's label list again when someone looks at labels.
 //!
-//! Gmail pushes for a new label or a rename, but the push for one made within
-//! the refresh window of the last read reads nothing, so a mailbox that gets
-//! no more mail never shows it. A look asks inbox sync to read the list of
-//! each Gmail inbox the person can see whose refresh window has passed. Inbox sync claims
-//! that same window, so pushes and looks share one read per mailbox per window.
+//! Gmail pushes for a label created, renamed or deleted, and while
+//! `enable-gmail-label-change-reads` is on that push reads the list at once.
+//! A push can still be lost, or land with mail in one
+//! history read, and then a mailbox that gets no more mail never shows the
+//! change. A look asks inbox sync to read the list of each Gmail inbox the
+//! person can see whose refresh window has passed. Inbox sync claims that same
+//! window, so pushes of mail and looks share one read per mailbox per window.
 
 mod ports;
 

@@ -1,8 +1,11 @@
 //! Which label catalog inbox sync works from.
 //!
 //! Pushes work from the stored catalog. Gmail's own is read again when a
-//! message names a label the stored catalog lacks, and otherwise at most once
-//! per mailbox every [`CATALOG_REFRESH_EVERY`], for the renames and deletions
+//! message names a label the stored catalog lacks, while
+//! `enable-gmail-label-change-reads` is on when a push moves Gmail's history
+//! without recording a message change (Gmail pushes for a label created,
+//! renamed or deleted, and records nothing), and otherwise at most once per
+//! mailbox every [`CATALOG_REFRESH_EVERY`], for the renames and deletions
 //! Gmail's history doesn't record. Gmail keeps the ids of some labels deleted
 //! long ago on old messages without listing them; an id a fresh read lacked is
 //! remembered for the window, so it doesn't send every such message to Gmail.
@@ -20,7 +23,8 @@ pub const CATALOG_REFRESH_EVERY: Duration = Duration::from_secs(5 * 60);
 /// Refreshes the stored catalog from Gmail when this mailbox's window has
 /// passed, and tells the owner's open tabs when it changed. It never fails the
 /// push: a refresh that can't run leaves the stored catalog in place until the
-/// next window.
+/// next window. Says whether it claimed the window, so read or tried to read
+/// Gmail's catalog.
 #[tracing::instrument(
     name = "inbox_sync.label_catalog_refresh",
     skip_all,
@@ -33,7 +37,8 @@ pub const CATALOG_REFRESH_EVERY: Duration = Duration::from_secs(5 * 60);
 pub(super) async fn refresh_if_due<L, R, G, Q, E>(
     ctx: &InboxSyncService<L, R, G, Q, E>,
     link: &Link,
-) where
+) -> bool
+where
     R: InboxSyncCatalog,
     G: InboxSyncImportGmail,
     Q: InboxSyncQueue,
@@ -48,15 +53,52 @@ pub(super) async fn refresh_if_due<L, R, G, Q, E>(
         Ok(true) => {}
         Ok(false) => {
             span.record("catalog.refresh", "not_due");
-            return;
+            return false;
         }
         Err(error) => {
             span.record("catalog.refresh", "claim_failed");
             tracing::warn!(error = ?error, "could not claim the label catalog refresh; the stored catalog stays");
-            return;
+            return false;
         }
     }
+    refresh_and_announce(ctx, link).await;
+    true
+}
 
+/// Reads Gmail's catalog for a push whose history records no message change,
+/// inside the window too: Gmail pushes for a label created, renamed or deleted
+/// and records nothing for it, which mail never does, so a burst of mail still
+/// reads the catalog once a window. It never fails the push.
+#[tracing::instrument(
+    name = "inbox_sync.label_catalog_change",
+    skip_all,
+    fields(
+        link_id = %link.id,
+        catalog.refresh = field::Empty,
+        catalog.changed = field::Empty,
+    )
+)]
+pub(super) async fn refresh_for_unrecorded_change<L, R, G, Q, E>(
+    ctx: &InboxSyncService<L, R, G, Q, E>,
+    link: &Link,
+) where
+    R: InboxSyncCatalog,
+    G: InboxSyncImportGmail,
+    Q: InboxSyncQueue,
+    E: InboxSyncCatalogRefresh + InboxSyncRefresher,
+{
+    refresh_and_announce(ctx, link).await;
+}
+
+/// Records the outcome on the caller's span, whose fields name it.
+async fn refresh_and_announce<L, R, G, Q, E>(ctx: &InboxSyncService<L, R, G, Q, E>, link: &Link)
+where
+    R: InboxSyncCatalog,
+    G: InboxSyncImportGmail,
+    Q: InboxSyncQueue,
+    E: InboxSyncCatalogRefresh + InboxSyncRefresher,
+{
+    let span = tracing::Span::current();
     match refresh(ctx, link).await {
         Ok(changed) => {
             span.record("catalog.refresh", "refreshed");

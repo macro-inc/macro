@@ -35,6 +35,19 @@ pub struct InboxChanges {
 }
 
 impl InboxChanges {
+    /// How many message changes the provider recorded, a message counted once
+    /// per kind of change.
+    pub fn len(&self) -> usize {
+        self.message_ids_to_upsert.len()
+            + self.message_ids_to_delete.len()
+            + self.labels_to_update.len()
+    }
+
+    /// Whether the provider recorded no change to any message.
+    pub fn is_empty(&self) -> bool {
+        self.len() == 0
+    }
+
     /// Adds changes the provider recorded after these, with the same result
     /// as reading both in one pass: a later deletion drops an earlier upsert
     /// or label refresh, an earlier deletion blocks later ones, and an upsert

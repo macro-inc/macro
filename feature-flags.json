@@ -114,6 +114,7 @@
   "enable-gantt": {"description": "Gantt charts.", "local": true},
   "enable-generative-ui": {"description": "Generative UI in agent chat: charts, tables, stats, comparisons, choices, callouts and steps in agent replies.", "local": false},
   "enable-git-blame": {"description": "Git blame.", "local": true},
+  "enable-gmail-label-change-reads": {"description": "Turns on reading a Gmail inbox's label list for a push that moves its history without recording a message change, as Gmail sends for a label created, renamed or deleted, inside the five-minute catalog window too (pubsub workers).", "local": true, "dev": true},
   "enable-google-drive-import": {"description": "Google Drive's reviewed import (`ImportFromGoogleDrive`): its Drive row in the files import dialog runs the Drive importer instead of the agent-led import. Off everywhere, dev included, until it has been proven on a real Drive; PostHog decides, and the backend refuses `ImportFromGoogleDrive` and reports Drive's agent-led import under the same key.", "local": false},
   "enable-granola-backfill": {"description": "Opts a user into Granola history backfill.", "local": false},
   "enable-graphql-calendar": {"description": "Serves calendar reads from the normalized cache.", "local": true, "dev": true},

@@ -190,3 +190,43 @@ async fn a_label_created_renamed_or_deleted_notifies_the_watch() {
     assert!(page.history.unwrap_or_default().is_empty());
     assert_eq!(page.history_id, last.to_string());
 }
+
+#[tokio::test]
+async fn a_change_made_while_notifications_are_lost_is_never_pushed() {
+    let emulator = two_mailboxes().await;
+    let (endpoint, mut received) = webhook(0).await;
+    emulator.set_push(Some(PushConfig::new(endpoint)));
+    let client = client(&emulator);
+    let ada = emulator.access_token(ADA).unwrap();
+    let watch = client.register_watch(&ada).await.unwrap();
+
+    emulator.lose_notifications(ADA, true).unwrap();
+    let travel = GmailLabel {
+        id: None,
+        name: "Travel".to_string(),
+        message_list_visibility: None,
+        label_list_visibility: None,
+        type_: None,
+        color: None,
+    };
+    let id = client
+        .create_label(&ada, &travel)
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+    emulator.lose_notifications(ADA, false).unwrap();
+    client.rename_label(&ada, &id, "Trips").await.unwrap();
+
+    let (_, body) = received.recv().await.unwrap();
+    let payload: GmailInboxSyncPayload = serde_json::from_value(body).unwrap();
+    let page = client
+        .get_history_page(&ada, &watch.history_id, None)
+        .await
+        .unwrap();
+    assert_eq!(
+        payload.message.data.history_id.to_string(),
+        page.history_id,
+        "the first notification is the rename's, not the lost creation's"
+    );
+}

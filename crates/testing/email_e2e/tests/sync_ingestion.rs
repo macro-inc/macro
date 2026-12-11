@@ -1173,7 +1173,11 @@ async fn gmail_a_label_id_gmail_no_longer_lists_is_read_once_a_window() -> Resul
         ".",
     ))?;
     inbox.wait_for_preview("inbox", "First push").await?;
+    // Gmail's notifications of these labels are lost, so each is unknown
+    // to Macro until a message carries it.
+    gmail.lose_notifications(email, true)?;
     let old = stack.make_provider_label(&inbox, "Old project").await?;
+    gmail.lose_notifications(email, false)?;
 
     // The mail arrives with the label, which then leaves Gmail's list.
     let push = gmail.push_config();
@@ -1208,7 +1212,9 @@ async fn gmail_a_label_id_gmail_no_longer_lists_is_read_once_a_window() -> Resul
     );
 
     // A label made in Gmail within the same window is still read.
+    gmail.lose_notifications(email, true)?;
     let new = stack.make_provider_label(&inbox, "New project").await?;
+    gmail.lose_notifications(email, false)?;
     gmail.modify_labels(email, &delivered.id, std::slice::from_ref(&new), &[])?;
     inbox
         .wait_for_thread(&thread_id, "the label made in Gmail", |thread| {

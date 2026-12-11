@@ -791,6 +791,22 @@ async fn main() -> anyhow::Result<()> {
         worker_cancellation_token.clone(),
     ));
 
+    // Reading Gmail's label list for a push that records no message change
+    // follows `enable-gmail-label-change-reads`.
+    let label_change_reads = email_core::mailbox::inbox_sync::LabelChangeReads::default();
+    let switch = label_change_reads.clone();
+    worker_tracker.spawn(email_service::outlook_flags::run(
+        flags.clone(),
+        email_service::outlook_flags::ServiceFlag {
+            key: email_service::outlook_flags::LABEL_CHANGE_READS_FLAG,
+            context: email_service::outlook_flags::GMAIL_INBOX_SYNC_CONTEXT,
+            name: "gmail label change reads",
+            set: move |on| switch.set(on),
+        },
+        flag_refresh,
+        worker_cancellation_token.clone(),
+    ));
+
     // process user inbox updates from gmail inbox_sync queue, triggered by update pubsub messages from Google
     for worker in inbox_sync_workers {
         let db_inbox_sync = db.clone();
@@ -805,6 +821,7 @@ async fn main() -> anyhow::Result<()> {
         let system_properties_service_inbox_sync = system_properties_service.clone();
         let crm_service_inbox_sync = crm_service.clone();
         let macro_event_broker_inbox_sync = macro_event_broker.clone();
+        let label_change_reads_inbox_sync = label_change_reads.clone();
         let cancellation_token = worker_cancellation_token.clone();
         worker_tracker.spawn(async move {
             email_service::pubsub::inbox_sync::worker::run_worker_with_cancellation(
@@ -822,6 +839,7 @@ async fn main() -> anyhow::Result<()> {
                 crm_service_inbox_sync,
                 macro_event_broker_inbox_sync,
                 config.notifications_enabled,
+                label_change_reads_inbox_sync,
                 false,
                 cancellation_token,
             )
@@ -847,6 +865,7 @@ async fn main() -> anyhow::Result<()> {
         let system_properties_service_inbox_sync = system_properties_service.clone();
         let crm_service_inbox_sync = crm_service.clone();
         let macro_event_broker_inbox_sync = macro_event_broker.clone();
+        let label_change_reads_inbox_sync = label_change_reads.clone();
         let cancellation_token = worker_cancellation_token.clone();
         worker_tracker.spawn(async move {
             email_service::pubsub::inbox_sync::worker::run_worker_with_cancellation(
@@ -864,6 +883,7 @@ async fn main() -> anyhow::Result<()> {
                 crm_service_inbox_sync,
                 macro_event_broker_inbox_sync,
                 config.notifications_enabled,
+                label_change_reads_inbox_sync,
                 true,
                 cancellation_token,
             )

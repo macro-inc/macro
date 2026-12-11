@@ -39,11 +39,19 @@ pub const REMOVAL_RECOVERY_FLAG: feature_flags_core::Flag =
 /// The service identity the inbox removal flag is evaluated for.
 pub const INBOX_LIFECYCLE_CONTEXT: ServiceContext = ServiceContext::new("email-inbox-lifecycle");
 
-/// The flag reader this service's flags (the Outlook sync's,
-/// `contacts-list-writes`, the draft reply rollout, IMAP enrollment, agent
-/// mailboxes' `enable-agent-teammates` and Gmail label renames'
-/// `enable-email-label-management`) are read with, from the settings the
-/// composition root built once.
+/// Turns on reading a Gmail inbox's label list for a push whose history
+/// records no message change, inside the catalog window too (pubsub workers).
+pub const LABEL_CHANGE_READS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_GMAIL_LABEL_CHANGE_READS;
+
+/// The service identity the Gmail inbox sync's flags are evaluated for.
+pub const GMAIL_INBOX_SYNC_CONTEXT: ServiceContext = ServiceContext::new("gmail-inbox-sync");
+
+/// The flag reader this service's flags (the Outlook sync's, the Gmail inbox
+/// sync's `enable-gmail-label-change-reads`, `contacts-list-writes`, the draft
+/// reply rollout, IMAP enrollment, agent mailboxes' `enable-agent-teammates`
+/// and Gmail label renames' `enable-email-label-management`) are read with,
+/// from the settings the composition root built once.
 pub fn flag_client(
     settings: &FlagSettings,
     posthog_api_key: &str,
