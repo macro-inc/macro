@@ -106,7 +106,11 @@ where
                 .ok_or_else(|| rejection("unauthorized"))?;
             return Ok(Some(MacroAuthorization::Harness(harness)));
         }
-        CredentialKind::MalformedAuthorization => return Err(rejection("unauthorized")),
+        // A session cookie the service can't read is a credential that
+        // fails, never a signed-out request.
+        CredentialKind::MalformedAuthorization | CredentialKind::UnreadableCookie => {
+            return Err(rejection("unauthorized"));
+        }
         CredentialKind::UserToken { token, source } => Some(UserToken {
             token,
             explicit: source != TokenSource::Cookie,

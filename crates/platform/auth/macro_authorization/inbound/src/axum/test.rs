@@ -1018,6 +1018,49 @@ async fn optional_rejects_supplied_invalid_credentials() {
     );
 }
 
+/// A session cookie that can't be read, or doesn't verify however long it
+/// is, is refused where a request may be anonymous: it is a credential
+/// that fails, never a signed-out caller.
+#[tokio::test]
+async fn optional_rejects_a_junk_session_cookie() {
+    let (router, service) = test_router();
+    let upper = ACCESS_TOKEN_COOKIE.to_ascii_uppercase();
+    let oversized = "a".repeat(32 * 1024);
+    for cookie in [
+        format!("{upper}=cookie"),
+        ACCESS_TOKEN_COOKIE.to_owned(),
+        format!("{ACCESS_TOKEN_COOKIE}=%FF"),
+        format!("{ACCESS_TOKEN_COOKIE}="),
+        format!("{ACCESS_TOKEN_COOKIE}={oversized}"),
+    ] {
+        let (status, body) = send(
+            &router,
+            empty_body(request("/optional").header("cookie", &cookie)),
+        )
+        .await;
+
+        assert_eq!(status, StatusCode::UNAUTHORIZED, "{cookie:.40}");
+        assert_eq!(body, json!({ "message": "unauthorized" }));
+    }
+    // The unreadable ones never reach the service; the readable ones fail it.
+    assert_eq!(
+        service.calls(),
+        [
+            AuthorizationCall::Jwt(String::new()),
+            AuthorizationCall::Jwt(oversized),
+        ]
+    );
+
+    // Other cookies are still no credential.
+    let (status, body) = send(
+        &router,
+        empty_body(request("/optional").header("cookie", "theme=dark; macro-refresh-token=x")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["authorization"], Value::Null);
+}
+
 #[tokio::test]
 async fn required_and_optional_reject_expired_credentials() {
     let (router, service) = test_router();

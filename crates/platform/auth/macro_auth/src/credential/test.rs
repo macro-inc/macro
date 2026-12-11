@@ -368,3 +368,109 @@ fn a_malformed_or_conflicting_account_manager_grant_is_refused() {
         "account_manager_grant_without_user_api_key"
     );
 }
+
+/// A cookie that names the access-token cookie but can't be read as it is a
+/// credential that fails, not none: in another case, with no value to it,
+/// with a value that doesn't decode, with its name encoded and its value
+/// not. None of them is a user token.
+#[test]
+fn an_unreadable_access_token_cookie_is_a_credential_not_none() {
+    let name = access_token_cookie_name();
+    let upper = name.to_ascii_uppercase();
+    let encoded = name.replace('-', "%2D");
+    for header in [
+        format!("{upper}=token"),
+        format!("other=1;  {upper} = token ;x=2"),
+        name.to_owned(),
+        format!("other=1; {name}"),
+        format!("{name}=%FF"),
+        format!("{encoded}=%FF"),
+        format!("{}=%FF", encoded.to_ascii_uppercase()),
+    ] {
+        let carried = credential("/x", &[("cookie", &header)]).unwrap();
+        assert_eq!(carried.kind, CredentialKind::UnreadableCookie, "{header}");
+        assert!(carried.user_tokens.is_empty(), "{header}");
+    }
+}
+
+/// An access-token cookie that reads authenticates, whatever unreadable one
+/// is beside it, and the access-token extractors read it alone.
+#[test]
+fn a_readable_access_token_cookie_wins_over_an_unreadable_one() {
+    let name = access_token_cookie_name();
+    let upper = name.to_ascii_uppercase();
+    for header in [
+        format!("{upper}=junk; {name}=token"),
+        format!("{name}=token; {upper}=junk"),
+        format!("{name}=token; {name}=%FF"),
+    ] {
+        let carried = credential("/x", &[("cookie", &header)]).unwrap();
+        assert_eq!(
+            carried.kind,
+            user("token", TokenSource::Cookie).unwrap(),
+            "{header}"
+        );
+        assert_eq!(carried.user_tokens, ["token"], "{header}");
+    }
+}
+
+/// An unreadable cookie is ambient, like the cookie: an explicit credential
+/// authenticates beside it, of any kind, and no conflict is found.
+#[test]
+fn an_unreadable_access_token_cookie_never_competes_with_an_explicit_credential() {
+    let junk = access_token_cookie_name().to_ascii_uppercase() + "=junk";
+    assert_eq!(
+        kind("/x", &[("authorization", "Bearer one"), ("cookie", &junk)]),
+        user("one", TokenSource::Bearer)
+    );
+    assert_eq!(
+        kind("/x", &[(BOT_TOKEN_HEADER, "bot"), ("cookie", &junk)]),
+        Ok(CredentialKind::Bot)
+    );
+    assert_eq!(
+        kind("/x", &[("authorization", "Basic abc"), ("cookie", &junk)]),
+        Ok(CredentialKind::MalformedAuthorization)
+    );
+}
+
+/// Only the access-token cookie's own name, in any case, is read: a longer
+/// name that contains it, or another cookie, is no credential.
+#[test]
+fn other_cookies_are_no_credential() {
+    let name = access_token_cookie_name();
+    for header in [
+        format!("x-{name}=1"),
+        format!("{name}x=1"),
+        format!("{name}2"),
+        "macro-refresh-token=1; theme=dark".to_owned(),
+        "=1".to_owned(),
+        ";;".to_owned(),
+    ] {
+        assert_eq!(
+            kind("/x", &[("cookie", &header)]),
+            Ok(CredentialKind::None),
+            "{header}"
+        );
+    }
+}
+
+/// A Cookie header with bytes beyond visible ASCII is still read: a UTF-8
+/// cookie beside the session's doesn't hide it, and such bytes in the
+/// session cookie's own value make a token that fails, not none.
+#[test]
+fn a_cookie_header_beyond_visible_ascii_is_still_read() {
+    let name = access_token_cookie_name();
+    assert_eq!(
+        kind("/x", &[("cookie", &format!("other=é; {name}=token"))]),
+        user("token", TokenSource::Cookie)
+    );
+    let carried = credential("/x", &[("cookie", &format!("{name}=tok\u{e9}n"))]).unwrap();
+    assert!(
+        matches!(
+            &carried.kind,
+            CredentialKind::UserToken { token, source: TokenSource::Cookie } if token.starts_with("tok")
+        ),
+        "{:?}",
+        carried.kind
+    );
+}

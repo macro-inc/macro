@@ -11,6 +11,11 @@
 //! Explicit credentials of different kinds are refused, as before; browsers
 //! and native apps send their cookie beside other credentials, so a cookie
 //! never conflicts by itself.
+//!
+//! A request that sends a session cookie the service can't read (its name
+//! in another case, a pair with no value, bytes that don't percent-decode)
+//! carries a credential that fails, never none: it is refused, not served
+//! signed out.
 
 #[cfg(test)]
 mod test;
@@ -77,6 +82,12 @@ pub enum CredentialKind {
     /// An `Authorization` header that is not a bearer token, and no query
     /// token.
     MalformedAuthorization,
+    /// A cookie that names the access-token cookie but can't be read as it
+    /// (another case, no value, a value that doesn't decode), and no
+    /// readable one: refused like a token that fails, never read as no
+    /// credential. Ambient, like the cookie: an explicit credential of
+    /// another kind authenticates instead.
+    UnreadableCookie,
     /// A user API key; its header is read by its authorizer.
     UserApiKey,
     /// A bot token; its headers are read by its authorizer.
@@ -112,6 +123,7 @@ impl std::fmt::Debug for CredentialKind {
                 .field("source", source)
                 .finish_non_exhaustive(),
             Self::MalformedAuthorization => formatter.write_str("MalformedAuthorization"),
+            Self::UnreadableCookie => formatter.write_str("UnreadableCookie"),
             Self::UserApiKey => formatter.write_str("UserApiKey"),
             Self::Bot => formatter.write_str("Bot"),
             Self::Harness => formatter.write_str("Harness"),
@@ -187,6 +199,15 @@ impl std::fmt::Debug for AccessTokenSources {
     }
 }
 
+/// The access-token cookies a request carries.
+struct Cookies {
+    /// The value of each access-token cookie, in order.
+    readable: Vec<String>,
+    /// Whether a cookie names the access-token cookie but couldn't be read
+    /// as it.
+    unreadable: bool,
+}
+
 #[derive(Clone)]
 struct Parsed {
     credential: Result<RequestCredential, CredentialError>,
@@ -227,20 +248,10 @@ fn parse(headers: &HeaderMap, query: Option<&str>) -> Parsed {
             None => malformed = true,
         }
     }
-    let mut cookies: Vec<String> = Vec::new();
-    for value in headers.get_all(header::COOKIE) {
-        let Ok(value) = value.to_str() else {
-            continue;
-        };
-        for cookie in cookie::Cookie::split_parse_encoded(value).flatten() {
-            if cookie.name() == access_token_cookie_name() {
-                cookies.push(cookie.value_trimmed().to_owned());
-            }
-        }
-    }
+    let cookies = access_token_cookies(headers);
     let sources = AccessTokenSources {
         bearer: bearers.first().cloned(),
-        cookie: cookies.last().cloned(),
+        cookie: cookies.readable.last().cloned(),
     };
     let credential = credential(headers, query, bearers, malformed, cookies);
     Parsed {
@@ -249,13 +260,68 @@ fn parse(headers: &HeaderMap, query: Option<&str>) -> Parsed {
     }
 }
 
+/// Every access-token cookie in every `Cookie` header, split and decoded as
+/// cookie jars do, and whether any pair names it but can't be read as it.
+///
+/// A header that isn't visible ASCII is still read, lossily: a browser can
+/// send a UTF-8 cookie beside the session's, and skipping the header would
+/// skip the session cookie with it, while a session cookie with such bytes
+/// in its value is a token that fails, not no token.
+fn access_token_cookies(headers: &HeaderMap) -> Cookies {
+    let mut cookies = Cookies {
+        readable: Vec::new(),
+        unreadable: false,
+    };
+    for value in headers.get_all(header::COOKIE) {
+        let value = String::from_utf8_lossy(value.as_bytes());
+        for pair in value.split(';') {
+            if pair.trim().is_empty() {
+                continue;
+            }
+            match cookie::Cookie::parse_encoded(pair.trim()) {
+                Ok(cookie) if cookie.name() == access_token_cookie_name() => {
+                    cookies.readable.push(cookie.value_trimmed().to_owned());
+                }
+                // Decoded already: only its case can keep it from reading.
+                Ok(cookie) => {
+                    if cookie
+                        .name()
+                        .eq_ignore_ascii_case(access_token_cookie_name())
+                    {
+                        cookies.unreadable = true;
+                    }
+                }
+                Err(_) if names_access_token_cookie(pair) => cookies.unreadable = true,
+                Err(_) => {}
+            }
+        }
+    }
+    cookies
+}
+
+/// Whether one `name=value` pair of a `Cookie` header names the access-token
+/// cookie in any case, percent-encoded or not, whether or not it has a
+/// value that decodes.
+fn names_access_token_cookie(pair: &str) -> bool {
+    let pair = pair.trim();
+    let raw_name = match cookie::Cookie::parse(pair) {
+        Ok(cookie) => cookie.name().to_owned(),
+        // No `=`: the whole pair is the name.
+        Err(_) => pair.to_owned(),
+    };
+    let name = cookie::Cookie::parse_encoded(format!("{raw_name}="))
+        .map(|cookie| cookie.name().to_owned())
+        .unwrap_or(raw_name);
+    name.eq_ignore_ascii_case(access_token_cookie_name())
+}
+
 /// The credential from every source, the bearers and cookies already read.
 fn credential(
     headers: &HeaderMap,
     query: Option<&str>,
     bearers: Vec<String>,
     malformed: bool,
-    cookies: Vec<String>,
+    cookies: Cookies,
 ) -> Result<RequestCredential, CredentialError> {
     let mut found: Vec<(String, TokenSource)> = Vec::new();
     if let Some(query) = query {
@@ -274,6 +340,7 @@ fn credential(
     );
     found.extend(
         cookies
+            .readable
             .into_iter()
             .map(|token| (token, TokenSource::Cookie)),
     );
@@ -290,19 +357,23 @@ fn credential(
     let user = match explicit {
         Some((token, source)) => Some(CredentialKind::UserToken { token, source }),
         None if malformed => Some(CredentialKind::MalformedAuthorization),
-        None => found
-            .last()
-            .map(|(token, source)| CredentialKind::UserToken {
+        None => match found.last() {
+            Some((token, source)) => Some(CredentialKind::UserToken {
                 token: token.clone(),
                 source: *source,
             }),
+            None if cookies.unreadable => Some(CredentialKind::UnreadableCookie),
+            None => None,
+        },
     };
     let ambient_user = matches!(
         &user,
-        Some(CredentialKind::UserToken {
-            source: TokenSource::Cookie,
-            ..
-        })
+        Some(
+            CredentialKind::UserToken {
+                source: TokenSource::Cookie,
+                ..
+            } | CredentialKind::UnreadableCookie
+        )
     );
 
     let mut kinds = Vec::new();
