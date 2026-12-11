@@ -78,6 +78,9 @@ type WebSocketJobConfig<T, R, D, U> = {
   processResult: (data: U, jobId: string) => Promise<T | undefined>;
   // handles a successful result of type T and returns a promise of type R
   handleSuccess: (result: T) => Promise<R>;
+  // stops listening and rejects with its reason; callers outside a reactive
+  // owner need it, since a lost job never answers
+  signal?: AbortSignal;
 };
 
 export function createWebSocketJob<T, R, D, U>({
@@ -85,8 +88,13 @@ export function createWebSocketJob<T, R, D, U>({
   action,
   processResult,
   handleSuccess,
+  signal,
 }: WebSocketJobConfig<T, R, D, U>): Promise<R> {
   return new Promise((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
     const [jobId, setJobId] = createSignal<string | null>(null);
     const [failed, setFailed] = createSignal(false);
     const [result, setResult] = createSignal<T>();
@@ -134,6 +142,14 @@ export function createWebSocketJob<T, R, D, U>({
     };
 
     storageWS.addEventListener(WebsocketEvent.Message, messageHandler);
+    signal?.addEventListener(
+      'abort',
+      () => {
+        storageWS.removeEventListener(WebsocketEvent.Message, messageHandler);
+        reject(signal.reason);
+      },
+      { once: true }
+    );
     storageWS.send(
       JSON.stringify({
         requestId,

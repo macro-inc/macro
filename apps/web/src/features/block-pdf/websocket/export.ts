@@ -10,15 +10,18 @@ import { createWebSocketJob } from '@service-storage/websocket';
 export function exportPdf({
   documentId,
   fileName,
+  signal,
 }: {
   documentId: string;
   fileName: string;
+  signal?: AbortSignal;
 }) {
   return createWebSocketJob<Blob, EphemeralFile, Export, ExportResponseData>({
     data: {
       documentId,
     },
     action: 'pdf_export',
+    signal,
     processResult: async (data) => {
       const blob = await fetchBinary(data.resultUrl, 'blob');
       if (blob.isErr()) {

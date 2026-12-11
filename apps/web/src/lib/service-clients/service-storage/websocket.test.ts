@@ -90,3 +90,43 @@ describe('storage websocket', () => {
     await vi.advanceTimersByTimeAsync(100);
   });
 });
+
+describe('createWebSocketJob', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  async function startJob(signal: AbortSignal) {
+    const { createWebSocketJob, storageWS } = await import('./websocket');
+    const listen = vi.spyOn(storageWS, 'addEventListener');
+    const unlisten = vi.spyOn(storageWS, 'removeEventListener');
+    const send = vi.spyOn(storageWS, 'send').mockImplementation(() => true);
+    const job = createWebSocketJob({
+      data: {},
+      action: 'test_action',
+      processResult: async () => 'result',
+      handleSuccess: async (result: string) => result,
+      signal,
+    });
+    return { job, listen, unlisten, send };
+  }
+
+  it('stops listening and rejects when its signal aborts', async () => {
+    const controller = new AbortController();
+    const { job, listen, unlisten } = await startJob(controller.signal);
+    const [[event, handler]] = listen.mock.calls;
+
+    controller.abort(new Error('gave up'));
+
+    await expect(job).rejects.toThrow('gave up');
+    expect(unlisten).toHaveBeenCalledWith(event, handler);
+  });
+
+  it('sends nothing when its signal has already aborted', async () => {
+    const { job, listen, send } = await startJob(
+      AbortSignal.abort(new Error('cancelled'))
+    );
+
+    await expect(job).rejects.toThrow('cancelled');
+    expect(listen).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+  });
+});
