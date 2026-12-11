@@ -783,12 +783,12 @@ it('selects a shared property and edits its draft value without an entity write'
   await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
   await fireEvent.click(screen.getByText('Draft notes'));
   await waitFor(() => expect(onAdd).toHaveBeenCalledWith('draft-notes'));
-  await fireEvent.input(screen.getByPlaceholderText('Enter Draft notes'), {
+  await fireEvent.input(screen.getByRole('textbox', { name: 'Draft notes' }), {
     target: { value: 'Remember this' },
   });
-  await fireEvent.click(screen.getByText('Set Draft notes', { exact: false }));
+  await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
   await waitFor(() =>
-    expect(screen.queryByPlaceholderText('Enter Draft notes')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Draft notes' })).toBeNull()
   );
   expect(values['draft-notes']).toEqual({
     valueType: 'STRING',
@@ -800,7 +800,7 @@ it('selects a shared property and edits its draft value without an entity write'
   await fireEvent.click(screen.getByText('Draft notes'));
   await fireEvent.keyDown(document, { key: 'Escape' });
   await waitFor(() =>
-    expect(screen.queryByPlaceholderText('Enter Draft notes')).toBeNull()
+    expect(screen.queryByRole('textbox', { name: 'Draft notes' })).toBeNull()
   );
   await fireEvent.click(screen.getByRole('button', { name: 'Add property' }));
   expect(screen.getByText('Draft notes')).toBeTruthy();
@@ -855,10 +855,13 @@ it('creates a property through the shared dialog and saves its value into the dr
       })
     )
   );
-  await fireEvent.input(await screen.findByPlaceholderText('Enter New notes'), {
-    target: { value: 'Created value' },
-  });
-  await fireEvent.click(screen.getByText('Set New notes', { exact: false }));
+  await fireEvent.input(
+    await screen.findByRole('textbox', { name: 'New notes' }),
+    {
+      target: { value: 'Created value' },
+    }
+  );
+  await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
   expect(values['created-notes']).toEqual({
     valueType: 'STRING',
     value: 'Created value',
@@ -917,12 +920,10 @@ it('leaves creation for the built-in property the create dialog suggests', async
   expect(onAdd).toHaveBeenCalledOnce();
   expect(screen.queryByRole('button', { name: 'Create Contact' })).toBeNull();
   await fireEvent.input(
-    await screen.findByPlaceholderText('Enter Built-in contacts'),
+    await screen.findByRole('textbox', { name: 'Built-in contacts' }),
     { target: { value: 'Ada' } }
   );
-  await fireEvent.click(
-    screen.getByText('Set Built-in contacts', { exact: false })
-  );
+  await fireEvent.click(screen.getByRole('button', { name: /Save/ }));
   expect(values['built-in-contacts']).toEqual({
     valueType: 'STRING',
     value: 'Ada',
@@ -1036,6 +1037,8 @@ it('hands focus back to the search field when the create dialog closes', async (
   useBuiltIn.focus();
   await fireEvent.click(useBuiltIn);
 
-  const value = await screen.findByPlaceholderText('Enter Built-in contacts');
+  const value = await screen.findByRole('textbox', {
+    name: 'Built-in contacts',
+  });
   expect(document.activeElement).toBe(value);
 });

@@ -178,6 +178,15 @@ exactly as the property row's link editor does (`utils/linkValues.ts`). With
 several items selected no links are listed, and a URL replaces each item's
 value.
 
+Scalar `STRING`, `NUMBER`, and `BOOLEAN` properties use dedicated direct
+editors (`editor/scalar-property-editor.tsx` and `editor/scalar-value.ts`)
+instead of a single-row search list: the header shows the property's data-type
+icon and name once, `STRING` and `NUMBER` render a direct value input with
+explicit Save/Clear controls and finite-number validation, and `BOOLEAN`
+renders selectable True/False options (plus Clear value when set). Picking a
+property from the selector offers Back navigation (header button or empty
+Backspace) to return to the property list.
+
 Opened on a property definition for one saved item (a list row's shortcut or
 menu, the command menu), the editor does not know the value the item already
 holds until its properties are read. A property that holds several values
