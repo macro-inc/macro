@@ -151,6 +151,21 @@ pub(crate) async fn purge_trash(
     pool: &PgPool,
     now: chrono::DateTime<chrono::Utc>,
 ) -> crate::crm_trash::PurgeReport {
+    purge_trash_until(
+        pool,
+        now,
+        std::time::Instant::now() + std::time::Duration::from_secs(600),
+    )
+    .await
+}
+
+/// Run the CRM Trash purge as of `now`, starting no removal after `stop_at`.
+#[cfg(feature = "trash_purge")]
+pub(crate) async fn purge_trash_until(
+    pool: &PgPool,
+    now: chrono::DateTime<chrono::Utc>,
+    stop_at: std::time::Instant,
+) -> crate::crm_trash::PurgeReport {
     let access = std::sync::Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
         entity_access_outbound::PgAccessRepository::new(pool.clone()),
     ));
@@ -161,6 +176,6 @@ pub(crate) async fn purge_trash(
         macro_event_broker_core::NoopMacroEventBroker,
     );
     crate::crm_trash::CrmTrashPurge::new(pool.clone(), databases)
-        .purge_expired(now, 10)
+        .purge_expired(now, 10, stop_at)
         .await
 }

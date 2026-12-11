@@ -19,7 +19,7 @@ use {
     entity_access_core::service::EntityAccessServiceImpl,
 };
 
-use super::helpers::{enable_crm_for_team, purge_trash};
+use super::helpers::{enable_crm_for_team, purge_trash, purge_trash_until};
 use crate::companies_repo::CompaniesRepositoryImpl;
 use crate::no_op_resolver::NoOpCompanyMetadataResolver;
 use crate::pipelines::PgPipelineRepo;
@@ -356,4 +356,87 @@ async fn a_removal_that_cannot_be_purged_waits_without_holding_up_the_next(pool:
         .await
         .unwrap();
     assert!(left.contains(&stuck) && !left.contains(&next));
+}
+
+async fn removal_left(pool: &PgPool, removal: Uuid) -> bool {
+    sqlx::query_scalar("SELECT EXISTS (SELECT 1 FROM crm_record_removals WHERE id = $1)")
+        .bind(removal)
+        .fetch_one(pool)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_purge_past_its_deadline_starts_no_removal(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let removal = delete(&repo, vec![RemovedRecord::Company { id: company(3) }]).await;
+
+    let report = purge_trash_until(&pool, later(), std::time::Instant::now()).await;
+
+    assert_eq!(
+        (report.purged, report.failed, report.deadline_reached),
+        (0, Vec::new(), true)
+    );
+    assert!(removal_left(&pool, removal).await);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_removal_still_purging_at_the_deadline_is_left_for_the_next_run(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let workflows = workflows(&pool).await;
+    let deals = pipeline(&workflows, PipelineRecordType::Company, &[company(3)]).await;
+    let removal = delete(&repo, vec![RemovedRecord::Company { id: company(3) }]).await;
+    // An edit holds the entry, so the purge waits on it after locking the
+    // pipeline and its table; without the deadline it would wait out its
+    // 5 s lock timeout and fail.
+    let entry: Uuid = sqlx::query_scalar("SELECT id FROM database_rows WHERE table_id = $1")
+        .bind(deals.table_id.into_uuid())
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    let mut edit = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM database_rows WHERE id = $1 FOR UPDATE")
+        .bind(entry)
+        .execute(&mut *edit)
+        .await
+        .unwrap();
+
+    let report = purge_trash_until(
+        &pool,
+        later(),
+        std::time::Instant::now() + std::time::Duration::from_secs(1),
+    )
+    .await;
+
+    // The edit is still held, so only a rollback the purge waited for can
+    // have let go of the pipeline and its table by now.
+    let mut writer = pool.begin().await.unwrap();
+    sqlx::query("SELECT id FROM crm_pipeline_entities WHERE id = $1 FOR UPDATE NOWAIT")
+        .bind(deals.id)
+        .execute(&mut *writer)
+        .await
+        .unwrap();
+    sqlx::query("SELECT id FROM database_tables WHERE id = $1 FOR UPDATE NOWAIT")
+        .bind(deals.table_id.into_uuid())
+        .execute(&mut *writer)
+        .await
+        .unwrap();
+    writer.rollback().await.unwrap();
+    edit.rollback().await.unwrap();
+    assert_eq!(
+        (report.purged, report.failed, report.deadline_reached),
+        (0, Vec::new(), true)
+    );
+    assert!(removal_left(&pool, removal).await);
+    assert_eq!(entries(&pool, &deals).await, [company(3).to_string()]);
+    assert_eq!(
+        filed_under(&pool, &[company(3)]).await,
+        [(company(3).to_string(), "value".to_owned())]
+    );
 }

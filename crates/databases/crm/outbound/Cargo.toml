@@ -15,7 +15,7 @@ lookup = []
 search = ["crm_core/search"]
 # The CRM Trash's expiry, for the deleted-item poller, with what it deletes
 # alongside the records.
-trash_purge = ["dep:entity_kind", "dep:favorites_outbound", "dep:notification_outbound", "favorites_outbound/postgres"]
+trash_purge = ["dep:entity_kind", "dep:favorites_outbound", "dep:notification_outbound", "dep:tokio", "favorites_outbound/postgres", "tokio/time"]
 
 [dependencies]
 image = { workspace = true, optional = true }

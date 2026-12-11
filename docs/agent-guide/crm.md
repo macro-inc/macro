@@ -1391,7 +1391,9 @@ path as the removal's author, with merge's lock order (pipelines `FOR SHARE`,
 then tables). Then it deletes the record's own property values, every favorite
 and notification of it, and the removal itself. Other items' references to the
 record stay and read as unavailable. A removal that fails waits for the next run
-without holding up the rest.
+without holding up the rest. A run starts no removal within 30 s of the Lambda's
+deadline and rolls back one still running then, so the poller's other purges
+finish.
 
 ### Exclude one thread from CRM
 

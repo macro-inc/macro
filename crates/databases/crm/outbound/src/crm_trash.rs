@@ -14,7 +14,7 @@ use entity_kind::EntityType as ItemType;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use properties_types::EntityType as PropertyEntityType;
 use serde_json::Value;
-use sqlx::{PgConnection, PgPool, Postgres, Transaction};
+use sqlx::{Connection, PgConnection, PgPool, Postgres, Transaction};
 use tracing::Instrument;
 use uuid::Uuid;
 use {
@@ -60,6 +60,9 @@ pub struct PurgeReport {
     pub purged: u64,
     /// The removals an error left in the Trash for the next run.
     pub failed: Vec<Uuid>,
+    /// The run stopped at its deadline, leaving any further expired
+    /// removals, and the one it was purging, for the next run.
+    pub deadline_reached: bool,
 }
 
 /// Deletes expired CRM Trash removals, and their records' pipeline entries
@@ -67,6 +70,15 @@ pub struct PurgeReport {
 pub struct CrmTrashPurge<Databases> {
     pool: PgPool,
     databases: Databases,
+}
+
+/// What became of the next expired removal.
+enum Next {
+    Purged,
+    /// No expired removal is left that this run may take.
+    Empty,
+    /// The stop time came while purging it, and it was rolled back.
+    Stopped,
 }
 
 struct ExpiredRemoval {
@@ -95,13 +107,28 @@ where
     /// Delete the removals whose time in the Trash is over, oldest first, at
     /// most `limit` per call, each in its own transaction. A removal that
     /// fails stays for the next run without holding up the ones after it.
-    #[tracing::instrument(name = "crm.trash.purge", skip(self), fields(purged = tracing::field::Empty, failed = tracing::field::Empty))]
-    pub async fn purge_expired(&self, now: DateTime<Utc>, limit: u32) -> PurgeReport {
+    /// No removal starts at or after `stop_at`, and one still running then
+    /// is rolled back.
+    #[tracing::instrument(name = "crm.trash.purge", skip(self), fields(purged = tracing::field::Empty, failed = tracing::field::Empty, deadline_reached = tracing::field::Empty))]
+    pub async fn purge_expired(
+        &self,
+        now: DateTime<Utc>,
+        limit: u32,
+        stop_at: std::time::Instant,
+    ) -> PurgeReport {
         let mut report = PurgeReport::default();
         for _ in 0..limit {
-            match self.purge_next(now, &report.failed).await {
-                Ok(Some(_)) => report.purged += 1,
-                Ok(None) => break,
+            if std::time::Instant::now() >= stop_at {
+                report.deadline_reached = true;
+                break;
+            }
+            match self.purge_next(now, &report.failed, stop_at).await {
+                Ok(Next::Purged) => report.purged += 1,
+                Ok(Next::Empty) => break,
+                Ok(Next::Stopped) => {
+                    report.deadline_reached = true;
+                    break;
+                }
                 Err((Some(removal), error)) => {
                     tracing::error!(removal_id = %removal, error.kind = error.kind(), error = %error, "a CRM Trash removal could not be purged");
                     report.failed.push(removal);
@@ -115,16 +142,18 @@ where
         let span = tracing::Span::current();
         span.record("purged", report.purged);
         span.record("failed", report.failed.len());
+        span.record("deadline_reached", report.deadline_reached);
         report
     }
 
     /// Purge the oldest expired removal no other purge holds, other than
-    /// `skipped`. `None` when there is none.
+    /// `skipped`, rolling it back if `stop_at` comes first.
     async fn purge_next(
         &self,
         now: DateTime<Utc>,
         skipped: &[Uuid],
-    ) -> Result<Option<Uuid>, (Option<Uuid>, PurgeError)> {
+        stop_at: std::time::Instant,
+    ) -> Result<Next, (Option<Uuid>, PurgeError)> {
         let mut tx = self.pool.begin().await.map_err(|e| (None, e.into()))?;
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
             .execute(&mut *tx)
@@ -146,7 +175,7 @@ where
         .await
         .map_err(|e| (None, e.into()))?
         else {
-            return Ok(None);
+            return Ok(Next::Empty);
         };
         let removal_id = row.id;
         let failed = |error: PurgeError| (Some(removal_id), error);
@@ -167,12 +196,25 @@ where
             favorites = tracing::field::Empty,
             notifications = tracing::field::Empty,
         );
-        self.purge_in(&mut tx, &removal)
-            .instrument(span)
-            .await
-            .map_err(failed)?;
+        let purged = tokio::time::timeout_at(
+            tokio::time::Instant::from_std(stop_at),
+            self.purge_in(&mut tx, &removal).instrument(span),
+        )
+        .await;
+        match purged {
+            Ok(purged) => purged.map_err(failed)?,
+            Err(_) => {
+                // A dropped transaction only queues its rollback, which a
+                // frozen Lambda may never send, leaving the pipelines locked.
+                // The connection first hands back the cancelled statement's
+                // own error, within its timeouts; then the rollback is sent.
+                while let Err(sqlx::Error::Database(_)) = tx.ping().await {}
+                tx.rollback().await.map_err(|e| failed(e.into()))?;
+                return Ok(Next::Stopped);
+            }
+        }
         tx.commit().await.map_err(|e| failed(e.into()))?;
-        Ok(Some(removal.id))
+        Ok(Next::Purged)
     }
 
     async fn purge_in(
