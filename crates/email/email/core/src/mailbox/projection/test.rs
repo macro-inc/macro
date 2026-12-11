@@ -250,6 +250,8 @@ struct Published(
     std::sync::Arc<std::sync::Mutex<Vec<macro_event_broker_core::Event<EmailTopicEvent>>>>,
     /// The connections each `contacts` effect carried.
     std::sync::Arc<std::sync::Mutex<Vec<Vec<MacroUserIdStr<'static>>>>>,
+    /// The viewers each `label_catalog_changed` effect told.
+    std::sync::Arc<std::sync::Mutex<Vec<HashSet<MacroUserIdStr<'static>>>>>,
 );
 
 impl MailboxProjectionEffects for Published {
@@ -270,6 +272,14 @@ impl MailboxProjectionEffects for Published {
         _: Uuid,
         _: &HashSet<MacroUserIdStr<'static>>,
     ) -> Result<(), MailboxError> {
+        Ok(())
+    }
+    async fn label_catalog_changed(
+        &self,
+        _: Uuid,
+        viewers: &HashSet<MacroUserIdStr<'static>>,
+    ) -> Result<(), MailboxError> {
+        self.2.lock().unwrap().push(viewers.clone());
         Ok(())
     }
     async fn notify(&self, _: MailboxNotification) -> Result<(), MailboxError> {
@@ -361,6 +371,35 @@ async fn address_book_contacts_connect_each_saved_address_as_written() {
         *published.1.lock().unwrap(),
         [people(&["owner@example.com", "pal+news@example.com"])]
     );
+}
+
+/// The viewers told the label catalog changed, for one projected event.
+async fn catalog_announcements(current_generation: bool) -> Vec<HashSet<MacroUserIdStr<'static>>> {
+    let published = Published::default();
+    let repository = OneEvent {
+        event: std::sync::Mutex::new(Some(
+            serde_json::from_value(serde_json::json!({ "kind": "label_catalog_changed" })).unwrap(),
+        )),
+        context: std::sync::Mutex::new(Some(context())),
+        current_generation,
+    };
+    MailboxProjectionService::new(repository, published.clone())
+        .project_once()
+        .await
+        .unwrap();
+    published.2.lock().unwrap().clone()
+}
+
+// When this fails, a category added or removed in Outlook shows in an open
+// Mail tab only after a reload.
+#[tokio::test]
+async fn a_changed_label_catalog_reaches_every_viewer_of_the_inbox() {
+    assert_eq!(catalog_announcements(true).await, [context().viewers]);
+}
+
+#[tokio::test]
+async fn a_catalog_change_from_an_older_sync_generation_reaches_nobody() {
+    assert!(catalog_announcements(false).await.is_empty());
 }
 
 /// The events that report labels a thread gained, and those labels.

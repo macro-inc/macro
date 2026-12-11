@@ -272,6 +272,49 @@ async fn category_creation_is_durable_paused_and_fenced_by_deletion(db: PgPool) 
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_catalog_refresh_announces_only_categories_that_came_or_went(db: PgPool) {
+    let (repo, link) = super::super::test::fixture(&db).await;
+    sqlx::query!("INSERT INTO email_mailbox_settings_work(id,link_id,kind,resource_key,next_run_at) VALUES($1,$2,'catalog','',now()-interval '1 hour')",Uuid::now_v7(),link).execute(&db).await.unwrap();
+    let catalog = repo
+        .claim_settings(Uuid::now_v7(), true, true)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(catalog.kind, SettingsWorkKind::Catalog);
+    let travel = Label {
+        id: None,
+        link_id: link,
+        provider_label_id: "Travel".into(),
+        name: Some("Travel".into()),
+        created_at: chrono::Utc::now(),
+        message_list_visibility: None,
+        label_list_visibility: None,
+        type_: Some(email_types::service::label::LabelType::User),
+    };
+    repo.commit_labels(&catalog, std::slice::from_ref(&travel))
+        .await
+        .unwrap();
+    assert_eq!(
+        super::super::test::drop_catalog_announcements(&db, link).await,
+        1
+    );
+
+    repo.commit_labels(&catalog, std::slice::from_ref(&travel))
+        .await
+        .unwrap();
+    assert_eq!(
+        super::super::test::drop_catalog_announcements(&db, link).await,
+        0
+    );
+
+    repo.commit_labels(&catalog, &[]).await.unwrap();
+    assert_eq!(
+        super::super::test::drop_catalog_announcements(&db, link).await,
+        1
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn catalog_refresh_keeps_optimistic_category_until_creation_finishes(db: PgPool) {
     let (repo, link) = super::super::test::fixture(&db).await;
     let mailbox = repo.accessible(&actor(), link).await.unwrap();

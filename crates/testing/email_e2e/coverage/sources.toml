@@ -217,12 +217,6 @@ reason = "Pushed only by the Gmail inbox sync; an Outlook change arrives through
 
 [[applies]]
 kind = "gateway"
-key = "refresh_email:LabelCatalogUpdated"
-providers = "gmail"
-reason = "Pushed only by the Gmail inbox sync when its label catalog refresh changes the stored labels; Outlook categories reach the catalog another way, which pushes nothing."
-
-[[applies]]
-kind = "gateway"
 key = "refresh_email:Backfill"
 providers = "gmail"
 reason = "Pushed when a backfill job fails for good, and only Gmail links have backfill jobs."

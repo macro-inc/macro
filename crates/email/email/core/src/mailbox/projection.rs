@@ -28,6 +28,12 @@ mod test;
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ProjectionEvent {
     LinkChanged,
+    /// The inbox's stored label catalog gained or lost a label outside
+    /// Macro, so the readers of the catalog read it again.
+    LabelCatalogChanged {
+        #[serde(default)]
+        traceparent: Option<String>,
+    },
     ImportCompleted,
     AttachmentRecheck {
         message_id: Uuid,
@@ -131,9 +137,9 @@ impl ProjectionEvent {
     /// The trace of the read or request that wrote this event.
     fn traceparent(&self) -> Option<&str> {
         match self {
-            Self::Message { traceparent, .. } | Self::Organization { traceparent, .. } => {
-                traceparent.as_deref()
-            }
+            Self::Message { traceparent, .. }
+            | Self::Organization { traceparent, .. }
+            | Self::LabelCatalogChanged { traceparent } => traceparent.as_deref(),
             _ => None,
         }
     }
@@ -265,6 +271,11 @@ pub trait MailboxProjectionEffects: Send + Sync + 'static {
         viewers: &HashSet<MacroUserIdStr<'static>>,
     ) -> impl Future<Output = Result<(), MailboxError>> + Send;
     fn import_completed(
+        &self,
+        link_id: Uuid,
+        viewers: &HashSet<MacroUserIdStr<'static>>,
+    ) -> impl Future<Output = Result<(), MailboxError>> + Send;
+    fn label_catalog_changed(
         &self,
         link_id: Uuid,
         viewers: &HashSet<MacroUserIdStr<'static>>,
@@ -479,6 +490,14 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
         };
         match &lease.event {
             ProjectionEvent::LinkChanged => {}
+            ProjectionEvent::LabelCatalogChanged { .. } => {
+                if lease.from_current_generation {
+                    self.effects
+                        .label_catalog_changed(context.link.id, &context.viewers)
+                        .await?;
+                    effects.refreshes += 1;
+                }
+            }
             ProjectionEvent::ImportCompleted => {
                 if lease.from_current_generation {
                     self.effects
@@ -760,6 +779,7 @@ impl ProjectionEvent {
     fn kind(&self) -> &'static str {
         match self {
             Self::LinkChanged => "link_changed",
+            Self::LabelCatalogChanged { .. } => "label_catalog_changed",
             Self::ImportCompleted => "import_completed",
             Self::AttachmentRecheck { .. } => "attachment_recheck",
             Self::ReauthorizationRequired => "reauthorization_required",

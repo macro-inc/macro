@@ -1,4 +1,5 @@
-//! Which Outlook reads and writes say a thread gained a category.
+//! Which Outlook reads and writes say a thread gained a category, or the
+//! inbox's catalog a new one.
 
 use super::*;
 use email_core::mailbox::commands::MailboxCommandRepository;
@@ -191,6 +192,30 @@ async fn historical_imports_gain_nothing(db: PgPool) {
     mailbox.lease.is_import = false;
     mailbox.read("a", "v2", &["Finance"]).await;
     assert_eq!(mailbox.gained_names().await, Vec::<Vec<String>>::new());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_category_first_read_on_a_message_announces_the_catalog_once(db: PgPool) {
+    let mut mailbox = Mailbox::new(db).await;
+    mailbox.read("a", "v1", &["Travel"]).await;
+    assert_eq!(
+        drop_catalog_announcements(&mailbox.db, mailbox.link).await,
+        1
+    );
+
+    mailbox.read("a", "v2", &["Travel"]).await;
+    mailbox.read("b", "v1", &["Travel"]).await;
+    assert_eq!(
+        drop_catalog_announcements(&mailbox.db, mailbox.link).await,
+        0
+    );
+
+    mailbox.lease.is_import = true;
+    mailbox.read("c", "v1", &["Board"]).await;
+    assert_eq!(
+        drop_catalog_announcements(&mailbox.db, mailbox.link).await,
+        1
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

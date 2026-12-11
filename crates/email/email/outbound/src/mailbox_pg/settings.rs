@@ -1,5 +1,6 @@
 use super::*;
 use email_api_client_core::models::EmailApiError;
+use email_core::mailbox::projection::ProjectionEvent;
 use email_core::mailbox::settings::*;
 use email_types::service::{label::Label, link::UserProvider};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -63,16 +64,39 @@ async fn guard(tx: &mut sqlx::PgConnection, lease: &SettingsLease) -> Result<(),
     }
     Ok(())
 }
+/// Stores the label, and says whether the catalog gained it.
 async fn upsert_label(
     tx: &mut sqlx::PgConnection,
     mut label: Label,
-) -> Result<Label, MailboxError> {
+) -> Result<(Label, bool), MailboxError> {
     let row = sqlx::query!(r#"INSERT INTO email_labels(id,link_id,provider_label_id,name,type)
-        VALUES($1,$2,$3,$4,'User') ON CONFLICT(link_id,provider_label_id) DO UPDATE SET name=EXCLUDED.name RETURNING id,created_at"#,
+        VALUES($1,$2,$3,$4,'User') ON CONFLICT(link_id,provider_label_id) DO UPDATE SET name=EXCLUDED.name RETURNING id,created_at,(xmax = 0) AS "inserted!""#,
         macro_uuid::generate_uuid_v7(),label.link_id,label.provider_label_id,label.name).fetch_one(tx).await.map_err(db_error)?;
     label.id = Some(row.id);
     label.created_at = row.created_at;
-    Ok(label)
+    Ok((label, row.inserted))
+}
+/// A label came or went outside Macro: the inbox's open tabs read its label
+/// catalog again.
+pub(super) async fn label_catalog_changed(
+    tx: &mut sqlx::PgConnection,
+    mailbox: MailboxKey,
+) -> Result<(), MailboxError> {
+    let event = serde_json::to_value(ProjectionEvent::LabelCatalogChanged {
+        traceparent: email_core::trace_context::current(),
+    })
+    .map_err(|_| MailboxError::Persistence)?;
+    sqlx::query!(
+        "INSERT INTO email_projection_outbox(id,link_id,generation,payload) VALUES ($1,$2,$3,$4)",
+        macro_uuid::generate_uuid_v7(),
+        mailbox.link_id,
+        mailbox.sync_generation,
+        event
+    )
+    .execute(tx)
+    .await
+    .map_err(db_error)?;
+    Ok(())
 }
 pub(super) async fn changed(
     tx: &mut sqlx::PgConnection,
@@ -117,7 +141,7 @@ impl MailboxSettingsRepository for PgMailboxSync {
         if deleting {
             return Err(EmailApiError::Conflict.into());
         }
-        let label = upsert_label(&mut tx, label).await?;
+        let (label, _) = upsert_label(&mut tx, label).await?;
         changed(&mut tx, mailbox.key).await?;
         tx.commit().await.map_err(db_error)?;
         Ok(label)
@@ -139,7 +163,7 @@ impl MailboxSettingsRepository for PgMailboxSync {
         }
         let existed = sqlx::query_scalar!("SELECT EXISTS(SELECT 1 FROM email_labels WHERE link_id=$1 AND provider_label_id=$2) AS \"exists!\"", mailbox.key.link_id, name)
             .fetch_one(&mut *tx).await.map_err(db_error)?;
-        let label = upsert_label(
+        let (label, _) = upsert_label(
             &mut tx,
             Label {
                 id: None,
@@ -405,17 +429,21 @@ impl MailboxSettingsRepository for PgMailboxSync {
         let creating=sqlx::query_scalar!("SELECT resource_key FROM email_mailbox_settings_work WHERE link_id=$1 AND kind='create_label' AND completed_revision<revision",lease.mailbox.key.link_id)
             .fetch_all(&mut *tx).await.map_err(db_error)?;
         let mut names = creating;
+        let mut catalog_changed = false;
         for label in labels
             .iter()
             .filter(|l| !deleting.contains(&l.provider_label_id))
         {
             names.push(label.provider_label_id.clone());
-            upsert_label(&mut tx, label.clone()).await?;
+            catalog_changed |= upsert_label(&mut tx, label.clone()).await?.1;
         }
-        sqlx::query!(r#"DELETE FROM email_labels l WHERE l.link_id=$1 AND l.type='User' AND NOT(l.provider_label_id=ANY($2))
+        let removed = sqlx::query!(r#"DELETE FROM email_labels l WHERE l.link_id=$1 AND l.type='User' AND NOT(l.provider_label_id=ANY($2))
             AND NOT EXISTS(SELECT 1 FROM email_message_labels m WHERE m.label_id=l.id)
             AND NOT(l.provider_label_id=ANY($3))"#,lease.mailbox.key.link_id,&names,&deleting).execute(&mut *tx).await.map_err(db_error)?;
         changed(&mut tx, lease.mailbox.key).await?;
+        if catalog_changed || removed.rows_affected() > 0 {
+            label_catalog_changed(&mut tx, lease.mailbox.key).await?;
+        }
         tx.commit().await.map_err(db_error)
     }
     async fn reconcile_settings_message(

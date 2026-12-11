@@ -2,6 +2,7 @@
 
 use email_e2e::gmail_emulator::{Fault, FaultError, Route, SeedLabel, SeedMailbox};
 use email_e2e::{DEFAULT_TIMEOUT, Inbox, Mail, Provider, Report, Stack, eventually};
+use rootcause::prelude::bail;
 use serde_json::{Value, json};
 
 /// The thread's id from its preview.
@@ -824,6 +825,101 @@ async fn gmail_a_label_added_or_renamed_in_gmail_reaches_the_open_app() -> Resul
         catalog_pushes(&stack, &inbox),
         before + 2,
         "a push that changed no label told the app it did"
+    );
+    stack.finish().await
+}
+
+/// Makes the inbox's Outlook category sync due, as if its five minutes had
+/// passed, and waits until it has read Outlook's categories and the open app
+/// has been told of every change it stored.
+async fn run_category_sync(stack: &Stack, inbox: &Inbox) -> Result<(), Report> {
+    let due = sqlx::query(
+        "UPDATE email_mailbox_settings_work SET next_run_at = now() \
+         WHERE link_id = $1 AND kind = 'catalog'",
+    )
+    .bind(inbox.link_id())
+    .execute(stack.db())
+    .await?;
+    if due.rows_affected() != 1 {
+        bail!("the inbox has no Outlook category sync");
+    }
+    eventually(
+        "Macro to read Outlook's categories",
+        DEFAULT_TIMEOUT,
+        async || {
+            let ran: bool = sqlx::query_scalar(
+                "SELECT lease_id IS NULL AND next_run_at > now() FROM email_mailbox_settings_work \
+                 WHERE link_id = $1 AND kind = 'catalog'",
+            )
+            .bind(inbox.link_id())
+            .fetch_one(stack.db())
+            .await?;
+            Ok(ran.then_some(()))
+        },
+    )
+    .await?;
+    wait_until_category_changes_are_told(stack, inbox).await
+}
+
+/// Waits until the open app has been told of every category change Macro
+/// stored for the inbox.
+async fn wait_until_category_changes_are_told(stack: &Stack, inbox: &Inbox) -> Result<(), Report> {
+    eventually(
+        "the open app to be told of every category change",
+        DEFAULT_TIMEOUT,
+        async || {
+            let untold: i64 = sqlx::query_scalar(
+                "SELECT count(*) FROM email_projection_outbox \
+                 WHERE link_id = $1 AND payload->>'kind' = 'label_catalog_changed'",
+            )
+            .bind(inbox.link_id())
+            .fetch_one(stack.db())
+            .await?;
+            Ok((untold == 0).then_some(()))
+        },
+    )
+    .await
+}
+
+/// A category made in Outlook tells the owner's open app to read the labels
+/// again, whether Macro first finds it in the category sync or on a message
+/// that carries it; a sync that finds no new category tells it nothing.
+///
+/// When this fails: the sidebar, the Labels dialog and label suggestions miss
+/// a category made in Outlook until the page is reloaded.
+#[tokio::test(flavor = "multi_thread")]
+async fn outlook_a_category_made_in_outlook_reaches_the_open_app() -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link_outlook().await?;
+    sync_barrier(&inbox, "Before any category").await?;
+    run_category_sync(&stack, &inbox).await?;
+    let before = catalog_pushes(&stack, &inbox);
+
+    stack.make_provider_label(&inbox, "Clients").await?;
+    run_category_sync(&stack, &inbox).await?;
+    assert_eq!(
+        catalog_pushes(&stack, &inbox),
+        before + 1,
+        "the category sync that found the new category did not tell the app"
+    );
+
+    inbox.deliver(
+        &Mail::new("Grace <grace@example.com>", "Board pack", "Attached.").labeled("Board"),
+    )?;
+    inbox.wait_for_preview("inbox", "Board pack").await?;
+    wait_until_category_changes_are_told(&stack, &inbox).await?;
+    assert_eq!(
+        catalog_pushes(&stack, &inbox),
+        before + 2,
+        "a message carrying a new category did not tell the app"
+    );
+
+    run_category_sync(&stack, &inbox).await?;
+    assert_eq!(
+        catalog_pushes(&stack, &inbox),
+        before + 2,
+        "a category sync that found nothing new told the app it did"
     );
     stack.finish().await
 }

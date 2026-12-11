@@ -218,12 +218,14 @@ impl PgMailboxSync {
             .map_err(db_error)?
         };
         let mut label_ids = Vec::with_capacity(tags.len());
+        let mut catalog_grew = false;
         for tag in &tags {
-            let label_id = sqlx::query_scalar!(r#"
+            let label = sqlx::query!(r#"
                 INSERT INTO email_labels (id,link_id,provider_label_id,name,type) VALUES ($1,$2,$3::text,$3::text,'User')
-                ON CONFLICT (link_id,provider_label_id) DO UPDATE SET name = EXCLUDED.name RETURNING id
+                ON CONFLICT (link_id,provider_label_id) DO UPDATE SET name = EXCLUDED.name RETURNING id,(xmax = 0) AS "inserted!"
             "#,macro_uuid::generate_uuid_v7(),lease.mailbox.link_id,tag).fetch_one(&mut *tx).await.map_err(db_error)?;
-            label_ids.push(label_id);
+            catalog_grew |= label.inserted;
+            label_ids.push(label.id);
         }
         // Before the message write below, which clears the message's own labels.
         // The inbox row held above makes reads of one thread take turns.
@@ -350,6 +352,11 @@ impl PgMailboxSync {
             ON CONFLICT (dedupe_key) DO NOTHING
         "#,macro_uuid::generate_uuid_v7(),lease.mailbox.link_id,lease.mailbox.sync_generation,payload,dedupe)
             .execute(&mut *tx).await.map_err(db_error)?;
+        // A new Outlook category reaches us on its message before the catalog
+        // sync lists it, and that sync then finds it already stored.
+        if catalog_grew {
+            settings::label_catalog_changed(&mut tx, lease.mailbox).await?;
+        }
         if let Some(destination) = blocked {
             use email_core::models::mailbox_action::{MailboxAction, PendingMailboxState};
             let (action, pending) = match destination {

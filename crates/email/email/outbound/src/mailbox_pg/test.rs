@@ -467,6 +467,19 @@ pub(super) fn snapshot(
     }
 }
 
+/// Drops the announcements that the inbox's label catalog changed, and says
+/// how many there were, so the next claim is a message's own event.
+pub(super) async fn drop_catalog_announcements(db: &PgPool, link: Uuid) -> usize {
+    sqlx::query_scalar!(
+        "DELETE FROM email_projection_outbox WHERE link_id = $1 AND payload->>'kind' = 'label_catalog_changed' RETURNING id",
+        link
+    )
+    .fetch_all(db)
+    .await
+    .unwrap()
+    .len()
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn ingestion_commits_content_state_and_outbox_without_treating_categories_as_folders(
     db: PgPool,
@@ -509,6 +522,7 @@ async fn ingestion_commits_content_state_and_outbox_without_treating_categories_
     assert_eq!(row.body_text.as_deref(), Some("retained content"));
     assert!(row.inbox_visible);
     assert!(row.is_signal);
+    assert_eq!(drop_catalog_announcements(&db, link).await, 1);
     assert_eq!(
         sqlx::query_scalar!(
             "SELECT count(*) FROM email_projection_outbox WHERE link_id = $1",
@@ -599,6 +613,7 @@ async fn projection_ack_keeps_version_watermark_and_exposes_normalized_state(db:
     )
     .await
     .unwrap();
+    drop_catalog_announcements(&db, link).await;
     let ProjectionClaim::Acquired(event) = repo
         .claim_projection(macro_uuid::generate_uuid_v7())
         .await

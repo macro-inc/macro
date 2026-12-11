@@ -316,7 +316,11 @@ tabs without a reload: the inbox sync that finds it (the next push that names a
 new label, or the first push after a five-minute catalog window) sends
 `refresh_email` (`label_catalog_updated`) to the inbox's owner, and the mounted
 label readers read the catalog again through the GraphQL cache, as they do
-after a gateway reconnect. Delegates see it at their next catalog read.
+after a gateway reconnect. Delegates see it at their next catalog read. An
+Outlook category added or removed in Outlook reaches the open tabs the same way,
+for the owner and delegates: the category sync (every five minutes) or the first
+message read carrying a new category queues a `label_catalog_changed`
+projection event, which sends `label_catalog_updated`.
 
 Mail lists can be filtered by a Gmail label or Outlook category of the
 viewer's own or managed inboxes (the `Label` condition). A label in an inbox

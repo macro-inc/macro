@@ -179,6 +179,25 @@ where
         }
         Ok(())
     }
+    async fn label_catalog_changed(
+        &self,
+        link_id: Uuid,
+        viewers: &HashSet<MacroUserIdStr<'static>>,
+    ) -> Result<(), MailboxError> {
+        let traceparent = email_core::trace_context::current();
+        for viewer in viewers {
+            refresh_email_durable(
+                &self.gateway,
+                viewer.as_ref(),
+                RefreshEmailEvent::LabelCatalogUpdated {
+                    link_id,
+                    traceparent: traceparent.clone(),
+                },
+            )
+            .await?;
+        }
+        Ok(())
+    }
     async fn notify(&self, notification: MailboxNotification) -> Result<(), MailboxError> {
         if !self.notifications_enabled {
             return Ok(());

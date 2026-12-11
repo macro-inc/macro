@@ -61,8 +61,10 @@ impl Mailbox {
         self.sync.ingest(&self.lease, message).await.unwrap();
     }
 
-    /// Delivers the projection events queued so far and says how many there were.
+    /// Delivers the message's projection events queued so far and says how
+    /// many there were.
     async fn project(&self) -> usize {
+        drop_catalog_announcements(&self.db, self.link).await;
         sqlx::query_scalar!(
             "DELETE FROM email_projection_outbox WHERE link_id = $1 RETURNING id",
             self.link

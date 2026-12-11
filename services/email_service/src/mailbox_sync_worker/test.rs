@@ -241,6 +241,13 @@ impl email_core::mailbox::projection::MailboxProjectionEffects for NoProjectionE
     ) -> Result<(), MailboxError> {
         panic!("progress must not emit effects")
     }
+    async fn label_catalog_changed(
+        &self,
+        _: Uuid,
+        _: &std::collections::HashSet<macro_user_id::user_id::MacroUserIdStr<'static>>,
+    ) -> Result<(), MailboxError> {
+        panic!("progress must not emit effects")
+    }
     async fn notify(
         &self,
         _: email_core::mailbox::projection::MailboxNotification,

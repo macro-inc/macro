@@ -448,6 +448,13 @@ impl email_core::mailbox::projection::MailboxProjectionEffects for PendingUpload
     ) -> Result<(), MailboxError> {
         self.refresh(link, viewers).await
     }
+    async fn label_catalog_changed(
+        &self,
+        link: Uuid,
+        viewers: &std::collections::HashSet<macro_user_id::user_id::MacroUserIdStr<'static>>,
+    ) -> Result<(), MailboxError> {
+        self.refresh(link, viewers).await
+    }
     async fn publish(&self, _: email_core::events::EmailMacroEvent) -> Result<(), MailboxError> {
         Ok(())
     }
