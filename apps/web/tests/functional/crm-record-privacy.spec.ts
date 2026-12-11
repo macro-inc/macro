@@ -137,6 +137,30 @@ for (const { eligibility, reason } of [
   }
 }
 
+test('keyboard: Escape on a refused choice closes the menu and returns focus', async ({
+  page,
+}) => {
+  await openRecord(page, { extra: { eligibility: 'noOwnershipEvidence' } });
+  await control(page).focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Who can see this' });
+  const justMe = menu.getByRole('menuitemradio', { name: 'Just me' });
+  await expect(justMe).toHaveAttribute('aria-disabled', 'true');
+  await expect(menu.getByRole('menuitemradio', { name: 'Team' })).toBeFocused();
+  const reason = page.locator('[role="tooltip"]', {
+    hasText: 'Only whoever added this record',
+  });
+  await page.keyboard.press('End');
+  await expect(justMe).toBeFocused();
+  await expect(reason).toBeVisible();
+
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+  await expect(reason).toHaveCount(0);
+  await expect(control(page)).toBeFocused();
+  await expect(output(page, 'privacy-writes')).toHaveText('0');
+});
+
 test('a person under a private company says Just me, and their company decides', async ({
   page,
 }) => {

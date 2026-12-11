@@ -609,11 +609,18 @@ function UnavailableItem(
         ref={(element) => {
           const show = () => setFocused(true);
           const hide = () => setFocused(false);
+          // The menu marks Escape handled before layers see it, so the
+          // reason's tooltip, still on top, would keep the menu open.
+          const hideOnEscape = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') hide();
+          };
           element.addEventListener('focus', show);
           element.addEventListener('blur', hide);
+          element.addEventListener('keydown', hideOnEscape);
           onCleanup(() => {
             element.removeEventListener('focus', show);
             element.removeEventListener('blur', hide);
+            element.removeEventListener('keydown', hideOnEscape);
           });
           callRef(local.ref, element);
         }}
