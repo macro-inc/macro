@@ -84,6 +84,7 @@ export default defineConfig(async (environment) => {
             'crm-default-currency/index.html'
           ),
           emailDraftReply: resolve(directory, 'email-draft-reply/index.html'),
+          emailLabels: resolve(directory, 'email-labels/index.html'),
           eventMentionKeys: resolve(directory, 'event-mention-keys/index.html'),
           crmContactEmail: resolve(directory, 'crm-contact-email/index.html'),
           crmRecordUnavailable: resolve(

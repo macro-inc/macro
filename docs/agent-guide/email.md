@@ -302,7 +302,12 @@ managed thread, **More → Labels** opens
 the inbox's user labels, including hidden ones. Check or uncheck a label to
 apply or remove it for the thread. Offline changes retain their checked state
 until the queued write succeeds or rolls back. The same dialog creates and deletes labels;
-Gmail labels also have Rename. Deleting a label asks for confirmation and keeps
+Gmail labels also have Rename. A label created there is applied to the
+thread, as Gmail's **Label as → Create new** does. Each write busies only its
+own row (`aria-busy`, a Saving… spinner): other labels, the inbox picker,
+Close and Escape stay usable, and the pressed control keeps keyboard focus
+(`aria-disabled`, never native `disabled`) until its form closes and hands
+focus to the row. A write that fails after the dialog closed shows a toast. Deleting a label asks for confirmation and keeps
 the emails. A failed write keeps the entered name for retry; an accepted change
 still syncing says so and offers **Refresh labels** to reload the catalog.
 Outlook category names cannot be renamed through its API.

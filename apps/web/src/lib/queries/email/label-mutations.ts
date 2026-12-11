@@ -45,6 +45,14 @@ type LabelChange =
       value: boolean;
     };
 
+/** A created label's id, when the server returned one, for applying it next. */
+export type LabelWriteResult = {
+  status: 'saved' | 'pending';
+  labelId?: string;
+};
+const SAVED: LabelWriteResult = { status: 'saved' };
+const PENDING: LabelWriteResult = { status: 'pending' };
+
 /** Label writes carry the inbox explicitly, including for secondary inboxes. */
 export function useEmailLabelMutation() {
   const account = useQueryAccount();
@@ -53,7 +61,7 @@ export function useEmailLabelMutation() {
     mutationFn: async (
       change: LabelChange,
       context
-    ): Promise<'saved' | 'pending'> => {
+    ): Promise<LabelWriteResult> => {
       assertQueryAccount(mutationQueryAccount(context));
       const interaction = beginInteraction(`email.labels.${change.kind}`);
       return interaction.span
@@ -61,12 +69,12 @@ export function useEmailLabelMutation() {
           Telemetry.span('email.labels.write', async (span) => {
             span.setAttr('email.link.id', change.linkId);
             if (change.kind === 'create') {
-              await throwOnErr(() =>
+              const created = await throwOnErr(() =>
                 emailClient.createLabel(change.linkId, {
                   label_name: change.name,
                 })
               );
-              return 'saved';
+              return { ...SAVED, labelId: created.label.id ?? undefined };
             }
             span.setAttr('email.label.id', change.labelId);
             if (change.kind === 'rename') {
@@ -75,7 +83,7 @@ export function useEmailLabelMutation() {
                   label_name: change.name,
                 })
               );
-              return result.synchronized ? 'saved' : 'pending';
+              return result.synchronized ? SAVED : PENDING;
             }
             if (change.kind === 'delete') {
               const generation = cacheSessionGeneration.capture();
@@ -98,7 +106,7 @@ export function useEmailLabelMutation() {
                   )
                 );
               }
-              return 'saved';
+              return SAVED;
             }
             span.setAttr('email.thread.id', change.threadId);
             const result = await getGraphqlSoupClient()
@@ -145,7 +153,7 @@ export function useEmailLabelMutation() {
               )
               .toPromise();
             const disposition = optimisticMutationDispositionOf(result);
-            if (disposition?.kind === 'queued') return 'pending';
+            if (disposition?.kind === 'queued') return PENDING;
             await throwOnErr(async () => {
               const error =
                 disposition?.kind === 'permanently-failed'
@@ -161,7 +169,7 @@ export function useEmailLabelMutation() {
                 ]);
               return ok(undefined);
             });
-            return 'saved';
+            return SAVED;
           })
         )
         .finally(interaction.end);

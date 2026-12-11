@@ -88,3 +88,4 @@ AL-920	-	needs	The CI functional suite exercises these inline controls on deskto
 STL-999	-	needs	The CI functional suite exercises these inline controls on desktop and phone; service-backed generation needs agent_harness, which the per-test email stack does not run
 STL-1000	-	needs	The CI functional suite exercises these inline controls on desktop and phone; service-backed generation needs agent_harness, which the per-test email stack does not run
 STL-1001	-	needs	The CI functional suite exercises these inline controls on desktop and phone; service-backed generation needs agent_harness, which the per-test email stack does not run
+STL-1003	-	backlog	a test could hold a label write at the provider, close the Labels dialog and fail the write; none does yet. The functional labels-dialog spec (tests/functional/email-labels.spec.ts) checks that a write started in the dialog finishes after it closes

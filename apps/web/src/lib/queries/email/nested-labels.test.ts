@@ -16,13 +16,14 @@ import { mountEmailMutation } from './tests/mutation';
 
 const io = vi.hoisted(() => ({
   query: vi.fn(),
+  createLabel: vi.fn(),
   deleteLabel: vi.fn(),
   records: new Set<string>(),
   failCache: false,
 }));
 
 vi.mock('@service-email/client', () => ({
-  emailClient: { deleteLabel: io.deleteLabel },
+  emailClient: { createLabel: io.createLabel, deleteLabel: io.deleteLabel },
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => ({ query: io.query }),
@@ -86,7 +87,7 @@ describe('nestLabels', () => {
   );
 });
 
-describe('label catalog persistence and deletion', () => {
+describe('label catalog persistence and writes', () => {
   beforeEach(() => {
     queryClient.clear();
     queryClient.setQueryData(authKeys.userInfo.queryKey, {
@@ -94,6 +95,17 @@ describe('label catalog persistence and deletion', () => {
       authenticated: true,
     });
     io.query.mockReset();
+    io.createLabel.mockReset().mockResolvedValue(
+      ok({
+        label: {
+          id: 'created',
+          link_id: 'inbox',
+          name: 'Invoices',
+          provider_label_id: 'Label_9',
+          created_at: '2026-12-11T00:00:00Z',
+        },
+      })
+    );
     io.deleteLabel.mockReset().mockResolvedValue(ok({}));
     io.records.clear();
     io.records.add('GraphqlSoupEmailLabel:label');
@@ -177,6 +189,20 @@ describe('label catalog persistence and deletion', () => {
     });
   });
 
+  test('reports the id of a created label so it can be applied next', async () => {
+    const mutation = mountLabels();
+    await expect(
+      mutation.mutateAsync({
+        kind: 'create',
+        linkId: 'inbox',
+        name: 'Invoices',
+      })
+    ).resolves.toEqual({ status: 'saved', labelId: 'created' });
+    expect(io.createLabel).toHaveBeenCalledWith('inbox', {
+      label_name: 'Invoices',
+    });
+  });
+
   test('removes only the accepted deletion from the local catalog', async () => {
     const mutation = mountLabels();
     await expect(
@@ -185,7 +211,7 @@ describe('label catalog persistence and deletion', () => {
         linkId: 'inbox',
         labelId: 'label',
       })
-    ).resolves.toBe('saved');
+    ).resolves.toEqual({ status: 'saved' });
     expect([...io.records]).toEqual(['GraphqlSoupEmailLabel:other']);
   });
 
@@ -204,7 +230,7 @@ describe('label catalog persistence and deletion', () => {
         linkId: 'inbox',
         labelId: 'label',
       })
-    ).resolves.toBe('saved');
+    ).resolves.toEqual({ status: 'saved' });
     expect([...io.records]).toEqual([
       'GraphqlSoupEmailLabel:label',
       'GraphqlSoupEmailLabel:other',
@@ -220,7 +246,7 @@ describe('label catalog persistence and deletion', () => {
         linkId: 'inbox',
         labelId: 'label',
       })
-    ).resolves.toBe('saved');
+    ).resolves.toEqual({ status: 'saved' });
     expect(io.records.has('GraphqlSoupEmailLabel:label')).toBe(true);
   });
 });

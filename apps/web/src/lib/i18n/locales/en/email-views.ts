@@ -47,6 +47,7 @@ export default {
   noLabels: 'No labels found.',
   newLabelName: 'New label name',
   labelSaveFailed: 'Could not save the label change. Please try again.',
+  savingLabel: 'Saving…',
   deleteNamedLabel: 'Delete label {{name}}',
   deleteLabelDescription:
     'Delete “{{name}}” from your email account and all messages? Your emails will be kept.',

@@ -40,7 +40,7 @@ function EmailLabelsDialog(props: ManagedDialogProps & EmailLabelsOptions) {
   return (
     <Dialog
       open={props.open}
-      onOpenChange={(open) => !mutation.isPending && props.onOpenChange(open)}
+      onOpenChange={props.onOpenChange}
       class="w-[90%] max-w-110"
       visibleScrim
     >
@@ -59,11 +59,7 @@ function EmailLabelsDialog(props: ManagedDialogProps & EmailLabelsOptions) {
         </div>
         <Show when={!props.threadId && links().length > 1}>
           <Dropdown>
-            <Dropdown.Trigger
-              as={Button}
-              variant="secondary"
-              disabled={mutation.isPending}
-            >
+            <Dropdown.Trigger as={Button} variant="secondary">
               {inbox()?.email_address}
             </Dropdown.Trigger>
             <Dropdown.Content>
@@ -89,7 +85,6 @@ function EmailLabelsDialog(props: ManagedDialogProps & EmailLabelsOptions) {
               failed={
                 catalog.isError || (!!props.threadId && threadLabels.isError)
               }
-              pending={mutation.isPending}
               onRetry={() =>
                 fireAndForget(
                   Promise.all([
@@ -102,45 +97,46 @@ function EmailLabelsDialog(props: ManagedDialogProps & EmailLabelsOptions) {
               onCreate={(name) =>
                 mutation.mutateAsync({ kind: 'create', linkId, name })
               }
-              onDelete={(labelId) =>
-                mutation.mutateAsync({
+              onDelete={async (labelId) => {
+                const written = await mutation.mutateAsync({
                   kind: 'delete',
                   linkId,
                   labelId,
-                })
-              }
+                });
+                return written.status;
+              }}
               onRename={
                 inbox()?.provider === 'GMAIL'
-                  ? (labelId, name) =>
-                      mutation.mutateAsync({
+                  ? async (labelId, name) => {
+                      const written = await mutation.mutateAsync({
                         kind: 'rename',
                         linkId,
                         labelId,
                         name,
-                      })
+                      });
+                      return written.status;
+                    }
                   : undefined
               }
               onAssign={(() => {
                 const threadId = props.threadId;
                 if (!threadId) return;
-                return (labelId: string, value: boolean) =>
-                  mutation.mutateAsync({
+                return async (labelId: string, value: boolean) => {
+                  const written = await mutation.mutateAsync({
                     kind: 'assign',
                     linkId,
                     threadId,
                     labelId,
                     value,
                   });
+                  return written.status;
+                };
               })()}
             />
           )}
         </Show>
         <div class="flex justify-end">
-          <Button
-            variant="primary"
-            disabled={mutation.isPending}
-            onClick={() => props.onOpenChange(false)}
-          >
+          <Button variant="primary" onClick={() => props.onOpenChange(false)}>
             {t('common.close')}
           </Button>
         </div>
