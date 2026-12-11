@@ -1385,7 +1385,13 @@ and the Team companies' domains a block may take; `POST /crm/record-deletions`
 (GraphQL `deleteCrmRecords`, SDK `crm.trash.previewDeletion` and
 `deleteRecords`) commits it against the preview's revision and request key, and
 with `blockDomains` adds those domains to the blocked domains, tagged with the
-deletion. One deletion takes at most 5,000 companies and people, the companies'
+deletion. Only the person's own session commits one: like a record visibility change,
+the route answers 403 `confirmation_required` to anything CRM's `by_program`
+counts (an agent, a routine, a code-mode request, an API key or MCP token, an
+internal caller, a bot). GraphQL `deleteCrmRecords` gives the same answer
+unless DSS put `graphql_crm::PersonSession` in the request's data, which it
+does only for that session, and the SDK's `deleteRecords` is `@agent-exclude`
+and `@mcp-exclude`. Agents may still preview. One deletion takes at most 5,000 companies and people, the companies'
 people included (`deletion_too_large`). Pipeline entries naming a deleted record
 stay in their pipelines while it is in the Trash. Only `team_crm_settings.delete_records_role` (admins
 and owners by default) deletes or restores a deletion. Restore lifts the blocks

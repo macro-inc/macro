@@ -10,7 +10,7 @@ mod objects;
 #[cfg(test)]
 mod test;
 
-pub use context::CrmGraphqlContext;
+pub use context::{CrmGraphqlContext, PersonSession};
 pub use loaders::{
     CrmRecord, PipelineEntriesLoader, ProjectPipelineRowsLoader, load_pipeline_entries,
     load_project_pipeline_rows, pipeline_entries_loader, project_pipeline_rows_loader,

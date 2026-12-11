@@ -2721,7 +2721,9 @@ export class Sdk extends HeyApiClient {
      * Delete the companies and people a preview counted. They go to the CRM
      * Trash for 30 days with their discussions, where whoever may delete records
      * can restore them. Refused with `removal_preview_stale` when the records
-     * changed since the preview.
+     * changed since the preview, and with `confirmation_required` when anything
+     * but the person's own session sends it: an agent, a routine, an API key or
+     * another service.
      * Answered 503 while other CRM writes hold the records; retry with the same
      * request key.
      */

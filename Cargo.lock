@@ -14403,6 +14403,7 @@ dependencies = [
  "entity_kind",
  "graphql_common",
  "graphql_entity_mutation",
+ "graphql_permission",
  "graphql_properties",
  "graphql_soup",
  "macro_user_id",

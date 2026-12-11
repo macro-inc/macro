@@ -176,6 +176,40 @@ where
     }
 }
 
+/// Whether a program or a service sent the request ([`by_program`]), for a
+/// route whose access check is the caller's team role. A credential that
+/// isn't a user's or an internal service's, such as a bot's, counts as a
+/// program.
+#[derive(Debug)]
+pub struct CrmRequestSender<Auth> {
+    /// Whether a program or a service sent the request.
+    pub by_program: bool,
+    _marker: PhantomData<Auth>,
+}
+
+impl<S, Auth> FromRequestParts<S> for CrmRequestSender<Auth>
+where
+    MacroAuthorizationState<Auth>: FromRef<S>,
+    Auth: MacroAuthorizationService,
+    S: Send + Sync + 'static,
+{
+    type Rejection = std::convert::Infallible;
+
+    #[tracing::instrument(skip(state, parts))]
+    async fn from_request_parts(parts: &mut Parts, state: &S) -> Result<Self, Self::Rejection> {
+        let by_program =
+            MacroAuthorizationExtractor::<Auth, UserOrInternal>::from_request_parts(parts, state)
+                .await
+                .map_or(true, |authorization| {
+                    by_program(&authorization.authorization, &parts.headers)
+                });
+        Ok(Self {
+            by_program,
+            _marker: PhantomData,
+        })
+    }
+}
+
 /// Whether anything but the person's own session sent the request: any
 /// program [`is_program_run`] counts (an agent, a routine, an artifact's page,
 /// an account manager's credential, a code-mode request), as do an API key or

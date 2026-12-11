@@ -78,8 +78,9 @@ async fn graphql_handler(
             .get(MAIL_CACHE_PROFILE_HEADER)
             .and_then(|value| value.to_str().ok()),
     );
+    let person_session = person_session(auth.authorization.as_ref(), &request_parts.headers);
     let result = telemetry::observe(request.into_inner(), acting_user.is_some(), |request| {
-        let request = graphql_query_context_data(
+        let mut request = graphql_query_context_data(
             request,
             &state,
             acting_user.map(|user| user.macro_user_id.clone()),
@@ -88,6 +89,9 @@ async fn graphql_handler(
             acting_user.is_some_and(|user| user.account_manager().is_some()),
             None,
         );
+        if let Some(person_session) = person_session {
+            request = request.data(person_session);
+        }
         state.graphql_soup_schema.execute(
             request
                 .data(mail_profile)
@@ -170,6 +174,25 @@ fn passwords_viewer(
         }
         _ => None,
     })
+}
+
+/// Whether the person's own signed-in session sent the request, judged as
+/// CRM's REST routes judge it: no agent, routine, code-mode run, API key, MCP
+/// token, account manager, bot or internal service. Only it may delete CRM
+/// records.
+fn person_session(
+    authorization: Option<&UserOrInternalServiceAuthorization>,
+    headers: &axum::http::HeaderMap,
+) -> Option<graphql_crm::PersonSession> {
+    match authorization {
+        Some(UserOrInternalServiceAuthorization::User(user))
+            if user.is_human_session()
+                && !macro_authorization_inbound::is_program_run(user.attribution(), headers) =>
+        {
+            Some(graphql_crm::PersonSession)
+        }
+        _ => None,
+    }
 }
 
 /// The viewer's opaque account id (`macro_user.id`, the FusionAuth user id),

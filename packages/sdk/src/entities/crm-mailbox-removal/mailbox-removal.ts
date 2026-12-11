@@ -111,11 +111,11 @@ export type CrmDeletionPreview = {
   pipelines: number;
   /** Records with a discussion, which waits in the Trash with them. */
   discussions: number;
-  /** Team companies' domains that `deleteRecords` may block mail from. */
+  /** Team companies' domains a deletion may block mail from. */
   domains: string[];
   /** Companies email sync created, which mail from their domains adds again unless blocked. */
   syncedCompanies: number;
-  /** Binds `deleteRecords` to exactly these records and domains. */
+  /** Binds a deletion to exactly these records and domains. */
   revision: string;
 };
 
@@ -245,8 +245,8 @@ function trashContact(
 
 /**
  * One removal in the CRM Trash: the companies and people a mailbox added that
- * were removed together, or that a member deleted. They stay 30 days, then
- * are deleted for good.
+ * were removed together, or that a member deleted. They are deleted for good
+ * automatically 30 days later; nothing deletes them sooner.
  */
 export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
   protected async fetch(): Promise<RecordRemovalDetail> {
@@ -340,11 +340,11 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
  *
  * ## Deleting companies and people
  *
- * `previewDeletion([company, contact])` counts what deleting them takes; a company takes its people. Show the user the counts, the number of `pipelines` with an entry for them, which go when the Trash deletes them for good, and how many have `discussions`, which go to the Trash with them. When `domains` is not empty, ask whether to block mail from them, suggesting yes when `syncedCompanies` is above 0, since email sync would otherwise add those companies again. After they confirm, call `deleteRecords` with the same records, the preview's `revision` and their `blockDomains` answer. Only the roles the team's CRM settings allow may delete: team admins and owners unless the team changed it. Deleted records stay in the Trash for 30 days; `removal.restore()` brings them back with their discussions and lifts the block it added. A refusal's `code` says why: `removal_preview_stale` means the records or domains changed, so preview again and ask again; `records_unavailable` means a record is gone or the caller can't see it; `deletion_too_large` means the records and the companies' people are more than one deletion takes, so delete fewer companies at a time; `deletion_permission_required` means the caller's role can't delete.
+ * `previewDeletion([company, contact])` counts what deleting them would take: a company takes its people, `pipelines` counts the pipelines with an entry for one of them, `discussions` the records with a discussion, and `domains` the companies' domains mail could be blocked from. A program can't delete companies or people, whoever asks: the server refuses it with `confirmation_required`. When asked to delete them, say so, with the counts if they help; `hide()` on a record archives it instead, which can be undone. Only the roles the team's CRM settings allow may preview a deletion: team admins and owners unless the team changed it. A refusal's `code` says why: `invalid_request` means no records or too many were named; `records_unavailable` means a record is gone or the caller can't see it; `deletion_too_large` means the records and the companies' people are more than one deletion takes; `deletion_permission_required` means the caller's role can't delete; `removal_permission_required` means the caller isn't in the team.
  *
  * ## The CRM Trash
  *
- * `crm.trash.list` lists removals and deletions still in the Trash: team admins and owners see every one, anyone else their own. `removal.records()` lists a removal's companies and people, and `removal.restore()` brings back all of them, or `removal.restore([company, contact])` only those named. A company comes back with its people. Anything CRM has again by domain or address since is not restored and is counted as skipped: a mailbox removal's leaves the Trash, a deletion's stays in it.
+ * `crm.trash.list` lists removals and deletions still in the Trash: team admins and owners see every one, anyone else their own. The Trash only shows and restores: everything in it is deleted for good automatically 30 days after it went in, and nobody can delete it sooner. `removal.records()` lists a removal's companies and people, and `removal.restore()` brings back all of them, or `removal.restore([company, contact])` only those named. A company comes back with its people, and a deleted record with its discussions; restoring a deletion lifts the mail block it added. Anything CRM has again by domain or address since is not restored and is counted as skipped: a mailbox removal's leaves the Trash, a deletion's stays in it.
  */
 export class CrmSharedMailboxNamespace {
   constructor(private readonly client: MacroClient) {}
@@ -449,8 +449,10 @@ export class CrmTrashNamespace {
   }
 
   /**
-   * After the user confirms the `previewDeletion` counts, move exactly those
-   * companies and people to the Trash, where they can be restored for 30 days.
+   * Move exactly the companies and people a `previewDeletion` counted to the
+   * Trash, where they can be restored for 30 days. Only the person's own
+   * session may: the server refuses an agent, a routine, an API key or another
+   * service with `confirmation_required`.
    *
    * To be able to retry after a lost response, pass a `requestKey` on the
    * first call and keep it: a call without one makes a new key, which can't
@@ -458,6 +460,8 @@ export class CrmTrashNamespace {
    *
    * @destructive
    * @idempotent
+   * @mcp-exclude Only the person's own request may delete records; the server refuses programs acting for them.
+   * @agent-exclude The server refuses a program acting with the person's access.
    */
   async deleteRecords(deletion: CrmDeletion): Promise<CrmDeletionOutcome> {
     const outcome = unwrap(

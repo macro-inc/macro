@@ -379,6 +379,10 @@ pub enum RemovalError {
         CrmPermissionRole::Owner => "only team owners can delete records",
     })]
     DeletionPermissionRequired(CrmPermissionRole),
+    /// A program asked to delete records: only the person may, once they have
+    /// seen what goes.
+    #[error("a program can't delete companies and people")]
+    ConfirmationRequired,
     /// A record to delete is not in CRM, or not one the caller can see.
     #[error("a company or person to delete is not in CRM")]
     RecordsUnavailable,
@@ -417,6 +421,7 @@ impl RemovalError {
         match self {
             Self::PermissionRequired => "removal_permission_required",
             Self::DeletionPermissionRequired(_) => "deletion_permission_required",
+            Self::ConfirmationRequired => "confirmation_required",
             Self::RecordsUnavailable => "records_unavailable",
             Self::DeletionTooLarge => "deletion_too_large",
             Self::MailboxUnavailable => "mailbox_unavailable",

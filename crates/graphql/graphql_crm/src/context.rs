@@ -10,6 +10,12 @@ use {
     crm_core::pipelines::PipelineService,
 };
 
+/// In a request's data only when the person's own signed-in session sent it:
+/// no agent, routine, code-mode run, API key, MCP token, bot or service.
+/// Deleting records needs it, as the REST route does.
+#[derive(Clone, Copy, Debug)]
+pub struct PersonSession;
+
 /// Object-safe forwarding future for the request's concrete domain service.
 type ApiFuture<'a, T> = Pin<Box<dyn Future<Output = Result<T, PipelineError>> + Send + 'a>>;
 

@@ -12,7 +12,8 @@ export interface RemovalErrorResponse {
   /** A stable code: `removal_permission_required`,
 `deletion_permission_required`, `mailbox_unavailable`,
 `mailbox_still_sharing`, `records_unavailable`,
-`deletion_too_large`,
+`deletion_too_large`, `confirmation_required` (a program asked to
+delete records),
 `removal_preview_stale` (review again),
 `removal_request_reused`, `removal_unavailable`, `invalid_request`,
 `storage_error`. */

@@ -13,9 +13,13 @@ use {
 };
 use {entity_access_core::models::AccessError, entity_access_core::ports::EntityAccessService};
 
+use crate::context::PersonSession;
+
 mod mailbox_removal;
 mod pipeline_import;
 mod record_merge;
+#[cfg(test)]
+mod test;
 use mailbox_removal::{
     CrmMailboxRemovalPayload, CrmRecordDeletionPayload, CrmRemovalWriteAdapter, CrmRemovalWriteApi,
     CrmTrashRestorePayload, DeleteCrmRecordsInput, RemoveCrmMailboxRecordsInput,
@@ -227,6 +231,10 @@ impl<E: SoupEntityEdges> CrmMutationRoot<E> {
         input: DeleteCrmRecordsInput,
     ) -> async_graphql::Result<CrmRecordDeletionPayload<E>> {
         let user = require_authenticated_user(ctx)?;
+        if ctx.data_opt::<PersonSession>().is_none() {
+            let refused = crm_core::mailbox_removal::RemovalError::ConfirmationRequired;
+            return Err(coded_error(refused.to_string(), refused.code()));
+        }
         let outcome = removals(ctx)?.delete(user, input).await?;
         Ok(CrmRecordDeletionPayload::from(outcome))
     }

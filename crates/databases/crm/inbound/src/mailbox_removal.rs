@@ -2,6 +2,9 @@
 //! records, and for the CRM Trash those records wait in. Mount at `/crm`. Every handler is a thin
 //! adapter over [`MailboxRemovals`], which checks the caller's role.
 
+#[cfg(test)]
+mod test;
+
 use std::sync::Arc;
 
 use axum::{
@@ -33,6 +36,8 @@ use crm_core::{
     },
     model::CrmError,
 };
+
+use crate::axum_extractors::CrmRequestSender;
 
 /// Services the removal routes run through.
 pub struct RemovalRouterState<Removals, Eas, Auth> {
@@ -118,7 +123,8 @@ pub struct RemovalErrorResponse {
     /// A stable code: `removal_permission_required`,
     /// `deletion_permission_required`, `mailbox_unavailable`,
     /// `mailbox_still_sharing`, `records_unavailable`,
-    /// `deletion_too_large`,
+    /// `deletion_too_large`, `confirmation_required` (a program asked to
+    /// delete records),
     /// `removal_preview_stale` (review again),
     /// `removal_request_reused`, `removal_unavailable`, `invalid_request`,
     /// `storage_error`.
@@ -163,9 +169,9 @@ impl IntoResponse for RemovalHttpError {
             };
         }
         let status = match &error {
-            RemovalError::PermissionRequired | RemovalError::DeletionPermissionRequired(_) => {
-                StatusCode::FORBIDDEN
-            }
+            RemovalError::PermissionRequired
+            | RemovalError::DeletionPermissionRequired(_)
+            | RemovalError::ConfirmationRequired => StatusCode::FORBIDDEN,
             RemovalError::MailboxUnavailable
             | RemovalError::RemovalUnavailable
             | RemovalError::RecordsUnavailable => StatusCode::NOT_FOUND,
@@ -421,7 +427,9 @@ pub async fn preview_deletion<
 /// Delete the companies and people a preview counted. They go to the CRM
 /// Trash for 30 days with their discussions, where whoever may delete records
 /// can restore them. Refused with `removal_preview_stale` when the records
-/// changed since the preview.
+/// changed since the preview, and with `confirmation_required` when anything
+/// but the person's own session sends it: an agent, a routine, an API key or
+/// another service.
 /// Answered 503 while other CRM writes hold the records; retry with the same
 /// request key.
 #[utoipa::path(
@@ -447,9 +455,14 @@ pub async fn delete_records<
     Auth: MacroAuthorizationService,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    sender: CrmRequestSender<Auth>,
     State(state): State<RemovalRouterState<Removals, Eas, Auth>>,
     Json(command): Json<DeletionCommand>,
 ) -> Result<Json<DeletionOutcome>, RemovalHttpError> {
+    if sender.by_program {
+        tracing::warn!("refused a record deletion from a program");
+        return Err(RemovalError::ConfirmationRequired.into());
+    }
     Ok(Json(
         state.removals.delete(&receipt(access)?, &command).await?,
     ))

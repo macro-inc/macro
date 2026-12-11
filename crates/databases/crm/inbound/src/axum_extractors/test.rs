@@ -52,6 +52,10 @@ use crm_core::{
 pub(crate) const USER_ID: &str = "macro|user@example.com";
 const INTERNAL_USER_ID: &str = "macro|acting@example.com";
 pub(crate) const VALID_TOKEN: &str = "valid";
+/// A Macro API token an agent's session signs.
+pub(crate) const AGENT_TOKEN: &str = "agent";
+/// A Macro API token with no agent, as the SDK or an MCP client holds.
+pub(crate) const API_TOKEN: &str = "api";
 pub(crate) const INTERNAL_KEY: &str = "valid-internal-key";
 const COMPANY_ID: &str = "11111111-1111-4111-8111-111111111111";
 const CONTACT_ID: &str = "22222222-2222-4222-8222-222222222222";
@@ -73,6 +77,19 @@ impl JwtValidator for FakeJwtValidator {
                 origin: macro_authorization_core::models::CredentialOrigin::Session,
                 identity: ValidatedIdentity {
                     agent_id: None,
+                    agent_via: None,
+                    routine_id: None,
+                    artifact_id: None,
+                    user_id: USER_ID.to_string(),
+                    fusion_user_id: "test-fusion-user".to_string(),
+                    organization_id: None,
+                    permissions: None,
+                },
+            }),
+            AGENT_TOKEN | API_TOKEN => Ok(macro_authorization_core::models::ValidatedCredential {
+                origin: macro_authorization_core::models::CredentialOrigin::MacroApiJwt,
+                identity: ValidatedIdentity {
+                    agent_id: (jwt == AGENT_TOKEN).then_some(bot_id::MACRO_NEW_BOT_ID),
                     agent_via: None,
                     routine_id: None,
                     artifact_id: None,
@@ -110,6 +127,8 @@ pub(crate) struct FakeEntityAccessService {
     merged: Option<(Uuid, Uuid)>,
     /// A contact merged away, and the contact it was merged into.
     merged_contact: Option<(Uuid, Uuid)>,
+    /// The caller's team, for routes that check the team role.
+    team: Option<UserTeamInfo>,
 }
 
 impl FakeEntityAccessService {
@@ -119,7 +138,16 @@ impl FakeEntityAccessService {
             calls: Arc::new(Mutex::new(Vec::new())),
             merged: None,
             merged_contact: None,
+            team: None,
         }
+    }
+
+    pub(crate) fn in_team(mut self, role: TeamRole) -> Self {
+        self.team = Some(UserTeamInfo {
+            team_id: uuid(TEAM_ID),
+            role,
+        });
+        self
     }
 
     pub(crate) fn with_merged_company(mut self, retired_id: Uuid, survivor_id: Uuid) -> Self {
@@ -267,7 +295,10 @@ impl EntityAccessService for FakeEntityAccessService {
         &self,
         _user_id: &MacroUserId<Lowercase<'_>>,
     ) -> Result<Option<UserTeamInfo>, AccessError> {
-        panic!("unexpected get_user_team call")
+        match &self.team {
+            Some(team) => Ok(Some(*team)),
+            None => panic!("unexpected get_user_team call"),
+        }
     }
 }
 
