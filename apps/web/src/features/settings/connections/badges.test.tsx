@@ -37,7 +37,7 @@ function badges(kind: readonly IntegrationKind[]): string[] {
     />
   ));
   return screen
-    .getAllByTitle(/Built into Macro|Agents use it/)
+    .queryAllByTitle(/Agents use it/)
     .map((badge) => badge.textContent ?? '');
 }
 
@@ -84,10 +84,26 @@ describe('integration badges', () => {
     expect(leftoverAppKinds({ mcp: true, api: true })).toEqual(['mcp', 'api']);
   });
 
-  it('render one badge per kind', () => {
-    expect(badges(['api'])).toEqual(['api']);
+  it('render one uppercase chip per kind', () => {
+    expect(badges(['api'])).toEqual(['API']);
     cleanup();
-    expect(badges(['mcp', 'api'])).toEqual(['mcp', 'api']);
+    expect(badges(['mcp', 'api'])).toEqual(['MCP', 'API']);
+  });
+
+  it('put only MCP and API chips beside the name, never native or Beta', () => {
+    const { container } = render(() => (
+      <IntegrationListRow
+        icon={null}
+        name="Outlook"
+        description=""
+        status="available"
+        provider={{ source: 'macro', subject: { app: 'Outlook' } }}
+      />
+    ));
+    expect(container.querySelectorAll('[data-kind]')).toHaveLength(0);
+    const text = container.textContent ?? '';
+    expect(text).not.toMatch(/native|beta/i);
+    expect(text).toContain('Macro');
   });
 
   it('name and badge a held featured app as its connector provider', () => {

@@ -22,10 +22,11 @@ export type SourceSubject = {
 };
 
 /**
- * The provider as the page names it: "Macro" (Macro's own integrations, its
- * built-in vendor servers included), a third party by its name, or "Custom"
- * for a server the user added by URL. An unknown
- * value (a source newer than this build) is shown as the server spells it.
+ * The provider as the page names it, and the only place a source becomes
+ * words: "Macro" (Macro's own integrations, its built-in vendor servers and
+ * Macro Connect included), a third party by its name, or "Custom" for a
+ * server the user added by URL. A source id never reaches the user: one
+ * newer than this build reads "Third party", as {@link isThirdParty} treats it.
  */
 export function sourceName(source: ConnectionSource): string {
   return match(source)
@@ -34,7 +35,7 @@ export function sourceName(source: ConnectionSource): string {
     .with('pipedream', () => 'Pipedream')
     .with('composio', () => 'Composio')
     .with('custom', () => t('settingsIntegrations.customSource'))
-    .exhaustive((unknown) => String(unknown));
+    .exhaustive(() => 'Third party');
 }
 
 /**

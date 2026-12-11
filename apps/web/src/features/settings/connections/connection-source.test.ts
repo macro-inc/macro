@@ -25,12 +25,23 @@ describe('connection sources', () => {
     expect(isThirdParty('composio')).toBe(true);
   });
 
-  it('treat a source newer than this build as a third party, by its own name', () => {
+  it('treat a source newer than this build as a third party, never showing its id', () => {
     // A wire value this build has no name for.
     const newer = JSON.parse('"someday"');
     expect(isThirdParty(newer)).toBe(true);
-    expect(sourceName(newer)).toBe('someday');
-    expect(sourceNotice(newer, { app: 'X' })?.body).toContain('someday');
+    expect(sourceName(newer)).toBe('Third party');
+    const notice = sourceNotice(newer, { app: 'X' });
+    expect(notice?.body).toContain('Third party');
+    expect(`${notice?.title} ${notice?.body}`).not.toContain('someday');
+    expect(sourceHint(newer, { app: 'X' })).not.toContain('someday');
+  });
+
+  it('never show a raw source id, even a legacy one', () => {
+    for (const raw of ['native', 'macro_connect', 'someday']) {
+      const source = JSON.parse(`"${raw}"`);
+      expect(sourceName(source)).not.toContain(raw);
+      expect(sourceHint(source, { app: 'X' })).not.toContain(raw);
+    }
   });
 
   it('give Macro’s own no notice, a third party its stored-by notice', () => {

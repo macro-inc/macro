@@ -14,11 +14,11 @@ import {
 export type IntegrationStatus = ConnectionState | 'available';
 
 /**
- * How an integration reaches Macro: built into Macro (`native`), as tools
- * agents call through an MCP server (`mcp`), or through the app's REST API
- * (`api`).
+ * How agents reach an integration: as tools through an MCP server (`mcp`),
+ * or through the app's REST API (`api`). These are the only chips beside a
+ * row's name; who provides it is the Provider column's job.
  */
-export type IntegrationKind = 'native' | 'mcp' | 'api';
+export type IntegrationKind = 'mcp' | 'api';
 
 /**
  * The badges for what a connection provides: `mcp`, `api`, or both. A
@@ -34,20 +34,17 @@ export function surfaceKinds(surfaces: {
   return kinds;
 }
 
-const KIND_TITLES: Record<IntegrationKind, string> = {
-  native: 'Built into Macro',
-  mcp: 'Agents use it through an MCP server',
-  api: "Agents use it through the app's API",
+const KIND_CHIPS: Record<IntegrationKind, { label: string; title: string }> = {
+  mcp: { label: 'MCP', title: 'Agents use it through an MCP server' },
+  api: { label: 'API', title: "Agents use it through the app's API" },
 };
 
 /** One row of the Integrations list. */
 export type IntegrationItem = {
   id: string;
   name: string;
-  /** Shown right after the name, e.g. a Beta badge. */
-  badge?: JSX.Element;
-  /** One badge per kind, in order. */
-  kind: IntegrationKind | readonly IntegrationKind[];
+  /** One chip per kind, in order; none for Macro's built-in features. */
+  kind?: IntegrationKind | readonly IntegrationKind[];
   icon: JSX.Element;
   /** What it does in Macro, or which accounts are connected. */
   description: string;
@@ -159,10 +156,8 @@ function IntegrationsListHeader() {
 export function IntegrationListRow(props: {
   icon: JSX.Element;
   name: string;
-  /** Shown right after the name, e.g. a Beta badge. */
-  badge?: JSX.Element;
-  /** One badge per kind, in order. */
-  kind: IntegrationKind | readonly IntegrationKind[];
+  /** One chip per kind, in order; none for Macro's built-in features. */
+  kind?: IntegrationKind | readonly IntegrationKind[];
   description: string;
   status: IntegrationStatus;
   statusLabel?: string;
@@ -179,7 +174,7 @@ export function IntegrationListRow(props: {
 }) {
   const word = () => statusWord(props.status, props.statusLabel);
   const kinds = (): readonly IntegrationKind[] =>
-    typeof props.kind === 'string' ? [props.kind] : props.kind;
+    typeof props.kind === 'string' ? [props.kind] : (props.kind ?? []);
   const dotState = () =>
     props.status === 'available' ? undefined : props.status;
   return (
@@ -211,16 +206,16 @@ export function IntegrationListRow(props: {
             >
               {props.name}
             </span>
-            {props.badge}
             <For each={kinds()}>
               {(kind) => (
                 <Badge
                   variant="outline"
                   size="xs"
                   class="shrink-0 text-ink-muted"
-                  title={KIND_TITLES[kind]}
+                  title={KIND_CHIPS[kind].title}
+                  data-kind={kind}
                 >
-                  {kind}
+                  {KIND_CHIPS[kind].label}
                 </Badge>
               )}
             </For>
@@ -286,7 +281,6 @@ export function IntegrationItemRow(props: { item: IntegrationItem }) {
     <IntegrationListRow
       icon={props.item.icon}
       name={props.item.name}
-      badge={props.item.badge}
       kind={props.item.kind}
       description={props.item.description}
       status={props.item.status}

@@ -4,7 +4,6 @@ import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { ENABLE_EMAIL } from '@core/constant/featureFlags';
 import { useEmailLinks } from '@core/email-link';
-import { BetaBadge } from '@core/email-link/BetaBadge';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import ClaudeIcon from '@icon/claude-color.svg';
@@ -118,8 +117,6 @@ function emailItem(
   return {
     id: details.id,
     name: details.name,
-    badge: provider === 'GMAIL' ? undefined : <BetaBadge />,
-    kind: 'native',
     // Macro syncs mail itself.
     source: 'macro',
     icon: details.icon,
@@ -312,7 +309,6 @@ export function useGithubItem(
   return {
     id: 'github',
     name: 'GitHub',
-    kind: 'native',
     // The held connection's source, else the catalog's; the account link
     // is Macro's own where the catalog has no word on it.
     get source() {
@@ -560,7 +556,6 @@ export function useGranolaItem(): IntegrationItem {
   return {
     id: 'granola',
     name: 'Granola',
-    kind: 'native',
     icon: (
       <ConnectorIcon
         appSlug={GRANOLA_APP_SLUG}
@@ -628,7 +623,6 @@ export function aiAppItems(hosts: IntegrationItemHosts): IntegrationItem[] {
     items.push({
       id: 'local-agents',
       name: 'Coding agents on your computer',
-      kind: 'native',
       // Paired with Macro itself.
       source: 'macro',
       icon: <DesktopIcon />,
