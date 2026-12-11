@@ -74,6 +74,7 @@ macro_db_migrator = { workspace = true }
 macro_env_var = { workspace = true }
 mockall = { workspace = true }
 serde_json = { workspace = true }
+system_properties_core = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "test-util"] }
 wiremock = { workspace = true }
 macro_event_broker_core = {workspace = true, default-features = false}

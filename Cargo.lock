@@ -10732,6 +10732,7 @@ dependencies = [
  "sqs_client",
  "static_file_service_client",
  "sync_service_client",
+ "system_properties_core",
  "thiserror 2.0.18",
  "tokio",
  "tokio-retry",
