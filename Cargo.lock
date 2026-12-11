@@ -32940,6 +32940,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "word_core"
+version = "0.1.0"
+dependencies = [
+ "loro",
+ "office_conformance",
+ "opc_core",
+ "proptest",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "work_feed_core"
 version = "0.1.0"
 dependencies = [

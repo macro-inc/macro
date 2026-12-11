@@ -174,6 +174,9 @@ workspace-members = [
     # slides_core: pure-Rust, zero-I/O PresentationML engine shared by browser wasm
     # and backend services, so it must stay wasm-safe.
     "slides_core",
+    # word_core: pure-Rust, zero-I/O WordprocessingML + Lexical engine shared by
+    # browser wasm and backend services, so it must stay wasm-safe.
+    "word_core",
     # psd_engine and illustrator_engine: the Photoshop and Illustrator engines run in
     # the browser too (wasm32 modules in their editors' workers), on top of
     # fig_engine, so they must stay wasm-safe as well.

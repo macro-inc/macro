@@ -448,6 +448,7 @@ members = [
   "crates/office/conformance",
   "crates/office/opc_core",
   "crates/office/slides/core",
+  "crates/office/word/core",
   "crates/passwords/import/password_import",
   "crates/passwords/import/password_import_wasm",
   "crates/passwords/password_events",

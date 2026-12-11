@@ -224,6 +224,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/office/conformance": "testing",
     "crates/office/opc_core": "not_hexagonal",
     "crates/office/slides": ("no_inbound", "no_outbound"),
+    "crates/office/word": ("no_inbound", "no_outbound"),
     "crates/platform/events/broadcast": "platform",
     "crates/platform/config/datastore_env_vars": "platform",
     "crates/platform/auth/decode_jwt": "platform",

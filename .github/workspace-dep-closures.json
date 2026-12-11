@@ -31175,6 +31175,11 @@
       "crates/comms/whatsapp/whatsmeow_signal",
       "crates/workspace_hack"
     ],
+    "word_core": [
+      "crates/office/opc_core",
+      "crates/office/word",
+      "crates/office/word/core"
+    ],
     "work_feed_core": [
       "crates/ai/teammates/harnessd_protocol",
       "crates/comms/mention_utils",
