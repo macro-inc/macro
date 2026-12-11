@@ -16,6 +16,8 @@ import { rowEntity } from '../primitives/row-entity';
  * one row; opening it shows the newest notification.
  */
 export function CondensedNotificationRow(props: {
+  /** The row's element id, for `aria-activedescendant`. */
+  id: string;
   row: NotificationInboxRow;
   highlighted: boolean;
   onClick: (event: MouseEvent) => void;
@@ -39,7 +41,7 @@ export function CondensedNotificationRow(props: {
   };
   return (
     <div
-      id={props.row.id}
+      id={props.id}
       role="row"
       aria-selected={props.highlighted}
       data-notification-row=""

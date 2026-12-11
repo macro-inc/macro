@@ -51,6 +51,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   type JSX,
   Match,
   on,
@@ -196,6 +197,12 @@ export function NotificationsView(props: NotificationsViewProps) {
   });
 
   createEffect(() => panel.handle.setDisplayName(t('nav.notifications')));
+  const listId = createUniqueId();
+  /**
+   * A list item's element id. The key alone repeats in another split's
+   * Notifications, where `aria-activedescendant` would name that split's card.
+   */
+  const rowElementId = (key: string) => `${listId}-${key}`;
   const display = createCondensedPreference(context.displayStorage);
   // Condensed is a desktop display option; touch, which has no Display
   // options to turn it off, always shows full rows.
@@ -684,6 +691,10 @@ export function NotificationsView(props: NotificationsViewProps) {
   const focusMenuCard = (id: string) => {
     if (!isTouchDevice()) list.focus.set(id, { reason: 'pointer' });
   };
+  const focusedRowElementId = () => {
+    const key = list.focus.key();
+    return key ? rowElementId(key) : undefined;
+  };
   /** A menu closed without handing the keyboard to anything: the list takes it. */
   const takeKeyboardBack = () => {
     const active = document.activeElement;
@@ -836,7 +847,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       >
         <SwipeToDone id={card.row().id}>
           <NotificationRow
-            id={card.row().id}
+            id={rowElementId(card.row().id)}
             icon={<InboxRowAvatar row={card.row()} />}
             who={display().who}
             plainTextTitle={card.row().type === 'team_member_joined'}
@@ -904,7 +915,7 @@ export function NotificationsView(props: NotificationsViewProps) {
       >
         <SwipeToDone id={entry.place.id}>
           <NotificationStackItem
-            id={entry.place.id}
+            id={rowElementId(entry.place.id)}
             icon={
               <InboxSenderAvatar
                 notification={entry.notification()}
@@ -1026,6 +1037,7 @@ export function NotificationsView(props: NotificationsViewProps) {
                             onClose={takeKeyboardBack}
                           >
                             <CondensedNotificationRow
+                              id={rowElementId(row().id)}
                               row={row()}
                               highlighted={isCurrent(row().id)}
                               onClick={(event) =>
@@ -1062,7 +1074,7 @@ export function NotificationsView(props: NotificationsViewProps) {
                       when={condensed()}
                       fallback={
                         <InboxDateHeader
-                          id={header.id}
+                          id={rowElementId(header.id)}
                           label={dateHeaderLabel(header)}
                           isFirst={listItems()[0]?.id === header.id}
                         />
@@ -1071,7 +1083,7 @@ export function NotificationsView(props: NotificationsViewProps) {
                       <HomeDateGroupHeader
                         row={{
                           kind: 'group-header',
-                          id: header.id,
+                          id: rowElementId(header.id),
                           groupId: header.id,
                           label: dateHeaderLabel(header),
                         }}
@@ -1246,7 +1258,7 @@ export function NotificationsView(props: NotificationsViewProps) {
                     ref={listRoot}
                     role="grid"
                     aria-label={t('nav.notifications')}
-                    aria-activedescendant={list.focus.key()}
+                    aria-activedescendant={focusedRowElementId()}
                     tabIndex={0}
                     class="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none"
                   >

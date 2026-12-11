@@ -31,9 +31,10 @@ standard feature layering.
   keyed `<Match>` (or reactive props), never a non-keyed `<Match>` child.
 - **Group chats:** Show the chat name/picture with the sender in the body
   (`features/channel/group-chat-name.ts`), never the last sender as row author.
-- **Row ids repeat across splits:** Two Notifications splits render the same
-  cards under the same DOM ids, so look a row up inside its own list's
-  viewport, never with `document.getElementById` or a document-wide query
+- **Row element ids are per list:** A row's key repeats in another split's
+  Notifications, so build its DOM `id` and `aria-activedescendant` with
+  `rowElementId(key)` (`views/notifications-view.tsx`), and look a row up
+  inside its own list's viewport, never document-wide
   (`primitives/inbox-scroll-anchor.ts`).
 
 ## Checks

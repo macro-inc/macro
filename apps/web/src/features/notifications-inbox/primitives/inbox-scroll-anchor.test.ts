@@ -82,9 +82,9 @@ afterEach(() => {
 });
 
 describe('createInboxScrollAnchor', () => {
-  it('holds the first visible card of its own list when another split lists the same cards', () => {
+  it('holds the first visible card of its own list, not another list card with the same id', () => {
     const ids = ['channel:a#top_level', 'channel:b#top_level', 'email:c#email'];
-    // Another split's list, earlier in the document, under the same card ids.
+    // Another list, earlier in the document, with cards under the same ids.
     laidOutList(ids, 0);
     const list = laidOutList(ids, 150);
     const frames = manualFrames();

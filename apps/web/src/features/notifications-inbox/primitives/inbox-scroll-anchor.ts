@@ -21,8 +21,8 @@ const ANIMATION_FRAMES: FrameScheduler = {
 };
 
 /**
- * The card `id` in this list. Another split's Notifications lists the same
- * cards under the same ids, and scrolling this list never moves those.
+ * The card `id` in this list: a card outside it never moves when this list
+ * scrolls.
  */
 function cardIn(container: HTMLElement, id: string) {
   for (const card of container.querySelectorAll(CARDS)) {
