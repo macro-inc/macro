@@ -390,6 +390,36 @@ describe('phone Month presentation', () => {
     }
   });
 
+  it('keeps the day buttons and their focus when the events change', () => {
+    const days = (events: CalendarEvent[]) =>
+      Array.from({ length: 7 }, (_, index) => ({
+        date: new Date(2026, 10, 2 + index),
+        events: index === 0 ? events : [],
+      }));
+    const [weeks, setWeeks] = createSignal([layoutPhoneMonthWeek(days([]), 3)]);
+    const { container } = render(() => (
+      <MonthGrid
+        weeks={weeks()}
+        month={new Date(2026, 10, 2)}
+        today={new Date(2026, 10, 2)}
+        selected={undefined}
+        capacity={3}
+        cardRef={() => {}}
+        isSupported={() => true}
+        onPick={() => {}}
+      />
+    ));
+    const day = container.querySelector<HTMLButtonElement>(
+      '[data-date="2026-11-02"]'
+    );
+    day?.focus();
+
+    setWeeks([layoutPhoneMonthWeek(days([event]), 3)]);
+
+    expect(container.querySelector('[data-date="2026-11-02"]')).toBe(day);
+    expect(document.activeElement).toBe(day);
+  });
+
   it('keeps the day-sheet title noninteractive while preserving event and create actions', async () => {
     vi.stubGlobal('scrollTo', vi.fn());
     vi.stubGlobal(

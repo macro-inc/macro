@@ -142,6 +142,7 @@ export function SelectedEventDetails(props: SelectedEventDetailsProps) {
         <Show when={props.event()}>
           {(currentEvent) => (
             <EventDetailsDrawer
+              boundary={props.boundary}
               anchor={props.anchor()}
               event={currentEvent()}
               focusRequest={() => props.focusRequest?.() ?? 0}
@@ -160,6 +161,7 @@ export function SelectedEventDetails(props: SelectedEventDetailsProps) {
 
 interface EventDetailsOverlayProps {
   anchor?: HTMLElement;
+  boundary: HTMLElement;
   event: CalendarEvent;
   focusRequest: Accessor<number>;
   timeFormat: CalendarTimeFormat;
@@ -221,7 +223,14 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
   let handoffToOverlay = false;
   const openEditor = () => {
     handoffToOverlay = true;
-    openEventComposer({ event: props.event });
+    const anchor = props.anchor;
+    const boundary = props.boundary;
+    const eventId = props.event.id;
+    openEventComposer({
+      event: props.event,
+      returnFocus: () =>
+        anchor?.isConnected ? anchor : findCalendarEventChip(boundary, eventId),
+    });
     props.onOpenChange(false);
   };
   const forwardEventEmail = useForwardEventEmail();
@@ -398,7 +407,6 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
 
 interface EventDetailsPopoverProps extends EventDetailsOverlayProps {
   anchor: HTMLElement;
-  boundary: HTMLElement;
 }
 
 function useDeleteEventDialog(props: {

@@ -3,6 +3,7 @@ import type {
   ComposerOpenRequest,
   ComposerRecovery,
 } from '@app/features/calendar/core/composer-session';
+import { resolveComposerReturnFocus } from '@app/features/calendar/utils/composer-focus';
 import { canEditCalendarEvent } from '@app/features/calendar/utils/event-interaction';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -90,6 +91,9 @@ export function useOpenEventComposer() {
         },
       },
       {
+        returnFocus: options.returnFocus
+          ? () => resolveComposerReturnFocus(options.returnFocus, undefined)
+          : undefined,
         onClose: async (close) => {
           if (closeConfirmationPending) return;
 

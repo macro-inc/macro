@@ -35,7 +35,11 @@ function acquireFocusLock(id: string): void {
  * Release focus and handle return to last state.
  * @param id
  */
-function releaseFocusLock(id: string, shouldReturnFocus: boolean): void {
+function releaseFocusLock(
+  id: string,
+  shouldReturnFocus: boolean,
+  returnTo?: () => Element | undefined
+): void {
   activeFocusOwners.delete(id);
 
   if (activeFocusOwners.size === 0 && rootFocusElement) {
@@ -47,7 +51,7 @@ function releaseFocusLock(id: string, shouldReturnFocus: boolean): void {
       pendingFocusReturn = () => {
         // Only return focus if no one else has acquired
         if (activeFocusOwners.size === 0) {
-          focusLast(elementToFocus);
+          focusLast(elementToFocus, returnTo);
           rootFocusElement = null;
         }
         pendingFocusReturn = null;
@@ -65,12 +69,18 @@ function releaseFocusLock(id: string, shouldReturnFocus: boolean): void {
   }
 }
 
-function focusLast(element: Element) {
+function focusLast(element: Element, returnTo?: () => Element | undefined) {
   // has to fire two tasks after to prevent Kobalte menus stealing focus and opening menu on up/down keypress
   // i guess not - until it does once again
   setTimeout(() => {
     // Don't steal focus if another menu has acquired in the meantime
     if (activeFocusOwners.size > 0) {
+      return;
+    }
+
+    const target = returnTo?.();
+    if (target instanceof HTMLElement) {
+      target.focus({ preventScroll: true });
       return;
     }
 
@@ -95,15 +105,16 @@ function focusLast(element: Element) {
 /**
  * Hook for managing focus lock lifecycle externally.
  * Useful for components that manage their own open state (like PopoverSplit)
- * but still need to participate in the focus return system.
+ * but still need to participate in the focus return system. `returnTo` names
+ * where focus returns in place of the element focused at `acquire`.
  */
 export function useFocusLock(id: string) {
   const ownerId = generateOwnerId(id);
 
   return {
     acquire: () => acquireFocusLock(ownerId),
-    release: (shouldReturnFocus = true) =>
-      releaseFocusLock(ownerId, shouldReturnFocus),
+    release: (shouldReturnFocus = true, returnTo?: () => Element | undefined) =>
+      releaseFocusLock(ownerId, shouldReturnFocus, returnTo),
   };
 }
 

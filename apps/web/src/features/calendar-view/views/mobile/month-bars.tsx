@@ -14,6 +14,7 @@ import type {
 import { getCalendarSupportedRange } from '@app/features/calendar/utils/calendar-supported-range';
 import type { CalendarTaskItem } from '@app/features/calendar/utils/calendar-task-entity';
 import { beginInteraction } from '@app/observability/flow';
+import { formatLocalDate } from '@core/util/local-date';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { addDays } from 'date-fns';
 import { batch, createEffect, createMemo, createSignal } from 'solid-js';
@@ -119,7 +120,10 @@ export function PhoneMonthBars(props: {
     if (!open) cancelPendingFocus();
     setOpen(open);
   };
-  let dayTrigger: HTMLElement | undefined;
+  const dayButton = (date: Date) =>
+    card()?.querySelector<HTMLElement>(
+      `[data-date="${formatLocalDate(date)}"]`
+    ) ?? undefined;
   // The sheet gives the day button the keyboard back only when it is
   // dismissed: what it hands over to (an event's details, the composer, a
   // task) has the keyboard by the time it finishes closing.
@@ -134,7 +138,7 @@ export function PhoneMonthBars(props: {
   ) => {
     // Closing the day sheet unmounts the tapped row; keep the connected day
     // button as anchor so closing the event drawer can return keyboard focus.
-    const anchor = dayTrigger?.isConnected ? dayTrigger : element;
+    const anchor = dayButton(month.selected()) ?? element;
     handedOver = true;
     batch(() => {
       cancelPendingFocus();
@@ -155,8 +159,7 @@ export function PhoneMonthBars(props: {
     month.pick(date);
     setOpen(true);
   };
-  const pick = (date: Date, element?: HTMLButtonElement) => {
-    dayTrigger = element;
+  const pick = (date: Date) => {
     const interaction = beginInteraction('calendar.month.day.open');
     try {
       batch(() => {
@@ -209,6 +212,7 @@ export function PhoneMonthBars(props: {
     try {
       openComposer({
         useConferencePreference: true,
+        returnFocus: () => dayButton(date),
         initialValues: calendarSelectionToEditorInitialValues(
           { start: date, end: addDays(date, 1), allDay: true },
           true

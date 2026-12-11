@@ -209,7 +209,8 @@ including meetings in progress, rather than a separate unanswered-invitation lis
   read-only (a guest's copy).
 - Closing the event composer with Escape, Cancel, or Close returns focus to the
   control that opened it (the New button, the calendar grid, or the edited event
-  chip).
+  chip), on a phone too; a composer started from a phone Month day's Create
+  event, or an event edited from that day, returns it to the day button.
 
 ## Create, edit, and pin
 

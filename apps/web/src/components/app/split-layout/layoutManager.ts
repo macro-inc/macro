@@ -170,6 +170,11 @@ export type PopoverSplitOptions = {
   wide?: boolean;
   /** Handles a close request. Call `close` to finish closing the popover. */
   onClose?: (close: () => void) => void;
+  /**
+   * Where focus returns on close, in place of the element focused when the
+   * popover opened, which may be gone by then.
+   */
+  returnFocus?: () => HTMLElement | undefined;
 };
 
 export type PopoverSplitHandle = {
@@ -1716,7 +1721,7 @@ export function createSplitLayout(
       closed = true;
 
       // Release focus lock to return focus to previously focused element
-      focusLock.release();
+      focusLock.release(true, options.returnFocus);
 
       setState('popovers', (prev) => {
         const newMap = new Map(prev);

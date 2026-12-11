@@ -351,32 +351,6 @@ describe('desktop focus handoff', () => {
     expect(document.activeElement).toBe(outside);
   });
 
-  it('passes a returnFocus resolver when opening Edit that follows a redrawn chip', async () => {
-    const user = userEvent.setup();
-    const selected = event({
-      viewerCan: { ...NO_CAPABILITIES, organize: true },
-    });
-    const anchor = showDetails(selected, 1);
-
-    await user.click(await screen.findByRole('button', { name: 'Edit event' }));
-
-    expect(mocks.openComposer).toHaveBeenCalledTimes(1);
-    const request = mocks.openComposer.mock.calls[0][0] as {
-      returnFocus?: HTMLElement | (() => HTMLElement | undefined);
-    };
-    expect(typeof request.returnFocus).toBe('function');
-    const resolve = request.returnFocus as () => HTMLElement | undefined;
-    expect(resolve()).toBe(anchor);
-
-    const redrawn = document.createElement('a');
-    redrawn.dataset.calendarEventId = selected.id;
-    const boundary = document.body.firstElementChild as HTMLElement;
-    boundary.append(redrawn);
-    anchor.remove();
-
-    expect(resolve()).toBe(redrawn);
-  });
-
   it('returns focus to the event on ordinary dismissal and reopening', async () => {
     const user = userEvent.setup();
     const anchor = showDetails(event());
@@ -437,6 +411,32 @@ describe.each([
 ])('in the %s', (_surface, mobile) => {
   beforeEach(() => {
     mocks.mobile = mobile;
+  });
+
+  it('passes a returnFocus resolver when opening Edit that follows a redrawn chip', async () => {
+    const user = userEvent.setup();
+    const selected = event({
+      viewerCan: { ...NO_CAPABILITIES, organize: true },
+    });
+    const anchor = showDetails(selected, 1);
+
+    await user.click(await screen.findByRole('button', { name: 'Edit event' }));
+
+    expect(mocks.openComposer).toHaveBeenCalledTimes(1);
+    const request = mocks.openComposer.mock.calls[0][0] as {
+      returnFocus?: HTMLElement | (() => HTMLElement | undefined);
+    };
+    expect(typeof request.returnFocus).toBe('function');
+    const resolve = request.returnFocus as () => HTMLElement | undefined;
+    expect(resolve()).toBe(anchor);
+
+    const redrawn = document.createElement('a');
+    redrawn.dataset.calendarEventId = selected.id;
+    const boundary = document.body.firstElementChild as HTMLElement;
+    boundary.append(redrawn);
+    anchor.remove();
+
+    expect(resolve()).toBe(redrawn);
   });
 
   it('stays open while the forward editor is open, so its recipients are not lost', async () => {

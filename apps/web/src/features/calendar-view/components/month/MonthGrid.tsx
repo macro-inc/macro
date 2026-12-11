@@ -8,7 +8,7 @@ import { isSameLocalDate } from '@app/features/calendar/utils/calendar-date';
 import { formatLocale, t } from '@app/lib/i18n';
 import { formatLocalDate } from '@core/util/local-date';
 import { Layer } from '@ui';
-import { createUniqueId, For, Show } from 'solid-js';
+import { createUniqueId, For, Index, Show } from 'solid-js';
 import {
   type MonthBar,
   type MonthDay,
@@ -41,7 +41,7 @@ export function MonthGrid(props: {
   capacity: number;
   cardRef: (element: HTMLDivElement) => void;
   isSupported: (date: Date) => boolean;
-  onPick: (date: Date, element: HTMLButtonElement) => void;
+  onPick: (date: Date) => void;
 }) {
   const descriptionId = createUniqueId();
   const fullDate = (date: Date) =>
@@ -81,75 +81,73 @@ export function MonthGrid(props: {
             'grid-template-rows': `repeat(${props.weeks.length}, minmax(0, 1fr))`,
           }}
         >
-          <For each={props.weeks}>
+          <Index each={props.weeks}>
             {(week) => (
               <div
                 class="phone-month-week"
                 style={{
-                  'grid-template-columns': `repeat(${week.days.length}, minmax(0, 1fr))`,
-                  '--phone-month-columns': week.days.length,
+                  'grid-template-columns': `repeat(${week().days.length}, minmax(0, 1fr))`,
+                  '--phone-month-columns': week().days.length,
                 }}
               >
-                <For each={week.days}>
+                <Index each={week().days}>
                   {(day, index) => (
                     <button
                       type="button"
-                      data-date={formatLocalDate(day.date)}
+                      data-date={formatLocalDate(day().date)}
                       class="phone-month-day outline-none focus-visible:inset-ring-2 focus-visible:inset-ring-edge-focus"
-                      style={{ 'grid-column': index() + 1 }}
+                      style={{ 'grid-column': index + 1 }}
                       classList={{
                         'phone-month-day-selected':
                           !!props.selected &&
-                          isSameLocalDate(day.date, props.selected),
+                          isSameLocalDate(day().date, props.selected),
                         'phone-month-day-outside':
-                          day.date.getMonth() !== props.month.getMonth(),
+                          day().date.getMonth() !== props.month.getMonth(),
                       }}
-                      aria-label={fullDate(day.date)}
+                      aria-label={fullDate(day().date)}
                       aria-describedby={
-                        day.events.length
-                          ? `${descriptionId}-${day.date.getTime()}`
+                        day().events.length
+                          ? `${descriptionId}-${day().date.getTime()}`
                           : undefined
                       }
                       aria-pressed={
                         !!props.selected &&
-                        isSameLocalDate(day.date, props.selected)
+                        isSameLocalDate(day().date, props.selected)
                       }
-                      disabled={!props.isSupported(day.date)}
-                      onClick={(event) =>
-                        props.onPick(day.date, event.currentTarget)
-                      }
+                      disabled={!props.isSupported(day().date)}
+                      onClick={() => props.onPick(day().date)}
                     >
                       <span
                         class="sr-only"
-                        id={`${descriptionId}-${day.date.getTime()}`}
+                        id={`${descriptionId}-${day().date.getTime()}`}
                       >
-                        {day.events.map(itemTitle).join('; ')}
+                        {day().events.map(itemTitle).join('; ')}
                       </span>
                       <span
                         class="phone-month-date"
                         classList={{
                           'bg-accent text-button-accent-ink': isSameLocalDate(
-                            day.date,
+                            day().date,
                             props.today
                           ),
                         }}
                       >
-                        {day.date.getDate()}
+                        {day().date.getDate()}
                       </span>
-                      {props.capacity > 0 && week.hidden[index()]! > 0 && (
+                      {props.capacity > 0 && week().hidden[index]! > 0 && (
                         <span
                           class="phone-month-overflow"
                           style={{
                             top: `${PHONE_MONTH_DATE_HEIGHT + (props.capacity - 1) * PHONE_MONTH_ROW_PITCH}px`,
                           }}
                         >
-                          +{week.hidden[index()]}
+                          +{week().hidden[index]}
                         </span>
                       )}
                     </button>
                   )}
-                </For>
-                <For each={week.bars}>
+                </Index>
+                <For each={week().bars}>
                   {(bar) => {
                     const item = bar.event;
                     const place = () => ({
@@ -207,7 +205,7 @@ export function MonthGrid(props: {
                 </For>
               </div>
             )}
-          </For>
+          </Index>
         </div>
       </Layer>
     </div>
