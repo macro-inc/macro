@@ -133,7 +133,7 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(db)?;
             if change == VisibilityChange::TeamToPrivate {
-                advance_team_visibility_revision(&mut tx, team).await?;
+                advance_team_visibility_revision(&mut tx, team, Some(actor)).await?;
             }
             // A person in the Trash keeps their company's visibility, which
             // decides how they come back once that company is gone, and who
@@ -218,7 +218,7 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(db)?;
             if change == VisibilityChange::TeamToPrivate {
-                advance_team_visibility_revision(&mut tx, team).await?;
+                advance_team_visibility_revision(&mut tx, team, Some(actor)).await?;
             }
             Self::record_contact_matching_change(&mut tx, team, contact).await?;
             let after = Self::contact_visibility_facts(&mut tx, team, contact, actor).await?;

@@ -148,9 +148,10 @@ pub struct CrmMemberAuthority {
     pub team_id: uuid::Uuid,
     /// Whether the viewer currently has CRM access on that team.
     pub allowed: bool,
-    /// Monotonic team visibility-loss counter (`team_crm_settings.visibility_revision`),
-    /// present only while `allowed` holds so denied members cannot observe
-    /// visibility-loss activity on the team.
+    /// Monotonic visibility-loss counter for this viewer: the team's
+    /// (`team_crm_settings.visibility_revision`) less the losses the viewer
+    /// caused, present only while `allowed` holds so denied members cannot
+    /// observe visibility-loss activity on the team.
     visibility_revision: Option<u64>,
 }
 

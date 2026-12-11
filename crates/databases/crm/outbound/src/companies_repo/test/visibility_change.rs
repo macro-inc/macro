@@ -6,6 +6,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::companies_repo::CompaniesRepositoryImpl;
+use crate::record_visibility::advance_team_visibility_revision;
+use crm_core::companies_repo::CompaniesRepository;
 use crm_core::mailbox_removal::{
     RemovalCommand, RemovalScope, SharedMailbox, service::MailboxRemovalRepository,
 };
@@ -52,6 +54,14 @@ async fn revision(pool: &PgPool) -> i64 {
     .fetch_one(pool)
     .await
     .unwrap()
+}
+
+async fn member_revision(repo: &CompaniesRepositoryImpl, user: &str) -> u64 {
+    repo.current_member_authority(user)
+        .await
+        .unwrap()
+        .and_then(|authority| authority.visibility_revision())
+        .expect("an allowed member has a revision")
 }
 
 async fn source_events(pool: &PgPool, kind: &str, id: Uuid) -> i64 {
@@ -192,6 +202,8 @@ async fn a_company_turns_private_for_its_owner_and_team_again(pool: PgPool) {
             .all(|(parent, owner)| parent.as_deref() == Some("team") && owner.is_none())
     );
     let revision_before = revision(&pool).await;
+    let sams_before = member_revision(&repo, SAM).await;
+    let kims_before = member_revision(&repo, KIM).await;
     let events_before = source_events(&pool, "company", nu).await;
 
     let set = visibility
@@ -205,6 +217,9 @@ async fn a_company_turns_private_for_its_owner_and_team_again(pool: PgPool) {
         ("private".into(), Some(SAM.into()))
     );
     assert_eq!(revision(&pool).await, revision_before + 1);
+    // Sam keeps nu, so only his teammates' caches retire.
+    assert_eq!(member_revision(&repo, SAM).await, sams_before);
+    assert_eq!(member_revision(&repo, KIM).await, kims_before + 1);
     let sams = (Some("private".to_owned()), Some(SAM.to_owned()));
     assert_eq!(
         trash_parents(&pool, &[nu, retired]).await,
@@ -250,6 +265,65 @@ async fn a_company_turns_private_for_its_owner_and_team_again(pool: PgPool) {
     );
     assert_eq!(kims_owner().await.as_deref(), Some(KIM));
     assert!(source_events(&pool, "company", nu).await > events_before);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn each_member_sees_only_what_others_hid(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let seen = || async {
+        [
+            member_revision(&repo, ADMIN).await,
+            member_revision(&repo, SAM).await,
+            member_revision(&repo, KIM).await,
+        ]
+    };
+    let [admin, sam, kim] = seen().await;
+    let mut conn = pool.acquire().await.unwrap();
+
+    advance_team_visibility_revision(&mut conn, TEAM, Some(SAM))
+        .await
+        .unwrap();
+    assert_eq!(seen().await, [admin + 1, sam, kim + 1]);
+
+    advance_team_visibility_revision(&mut conn, TEAM, Some(KIM))
+        .await
+        .unwrap();
+    assert_eq!(seen().await, [admin + 2, sam + 1, kim + 1]);
+
+    advance_team_visibility_revision(&mut conn, TEAM, None)
+        .await
+        .unwrap();
+    assert_eq!(seen().await, [admin + 3, sam + 2, kim + 2]);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_member_whose_row_is_held_is_told_like_a_teammate(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let sam = member_revision(&repo, SAM).await;
+    let mut leaving = pool.begin().await.unwrap();
+    sqlx::query("SELECT 1 FROM team_user WHERE team_id = $1 AND user_id = $2 FOR UPDATE")
+        .bind(TEAM)
+        .bind(SAM)
+        .execute(&mut *leaving)
+        .await
+        .unwrap();
+
+    let mut conn = pool.acquire().await.unwrap();
+    tokio::time::timeout(
+        std::time::Duration::from_secs(5),
+        advance_team_visibility_revision(&mut conn, TEAM, Some(SAM)),
+    )
+    .await
+    .expect("the advance does not wait for the held row")
+    .unwrap();
+    leaving.rollback().await.unwrap();
+    assert_eq!(member_revision(&repo, SAM).await, sam + 1);
 }
 
 #[sqlx::test(
@@ -333,6 +407,8 @@ async fn a_person_turns_private_unless_their_company_decides(pool: PgPool) {
     // Friend 5, found only by Sam's mailbox, is named by Kim's rule.
     let friend5 = friend(5);
     let revision_before = revision(&pool).await;
+    let sams_before = member_revision(&visibility, SAM).await;
+    let kims_before = member_revision(&visibility, KIM).await;
     let events_before = source_events(&pool, "contact", friend5).await;
     let set = visibility
         .set_contact_visibility(TEAM, friend5, SAM, RecordVisibility::Private)
@@ -345,6 +421,8 @@ async fn a_person_turns_private_unless_their_company_decides(pool: PgPool) {
         ("private".into(), Some(SAM.into()))
     );
     assert_eq!(revision(&pool).await, revision_before + 1);
+    assert_eq!(member_revision(&visibility, SAM).await, sams_before);
+    assert_eq!(member_revision(&visibility, KIM).await, kims_before + 1);
     assert!(source_events(&pool, "contact", friend5).await > events_before);
     let again = visibility
         .set_contact_visibility(TEAM, friend5, SAM, RecordVisibility::Private)

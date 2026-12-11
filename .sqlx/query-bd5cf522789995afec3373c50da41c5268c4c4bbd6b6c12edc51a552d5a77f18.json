@@ -1,0 +1,34 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT tu.team_id,\n               (tu.crm_access OR tu.team_role <> 'member') AS \"allowed!\",\n               GREATEST(\n                   COALESCE(\n                       (SELECT s.visibility_revision FROM team_crm_settings s WHERE s.team_id = tu.team_id),\n                       0\n                   ) - tu.crm_own_visibility_advances,\n                   0\n               ) AS \"visibility_revision!\"\n        FROM team_user tu\n        WHERE tu.user_id = $1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "allowed!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "visibility_revision!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "bd5cf522789995afec3373c50da41c5268c4c4bbd6b6c12edc51a552d5a77f18"
+}

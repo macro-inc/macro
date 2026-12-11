@@ -36,9 +36,12 @@ impl<F: FeatureFlags + Send + Sync> PrivateRecordsGate for FlaggedPrivateRecords
 /// Increment `team_crm_settings.visibility_revision` in the caller's
 /// transaction whenever a record loses team visibility (made private or moved
 /// under a private parent), without touching the retired `crm_enabled` column.
+/// The actor keeps the record, so the advance is also counted as theirs and
+/// left out of the revision they are shown.
 pub async fn advance_team_visibility_revision(
     conn: &mut sqlx::PgConnection,
     team_id: Uuid,
+    actor: Option<&str>,
 ) -> Result<u64, CrmError> {
     let revision = sqlx::query_scalar!(
         r#"
@@ -51,8 +54,29 @@ pub async fn advance_team_visibility_revision(
         "#,
         team_id,
     )
-    .fetch_one(conn)
+    .fetch_one(&mut *conn)
     .await
     .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+    // A member's row is held while they leave the team, and that removal can
+    // wait on rows this change already holds: skip the count instead, so their
+    // cache retires once as a teammate's would.
+    if let Some(actor) = actor {
+        sqlx::query!(
+            r#"
+            UPDATE team_user
+            SET crm_own_visibility_advances = crm_own_visibility_advances + 1
+            WHERE (team_id, user_id) = (
+                SELECT team_id, user_id FROM team_user
+                WHERE team_id = $1 AND user_id = $2
+                FOR NO KEY UPDATE SKIP LOCKED
+            )
+            "#,
+            team_id,
+            actor,
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+    }
     Ok(u64::try_from(revision).unwrap_or(0))
 }

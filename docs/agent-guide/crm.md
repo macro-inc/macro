@@ -1608,8 +1608,9 @@ while the check is pending or has failed, with **Try again** after a failure;
 only a proven denial removes them. Network failures back off
 once before a second attempt with a shorter timeout; stale generations retry
 once, while terminal proof errors do not retry automatically.
-`GET /crm/member-access` reports current access (and, when allowed, the team's
-monotonic `visibility_revision`; `null` when denied or teamless) even
+`GET /crm/member-access` reports current access (and, when allowed, the member's
+monotonic `visibility_revision`: the team's less the advances the member made
+themselves; `null` when denied or teamless) even
 when record routes return access denied. Clients holding CRM caches may request
 the storage retirement hint with `x-macro-crm-access-signal: 1` (receiving
 `x-macro-crm-access` and, when allowed, `x-macro-crm-visibility-revision`); its three-second
@@ -1626,8 +1627,9 @@ Missing hints alone do not change the policy. The first
 allowed or team-less proof (and a legacy ready snapshot upgrading at
 `visibility_revision = 0`) preserves existing offline content. On updated engines,
 a proven denial, a change away from a known team, or an advance in an allowed
-team's `visibility_revision` (such as moving a Team person under a private
-company, or a future Team-to-Private transition) clears the device's cached
+member's `visibility_revision` (such as a teammate moving a Team person under
+their private company or making a Team record private; the member who makes
+the change keeps the record, so their own revision does not move) clears the device's cached
 content the way an account change does, in one step: records, lists, mail, calendar and Quick Access come
 back from the server under the access the person holds now, so what the clear
 dropped is not available offline until it has been fetched again. The owner's own

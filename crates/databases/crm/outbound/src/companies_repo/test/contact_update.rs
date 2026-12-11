@@ -655,6 +655,13 @@ async fn moving_a_team_contact_under_a_private_company_advances_team_visibility_
             .and_then(|authority| authority.visibility_revision()),
         Some(1)
     );
+    // The mover keeps the person, so their own cache doesn't retire.
+    assert_eq!(
+        repo.current_member_authority(owner)
+            .await?
+            .and_then(|authority| authority.visibility_revision()),
+        Some(0)
+    );
 
     // Moving them out from under it, to a Team company or none, shares them
     // again, so it needs what sharing them directly needs.

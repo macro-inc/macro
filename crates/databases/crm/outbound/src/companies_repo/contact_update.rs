@@ -346,7 +346,8 @@ impl CompaniesRepositoryImpl {
             Self::record_contact_matching_change(&mut tx, *team_id, *contact_id).await?;
         }
         if locked_contact.visibility == "team" && !parent_private && destination_private {
-            crate::record_visibility::advance_team_visibility_revision(&mut tx, *team_id).await?;
+            crate::record_visibility::advance_team_visibility_revision(&mut tx, *team_id, actor)
+                .await?;
         }
         let contact = Self::read_contact(&mut *tx, team_id, contact_id, true, true, actor)
             .await?

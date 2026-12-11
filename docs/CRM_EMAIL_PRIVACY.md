@@ -40,9 +40,11 @@ record details resolve only with separate record access. Text copied into a
 pipeline cell remains pipeline content and may itself identify a record.
 
 `GET /crm/member-access` reads current authority without caching, returning
-`team_id`, `allowed`, and, when `allowed` is true, the team's monotonic
-`visibility_revision` from `team_crm_settings` (`null` when denied or teamless so
-denied members cannot observe teammates making records private). Storage adds
+`team_id`, `allowed`, and, when `allowed` is true, the member's monotonic
+`visibility_revision`: the team's from `team_crm_settings`, less the advances the
+member made (`team_user.crm_own_visibility_advances`), so a member's own change
+never retires their own cache (`null` when denied or teamless so denied members
+cannot observe teammates making records private). Storage adds
 `x-macro-crm-access` (and `x-macro-crm-visibility-revision` when allowed) only
 when a client requests the retirement signal with
 `x-macro-crm-access-signal: 1`. Requests without that opt-in perform no signal
@@ -134,9 +136,10 @@ binary reads outside active TanStack queries. It does not replay an old presigne
 URL, reload an already-open editor, or retry indefinitely through further changes.
 
 A proven denial, a change away from a known team, or an advance in an allowed
-team's `visibility_revision` (incremented atomically whenever a previously
+member's `visibility_revision` (incremented atomically whenever a previously
 Team-visible CRM record loses team visibility, such as moving a Team contact
-under a private company or making a Team record private) clears the
+under a private company or making a Team record private, for every member but
+the one who made the change, who keeps the record) clears the
 owner's normalized cache as an account change does, in the same transaction that
 records the new authority:
 every record, list, projection and Quick Access row goes, so independently
@@ -601,7 +604,8 @@ refusal says only why (the person's company decides, teammates' email or
 private people are part of the record, or nobody's ownership evidence) and never
 names a contributor. Only the owner makes a private record Team again, and a
 person under a private company follows the company. In one transaction, making
-a record private advances the team's `visibility_revision`, marks the Trash
+a record private advances the team's `visibility_revision` (and the actor's own
+count, so only teammates see it move), marks the Trash
 copies of a company's people with its new visibility, and records the
 email-policy source change; making it Team again does the same without
 advancing the revision. Moving a Team person under the mover's own private

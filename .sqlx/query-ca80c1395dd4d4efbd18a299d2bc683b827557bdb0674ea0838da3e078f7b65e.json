@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE team_user\n            SET crm_own_visibility_advances = crm_own_visibility_advances + 1\n            WHERE (team_id, user_id) = (\n                SELECT team_id, user_id FROM team_user\n                WHERE team_id = $1 AND user_id = $2\n                FOR NO KEY UPDATE SKIP LOCKED\n            )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ca80c1395dd4d4efbd18a299d2bc683b827557bdb0674ea0838da3e078f7b65e"
+}

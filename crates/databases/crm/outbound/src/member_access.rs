@@ -24,8 +24,10 @@ pub(super) async fn member_has_crm_access(
     .map_err(|error| CrmError::StorageLayerError(error.into()))
 }
 
-/// The user's current team, whether they may use its CRM, and the team's
-/// monotonic visibility revision in one read; `None` when they are in no team.
+/// The user's current team, whether they may use its CRM, and their
+/// visibility revision in one read; `None` when they are in no team. The
+/// revision is the team's less the advances the user made, so only records
+/// others hid move it, and it never decreases.
 #[tracing::instrument(name = "crm.current_member_authority", skip_all, err)]
 pub(super) async fn current_member_authority(
     pool: &PgPool,
@@ -39,7 +41,7 @@ pub(super) async fn current_member_authority(
                    COALESCE(
                        (SELECT s.visibility_revision FROM team_crm_settings s WHERE s.team_id = tu.team_id),
                        0
-                   ),
+                   ) - tu.crm_own_visibility_advances,
                    0
                ) AS "visibility_revision!"
         FROM team_user tu

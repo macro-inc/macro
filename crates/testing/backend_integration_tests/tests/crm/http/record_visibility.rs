@@ -300,6 +300,12 @@ async fn stored(pool: &PgPool, table: &str, id: Uuid) -> (String, Option<String>
     .unwrap()
 }
 
+async fn member_revision(app: &Router, user: &str) -> Value {
+    let (status, body) = send(app, user, "GET", "/member-access", None, false).await;
+    assert_eq!(status, StatusCode::OK, "{body}");
+    body["visibility_revision"].clone()
+}
+
 async fn revision(pool: &PgPool) -> i64 {
     sqlx::query_scalar(
         "SELECT COALESCE((SELECT visibility_revision FROM team_crm_settings WHERE team_id = $1), 0)",
@@ -400,6 +406,9 @@ async fn whoever_added_a_company_makes_it_private_and_shares_it_again(pool: PgPo
         )
     );
     assert_eq!(revision(&pool).await, 1);
+    // Its owner keeps it, so only teammates are told something was hidden.
+    assert_eq!(member_revision(&app, "record-owner").await, json!(0));
+    assert_eq!(member_revision(&app, "teammate").await, json!(1));
     hidden_from(&app, "teammate", "companies", ADDED_COMPANY).await;
     hidden_from(&app, "teammate", "contacts", PERSON_AT_ADDED_COMPANY).await;
     assert_eq!(
