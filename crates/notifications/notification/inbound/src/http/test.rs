@@ -62,6 +62,8 @@ const VALID_BEARER_TOKEN: &str = "valid-token";
 const VALID_AUTHORIZATION_HEADER: &str = "Bearer valid-token";
 const VALID_INTERNAL_KEY: &str = "valid-internal-key";
 const VALID_USER_ID: &str = "macro|user@example.com";
+/// An account manager's key for `VALID_USER_ID`'s account.
+const MANAGER_API_KEY: &str = "mak_manager";
 
 #[derive(Clone)]
 struct FakeAuthorizationService;
@@ -90,6 +92,31 @@ impl MacroAuthorizationService for FakeAuthorizationService {
         self.authorize(jwt)
             .await
             .map(macro_authorization_core::models::ValidatedCredential::session)
+    }
+
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
+        if api_key != MANAGER_API_KEY {
+            return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
+        }
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: UserContext {
+                user_id: VALID_USER_ID.to_string(),
+                fusion_user_id: "fusion-user-id".to_string(),
+                organization_id: None,
+                permissions: None,
+            },
+            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: Uuid::nil(),
+                manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_string())
+                    .unwrap(),
+            }),
+        })
     }
 
     async fn authorize_internal(
@@ -195,12 +222,16 @@ impl NotificationReader for AuthenticationTestService {
 
     fn register_device(
         &self,
-        _user_id: MacroUserIdStr<'_>,
+        user_id: MacroUserIdStr<'_>,
         _device_token: &str,
         _device_type: &DeviceType,
         _native_call_capable: bool,
     ) -> impl Future<Output = Result<(), Report>> + Send {
-        async { unreachable!("should not be called") }
+        let user_id = user_id.to_string();
+        async move {
+            assert_eq!(user_id, VALID_USER_ID);
+            Ok(())
+        }
     }
 
     fn unregister_device(
@@ -845,5 +876,39 @@ async fn presigned_disable_fails_with_invalid_hmac() {
     assert!(
         text.contains("Invalid signature"),
         "expected rejection HTML, got: {text}"
+    );
+}
+
+/// A registered device keeps receiving the account's pushes and call tokens
+/// after an account manager's access is revoked, so a manager's key may not
+/// register one; the account holder's session may.
+#[tokio::test]
+async fn an_account_manager_cannot_register_a_device() {
+    let router = test_router();
+    let body = r#"{"token":"tok","deviceType":"ios"}"#;
+    assert_eq!(
+        status_with_headers(
+            &router,
+            "POST",
+            "/device/register",
+            Some(body),
+            &[(
+                macro_authorization_inbound::USER_API_KEY_HEADER,
+                MANAGER_API_KEY
+            )],
+        )
+        .await,
+        StatusCode::FORBIDDEN
+    );
+    assert_eq!(
+        status_with_headers(
+            &router,
+            "POST",
+            "/device/register",
+            Some(body),
+            &[("authorization", VALID_AUTHORIZATION_HEADER)],
+        )
+        .await,
+        StatusCode::OK
     );
 }

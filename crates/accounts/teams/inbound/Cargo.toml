@@ -9,6 +9,7 @@ ai_tools = ["dep:ai_toolset", "dep:async-trait", "dep:schemars"]
 default = ["ai_tools"]
 
 [dependencies]
+permissions_types = { workspace = true }
 stripe_provider = {workspace = true}
 stripe_sdk_types = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

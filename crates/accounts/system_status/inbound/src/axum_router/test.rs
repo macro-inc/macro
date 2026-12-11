@@ -26,6 +26,7 @@ const STAFF_JWT: &str = "staff";
 const OUTSIDER_JWT: &str = "outsider";
 const STAFF_USER_ID: &str = "macro|oncall@macro.com";
 const OUTSIDER_USER_ID: &str = "macro|ada@example.com";
+const MANAGER_API_KEY: &str = "mak_manager";
 
 #[derive(Clone)]
 struct FakeAuthorizationService;
@@ -63,6 +64,29 @@ impl MacroAuthorizationService for FakeAuthorizationService {
         _claims: InternalIdentityClaims,
     ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
         Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+    }
+
+    /// `mak_manager` is an account manager's key for the staff account.
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
+        if api_key != MANAGER_API_KEY {
+            return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
+        }
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: self.authorize(STAFF_JWT).await?,
+            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: uuid::Uuid::nil(),
+                manager_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
+                    "macro|agent@example.com".to_owned(),
+                )
+                .unwrap(),
+            }),
+        })
     }
 }
 
@@ -170,4 +194,33 @@ async fn invalid_bodies_are_rejected() {
             .unwrap();
         assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
     }
+}
+
+/// The banner reaches every user, so a staff account's manager key may not
+/// set it; the staff session may.
+#[tokio::test]
+async fn an_account_manager_cannot_set_the_status() {
+    let app = router();
+    let body = json!({ "status": "degraded", "message": "Slow" });
+    let manager = app
+        .clone()
+        .oneshot(
+            Request::post("/")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(
+                    macro_authorization_inbound::USER_API_KEY_HEADER,
+                    MANAGER_API_KEY,
+                )
+                .body(Body::from(body.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(manager.status(), StatusCode::FORBIDDEN);
+    assert_eq!(
+        read_json(manager).await,
+        json!({ "message": macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL })
+    );
+    let staff = app.oneshot(post(Some(STAFF_JWT), body)).await.unwrap();
+    assert_eq!(staff.status(), StatusCode::OK);
 }

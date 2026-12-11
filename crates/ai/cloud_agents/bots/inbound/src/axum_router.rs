@@ -35,7 +35,8 @@ use {
     macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::BotOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
-    macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::is_program_run,
+    macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::is_program_run,
 };
 
 /// State for the bots router.
@@ -220,7 +221,7 @@ pub async fn create_agent_handler<
     Auth: MacroAuthorizationService,
 >(
     State(state): State<BotsRouterState<S, Svc, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Json(req): Json<CreateAgentRequest>,
 ) -> Result<(StatusCode, Json<Agent>), BotsHandlerErr> {
     let agent = state
@@ -282,7 +283,7 @@ pub async fn update_agent_handler<
     Auth: MacroAuthorizationService,
 >(
     State(state): State<BotsRouterState<S, Svc, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Path(path): Path<AgentPath>,
     Json(req): Json<UpdateAgentRequest>,
 ) -> Result<Json<Agent>, BotsHandlerErr> {
@@ -323,7 +324,7 @@ pub async fn patch_agent_handler<
     Auth: MacroAuthorizationService,
 >(
     State(state): State<BotsRouterState<S, Svc, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Path(path): Path<AgentPath>,
     Json(req): Json<PatchAgentRequest>,
 ) -> Result<Json<Agent>, BotsHandlerErr> {
@@ -368,7 +369,7 @@ pub async fn create_bot_handler<
     Auth: MacroAuthorizationService,
 >(
     State(state): State<BotsRouterState<S, Svc, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Json(req): Json<CreateBotRequest>,
 ) -> Result<(StatusCode, Json<Bot>), BotsHandlerErr> {
     let bot = state

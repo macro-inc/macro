@@ -199,6 +199,7 @@ pub(super) async fn sync_stream_handler(
         macro_user_id: acting_user.macro_user_id.clone(),
         organization_id: acting_user.user_context.organization_id.map(i64::from),
         viewer_id,
+        account_manager: acting_user.account_manager().is_some(),
         lane_lists: graphql_soup::SoupLaneLists::default(),
         turns: PAGE_TURNS.stream(acting_user.macro_user_id.clone()),
         budget: StreamBudget::new(budget, acting_user.macro_user_id.clone(), admission),
@@ -227,6 +228,8 @@ struct SchemaPageExecutor {
     macro_user_id: MacroUserIdStr<'static>,
     organization_id: Option<i64>,
     viewer_id: Option<Uuid>,
+    /// Whether an account manager's credential opened the stream.
+    account_manager: bool,
     /// The ordered lists Soup lanes page through, one lane at a time.
     lane_lists: graphql_soup::SoupLaneLists,
     /// This stream's turns on [`PAGE_TURNS`].
@@ -263,6 +266,7 @@ impl PageExecutor for SchemaPageExecutor {
                 Some(self.macro_user_id.clone()),
                 self.organization_id,
                 self.viewer_id,
+                self.account_manager,
                 Some(budget),
             );
             self.state.graphql_soup_schema.execute(

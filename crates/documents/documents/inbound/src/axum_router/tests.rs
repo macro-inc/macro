@@ -102,6 +102,8 @@ const TEST_ORGANIZATION_ID: i32 = 42;
 const TEAM_ID: Uuid = Uuid::from_u128(0x82c6f359_691f_4ff3_965a_016a2970b1a2);
 const RESOLVED_DOCUMENT_ID: &str = "resolved-document";
 const BOT_TOKEN: &str = "valid-bot-token";
+/// An account manager's key for `JWT_USER_ID`'s account.
+const MANAGER_API_KEY: &str = "mak_manager";
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 struct CreateDocumentCall {
@@ -1064,6 +1066,25 @@ impl MacroAuthorizationService for FakeAuthorizationService {
         Ok(claims.user_id.as_deref().map(user_context))
     }
 
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
+        if api_key != MANAGER_API_KEY {
+            return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
+        }
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: user_context(JWT_USER_ID),
+            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: Uuid::nil(),
+                manager_user_id: user("macro|agent@example.com"),
+            }),
+        })
+    }
+
     async fn authorize_bot(
         &self,
         bot_token: &str,
@@ -1438,6 +1459,13 @@ fn with_user_bot_without_acting_user(builder: Builder) -> Builder {
 
 fn with_jwt(builder: Builder) -> Builder {
     builder.header("authorization", format!("Bearer {JWT_TOKEN}"))
+}
+
+fn with_manager_key(builder: Builder) -> Builder {
+    builder.header(
+        macro_authorization_inbound::USER_API_KEY_HEADER,
+        MANAGER_API_KEY,
+    )
 }
 
 fn with_internal_caller(builder: Builder) -> Builder {
@@ -2481,4 +2509,42 @@ async fn a_scoped_session_edits_a_document_but_not_its_sharing() {
     let (status, _) = send(&router, edit(share)).await;
     assert_eq!(status, StatusCode::OK);
     assert_eq!(*documents.edit_calls.lock().unwrap(), [false, true]);
+}
+
+/// A public link outlasts an account manager's access and reaches anybody,
+/// so a manager's key may edit a document and share it with the team, but
+/// not open a public link; the owner's session may.
+#[tokio::test]
+async fn an_account_manager_edits_a_document_but_opens_no_public_link() {
+    let (router, documents, _, _) = test_router();
+    let edit = |manager: bool, body: Value| {
+        let request = Request::patch("/text-document");
+        let request = if manager {
+            with_manager_key(request)
+        } else {
+            with_jwt(request)
+        };
+        request
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_string()))
+            .unwrap()
+    };
+    let public = json!({"sharePermission": {"linkShare": "PUBLIC"}});
+    let team = json!({"sharePermission": {"linkShare": "TEAM"}});
+
+    let (status, body) = send(&router, edit(true, public.clone())).await;
+    assert_eq!(status, StatusCode::FORBIDDEN);
+    assert!(
+        body["message"].as_str().is_some_and(
+            |message| message.contains(macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL)
+        ),
+        "{body}"
+    );
+    let (status, _) = send(&router, edit(true, team)).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = send(&router, edit(true, json!({"documentName": "Renamed"}))).await;
+    assert_eq!(status, StatusCode::OK);
+    let (status, _) = send(&router, edit(false, public)).await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(*documents.edit_calls.lock().unwrap(), [true, false, true]);
 }

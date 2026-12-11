@@ -517,4 +517,93 @@ mod principals {
         let (anonymous, _, _) = open(&[]).await;
         assert_eq!(anonymous, StatusCode::UNAUTHORIZED);
     }
+
+    /// The manager key `mak_managed` until its grant is revoked, after which
+    /// it no longer authenticates, as `find_key_owner` reads only active
+    /// grants.
+    #[derive(Clone, Default)]
+    struct RevocableAuth {
+        revoked: Arc<std::sync::atomic::AtomicBool>,
+    }
+
+    impl MacroAuthorizationService for RevocableAuth {
+        async fn authorize(
+            &self,
+            _jwt: &str,
+        ) -> Result<UserContext, Report<MacroAuthorizationError>> {
+            Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+        }
+
+        async fn authorize_identity(
+            &self,
+            jwt: &str,
+        ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
+            self.authorize(jwt).await.map(ValidatedCredential::session)
+        }
+
+        async fn authorize_user_api_key(
+            &self,
+            api_key: &str,
+        ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+            if api_key != "mak_managed" || self.revoked.load(std::sync::atomic::Ordering::SeqCst) {
+                return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
+            }
+            Auth.authorize_user_api_key(api_key).await
+        }
+
+        async fn authorize_internal(
+            &self,
+            _provided_key: &str,
+            _claims: InternalIdentityClaims,
+        ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
+            Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+        }
+    }
+
+    /// Keeps each opened stream's credential check.
+    #[derive(Clone, Default)]
+    struct CheckedStreams {
+        credentials: Arc<Mutex<Vec<Arc<dyn CredentialCheck>>>>,
+    }
+
+    impl EventStreamService for CheckedStreams {
+        async fn open_stream(
+            &self,
+            request: OpenStream,
+        ) -> Result<BoxStream<'static, StreamItem>, StreamError> {
+            self.credentials.lock().unwrap().push(request.credential);
+            Ok(Box::pin(futures::stream::pending()))
+        }
+    }
+
+    /// An account manager's open stream re-runs its key on every check, so
+    /// revoking the grant fails the next check and the stream closes as
+    /// `revoked` (the core closes a stream whose check fails).
+    #[tokio::test]
+    async fn a_managers_stream_fails_its_check_once_the_grant_is_revoked() {
+        let auth = RevocableAuth::default();
+        let streams = CheckedStreams::default();
+        let router: Router = event_stream_router(EventStreamRouterState::new(
+            streams.clone(),
+            Owners,
+            MacroAuthorizationState::new(Arc::new(auth.clone())),
+        ));
+        let response = router
+            .oneshot(
+                Request::builder()
+                    .uri("/events/stream?scope=user&filters=%5B%7B%22events%22%3A%5B%22agent_trigger.new%22%5D%7D%5D")
+                    .header(USER_API_KEY_HEADER, "mak_managed")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        let credential = streams.credentials.lock().unwrap().pop().unwrap();
+
+        assert!(credential.still_valid().await.unwrap());
+        auth.revoked
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+        assert!(!credential.still_valid().await.unwrap());
+    }
 }

@@ -277,6 +277,7 @@ async fn appearance_preserves_a_committed_write_when_soup_hydration_fails() {
         .data(EntityMutationActor {
             user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
             organization_id: None,
+            account_manager: false,
         })
         .finish();
     let response = schema
@@ -323,6 +324,7 @@ async fn appearance_requires_an_actor_and_preserves_domain_refusals() {
         .execute(Request::new(OPERATION).data(EntityMutationActor {
             user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
             organization_id: None,
+            account_manager: false,
         }))
         .await;
 
@@ -348,6 +350,7 @@ async fn mutation_results_return_typed_errors() {
     let actor = EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
         organization_id: Some(42),
+        account_manager: false,
     };
     let request = Request::new(
         r#"
@@ -407,6 +410,7 @@ async fn unsupported_soup_deletion_is_a_graphql_error() {
     let actor = EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
         organization_id: Some(42),
+        account_manager: false,
     };
     let response = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
         .finish()
@@ -426,6 +430,7 @@ async fn an_effect_error_preserves_committed_batch_outcomes() {
     let actor = EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
         organization_id: None,
+        account_manager: false,
     };
     let response = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
         .finish()
@@ -498,6 +503,7 @@ async fn duplicate_caps_folder_roots_across_aliases() {
     let actor = EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
         organization_id: None,
+        account_manager: false,
     };
     let response = Schema::build(
         QueryRoot,
@@ -533,6 +539,7 @@ async fn database_and_form_deletions_are_soup_cache_deletions() {
     let actor = EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
         organization_id: Some(42),
+        account_manager: false,
     };
     let response = Schema::build(QueryRoot, async_graphql::EmptyMutation, EmptySubscription)
         .finish()
@@ -832,6 +839,7 @@ async fn batch_span_records_per_item_failures() {
     let actor = EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
         organization_id: Some(42),
+        account_manager: false,
     };
     let response = Schema::build(
         QueryRoot,
@@ -915,4 +923,53 @@ async fn a_row_with_a_failing_nested_field_is_left_out() {
             ],
         }),
     );
+}
+
+/// Neither a public link nor a permanent delete is undone by revoking an
+/// account manager, so a manager's credential is refused both before the
+/// service runs; the account holder reaches the service, and a manager may
+/// still share with the team.
+#[tokio::test]
+async fn an_account_manager_opens_no_public_link_and_deletes_nothing_permanently() {
+    let schema = Schema::build(
+        QueryRoot,
+        crate::EntityMutationRoot::<UnavailableEntityMutationService, TestSoupEdges>::new(),
+        EmptySubscription,
+    )
+    .data(Arc::new(UnavailableEntityMutationService))
+    .finish();
+    let run = |operation: &'static str, account_manager: bool| {
+        schema.execute(Request::new(operation).data(EntityMutationActor {
+            user_id: MacroUserIdStr::parse_from_str("macro|graphql-test@example.com").unwrap(),
+            organization_id: None,
+            account_manager,
+        }))
+    };
+    const PUBLIC: &str = r#"mutation {
+      updateEntitySharePolicies(inputs: [{
+        entity: { type: DOCUMENT, id: "document-1" }
+        policy: { linkShare: PUBLIC, linkShareAccessLevel: VIEW }
+      }]) { results { __typename } }
+    }"#;
+    const TEAM: &str = r#"mutation {
+      updateEntitySharePolicies(inputs: [{
+        entity: { type: DOCUMENT, id: "document-1" }
+        policy: { linkShare: TEAM, linkShareAccessLevel: VIEW }
+      }]) { results { __typename } }
+    }"#;
+    const DELETE: &str = r#"mutation {
+      deleteEntitiesPermanently(entities: [{ type: DOCUMENT, id: "document-1" }]) {
+        results { __typename }
+      }
+    }"#;
+
+    for operation in [PUBLIC, DELETE] {
+        let response = run(operation, true).await;
+        assert_eq!(response.errors.len(), 1, "{operation}");
+        assert_eq!(response.errors[0].message, super::ACCOUNT_MANAGER_REFUSAL);
+        let response = run(operation, false).await;
+        assert!(response.errors.is_empty(), "{:?}", response.errors);
+    }
+    let response = run(TEAM, true).await;
+    assert!(response.errors.is_empty(), "{:?}", response.errors);
 }

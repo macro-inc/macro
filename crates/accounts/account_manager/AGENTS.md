@@ -35,16 +35,15 @@ Not here: authenticating with a manager credential → `macro_authorization`
   is on (`share_team`), checked at request, approval and claim. When either
   leaves, `macro_authorization` stops resolving the credential at once, and
   the next read, approval or claim of the grant revokes it (`settle`).
-- Grant reads carry `managerProfile` (team, creator): the card shows who the
-  agent is, not just a display name anyone can pick.
+- Grant reads carry `managerProfile` (team, creator), not just a name.
 - A credential is a normal `mak_` key to the SDK but lives here, not in
   `"UserApiKey"`, so it never shows in the API Keys tab or counts toward its
   limit. Only its hash is stored.
-- Every route here, and every `AccountHolderOrInternal` route (API keys, token
-  exchange, bot tokens, pairing approval, account links, merges, deletion),
-  refuses a manager credential. A new route that mints a lasting credential,
-  changes who can sign in, or deletes the account must use that policy too.
-- The card carries only the grant id and reads the rest from the server,
-  which answers only the two accounts.
-- Revocation stops the credential at once but doesn't undo what the manager
-  created.
+- Every route here and every `AccountHolderOrInternal` route refuses a
+  manager; so must a new route that mints a lasting credential, changes
+  sign-in, or deletes the account.
+- The card carries only the grant id and reads the rest from the server.
+- Revocation stops the credential at once (open streams and gateway sockets
+  re-check every minute) but undoes nothing, so lasting, money-moving or
+  permanent routes refuse a manager (`NotAccountManager`; see
+  `macro_authorization`).

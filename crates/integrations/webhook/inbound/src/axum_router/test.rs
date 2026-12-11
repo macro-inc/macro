@@ -20,6 +20,8 @@ use webhook_core::{
     ports::{WebhookError, WebhookService},
 };
 use {
+    macro_authorization_core::models::AccountManagerCredential,
+    macro_authorization_core::models::AuthorizedUserApiKey,
     macro_authorization_core::models::InternalIdentityClaims,
     macro_authorization_core::models::MacroAuthorizationError,
     macro_authorization_core::ports::MacroAuthorizationService,
@@ -31,6 +33,8 @@ use {
 };
 
 const VALID_INTERNAL_KEY: &str = "valid-internal-key";
+const OWN_API_KEY: &str = "mak_own";
+const MANAGER_API_KEY: &str = "mak_manager";
 
 #[derive(Clone, Default)]
 struct FakeService {
@@ -148,6 +152,28 @@ impl MacroAuthorizationService for FakeAuthorizationService {
             bot_scope,
             team_id: None,
             acting_user,
+        })
+    }
+
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+        let account_manager = match api_key {
+            OWN_API_KEY => None,
+            MANAGER_API_KEY => Some(AccountManagerCredential {
+                grant_id: uuid::Uuid::nil(),
+                manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_owned())
+                    .unwrap(),
+            }),
+            _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
+        };
+        Ok(AuthorizedUserApiKey {
+            user_context: UserContext {
+                user_id: user_id().to_string(),
+                ..UserContext::default()
+            },
+            account_manager,
         })
     }
 
@@ -360,6 +386,50 @@ async fn create_passes_authenticated_user_and_body_to_service() {
         }
         other => panic!("unexpected call: {other:?}"),
     }
+}
+
+/// A webhook keeps delivering the account's events after a manager's access
+/// is revoked, so a manager's key may not create or retarget one; the
+/// account holder's own key may, and the manager may still read and delete.
+#[tokio::test]
+async fn an_account_manager_cannot_create_or_patch_a_webhook() {
+    let send_with_key = |key: &'static str, method: &'static str, uri: &'static str, body| {
+        let service = FakeService::default();
+        async move {
+            let request = Request::builder()
+                .method(method)
+                .uri(uri)
+                .header("content-type", "application/json")
+                .header(macro_authorization_inbound::USER_API_KEY_HEADER, key)
+                .body(Body::from(serde_json::Value::to_string(&body)))
+                .unwrap();
+            let router = webhook_router::<_, _, _, ()>(WebhookRouterState::new(
+                service.clone(),
+                FakeRateLimiter::default(),
+                MacroAuthorizationState::new(Arc::new(FakeAuthorizationService::default())),
+            ));
+            let status = router.oneshot(request).await.unwrap().status();
+            (status, service.calls().len())
+        }
+    };
+
+    for (method, uri, body) in [
+        ("POST", "/webhooks", create_body()),
+        ("PATCH", "/webhooks/wh_123", json!({"name": "Renamed"})),
+    ] {
+        assert_eq!(
+            send_with_key(MANAGER_API_KEY, method, uri, body.clone()).await,
+            (StatusCode::FORBIDDEN, 0),
+            "{method} {uri}"
+        );
+        let (status, calls) = send_with_key(OWN_API_KEY, method, uri, body).await;
+        assert!(status.is_success(), "{method} {uri}: {status}");
+        assert_eq!(calls, 1);
+    }
+    assert_eq!(
+        send_with_key(MANAGER_API_KEY, "DELETE", "/webhooks/wh_123", json!({})).await,
+        (StatusCode::NO_CONTENT, 1)
+    );
 }
 
 #[tokio::test]

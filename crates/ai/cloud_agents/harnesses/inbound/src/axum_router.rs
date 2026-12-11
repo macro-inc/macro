@@ -17,7 +17,8 @@ use {
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::HarnessOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::MacroAuthorizationState, macro_authorization_inbound::UserOnly,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOnly,
     macro_authorization_inbound::UserOrInternal,
 };
 
@@ -324,7 +325,7 @@ pub async fn list_harnesses_handler<S: HarnessService, Auth: MacroAuthorizationS
 )]
 pub async fn patch_harness_handler<S: HarnessService, Auth: MacroAuthorizationService>(
     State(state): State<HarnessesRouterState<S, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Path(path): Path<HarnessPath>,
     Json(req): Json<PatchHarnessRequest>,
 ) -> Result<Json<Harness>, HarnessesHandlerErr> {

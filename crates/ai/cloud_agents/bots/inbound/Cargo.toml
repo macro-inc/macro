@@ -43,6 +43,7 @@ messages_core = {workspace = true, features = ["schema"], default-features = fal
 bots_core = { workspace = true, features = ["test-utils"] }
 async-trait = { workspace = true }
 bot_id = {workspace = true, features = ["schema"]}
+model_user = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

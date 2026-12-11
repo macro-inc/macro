@@ -8865,6 +8865,8 @@ export const joinChannelParams = zod.object({
 });
 
 /**
+ * Refuses an account manager's key (403): the join code is a bearer link to
+the channel that still works after the manager's access is revoked.
  * @summary Handler for `GET /channels/{channel_id}/join-link`.
  */
 export const getChannelJoinLinkParams = zod.object({
@@ -8906,6 +8908,8 @@ export const getChannelParticipantsResponse = zod.array(
 );
 
 /**
+ * Refuses an account manager's key (403): a participant it adds keeps the
+channel and its history after the manager's access is revoked.
  * @summary Handler for `POST /channels/{channel_id}/participants`.
  */
 export const addParticipantsParams = zod.object({
@@ -57457,7 +57461,8 @@ export const getInitiativeResponse = zod
   );
 
 /**
- * @summary Delete the initiative the caller owns.
+ * @summary Delete the initiative the caller owns. The delete purges it, so an
+account manager may not.
  */
 export const deleteInitiativeParams = zod.object({
   initiative_id: zod.string().describe('Initiative identifier.'),
@@ -101554,7 +101559,8 @@ export const getProjectContentHandlerResponse = zod.object({
 });
 
 /**
- * @summary Permanently delete a soft-deleted project and all of its children.
+ * @summary Permanently delete a soft-deleted project and all of its children. An
+account manager may not: it can't be undone.
  */
 export const permanentlyDeleteProjectParams = zod.object({
   id: zod.string().describe('ID of the project'),
@@ -108746,7 +108752,8 @@ export const listWebhooksResponse = zod
   );
 
 /**
- * @summary Create a webhook.
+ * @summary Create a webhook. An account manager may not: the webhook would keep
+delivering the account's events after the manager's access is revoked.
  */
 export const createWebhookBody = zod
   .object({
@@ -108871,7 +108878,8 @@ export const deleteWebhookParams = zod.object({
 });
 
 /**
- * @summary Patch a webhook.
+ * @summary Patch a webhook. An account manager may not, for the reason it may not
+create one.
  */
 export const patchWebhookParams = zod.object({
   webhook_id: zod.string().describe('Webhook id'),

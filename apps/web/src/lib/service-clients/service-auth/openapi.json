@@ -4062,7 +4062,7 @@
       },
       "post": {
         "tags": ["system_status"],
-        "summary": "Sets the status every user sees and pushes it to every open app. Macro\nstaff only.",
+        "summary": "Sets the status every user sees and pushes it to every open app. Macro\nstaff only, and never through an account manager's key: the banner\nreaches every user.",
         "description": "Authenticate with a Macro session, or from a script with a personal API\nkey (Settings → API keys) in the `x-macro-user-api-key` header. The body\nis the new status:\n\n- `{\"status\": \"operational\"}` clears the banner. It takes no message.\n- `{\"status\": \"degraded\", \"message\": \"Search is slow to update.\"}`\n- `{\"status\": \"major_outage\", \"message\": \"Macro is unavailable. We're on it.\"}`\n\nMessages are trimmed and must be 1–500 characters. Every call is kept in\nthe history, even when it repeats the current status.",
         "operationId": "set_system_status",
         "requestBody": {
@@ -4341,7 +4341,7 @@
       },
       "patch": {
         "tags": ["teams::inbound::axum_router::patch_team"],
-        "summary": "Updates a team.",
+        "summary": "Updates a team. Changing members' roles (`user_role_updates`) is refused\nto an account manager's credential: promoting someone to admin outlasts\nthe manager's revocation. Its other fields stay open to it.",
         "operationId": "patch_team",
         "requestBody": {
           "content": {
@@ -5717,7 +5717,7 @@
     "/team/non-admin-invites/toggle": {
       "post": {
         "tags": ["teams::inbound::axum_router::toggle_non_admin_invites"],
-        "summary": "Toggles whether non-admin members may invite users to the team. Teams\nstart with this on (any member can invite); turning it off restricts\ninviting to team admins and owners. Requires the caller to be an Admin\nor Owner of the team.",
+        "summary": "Toggles whether non-admin members may invite users to the team. Teams\nstart with this on (any member can invite); turning it off restricts\ninviting to team admins and owners. Requires the caller to be an Admin\nor Owner of the team, and refuses an account manager: letting every\nmember invite outsiders outlasts its access.",
         "operationId": "toggle_team_non_admin_invites",
         "responses": {
           "200": {

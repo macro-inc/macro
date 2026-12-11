@@ -1,7 +1,7 @@
 use super::*;
 use crate::ConnectorChange;
 use crate::dto::{ImportSurface, key_string};
-use crate::test_support::{INTERNAL_KEY, NameIsToken, authorization, services, user};
+use crate::test_support::{INTERNAL_KEY, MANAGER_KEY, NameIsToken, authorization, services, user};
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
 use integration_catalog::fake::{FakeConnectFailure, FakeConnection, FakeConnectors};
@@ -722,4 +722,95 @@ async fn the_apps_to_reconnect_are_no_route_of_their_own() {
 
     // The list's `mustReconnect` notices say it instead.
     assert_eq!(status, StatusCode::NOT_FOUND);
+}
+
+impl Harness {
+    /// `send` with a user API key instead of a bearer token.
+    async fn send_with_key(
+        &self,
+        method: &str,
+        uri: &str,
+        api_key: &str,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("x-macro-user-api-key", api_key);
+        let body = match body {
+            Some(body) => {
+                request = request.header("content-type", "application/json");
+                Body::from(body.to_string())
+            }
+            None => Body::empty(),
+        };
+        let response = self
+            .router
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+}
+
+/// A connection outlasts the manager's access: an account manager's key may
+/// not add a server, connect, complete, finish a callback or change one, while
+/// the owner's session and own API key still do. Listing and removing stay open.
+#[tokio::test]
+async fn an_account_managers_key_cannot_add_or_change_connections() {
+    let owner = user("owner");
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_connection(&owner, FakeConnection::app("linear"));
+    let harness = harness(&fake);
+    let server = json!({"url": "https://mcp.example.com/mcp", "name": "Example"});
+    let refused = [
+        ("POST", "/connectors".to_owned(), Some(server.clone())),
+        ("POST", "/connectors/app/linear/connect".to_owned(), None),
+        ("POST", "/connectors/app/linear/complete".to_owned(), None),
+        (
+            "POST",
+            "/connectors/callback".to_owned(),
+            Some(json!({"state": "state", "code": "code"})),
+        ),
+        (
+            "PATCH",
+            "/connectors/app/linear".to_owned(),
+            Some(json!({"enabled": false})),
+        ),
+    ];
+    for (method, uri, body) in refused {
+        let (status, answer) = harness.send_with_key(method, &uri, MANAGER_KEY, body).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{method} {uri}");
+        assert_eq!(
+            answer["message"],
+            macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL,
+            "{method} {uri}"
+        );
+    }
+    assert_eq!(harness.list("owner").await.len(), 1);
+
+    let (status, _) = harness
+        .send_with_key("POST", "/connectors", "mak_owner", Some(server))
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    let (status, _) = harness
+        .send(
+            "PATCH",
+            "/connectors/app/linear",
+            "owner",
+            Some(json!({"enabled": false})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (status, _) = harness
+        .send_with_key("DELETE", "/connectors/app/linear", MANAGER_KEY, None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
 }

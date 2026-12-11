@@ -4,7 +4,7 @@ use model_error_response::ErrorResponse;
 use {
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOrInternal,
 };
 
 use teams_core::{model::JoinTeamError, team_repo::TeamService};
@@ -40,7 +40,7 @@ pub async fn handler<
     Auth: MacroAuthorizationService,
 >(
     State(state): State<TeamRouterState<T, Eas, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Path(TeamInvitePathParam { team_invite_id }): Path<TeamInvitePathParam>,
 ) -> Result<(), crate::axum_router::TeamHttpError<JoinTeamError>> {
     state

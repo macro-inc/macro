@@ -54,6 +54,7 @@ use {
     macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::CODE_EXECUTION_HEADER,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::NotAccountManager,
     macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
     macro_authorization_inbound::UserOrInternal, macro_authorization_inbound::is_program_run,
 };
@@ -929,6 +930,8 @@ pub async fn delete_call_record_handler<
     Auth: MacroAuthorizationService,
 >(
     State(state): State<CallRouterState<S, Svc, Auth>>,
+    // Deleting a record can't be undone: an account manager may not.
+    _holder: MacroAuthorizationExtractor<Auth, NotAccountManager<AnyPrincipal>>,
     access: CallAccessLevelExtractor<EditAccessLevel, Svc, Auth>,
 ) -> Result<StatusCode, CallHttpError> {
     state
@@ -971,6 +974,7 @@ pub async fn edit_call_record_handler<
 >(
     State(state): State<CallRouterState<S, Svc, Auth>>,
     access: CallAccessLevelExtractor<EditAccessLevel, Svc, Auth>,
+    principal: OptionalMacroAuthorizationExtractor<Auth, AnyPrincipal>,
     Json(request): Json<EditCallRecordRequest>,
 ) -> Result<StatusCode, CallHttpError> {
     // A scoped session shares nothing; this route's path can't say whether
@@ -979,6 +983,17 @@ pub async fn edit_call_record_handler<
         request.share_permission.is_some() || request.share_with_team.is_some(),
     )
     .map_err(|refused| CallError::Forbidden(refused.to_string()))?;
+    // A public link to a recording outlasts an account manager's access and
+    // reaches anybody.
+    if request
+        .share_permission
+        .as_ref()
+        .is_some_and(|share| share.opens_public_link())
+        && let Some(principal) = &principal.authorization
+    {
+        macro_authorization_inbound::refuse_account_manager_principal(principal)
+            .map_err(|refused| CallError::Forbidden(refused.message.into_owned()))?;
+    }
     state
         .service
         .edit_call_record(access.entity_access_receipt, request)

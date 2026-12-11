@@ -30,6 +30,13 @@ instead.
   Approving held tool calls, deciding reviews, routines that write as them,
   team invites and membership, and bot or call tokens stay theirs: ask them
   to do those in Macro.
+- Macro refuses a managed client (403) anything that would outlast your
+  access, move money, or can't be undone: webhooks, public links, giving
+  other accounts access, channel join links and adding channel participants,
+  team invites and member or role changes, push devices, connectors and MCP
+  servers, bots and agents, computer settings, billing, permanent deletes,
+  and routines that run as them. Tell them to do it themselves; don't retry
+  or work around it.
 - If access is revoked (a call fails with 401), the stored token is dropped
   automatically: tell them access was revoked and offer to request it again.
   Call `revokeAccountAccess` if they ask you to end your access.

@@ -172,7 +172,7 @@ impl BotService for TestBotService {
         _caller: MacroUserIdStr<'static>,
         _req: CreateAgentRequest,
     ) -> Result<Agent, BotError> {
-        unimplemented!()
+        Err(BotError::NotFound("reached the service".into()))
     }
 
     async fn update_agent(
@@ -181,7 +181,7 @@ impl BotService for TestBotService {
         _bot_id: BotId,
         _req: UpdateAgentRequest,
     ) -> Result<Agent, BotError> {
-        unimplemented!()
+        Err(BotError::NotFound("reached the service".into()))
     }
 
     async fn manageable_agent(
@@ -198,7 +198,7 @@ impl BotService for TestBotService {
         _bot_id: BotId,
         _req: PatchAgentRequest,
     ) -> Result<Agent, BotError> {
-        unimplemented!()
+        Err(BotError::NotFound("reached the service".into()))
     }
 
     async fn list_agents(&self, _caller: MacroUserIdStr<'static>) -> Result<Vec<Agent>, BotError> {
@@ -210,7 +210,7 @@ impl BotService for TestBotService {
         _caller: MacroUserIdStr<'static>,
         _req: CreateBotRequest,
     ) -> Result<Bot, BotError> {
-        unimplemented!()
+        Err(BotError::NotFound("reached the service".into()))
     }
 
     async fn create_channel_scoped_bot(
@@ -773,10 +773,13 @@ impl JwtValidator for FakeJwtValidator {
 
 type TestAuthorizationService = MacroAuthorizationServiceImpl<FakeJwtValidator>;
 
+/// An account manager's key for [`DEFAULT_BEARER_TOKEN`]'s account.
 const MANAGER_KEY: &str = "mak_manager";
+/// [`DEFAULT_BEARER_TOKEN`]'s own API key.
+const OWN_KEY: &str = "mak_own";
 
-/// Knows one user API key, `MANAGER_KEY`: an account manager's credential
-/// for the channel admin.
+/// Admits [`MANAGER_KEY`] and [`OWN_KEY`], both acting as
+/// [`DEFAULT_BEARER_TOKEN`].
 #[derive(Clone)]
 struct TestUserApiKeyAuthorizer;
 
@@ -788,18 +791,23 @@ impl UserApiKeyAuthorizer for TestUserApiKeyAuthorizer {
         macro_authorization_core::models::AuthorizedUserApiKey,
         Report<MacroAuthorizationError>,
     > {
-        if api_key != MANAGER_KEY {
-            return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
-        }
-        let mut authorized = macro_authorization_core::models::AuthorizedUserApiKey {
-            user_context: Default::default(),
-            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
-                grant_id: Uuid::from_u128(0xA11),
+        let account_manager = match api_key {
+            OWN_KEY => None,
+            MANAGER_KEY => Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: Uuid::nil(),
                 manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com").unwrap(),
             }),
+            _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
         };
-        authorized.user_context.user_id = DEFAULT_BEARER_TOKEN.to_string();
-        Ok(authorized)
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: model_user::UserContext {
+                user_id: DEFAULT_BEARER_TOKEN.to_owned(),
+                fusion_user_id: "fusion-user".to_owned(),
+                permissions: None,
+                organization_id: None,
+            },
+            account_manager,
+        })
     }
 }
 
@@ -1703,4 +1711,124 @@ async fn channel_webhook_router_empty_content_returns_bad_request_without_authen
             .expect("posted message mutex poisoned")
             .is_empty()
     );
+}
+
+/// The scoped-bot mint without the default bearer, so a request can carry a
+/// user API key instead.
+fn keyed_router(service: TestBotService) -> Router {
+    channel_scoped_bot_router(ChannelBotWebhookRouterState::new(
+        service,
+        Arc::new(TestChannelPoster::new()),
+        TestAccessService::new(EntityParticipantRole::Admin),
+        authorization_state(rejecting_bot_authorizer()),
+    ))
+}
+
+/// The scoped mint returns a lasting bot token: an account manager's key may
+/// not mint one, while the person's own key and session still do.
+#[tokio::test]
+async fn an_account_managers_key_cannot_create_a_scoped_bot() {
+    let channel_id = Uuid::new_v4();
+    let scoped = |key: &str| {
+        Request::builder()
+            .method("POST")
+            .uri(format!("/channels/{channel_id}/bots/scoped"))
+            .header("content-type", "application/json")
+            .header("x-macro-user-api-key", key)
+            .body(scoped_bot_request_body())
+            .unwrap()
+    };
+
+    let service =
+        TestBotService::for_create(scoped_bot_response(BotId::new_from_uuid(Uuid::new_v4())));
+    let response = keyed_router(service.clone())
+        .oneshot(scoped(MANAGER_KEY))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let body = axum::body::to_bytes(response.into_body(), 1 << 16)
+        .await
+        .unwrap();
+    assert!(String::from_utf8_lossy(&body).contains(ACCOUNT_MANAGER_REFUSAL));
+    assert_eq!(service.create_calls.load(Ordering::SeqCst), 0);
+
+    let response = keyed_router(service.clone())
+        .oneshot(scoped(OWN_KEY))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(service.create_calls.load(Ordering::SeqCst), 1);
+}
+
+/// Bots and agent definitions (MCP servers, the computer, auto-accepted
+/// permissions) outlast the manager's access: its key is refused on create
+/// and edit, while the person's own key and session reach the service.
+#[tokio::test]
+async fn an_account_managers_key_cannot_create_or_edit_bots_and_agents() {
+    let agent_id = Uuid::new_v4();
+    let agent = serde_json::json!({
+        "team_id": null,
+        "name": "Helper",
+        "handle": "helper",
+        "description": null,
+        "avatar_url": null,
+        "instructions": "Help.",
+        "harness": "claude",
+        "default_model": "model",
+        "channel_scope": "all",
+        "is_coding": false,
+    });
+    let routes = [
+        ("POST", "/agents".to_owned(), agent.clone()),
+        ("PUT", format!("/agents/{agent_id}"), agent),
+        (
+            "PATCH",
+            format!("/agents/{agent_id}"),
+            serde_json::json!({}),
+        ),
+        (
+            "POST",
+            "/bots".to_owned(),
+            serde_json::json!({"team_id": null, "name": "Bot", "handle": "bot"}),
+        ),
+    ];
+    let router = crate::axum_router::bots_router(crate::axum_router::BotsRouterState::new(
+        TestBotService::for_create(scoped_bot_response(BotId::new_from_uuid(Uuid::new_v4()))),
+        TestAccessService::new(EntityParticipantRole::Admin),
+        authorization_state(rejecting_bot_authorizer()),
+    ));
+    for (method, uri, body) in routes {
+        for (header, value, status) in [
+            (
+                "x-macro-user-api-key",
+                MANAGER_KEY.to_owned(),
+                StatusCode::FORBIDDEN,
+            ),
+            (
+                "x-macro-user-api-key",
+                OWN_KEY.to_owned(),
+                StatusCode::NOT_FOUND,
+            ),
+            (
+                "authorization",
+                format!("Bearer {DEFAULT_BEARER_TOKEN}"),
+                StatusCode::NOT_FOUND,
+            ),
+        ] {
+            let response = router
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method(method)
+                        .uri(&uri)
+                        .header("content-type", "application/json")
+                        .header(header, &value)
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), status, "{method} {uri} {header}");
+        }
+    }
 }

@@ -55,6 +55,16 @@ where
     // its body does.
     agent_attribution::context::refuse_sharing(body.share_permission.is_some())
         .map_err(|refused| ProjectError::Forbidden(refused.to_string()))?;
+    // A public link reaches the whole folder, outlasts an account manager's
+    // access and reaches anybody.
+    if body
+        .share_permission
+        .as_ref()
+        .is_some_and(|share| share.opens_public_link())
+    {
+        macro_authorization_inbound::refuse_account_manager(&user.authorization.user)
+            .map_err(|refused| ProjectError::Forbidden(refused.message.into_owned()))?;
+    }
     state
         .service
         .edit_project(access.entity_access_receipt, project.0, body)

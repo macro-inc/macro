@@ -291,6 +291,7 @@ fn contents(moves_fail: bool, access: FakeAccess) -> TestContents {
         actor: EntityMutationActor {
             user_id: MacroUserIdStr::try_from(USER.to_string()).unwrap(),
             organization_id: None,
+            account_manager: false,
         },
     }
 }

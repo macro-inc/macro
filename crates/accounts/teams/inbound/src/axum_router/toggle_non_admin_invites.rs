@@ -21,7 +21,8 @@ pub struct ToggleNonAdminInvitesResponse {
 /// Toggles whether non-admin members may invite users to the team. Teams
 /// start with this on (any member can invite); turning it off restricts
 /// inviting to team admins and owners. Requires the caller to be an Admin
-/// or Owner of the team.
+/// or Owner of the team, and refuses an account manager: letting every
+/// member invite outsiders outlasts its access.
 #[utoipa::path(
     post,
     path = "/team/non-admin-invites/toggle",
@@ -41,6 +42,7 @@ pub async fn handler<
     Auth: MacroAuthorizationService,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+    _holder: super::NotAccountManagerExtractor<Auth>,
     State(state): State<TeamRouterState<T, Eas, Auth>>,
 ) -> Result<
     Json<ToggleNonAdminInvitesResponse>,

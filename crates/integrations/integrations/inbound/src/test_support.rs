@@ -8,6 +8,8 @@ use model_user::UserContext;
 use rootcause::Report;
 use std::sync::Arc;
 use {
+    macro_authorization_core::models::AccountManagerCredential,
+    macro_authorization_core::models::AuthorizedUserApiKey,
     macro_authorization_core::models::InternalIdentityClaims,
     macro_authorization_core::models::MacroAuthorizationError,
     macro_authorization_core::models::ValidatedCredential,
@@ -73,7 +75,34 @@ impl MacroAuthorizationService for NameIsToken {
         }
         Err(Report::new(MacroAuthorizationError::InvalidCredentials))
     }
+
+    /// `mak_<name>` is `name`'s own API key; [`MANAGER_KEY`] an account
+    /// manager's key for `owner`'s account.
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+        if api_key == MANAGER_KEY {
+            return Ok(AuthorizedUserApiKey {
+                user_context: self.authorize("owner").await?,
+                account_manager: Some(AccountManagerCredential {
+                    grant_id: Default::default(),
+                    manager_user_id: user("agent"),
+                }),
+            });
+        }
+        let name = api_key
+            .strip_prefix("mak_")
+            .ok_or_else(|| Report::new(MacroAuthorizationError::InvalidCredentials))?;
+        Ok(AuthorizedUserApiKey {
+            user_context: self.authorize(name).await?,
+            account_manager: None,
+        })
+    }
 }
+
+/// An account manager's key for `owner`'s account.
+pub(crate) const MANAGER_KEY: &str = "mak_manager";
 
 /// The authorization state over [`NameIsToken`].
 pub(crate) fn authorization() -> MacroAuthorizationState<NameIsToken> {

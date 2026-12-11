@@ -85,6 +85,7 @@ async fn graphql_handler(
             acting_user.map(|user| user.macro_user_id.clone()),
             acting_user.and_then(|user| user.user_context.organization_id.map(i64::from)),
             acting_user.and_then(opaque_viewer_id),
+            acting_user.is_some_and(|user| user.account_manager().is_some()),
             None,
         );
         state.graphql_soup_schema.execute(
@@ -134,6 +135,11 @@ async fn subscription_handler(
         )
             .into_response();
     };
+    // A subscription socket is authenticated once and would outlive a
+    // revoked account manager; the SDK a manager drives doesn't subscribe.
+    if let Err(refused) = macro_authorization_inbound::refuse_account_manager(acting_user) {
+        return refused.into_response();
+    }
     let macro_user_id = acting_user.macro_user_id.clone();
     let organization_id = acting_user.user_context.organization_id.map(i64::from);
     let viewer_id = opaque_viewer_id(acting_user);
@@ -143,7 +149,7 @@ async fn subscription_handler(
 
     let schema = state.graphql_soup_schema.clone();
     let mut data =
-        graphql_subscription_context_data(&state, macro_user_id, organization_id, viewer_id);
+        graphql_subscription_context_data(&state, macro_user_id, organization_id, viewer_id, false);
     data.insert(passwords_viewer(auth.authorization.as_ref()));
     upgrade.serve(schema, data)
 }
@@ -177,6 +183,7 @@ fn graphql_subscription_context_data(
     user: MacroUserIdStr<'static>,
     organization_id: Option<i64>,
     viewer_id: Option<Uuid>,
+    account_manager: bool,
 ) -> Data {
     let mut data = Data::default();
     insert_graphql_context_data(
@@ -185,6 +192,7 @@ fn graphql_subscription_context_data(
         Some(user),
         organization_id,
         viewer_id,
+        account_manager,
         None,
     );
     data
@@ -211,6 +219,7 @@ fn graphql_query_context_data(
     macro_user_id: Option<MacroUserIdStr<'static>>,
     organization_id: Option<i64>,
     viewer_id: Option<Uuid>,
+    account_manager: bool,
     stream_page: Option<PageBudget>,
 ) -> async_graphql::Request {
     let share_provenance = macro_user_id.clone().map(|user| {
@@ -222,6 +231,7 @@ fn graphql_query_context_data(
         macro_user_id,
         organization_id,
         viewer_id,
+        account_manager,
         stream_page,
     );
     if let Some(loader) = share_provenance {
@@ -238,6 +248,7 @@ fn insert_graphql_context_data(
     macro_user_id: Option<MacroUserIdStr<'static>>,
     organization_id: Option<i64>,
     viewer_id: Option<Uuid>,
+    account_manager: bool,
     stream_page: Option<PageBudget>,
 ) {
     data.insert(state.clone());
@@ -283,6 +294,7 @@ fn insert_graphql_context_data(
     data.insert(entity_mutation_core::EntityMutationActor {
         user_id: macro_user_id.clone(),
         organization_id,
+        account_manager,
     });
     data.insert(favorites_core::models::FavoritesMutationActor {
         user_id: macro_user_id.clone(),

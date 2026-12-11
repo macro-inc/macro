@@ -185,3 +185,279 @@ fn auto_reload_request_reads_camel_case_and_defaults_the_monthly_limit() {
     .unwrap();
     assert_eq!(null_limit.monthly_spend_limit_cents, None);
 }
+
+mod account_manager {
+    use super::super::{AiBillingRouterState, ai_billing_router};
+    use ai_billing_core::{
+        AllowanceDecision, AllowancePosition, AutoReloadThresholds, BillingError, BillingService,
+        CreditPurchase, Result as BillingResult, UsageSnapshot,
+    };
+    use axum::{
+        Router,
+        body::{Body, to_bytes},
+        http::{Request, StatusCode},
+    };
+    use chrono::{DateTime, Utc};
+    use macro_authorization_core::models::{
+        AccountManagerCredential, AuthorizedUserApiKey, InternalIdentityClaims,
+        MacroAuthorizationError, ValidatedCredential,
+    };
+    use macro_authorization_core::ports::MacroAuthorizationService;
+    use macro_authorization_inbound::{ACCOUNT_MANAGER_REFUSAL, MacroAuthorizationState};
+    use macro_user_id::user_id::MacroUserIdStr;
+    use model_user::UserContext;
+    use rootcause::Report;
+    use std::sync::Arc;
+    use tower::ServiceExt;
+
+    const PERSON: &str = "macro|person@example.com";
+    const MANAGER_KEY: &str = "mak_manager";
+    const PERSON_KEY: &str = "mak_person";
+    const SESSION: &str = "session";
+
+    fn person() -> UserContext {
+        UserContext {
+            user_id: PERSON.to_owned(),
+            fusion_user_id: "fusion".to_owned(),
+            permissions: None,
+            organization_id: None,
+        }
+    }
+
+    /// `session` is the person's session; `mak_person` their own API key;
+    /// `mak_manager` an account manager's key for their account.
+    #[derive(Clone)]
+    struct Authorization;
+
+    impl MacroAuthorizationService for Authorization {
+        async fn authorize(
+            &self,
+            jwt: &str,
+        ) -> Result<UserContext, Report<MacroAuthorizationError>> {
+            match jwt {
+                SESSION => Ok(person()),
+                _ => Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
+            }
+        }
+
+        async fn authorize_identity(
+            &self,
+            jwt: &str,
+        ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
+            self.authorize(jwt).await.map(ValidatedCredential::session)
+        }
+
+        async fn authorize_internal(
+            &self,
+            _: &str,
+            _: InternalIdentityClaims,
+        ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
+            Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+        }
+
+        async fn authorize_user_api_key(
+            &self,
+            api_key: &str,
+        ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+            let account_manager = match api_key {
+                PERSON_KEY => None,
+                MANAGER_KEY => Some(AccountManagerCredential {
+                    grant_id: Default::default(),
+                    manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                }),
+                _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
+            };
+            Ok(AuthorizedUserApiKey {
+                user_context: person(),
+                account_manager,
+            })
+        }
+    }
+
+    /// Every billing call answers `FreePlan` (402), so a request that got past
+    /// authorization is told apart from a refused one (403).
+    struct FreePlanBilling;
+
+    impl BillingService for FreePlanBilling {
+        async fn change_plan(
+            &self,
+            _: &MacroUserIdStr<'_>,
+            _: ai_billing_core::plan_change::PlanChange,
+        ) -> BillingResult<()> {
+            Err(BillingError::FreePlan)
+        }
+        async fn check_allowance(
+            &self,
+            _: &MacroUserIdStr<'_>,
+        ) -> BillingResult<AllowanceDecision> {
+            Err(BillingError::FreePlan)
+        }
+        async fn allowance_position(
+            &self,
+            _: &MacroUserIdStr<'_>,
+        ) -> BillingResult<AllowancePosition> {
+            Err(BillingError::FreePlan)
+        }
+        async fn snapshot(&self, _: &MacroUserIdStr<'_>) -> BillingResult<UsageSnapshot> {
+            Err(BillingError::FreePlan)
+        }
+        async fn settle(&self, _: &MacroUserIdStr<'_>) -> BillingResult<()> {
+            Err(BillingError::FreePlan)
+        }
+        async fn update_overage(
+            &self,
+            _: &MacroUserIdStr<'_>,
+            _: bool,
+            _: i64,
+        ) -> BillingResult<UsageSnapshot> {
+            Err(BillingError::FreePlan)
+        }
+        async fn update_auto_reload(
+            &self,
+            _: &MacroUserIdStr<'_>,
+            _: bool,
+            _: AutoReloadThresholds,
+        ) -> BillingResult<UsageSnapshot> {
+            Err(BillingError::FreePlan)
+        }
+        async fn create_credit_checkout(
+            &self,
+            _: &MacroUserIdStr<'_>,
+            _: i64,
+            _: String,
+            _: String,
+        ) -> BillingResult<String> {
+            Err(BillingError::FreePlan)
+        }
+        async fn purchase_credits(
+            &self,
+            _: &MacroUserIdStr<'_>,
+            _: i64,
+        ) -> BillingResult<CreditPurchase> {
+            Err(BillingError::FreePlan)
+        }
+        async fn apply_credit_purchase(
+            &self,
+            _: &MacroUserIdStr<'_>,
+            _: i64,
+            _: &str,
+        ) -> BillingResult<()> {
+            Err(BillingError::FreePlan)
+        }
+        async fn sync_period(
+            &self,
+            _: &MacroUserIdStr<'_>,
+            _: DateTime<Utc>,
+            _: DateTime<Utc>,
+            _: Option<ai_billing_core::period::SubscriptionPeriod>,
+        ) -> BillingResult<()> {
+            Err(BillingError::FreePlan)
+        }
+        async fn mark_overage_invoice(&self, _: &str, _: bool) -> BillingResult<()> {
+            Err(BillingError::FreePlan)
+        }
+        async fn mark_credit_reload_invoice(
+            &self,
+            _: &str,
+            _: Option<macro_uuid::Uuid>,
+            _: bool,
+        ) -> BillingResult<()> {
+            Err(BillingError::FreePlan)
+        }
+    }
+
+    fn app() -> Router {
+        ai_billing_router(AiBillingRouterState {
+            service: Arc::new(FreePlanBilling),
+            pricing: super::catalog_pricing(),
+            authorization_state: MacroAuthorizationState::new(Arc::new(Authorization)),
+        })
+    }
+
+    async fn send(
+        method: &str,
+        path: &str,
+        body: &str,
+        credential: (&str, String),
+    ) -> (StatusCode, String) {
+        let request = Request::builder()
+            .method(method)
+            .uri(path)
+            .header(credential.0, credential.1)
+            .header("content-type", "application/json")
+            .body(Body::from(body.to_owned()))
+            .unwrap();
+        let response = app().oneshot(request).await.unwrap();
+        let status = response.status();
+        let body = to_bytes(response.into_body(), 1 << 16).await.unwrap();
+        (status, String::from_utf8(body.to_vec()).unwrap())
+    }
+
+    /// Billing routes move money: a manager's key is refused, while the
+    /// person's session and their own API key reach the billing service.
+    #[tokio::test]
+    async fn billing_writes_refuse_an_account_managers_key() {
+        let routes = [
+            (
+                "POST",
+                "/ai-billing/credits/purchase",
+                r#"{"amountCents":1000}"#,
+            ),
+            (
+                "POST",
+                "/ai-billing/credits/checkout",
+                r#"{"amountCents":1000,"successUrl":"https://macro.com/a","cancelUrl":"https://macro.com/b"}"#,
+            ),
+            (
+                "PATCH",
+                "/ai-billing/auto-reload",
+                r#"{"enabled":true,"minimumBalanceCents":500,"targetBalanceCents":2000}"#,
+            ),
+            (
+                "PATCH",
+                "/ai-billing/overage",
+                r#"{"enabled":false,"limitCents":0}"#,
+            ),
+        ];
+        for (method, path, body) in routes {
+            let (status, text) = send(
+                method,
+                path,
+                body,
+                ("x-macro-user-api-key", MANAGER_KEY.to_owned()),
+            )
+            .await;
+            assert_eq!(status, StatusCode::FORBIDDEN, "{method} {path}");
+            assert!(
+                text.contains(ACCOUNT_MANAGER_REFUSAL),
+                "{method} {path}: {text}"
+            );
+
+            let (status, _) = send(
+                method,
+                path,
+                body,
+                ("x-macro-user-api-key", PERSON_KEY.to_owned()),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::PAYMENT_REQUIRED,
+                "{method} {path} own key"
+            );
+
+            let (status, _) = send(
+                method,
+                path,
+                body,
+                ("authorization", format!("Bearer {SESSION}")),
+            )
+            .await;
+            assert_eq!(
+                status,
+                StatusCode::PAYMENT_REQUIRED,
+                "{method} {path} session"
+            );
+        }
+    }
+}

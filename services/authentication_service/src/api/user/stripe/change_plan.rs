@@ -10,7 +10,7 @@ use {
 };
 use {
     macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOrInternal,
 };
 use {teams_core::model::SetTeamMemberPlanError, teams_core::team_repo::TeamService};
 
@@ -55,7 +55,7 @@ pub struct ChangePlanResponse {
 #[tracing::instrument(skip(ctx, user), err, fields(plan = ?req.plan))]
 pub async fn change_plan(
     State(ctx): State<ApiContext>,
-    user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
+    user: MacroAuthorizationExtractor<AuthorizationService, NotAccountManager<UserOrInternal>>,
     Json(req): Json<ChangePlanRequest>,
 ) -> Result<Json<ChangePlanResponse>, StripeOperationError> {
     let user_id = &user.authorization.user.macro_user_id;

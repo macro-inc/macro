@@ -28,6 +28,7 @@ use {
     macro_authorization_inbound::ActingUser,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::NotAccountManager,
 };
 use {
     rate_limit_core::RateLimitConfig, rate_limit_core::RateLimitKey,
@@ -220,7 +221,8 @@ where
         .with_state(state)
 }
 
-/// Create a webhook.
+/// Create a webhook. An account manager may not: the webhook would keep
+/// delivering the account's events after the manager's access is revoked.
 #[utoipa::path(
     post,
     path = "/webhook/webhooks",
@@ -236,7 +238,7 @@ where
 )]
 pub async fn create_webhook<S: WebhookService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<S>>,
-    authorization: MacroAuthorizationExtractor<Auth, ActingUser>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<ActingUser>>,
     Json(request): Json<CreateWebhookRequest>,
 ) -> Result<(StatusCode, Json<CreateWebhookResponse>), WebhookHandlerError> {
     let webhook = service
@@ -295,7 +297,8 @@ pub async fn list_webhooks<S: WebhookService, Auth: MacroAuthorizationService>(
     ))
 }
 
-/// Patch a webhook.
+/// Patch a webhook. An account manager may not, for the reason it may not
+/// create one.
 #[utoipa::path(
     patch,
     path = "/webhook/webhooks/{webhook_id}",
@@ -312,7 +315,7 @@ pub async fn list_webhooks<S: WebhookService, Auth: MacroAuthorizationService>(
 )]
 pub async fn patch_webhook<S: WebhookService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<S>>,
-    authorization: MacroAuthorizationExtractor<Auth, ActingUser>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<ActingUser>>,
     Path(path): Path<WebhookPath>,
     Json(request): Json<PatchWebhookRequest>,
 ) -> Result<Json<Webhook>, WebhookHandlerError> {

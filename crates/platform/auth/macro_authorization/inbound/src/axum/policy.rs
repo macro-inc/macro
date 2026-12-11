@@ -1,4 +1,4 @@
-use std::fmt;
+use std::{fmt, marker::PhantomData};
 
 use ::axum::http::StatusCode;
 use bot_id::BotId;
@@ -40,6 +40,46 @@ pub trait AuthorizationPolicy: sealed::Sealed + Send + Sync + 'static {
 /// managers: a manager must not be able to outlast its own revocation, and a
 /// run or a page must not leave its scope.
 pub struct AccountHolderOrInternal;
+
+/// Wraps `Policy` and refuses an account manager's credential (403
+/// [`ACCOUNT_MANAGER_REFUSAL`]); every other principal is narrowed by
+/// `Policy` as usual. For routes whose effect outlasts the manager's
+/// revocation (webhooks, sharing, invites, devices, connectors, bots),
+/// moves money, or can't be undone. Handlers behind a domain extractor that
+/// already authenticated call [`refuse_account_manager`] instead.
+pub struct NotAccountManager<Policy>(PhantomData<fn() -> Policy>);
+
+/// What a route answers an account manager's credential it refuses.
+pub const ACCOUNT_MANAGER_REFUSAL: &str = "An account manager cannot do this for the account: it would outlast the manager's access, move money, or can't be undone. Ask the account holder to do it.";
+
+/// Refuses an account manager's credential with 403
+/// [`ACCOUNT_MANAGER_REFUSAL`]; any other credential passes. The check
+/// [`NotAccountManager`] makes, for handlers whose extractor already
+/// authenticated the user.
+pub fn refuse_account_manager(
+    user: &MacroUserAuthentication,
+) -> Result<(), MacroAuthorizationRejection> {
+    match user.account_manager() {
+        Some(_) => Err(account_manager_refusal()),
+        None => Ok(()),
+    }
+}
+
+/// [`refuse_account_manager`] for a principal of any kind, for handlers that
+/// hold the unnarrowed [`MacroAuthorization`] (an [`AnyPrincipal`]
+/// extractor) and refuse a manager only for some requests.
+pub fn refuse_account_manager_principal(
+    authorization: &MacroAuthorization,
+) -> Result<(), MacroAuthorizationRejection> {
+    match authorization.account_manager() {
+        Some(_) => Err(account_manager_refusal()),
+        None => Ok(()),
+    }
+}
+
+fn account_manager_refusal() -> MacroAuthorizationRejection {
+    status_rejection(StatusCode::FORBIDDEN, ACCOUNT_MANAGER_REFUSAL)
+}
 
 /// Admits directly authenticated users and internal services acting for a user.
 pub struct UserOrInternal;
@@ -305,6 +345,22 @@ impl AuthorizationPolicy for AccountHolderOrInternal {
     }
 }
 
+impl<Policy: AuthorizationPolicy> AuthorizationPolicy for NotAccountManager<Policy> {
+    type Output = Policy::Output;
+    type ActingEntity<'a> = Policy::ActingEntity<'a>;
+
+    fn narrow(
+        authorization: MacroAuthorization,
+    ) -> Result<Self::Output, MacroAuthorizationRejection> {
+        refuse_account_manager_principal(&authorization)?;
+        Policy::narrow(authorization)
+    }
+
+    fn acting_entity(output: &Self::Output) -> Self::ActingEntity<'_> {
+        Policy::acting_entity(output)
+    }
+}
+
 impl AuthorizationPolicy for UserOrInternalService {
     type Output = UserOrInternalServiceAuthorization;
     type ActingEntity<'a> = UserOrInternalEntity<'a>;
@@ -521,4 +577,5 @@ mod sealed {
     impl Sealed for super::UserBotOrHarness {}
     impl Sealed for super::InternalOnly {}
     impl Sealed for super::AnyPrincipal {}
+    impl<Policy: super::AuthorizationPolicy> Sealed for super::NotAccountManager<Policy> {}
 }

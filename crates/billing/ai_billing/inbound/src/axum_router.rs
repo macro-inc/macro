@@ -21,7 +21,7 @@ use {
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
-    macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOrInternal,
 };
 
 /// Error response body.
@@ -392,7 +392,7 @@ pub async fn get_plans_handler(State(pricing): State<AiPricing>) -> Json<PlanCat
 #[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
 pub async fn update_overage_handler<B: BillingService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<B>>,
-    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    user: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Json(req): Json<UpdateOverageRequest>,
 ) -> Response {
     match service
@@ -429,7 +429,7 @@ pub async fn update_overage_handler<B: BillingService, Auth: MacroAuthorizationS
 #[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
 pub async fn update_auto_reload_handler<B: BillingService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<B>>,
-    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    user: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Json(req): Json<UpdateAutoReloadRequest>,
 ) -> Response {
     match service
@@ -488,7 +488,7 @@ pub struct CreditPurchaseResponse {
 #[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id, cents = req.amount_cents))]
 pub async fn purchase_credits_handler<B: BillingService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<B>>,
-    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    user: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Json(req): Json<CreditPurchaseRequestBody>,
 ) -> Response {
     let user_id = &user.authorization.user.macro_user_id;
@@ -530,7 +530,7 @@ pub async fn purchase_credits_handler<B: BillingService, Auth: MacroAuthorizatio
 #[tracing::instrument(skip(service, user, req), fields(user_id = %user.authorization.user.macro_user_id, cents = req.amount_cents))]
 pub async fn create_credit_checkout_handler<B: BillingService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<B>>,
-    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    user: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     headers: HeaderMap,
     Json(req): Json<CreditCheckoutRequestBody>,
 ) -> Response {

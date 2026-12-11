@@ -53,6 +53,7 @@ pub async fn handler<
     Auth: MacroAuthorizationService,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+    _holder: super::NotAccountManagerExtractor<Auth>,
     State(state): State<TeamRouterState<T, Eas, Auth>>,
     Path(Param { member_user_id }): Path<Param>,
     Json(req): Json<PatchTeamMemberPlanRequest>,

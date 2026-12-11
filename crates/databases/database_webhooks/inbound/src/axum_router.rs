@@ -141,6 +141,15 @@ async fn refuse_programs<Authorization: MacroAuthorizationService>(
         Ok(extractor) => extractor.authorization,
         Err(rejection) => return rejection.into_response(),
     };
+    // A manager's key is refused for the same reason: the URL would keep
+    // writing as the account after the manager's access is revoked.
+    if let Some(principal) = &principal
+        && let Err(refusal) =
+            macro_authorization_inbound::refuse_account_manager_principal(principal)
+    {
+        tracing::warn!("refused creating a database webhook to an account manager");
+        return refusal.into_response();
+    }
     let program = match &principal {
         Some(macro_authorization_core::models::MacroAuthorization::User(user)) => {
             macro_authorization_inbound::is_program_run(user.attribution(), &parts.headers)

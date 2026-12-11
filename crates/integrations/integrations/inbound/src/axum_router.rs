@@ -36,7 +36,7 @@ use {
     macro_authorization_inbound::InternalOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
-    macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOrInternal,
 };
 
 #[cfg(test)]
@@ -461,7 +461,7 @@ where
 #[tracing::instrument(skip_all, err)]
 pub async fn add_server<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Json(body): Json<AddServerRequest>,
 ) -> Result<(StatusCode, Json<ConnectorResponse>), ConnectorsHttpError>
 where
@@ -570,7 +570,7 @@ where
 #[tracing::instrument(skip_all, err)]
 pub async fn start_connect<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Path(path): Path<ConnectorPath>,
 ) -> Result<Json<ConnectStepResponse>, ConnectorsHttpError>
 where
@@ -628,7 +628,7 @@ where
 #[tracing::instrument(skip_all, err)]
 pub async fn complete_connect<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Path(path): Path<ConnectorPath>,
 ) -> Result<Json<ConnectorResponse>, ConnectorsHttpError>
 where
@@ -705,7 +705,7 @@ where
 #[tracing::instrument(skip_all, err, fields(managed = tracing::field::Empty))]
 pub async fn finish_connector_callback<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Json(body): Json<FinishConnectRequest>,
 ) -> Result<Json<ConnectorResponse>, ConnectorsHttpError>
 where
@@ -783,7 +783,7 @@ async fn may_finish<S, C, Auth>(
 #[tracing::instrument(skip_all, err)]
 pub async fn update_connector<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Path(path): Path<ConnectorPath>,
     Json(body): Json<UpdateConnectorRequest>,
 ) -> Result<StatusCode, ConnectorsHttpError>

@@ -69,6 +69,7 @@ messages_core = {workspace = true, features = ["broker"], default-features = fal
 bot_id = { workspace = true, features = ["test-utils"] }
 http-body-util = { workspace = true }
 kafka_util = { workspace = true }
+model_user = { workspace = true }
 rdkafka = { workspace = true }
 rootcause = { workspace = true }
 serde_json = { workspace = true }

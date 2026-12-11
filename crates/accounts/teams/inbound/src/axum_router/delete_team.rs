@@ -31,6 +31,7 @@ pub async fn handler<
     Auth: MacroAuthorizationService,
 >(
     access: MacroUserTeamExtractorV2<OwnerTeamRole, Eas, Auth>,
+    _holder: super::NotAccountManagerExtractor<Auth>,
     State(state): State<TeamRouterState<T, Eas, Auth>>,
 ) -> Result<(), crate::axum_router::TeamHttpError<DeleteTeamError>> {
     state

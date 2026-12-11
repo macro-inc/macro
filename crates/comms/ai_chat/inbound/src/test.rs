@@ -544,6 +544,29 @@ impl MacroAuthorizationService for FakeAuthorizationService {
         Err(Report::new(MacroAuthorizationError::InvalidCredentials))
     }
 
+    /// `mak_manager` is an account manager's key for the test user.
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> std::result::Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
+        if api_key != "mak_manager" {
+            return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
+        }
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: self.authorize("valid").await?,
+            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: uuid::Uuid::nil(),
+                manager_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
+                    "macro|agent@example.com".to_owned(),
+                )
+                .unwrap(),
+            }),
+        })
+    }
+
     async fn authorize_bot(
         &self,
         bot_token: &str,
@@ -647,6 +670,12 @@ fn permissions_service() -> Arc<FakeUserPermissionsService> {
 /// Attaches the test user's bearer token to every request, mirroring the
 /// credentials a real client would send.
 async fn attach_bearer(mut req: Request<Body>) -> Request<Body> {
+    if req
+        .headers()
+        .contains_key(macro_authorization_inbound::USER_API_KEY_HEADER)
+    {
+        return req;
+    }
     req.headers_mut().insert(
         header::AUTHORIZATION,
         "Bearer valid".parse().expect("header should be valid"),
@@ -874,6 +903,56 @@ async fn a_scoped_session_patches_a_chat_but_not_its_sharing() {
         *service.patches.lock().expect("patches lock poisoned"),
         [false, true]
     );
+}
+
+/// A public link outlasts an account manager's access and a permanent delete
+/// can't be undone, so a manager's key may rename a chat but do neither; the
+/// owner's session may.
+#[tokio::test]
+async fn an_account_manager_opens_no_public_link_and_deletes_no_chat_permanently() {
+    let service = MockService::default();
+    let router = mock_id_router_with(service.clone());
+    let request = |method: &str, uri: &str, body: &str, manager: bool| {
+        let mut request = Request::builder()
+            .method(method)
+            .uri(uri)
+            .header("content-type", "application/json");
+        if manager {
+            request = request.header(
+                macro_authorization_inbound::USER_API_KEY_HEADER,
+                "mak_manager",
+            );
+        }
+        request.body(Body::from(body.to_owned())).unwrap()
+    };
+    let public = r#"{"sharePermission": {"linkShare": "PUBLIC"}}"#;
+    for (method, uri, body) in [
+        ("PATCH", "/some-chat-id", public),
+        ("DELETE", "/some-chat-id/permanent", ""),
+    ] {
+        let res = router
+            .clone()
+            .oneshot(request(method, uri, body, true))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::FORBIDDEN, "{method} {uri}");
+        let res = router
+            .clone()
+            .oneshot(request(method, uri, body, false))
+            .await
+            .unwrap();
+        assert_eq!(res.status(), StatusCode::OK, "{method} {uri}");
+    }
+    let res = router
+        .oneshot(request(
+            "PATCH",
+            "/some-chat-id",
+            r#"{"name": "Renamed"}"#,
+            true,
+        ))
+        .await
+        .unwrap();
+    assert_eq!(res.status(), StatusCode::OK);
 }
 
 // -- copy_chat tests --

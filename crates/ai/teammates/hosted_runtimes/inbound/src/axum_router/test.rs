@@ -53,10 +53,17 @@ use {
     entity_access_core::models::UserTeamInfo,
 };
 use {
+    macro_authorization_core::models::AccountManagerCredential,
+    macro_authorization_core::models::AuthorizedUserApiKey,
     macro_authorization_core::models::InternalIdentityClaims,
     macro_authorization_core::models::MacroAuthorizationError,
     macro_authorization_core::models::ValidatedCredential,
 };
+
+/// The admin's own API key.
+const PERSON_API_KEY: &str = "mak_person";
+/// An account manager's key, acting as the admin.
+const MANAGER_API_KEY: &str = "mak_manager";
 
 #[derive(Clone)]
 struct Authorization;
@@ -74,6 +81,24 @@ impl MacroAuthorizationService for Authorization {
         jwt: &str,
     ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
         self.authorize(jwt).await.map(ValidatedCredential::session)
+    }
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+        let account_manager = match api_key {
+            PERSON_API_KEY => None,
+            MANAGER_API_KEY => Some(AccountManagerCredential {
+                grant_id: Uuid::nil(),
+                manager_user_id: MacroUserIdStr::try_from("macro|manager@example.com".to_owned())
+                    .expect("valid Macro user id"),
+            }),
+            _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
+        };
+        Ok(AuthorizedUserApiKey {
+            user_context: self.authorize("").await?,
+            account_manager,
+        })
     }
     async fn authorize_internal(
         &self,
@@ -664,4 +689,100 @@ async fn a_purchase_buys_the_one_computer_and_takes_no_size() {
     assert_eq!(computers[0]["vcpus"], 4);
     assert_eq!(computers[0]["catalogEntry"], "standard@2026-11");
     assert!(computers[0].get("size").is_none());
+}
+
+async fn send_with(
+    router: &Router,
+    method: Method,
+    path: &str,
+    body: &str,
+    credential: (&str, &str),
+) -> (StatusCode, serde_json::Value) {
+    let response = router
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method(method)
+                .uri(path)
+                .header(credential.0, credential.1)
+                .header("content-type", "application/json")
+                .body(Body::from(body.to_owned()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    let status = response.status();
+    let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
+        .await
+        .unwrap();
+    (
+        status,
+        serde_json::from_slice(&body).unwrap_or(serde_json::Value::Null),
+    )
+}
+
+/// An account manager's key acting as an admin can neither buy a computer
+/// (it adds to what the team pays) nor destroy one (it can't be undone); the
+/// admin's session and own API key can, and the manager can still read.
+#[tokio::test]
+async fn an_account_manager_cannot_buy_or_destroy_a_computer() {
+    let manager = (
+        macro_authorization_inbound::USER_API_KEY_HEADER,
+        MANAGER_API_KEY,
+    );
+    let refusal =
+        serde_json::json!({ "message": macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL });
+    let router = attached_router();
+    let release = format!("/team/computers/{}/release", Uuid::nil());
+    for (method, path, body) in [
+        (
+            Method::POST,
+            "/team/computers",
+            r#"{"purchaseKey":"buy-dialog-1"}"#,
+        ),
+        (
+            Method::POST,
+            release.as_str(),
+            r#"{"confirmName":"Build box"}"#,
+        ),
+    ] {
+        let (status, answer) = send_with(&router, method, path, body, manager).await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(answer, refusal, "{path}");
+    }
+    let (_, computers) = send(&router, Method::GET, "/team/computers", "").await;
+    assert_eq!(computers, serde_json::json!([]));
+
+    for (index, credential) in [
+        ("authorization", "Bearer test-user"),
+        (
+            macro_authorization_inbound::USER_API_KEY_HEADER,
+            PERSON_API_KEY,
+        ),
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (status, purchased) = send_with(
+            &router,
+            Method::POST,
+            "/team/computers",
+            &format!(r#"{{"purchaseKey":"buy-dialog-person-{index}"}}"#),
+            credential,
+        )
+        .await;
+        assert!(status.is_success(), "{credential:?}: {status} {purchased}");
+        let (status, _) = send_with(
+            &router,
+            Method::POST,
+            &release,
+            r#"{"confirmName":"Build box"}"#,
+            credential,
+        )
+        .await;
+        assert_eq!(status, StatusCode::NOT_FOUND, "{credential:?}");
+    }
+
+    let (status, _) = send_with(&router, Method::GET, "/team/computers", "", manager).await;
+    assert_eq!(status, StatusCode::OK);
 }

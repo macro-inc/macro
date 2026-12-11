@@ -321,7 +321,7 @@ pub async fn delete_chat_handler<
     )
 )]
 /// Permanently delete a chat and all associated data.
-#[tracing::instrument(skip(state, access), fields(chat_id = %chat_id), err(Debug))]
+#[tracing::instrument(skip(state, access, principal), fields(chat_id = %chat_id), err(Debug))]
 pub async fn permanently_delete_chat_handler<
     S: ChatService,
     Svc: EntityAccessService,
@@ -329,9 +329,22 @@ pub async fn permanently_delete_chat_handler<
     P: UserRolesAndPermissionsService,
 >(
     access: ChatAccessLevelExtractor<OwnerAccessLevel, Svc, Auth>,
+    principal: macro_authorization_inbound::MacroAuthorizationExtractor<
+        Auth,
+        macro_authorization_inbound::AnyPrincipal,
+    >,
     State(state): State<ChatRouterState<S, Svc, Auth, P>>,
     Path(chat_id): Path<String>,
 ) -> Result<StatusCode> {
+    // An account manager may not: it can't be undone.
+    if macro_authorization_inbound::refuse_account_manager_principal(&principal.authorization)
+        .is_err()
+    {
+        return Err(ChatErr::Access(AccessError::UnauthorizedWithMessage(
+            macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL,
+        ))
+        .into());
+    }
     state
         .inner
         .permanently_delete(access.entity_access_receipt)
@@ -365,7 +378,7 @@ pub struct PatchChatRequest {
     )
 )]
 /// Patch a chat's name, project, or share permissions.
-#[tracing::instrument(skip(state, access, req), fields(chat_id = %chat_id), err(Debug))]
+#[tracing::instrument(skip(state, access, principal, req), fields(chat_id = %chat_id), err(Debug))]
 pub async fn patch_chat_handler<
     S: ChatService,
     Svc: EntityAccessService,
@@ -373,10 +386,27 @@ pub async fn patch_chat_handler<
     P: UserRolesAndPermissionsService,
 >(
     access: ChatAccessLevelExtractor<OwnerAccessLevel, Svc, Auth>,
+    principal: macro_authorization_inbound::MacroAuthorizationExtractor<
+        Auth,
+        macro_authorization_inbound::AnyPrincipal,
+    >,
     State(state): State<ChatRouterState<S, Svc, Auth, P>>,
     Path(chat_id): Path<String>,
     Json(req): Json<PatchChatRequest>,
 ) -> Result<StatusCode> {
+    // A public link outlasts an account manager's access and reaches anybody.
+    if req
+        .share_permission
+        .as_ref()
+        .is_some_and(|share| share.opens_public_link())
+        && macro_authorization_inbound::refuse_account_manager_principal(&principal.authorization)
+            .is_err()
+    {
+        return Err(ChatErr::Access(AccessError::UnauthorizedWithMessage(
+            macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL,
+        ))
+        .into());
+    }
     // A scoped session shares nothing; this route's path can't say whether
     // its body does.
     agent_attribution::context::refuse_sharing(req.share_permission.is_some()).map_err(|_| {

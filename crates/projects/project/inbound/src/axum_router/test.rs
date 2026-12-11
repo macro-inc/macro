@@ -165,6 +165,29 @@ impl MacroAuthorizationService for FakeAuthorizationService {
     ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
         Err(Report::new(MacroAuthorizationError::InvalidCredentials))
     }
+
+    /// `mak_manager` is an account manager's key for the test user.
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
+        if api_key != "mak_manager" {
+            return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
+        }
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: user_context(),
+            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: uuid::Uuid::nil(),
+                manager_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
+                    "macro|agent@example.com".to_owned(),
+                )
+                .unwrap(),
+            }),
+        })
+    }
 }
 
 #[derive(Clone)]
@@ -1059,4 +1082,64 @@ async fn activity_rejects_half_a_cursor() {
     .await;
 
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+}
+
+/// The delete purges an initiative and a public link outlasts an account
+/// manager's access, so a manager's key may rename an initiative but do
+/// neither; the owner's session may.
+#[tokio::test]
+async fn an_account_manager_neither_deletes_an_initiative_nor_opens_a_public_link() {
+    let service = FakeInitiativeService::default();
+    let router = build_router(service.clone(), FakeEntityAccessService::default());
+    let manager = |builder: axum::http::request::Builder| {
+        builder.header(
+            macro_authorization_inbound::USER_API_KEY_HEADER,
+            "mak_manager",
+        )
+    };
+    let delete = || axum::http::Request::delete(format!("/{}", existing_id()));
+    let patch = |body: serde_json::Value| {
+        (
+            axum::http::Request::patch(format!("/{}", existing_id()))
+                .header(header::CONTENT_TYPE, "application/json"),
+            body,
+        )
+    };
+    let public = serde_json::json!({"sharePermission": {"linkShare": "PUBLIC"}});
+
+    let response = send(
+        router.clone(),
+        manager(delete()).body(axum::body::Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let (builder, body) = patch(public.clone());
+    let response = send(
+        router.clone(),
+        manager(builder).body(json_body(body)).unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert!(service.calls().is_empty(), "{:?}", service.calls());
+
+    let (builder, body) = patch(serde_json::json!({"name": "Renamed"}));
+    let response = send(
+        router.clone(),
+        manager(builder).body(json_body(body)).unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let (builder, body) = patch(public);
+    let response = send(
+        router.clone(),
+        authed(builder).body(json_body(body)).unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
+    let response = send(
+        router,
+        authed(delete()).body(axum::body::Body::empty()).unwrap(),
+    )
+    .await;
+    assert_eq!(response.status(), StatusCode::OK);
 }

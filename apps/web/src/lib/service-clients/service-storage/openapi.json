@@ -8857,6 +8857,7 @@
       "get": {
         "tags": ["channels"],
         "summary": "Handler for `GET /channels/{channel_id}/join-link`.",
+        "description": "Refuses an account manager's key (403): the join code is a bearer link to\nthe channel that still works after the manager's access is revoked.",
         "operationId": "get_channel_join_link",
         "parameters": [
           {
@@ -9074,6 +9075,7 @@
       "post": {
         "tags": ["channels"],
         "summary": "Handler for `POST /channels/{channel_id}/participants`.",
+        "description": "Refuses an account manager's key (403): a participant it adds keeps the\nchannel and its history after the manager's access is revoked.",
         "operationId": "add_participants",
         "parameters": [
           {
@@ -26616,7 +26618,7 @@
       },
       "delete": {
         "tags": ["initiative"],
-        "summary": "Delete the initiative the caller owns.",
+        "summary": "Delete the initiative the caller owns. The delete purges it, so an\naccount manager may not.",
         "operationId": "delete_initiative",
         "parameters": [
           {
@@ -33341,7 +33343,7 @@
     "/projects/{id}/permanent": {
       "delete": {
         "tags": ["project"],
-        "summary": "Permanently delete a soft-deleted project and all of its children.",
+        "summary": "Permanently delete a soft-deleted project and all of its children. An\naccount manager may not: it can't be undone.",
         "operationId": "permanently_delete_project",
         "parameters": [
           {
@@ -37392,7 +37394,7 @@
       },
       "post": {
         "tags": ["webhook"],
-        "summary": "Create a webhook.",
+        "summary": "Create a webhook. An account manager may not: the webhook would keep\ndelivering the account's events after the manager's access is revoked.",
         "operationId": "create_webhook",
         "requestBody": {
           "content": {
@@ -37570,7 +37572,7 @@
       },
       "patch": {
         "tags": ["webhook"],
-        "summary": "Patch a webhook.",
+        "summary": "Patch a webhook. An account manager may not, for the reason it may not\ncreate one.",
         "operationId": "patch_webhook",
         "parameters": [
           {

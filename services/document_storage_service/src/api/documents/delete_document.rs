@@ -13,7 +13,7 @@ use shared_types::response::{
 };
 use {
     macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOrInternal,
 };
 
 #[derive(Deserialize)]
@@ -41,7 +41,7 @@ pub struct Params {
 pub async fn permanently_delete_document_handler(
     _access: DocumentAccessExtractor<OwnerAccessLevel, EntityAccessService, AuthorizationService>,
     State(state): State<ApiContext>,
-    user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
+    user: MacroAuthorizationExtractor<AuthorizationService, NotAccountManager<UserOrInternal>>,
     Path(Params { document_id }): Path<Params>,
 ) -> Result<Response, Response> {
     tracing::info!("permanently_delete_document");
@@ -67,3 +67,6 @@ pub async fn permanently_delete_document_handler(
         .data(&response_data)
         .send(StatusCode::OK))
 }
+
+#[cfg(test)]
+mod test;

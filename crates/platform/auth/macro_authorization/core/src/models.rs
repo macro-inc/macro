@@ -38,6 +38,16 @@ impl MacroUserAuthentication {
         self.origin == CredentialOrigin::Session && self.agent_id.is_none()
     }
 
+    /// The grant behind this credential when an account manager holds it,
+    /// rather than the account holder.
+    #[must_use]
+    pub fn account_manager(&self) -> Option<&AccountManagerCredential> {
+        match &self.origin {
+            CredentialOrigin::AccountManager(credential) => Some(credential),
+            _ => None,
+        }
+    }
+
     /// Who this credential acts for: the person, or a program running with
     /// their access. An account manager's credential is never the person,
     /// whatever it signs: another account's agent holds it.
@@ -202,6 +212,16 @@ impl MacroAuthorization {
             Self::Bot(bot) => bot.acting_user.as_ref(),
             Self::Harness(harness) => Some(&harness.acting_user),
             Self::Internal(user) => user.as_ref(),
+        }
+    }
+
+    /// The grant behind the request's credential when an account manager
+    /// sent it. Only a user principal carries one: bots and harnesses verify
+    /// their acting user from their own credential.
+    pub fn account_manager(&self) -> Option<&AccountManagerCredential> {
+        match self {
+            Self::User(user) => user.account_manager(),
+            Self::Bot(_) | Self::Harness(_) | Self::Internal(_) => None,
         }
     }
 

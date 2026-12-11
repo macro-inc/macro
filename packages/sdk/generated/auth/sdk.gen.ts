@@ -770,7 +770,8 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Sets the status every user sees and pushes it to every open app. Macro
-     * staff only.
+     * staff only, and never through an account manager's key: the banner
+     * reaches every user.
      *
      * Authenticate with a Macro session, or from a script with a personal API
      * key (Settings → API keys) in the `x-macro-user-api-key` header. The body
@@ -818,7 +819,9 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Updates a team.
+     * Updates a team. Changing members' roles (`user_role_updates`) is refused
+     * to an account manager's credential: promoting someone to admin outlasts
+     * the manager's revocation. Its other fields stay open to it.
      */
     public patchTeam<ThrowOnError extends boolean = false>(options: Options<PatchTeamData, ThrowOnError>): RequestResult<PatchTeamResponses, PatchTeamErrors, ThrowOnError> {
         return (options.client ?? this.client).patch<PatchTeamResponses, PatchTeamErrors, ThrowOnError>({
@@ -1090,7 +1093,8 @@ export class Sdk extends HeyApiClient {
      * Toggles whether non-admin members may invite users to the team. Teams
      * start with this on (any member can invite); turning it off restricts
      * inviting to team admins and owners. Requires the caller to be an Admin
-     * or Owner of the team.
+     * or Owner of the team, and refuses an account manager: letting every
+     * member invite outsiders outlasts its access.
      */
     public toggleTeamNonAdminInvites<ThrowOnError extends boolean = false>(options?: Options<ToggleTeamNonAdminInvitesData, ThrowOnError>): RequestResult<ToggleTeamNonAdminInvitesResponses, ToggleTeamNonAdminInvitesErrors, ThrowOnError> {
         return (options?.client ?? this.client).post<ToggleTeamNonAdminInvitesResponses, ToggleTeamNonAdminInvitesErrors, ThrowOnError>({ url: '/team/non-admin-invites/toggle', ...options });

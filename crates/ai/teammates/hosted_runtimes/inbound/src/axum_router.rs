@@ -79,6 +79,15 @@ impl<Repo, Plan, Time, EntityAccess, Auth, Attachment>
     }
 }
 
+/// Re-authenticates the caller and refuses an account manager's credential
+/// (403). The team extractor keeps only its receipt, so buying a computer
+/// (it adds to what the team pays) and destroying one (it can't be undone)
+/// take this as an extra argument.
+type NotAccountManagerExtractor<Auth> = macro_authorization_inbound::MacroAuthorizationExtractor<
+    Auth,
+    macro_authorization_inbound::NotAccountManager<macro_authorization_inbound::AnyPrincipal>,
+>;
+
 /// Team routes, to merge at the service root.
 pub fn team_router<Repo, Plan, Time, EntityAccess, Auth, Attachment, S>(
     state: ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>,
@@ -354,6 +363,7 @@ pub async fn purchase<
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
+    _holder: NotAccountManagerExtractor<Auth>,
     State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
     Json(body): Json<PurchaseBody>,
 ) -> Result<Purchased, ComputersHttpError> {
@@ -501,6 +511,7 @@ pub async fn release<
     Attachment: FleetAttachmentSource,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, EntityAccess, Auth>,
+    _holder: NotAccountManagerExtractor<Auth>,
     State(state): State<ComputerRouterState<Repo, Plan, Time, EntityAccess, Auth, Attachment>>,
     Path(computer_id): Path<ComputerId>,
     Json(body): Json<ReleaseBody>,

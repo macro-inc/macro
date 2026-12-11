@@ -702,6 +702,19 @@ fn mutation_actor(ctx: &Context<'_>) -> async_graphql::Result<EntityMutationActo
     Ok(ctx.data::<EntityMutationActor>()?.clone())
 }
 
+/// What an account manager is told when it asks for something revoking it
+/// would not undo: a public link, or a permanent delete.
+pub const ACCOUNT_MANAGER_REFUSAL: &str = "An account manager cannot do this for the account: it would outlast the manager's access or can't be undone. Ask the account holder to do it.";
+
+/// Refuses the request when an account manager's credential sent it.
+fn refuse_account_manager(actor: &EntityMutationActor) -> async_graphql::Result<()> {
+    if actor.account_manager {
+        return Err(async_graphql::Error::new(ACCOUNT_MANAGER_REFUSAL)
+            .extend_with(|_, extensions| extensions.set("code", "FORBIDDEN")));
+    }
+    Ok(())
+}
+
 #[Object]
 impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
     /// Replace a document or initiative's icon and color overrides.
@@ -832,15 +845,22 @@ impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
             inputs.iter().map(|input| entity_input_key(&input.entity)),
         )?;
         validate_share_policy_inputs(&inputs)?;
+        let actor = mutation_actor(ctx)?;
+        let requests = inputs
+            .into_iter()
+            .map(UpdateEntitySharePolicyInput::into_model)
+            .collect::<async_graphql::Result<Vec<_>>>()?;
+        // A public link outlasts an account manager's access and reaches
+        // anybody.
+        if requests
+            .iter()
+            .any(|request| request.policy.opens_public_link())
+        {
+            refuse_account_manager(&actor)?;
+        }
         Ok(EntityMutationPayload::new(
             mutation_service::<S>(ctx)?
-                .update_share_policies(
-                    mutation_actor(ctx)?,
-                    inputs
-                        .into_iter()
-                        .map(UpdateEntitySharePolicyInput::into_model)
-                        .collect::<async_graphql::Result<_>>()?,
-                )
+                .update_share_policies(actor, requests)
                 .await,
         ))
     }
@@ -922,10 +942,12 @@ impl<S: EntityMutationService, E: SoupEntityEdges> EntityMutationRoot<S, E> {
             "deleteEntitiesPermanently",
             entities.iter().map(entity_input_key),
         )?;
+        let actor = mutation_actor(ctx)?;
+        refuse_account_manager(&actor)?;
         Ok(EntityMutationPayload::new(
             mutation_service::<S>(ctx)?
                 .delete_entities_permanently(
-                    mutation_actor(ctx)?,
+                    actor,
                     entities
                         .into_iter()
                         .map(EntityRefInput::into_model)

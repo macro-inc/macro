@@ -172,6 +172,29 @@ impl MacroAuthorizationService for FakeAuth {
         }
     }
 
+    /// `mak_owner` is the owner's own API key; `mak_manager` an account
+    /// manager's key for the owner's account.
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        Report<MacroAuthorizationError>,
+    > {
+        let account_manager = match api_key {
+            "mak_owner" => None,
+            "mak_manager" => Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: macro_uuid::Uuid::nil(),
+                manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+            }),
+            _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
+        };
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: self.authorize("owner").await?,
+            account_manager,
+        })
+    }
+
     async fn authorize_identity(
         &self,
         jwt: &str,
@@ -196,30 +219,6 @@ impl MacroAuthorizationService for FakeAuth {
             _ => {}
         }
         Ok(credential)
-    }
-
-    /// `MANAGER_KEY` is an account manager's credential for the owner.
-    async fn authorize_user_api_key(
-        &self,
-        api_key: &str,
-    ) -> Result<
-        macro_authorization_core::models::AuthorizedUserApiKey,
-        Report<MacroAuthorizationError>,
-    > {
-        if api_key != MANAGER_KEY {
-            return Err(Report::new(MacroAuthorizationError::InvalidCredentials));
-        }
-        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
-            user_context: UserContext {
-                user_id: USER.into(),
-                ..Default::default()
-            },
-            account_manager: Some(macro_authorization_core::models::AccountManagerCredential {
-                grant_id: macro_uuid::Uuid::from_u128(0xA11),
-                manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com".to_owned())
-                    .expect("manager id"),
-            }),
-        })
     }
 
     async fn authorize_bot(
@@ -1350,11 +1349,12 @@ async fn a_program_cannot_create_a_routine_that_writes_as_its_owner() {
     assert_ne!(body, json!(refusal), "{status}");
 }
 
-/// An account manager's credential authenticates as the owner but is another
-/// account's agent: it can neither create a routine that writes as the owner
-/// nor turn one of the owner's routines into one.
+/// A routine that writes as the owner outlasts an account manager's access:
+/// the manager's key is refused one, while the owner's own key and session
+/// get past that refusal, and the manager still creates one that runs as an
+/// agent. Editing and switching one on are covered in the core's tests.
 #[tokio::test]
-async fn an_account_manager_cannot_make_a_routine_write_as_the_owner() {
+async fn an_account_managers_key_cannot_create_a_routine_that_writes_as_the_owner() {
     let app = router_with(service(false), FakeEntityAccessService::owner_only());
     let owner_identity = json!({
         "name": "as me",
@@ -1366,55 +1366,73 @@ async fn an_account_manager_cannot_make_a_routine_write_as_the_owner() {
         },
         "enabled": true,
     });
-    let refusal = "only you can make a routine write as you: an agent or a routine can't create or change one to";
-    let as_manager = |method: &str, uri: &str, body: &Value| {
-        Request::builder()
-            .method(method)
-            .uri(uri)
-            .header(
-                macro_authorization_inbound::USER_API_KEY_HEADER,
-                MANAGER_KEY,
-            )
-            .header(header::CONTENT_TYPE, "application/json")
-            .body(Body::from(body.to_string()))
-            .unwrap()
-    };
-    let read = |response: axum::response::Response| async move {
-        let status = response.status();
-        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
-        let value = serde_json::from_slice::<Value>(&bytes)
-            .unwrap_or_else(|_| json!(String::from_utf8_lossy(&bytes)));
-        (status, value)
+    let refusal = "an account manager can't make a routine write as the account holder, or change or switch on one that does: ask the account holder";
+    let send = |key: &'static str, body: Value| {
+        let app = app.clone();
+        async move {
+            let response = app
+                .oneshot(
+                    Request::builder()
+                        .method("POST")
+                        .uri("/scheduled-actions")
+                        .header("x-macro-user-api-key", key)
+                        .header(header::CONTENT_TYPE, "application/json")
+                        .body(Body::from(body.to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+            let value = serde_json::from_slice(&bytes)
+                .unwrap_or_else(|_| json!(String::from_utf8_lossy(&bytes)));
+            (status, value)
+        }
     };
 
-    let (status, body) = read(
-        app.clone()
-            .oneshot(as_manager("POST", "/scheduled-actions", &owner_identity))
-            .await
-            .unwrap(),
-    )
-    .await;
+    let (status, body) = send("mak_manager", owner_identity.clone()).await;
     assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
     assert_eq!(body, json!(refusal));
+
+    let (status, body) = send("mak_owner", owner_identity.clone()).await;
+    assert_ne!(body, json!(refusal), "{status}");
+    let (status, body) = request(
+        &app,
+        "POST",
+        "/scheduled-actions",
+        "owner",
+        owner_identity.clone(),
+    )
+    .await;
+    assert_ne!(body, json!(refusal), "{status}");
 
     // The manager may still keep an ordinary routine, but not rewrite it to
     // write as the owner.
-    let (status, created) = read(
-        app.clone()
-            .oneshot(as_manager("POST", "/scheduled-actions", &cron_action()))
-            .await
-            .unwrap(),
-    )
-    .await;
+    let (status, created) = send("mak_manager", cron_action()).await;
     assert_eq!(status, StatusCode::CREATED, "{created}");
-    let url = format!("/scheduled-actions/{}", created["id"].as_str().unwrap());
-    let (status, body) = read(
-        app.clone()
-            .oneshot(as_manager("PUT", &url, &owner_identity))
-            .await
-            .unwrap(),
-    )
-    .await;
-    assert_eq!(status, StatusCode::FORBIDDEN, "{body}");
-    assert_eq!(body, json!(refusal));
+    let response = app
+        .clone()
+        .oneshot(
+            Request::builder()
+                .method("PUT")
+                .uri(format!(
+                    "/scheduled-actions/{}",
+                    created["id"].as_str().unwrap()
+                ))
+                .header(
+                    macro_authorization_inbound::USER_API_KEY_HEADER,
+                    MANAGER_KEY,
+                )
+                .header(header::CONTENT_TYPE, "application/json")
+                .body(Body::from(owner_identity.to_string()))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+    assert_eq!(
+        serde_json::from_slice::<Value>(&bytes).unwrap(),
+        json!(refusal)
+    );
 }

@@ -385,6 +385,7 @@ harness_id = { workspace = true, features = ["test-utils"] }
 harnesses_core = { workspace = true, features = ["test-utils"] }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }
+model_user = { workspace = true }
 opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
 schemars = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "net", "test-util"] }

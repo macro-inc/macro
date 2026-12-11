@@ -650,14 +650,15 @@ where
     Ok(Json(ScheduledActionResponse::from(updated)))
 }
 
-/// A person in the app, or a program acting for them: an agent's or a
-/// routine's run (signed claims or the code-execution mark), a bot, or an
-/// internal service.
+/// A person in the app, an account manager holding a credential for their
+/// account, or a program acting for them: an agent's or a routine's run
+/// (signed claims or the code-execution mark), a bot, or an internal service.
 pub(crate) fn requester(
     user: Option<&UserOrInternalAuthorization>,
     headers: &axum::http::HeaderMap,
 ) -> Requester {
     match user {
+        Some(user) if user.user.account_manager().is_some() => Requester::AccountManager,
         Some(user)
             if matches!(user.caller, UserOrInternalCaller::User)
                 && !is_program_run(user.user.attribution(), headers) =>
@@ -1074,9 +1075,9 @@ impl IntoResponse for ScheduledActionApiError {
                 ActionPolicyError::UpdateConflict
                 | ActionPolicyError::TooManySubRoutines
                 | ActionPolicyError::UnreviewedRewrite => StatusCode::CONFLICT,
-                ActionPolicyError::NotSuggesting | ActionPolicyError::OwnerIdentityNeedsPerson => {
-                    StatusCode::FORBIDDEN
-                }
+                ActionPolicyError::NotSuggesting
+                | ActionPolicyError::OwnerIdentityNeedsPerson
+                | ActionPolicyError::OwnerIdentityNeedsAccountHolder => StatusCode::FORBIDDEN,
                 ActionPolicyError::NoFutureFirings
                 | ActionPolicyError::EventManagementDisabled
                 | ActionPolicyError::EmailLabelsDisabled

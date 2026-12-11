@@ -8,6 +8,7 @@ use axum::{
 use documents_core::adapters::DocumentAdapters;
 use entity_access_core::ports::EntityAccessService;
 use macro_authorization_core::ports::MacroAuthorizationService;
+use macro_authorization_inbound::{AnyPrincipal, OptionalMacroAuthorizationExtractor};
 use permissions_types::share_permission::access_level::EditAccessLevel;
 use shared_types::document::DocumentBasic;
 use shared_types::response::GenericSuccessResponse;
@@ -51,7 +52,7 @@ pub struct EditDocumentResponse {
         (status = 500, body = model_error_response::ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(state, access, doc, project), err)]
+#[tracing::instrument(skip(state, access, principal, doc, project), err)]
 pub async fn edit_document_handler<
     T: DocumentService,
     Svc: EntityAccessService,
@@ -59,6 +60,7 @@ pub async fn edit_document_handler<
     Adapters: DocumentAdapters,
 >(
     access: DocumentAccessExtractor<EditAccessLevel, Svc, Auth>,
+    principal: OptionalMacroAuthorizationExtractor<Auth, AnyPrincipal>,
     State(state): State<DocumentRouterState<T, Svc, Auth, Adapters>>,
     doc: Extension<DocumentBasic>,
     Path(Params { document_id }): Path<Params>,
@@ -76,6 +78,17 @@ pub async fn edit_document_handler<
         // its body does.
         agent_attribution::context::refuse_sharing(args.share_permission.is_some())
             .map_err(|refused| DocumentError::Forbidden(refused.to_string()))?;
+        // A public link outlasts an account manager's access and reaches
+        // anybody.
+        if args
+            .share_permission
+            .as_ref()
+            .is_some_and(|share| share.opens_public_link())
+            && let Some(principal) = &principal.authorization
+        {
+            macro_authorization_inbound::refuse_account_manager_principal(principal)
+                .map_err(|refused| DocumentError::Forbidden(refused.message.into_owned()))?;
+        }
 
         state
             .service

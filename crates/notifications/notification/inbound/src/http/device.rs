@@ -10,7 +10,7 @@ use reqwest::StatusCode;
 use {
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOrInternal,
 };
 
 use crate::http::NotificationRouterState;
@@ -28,11 +28,13 @@ where
         .route("/unregister", delete(unregister_device::<S, Auth>))
 }
 
-/// Register a device for push notifications.
+/// Register a device for push notifications. An account manager may not: the
+/// device would keep receiving the account's pushes and call tokens after the
+/// manager's access is revoked.
 #[tracing::instrument(skip(state, user, req))]
 async fn register_device<S: NotificationReader, Auth: MacroAuthorizationService>(
     State(state): State<NotificationRouterState<S, Auth>>,
-    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    user: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Json(req): Json<DeviceRequest>,
 ) -> Result<Json<()>, (StatusCode, Json<ErrorResponse<'static>>)> {
     state

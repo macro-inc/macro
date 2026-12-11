@@ -25,9 +25,11 @@ use {
 };
 use {
     macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::AuthorizationPolicy,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
-    macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::UserOrInternalAuthorization,
 };
 
 #[cfg(test)]
@@ -232,7 +234,9 @@ impl ClaudeModeResponse {
 )]
 pub async fn claude_sign_in_handler<Harnesses, Auth>(
     State(state): State<ClaudeAccessState<Harnesses, Auth>>,
-    caller: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    // Signing the computer into a Claude account the caller picks outlasts
+    // an account manager's access: only the account holder may.
+    caller: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Path(path): Path<HarnessPath>,
 ) -> Result<Json<ClaudeSignInStarted>, ComputerRouteError>
 where
@@ -275,7 +279,9 @@ where
 )]
 pub async fn claude_sign_in_complete_handler<Harnesses, Auth>(
     State(state): State<ClaudeAccessState<Harnesses, Auth>>,
-    caller: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    // Signing the computer into a Claude account the caller picks outlasts
+    // an account manager's access: only the account holder may.
+    caller: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Path(path): Path<HarnessPath>,
     Json(body): Json<ClaudeSignInComplete>,
 ) -> Result<Json<ClaudeSignedIn>, ComputerRouteError>
@@ -434,12 +440,15 @@ where
 
     /// The computer behind the harness, when the caller has `access` and it
     /// is a Macro computer.
-    async fn authorize_computer(
+    async fn authorize_computer<Policy>(
         &self,
-        caller: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+        caller: MacroAuthorizationExtractor<Auth, Policy>,
         harness_id: HarnessId,
         access: HarnessPermission,
-    ) -> Result<ComputerId, ComputerRouteError> {
+    ) -> Result<ComputerId, ComputerRouteError>
+    where
+        Policy: AuthorizationPolicy<Output = UserOrInternalAuthorization>,
+    {
         if !self
             .rollout
             .enabled(&caller.authorization.user.macro_user_id)

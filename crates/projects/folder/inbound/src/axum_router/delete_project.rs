@@ -98,7 +98,8 @@ where
     }))
 }
 
-/// Permanently delete a soft-deleted project and all of its children.
+/// Permanently delete a soft-deleted project and all of its children. An
+/// account manager may not: it can't be undone.
 #[utoipa::path(
     tag = "project",
     delete,
@@ -119,7 +120,10 @@ where
 )]
 pub async fn permanently_delete_project_handler<T, Svc, Auth>(
     State(state): State<ProjectRouterState<T, Svc, Auth>>,
-    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    user: MacroAuthorizationExtractor<
+        Auth,
+        macro_authorization_inbound::NotAccountManager<UserOrInternal>,
+    >,
     access: ProjectAccessLevelExtractor<OwnerAccessLevel, Svc, Auth>,
     Extension(project): Extension<BasicProject>,
 ) -> Result<Json<SuccessResponse>, ProjectError>

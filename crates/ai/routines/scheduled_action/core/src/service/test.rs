@@ -2324,6 +2324,126 @@ async fn only_a_person_makes_a_routine_write_as_them() {
     );
 }
 
+/// An account manager may not make a routine write as the account holder:
+/// not create one, switch one to it, edit or switch one on. It may switch
+/// one off, and keeps every routine that runs as an agent.
+#[tokio::test]
+async fn an_account_manager_cannot_make_a_routine_write_as_the_owner() {
+    let repo = Arc::new(FakeRepo::default());
+    let (tx, mut rx) = tokio::sync::mpsc::channel(32);
+    tokio::spawn(async move { while rx.recv().await.is_some() {} });
+    let svc = ScheduledActionServiceImpl::new(
+        Arc::clone(&repo),
+        Arc::new(FakeExecutor::default()),
+        tx,
+        grants(&repo),
+    )
+    .with_event_routines(Rollout(Some(true)))
+    .with_code(
+        Arc::new(crate::code_check::test::Checker::default()),
+        Arc::new(crate::code_upgrade::NoCodeUpgrades),
+    );
+    let daily = json!({ "type": "cron", "schedule": "0 0 9 * * *", "timezone": "UTC" });
+    let steps = json!([
+        { "type": "code", "title": "Create a task", "source": "export async function main() {}" },
+    ]);
+    let as_macro = program_configuration(daily, steps);
+    let mut as_owner = as_macro.clone();
+    as_owner.task["dangerously_operate_as_user"] = json!(true);
+    let manager = RunCaller {
+        routine: None,
+        correlation: None,
+        requester: Requester::AccountManager,
+    };
+    let person = RunCaller {
+        routine: None,
+        correlation: None,
+        requester: Requester::Person,
+    };
+
+    assert_policy(
+        svc.create_action_from(&user_principal(), as_owner.clone(), manager, None)
+            .await,
+        ActionPolicyError::OwnerIdentityNeedsAccountHolder,
+    );
+    assert_policy(
+        svc.create_action_from_suggestion(
+            &user_principal(),
+            as_owner.clone(),
+            Uuid::from_u128(11),
+            Requester::AccountManager,
+        )
+        .await,
+        ActionPolicyError::OwnerIdentityNeedsAccountHolder,
+    );
+
+    // A routine that runs as an agent stays the manager's to make and edit.
+    let id = svc
+        .create_action_from(&user_principal(), as_macro.clone(), manager, None)
+        .await
+        .unwrap()
+        .into_action()
+        .id
+        .unwrap();
+    let mut renamed = as_macro.clone();
+    renamed.name = "Renamed".into();
+    svc.update_action(edit_receipt(id), update(renamed), Requester::AccountManager)
+        .await
+        .unwrap();
+    assert_policy(
+        svc.update_action(
+            edit_receipt(id),
+            update(as_owner.clone()),
+            Requester::AccountManager,
+        )
+        .await,
+        ActionPolicyError::OwnerIdentityNeedsAccountHolder,
+    );
+
+    // Once the person makes it write as them, the manager may not even
+    // rename it, nor switch it back on; it may only switch it off.
+    svc.update_action(
+        edit_receipt(id),
+        update(as_owner.clone()),
+        Requester::Person,
+    )
+    .await
+    .unwrap();
+    let mut renamed = as_owner.clone();
+    renamed.name = "Renamed again".into();
+    assert_policy(
+        svc.update_action(edit_receipt(id), update(renamed), Requester::AccountManager)
+            .await,
+        ActionPolicyError::OwnerIdentityNeedsAccountHolder,
+    );
+    let mut back_to_macro = as_macro.clone();
+    back_to_macro.name = "Back".into();
+    assert_policy(
+        svc.update_action(
+            edit_receipt(id),
+            update(back_to_macro),
+            Requester::AccountManager,
+        )
+        .await,
+        ActionPolicyError::OwnerIdentityNeedsAccountHolder,
+    );
+    let off = svc
+        .set_enabled(edit_receipt(id), false, Requester::AccountManager)
+        .await
+        .unwrap();
+    assert!(!off.enabled);
+    assert_policy(
+        svc.set_enabled(edit_receipt(id), true, Requester::AccountManager)
+            .await,
+        ActionPolicyError::OwnerIdentityNeedsAccountHolder,
+    );
+    assert!(
+        svc.create_action_from(&user_principal(), as_owner, person, None)
+            .await
+            .is_ok()
+    );
+}
+
 #[tokio::test]
 async fn email_label_triggers_need_their_own_rollout() {
     let enabled = service(true);

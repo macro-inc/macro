@@ -186,7 +186,7 @@ mod creation_by_programs {
             &self,
             jwt: &str,
         ) -> Result<UserContext, Report<MacroAuthorizationError>> {
-            if matches!(jwt, "valid" | "agent" | "routine") {
+            if matches!(jwt, "valid" | "agent" | "routine" | "manager") {
                 return Ok(UserContext {
                     user_id: "macro|owner@example.com".to_owned(),
                     fusion_user_id: "fusion-user-id".to_owned(),
@@ -217,6 +217,18 @@ mod creation_by_programs {
                     credential.origin =
                         macro_authorization_core::models::CredentialOrigin::MacroApiJwt;
                     credential.identity.routine_id = Some(Uuid::nil());
+                }
+                "manager" => {
+                    credential.origin =
+                        macro_authorization_core::models::CredentialOrigin::AccountManager(
+                            macro_authorization_core::models::AccountManagerCredential {
+                                grant_id: Uuid::nil(),
+                                manager_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
+                                    "macro|agent@example.com".to_owned(),
+                                )
+                                .unwrap(),
+                            },
+                        );
                 }
                 _ => {}
             }
@@ -270,6 +282,13 @@ mod creation_by_programs {
                 "{program}"
             );
         }
+    }
+
+    /// The URL would keep writing as the account after an account
+    /// manager's access is revoked.
+    #[tokio::test]
+    async fn an_account_manager_cannot_create_a_webhook() {
+        assert_eq!(create("manager", false).await, StatusCode::FORBIDDEN);
     }
 
     #[tokio::test]

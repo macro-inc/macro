@@ -422,6 +422,14 @@ fn test_router() -> (Router, FakeAuthorizationService) {
             get(policy_handler::<UserOrInternalService>),
         )
         .route("/required/acting-user", get(policy_handler::<ActingUser>))
+        .route(
+            "/required/not-manager",
+            get(policy_handler::<NotAccountManager<UserOrInternal>>),
+        )
+        .route(
+            "/optional/not-manager",
+            get(optional_policy_handler::<NotAccountManager<ActingUser>>),
+        )
         .route("/required/user-only", get(policy_handler::<UserOnly>))
         .route("/required/user-or-bot", get(policy_handler::<UserOrBot>))
         .route("/required/bot-only", get(policy_handler::<BotOnly>))
@@ -1282,6 +1290,89 @@ async fn a_manager_credential_is_refused_only_where_the_account_holder_is_requir
     )
     .await;
     assert_eq!(status, StatusCode::OK);
+}
+
+/// `NotAccountManager` refuses a manager's credential with the refusal that
+/// says why, and serves the account holder's session and own API key, bots
+/// and internal callers as the wrapped policy does.
+#[tokio::test]
+async fn not_account_manager_refuses_only_a_manager_credential() {
+    let (router, _) = test_router();
+
+    for path in ["/required/not-manager", "/optional/not-manager"] {
+        let (status, body) = send(
+            &router,
+            empty_body(user_api_key_request(path, MANAGER_API_KEY)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::FORBIDDEN, "{path}");
+        assert_eq!(
+            body,
+            json!({ "message": ACCOUNT_MANAGER_REFUSAL }),
+            "{path}"
+        );
+
+        let (status, body) = send(
+            &router,
+            empty_body(user_api_key_request(path, VALID_USER_API_KEY)),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(body["acting_entity"], API_KEY_USER_ID, "{path}");
+
+        let (status, body) = send(
+            &router,
+            empty_body(request(path).header("authorization", "Bearer valid")),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{path}");
+        assert_eq!(body["acting_entity"], VALID_USER_ID, "{path}");
+    }
+
+    let (status, _) = send(
+        &router,
+        empty_body(bot_request("/optional/not-manager", "bot-acting")),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+}
+
+#[test]
+fn refuse_account_manager_reads_the_credential_origin() {
+    let manager = AccountManagerCredential {
+        grant_id: Uuid::nil(),
+        manager_user_id: MacroUserIdStr::parse_from_str("macro|agent@example.com")
+            .expect("valid Macro user id")
+            .into_owned(),
+    };
+    let user = |origin| MacroUserAuthentication {
+        origin,
+        agent_id: None,
+        agent_via: None,
+        routine_id: None,
+        artifact_id: None,
+        macro_user_id: MacroUserIdStr::parse_from_str(VALID_USER_ID)
+            .expect("valid Macro user id")
+            .into_owned(),
+        user_context: user_context(VALID_USER_ID, None),
+    };
+
+    let refused = refuse_account_manager(&user(CredentialOrigin::AccountManager(manager)))
+        .expect_err("a manager credential is refused");
+    assert_eq!(refused.status, StatusCode::FORBIDDEN);
+    assert_eq!(refused.message, ACCOUNT_MANAGER_REFUSAL);
+    for origin in [
+        CredentialOrigin::Session,
+        CredentialOrigin::MacroApiJwt,
+        CredentialOrigin::ScopedMacroApiJwt,
+        CredentialOrigin::UserApiKey,
+        CredentialOrigin::Internal,
+    ] {
+        assert!(
+            refuse_account_manager(&user(origin.clone())).is_ok(),
+            "{origin:?}"
+        );
+    }
 }
 
 #[tokio::test]

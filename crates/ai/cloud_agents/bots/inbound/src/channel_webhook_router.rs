@@ -33,11 +33,13 @@ use {
     macro_authorization_core::models::CredentialAttribution,
     macro_authorization_core::models::MacroAuthorization,
     macro_authorization_core::ports::MacroAuthorizationService,
+    macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL,
     macro_authorization_inbound::AnyPrincipal, macro_authorization_inbound::BOT_TOKEN_HEADER,
     macro_authorization_inbound::BotOnly, macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationRejection,
     macro_authorization_inbound::MacroAuthorizationState,
     macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::refuse_account_manager_principal,
 };
 use {
     messages_core::api::MessageCommands, messages_core::models::MessageAttribution,
@@ -224,6 +226,13 @@ where
     AccessSvc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
+    // The mint returns a lasting bot token: an account manager's would
+    // outlast its access.
+    if refuse_account_manager_principal(&authorization.authorization).is_err() {
+        return Err(ChannelBotWebhookHandlerErr::Forbidden(
+            ACCOUNT_MANAGER_REFUSAL,
+        ));
+    }
     let attribution = match &authorization.authorization {
         MacroAuthorization::User(user) => user.attribution(),
         _ => CredentialAttribution::Person,

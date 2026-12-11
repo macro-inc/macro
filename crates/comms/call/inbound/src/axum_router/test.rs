@@ -683,6 +683,8 @@ mod scoped_edits {
         entity_access_core::models::UserTeamInfo,
     };
     use {
+        macro_authorization_core::models::AccountManagerCredential,
+        macro_authorization_core::models::AuthorizedUserApiKey,
         macro_authorization_core::models::InternalIdentityClaims,
         macro_authorization_core::models::MacroAuthorizationError,
         macro_authorization_core::models::ValidatedCredential,
@@ -724,6 +726,26 @@ mod scoped_edits {
             _claims: InternalIdentityClaims,
         ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
             Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+        }
+
+        /// `mak_owner` is the owner's own API key; `mak_manager` an
+        /// account manager's key for the owner's account.
+        async fn authorize_user_api_key(
+            &self,
+            api_key: &str,
+        ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+            let account_manager = match api_key {
+                "mak_owner" => None,
+                "mak_manager" => Some(AccountManagerCredential {
+                    grant_id: Uuid::nil(),
+                    manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                }),
+                _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
+            };
+            Ok(AuthorizedUserApiKey {
+                user_context: self.authorize("owner").await?,
+                account_manager,
+            })
         }
     }
 
@@ -892,6 +914,64 @@ mod scoped_edits {
             .unwrap();
         assert_eq!(response.status(), StatusCode::NO_CONTENT);
         assert_eq!(*shares.lock().unwrap(), [false, true]);
+    }
+
+    /// Deleting a call record can't be undone: an account manager's key is
+    /// refused before the service runs, while the owner's session and own
+    /// API key delete.
+    #[tokio::test]
+    async fn delete_call_record_refuses_an_account_managers_key() {
+        let call_id = Uuid::now_v7();
+        let refused = {
+            let mut service = MockCallService::new();
+            service.expect_delete_call_record().never();
+            call_router(CallRouterState::new(
+                Arc::new(service),
+                Arc::new(OwnedCalls),
+                MacroAuthorizationState::new(Arc::new(Auth)),
+            ))
+            .oneshot(
+                Request::delete(format!("/record/{call_id}"))
+                    .header("x-macro-user-api-key", "mak_manager")
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap()
+        };
+        assert_eq!(refused.status(), StatusCode::FORBIDDEN);
+        let body = axum::body::to_bytes(refused.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&body)
+                .contains(macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL)
+        );
+
+        for (header, value) in [
+            ("x-macro-user-api-key", "mak_owner".to_owned()),
+            ("authorization", "Bearer owner".to_owned()),
+        ] {
+            let mut service = MockCallService::new();
+            service
+                .expect_delete_call_record()
+                .times(1)
+                .returning(|_| Box::pin(async { Ok(()) }));
+            let response = call_router(CallRouterState::new(
+                Arc::new(service),
+                Arc::new(OwnedCalls),
+                MacroAuthorizationState::new(Arc::new(Auth)),
+            ))
+            .oneshot(
+                Request::delete(format!("/record/{call_id}"))
+                    .header(header, value)
+                    .body(Body::empty())
+                    .unwrap(),
+            )
+            .await
+            .unwrap();
+            assert_eq!(response.status(), StatusCode::NO_CONTENT, "{header}");
+        }
     }
 }
 

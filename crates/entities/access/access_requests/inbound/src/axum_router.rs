@@ -107,6 +107,19 @@ impl TargetPath {
         }
         Ok(())
     }
+    /// A grant lasts past an account manager's revocation and can reach any
+    /// account, the manager's own included, so a manager's key may take
+    /// access away but never give it.
+    fn require_grantor(
+        authorization: &macro_authorization_core::models::MacroUserAuthentication,
+        grants: bool,
+    ) -> Result<(), RequestError> {
+        if grants && authorization.account_manager().is_some() {
+            tracing::warn!("refused an access grant to an account manager");
+            return Err(RequestError::Forbidden);
+        }
+        Ok(())
+    }
     fn recipient(&self) -> Result<MacroUserIdStr<'static>, RequestError> {
         MacroUserIdStr::try_from(self.user_id.clone().ok_or(RequestError::NotFound)?)
             .map_err(|_| RequestError::NotFound)
@@ -260,6 +273,7 @@ where
     Auth: MacroAuthorizationService,
 {
     path.require_decider(&user.authorization)?;
+    TargetPath::require_grantor(&user.authorization, body.granted_level.is_some())?;
     Ok(Json(
         state
             .service
@@ -316,6 +330,7 @@ where
     Auth: MacroAuthorizationService,
 {
     path.require_decider(&user.authorization)?;
+    TargetPath::require_grantor(&user.authorization, body.access_level.is_some())?;
     Ok(Json(
         state
             .service
@@ -358,3 +373,6 @@ where
             .await?,
     ))
 }
+
+#[cfg(test)]
+mod test;

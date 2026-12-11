@@ -50,12 +50,13 @@ pub use macro_authorization::MacroAuthorizationExtractor;
 pub use optional::OptionalMacroAuthorizationExtractor;
 pub use permission_gated::{SDK_RECEIVER_HEADER, SdkReceiver, request_is_permission_gated};
 pub use policy::{
-    AccountHolderOrInternal, ActingUser, ActingUserAuthorization, AnyPrincipal,
-    AuthorizationPolicy, BotOnly, HarnessOnly, InternalAuthorization, InternalEntity, InternalOnly,
-    UserBotOrHarness, UserBotOrHarnessAuthorization, UserBotOrHarnessEntity, UserOnly, UserOrBot,
-    UserOrBotAuthorization, UserOrBotEntity, UserOrInternal, UserOrInternalAuthorization,
-    UserOrInternalCaller, UserOrInternalEntity, UserOrInternalService,
-    UserOrInternalServiceAuthorization,
+    ACCOUNT_MANAGER_REFUSAL, AccountHolderOrInternal, ActingUser, ActingUserAuthorization,
+    AnyPrincipal, AuthorizationPolicy, BotOnly, HarnessOnly, InternalAuthorization, InternalEntity,
+    InternalOnly, NotAccountManager, UserBotOrHarness, UserBotOrHarnessAuthorization,
+    UserBotOrHarnessEntity, UserOnly, UserOrBot, UserOrBotAuthorization, UserOrBotEntity,
+    UserOrInternal, UserOrInternalAuthorization, UserOrInternalCaller, UserOrInternalEntity,
+    UserOrInternalService, UserOrInternalServiceAuthorization, refuse_account_manager,
+    refuse_account_manager_principal,
 };
 pub use program::{CODE_EXECUTION_HEADER, PROGRAM_SIGN_IN_REFUSAL, is_agent_run, is_program_run};
 pub use program_json::{request_is_program, rewrite_program_json};

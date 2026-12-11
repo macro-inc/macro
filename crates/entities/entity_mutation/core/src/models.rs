@@ -11,6 +11,10 @@ pub struct EntityMutationActor {
     pub user_id: MacroUserIdStr<'static>,
     /// Organization id attached to the authenticated request, when present.
     pub organization_id: Option<i64>,
+    /// Whether an account manager's credential sent the request, rather than
+    /// the account holder. A manager may not open a public link or delete
+    /// permanently: neither is undone by revoking the manager.
+    pub account_manager: bool,
 }
 
 /// Request to update an entity's display name.

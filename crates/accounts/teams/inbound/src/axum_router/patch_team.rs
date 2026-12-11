@@ -1,9 +1,20 @@
-use axum::{Json, extract::State};
+use axum::{
+    Json,
+    extract::State,
+    response::{IntoResponse, Response},
+};
 use macro_authorization_core::ports::MacroAuthorizationService;
 use model_error_response::ErrorResponse;
+use permissions_types::share_permission::LinkShare;
 use {
     entity_access_core::models::AdminTeamRole, entity_access_core::ports::EntityAccessService,
     entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
+};
+use {
+    macro_authorization_inbound::AnyPrincipal,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::MacroAuthorizationRejection,
+    macro_authorization_inbound::refuse_account_manager_principal,
 };
 
 use teams_core::{
@@ -11,9 +22,31 @@ use teams_core::{
     team_repo::TeamService,
 };
 
-use super::TeamRouterState;
+use super::{TeamHttpError, TeamRouterState};
 
-/// Updates a team.
+/// Why a team patch failed.
+#[derive(Debug, thiserror::Error)]
+pub enum PatchTeamHttpError {
+    /// An account manager's credential asked to change members' roles.
+    #[error(transparent)]
+    Refused(#[from] MacroAuthorizationRejection),
+    /// The team service failed.
+    #[error(transparent)]
+    Team(#[from] TeamHttpError<TeamError>),
+}
+
+impl IntoResponse for PatchTeamHttpError {
+    fn into_response(self) -> Response {
+        match self {
+            Self::Refused(rejection) => rejection.into_response(),
+            Self::Team(error) => error.into_response(),
+        }
+    }
+}
+
+/// Updates a team. Changing members' roles (`user_role_updates`) is refused
+/// to an account manager's credential: promoting someone to admin outlasts
+/// the manager's revocation. Its other fields stay open to it.
 #[utoipa::path(
     patch,
     path = "/team",
@@ -35,12 +68,22 @@ pub async fn handler<
     Auth: MacroAuthorizationService,
 >(
     access: MacroUserTeamExtractorV2<AdminTeamRole, Eas, Auth>,
+    principal: MacroAuthorizationExtractor<Auth, AnyPrincipal>,
     State(state): State<TeamRouterState<T, Eas, Auth>>,
     Json(req): Json<PatchTeamRequest>,
-) -> Result<(), crate::axum_router::TeamHttpError<TeamError>> {
+) -> Result<(), PatchTeamHttpError> {
+    // Roles, member CRM access and a public default link outlast an
+    // account manager's access; renaming and the rest stay open to it.
+    if req.user_role_updates.is_some()
+        || req.member_crm_access.is_some()
+        || matches!(req.default_link_share, Some(Some(LinkShare::Public)))
+    {
+        refuse_account_manager_principal(&principal.authorization)?;
+    }
     state
         .service
         .patch_team(access.entity_access_receipt, &req)
-        .await?;
+        .await
+        .map_err(TeamHttpError)?;
     Ok(())
 }

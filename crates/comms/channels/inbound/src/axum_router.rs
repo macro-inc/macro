@@ -55,6 +55,15 @@ use {
     macro_authorization_inbound::UserOrInternal,
 };
 
+/// Refuses an account manager's credential (403) and admits any other
+/// principal. For channel routes whose effect outlasts the manager's
+/// revocation: a join code is a bearer link to the channel, and an added
+/// participant keeps the channel and its history.
+type NotAccountManagerExtractor<Auth> = MacroAuthorizationExtractor<
+    Auth,
+    macro_authorization_inbound::NotAccountManager<macro_authorization_inbound::AnyPrincipal>,
+>;
+
 /// State for the channels router.
 pub struct ChannelsRouterState<S, Svc, Auth> {
     service: Arc<S>,
@@ -416,6 +425,9 @@ pub async fn delete_channel_handler<
 }
 
 /// Handler for `POST /channels/{channel_id}/participants`.
+///
+/// Refuses an account manager's key (403): a participant it adds keeps the
+/// channel and its history after the manager's access is revoked.
 #[utoipa::path(
     post,
     tag = "channels",
@@ -441,6 +453,7 @@ pub async fn add_participants_handler<
     Auth: MacroAuthorizationService,
 >(
     State(state): State<ChannelsRouterState<S, Svc, Auth>>,
+    _holder: NotAccountManagerExtractor<Auth>,
     access: ChannelAccessLevelExtractor<MemberParticipantRole, Svc, Auth>,
     Json(req): Json<AddParticipantsRequest>,
 ) -> Result<StatusCode, ChannelsHandlerErr> {
@@ -551,6 +564,9 @@ pub async fn remove_participants_handler<
 }
 
 /// Handler for `GET /channels/{channel_id}/join-link`.
+///
+/// Refuses an account manager's key (403): the join code is a bearer link to
+/// the channel that still works after the manager's access is revoked.
 #[utoipa::path(
     get,
     tag = "channels",
@@ -575,6 +591,7 @@ pub async fn get_channel_join_link_handler<
     Auth: MacroAuthorizationService,
 >(
     State(state): State<ChannelsRouterState<S, Svc, Auth>>,
+    _holder: NotAccountManagerExtractor<Auth>,
     access: ChannelAccessLevelExtractor<MemberParticipantRole, Svc, Auth>,
 ) -> Result<Json<ChannelJoinCodeResponse>, ChannelsHandlerErr> {
     let channel_id = channel_id_from_receipt(&access.entity_access_receipt)?;

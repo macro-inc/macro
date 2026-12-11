@@ -635,7 +635,8 @@ type CompleteMutationRoot {
 	"""
 	ensureInitiativeFolder(initiativeId: ID!): ID!
 	"""
-	Delete an initiative after its owner capability has been verified.
+	Delete an initiative after its owner capability has been verified. The
+	delete purges it, so an account manager may not.
 	"""
 	deleteInitiative(initiativeId: ID!): Boolean!
 	"""

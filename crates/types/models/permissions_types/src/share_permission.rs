@@ -191,5 +191,20 @@ pub struct UpdateSharePermissionRequestV2 {
     pub channel_share_permissions: Option<Vec<UpdateChannelSharePermission>>,
 }
 
+impl UpdateSharePermissionRequestV2 {
+    /// Whether the update may open or widen a link that admits anyone: it
+    /// sets the link public, or changes the link's level without restating it
+    /// as a team link or turning it off (an existing public link would get
+    /// the new level). An account manager may not: the link outlasts its
+    /// access and reaches anybody.
+    pub fn opens_public_link(&self) -> bool {
+        match self.link_share {
+            Some(Some(LinkShare::Public)) => true,
+            Some(Some(LinkShare::Team)) | Some(None) => false,
+            None => matches!(self.link_share_access_level, Some(Some(_))),
+        }
+    }
+}
+
 #[cfg(test)]
 mod test;

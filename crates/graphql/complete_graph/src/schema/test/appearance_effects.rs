@@ -136,6 +136,7 @@ async fn missing_appearance_row_is_reported_without_losing_the_commit() {
     .data(EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
         organization_id: None,
+        account_manager: false,
     })
     .finish();
     let response = schema

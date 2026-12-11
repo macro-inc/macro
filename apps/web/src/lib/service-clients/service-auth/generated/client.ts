@@ -4651,7 +4651,8 @@ is the new status:
 Messages are trimmed and must be 1–500 characters. Every call is kept in
 the history, even when it repeats the current status.
  * @summary Sets the status every user sees and pushes it to every open app. Macro
-staff only.
+staff only, and never through an account manager's key: the banner
+reaches every user.
  */
 export type setSystemStatusResponse200 = {
   data: StatusUpdate;
@@ -4982,7 +4983,9 @@ export const deleteTeam = async (
 };
 
 /**
- * @summary Updates a team.
+ * @summary Updates a team. Changing members' roles (`user_role_updates`) is refused
+to an account manager's credential: promoting someone to admin outlasts
+the manager's revocation. Its other fields stay open to it.
  */
 export type patchTeamResponse200 = {
   data: void;
@@ -6563,7 +6566,8 @@ export const patchTeamMemberPlan = async (
  * @summary Toggles whether non-admin members may invite users to the team. Teams
 start with this on (any member can invite); turning it off restricts
 inviting to team admins and owners. Requires the caller to be an Admin
-or Owner of the team.
+or Owner of the team, and refuses an account manager: letting every
+member invite outsiders outlasts its access.
  */
 export type toggleTeamNonAdminInvitesResponse200 = {
   data: ToggleNonAdminInvitesResponse;

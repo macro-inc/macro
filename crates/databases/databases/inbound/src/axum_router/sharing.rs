@@ -40,21 +40,30 @@ where
         (status = 401, body = ErrorResponse), (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse), (status = 409, body = ErrorResponse),
         (status = 500, body = ErrorResponse)))]
-#[tracing::instrument(err, skip_all)]
+#[tracing::instrument(err(Debug), skip_all)]
 pub async fn update_permissions_handler<Service, EntityAccess, Authorization>(
     access: DatabaseAccessLevelExtractor<OwnerAccessLevel, EntityAccess, Authorization>,
+    principal: macro_authorization_inbound::MacroAuthorizationExtractor<
+        Authorization,
+        macro_authorization_inbound::AnyPrincipal,
+    >,
     State(state): State<DatabasesRouterState<Service, EntityAccess, Authorization>>,
     Json(request): Json<UpdateSharePermissionRequestV2>,
-) -> Result<Json<SharePermissionV2>, DatabaseApiError>
+) -> Result<Json<SharePermissionV2>, axum::response::Response>
 where
     Service: DatabasesService + DatabaseSharingService,
     EntityAccess: EntityAccessService,
     Authorization: MacroAuthorizationService,
 {
+    // A public link outlasts an account manager's access and reaches anybody.
+    if request.opens_public_link() {
+        macro_authorization_inbound::refuse_account_manager_principal(&principal.authorization)
+            .map_err(axum::response::IntoResponse::into_response)?;
+    }
     state
         .service
         .update_share_permissions(access.entity_access_receipt, request)
         .await
         .map(Json)
-        .map_err(Into::into)
+        .map_err(|error| axum::response::IntoResponse::into_response(DatabaseApiError::from(error)))
 }

@@ -347,6 +347,11 @@ pub enum ActionPolicyError {
     )]
     OwnerIdentityNeedsPerson,
     #[error(
+        "an account manager can't make a routine write as the account holder, or change or \
+         switch on one that does: ask the account holder"
+    )]
+    OwnerIdentityNeedsAccountHolder,
+    #[error(
         "only a routine's run can spawn its sub-routines; create a routine with \
          `macro.routines.create` here"
     )]
@@ -503,6 +508,11 @@ pub enum Requester {
     /// A program acting for them: an agent's or a routine's run
     /// (`macro_authorization_inbound::is_program_run`), or an internal caller.
     Program,
+    /// An account manager holding a credential for the person's account. It
+    /// may not create, change or switch on a routine that writes as them:
+    /// the routine would go on acting as them after the manager's access is
+    /// revoked. Everything a program may not do, it may not either.
+    AccountManager,
 }
 
 /// Which of a person's routines a list holds.

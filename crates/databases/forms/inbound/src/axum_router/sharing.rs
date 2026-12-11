@@ -38,21 +38,33 @@ where
     responses((status = 200, body = SharePermissionV2), (status = 400, body = FormErrorResponse),
         (status = 401, body = FormErrorResponse), (status = 403, body = FormErrorResponse), (status = 404, body = FormErrorResponse),
         (status = 500, body = FormErrorResponse)))]
-#[tracing::instrument(err, skip_all)]
+#[tracing::instrument(err(Debug), skip_all)]
 pub async fn update_form_permissions_handler<Service, EntityAccess, Authorization>(
     access: FormReceipt<OwnerAccessLevel, EntityAccess, Authorization>,
+    principal: macro_authorization_inbound::MacroAuthorizationExtractor<
+        Authorization,
+        macro_authorization_inbound::AnyPrincipal,
+    >,
     State(state): State<FormsRouterState<Service, EntityAccess, Authorization>>,
     Json(request): Json<UpdateSharePermissionRequestV2>,
-) -> Result<Json<SharePermissionV2>, FormsApiError>
+) -> Result<Json<SharePermissionV2>, axum::response::Response>
 where
     Service: FormSharingService,
     EntityAccess: EntityAccessService,
     Authorization: MacroAuthorizationService,
 {
+    // A public link outlasts an account manager's access and reaches anybody.
+    if request.opens_public_link() {
+        macro_authorization_inbound::refuse_account_manager_principal(&principal.authorization)
+            .map_err(axum::response::IntoResponse::into_response)?;
+    }
     Ok(Json(
         state
             .service
             .update_share_permissions(access.receipt, request)
-            .await?,
+            .await
+            .map_err(|error| {
+                axum::response::IntoResponse::into_response(FormsApiError::from(error))
+            })?,
     ))
 }

@@ -18,10 +18,8 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
   routine steps alone. The program header alone never holds.
 - An account manager's credential is `CredentialAttribution::AccountManager`
   whatever else it carries: never `Person`, so both `is_program_run` and
-  `is_agent_run` count it. `request_is_program` resolves a user API key to
-  tell (a person's own key and a manager's are both `mak_`) and keeps the
-  answer on the request, so the route's own authorization doesn't look it up
-  again.
+  `is_agent_run` count it. `request_is_program` resolves a user API key once
+  and keeps the answer on the request for the route.
 - A routine step running as its owner signs only `routine_id`: never test
   `agent_id` alone for "is this a person". An artifact's page signs
   `artifact_id`, which `attribution()` reads first as `Artifact`; both
@@ -29,19 +27,19 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
 - Use `AccountHolderOrInternal` on anything that mints credentials, changes
   sign-in, deletes the account or changes its managers: it excludes account
   managers and scoped Macro API tokens (`agent_scope` or `artifact_id`).
-- A manager credential resolves only while its grant is active and the
-  manager is the agent teammate of a team the managed person is on
-  (`find_key_owner`); leaving the team stops it without a write.
-- Read the credential only through
-  `macro_auth::credential::request_credential`. Conflicting explicit
-  credentials are 400 `conflicting_credentials`; an ambient cookie beside
-  another credential is not a conflict.
+- Wrap the policy in `NotAccountManager<_>` (or call `refuse_account_manager`)
+  on anything that outlasts a manager's revocation (webhooks, public links,
+  access grants, invites, devices, connectors, bots, owner routines), moves
+  money, or can't be undone: 403 by origin. Other routes serve a manager.
+- A manager credential resolves only while its grant is active and the agent
+  shares a team with the person (`find_key_owner`).
+- Read the credential only through `macro_auth::credential::request_credential`;
+  conflicting explicit credentials are 400 (an ambient cookie isn't one).
 - A valid principal the policy doesn't admit is 403, not 401.
 - Spans record `auth.credential` and the opaque `auth.principal_id`; never the
   user id or its hash: it is an email.
-- Bot and user-API-key authorizers are required (`NoBotAuthorizer`,
-  `NoUserApiKeyAuthorizer` opt out); services with MacroDB wire the `Pg*`
-  ones, as `services/calendar_service` does.
+- Bot and user-API-key authorizers are required (`No*Authorizer` opts out);
+  services with MacroDB wire the `Pg*` ones.
 - Layer `rewrite_program_json` inside compression so it reads the handler's
   JSON.
 - `mark_harness_token_used` writes at most once a minute and skips a locked

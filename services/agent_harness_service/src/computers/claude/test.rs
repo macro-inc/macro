@@ -41,6 +41,106 @@ impl macro_authorization_core::ports::JwtValidator for TestIdentity {
     }
 }
 
+/// An account manager's key for the owner's account.
+const MANAGER_KEY: &str = "mak_manager";
+/// The owner's own API key.
+const OWNER_KEY: &str = "mak_owner";
+
+/// Admits [`MANAGER_KEY`] and [`OWNER_KEY`], both acting as the owner.
+#[derive(Clone)]
+struct Keys;
+
+impl macro_authorization_core::ports::UserApiKeyAuthorizer for Keys {
+    async fn authorize_user_api_key(
+        &self,
+        api_key: &str,
+    ) -> Result<
+        macro_authorization_core::models::AuthorizedUserApiKey,
+        rootcause::Report<macro_authorization_core::models::MacroAuthorizationError>,
+    > {
+        let account_manager = match api_key {
+            OWNER_KEY => None,
+            MANAGER_KEY => Some(macro_authorization_core::models::AccountManagerCredential {
+                grant_id: uuid::Uuid::nil(),
+                manager_user_id: macro_user_id::user_id::MacroUserIdStr::try_from(
+                    "macro|agent@example.com".to_owned(),
+                )
+                .unwrap(),
+            }),
+            _ => {
+                return Err(rootcause::Report::new(
+                    macro_authorization_core::models::MacroAuthorizationError::InvalidCredentials,
+                ));
+            }
+        };
+        Ok(macro_authorization_core::models::AuthorizedUserApiKey {
+            user_context: model_user::UserContext {
+                user_id: "macro|owner@example.com".to_owned(),
+                fusion_user_id: "test-user".to_owned(),
+                permissions: None,
+                organization_id: None,
+            },
+            account_manager,
+        })
+    }
+}
+
+/// Signing the computer into a Claude account outlasts an account manager's
+/// access: its key is refused before harnessd hears of it, while the owner's
+/// own key and session still start and complete a sign-in.
+#[tokio::test]
+async fn an_account_managers_key_cannot_sign_a_computer_in_to_claude() {
+    use axum::{
+        body::{Body, to_bytes},
+        http::{Request, StatusCode},
+    };
+    use harness_id::HarnessId;
+    use tower::ServiceExt as _;
+
+    let (app, transport, _tasks) = claude_routes(true, FleetAttachment::Attached, None);
+    let routes = [
+        ("claude-sign-in", ""),
+        ("claude-sign-in/complete", r#"{"code":"test-code"}"#),
+    ];
+    let send = |suffix: &str, body: &'static str, header: &str, value: &str| {
+        app.clone().oneshot(
+            Request::post(format!("/harnesses/{}/{suffix}", HarnessId::TEST_A))
+                .header(header, value)
+                .header("content-type", "application/json")
+                .body(Body::from(body))
+                .unwrap(),
+        )
+    };
+    for (suffix, body) in routes {
+        let response = send(suffix, body, "x-macro-user-api-key", MANAGER_KEY)
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN, "{suffix}");
+        let text = to_bytes(response.into_body(), 4096).await.unwrap();
+        assert!(
+            String::from_utf8_lossy(&text)
+                .contains(macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL),
+            "{suffix}"
+        );
+    }
+    assert!(transport.requests.lock().unwrap().is_empty());
+
+    for (header, value) in [
+        ("x-macro-user-api-key", OWNER_KEY),
+        ("authorization", "Bearer owner"),
+    ] {
+        for (suffix, body) in routes {
+            let response = send(suffix, body, header, value).await.unwrap();
+            assert_ne!(
+                response.status(),
+                StatusCode::FORBIDDEN,
+                "{header} {suffix}"
+            );
+        }
+    }
+    assert_eq!(transport.requests.lock().unwrap().len(), 4);
+}
+
 #[tokio::test]
 async fn computer_routes_require_harness_management_and_mode_reads_persisted_state() {
     computer_route_access(true, None, FleetAttachment::Attached).await;
@@ -95,7 +195,6 @@ fn claude_routes(
     use {
         macro_authorization_core::models::InternalAuthConfig,
         macro_authorization_core::ports::NoBotAuthorizer,
-        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
         macro_authorization_core::service::MacroAuthorizationServiceImpl,
         macro_authorization_inbound::MacroAuthorizationState,
     };
@@ -167,7 +266,7 @@ fn claude_routes(
             default_user_id: None,
         },
         NoBotAuthorizer,
-        NoUserApiKeyAuthorizer,
+        Keys,
     );
     let tasks = tokio_util::task::TaskTracker::new();
     let mut flags = feature_flags_core::fake::FakeFeatureFlags::default();

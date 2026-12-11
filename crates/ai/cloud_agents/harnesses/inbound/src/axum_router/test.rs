@@ -44,9 +44,12 @@ mod approve_pairing_route {
     use axum::body::Body;
     use axum::http::Request;
     use harnesses_core::ports::MockHarnessService;
+    use macro_user_id::user_id::MacroUserIdStr;
     use rootcause::Report;
     use tower::ServiceExt;
     use {
+        macro_authorization_core::models::AccountManagerCredential,
+        macro_authorization_core::models::AuthorizedUserApiKey,
         macro_authorization_core::models::CredentialOrigin,
         macro_authorization_core::models::InternalAuthConfig,
         macro_authorization_core::models::MacroAuthorizationError,
@@ -54,7 +57,7 @@ mod approve_pairing_route {
         macro_authorization_core::models::ValidatedIdentity,
         macro_authorization_core::ports::JwtValidator,
         macro_authorization_core::ports::NoBotAuthorizer,
-        macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+        macro_authorization_core::ports::UserApiKeyAuthorizer,
         macro_authorization_core::service::MacroAuthorizationServiceImpl,
         macro_authorization_inbound::MacroAuthorizationState,
     };
@@ -94,6 +97,40 @@ mod approve_pairing_route {
         }
     }
 
+    /// An account manager's key for [`PERSON`]'s account.
+    const MANAGER_KEY: &str = "mak_manager";
+    /// [`PERSON`]'s own API key.
+    const OWN_KEY: &str = "mak_own";
+
+    /// Admits [`MANAGER_KEY`] and [`OWN_KEY`], both acting as [`PERSON`].
+    #[derive(Clone)]
+    struct Keys;
+
+    impl UserApiKeyAuthorizer for Keys {
+        async fn authorize_user_api_key(
+            &self,
+            api_key: &str,
+        ) -> Result<AuthorizedUserApiKey, Report<MacroAuthorizationError>> {
+            let account_manager = match api_key {
+                OWN_KEY => None,
+                MANAGER_KEY => Some(AccountManagerCredential {
+                    grant_id: uuid::Uuid::nil(),
+                    manager_user_id: MacroUserIdStr::try_from("macro|agent@example.com").unwrap(),
+                }),
+                _ => return Err(Report::new(MacroAuthorizationError::InvalidCredentials)),
+            };
+            Ok(AuthorizedUserApiKey {
+                user_context: model_user::UserContext {
+                    user_id: PERSON.to_owned(),
+                    fusion_user_id: "fusion-user".to_owned(),
+                    permissions: None,
+                    organization_id: None,
+                },
+                account_manager,
+            })
+        }
+    }
+
     fn router(service: MockHarnessService) -> axum::Router {
         let authorization =
             MacroAuthorizationState::new(Arc::new(MacroAuthorizationServiceImpl::new(
@@ -103,7 +140,7 @@ mod approve_pairing_route {
                     default_user_id: None,
                 },
                 NoBotAuthorizer,
-                NoUserApiKeyAuthorizer,
+                Keys,
             )));
         harnesses_router(HarnessesRouterState::new(service, authorization))
     }
@@ -154,5 +191,51 @@ mod approve_pairing_route {
         let response = router(service).oneshot(approve(PERSON)).await.unwrap();
 
         assert_eq!(response.status(), StatusCode::OK);
+    }
+
+    /// The harness's settings outlast the manager's access, and turning on
+    /// `allow_permission_bypass` lets agents run unchecked on the person's
+    /// computer: an account manager's key may not patch a harness, while the
+    /// person's session and own key may.
+    #[tokio::test]
+    async fn an_account_managers_key_cannot_patch_a_harness() {
+        let patch = |header: &str, value: &str| {
+            Request::patch(format!("/harnesses/{}", HarnessId::TEST_A))
+                .header(header, value)
+                .header("content-type", "application/json")
+                .body(Body::from(r#"{"allow_permission_bypass":true}"#))
+                .unwrap()
+        };
+
+        let mut service = MockHarnessService::new();
+        service.expect_patch_harness().never();
+        let response = router(service)
+            .oneshot(patch("x-macro-user-api-key", MANAGER_KEY))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let body = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        assert!(
+            String::from_utf8_lossy(&body)
+                .contains(macro_authorization_inbound::ACCOUNT_MANAGER_REFUSAL)
+        );
+
+        for (header, value) in [
+            ("x-macro-user-api-key", OWN_KEY.to_owned()),
+            ("authorization", format!("Bearer {PERSON}")),
+        ] {
+            let mut service = MockHarnessService::new();
+            service
+                .expect_patch_harness()
+                .times(1)
+                .returning(|_, _, _| Box::pin(async { Ok(harness(true)) }));
+            let response = router(service)
+                .oneshot(patch(header, &value))
+                .await
+                .unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{header}");
+        }
     }
 }

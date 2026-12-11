@@ -1512,6 +1512,9 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Handler for `GET /channels/{channel_id}/join-link`.
+     *
+     * Refuses an account manager's key (403): the join code is a bearer link to
+     * the channel that still works after the manager's access is revoked.
      */
     public getChannelJoinLink<ThrowOnError extends boolean = false>(options: Options<GetChannelJoinLinkData, ThrowOnError>): RequestResult<GetChannelJoinLinkResponses, GetChannelJoinLinkErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetChannelJoinLinkResponses, GetChannelJoinLinkErrors, ThrowOnError>({ url: '/channels/{channel_id}/join-link', ...options });
@@ -1547,6 +1550,9 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Handler for `POST /channels/{channel_id}/participants`.
+     *
+     * Refuses an account manager's key (403): a participant it adds keeps the
+     * channel and its history after the manager's access is revoked.
      */
     public addParticipants<ThrowOnError extends boolean = false>(options: Options<AddParticipantsData, ThrowOnError>): RequestResult<AddParticipantsResponses, AddParticipantsErrors, ThrowOnError> {
         return (options.client ?? this.client).post<AddParticipantsResponses, AddParticipantsErrors, ThrowOnError>({
@@ -4682,7 +4688,8 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Delete the initiative the caller owns.
+     * Delete the initiative the caller owns. The delete purges it, so an
+     * account manager may not.
      */
     public deleteInitiative<ThrowOnError extends boolean = false>(options: Options<DeleteInitiativeData, ThrowOnError>): RequestResult<DeleteInitiativeResponses, DeleteInitiativeErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<DeleteInitiativeResponses, DeleteInitiativeErrors, ThrowOnError>({ url: '/initiatives/{initiative_id}', ...options });
@@ -5623,7 +5630,8 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Permanently delete a soft-deleted project and all of its children.
+     * Permanently delete a soft-deleted project and all of its children. An
+     * account manager may not: it can't be undone.
      */
     public permanentlyDeleteProject<ThrowOnError extends boolean = false>(options: Options<PermanentlyDeleteProjectData, ThrowOnError>): RequestResult<PermanentlyDeleteProjectResponses, PermanentlyDeleteProjectErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<PermanentlyDeleteProjectResponses, PermanentlyDeleteProjectErrors, ThrowOnError>({ url: '/projects/{id}/permanent', ...options });
@@ -6194,7 +6202,8 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Create a webhook.
+     * Create a webhook. An account manager may not: the webhook would keep
+     * delivering the account's events after the manager's access is revoked.
      */
     public createWebhook<ThrowOnError extends boolean = false>(options: Options<CreateWebhookData, ThrowOnError>): RequestResult<CreateWebhookResponses, CreateWebhookErrors, ThrowOnError> {
         return (options.client ?? this.client).post<CreateWebhookResponses, CreateWebhookErrors, ThrowOnError>({
@@ -6222,7 +6231,8 @@ export class Sdk extends HeyApiClient {
     }
 
     /**
-     * Patch a webhook.
+     * Patch a webhook. An account manager may not, for the reason it may not
+     * create one.
      */
     public patchWebhook<ThrowOnError extends boolean = false>(options: Options<PatchWebhookData, ThrowOnError>): RequestResult<PatchWebhookResponses, PatchWebhookErrors, ThrowOnError> {
         return (options.client ?? this.client).patch<PatchWebhookResponses, PatchWebhookErrors, ThrowOnError>({

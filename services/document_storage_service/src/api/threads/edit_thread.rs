@@ -84,6 +84,16 @@ pub async fn edit_thread_handler(
             .into_response());
     }
 
+    // A public link outlasts an account manager's access and reaches anybody.
+    if req
+        .share_permission
+        .as_ref()
+        .is_some_and(|share| share.opens_public_link())
+    {
+        macro_authorization_inbound::refuse_account_manager(&user.authorization.user)
+            .map_err(IntoResponse::into_response)?;
+    }
+
     let access_level = match thread_access.entity_access_receipt.entity_permission() {
         EntityPermission::AccessLevel { access_level } => *access_level,
         _ => AccessLevel::Owner,

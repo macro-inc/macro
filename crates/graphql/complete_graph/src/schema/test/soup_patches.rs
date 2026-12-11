@@ -449,6 +449,7 @@ async fn mutation_effects_share_non_nullable_hydration_and_omit_misses() {
     .data(entity_mutation_core::EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
         organization_id: None,
+        account_manager: false,
     })
     .finish();
     let query = format!(
@@ -495,6 +496,7 @@ async fn mutation_effects_read_the_primary_not_the_list_replica() {
     .data(entity_mutation_core::EntityMutationActor {
         user_id: MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
         organization_id: None,
+        account_manager: false,
     })
     .finish();
     let response = schema
@@ -532,6 +534,7 @@ async fn mutation_effects_omit_entities_soup_does_not_represent() {
         .data(entity_mutation_core::EntityMutationActor {
             user_id: MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
             organization_id: None,
+            account_manager: false,
         })
         .finish();
         let response = schema
@@ -608,6 +611,7 @@ async fn database_and_form_updates_hydrate_their_soup_records() {
         .data(entity_mutation_core::EntityMutationActor {
             user_id: MacroUserIdStr::parse_from_str(VALID_USER_ID).unwrap(),
             organization_id: None,
+            account_manager: false,
         })
         .finish();
         let response = schema

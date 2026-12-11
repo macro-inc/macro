@@ -372,3 +372,24 @@ async fn a_session_that_may_not_share_creates_private_items() {
         share(Some(LinkShare::Team), Some(AccessLevel::View))
     );
 }
+
+#[test]
+fn only_a_public_link_or_an_unscoped_level_change_opens_a_public_link() {
+    let update = |json: &str| -> UpdateSharePermissionRequestV2 {
+        serde_json::from_str(json).expect("valid update")
+    };
+    assert!(update(r#"{"linkShare":"PUBLIC"}"#).opens_public_link());
+    assert!(update(r#"{"linkShare":"PUBLIC","linkShareAccessLevel":"edit"}"#).opens_public_link());
+    // The link may already be public: a new level without the scope widens it.
+    assert!(update(r#"{"linkShareAccessLevel":"edit"}"#).opens_public_link());
+    for json in [
+        r#"{}"#,
+        r#"{"linkShare":null}"#,
+        r#"{"linkShare":"TEAM"}"#,
+        r#"{"linkShare":"TEAM","linkShareAccessLevel":"edit"}"#,
+        r#"{"linkShareAccessLevel":null}"#,
+        r#"{"teamShareAccessLevel":"view"}"#,
+    ] {
+        assert!(!update(json).opens_public_link(), "{json}");
+    }
+}

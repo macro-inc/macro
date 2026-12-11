@@ -14,7 +14,7 @@ use {
 use {
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::MacroAuthorizationExtractor,
-    macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::NotAccountManager, macro_authorization_inbound::UserOrInternal,
 };
 
 use teams_core::{
@@ -164,6 +164,7 @@ pub async fn create_handler<
     Auth: MacroAuthorizationService,
 >(
     access: MacroUserTeamExtractorV2<MemberTeamRole, Eas, Auth>,
+    _holder: super::NotAccountManagerExtractor<Auth>,
     State(state): State<TeamRouterState<T, Eas, Auth>>,
 ) -> Result<
     (StatusCode, Json<CreatedTeamInviteLinkResponse>),
@@ -256,7 +257,7 @@ pub async fn join_handler<
     Auth: MacroAuthorizationService,
 >(
     State(state): State<TeamRouterState<T, Eas, Auth>>,
-    authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
     Json(TeamInviteLinkTokenRequest { token }): Json<TeamInviteLinkTokenRequest>,
 ) -> Result<
     Json<JoinTeamByInviteLinkResponse>,

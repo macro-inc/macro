@@ -19,6 +19,7 @@ tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
 entity_access_core = {workspace = true,  default-features = false}
+entity_mutation_core = {workspace = true,  default-features = false}
 project_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]

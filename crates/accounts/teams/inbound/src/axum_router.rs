@@ -71,6 +71,18 @@ use teams_core::{
     team_repo::{TeamInviteLinkService, TeamService},
 };
 
+/// Re-authenticates the caller and refuses an account manager's credential
+/// (403). Team routes authenticate inside their team extractor, which keeps
+/// only the receipt, so the routes that change who is on the team, what it
+/// pays, or whether it exists take this as an extra argument: a manager
+/// acting as a member must not leave access or charges behind that outlast
+/// its revocation, nor do what can't be undone.
+pub(crate) type NotAccountManagerExtractor<Auth> =
+    macro_authorization_inbound::MacroAuthorizationExtractor<
+        Auth,
+        macro_authorization_inbound::NotAccountManager<macro_authorization_inbound::AnyPrincipal>,
+    >;
+
 /// Why a team route refused a request that named a team other than the
 /// caller's current one.
 const NOT_CURRENT_TEAM: &str = "the requested team is not the caller's current team";
