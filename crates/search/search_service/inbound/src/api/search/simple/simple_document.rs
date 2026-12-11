@@ -1,5 +1,6 @@
 use crate::api::search::simple::SearchError;
 use item_filters::DocumentFilters;
+use macro_db_client::item_access::get_accessible_items::OwnItems;
 use search_service_core::adapters::SearchAdapters;
 use shared_types::item::{ShareableItem, ShareableItemType, UserAccessibleItem};
 
@@ -45,7 +46,11 @@ pub(in crate::api::search) async fn filter_documents<Adapters: SearchAdapters>(
             &ctx.db,
             user_id,
             Some("document".to_string()),
-            should_exclude_owner,
+            if should_exclude_owner {
+                OwnItems::MatchedByOwner
+            } else {
+                OwnItems::Included
+            },
         )
         .await
         .map_err(SearchError::InternalError)?

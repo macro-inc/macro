@@ -1,5 +1,6 @@
 use crate::api::search::simple::SearchError;
 use item_filters::ChatFilters;
+use macro_db_client::item_access::get_accessible_items::OwnItems;
 use macro_user_id::user_id::MacroUserId;
 use opensearch_client::search::model::{Highlight, SearchHit};
 use search_service_core::adapters::SearchAdapters;
@@ -45,7 +46,11 @@ pub(in crate::api::search) async fn filter_chats<Adapters: SearchAdapters>(
             &ctx.db,
             user_id,
             Some("chat".to_string()),
-            should_exclude_owner,
+            if should_exclude_owner {
+                OwnItems::Excluded
+            } else {
+                OwnItems::Included
+            },
         )
         .await
         .map_err(SearchError::InternalError)?

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT ea.entity_id\n                FROM entity_access ea\n                WHERE ea.source_id = ANY($1)\n                    AND ea.entity_type = 'document'\n                LIMIT $2\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entity_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "74a5785f2b4815ee32202064598ab338cf06a25a8319b3c1559ed3a4f13951f9"
+}

@@ -5,15 +5,28 @@ use std::sync::{Arc, LazyLock};
 
 use shared_types::item::UserAccessibleItem;
 use single_flight::{DatabaseKey, SingleFlight};
-use sqlx::{PgConnection, Pool, Postgres};
+use sqlx::{Connection, PgConnection, Pool, Postgres};
 
 mod checked_documents;
 
-type AccessibleItemsKey = (DatabaseKey, String, Option<String>, bool);
+type AccessibleItemsKey = (DatabaseKey, String, Option<String>, OwnItems);
 type AccessibleItems = Result<Arc<Vec<UserAccessibleItem>>, Arc<sqlx::Error>>;
 
 static RUNNING_LOOKUPS: LazyLock<SingleFlight<AccessibleItemsKey, AccessibleItems>> =
     LazyLock::new(SingleFlight::new);
+
+/// Which of the caller's own items a lookup lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum OwnItems {
+    /// Listed with the rest.
+    Included,
+    /// Left out.
+    Excluded,
+    /// Left to the caller, who finds its own items by owner: some may be
+    /// listed, and so may a granted document whose row is gone. Every item
+    /// the caller can open and does not own is listed, as with `Excluded`.
+    MatchedByOwner,
+}
 
 /// Gets all accessible items for a user by querying entity_access with the user's source IDs
 /// (user ID, team memberships, and channel participations). Soft-deleted items and grants
@@ -28,9 +41,9 @@ pub async fn get_user_accessible_items(
     db: &Pool<Postgres>,
     user_id: &str,
     item_type_filter: Option<String>,
-    exclude_owned: bool,
+    own_items: OwnItems,
 ) -> anyhow::Result<Vec<UserAccessibleItem>> {
-    let items = shared_accessible_items(db, user_id, item_type_filter, exclude_owned).await?;
+    let items = shared_accessible_items(db, user_id, item_type_filter, own_items).await?;
 
     // The caller's own copy is made here, after the cache lock is released.
     Ok(Arc::unwrap_or_clone(items))
@@ -54,20 +67,20 @@ pub async fn get_user_accessible_items(
         time = 10,
         result = true,
         key = "String",
-        convert = r#"{ format!("{}-{}-{}", user_id, item_type_filter.as_deref().unwrap_or("all"), exclude_owned) }"#
+        convert = r#"{ format!("{}-{}-{:?}", user_id, item_type_filter.as_deref().unwrap_or("all"), own_items) }"#
     )
 )]
 async fn shared_accessible_items(
     db: &Pool<Postgres>,
     user_id: &str,
     item_type_filter: Option<String>,
-    exclude_owned: bool,
+    own_items: OwnItems,
 ) -> anyhow::Result<Arc<Vec<UserAccessibleItem>>> {
     let key = (
         DatabaseKey::of(db),
         user_id.to_string(),
         item_type_filter.clone(),
-        exclude_owned,
+        own_items,
     );
     let lookup = || {
         let db = db.clone();
@@ -75,7 +88,7 @@ async fn shared_accessible_items(
         let item_type_filter = item_type_filter.clone();
 
         async move {
-            query_accessible_items(&db, &user_id, item_type_filter.as_deref(), exclude_owned)
+            query_accessible_items(&db, &user_id, item_type_filter.as_deref(), own_items)
                 .await
                 .map(Arc::new)
                 .map_err(Arc::new)
@@ -92,16 +105,17 @@ async fn query_accessible_items(
     db: &Pool<Postgres>,
     user_id: &str,
     item_type_filter: Option<&str>,
-    exclude_owned: bool,
+    own_items: OwnItems,
 ) -> sqlx::Result<Vec<UserAccessibleItem>> {
     let source_ids = user_source_ids(db, user_id).await?;
+    let exclude_owned = own_items != OwnItems::Included;
     match item_type_filter {
-        Some("document") => accessible_documents(db, user_id, &source_ids, exclude_owned).await,
+        Some("document") => accessible_documents(db, user_id, &source_ids, own_items).await,
         Some("chat") => accessible_chats(db, user_id, &source_ids, exclude_owned).await,
         Some("project") => accessible_projects(db, user_id, &source_ids, exclude_owned).await,
         Some(_) => Ok(vec![]),
         None => {
-            let mut items = accessible_documents(db, user_id, &source_ids, exclude_owned).await?;
+            let mut items = accessible_documents(db, user_id, &source_ids, own_items).await?;
             items.extend(accessible_chats(db, user_id, &source_ids, exclude_owned).await?);
             items.extend(accessible_projects(db, user_id, &source_ids, exclude_owned).await?);
             Ok(items)
@@ -170,8 +184,10 @@ const DOCUMENT_GRANTS_LOOKED_UP_BY_ID: i64 = 50_000;
     skip_all,
     err,
     fields(
+        path = tracing::field::Empty,
         looked_up_by_grant = tracing::field::Empty,
         grants = tracing::field::Empty,
+        shares = tracing::field::Empty,
         document_checks = tracing::field::Empty,
         documents_checked = tracing::field::Empty,
         documents_reused = tracing::field::Empty,
@@ -182,51 +198,157 @@ async fn accessible_documents(
     db: &Pool<Postgres>,
     user_id: &str,
     source_ids: &[String],
-    exclude_owned: bool,
+    own_items: OwnItems,
 ) -> sqlx::Result<Vec<UserAccessibleItem>> {
     // One connection for the grants and the documents: a second checkout
     // would double this lookup's share of the pool.
     let mut connection = db.acquire().await?;
+    let span = tracing::Span::current();
 
-    let granted = sqlx::query_scalar!(
-        r#"
-        SELECT ea.entity_id
-        FROM entity_access ea
-        WHERE ea.source_id = ANY($1)
-            AND ea.entity_type = 'document'
-        LIMIT $2
-        "#,
+    let looked_up = match own_items {
+        OwnItems::MatchedByOwner => {
+            let shared = shared_documents(&mut connection, source_ids).await?;
+            span.record("shares", shared.grants);
+            shared.ids.map(|ids| (DocumentsPath::Shares, ids))
+        }
+        OwnItems::Included | OwnItems::Excluded => {
+            let granted = sqlx::query_scalar!(
+                r#"
+                SELECT ea.entity_id
+                FROM entity_access ea
+                WHERE ea.source_id = ANY($1)
+                    AND ea.entity_type = 'document'
+                LIMIT $2
+                "#,
+                source_ids,
+                DOCUMENT_GRANTS_LOOKED_UP_BY_ID + 1
+            )
+            .persistent(false)
+            .fetch_all(&mut *connection)
+            .await?;
+            span.record("grants", granted.len());
+
+            if within_lookup_limit(granted.len()) {
+                let (ids, counts) = checked_documents::accessible_document_ids(
+                    &mut connection,
+                    DatabaseKey::of(db),
+                    user_id,
+                    granted,
+                    own_items == OwnItems::Excluded,
+                )
+                .await?;
+                span.record("document_checks", counts.outcome());
+                span.record("documents_checked", counts.checked);
+                span.record("documents_reused", counts.reused);
+                Some((DocumentsPath::OwnerChecks, ids))
+            } else {
+                None
+            }
+        }
+    };
+    span.record("looked_up_by_grant", looked_up.is_some());
+
+    let (path, ids) = match looked_up {
+        Some(looked_up) => looked_up,
+        None => (
+            DocumentsPath::PlannerChoice,
+            documents_by_planner_choice(
+                &mut connection,
+                user_id,
+                source_ids,
+                own_items != OwnItems::Included,
+            )
+            .await?,
+        ),
+    };
+    span.record("path", path.as_str());
+    span.record("documents_listed", ids.len());
+
+    Ok(to_items(ids, "document"))
+}
+
+fn within_lookup_limit(grants: usize) -> bool {
+    i64::try_from(grants).is_ok_and(|grants| grants <= DOCUMENT_GRANTS_LOOKED_UP_BY_ID)
+}
+
+/// How `accessible_documents` found the documents, recorded on its span.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum DocumentsPath {
+    /// Every grant read, and each granted document's owner checked.
+    OwnerChecks,
+    /// Only the grants that can reach someone else's document read.
+    Shares,
+    /// Over the lookup limit: one query, its plan left to the planner.
+    PlannerChoice,
+}
+
+impl DocumentsPath {
+    fn as_str(self) -> &'static str {
+        match self {
+            DocumentsPath::OwnerChecks => "owner_checks",
+            DocumentsPath::Shares => "shares",
+            DocumentsPath::PlannerChoice => "planner_choice",
+        }
+    }
+}
+
+struct SharedDocuments {
+    /// Grants read, up to one past the lookup limit.
+    grants: usize,
+    /// `None` over the lookup limit.
+    ids: Option<Vec<String>>,
+}
+
+/// The documents the caller reaches through any grant but a direct owner grant
+/// to a user, less those in the Trash. Every writer of owner grants writes
+/// that grant only for the document's owner, so this lists every document the
+/// caller can open and does not own, and those of their own that a folder,
+/// channel or team also reaches. A grant whose document row was deleted
+/// without it is listed too; search finds nothing for it.
+///
+/// No owner is read: finding owners was most of the lookup's time, since the
+/// live-document pages it needs go cold minutes after a caller's last search.
+/// The grants come from `idx_entity_access_document_shares`, and the Trash
+/// state from `idx_document_trashed_id_owner`, which holds only trashed rows.
+async fn shared_documents(
+    connection: &mut PgConnection,
+    source_ids: &[String],
+) -> sqlx::Result<SharedDocuments> {
+    let mut transaction = connection.begin().await?;
+    // Both reads are bounded by the caller's grants and the limit and take
+    // milliseconds; one that runs this long has lost its index.
+    sqlx::query!("SET LOCAL statement_timeout = '15s'")
+        .execute(&mut *transaction)
+        .await?;
+
+    let mut shared = sqlx::query_file_scalar!(
+        "src/item_access/get_accessible_items/shared_documents_by_source.sql",
         source_ids,
         DOCUMENT_GRANTS_LOOKED_UP_BY_ID + 1
     )
     .persistent(false)
-    .fetch_all(&mut *connection)
+    .fetch_all(&mut *transaction)
     .await?;
-    let span = tracing::Span::current();
-    let looked_up_by_grant =
-        i64::try_from(granted.len()).is_ok_and(|grants| grants <= DOCUMENT_GRANTS_LOOKED_UP_BY_ID);
-    span.record("looked_up_by_grant", looked_up_by_grant);
-    span.record("grants", granted.len());
+    let grants = shared.len();
+    if !within_lookup_limit(grants) {
+        transaction.commit().await?;
+        return Ok(SharedDocuments { grants, ids: None });
+    }
 
-    let ids = if looked_up_by_grant {
-        let (ids, counts) = checked_documents::accessible_document_ids(
-            &mut connection,
-            DatabaseKey::of(db),
-            user_id,
-            granted,
-            exclude_owned,
-        )
-        .await?;
-        span.record("document_checks", counts.outcome());
-        span.record("documents_checked", counts.checked);
-        span.record("documents_reused", counts.reused);
-        ids
-    } else {
-        documents_by_planner_choice(&mut connection, user_id, source_ids, exclude_owned).await?
-    };
-    span.record("documents_listed", ids.len());
+    shared.sort_unstable();
+    shared.dedup();
+    let trashed = checked_documents::trashed_documents(&mut transaction, &shared).await?;
+    transaction.commit().await?;
 
-    Ok(to_items(ids, "document"))
+    let ids = shared
+        .into_iter()
+        .filter(|id| !trashed.contains(id))
+        .map(|id| id.to_string())
+        .collect();
+    Ok(SharedDocuments {
+        grants,
+        ids: Some(ids),
+    })
 }
 
 async fn documents_by_planner_choice(
@@ -332,7 +454,7 @@ mod tests {
 
         // --- Core Function: include_owned ---
         {
-            let items = get_user_accessible_items(&pool, user_id, None, false).await?;
+            let items = get_user_accessible_items(&pool, user_id, None, OwnItems::Included).await?;
             let item_ids: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "a0000000-0000-0000-0000-0000000e0001",
@@ -353,7 +475,7 @@ mod tests {
 
         // --- Core Function: exclude_owned ---
         {
-            let items = get_user_accessible_items(&pool, user_id, None, true).await?;
+            let items = get_user_accessible_items(&pool, user_id, None, OwnItems::Excluded).await?;
             let item_ids: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "a0000000-0000-0000-0000-0000000e0004",
@@ -371,9 +493,13 @@ mod tests {
 
         // --- Documents Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("document".to_string()), false)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("document".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             let id_set: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "a0000000-0000-0000-0000-0000000e0003",
@@ -390,9 +516,13 @@ mod tests {
 
         // --- Documents Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("document".to_string()), true)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("document".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -403,8 +533,13 @@ mod tests {
 
         // --- Chats Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("chat".to_string()), false).await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("chat".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             let id_set: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "a0000000-0000-0000-0000-0000000e0002",
@@ -418,8 +553,13 @@ mod tests {
 
         // --- Chats Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("chat".to_string()), true).await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("chat".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -430,9 +570,13 @@ mod tests {
 
         // --- Projects Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("project".to_string()), false)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("project".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             let id_set: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "a0000000-0000-0000-0000-0000000e0001",
@@ -449,9 +593,13 @@ mod tests {
 
         // --- Projects Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("project".to_string()), true)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("project".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -469,7 +617,7 @@ mod tests {
         // --- Core Function: include_owned ---
         // Since user-1 owns nothing, this should return all 4 accessible items.
         {
-            let items = get_user_accessible_items(&pool, user_id, None, false).await?;
+            let items = get_user_accessible_items(&pool, user_id, None, OwnItems::Included).await?;
             let item_ids: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "b0000000-0000-0000-0000-0000000e0001",
@@ -489,7 +637,7 @@ mod tests {
         // --- Core Function: exclude_owned ---
         // Since user-1 owns nothing, excluding their items should have no effect.
         {
-            let items = get_user_accessible_items(&pool, user_id, None, true).await?;
+            let items = get_user_accessible_items(&pool, user_id, None, OwnItems::Excluded).await?;
             let item_ids: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "b0000000-0000-0000-0000-0000000e0001",
@@ -508,9 +656,13 @@ mod tests {
 
         // --- Documents Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("document".to_string()), false)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("document".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -521,9 +673,13 @@ mod tests {
 
         // --- Documents Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("document".to_string()), true)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("document".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -534,8 +690,13 @@ mod tests {
 
         // --- Chats Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("chat".to_string()), false).await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("chat".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -546,8 +707,13 @@ mod tests {
 
         // --- Chats Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("chat".to_string()), true).await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("chat".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -558,9 +724,13 @@ mod tests {
 
         // --- Projects Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("project".to_string()), false)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("project".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             let id_set: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "b0000000-0000-0000-0000-0000000e0001",
@@ -577,9 +747,13 @@ mod tests {
 
         // --- Projects Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("project".to_string()), true)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("project".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             let id_set: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "b0000000-0000-0000-0000-0000000e0001",
@@ -604,7 +778,7 @@ mod tests {
         // --- Core Function: include_owned ---
         // Should discover all 5 items in the hierarchy (3 projects, 1 chat, 1 document).
         {
-            let items = get_user_accessible_items(&pool, user_id, None, false).await?;
+            let items = get_user_accessible_items(&pool, user_id, None, OwnItems::Included).await?;
             let item_ids: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "c0000000-0000-0000-0000-0000000e0001",
@@ -625,7 +799,7 @@ mod tests {
         // --- Core Function: exclude_owned ---
         // Since user-1 owns none of the items, the result should be identical.
         {
-            let items = get_user_accessible_items(&pool, user_id, None, true).await?;
+            let items = get_user_accessible_items(&pool, user_id, None, OwnItems::Excluded).await?;
             let item_ids: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "c0000000-0000-0000-0000-0000000e0001",
@@ -645,9 +819,13 @@ mod tests {
 
         // --- Documents Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("document".to_string()), false)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("document".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -658,9 +836,13 @@ mod tests {
 
         // --- Documents Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("document".to_string()), true)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("document".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -671,8 +853,13 @@ mod tests {
 
         // --- Chats Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("chat".to_string()), false).await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("chat".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -683,8 +870,13 @@ mod tests {
 
         // --- Chats Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("chat".to_string()), true).await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("chat".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             let ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
             assert_eq!(
                 ids,
@@ -695,9 +887,13 @@ mod tests {
 
         // --- Projects Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("project".to_string()), false)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("project".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             let id_set: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "c0000000-0000-0000-0000-0000000e0001",
@@ -715,9 +911,13 @@ mod tests {
 
         // --- Projects Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("project".to_string()), true)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("project".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             let id_set: HashSet<String> = items.into_iter().map(|item| item.item_id).collect();
             let expected_ids: HashSet<String> = [
                 "c0000000-0000-0000-0000-0000000e0001",
@@ -746,7 +946,7 @@ mod tests {
 
         // --- Core Function: include_owned ---
         {
-            let items = get_user_accessible_items(&pool, user_id, None, false).await?;
+            let items = get_user_accessible_items(&pool, user_id, None, OwnItems::Included).await?;
             assert!(
                 items.is_empty(),
                 "Core (include owned) should return no items for an isolated user"
@@ -755,7 +955,7 @@ mod tests {
 
         // --- Core Function: exclude_owned ---
         {
-            let items = get_user_accessible_items(&pool, user_id, None, true).await?;
+            let items = get_user_accessible_items(&pool, user_id, None, OwnItems::Excluded).await?;
             assert!(
                 items.is_empty(),
                 "Core (exclude owned) should return no items for an isolated user"
@@ -764,9 +964,13 @@ mod tests {
 
         // --- Documents Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("document".to_string()), false)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("document".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             assert!(
                 items.is_empty(),
                 "Documents (include owned) should be empty for an isolated user"
@@ -775,9 +979,13 @@ mod tests {
 
         // --- Documents Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("document".to_string()), true)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("document".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             assert!(
                 items.is_empty(),
                 "Documents (exclude owned) should be empty for an isolated user"
@@ -786,8 +994,13 @@ mod tests {
 
         // --- Chats Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("chat".to_string()), false).await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("chat".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             assert!(
                 items.is_empty(),
                 "Chats (include owned) should be empty for an isolated user"
@@ -796,8 +1009,13 @@ mod tests {
 
         // --- Chats Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("chat".to_string()), true).await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("chat".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             assert!(
                 items.is_empty(),
                 "Chats (exclude owned) should be empty for an isolated user"
@@ -806,9 +1024,13 @@ mod tests {
 
         // --- Projects Wrapper: include_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("project".to_string()), false)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("project".to_string()),
+                OwnItems::Included,
+            )
+            .await?;
             assert!(
                 items.is_empty(),
                 "Projects (include owned) should be empty for an isolated user"
@@ -817,9 +1039,13 @@ mod tests {
 
         // --- Projects Wrapper: exclude_owned ---
         {
-            let items =
-                get_user_accessible_items(&pool, user_id, Some("project".to_string()), true)
-                    .await?;
+            let items = get_user_accessible_items(
+                &pool,
+                user_id,
+                Some("project".to_string()),
+                OwnItems::Excluded,
+            )
+            .await?;
             assert!(
                 items.is_empty(),
                 "Projects (exclude owned) should be empty for an isolated user"

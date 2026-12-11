@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Every document grant of the caller's sources except a direct owner grant to\n-- a user, read from idx_entity_access_document_shares, whose predicate this\n-- repeats literally. Bounded by the caller's grants of that kind and the limit,\n-- never by the Document table.\nSELECT ea.entity_id\nFROM entity_access ea\nWHERE ea.source_id = ANY($1)\n    AND ea.entity_type = 'document'\n    AND (ea.access_level <> 'owner' OR ea.source_type <> 'user' OR ea.granted_from_project_id IS NOT NULL)\nLIMIT $2\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "entity_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "729975b89703e8e24a9f13ede19cdd8ac3d8854c5f8bb71e7b8ddb1e814a3839"
+}

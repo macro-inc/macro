@@ -187,7 +187,7 @@ async fn document_owners(
 }
 
 /// The ids among `ids` whose document is in the Trash.
-async fn trashed_documents(
+pub(super) async fn trashed_documents(
     connection: &mut PgConnection,
     ids: &[Uuid],
 ) -> sqlx::Result<HashSet<Uuid>> {

@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 const DOCUMENTS_BY_ID_SQL: &str = include_str!("documents_by_id.sql");
 const TRASHED_BY_ID_SQL: &str = include_str!("trashed_by_id.sql");
+const SHARED_DOCUMENTS_BY_SOURCE_SQL: &str = include_str!("shared_documents_by_source.sql");
 
 const TEAM: &str = "7ea30000-0000-0000-0000-000000000002";
 const TEAM_MEMBER: &str = "macro|plan-caller@example.test";
@@ -34,8 +35,13 @@ async fn seed_team_documents(pool: &Pool<Postgres>, documents: i64) -> sqlx::Res
 }
 
 async fn team_member_documents(pool: &Pool<Postgres>) -> anyhow::Result<usize> {
-    let items =
-        get_user_accessible_items(pool, TEAM_MEMBER, Some("document".to_string()), false).await?;
+    let items = get_user_accessible_items(
+        pool,
+        TEAM_MEMBER,
+        Some("document".to_string()),
+        OwnItems::Included,
+    )
+    .await?;
 
     Ok(items.len())
 }
@@ -134,15 +140,11 @@ const CHECK_CALLER: &str = "macro|check-caller@example.test";
 
 async fn caller_documents(
     pool: &Pool<Postgres>,
-    exclude_owned: bool,
+    own_items: OwnItems,
 ) -> anyhow::Result<Vec<String>> {
-    let items = get_user_accessible_items(
-        pool,
-        CHECK_CALLER,
-        Some("document".to_string()),
-        exclude_owned,
-    )
-    .await?;
+    let items =
+        get_user_accessible_items(pool, CHECK_CALLER, Some("document".to_string()), own_items)
+            .await?;
     let mut ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
     ids.sort();
 
@@ -272,7 +274,7 @@ async fn grants_and_the_trash_count_at_once_and_owners_are_reused(
 ) -> anyhow::Result<()> {
     seed_checked_documents(&pool).await?;
     assert_eq!(
-        caller_documents(&pool, true).await?,
+        caller_documents(&pool, OwnItems::Excluded).await?,
         vec!["c4ec0000-0000-0000-0000-000000000001"]
     );
 
@@ -294,7 +296,7 @@ async fn grants_and_the_trash_count_at_once_and_owners_are_reused(
     // The trashed document is gone, the newly shared and the restored ones are
     // listed, and the one given away is still counted as the caller's own.
     assert_eq!(
-        caller_documents(&pool, true).await?,
+        caller_documents(&pool, OwnItems::Excluded).await?,
         vec![
             "c4ec0000-0000-0000-0000-000000000003",
             "c4ec0000-0000-0000-0000-000000000004",
@@ -307,7 +309,7 @@ async fn grants_and_the_trash_count_at_once_and_owners_are_reused(
     .execute(&pool)
     .await?;
     assert_eq!(
-        caller_documents(&pool, true).await?,
+        caller_documents(&pool, OwnItems::Excluded).await?,
         vec!["c4ec0000-0000-0000-0000-000000000004"]
     );
 
@@ -325,6 +327,14 @@ async fn a_caller_over_the_lookup_limit_gets_every_document(
         team_member_documents(&pool).await?,
         usize::try_from(documents)?
     );
+    let shared = get_user_accessible_items(
+        &pool,
+        TEAM_MEMBER,
+        Some("document".to_string()),
+        OwnItems::MatchedByOwner,
+    )
+    .await?;
+    assert_eq!(shared.len(), usize::try_from(documents)?);
 
     Ok(())
 }
@@ -368,7 +378,7 @@ async fn a_document_granted_through_several_sources_is_listed_once(
         &pool,
         "macro|dup-caller@example.test",
         Some("document".to_string()),
-        false,
+        OwnItems::Included,
     )
     .await?;
     assert_eq!(
@@ -383,10 +393,208 @@ async fn a_document_granted_through_several_sources_is_listed_once(
         &pool,
         "macro|dup-caller@example.test",
         Some("document".to_string()),
-        true,
+        OwnItems::Excluded,
     )
     .await?;
     assert_eq!(ids(not_owned), vec!["d0c00000-0000-0000-0000-000000000001"]);
+
+    Ok(())
+}
+
+const SEARCH_CALLER: &str = "macro|search-caller@example.test";
+const SEARCH_TEAM: &str = "7ea30000-0000-0000-0000-000000000010";
+
+fn search_document(n: u8) -> String {
+    format!("5ea00000-0000-0000-0000-0000000000{n:02}")
+}
+
+async fn search_caller_documents(
+    pool: &Pool<Postgres>,
+    own_items: OwnItems,
+) -> anyhow::Result<Vec<String>> {
+    let items =
+        get_user_accessible_items(pool, SEARCH_CALLER, Some("document".to_string()), own_items)
+            .await?;
+    let mut ids: Vec<String> = items.into_iter().map(|item| item.item_id).collect();
+    ids.sort();
+
+    Ok(ids)
+}
+
+/// Documents reaching the caller every way a grant can, owned by someone else
+/// (`5ea…01` to `07`, `12`) or by the caller (`08` to `10`, `13`), and a grant
+/// whose document row is gone (`11`).
+async fn seed_search_documents(pool: &Pool<Postgres>) -> sqlx::Result<()> {
+    sqlx::raw_sql(&format!(
+        r#"
+        BEGIN;
+        SET LOCAL session_replication_role = 'replica';
+        INSERT INTO team_user (team_id, user_id, team_role)
+        VALUES ('{SEARCH_TEAM}', '{SEARCH_CALLER}', 'member');
+        INSERT INTO comms_channel_participants (channel_id, user_id, role, left_at) VALUES
+            ('c4a00000-0000-0000-0000-000000000001', '{SEARCH_CALLER}', 'member', NULL),
+            ('c4a00000-0000-0000-0000-000000000002', '{SEARCH_CALLER}', 'member', now());
+        INSERT INTO "Document" (id, name, owner, "deletedAt") VALUES
+            ('5ea00000-0000-0000-0000-000000000001', 'Shared with the caller', 'macro|search-owner@example.test', NULL),
+            ('5ea00000-0000-0000-0000-000000000002', 'Shared with their team', 'macro|search-owner@example.test', NULL),
+            ('5ea00000-0000-0000-0000-000000000003', 'Shared in their channel', 'macro|search-owner@example.test', NULL),
+            ('5ea00000-0000-0000-0000-000000000004', 'Shared in a channel they left', 'macro|search-owner@example.test', NULL),
+            ('5ea00000-0000-0000-0000-000000000005', 'Not shared yet', 'macro|search-owner@example.test', NULL),
+            ('5ea00000-0000-0000-0000-000000000006', 'Shared, in the Trash', 'macro|search-owner@example.test', now()),
+            ('5ea00000-0000-0000-0000-000000000007', 'In the caller''s folder', 'macro|search-owner@example.test', NULL),
+            ('5ea00000-0000-0000-0000-000000000008', 'Their own', '{SEARCH_CALLER}', NULL),
+            ('5ea00000-0000-0000-0000-000000000009', 'Their own, shared in their channel', '{SEARCH_CALLER}', NULL),
+            ('5ea00000-0000-0000-0000-000000000010', 'Their own, in their folder', '{SEARCH_CALLER}', NULL),
+            ('5ea00000-0000-0000-0000-000000000012', 'Their team''s', '{SEARCH_TEAM}', NULL),
+            ('5ea00000-0000-0000-0000-000000000013', 'Their own, shared with their team, in the Trash', '{SEARCH_CALLER}', now());
+        INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level, granted_from_project_id) VALUES
+            ('5ea00000-0000-0000-0000-000000000001', 'document', 'macro|search-owner@example.test', 'user', 'owner', NULL),
+            ('5ea00000-0000-0000-0000-000000000001', 'document', '{SEARCH_CALLER}', 'user', 'view', NULL),
+            ('5ea00000-0000-0000-0000-000000000002', 'document', '{SEARCH_TEAM}', 'team', 'edit', NULL),
+            ('5ea00000-0000-0000-0000-000000000003', 'document', 'c4a00000-0000-0000-0000-000000000001', 'channel', 'view', NULL),
+            ('5ea00000-0000-0000-0000-000000000004', 'document', 'c4a00000-0000-0000-0000-000000000002', 'channel', 'view', NULL),
+            ('5ea00000-0000-0000-0000-000000000006', 'document', '{SEARCH_CALLER}', 'user', 'view', NULL),
+            ('5ea00000-0000-0000-0000-000000000007', 'document', 'macro|search-owner@example.test', 'user', 'owner', NULL),
+            ('5ea00000-0000-0000-0000-000000000007', 'document', '{SEARCH_CALLER}', 'user', 'owner', 'f0000000-0000-0000-0000-000000000001'),
+            ('5ea00000-0000-0000-0000-000000000008', 'document', '{SEARCH_CALLER}', 'user', 'owner', NULL),
+            ('5ea00000-0000-0000-0000-000000000009', 'document', '{SEARCH_CALLER}', 'user', 'owner', NULL),
+            ('5ea00000-0000-0000-0000-000000000009', 'document', 'c4a00000-0000-0000-0000-000000000001', 'channel', 'view', NULL),
+            ('5ea00000-0000-0000-0000-000000000010', 'document', '{SEARCH_CALLER}', 'user', 'owner', NULL),
+            ('5ea00000-0000-0000-0000-000000000010', 'document', '{SEARCH_CALLER}', 'user', 'owner', 'f0000000-0000-0000-0000-000000000002'),
+            ('5ea00000-0000-0000-0000-000000000011', 'document', '{SEARCH_CALLER}', 'user', 'view', NULL),
+            ('5ea00000-0000-0000-0000-000000000012', 'document', '{SEARCH_TEAM}', 'team', 'owner', NULL),
+            ('5ea00000-0000-0000-0000-000000000013', 'document', '{SEARCH_CALLER}', 'user', 'owner', NULL),
+            ('5ea00000-0000-0000-0000-000000000013', 'document', '{SEARCH_TEAM}', 'team', 'view', NULL);
+        COMMIT;
+        "#
+    ))
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+/// Search matches the caller's own documents by owner, so its lookup may list
+/// some of them, but it lists every document the caller can open and does not
+/// own, as the lookup that checks owners does, with grants, membership and the
+/// Trash counting at once.
+#[sqlx::test]
+async fn search_lists_every_document_the_caller_can_open_and_does_not_own(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    seed_search_documents(&pool).await?;
+    let documents = |numbers: &[u8]| -> Vec<String> {
+        let mut ids: Vec<String> = numbers.iter().copied().map(search_document).collect();
+        ids.sort();
+        ids
+    };
+
+    assert_eq!(
+        search_caller_documents(&pool, OwnItems::Excluded).await?,
+        documents(&[1, 2, 3, 7, 12])
+    );
+    // Also their own documents a channel or a folder reaches, and the grant
+    // whose document is gone: search finds nothing for it.
+    assert_eq!(
+        search_caller_documents(&pool, OwnItems::MatchedByOwner).await?,
+        documents(&[1, 2, 3, 7, 9, 10, 11, 12])
+    );
+
+    sqlx::raw_sql(&format!(
+        r#"
+        BEGIN;
+        SET LOCAL session_replication_role = 'replica';
+        DELETE FROM team_user WHERE user_id = '{SEARCH_CALLER}';
+        DELETE FROM entity_access
+        WHERE entity_id = '5ea00000-0000-0000-0000-000000000001' AND source_id = '{SEARCH_CALLER}';
+        UPDATE "Document" SET "deletedAt" = now() WHERE id = '5ea00000-0000-0000-0000-000000000003';
+        UPDATE "Document" SET "deletedAt" = NULL WHERE id = '5ea00000-0000-0000-0000-000000000006';
+        INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+        VALUES ('5ea00000-0000-0000-0000-000000000005', 'document', '{SEARCH_CALLER}', 'user', 'comment');
+        COMMIT;
+        "#
+    ))
+    .execute(&pool)
+    .await?;
+
+    // The share revoked, the team left and the document trashed are gone; the
+    // new share and the restored document are listed.
+    assert_eq!(
+        search_caller_documents(&pool, OwnItems::Excluded).await?,
+        documents(&[5, 6, 7])
+    );
+    assert_eq!(
+        search_caller_documents(&pool, OwnItems::MatchedByOwner).await?,
+        documents(&[5, 6, 7, 9, 10, 11])
+    );
+
+    Ok(())
+}
+
+/// The caller's own documents hold most of their grants, so the shares are
+/// read from their own small index, generic plan or not, and never from
+/// Document or a scan.
+#[sqlx::test]
+async fn search_reads_shares_from_their_index(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    seed_team_documents(&pool, 2_000).await?;
+    sqlx::raw_sql(&format!(
+        r#"
+        BEGIN;
+        SET LOCAL session_replication_role = 'replica';
+        INSERT INTO "Document" (id, name, owner)
+        SELECT md5('own-doc' || n)::uuid::text, 'Own ' || n,
+               'macro|own-' || (n % 200) || '@example.test'
+        FROM generate_series(1, 40000) n;
+        INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+        SELECT md5('own-doc' || n)::uuid, 'document', 'macro|own-' || (n % 200) || '@example.test', 'user', 'owner'
+        FROM generate_series(1, 40000) n;
+        INSERT INTO "Document" (id, name, owner)
+        SELECT md5('member-doc' || n)::uuid::text, 'Member ' || n, '{TEAM_MEMBER}'
+        FROM generate_series(1, 5000) n;
+        INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+        SELECT md5('member-doc' || n)::uuid, 'document', '{TEAM_MEMBER}', 'user', 'owner'
+        FROM generate_series(1, 5000) n;
+        COMMIT;
+        "#
+    ))
+    .execute(&pool)
+    .await?;
+    sqlx::raw_sql("VACUUM (ANALYZE) entity_access")
+        .execute(&pool)
+        .await?;
+    let source_ids = vec![TEAM.to_string(), TEAM_MEMBER.to_string()];
+
+    for plan_cache_mode in ["force_custom_plan", "force_generic_plan"] {
+        let mut connection = pool.acquire().await?;
+        sqlx::raw_sql(&format!("SET plan_cache_mode = {plan_cache_mode}"))
+            .execute(&mut *connection)
+            .await?;
+        let plan: Vec<String> = sqlx::query_scalar(&format!(
+            "EXPLAIN (COSTS OFF) {SHARED_DOCUMENTS_BY_SOURCE_SQL}"
+        ))
+        .bind(&source_ids)
+        .bind(DOCUMENT_GRANTS_LOOKED_UP_BY_ID + 1)
+        .fetch_all(&mut *connection)
+        .await?;
+        let plan_text = plan.join("\n");
+        assert!(
+            plan_text.contains("Index Only Scan using idx_entity_access_document_shares"),
+            "the shares come from their index alone ({plan_cache_mode}):\n{plan_text}"
+        );
+        assert!(
+            !plan_text.contains("Seq Scan") && !plan_text.contains(r#""Document""#),
+            "nothing else is read ({plan_cache_mode}):\n{plan_text}"
+        );
+    }
+
+    let shared = get_user_accessible_items(
+        &pool,
+        TEAM_MEMBER,
+        Some("document".to_string()),
+        OwnItems::MatchedByOwner,
+    )
+    .await?;
+    assert_eq!(shared.len(), 2_000);
 
     Ok(())
 }

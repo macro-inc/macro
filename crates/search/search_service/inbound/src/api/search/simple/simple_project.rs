@@ -1,5 +1,6 @@
 use crate::api::search::simple::SearchError;
 use item_filters::ProjectFilters;
+use macro_db_client::item_access::get_accessible_items::OwnItems;
 use search_service_core::adapters::SearchAdapters;
 use shared_types::item::{ShareableItem, ShareableItemType};
 
@@ -46,7 +47,11 @@ pub(in crate::api::search) async fn filter_projects<Adapters: SearchAdapters>(
             &ctx.db,
             user_id,
             Some("project".to_string()),
-            should_exclude_owner,
+            if should_exclude_owner {
+                OwnItems::Excluded
+            } else {
+                OwnItems::Included
+            },
         )
         .await
         .map_err(SearchError::InternalError)?

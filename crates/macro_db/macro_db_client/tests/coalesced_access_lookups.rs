@@ -13,7 +13,7 @@ use std::{
 use futures::future::join_all;
 use macro_db_client::{
     call_record::get::get_accessible_call_ids,
-    item_access::get_accessible_items::get_user_accessible_items,
+    item_access::get_accessible_items::{OwnItems, get_user_accessible_items},
 };
 use shared_types::item::UserAccessibleItem;
 use sqlx::{
@@ -84,7 +84,7 @@ async fn concurrent_identical_item_lookups_run_the_queries_once(
             &pool,
             "macro|items-once@example.test",
             Some("document".to_string()),
-            false,
+            OwnItems::Included,
         )
     });
     for items in join_all(lookups).await {
@@ -102,7 +102,7 @@ async fn concurrent_identical_item_lookups_run_the_queries_once(
         &pool,
         "macro|items-once@example.test",
         Some("document".to_string()),
-        false,
+        OwnItems::Included,
     )
     .await?;
     assert_eq!(
@@ -142,25 +142,25 @@ async fn item_lookups_for_other_users_and_filters_stay_separate(
             &pool,
             "macro|items-separate-a@example.test",
             Some("document".to_string()),
-            false,
+            OwnItems::Included,
         ),
         get_user_accessible_items(
             &pool,
             "macro|items-separate-b@example.test",
             Some("document".to_string()),
-            false,
+            OwnItems::Included,
         ),
         get_user_accessible_items(
             &pool,
             "macro|items-separate-a@example.test",
             Some("chat".to_string()),
-            false,
+            OwnItems::Included,
         ),
         get_user_accessible_items(
             &pool,
             "macro|items-separate-a@example.test",
             Some("document".to_string()),
-            true,
+            OwnItems::Excluded,
         ),
     );
 
@@ -208,7 +208,7 @@ async fn a_failed_item_lookup_fails_every_waiting_caller_and_the_next_one_runs_a
             &pool,
             "macro|items-failed@example.test",
             Some("document".to_string()),
-            false,
+            OwnItems::Included,
         )
     });
     for items in join_all(lookups).await {
@@ -226,7 +226,7 @@ async fn a_failed_item_lookup_fails_every_waiting_caller_and_the_next_one_runs_a
         &pool,
         "macro|items-failed@example.test",
         Some("document".to_string()),
-        false,
+        OwnItems::Included,
     )
     .await?;
     assert_eq!(
@@ -265,7 +265,7 @@ async fn cancelling_the_first_item_lookup_leaves_the_others_one_shared_run(
             &pool,
             "macro|items-cancelled@example.test",
             Some("document".to_string()),
-            false,
+            OwnItems::Included,
         )));
     }
     for lookup in &mut lookups {

@@ -3,6 +3,7 @@ use crate::api::context::{ApiContext, AuthorizationService};
 use axum::Json;
 use axum::extract::{Query, State};
 use axum::http::StatusCode;
+use macro_db_client::item_access::get_accessible_items::OwnItems;
 use shared_types::document_storage_service_internal::GetItemIDsResponse;
 use {
     macro_authorization_inbound::MacroAuthorizationExtractor,
@@ -40,7 +41,11 @@ pub async fn get_item_ids_handler(
         &ctx.db,
         &user_id,
         item_type,
-        exclude_owned.unwrap_or_default(),
+        if exclude_owned.unwrap_or_default() {
+            OwnItems::Excluded
+        } else {
+            OwnItems::Included
+        },
     )
     .await
     {
