@@ -1,5 +1,7 @@
 //! The content domain: every request whose host is the content host or under
-//! it comes here and nowhere else, and nothing else comes here.
+//! it comes here and nowhere else, and nothing else comes here. The host is
+//! the `Host` header's; a request whose URI authority names another host,
+//! when either is a content host, is refused, never routed by either.
 //!
 //! - `frame.<content host>/<document id>`: Macro's frame document.
 //! - `frame.<content host>/__macro/frame/1.js`: its script.
@@ -16,7 +18,7 @@ use std::sync::Arc;
 
 use axum::body::Body;
 use axum::extract::Request;
-use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, header};
+use axum::http::{HeaderMap, HeaderValue, Method, StatusCode, Version, header};
 use axum::response::{IntoResponse, Response};
 use chrono::Utc;
 
@@ -24,22 +26,98 @@ use artifacts_core::api::ArtifactsApi;
 use artifacts_core::assets;
 use artifacts_core::error::ArtifactError;
 use artifacts_core::models::RuntimeVersion;
-use artifacts_core::origins::{ContentHost, RUNTIME_PATH_PREFIX};
+use artifacts_core::origins::{ContentHost, ContentOrigins, RUNTIME_PATH_PREFIX};
 use artifacts_core::policy::{self, Header};
 
-/// The request's host, from the URI authority or the `Host` header.
-pub fn request_host(request: &Request) -> Option<String> {
-    request
+/// Why a request names no one host, so it is refused rather than routed by
+/// either of the hosts it carries.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AmbiguousHost {
+    /// Its URI authority (an absolute-form request line, or HTTP/2's
+    /// `:authority`) names another host than its `Host` header, and one of
+    /// the two is a content host.
+    Conflicting,
+    /// It carries more than one `Host` header.
+    SeveralHostHeaders,
+    /// Its `Host` header is not readable text.
+    UnreadableHostHeader,
+    /// It is HTTP/1 with a URI authority and no `Host` header.
+    MissingHostHeader,
+}
+
+impl IntoResponse for AmbiguousHost {
+    fn into_response(self) -> Response {
+        refused(StatusCode::BAD_REQUEST)
+    }
+}
+
+/// The request's host, as its `Host` header names it: the load balancer and
+/// the edge route and filter on that header, so DSS must decide on the same
+/// value. A URI authority never picks the host: one that names another host
+/// than `Host` is [`AmbiguousHost::Conflicting`] when either is a content
+/// host of `origins`, so a content host never reaches the API and the API
+/// host never serves content. Only HTTP/2 and later, which carry the host as
+/// `:authority` and need no `Host` header, fall back to it.
+pub fn request_host<'r>(
+    origins: &ContentOrigins,
+    request: &'r Request,
+) -> Result<Option<&'r str>, AmbiguousHost> {
+    let mut hosts = request.headers().get_all(header::HOST).iter();
+    let host = match (hosts.next(), hosts.next()) {
+        (None, _) => None,
+        (Some(host), None) => Some(
+            host.to_str()
+                .map_err(|_| AmbiguousHost::UnreadableHostHeader)?,
+        ),
+        (Some(_), Some(_)) => return Err(AmbiguousHost::SeveralHostHeaders),
+    };
+    let authority = request
         .uri()
         .authority()
-        .map(|authority| authority.as_str().to_owned())
-        .or_else(|| {
-            request
-                .headers()
-                .get(header::HOST)
-                .and_then(|host| host.to_str().ok())
-                .map(str::to_owned)
-        })
+        .map(|authority| authority.as_str());
+    match (host, authority) {
+        (Some(host), Some(authority))
+            if !host.eq_ignore_ascii_case(authority)
+                && (origins.owns(host) || origins.owns(authority)) =>
+        {
+            Err(AmbiguousHost::Conflicting)
+        }
+        (Some(host), _) => Ok(Some(host)),
+        (None, Some(authority)) if request.version() >= Version::HTTP_2 => Ok(Some(authority)),
+        (None, Some(_)) => Err(AmbiguousHost::MissingHostHeader),
+        (None, None) => Ok(None),
+    }
+}
+
+/// Serve `request` here when its host is the content host or under it,
+/// refuse it when it names no one host, and hand anything else to `next`
+/// (the API). A content host never reaches `next`, whatever the URI says.
+pub async fn serve_or<T, F, Fut>(service: Arc<T>, request: Request, next: F) -> Response
+where
+    T: ArtifactsApi,
+    F: FnOnce(Request) -> Fut,
+    Fut: Future<Output = Response>,
+{
+    match request_host(service.origins(), &request) {
+        Ok(Some(host)) if service.origins().owns(host) => serve(service, request).await,
+        Ok(_) => next(request).await,
+        Err(ambiguous) => {
+            refused_ambiguous(&request, ambiguous);
+            ambiguous.into_response()
+        }
+    }
+}
+
+/// Log a refused [`AmbiguousHost`] with what tells it apart, never the hosts
+/// themselves.
+fn refused_ambiguous(request: &Request, reason: AmbiguousHost) {
+    tracing::warn!(
+        reason = ?reason,
+        http.version = ?request.version(),
+        has_authority = request.uri().authority().is_some(),
+        host_headers = request.headers().get_all(header::HOST).iter().count(),
+        "refused a request that names no one host"
+    );
 }
 
 fn response(status: StatusCode, headers: Vec<Header>, content_type: &str, body: Body) -> Response {
@@ -204,13 +282,18 @@ async fn route<T: ArtifactsApi>(service: &T, request: Request, span: tracing::Sp
     if request.method() != Method::GET && request.method() != Method::HEAD {
         return refused(StatusCode::METHOD_NOT_ALLOWED);
     }
-    let Some(host) = request_host(&request) else {
-        return refused(StatusCode::NOT_FOUND);
+    let host = match request_host(service.origins(), &request) {
+        Ok(Some(host)) => host,
+        Ok(None) => return refused(StatusCode::NOT_FOUND),
+        Err(ambiguous) => {
+            refused_ambiguous(&request, ambiguous);
+            return ambiguous.into_response();
+        }
     };
     let path = request.uri().path();
     let headers = request.headers();
 
-    match service.origins().classify(&host) {
+    match service.origins().classify(host) {
         Some(ContentHost::Frame) => {
             span.record("host_kind", "frame");
             serve_frame(service, path, headers)

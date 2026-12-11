@@ -19,6 +19,8 @@ use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
 
 // Utilities
+#[cfg(test)]
+mod artifact_host_test;
 pub(crate) mod context;
 #[cfg(test)]
 mod delegated_search_test;
@@ -82,7 +84,7 @@ pub(crate) async fn setup_and_serve(
         layered(true),
         layered(false),
     );
-    let app = serve_artifact_content_by_host(app, &state);
+    let app = serve_artifact_content_by_host(app, state.artifacts_state.service.clone());
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", state.config.port))
         .await
@@ -197,23 +199,18 @@ fn mount_routes(versioned: Router, unversioned: Router) -> Router {
 /// Send every request for the artifact content domain to its content router,
 /// before any other routing, CORS or authentication: artifact pages run code
 /// their viewers did not write, so on those hosts nothing of the API answers,
-/// and the content router answers on no other host.
-fn serve_artifact_content_by_host(app: Router, state: &ApiContext) -> Router {
-    let service = state.artifacts_state.service.clone();
+/// and the content router answers on no other host. The host is the `Host`
+/// header's, which the load balancer routes on; a request whose URI names
+/// another host is refused (`content_router::request_host`).
+fn serve_artifact_content_by_host<T: artifacts_core::api::ArtifactsApi>(
+    app: Router,
+    service: std::sync::Arc<T>,
+) -> Router {
     app.layer(axum::middleware::from_fn(
         move |request: Request, next: Next| {
-            let service = service.clone();
-            async move {
-                use artifacts_core::api::ArtifactsApi as _;
-                use artifacts_inbound::content_router;
-
-                match content_router::request_host(&request) {
-                    Some(host) if service.origins().owns(&host) => {
-                        content_router::serve(service, request).await
-                    }
-                    _ => next.run(request).await,
-                }
-            }
+            artifacts_inbound::content_router::serve_or(service.clone(), request, |request| {
+                next.run(request)
+            })
         },
     ))
 }

@@ -285,3 +285,204 @@ async fn other_hosts_and_methods_are_refused() {
         StatusCode::METHOD_NOT_ALLOWED
     );
 }
+
+const API_HOST: &str = "api.example.com";
+
+fn request(uri: &str, version: Version, hosts: &[&str]) -> Request {
+    let mut request = HttpRequest::get(uri).version(version);
+    for host in hosts {
+        request = request.header(header::HOST, *host);
+    }
+    request.body(Body::empty()).unwrap()
+}
+
+/// What `serve_or` did with `request`: `"api"` when it went to `next`,
+/// otherwise the content router's status.
+async fn dispatch(request: Request) -> Result<StatusCode, &'static str> {
+    let response = serve_or(service(), request, |_| async {
+        Response::new(Body::from("api"))
+    })
+    .await;
+    let status = response.status();
+    let body = to_bytes(response.into_body(), 1024).await.unwrap();
+    if body == "api".as_bytes() {
+        Err("api")
+    } else {
+        Ok(status)
+    }
+}
+
+/// The host `request` names for the test content domain.
+fn host_of(request: &Request) -> Result<Option<String>, AmbiguousHost> {
+    request_host(service().origins(), request).map(|host| host.map(str::to_owned))
+}
+
+#[test]
+fn the_host_header_names_the_host() {
+    let host = artifact_host();
+    let plain = request("/t/good/", Version::HTTP_11, &[&host]);
+    assert_eq!(host_of(&plain), Ok(Some(host.clone())));
+
+    let absolute = request(
+        &format!("http://{}/t/good/", host.to_uppercase()),
+        Version::HTTP_11,
+        &[&host],
+    );
+    assert_eq!(host_of(&absolute), Ok(Some(host.clone())));
+
+    let none = request("/t/good/", Version::HTTP_11, &[]);
+    assert_eq!(host_of(&none), Ok(None));
+}
+
+#[test]
+fn an_authority_that_disagrees_with_a_content_host_is_ambiguous() {
+    let host = artifact_host();
+    for (authority, header) in [(API_HOST, host.as_str()), (host.as_str(), API_HOST)] {
+        for version in [Version::HTTP_11, Version::HTTP_2] {
+            let request = request(&format!("http://{authority}/t/good/"), version, &[header]);
+            assert_eq!(host_of(&request), Err(AmbiguousHost::Conflicting));
+        }
+    }
+
+    let other_port = request(
+        &format!("http://{host}:8080/t/good/"),
+        Version::HTTP_11,
+        &[&host],
+    );
+    assert_eq!(host_of(&other_port), Err(AmbiguousHost::Conflicting));
+
+    let with_user = request(
+        &format!("http://user@{host}/t/good/"),
+        Version::HTTP_11,
+        &[&host],
+    );
+    assert_eq!(host_of(&with_user), Err(AmbiguousHost::Conflicting));
+}
+
+#[test]
+fn other_hosts_are_named_by_the_host_header_whatever_the_authority() {
+    let default_port = request(
+        &format!("https://{API_HOST}:443/documents"),
+        Version::HTTP_2,
+        &[API_HOST],
+    );
+    assert_eq!(host_of(&default_port), Ok(Some(API_HOST.to_owned())));
+
+    let elsewhere = request(
+        "http://other.example.com/documents",
+        Version::HTTP_11,
+        &[API_HOST],
+    );
+    assert_eq!(host_of(&elsewhere), Ok(Some(API_HOST.to_owned())));
+}
+
+#[test]
+fn several_or_unreadable_host_headers_are_ambiguous() {
+    let twice = request("/documents", Version::HTTP_11, &[API_HOST, API_HOST]);
+    assert_eq!(host_of(&twice), Err(AmbiguousHost::SeveralHostHeaders));
+
+    let unreadable = HttpRequest::get("/documents")
+        .header(header::HOST, HeaderValue::from_bytes(b"\xffhost").unwrap())
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(
+        host_of(&unreadable),
+        Err(AmbiguousHost::UnreadableHostHeader)
+    );
+}
+
+#[test]
+fn only_http2_takes_the_host_from_its_authority() {
+    let host = artifact_host();
+    let uri = format!("https://{host}/t/good/");
+    assert_eq!(
+        host_of(&request(&uri, Version::HTTP_2, &[])),
+        Ok(Some(host.clone()))
+    );
+    assert_eq!(
+        host_of(&request(&uri, Version::HTTP_11, &[])),
+        Err(AmbiguousHost::MissingHostHeader)
+    );
+}
+
+#[tokio::test]
+async fn a_content_host_never_reaches_the_api() {
+    let host = artifact_host();
+    // The load balancer routes this by its Host header to DSS as content.
+    let elsewhere_in_the_uri = request(
+        &format!("http://{API_HOST}/documents/{DOCUMENT}"),
+        Version::HTTP_11,
+        &[&host],
+    );
+    assert_eq!(
+        dispatch(elsewhere_in_the_uri).await,
+        Ok(StatusCode::BAD_REQUEST)
+    );
+
+    let no_host_header = request(
+        &format!("http://{host}/documents/{DOCUMENT}"),
+        Version::HTTP_11,
+        &[],
+    );
+    assert_eq!(dispatch(no_host_header).await, Ok(StatusCode::BAD_REQUEST));
+
+    let content = request("/t/good/", Version::HTTP_11, &[&host]);
+    assert_eq!(dispatch(content).await, Ok(StatusCode::OK));
+
+    let matching = request(
+        &format!("http://{host}/t/good/"),
+        Version::HTTP_11,
+        &[&host],
+    );
+    assert_eq!(dispatch(matching).await, Ok(StatusCode::OK));
+
+    let http2 = request(&format!("https://{host}/t/good/"), Version::HTTP_2, &[]);
+    assert_eq!(dispatch(http2).await, Ok(StatusCode::OK));
+}
+
+#[tokio::test]
+async fn the_api_host_never_serves_content() {
+    let host = artifact_host();
+    let content_in_the_uri = request(
+        &format!("http://{host}/t/good/"),
+        Version::HTTP_11,
+        &[API_HOST],
+    );
+    assert_eq!(
+        dispatch(content_in_the_uri).await,
+        Ok(StatusCode::BAD_REQUEST)
+    );
+
+    let api = request("/documents", Version::HTTP_11, &[API_HOST]);
+    assert_eq!(dispatch(api).await, Err("api"));
+
+    let matching = request(
+        &format!("http://{API_HOST}/documents"),
+        Version::HTTP_11,
+        &[API_HOST],
+    );
+    assert_eq!(dispatch(matching).await, Err("api"));
+
+    let default_port = request(
+        &format!("https://{API_HOST}:443/documents"),
+        Version::HTTP_2,
+        &[API_HOST],
+    );
+    assert_eq!(dispatch(default_port).await, Err("api"));
+
+    let no_host = request("/documents", Version::HTTP_11, &[]);
+    assert_eq!(dispatch(no_host).await, Err("api"));
+}
+
+#[tokio::test]
+async fn the_content_router_refuses_an_ambiguous_host_itself() {
+    let host = artifact_host();
+    let request = request(
+        &format!("http://{API_HOST}/t/good/"),
+        Version::HTTP_11,
+        &[&host],
+    );
+    let response = serve(service(), request).await;
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+    assert_eq!(response.headers()[header::CACHE_CONTROL], "no-store");
+}

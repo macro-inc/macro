@@ -130,7 +130,13 @@ Two kinds of host, both answered by DSS (`inbound/src/content_router.rs`):
 DSS sends every request whose host is the content host or under it, on any
 port, to the content router before CORS, authentication or any other routing
 (`serve_artifact_content_by_host` in `src/api.rs`): no API route answers on a
-content host and the content router answers on no other. The gateway forwards
+content host and the content router answers on no other. The host is the
+`Host` header's, the value the gateway routes on. A URI authority (an
+absolute-form request line, or HTTP/2's `:authority`) that names a different
+host is refused with 400 when either of the two is a content host, as are
+several or unreadable `Host` headers and an HTTP/1 authority without one, so
+no request reaches a router the gateway did not pick. HTTP/2 names its host only in
+`:authority`, so there it is used when `Host` is absent. The gateway forwards
 `*.artifacts.<preview domain>` to DSS at listener priority 7, ahead of every
 path rule; the preview gateway stack owns the certificate and DNS.
 
