@@ -26,7 +26,7 @@ const slugs = (config: typeof crm, flagOn: FlagOn) =>
 const files = IMPORT_CATEGORIES.files;
 const drive = (flagOn: FlagOn) =>
   offeredCategory(files, flagOn).providers.find(
-    (provider) => provider.appSlug === 'google_drive'
+    (provider) => provider.appSlug === 'google'
   )!;
 
 describe('offered import providers', () => {

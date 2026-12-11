@@ -78,7 +78,11 @@ export type AgentApps =
       scope: 'selected';
       /** The apps, in the order the agent's author picked them. */
       servers: {
-        /** Pipedream app slug, e.g. `linear`. */
+        /**
+         * The integration's id, e.g. `linear` or `google` (one grant for
+         * Drive, Docs and Sheets): a catalog app's `slug`, never one of its
+         * products.
+         */
         appSlug: string;
         /** Display name, e.g. `Linear`. */
         name: string;

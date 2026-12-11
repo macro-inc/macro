@@ -65,11 +65,8 @@ export function leftoverUnusable(leftover: Leftover): boolean {
 
 export function LeftoverRow(props: {
   leftover: Leftover;
-  /**
-   * What a connected app's grant reaches (`Drive, Docs, Sheets`), when the
-   * catalog lists several products for it.
-   */
-  products?: string;
+  /** The catalog's description of a connected app, when it has one. */
+  description?: string;
 }) {
   const [disconnect, setDisconnect] = createSignal<DisconnectConfirm | null>(
     null
@@ -444,7 +441,7 @@ export function LeftoverRow(props: {
           icon={<ConnectedAppIcon appSlug={item.appSlug} class="size-5" />}
           name={item.title}
           kind={leftoverAppKinds(item.surfaces)}
-          description={props.products ?? AGENT_APP_DESCRIPTION}
+          description={props.description ?? AGENT_APP_DESCRIPTION}
           status={leftoverUnusable(item) ? 'available' : status()}
           statusLabel={
             leftoverUnusable(item)

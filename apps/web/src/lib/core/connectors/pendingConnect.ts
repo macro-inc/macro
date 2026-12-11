@@ -1,4 +1,5 @@
 import { createSignal } from 'solid-js';
+import { integrationId } from './integration-id';
 
 /**
  * An app somebody asked to connect from outside the Connections page (an
@@ -21,7 +22,7 @@ export function requestConnectApp(
   appSlug: string,
   options?: Pick<PendingConnectRequest, 'name' | 'intent'>
 ) {
-  setPendingConnectApp({ appSlug, ...options });
+  setPendingConnectApp({ appSlug: integrationId(appSlug), ...options });
 }
 
 /** The app slug waiting to be connected, if any. */

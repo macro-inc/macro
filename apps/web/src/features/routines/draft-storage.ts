@@ -1,3 +1,4 @@
+import { appsByIntegration } from '@core/connectors/integration-id';
 import type { RoutineSubRoutine } from '@service-scheduled-action/generated/schemas';
 import { z } from 'zod';
 import { APPEARANCE_COLORS } from '../entity-appearance/core/appearance';
@@ -137,7 +138,9 @@ const draftFields = {
   apps: z
     .array(z.strictObject({ app_slug: z.string(), server_name: z.string() }))
     .max(64)
-    .default([]),
+    .default([])
+    // A draft saved earlier may require an old product id.
+    .transform(appsByIntegration),
 };
 
 const draftSchema = z

@@ -199,8 +199,9 @@ export type RoutineStepOptions =
 /** An app outside Macro that a routine's Ask AI step uses. */
 export interface RoutineApp {
   /**
-   * The app's slug, e.g. `linear`: a connected app's `key`, or a connector's
-   * `slug`.
+   * The integration's id, e.g. `linear` or `google`: a connected app's `key`,
+   * or a connector's `slug`. Never a product of an integration (Google
+   * Drive is `google`).
    */
   slug: string;
   /** Its display name, e.g. `Linear`. */

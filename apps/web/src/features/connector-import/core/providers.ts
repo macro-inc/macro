@@ -8,7 +8,7 @@ export type ImportIcon = Component<JSX.SvgSVGAttributes<SVGSVGElement>>;
 export type ImportCategory = 'files' | 'tasks' | 'crm' | 'channels';
 
 export type ImportProvider = {
-  /** Catalog app slug; also keys the provider's connection state. */
+  /** Catalog integration id; also keys the provider's connection state. */
   appSlug: string;
   name: string;
   /** What comes over, in a few words. */

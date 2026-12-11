@@ -107,6 +107,7 @@ import {
 import { botAssignableChannelOptions } from '../channel/Bots/botChannelOptions';
 import { canDeleteBot, canManageAgent } from '../channel/Bots/botPermissions';
 import { ChannelMultiSelect } from '../channel/Bots/ChannelMultiSelect';
+import { integrationMcp } from './agentMcpServers';
 import {
   agentSettingsRequest,
   consumeAgentSettingsRequest,
@@ -1132,7 +1133,7 @@ function AgentEditorPage(props: {
   );
   const connections = useConnectors();
   const [mcp, setMcp] = createSignal<AgentMcpServers>(
-    props.agent?.mcp ?? { scope: 'owner_connections' }
+    integrationMcp(props.agent?.mcp)
   );
   const selectedMcpServers = (): AgentMcpServer[] => {
     const current = mcp();

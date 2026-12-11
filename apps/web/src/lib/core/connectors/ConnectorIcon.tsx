@@ -98,7 +98,7 @@ export function ConnectorMonogram(props: { name: string; class?: string }) {
   );
 }
 
-/** `google_drive` or `notion-mcp` as `Google Drive`, `Notion Mcp`. */
+/** `google_calendar` or `notion-mcp` as `Google Calendar`, `Notion Mcp`. */
 export function nameFromSlug(slug: string): string {
   return slug
     .split(/[_-]/)

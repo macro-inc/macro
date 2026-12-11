@@ -1,3 +1,4 @@
+import { integrationId } from '@core/connectors/integration-id';
 import {
   enableAsanaImport,
   enableAttioImport,
@@ -54,7 +55,8 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         ledger: 'notion',
       },
       {
-        appSlug: 'google_drive',
+        // Drive comes with the Google integration's grant.
+        appSlug: 'google',
         name: 'Google Drive',
         detail: 'Docs, PDFs, and files',
         icon: IconGoogleDrive as ImportIcon,
@@ -68,7 +70,8 @@ export const IMPORT_CATEGORIES: Record<ImportCategory, ImportCategoryConfig> = {
         icon: IconDropbox as ImportIcon,
       },
       {
-        appSlug: 'microsoft_onedrive',
+        // OneDrive comes with the Microsoft integration's grant.
+        appSlug: 'microsoft',
         name: 'OneDrive',
         detail: 'Files and folders',
         icon: IconOneDrive as ImportIcon,
@@ -250,7 +253,9 @@ export function importSourceFor(
 ): { config: ImportCategoryConfig; provider: ImportProvider } | undefined {
   for (const category of Object.values(IMPORT_CATEGORIES)) {
     const config = offeredCategory(category, flagOn);
-    const provider = config.providers.find((row) => row.appSlug === appSlug);
+    const provider = config.providers.find(
+      (row) => row.appSlug === integrationId(appSlug)
+    );
     if (provider) return { config, provider };
   }
   return undefined;

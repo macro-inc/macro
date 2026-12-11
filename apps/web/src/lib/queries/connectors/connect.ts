@@ -1,3 +1,4 @@
+import { integrationKey } from '@core/connectors/integration-id';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { openNangoConnectUI } from '@core/nango/connect-ui';
 import { openPipedreamConnectUI } from '@core/pipedream/connect-ui';
@@ -101,6 +102,8 @@ export async function connectConnector(
   // Read now: focus and the open modal are those of the click.
   const args = {
     ...connect,
+    // A key built from stored data may name an old product.
+    key: integrationKey(connect.key),
     container: connect.container ?? defaultContainer(),
   };
   // The server may answer with a page to open, which Safari only allows from

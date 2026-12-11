@@ -2,7 +2,6 @@ import { useImportFlags } from '@app/features/connector-import/primitives/import
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
-import { catalogProductsLine } from '@core/connectors/catalog-products';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CatalogApp, ConnectorCatalogSearch } from '@queries/connectors';
@@ -129,9 +128,7 @@ export function NotConnectableCatalogRow(props: { entry: CatalogApp }) {
       }
       name={props.entry.name}
       kind={catalogKinds(props.entry)}
-      description={
-        catalogProductsLine(props.entry) ?? props.entry.description ?? ''
-      }
+      description={props.entry.description ?? ''}
       status="available"
       statusLabel={catalogStatusLabel(props.entry)}
       notices={
@@ -177,7 +174,7 @@ function AvailableCatalogRow(props: { entry: CatalogApp }) {
       name={name()}
       kind={catalogKinds(props.entry)}
       description={
-        catalogProductsLine(props.entry) ??
+        props.entry.description ??
         connectorDescription(props.entry.slug, name(), flagOn)
       }
       status="available"

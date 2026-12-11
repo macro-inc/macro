@@ -4,6 +4,7 @@ import { useSplitLayout } from '@components/app/split-layout/layout';
 import { HarnessIcon } from '@core/component/HarnessIcon';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import { AppConnectionContext } from '@core/connectors/connection-context';
+import { integrationId } from '@core/connectors/integration-id';
 import { requestConnectApp } from '@core/connectors/pendingConnect';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -35,25 +36,27 @@ function ConnectCatalogApp(props: ConnectAppDecoratorProps) {
   const inChat = useContext(AppConnectionContext);
   const layout = useSplitLayout();
   const connectors = useConnectors();
+  // A chip in an older message may name an old product id.
+  const appSlug = () => integrationId(props.appSlug);
   return (
     <ConnectChip
       {...props}
       connected={() =>
-        connectors.ready() && connectors.connectedApps().has(props.appSlug)
+        connectors.ready() && connectors.connectedApps().has(appSlug())
       }
       loading={() => !connectors.ready() && !connectors.error()}
-      icon={<ConnectorIcon appSlug={props.appSlug} class="size-3.5" />}
+      icon={<ConnectorIcon appSlug={appSlug()} class="size-3.5" />}
       disabled={inChat?.disabled}
       onConnect={() => {
         if (inChat) {
           fireAndForget(
-            inChat.connect({ appSlug: props.appSlug, name: props.name }),
+            inChat.connect({ appSlug: appSlug(), name: props.name }),
             'connect-app'
           );
           return;
         }
         // Integrations picks this up and starts connecting the app.
-        requestConnectApp(props.appSlug, { name: props.name });
+        requestConnectApp(appSlug(), { name: props.name });
         openAgentsPage(layout, 'connections');
       }}
     />

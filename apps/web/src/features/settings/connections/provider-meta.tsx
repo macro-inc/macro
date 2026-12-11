@@ -25,7 +25,6 @@ export const CATALOG_HIDDEN_SLUGS: ReadonlySet<string> = new Set([
   // Macro syncs email and calendars natively (Settings → Integrations → Email).
   'gmail',
   'google_calendar',
-  'google_sheets',
 ]);
 
 export function providerIcon(id: ProviderId): JSX.Element {

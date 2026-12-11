@@ -56,7 +56,7 @@ describe('ConnectorIcon', () => {
 
 describe('nameFromSlug', () => {
   it('title-cases slug words', () => {
-    expect(nameFromSlug('google_drive')).toBe('Google Drive');
+    expect(nameFromSlug('google_calendar')).toBe('Google Calendar');
     expect(nameFromSlug('notion-mcp')).toBe('Notion Mcp');
   });
 });

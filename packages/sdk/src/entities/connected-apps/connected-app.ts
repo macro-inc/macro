@@ -33,7 +33,8 @@ export class ConnectedApp {
     /** `app` for a connected app, `custom` for a custom MCP server. */
     readonly kind: ConnectedAppKind,
     /**
-     * The app's slug, e.g. `slack`, or a custom MCP server's opaque id;
+     * The app's integration id, e.g. `slack` or `google` (Drive, Docs and
+     * Sheets are one integration), or a custom MCP server's opaque id;
      * find a custom server by `name`.
      */
     readonly key: string,

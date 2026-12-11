@@ -1,6 +1,5 @@
 import { ConnectedAppIcon } from '@core/connectors/ConnectedAppIcon';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
-import { catalogProductsLine } from '@core/connectors/catalog-products';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
 import XIcon from '@icon/system/regular/x.svg';
@@ -192,9 +191,7 @@ function CatalogResult(props: {
       />
       <span class="min-w-0 flex-1">
         <span class="block truncate text-sm text-ink">{props.entry.name}</span>
-        <Show
-          when={catalogProductsLine(props.entry) ?? props.entry.description}
-        >
+        <Show when={props.entry.description}>
           {(subtitle) => (
             <span class="block truncate text-xs text-ink-muted">
               {subtitle()}

@@ -1,6 +1,5 @@
 import { SearchBar } from '@app/components/view-shell';
 import { toast } from '@core/component/Toast/Toast';
-import { catalogProductsLine } from '@core/connectors/catalog-products';
 import { connectFailureMessage } from '@core/connectors/connect-failure';
 import {
   clearPendingConnectApp,
@@ -237,13 +236,13 @@ function ConnectionsContent(props: IntegrationsViewProps) {
 function leftoverMatches(
   leftover: Leftover,
   query: string,
-  products: string | undefined
+  description: string | undefined
 ): boolean {
   return matchesIntegration(
     {
       name: leftover.title,
       description:
-        leftover.kind === 'server' ? leftover.subtitle : (products ?? ''),
+        leftover.kind === 'server' ? leftover.subtitle : (description ?? ''),
     },
     query
   );
@@ -267,10 +266,10 @@ function IntegrationsOverview(
   // rows show only once held, and the rest come from the catalog like any
   // other app.
   const catalogApps = useConnectorCatalogAppsQuery();
-  // A connected app says what its grant reaches.
-  const connectedProducts = (leftover: Leftover): string | undefined =>
+  // A connected app shows the catalog's description of it.
+  const connectedDescription = (leftover: Leftover): string | undefined =>
     leftover.kind === 'app'
-      ? catalogProductsLine(catalogApps.data?.get(leftover.appSlug))
+      ? (catalogApps.data?.get(leftover.appSlug)?.description ?? undefined)
       : undefined;
   const catalog = createConnectorCatalogSearch(() => CATALOG_HIDDEN_SLUGS);
   const search = (value: string) => {
@@ -316,7 +315,7 @@ function IntegrationsOverview(
     props
       .model()
       .leftovers.filter((row) =>
-        leftoverMatches(row, query(), connectedProducts(row))
+        leftoverMatches(row, query(), connectedDescription(row))
       );
   // Servers the user added themselves lead the list.
   const customLeftovers = () =>
@@ -349,17 +348,13 @@ function IntegrationsOverview(
           (entry) =>
             !alreadyHave().has(entry.slug) &&
             // The server searched for what is typed: its matches stand (it
-            // finds an app by its products and their shorthands, such as
-            // "gdrive" for Google). Until then, narrow the shown page here.
+            // finds an app by its name and description). Until then, narrow
+            // the shown page here.
             (catalogSearched() ||
               matchesIntegration(
                 {
                   name: entry.name,
-                  description: [
-                    entry.description ?? '',
-                    entry.slug,
-                    ...(entry.products ?? []),
-                  ].join(' '),
+                  description: [entry.description ?? '', entry.slug].join(' '),
                 },
                 query()
               ))
@@ -407,7 +402,7 @@ function IntegrationsOverview(
           {(leftover) => (
             <LeftoverRow
               leftover={leftover}
-              products={connectedProducts(leftover)}
+              description={connectedDescription(leftover)}
             />
           )}
         </For>
@@ -416,7 +411,7 @@ function IntegrationsOverview(
           {(leftover) => (
             <LeftoverRow
               leftover={leftover}
-              products={connectedProducts(leftover)}
+              description={connectedDescription(leftover)}
             />
           )}
         </For>

@@ -1,5 +1,6 @@
 import { handleAiUsageLimitError } from '@app/features/paywall/ai-usage-limit-handling';
 import { isAiUsageLimitError } from '@app/lib/service-clients/ai-usage-limit';
+import { appsByIntegration } from '@core/connectors/integration-id';
 import type { ResultError } from '@core/util/result';
 import { sleep } from '@core/util/sleep';
 import { Telemetry } from '@macro-inc/observability';
@@ -169,14 +170,16 @@ export function draftFromRoutine(
     : { ...base, steps: drafted };
 }
 
-/** The apps a drafted routine requires and those it needs, each slug once. */
+/** The apps a drafted routine requires and those it needs, each integration once. */
 function draftedApps(routine: DraftedRoutine): RoutineApp[] {
-  const apps: RoutineApp[] = [];
-  for (const app of [...(routine.apps ?? []), ...(routine.missingApps ?? [])]) {
-    if (apps.some((seen) => seen.app_slug === app.app_slug)) continue;
-    apps.push({ app_slug: app.app_slug, server_name: app.server_name });
-  }
-  return apps;
+  return appsByIntegration(
+    [...(routine.apps ?? []), ...(routine.missingApps ?? [])].map(
+      (app): RoutineApp => ({
+        app_slug: app.app_slug,
+        server_name: app.server_name,
+      })
+    )
+  );
 }
 
 /**

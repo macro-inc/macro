@@ -1,4 +1,5 @@
 import { createConnectAction } from '@core/connectors/connect-action';
+import { integrationId } from '@core/connectors/integration-id';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Popover } from '@kobalte/core/popover';
@@ -32,7 +33,9 @@ export function RoutineApps(props: {
     triggerRef?.closest<HTMLElement>('[role="dialog"]') ?? undefined;
   const missing = () =>
     connectors.ready() &&
-    props.apps.some((app) => !connectors.connectedApps().has(app.app_slug));
+    props.apps.some(
+      (app) => !connectors.connectedApps().has(integrationId(app.app_slug))
+    );
   const label = () =>
     props.apps.length === 0
       ? 'Add apps'
