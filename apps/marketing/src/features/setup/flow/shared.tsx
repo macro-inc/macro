@@ -129,7 +129,6 @@ export function ContinueButton(props: {
         <button
           type="button"
           aria-label={props.label ?? 'Continue'}
-          title={props.label ?? 'Continue'}
           disabled={props.disabled}
           onClick={props.onClick}
           class="flex min-h-14 min-w-44 max-w-full items-center justify-center gap-4 rounded-full bg-ink px-7 py-3.5 text-base font-medium text-surface transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-8 focus-visible:outline-ink disabled:opacity-40"

@@ -3,6 +3,7 @@ import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import Image from '@icon/system/regular/image.svg';
 import { useBinaryDocumentQuery } from '@queries/storage/binary-document';
+import { TruncatedText } from '@ui';
 import { Spinner } from '@ui/components/Spinner';
 import { createSignal, type ParentProps, Show, Suspense } from 'solid-js';
 
@@ -10,9 +11,7 @@ export function ImageDocumentCardHeader(props: { fileName: string }) {
   return (
     <div class="flex w-0 min-w-full items-center gap-2 rounded-t-xl border-b border-edge-muted bg-surface px-3 py-2 text-sm text-ink">
       <Image class="size-4 shrink-0 text-ink-muted" />
-      <span class="min-w-0 truncate" title={props.fileName}>
-        {props.fileName}
-      </span>
+      <TruncatedText class="min-w-0" text={props.fileName} />
     </div>
   );
 }

@@ -12,6 +12,7 @@ import {
   type OpenDialogOptions,
   openDialog,
   Surface,
+  TruncatedText,
 } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 
@@ -212,15 +213,12 @@ function SmartTagDialog(props: SmartTagDialogProps & ManagedDialogProps) {
                   <ul class="flex max-h-48 flex-col overflow-y-auto scrollbar-hidden">
                     <For each={matches()}>
                       {(channel) => (
-                        <li
-                          class="flex min-w-0 items-center gap-2 px-2 py-2"
-                          title={channel.name}
-                        >
+                        <li class="flex min-w-0 items-center gap-2 px-2 py-2">
                           <HashIcon
                             class="size-4 shrink-0 text-ink-muted"
                             aria-hidden="true"
                           />
-                          <span class="truncate">{channel.name}</span>
+                          <TruncatedText text={channel.name} />
                         </li>
                       )}
                     </For>

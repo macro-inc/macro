@@ -15,7 +15,7 @@ import './task-stories.css';
 
 export function TaskDueDate() {
   return (
-    <span class="task-due-date" title="Due Friday">
+    <span class="task-due-date">
       <CalendarBlank class="size-3" />
       Friday
     </span>

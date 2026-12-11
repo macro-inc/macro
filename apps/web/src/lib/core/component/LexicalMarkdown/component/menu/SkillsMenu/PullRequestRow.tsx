@@ -1,6 +1,6 @@
 import type { GithubPullRequestEntity } from '@entity';
 import GitPullRequest from '@icon/system/regular/git-pull-request.svg';
-import { cn } from '@ui';
+import { cn, TruncatedText } from '@ui';
 import { createEffect } from 'solid-js';
 
 export function PullRequestRow(props: {
@@ -31,12 +31,8 @@ export function PullRequestRow(props: {
     >
       <GitPullRequest class="size-4 shrink-0 text-ink-muted" />
       <div class="min-w-0">
-        <div class="truncate text-sm text-ink" title={props.item.name}>
-          {props.item.name}
-        </div>
-        <div class="truncate text-xs text-ink-muted" title={label()}>
-          {label()}
-        </div>
+        <TruncatedText class="block text-sm text-ink" text={props.item.name} />
+        <TruncatedText class="block text-xs text-ink-muted" text={label()} />
       </div>
     </div>
   );

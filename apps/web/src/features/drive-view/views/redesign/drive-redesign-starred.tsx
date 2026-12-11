@@ -4,7 +4,7 @@ import { useFavoriteDisplayName } from '@app/util/favorites';
 import { fireAndForget } from '@core/util/fireAndForget';
 import StarFillIcon from '@icon/system/fill/star-fill.svg';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
-import { Button, Tooltip } from '@ui';
+import { Button, Tooltip, TruncatedText } from '@ui';
 import { type Accessor, createMemo, For, mapArray, Show } from 'solid-js';
 import { DriveRedesignEmptyState } from '../../components/redesign/drive-empty-state';
 import { driveKindLabel } from '../../components/redesign/kind-label';
@@ -37,11 +37,10 @@ function StarredRow(props: ResolvedFavorite) {
       }
     >
       <FavoriteIcon favorite={props.favorite} class="size-5 shrink-0" />
-      <Tooltip label={props.name()} class="min-w-0 flex-1">
-        <span class="min-w-0 flex-1 truncate font-medium text-ink">
-          {props.name()}
-        </span>
-      </Tooltip>
+      <TruncatedText
+        class="min-w-0 flex-1 font-medium text-ink"
+        text={props.name()}
+      />
       <span class="hidden w-28 shrink-0 text-xs text-ink-muted sm:block">
         {driveKindLabel(kind())}
       </span>
@@ -75,6 +74,7 @@ function StarredGridCard(props: ResolvedFavorite) {
         ? { type: props.favorite.documentSubType }
         : undefined,
     });
+  let nameText!: HTMLDivElement;
 
   return (
     <div
@@ -105,8 +105,15 @@ function StarredGridCard(props: ResolvedFavorite) {
         </Button>
       </div>
       <div class="flex flex-col gap-1 p-3">
-        <Tooltip label={props.name()} class="min-w-0 max-w-full">
-          <div class="line-clamp-2 min-h-[2.25rem] text-sm leading-snug font-medium text-ink">
+        <Tooltip
+          label={props.name()}
+          class="min-w-0 max-w-full"
+          measureTarget={() => nameText}
+        >
+          <div
+            ref={nameText}
+            class="line-clamp-2 min-h-[2.25rem] text-sm leading-snug font-medium text-ink"
+          >
             {props.name()}
           </div>
         </Tooltip>

@@ -27,20 +27,24 @@ export function RecoverTaskDrafts(props: {
           retrying; a request may have reached the server.
         </p>
         <For each={props.drafts}>
-          {(draft) => (
-            <Button
-              variant="secondary"
-              class="mt-2 max-w-full"
-              tooltip={draft.draft.title || 'Untitled task'}
-              disabled={pending().includes(draft.id)}
-              onClick={() => props.onOpen(draft.id)}
-            >
-              <span class="truncate">
-                {pending().includes(draft.id) ? 'Creating: ' : 'Recover: '}
-                {draft.draft.title || 'Untitled task'}
-              </span>
-            </Button>
-          )}
+          {(draft) => {
+            let text: HTMLSpanElement | undefined;
+            const label = () =>
+              `${pending().includes(draft.id) ? 'Creating: ' : 'Recover: '}${draft.draft.title || 'Untitled task'}`;
+            return (
+              <Button
+                variant="secondary"
+                class="mt-2 max-w-full"
+                tooltip={{ content: label(), measureTarget: () => text }}
+                disabled={pending().includes(draft.id)}
+                onClick={() => props.onOpen(draft.id)}
+              >
+                <span ref={text} class="truncate">
+                  {label()}
+                </span>
+              </Button>
+            );
+          }}
         </For>
       </div>
     </Show>

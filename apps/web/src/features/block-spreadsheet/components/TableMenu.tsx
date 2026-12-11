@@ -8,6 +8,7 @@ import XCircle from '@icon/system/regular/x-circle.svg';
 import type { SheetTable } from '@macro-inc/spreadsheet/sheet-tables';
 import { TABLE_COLORS, tableColor } from '@macro-inc/spreadsheet/table-styles';
 import TableIcon from '@phosphor-fill/table-fill.svg';
+import { Tooltip, TruncatedText } from '@ui';
 import { Dropdown } from '@ui/components/Dropdown';
 import { For, type JSX, Show } from 'solid-js';
 import type { TableOption } from '../core/table-types';
@@ -193,23 +194,39 @@ function NameChip(props: {
   compact: boolean;
   menu?: boolean;
 }) {
+  const iconOnly = () => props.compact && !props.menu;
   return (
-    <span
-      title={props.name}
-      class="flex h-full max-w-56 items-center gap-1 border border-edge-muted bg-panel px-1.5 text-xs font-medium text-ink shadow-sm"
-      classList={{
-        'rounded-md': props.compact,
-        'rounded-t-md border-b-0': !props.compact,
-        'not-touch:hover:bg-hover': props.menu,
-      }}
-    >
-      <TableIcon class="size-3.5 shrink-0" style={{ color: props.color }} />
-      <span class="truncate" classList={{ 'sr-only': props.compact }}>
-        {props.name}
-      </span>
-      <Show when={props.menu}>
-        <CaretDown class="size-3 shrink-0 text-ink-muted" />
-      </Show>
-    </span>
+    <Tooltip.Root disabled={!iconOnly()}>
+      <Tooltip.Trigger
+        as="span"
+        class="flex h-full max-w-56 items-center gap-1 border border-edge-muted bg-panel px-1.5 text-xs font-medium text-ink shadow-sm"
+        classList={{
+          'rounded-md': props.compact,
+          'rounded-t-md border-b-0': !props.compact,
+          'not-touch:hover:bg-hover': props.menu,
+        }}
+      >
+        <TableIcon class="size-3.5 shrink-0" style={{ color: props.color }} />
+        <Show
+          when={props.compact}
+          fallback={
+            <Show
+              when={props.menu}
+              fallback={<TruncatedText text={props.name} />}
+            >
+              <span class="truncate">{props.name}</span>
+            </Show>
+          }
+        >
+          <span class="sr-only">{props.name}</span>
+        </Show>
+        <Show when={props.menu}>
+          <CaretDown class="size-3 shrink-0 text-ink-muted" />
+        </Show>
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content>{props.name}</Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
   );
 }

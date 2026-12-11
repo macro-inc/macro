@@ -51,6 +51,7 @@ import type { DummyWorkspace } from '../../primitives/createDummyWorkspace';
 import type { ChannelComposerHandle } from '../email/frozen/ChannelComposer';
 import { ChannelComposer } from '../email/frozen/ChannelComposer';
 import { SearchBar } from '../email/frozen/SearchBar';
+import { titleWhileTextHidden } from '../title-while-text-hidden';
 import { PanelGrid, PanelRow } from './frozen/DetailPanel';
 import { MessageRow } from './frozen/MessageRow';
 import { PropertyValueIcon } from './frozen/PropertyValueIcon';
@@ -888,16 +889,23 @@ export function CompanyRecord(props: {
             class="shrink-0 whitespace-nowrap"
             list={COMPANY_SECTIONS.map((section) => {
               const Icon = SECTION_ICONS[section];
+              let tabLabel: HTMLSpanElement | undefined;
               return {
                 value: section,
                 label: (
                   <span
                     class="sample-record-tab"
                     data-record-tab={section}
-                    title={SECTION_LABELS[section]}
+                    onPointerEnter={(event) =>
+                      titleWhileTextHidden(
+                        event.currentTarget,
+                        tabLabel,
+                        SECTION_LABELS[section]
+                      )
+                    }
                   >
                     <Icon class="size-4" aria-hidden="true" />
-                    <span>{SECTION_LABELS[section]}</span>
+                    <span ref={tabLabel}>{SECTION_LABELS[section]}</span>
                   </span>
                 ),
               };

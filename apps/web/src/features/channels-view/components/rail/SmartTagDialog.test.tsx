@@ -41,6 +41,7 @@ vi.mock('@ui', async () => ({
   Layer: (props: ParentProps) => props.children,
   Surface: (props: ParentProps) => <div>{props.children}</div>,
   Input: (props: ComponentProps<'input'>) => <input {...props} />,
+  TruncatedText: (props: { text: string }) => <span>{props.text}</span>,
   Button: (props: ComponentProps<'button'>) => (
     <button type={props.type} disabled={props.disabled} onClick={props.onClick}>
       {props.children}

@@ -1,7 +1,7 @@
 import { WorkspaceTexture } from '@app/components/WorkspaceTexture';
 import { t } from '@app/lib/i18n';
 import { ENTITY_ICON_CONFIGS } from '@core/component/EntityIcon';
-import { cn, Hotkey } from '@ui';
+import { cn, Hotkey, TruncatedText } from '@ui';
 import { createEffect, createUniqueId, For, on, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import {
@@ -112,12 +112,10 @@ export function LauncherDetails(props: {
                       >
                         <Dynamic component={item.icon} />
                       </span>
-                      <span
-                        class="min-w-0 flex-1 truncate text-[13px] font-medium"
-                        title={item.label}
-                      >
-                        {item.label}
-                      </span>
+                      <TruncatedText
+                        class="min-w-0 flex-1 text-[13px] font-medium"
+                        text={item.label}
+                      />
                       <Show when={props.showHotkeys}>
                         <span class="rounded-md border border-ink/12 px-1.5 py-px text-xxs font-normal text-ink-muted">
                           <Hotkey

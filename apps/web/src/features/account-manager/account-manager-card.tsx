@@ -11,7 +11,7 @@ import {
 import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
 import type { AccountManagerProfile } from '@service-storage/generated/schemas/accountManagerProfile';
 import type { AccountManagerScope } from '@service-storage/generated/schemas/accountManagerScope';
-import { Button } from '@ui';
+import { Button, TruncatedText } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { match, P } from 'ts-pattern';
@@ -306,12 +306,8 @@ function ManagerIdentityLine(props: IdentityProps) {
   };
 
   return (
-    <span
-      class="truncate text-xs text-ink-muted"
-      data-account-manager-identity
-      title={parts()}
-    >
-      {parts()}
+    <span data-account-manager-identity>
+      <TruncatedText class="block text-xs text-ink-muted" text={parts()} />
     </span>
   );
 }

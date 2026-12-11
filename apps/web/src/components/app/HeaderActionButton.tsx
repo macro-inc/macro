@@ -15,6 +15,7 @@ export function HeaderActionButton(props: {
   label: string;
   icon: JSX.Element;
   onClick: () => void;
+  /** Context beyond the label; without it, the label shows as a tooltip only while it is hidden. */
   tooltip?: string;
   disabled?: boolean;
   busy?: boolean;
@@ -38,6 +39,12 @@ export function HeaderActionButton(props: {
     counted() && props.countLabel
       ? `${props.label}, ${props.countLabel}`
       : props.label;
+  let labelElement: HTMLSpanElement | undefined;
+  const tooltip = () =>
+    props.tooltip ?? {
+      content: props.label,
+      measureTarget: iconOnly() ? undefined : () => labelElement,
+    };
   return (
     <Control
       ref={props.ref}
@@ -45,7 +52,7 @@ export function HeaderActionButton(props: {
       size={size()}
       data-header-action
       aria-label={accessibleLabel()}
-      tooltip={props.tooltip}
+      tooltip={tooltip()}
       onClick={props.onClick}
       disabled={props.disabled}
       aria-busy={props.busy}
@@ -67,6 +74,7 @@ export function HeaderActionButton(props: {
       {props.icon}
       <Show when={!iconOnly()}>
         <span
+          ref={labelElement}
           data-header-action-label
           class="@max-[600px]/split-header:hidden group-data-[labels-hidden]/header-labels:hidden"
         >

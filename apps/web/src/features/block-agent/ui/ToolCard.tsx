@@ -11,7 +11,7 @@
  */
 
 import { Collapsible } from '@kobalte/core/collapsible';
-import { Tooltip } from '@ui/components/Tooltip';
+import { Tooltip, TruncatedText } from '@ui/components/Tooltip';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { DisclosureCaret } from './DisclosureCaret';
 import { TextShimmer } from './TextShimmer';
@@ -53,12 +53,16 @@ export function ToolCard(props: ToolCardProps) {
   // Reading children to inspect them mounts expensive bodies even while closed.
   // Conditional callers supply presence separately; Kobalte mounts the body.
   const hasChildren = () => props.hasContent ?? 'children' in props;
+  let titleEl!: HTMLSpanElement;
 
   const row = (expandable: boolean) => (
     <>
       {/* The detail gives way first: it shrinks a hundredfold faster, so a
           label truncates only once its detail is gone. */}
-      <span class={props.fixedTitle ? 'shrink-0' : 'min-w-0 truncate'}>
+      <span
+        ref={titleEl}
+        class={props.fixedTitle ? 'shrink-0' : 'min-w-0 truncate'}
+      >
         {/* A fixed title never truncates, so a tooltip would only repeat it
             (and cover the transcript under a row that just settled). */}
         {typeof props.title === 'string' && props.fixedTitle ? (
@@ -68,6 +72,10 @@ export function ToolCard(props: ToolCardProps) {
             label={props.title}
             as="span"
             class="min-w-0 max-w-full truncate"
+            // The shimmer's text layers truncate, not the grid around them.
+            measureTarget={() =>
+              titleEl.querySelector<HTMLElement>('[aria-hidden]') ?? undefined
+            }
           >
             <TextShimmer text={props.title} active={active()} truncate />
           </Tooltip>
@@ -77,14 +85,10 @@ export function ToolCard(props: ToolCardProps) {
       </span>
       <Show when={props.subtitle}>
         {(subtitle) => (
-          <Tooltip
-            label={subtitle()}
-            as="span"
-            class="min-w-0 shrink-[100] truncate text-ink-disabled"
-          >
-            {/* The trigger is a flex box, which can't draw an ellipsis itself. */}
-            <span class="truncate">{subtitle()}</span>
-          </Tooltip>
+          <TruncatedText
+            class="min-w-0 shrink-[100] text-ink-disabled"
+            text={subtitle()}
+          />
         )}
       </Show>
       <For each={Object.entries(props.args ?? {})}>

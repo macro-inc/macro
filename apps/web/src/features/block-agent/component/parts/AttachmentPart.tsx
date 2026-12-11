@@ -18,6 +18,7 @@ import {
   staticFileSizedUrl,
 } from '@core/constant/servers';
 import type { MessagePart } from '@service-agent-fold/generated/types';
+import { TruncatedText } from '@ui';
 import { createSignal, Match, Show, Switch } from 'solid-js';
 
 type AttachmentPartData = Extract<MessagePart, { kind: 'attachment' }>;
@@ -139,7 +140,6 @@ export function AttachmentPart(props: { part: AttachmentPartData }) {
             target="_blank"
             rel="noreferrer"
             class="inline-flex max-w-full items-center gap-1.5 rounded-xs border border-edge-muted px-2 py-1 text-sm hover:bg-hover hover-transition-bg"
-            title={props.part.name}
           >
             <EntityIcon
               targetType={fileTypeToBlockName(
@@ -148,7 +148,7 @@ export function AttachmentPart(props: { part: AttachmentPartData }) {
               )}
               size="xs"
             />
-            <span class="truncate">{props.part.name}</span>
+            <TruncatedText text={props.part.name} />
           </a>
         </Match>
       </Switch>

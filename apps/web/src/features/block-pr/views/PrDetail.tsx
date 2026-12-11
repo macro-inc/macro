@@ -26,15 +26,7 @@ import IconLink from '@icon/system/regular/link.svg';
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
 import { NotificationReadMarker } from '@notifications';
 import type { GithubPullRequestWithDetails } from '@queries/storage/github-pull-requests';
-import {
-  Button,
-  ButtonGroup,
-  CopyButton,
-  cn,
-  Layer,
-  Scroll,
-  Tooltip,
-} from '@ui';
+import { Button, ButtonGroup, CopyButton, cn, Layer, Scroll } from '@ui';
 import { createMemo, Show, Suspense } from 'solid-js';
 import { confirmMergePullRequest } from '../component/MergePullRequestButton';
 import { PrChangesProvider } from '../component/PrChanges';
@@ -185,16 +177,15 @@ export function PrDetailActions(props: {
               />
             </HeaderActionGroup>
             <HeaderActionGroup label="Sharing">
-              <Tooltip label="Share pull request">
-                <HeaderActionButton
-                  grouped
-                  label="Share"
-                  icon={
-                    <IconShared class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-                  }
-                  onClick={openShare}
-                />
-              </Tooltip>
+              <HeaderActionButton
+                grouped
+                label="Share"
+                tooltip="Share pull request"
+                icon={
+                  <IconShared class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+                }
+                onClick={openShare}
+              />
               <CopyButton
                 as={ButtonGroup.Button}
                 variant="ghost"

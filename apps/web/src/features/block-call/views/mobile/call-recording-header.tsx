@@ -59,7 +59,6 @@ export function MobileCallRecordingHeader(props: {
                 grouped
                 onClick={callAgain}
                 label={t('calls.detailCallAgain')}
-                tooltip={t('calls.detailCallAgain')}
                 icon={<PhoneCallIcon class="size-4" />}
               />
             </Show>

@@ -333,6 +333,7 @@ function BuilderCanvas(
   // One per mount: the same form can be built in two splits.
   const instructionsId = createUniqueId();
   let viewport: HTMLDivElement | undefined;
+  let databaseName: HTMLSpanElement | undefined;
   const [outlineViewport, setOutlineViewport] = createSignal<HTMLDivElement>();
   const [viewportHeight, setViewportHeight] = createSignal(0);
   createResizeObserver(outlineViewport, (entries) => {
@@ -654,11 +655,14 @@ function BuilderCanvas(
                     class: 'max-w-full text-ink-muted',
                   })}
                   aria-label={`Open database ${table.databaseName() ?? 'Database'}`}
-                  tooltip={table.databaseName() ?? 'Database'}
+                  tooltip={{
+                    content: table.databaseName() ?? 'Database',
+                    measureTarget: () => databaseName,
+                  }}
                   onClick={() => props.onOpenDatabase(form().databaseId)}
                 >
                   <Database class="size-3 text-code" aria-hidden="true" />
-                  <span class="truncate">
+                  <span ref={databaseName} class="truncate">
                     {table.databaseName() ?? 'Database'}
                   </span>
                   <ArrowSquareOut class="size-3" aria-hidden="true" />

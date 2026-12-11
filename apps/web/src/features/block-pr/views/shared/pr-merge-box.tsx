@@ -11,7 +11,15 @@ import WarningCircle from '@icon/system/fill/warning-circle-fill.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
-import { Button, type ButtonSize, Card, cn, Item, ToggleSwitch } from '@ui';
+import {
+  Button,
+  type ButtonSize,
+  Card,
+  cn,
+  Item,
+  ToggleSwitch,
+  TruncatedText,
+} from '@ui';
 import { createMemo, For, Match, Show, Switch } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { PrStatusIcon } from '../../component/PrStatus';
@@ -301,12 +309,10 @@ export function PrMergeBox(props: { page: PrPageReadModel; phone?: boolean }) {
               {(path) => (
                 <div class="flex min-h-7 items-center gap-2">
                   <WarningCircle class="size-4 shrink-0 text-failure-ink" />
-                  <span
-                    class="min-w-0 truncate font-mono text-xs text-ink-muted"
-                    title={path}
-                  >
-                    {path}
-                  </span>
+                  <TruncatedText
+                    class="min-w-0 font-mono text-xs text-ink-muted"
+                    text={path}
+                  />
                 </div>
               )}
             </For>

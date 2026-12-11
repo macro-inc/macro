@@ -203,11 +203,12 @@ export function ChatWithAgentButton(props: {
       setOpening(false);
     }
   }
+  const tooltip = () => (props.label ? undefined : 'Chat with Agent');
   return (
     <HeaderActionButton
       grouped={props.grouped}
       size={props.size}
-      tooltip={props.label ?? 'Chat with Agent'}
+      tooltip={tooltip()}
       label={props.label ?? 'Chat'}
       icon={
         <AgentIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
@@ -229,7 +230,6 @@ export function AskMacroButton(props: {
       grouped={props.grouped}
       size={props.size}
       onClick={() => openChatWithAgent(props.entity)}
-      tooltip={t('entityActions.askMacro')}
       label={t('entityActions.askMacro')}
       icon={
         <AgentIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />

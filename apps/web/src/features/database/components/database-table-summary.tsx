@@ -1,5 +1,6 @@
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Key } from '@solid-primitives/keyed';
+import { TruncatedText } from '@ui';
 import { Dropdown } from '@ui/components/Dropdown';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import {
@@ -124,9 +125,7 @@ function SummaryCell(props: {
               </>
             }
           >
-            <span class="truncate tabular-nums text-ink" title={displayed()}>
-              {displayed()}
-            </span>
+            <TruncatedText class="tabular-nums text-ink" text={displayed()} />
             <span class="truncate lowercase">{calculation().label}</span>
           </Show>
         </Dropdown.Trigger>

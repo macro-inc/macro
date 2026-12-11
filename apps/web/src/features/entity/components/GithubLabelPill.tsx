@@ -22,13 +22,22 @@ export function GithubLabelPill(props: {
   color?: string | null;
   class?: string;
 }) {
+  // A native title names the label only while its text is cut off or a
+  // compacted row hides it behind the dot.
+  let text!: HTMLSpanElement;
+  const titleWhenHidden = (event: PointerEvent) => {
+    const root = event.currentTarget as HTMLElement;
+    if (text.clientWidth === 0 || text.scrollWidth > text.clientWidth) {
+      root.title = props.name;
+    } else root.removeAttribute('title');
+  };
   return (
     <span
-      title={props.name}
       class={rowPillClasses(cn('max-w-full', props.class))}
+      onPointerEnter={titleWhenHidden}
     >
       <TagDot fill={githubLabelColor(props.color)} size="sm" />
-      <span data-pill-text class="min-w-0 truncate">
+      <span ref={text} data-pill-text class="min-w-0 truncate">
         {props.name}
       </span>
     </span>

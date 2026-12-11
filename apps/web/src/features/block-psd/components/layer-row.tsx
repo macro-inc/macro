@@ -21,6 +21,7 @@ import LockSimple from '@icon/system/regular/lock-simple.svg';
 import Shapes from '@icon/system/regular/shapes.svg';
 import Stack from '@icon/system/regular/stack.svg';
 import TextT from '@icon/system/regular/text-t.svg';
+import { Tooltip } from '@ui';
 import { createSignal, Match, Show, Switch } from 'solid-js';
 
 /** Transparency, as Photoshop's checkerboard (literal colors: it is data). */
@@ -49,6 +50,7 @@ export function LayerRow(props: {
   onDragStart: (e: DragEvent) => void;
 }) {
   const [renaming, setRenaming] = createSignal(false);
+  let name!: HTMLSpanElement;
   const locked = () =>
     props.row.locks.pixels ||
     props.row.locks.position ||
@@ -216,17 +218,24 @@ export function LayerRow(props: {
       <Show
         when={renaming()}
         fallback={
-          <span class="min-w-0 flex-1 truncate" title={props.row.name}>
-            <Show when={props.row.kind === 'shape'}>
-              <Shapes class="mr-1 inline size-3 text-ink-muted" />
-            </Show>
-            <Show when={props.row.kind === 'smartObject'}>
-              <Stack class="mr-1 inline size-3 text-ink-muted" />
-            </Show>
-            <span classList={{ italic: props.row.background }}>
-              {props.row.name}
+          <Tooltip
+            label={props.row.name}
+            as="span"
+            class="min-w-0 flex-1"
+            measureTarget={() => name}
+          >
+            <span ref={name} class="min-w-0 flex-1 truncate">
+              <Show when={props.row.kind === 'shape'}>
+                <Shapes class="mr-1 inline size-3 text-ink-muted" />
+              </Show>
+              <Show when={props.row.kind === 'smartObject'}>
+                <Stack class="mr-1 inline size-3 text-ink-muted" />
+              </Show>
+              <span classList={{ italic: props.row.background }}>
+                {props.row.name}
+              </span>
             </span>
-          </span>
+          </Tooltip>
         }
       >
         <input

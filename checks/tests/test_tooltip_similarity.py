@@ -196,7 +196,7 @@ export function Icons(props: { size?: string }) {
         )
         self.assertEqual(self.run_check({}), (0, ""))
 
-    def test_dynamic_expressions_and_non_html_title_props_are_skipped(self) -> None:
+    def test_unrelated_dynamic_text_and_non_html_title_props_are_allowed(self) -> None:
         self.write_tracked(
             "apps/web/src/Dynamic.tsx",
             """\
@@ -207,7 +207,6 @@ export function Dynamic(props: { item: { name: string }; other: { label: string 
       <Button tooltip="Delete">{getLabel()}</Button>
       <Button tooltip="Delete">{/* a */ getLabel() /* b */}</Button>
       <Button tooltip={`Delete ${props.item.name}`}>Delete</Button>
-      <Button tooltip="Items">{count()} items</Button>
       <Button tooltip="Expand">
         <Show when={open()}>Expand</Show>
       </Button>
@@ -219,6 +218,109 @@ export function Dynamic(props: { item: { name: string }; other: { label: string 
 """,
         )
         self.assertEqual(self.run_check({}), (0, ""))
+
+    def test_dynamic_tooltips_repeating_their_trigger_are_flagged(self) -> None:
+        self.write_tracked(
+            "apps/web/src/DynamicRepeat.tsx",
+            """\
+export function DynamicRepeat(props: { label: string; iconOnly?: boolean }) {
+  return (
+    <>
+      <Tooltip label={props.label} class="min-w-0"><span>{props.label}</span></Tooltip>
+      <span title={item.name} class="truncate">{item.name}</span>
+      <Button tooltip={label()}><DownloadIcon /><Show when={!props.iconOnly}>{label()}</Show></Button>
+      <Button tooltip={{ content: name(), placement: 'top' }}>{name()} ({count()})</Button>
+      <HeaderActionButton label={props.label} tooltip={props.label} icon={<SparkleIcon />} />
+      <Tooltip.Root>
+        <Tooltip.Trigger>{title()}</Tooltip.Trigger>
+        <Tooltip.Content>{ title() }</Tooltip.Content>
+      </Tooltip.Root>
+      <Tooltip label={`Denied by ${outcome().by}`}><span>Denied by <b>{outcome().by}</b></span></Tooltip>
+      <Button tooltip="Items">{count()} items</Button>
+      <Button tooltip={props.label}><TruncatedText text={props.label} /></Button>
+      <Button tooltip={props.label}><TruncatedCellText text={props.label} /></Button>
+      <button title={props.label}><FileIcon /><span class="hidden sm:inline">{props.label}</span></button>
+      <button title={props.label}><FileIcon /><span class="hidden not-touch:inline">{props.label}</span></button>
+    </>
+  );
+}
+""",
+        )
+        code, output = self.run_check({})
+        self.assertEqual(code, 1)
+        for line in (4, 5, 6, 7, 8, 9, 13, 14, 15, 16, 17, 18):
+            self.assertIn(f"apps/web/src/DynamicRepeat.tsx:{line}:", output)
+        self.assertIn(
+            "tooltip {props.label} repeats text its trigger already renders",
+            output,
+        )
+
+    def test_dynamic_tooltips_adding_information_are_allowed(self) -> None:
+        self.write_tracked(
+            "apps/web/src/DynamicInfo.tsx",
+            """\
+export function DynamicInfo(props: { url: string; when: string; details?: string }) {
+  let el!: HTMLSpanElement;
+  return (
+    <>
+      <Tooltip label={formatFullDate(ts())}><span>{formatShortDate(ts())}</span></Tooltip>
+      <Button tooltip={`Preview ${props.schedule.name}`}>Preview</Button>
+      <Button tooltip={t('settings.copyLink', { name: current().name })}>Copy link</Button>
+      <span title={props.url}>{title()}</span>
+      <Tooltip label={name()} measureTarget={() => el}><span ref={el} class="truncate">{name()}</span></Tooltip>
+      <Tooltip.Root measureTarget={() => el}>
+        <Tooltip.Trigger ref={el} class="truncate">{name()}</Tooltip.Trigger>
+        <Tooltip.Content>{name()}</Tooltip.Content>
+      </Tooltip.Root>
+      <Tooltip label={props.details ?? props.when}><span>{props.when}</span></Tooltip>
+      <Button tooltip={tooltip()}>{label()}</Button>
+      <Button tooltip={{ content: label(), hotkey: TOKENS.save }}>{label()}</Button>
+      <Button tooltip={{ content: label(), disabled: true }}>{label()}</Button>
+      <Button tooltip={{ content: label(), measureTarget: () => el }}><span ref={el} class="truncate">{label()}</span></Button>
+      <ViewBreadcrumbs.Button tooltip={name()}>{name()}</ViewBreadcrumbs.Button>
+      <button title={props.details}><span>{props.when}</span><span class="hidden touch:block">{props.details}</span></button>
+      <Button tooltip={props.details}><TruncatedText text={props.when} /></Button>
+    </>
+  );
+}
+""",
+        )
+        self.assertEqual(self.run_check({}), (0, ""))
+
+    def test_truncating_tooltip_triggers_need_measure_target(self) -> None:
+        # Line 7 adds detail, yet is flagged: the check cannot tell it from the
+        # cut-off text built another way, so its remedy is a child that truncates.
+        self.write_tracked(
+            "apps/web/src/Truncating.tsx",
+            """\
+export function Truncating(props: { label: string; wrap?: boolean }) {
+  let el!: HTMLSpanElement;
+  return (
+    <>
+      <Tooltip label={props.label} class="min-w-0 truncate" as="span"><span>{actor()} {props.verb}</span></Tooltip>
+      <Tooltip label={props.label} class={cn('min-w-0', !props.wrap && 'truncate')}><span>{props.verb}</span></Tooltip>
+      <Tooltip.Root>
+        <Tooltip.Trigger class="block truncate">{summary()}</Tooltip.Trigger>
+        <Tooltip.Content>{details()}</Tooltip.Content>
+      </Tooltip.Root>
+      <Tooltip label={props.label} class="min-w-0 truncate" measureTarget={() => el}><span ref={el}>{props.verb}</span></Tooltip>
+      <Tooltip label="Edit queued message" class="flex w-full min-w-0"><button class="truncate">{preview()}</button></Tooltip>
+      <Tooltip label={props.label} class="max-w-full truncate" disabled><span>{props.verb}</span></Tooltip>
+      <Tooltip label="Open the call" class="min-w-0 truncate"><span>{props.verb}</span></Tooltip>
+    </>
+  );
+}
+""",
+        )
+        code, output = self.run_check({})
+        self.assertEqual(code, 1)
+        for line in (5, 6, 7):
+            self.assertIn(
+                f"apps/web/src/Truncating.tsx:{line}: <", output
+            )
+        self.assertIn("without measureTarget", output)
+        for line in (11, 12, 13, 14):
+            self.assertNotIn(f"apps/web/src/Truncating.tsx:{line}:", output)
 
     def test_keyboard_shortcut_and_sibling_props(self) -> None:
         self.write_tracked(
@@ -278,6 +380,7 @@ export function Gated() {
       <ViewBreadcrumbs.ReturnButton tooltip="Routines">Routines</ViewBreadcrumbs.ReturnButton>
       <RibbonTextButton tooltip="Move Earlier">Move Earlier</RibbonTextButton>
       <Button tooltip={{ content: 'Create', disabled: true }}>Create</Button>
+      <Button tooltip={{ content: 'Create', measureTarget: () => el }}>Create</Button>
       <Tooltip label="Create" disabled>Create</Tooltip>
       <Tooltip label="Create" disabled={true}>Create</Tooltip>
     </>

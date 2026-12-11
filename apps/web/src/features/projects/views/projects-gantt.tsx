@@ -9,7 +9,7 @@ import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
 import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import { Button, cn, Layer } from '@ui';
+import { Button, cn, Layer, TruncatedCellText } from '@ui';
 import {
   type Accessor,
   type ComponentProps,
@@ -175,7 +175,6 @@ export function ProjectsGantt(props: {
                                       <button
                                         type="button"
                                         class="flex h-7 w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-md px-2 text-left text-xs outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-                                        title={item().entity.project.name}
                                         onClick={(event) =>
                                           open(item().entity.id, event)
                                         }
@@ -185,9 +184,10 @@ export function ProjectsGantt(props: {
                                           class="size-3.5 shrink-0"
                                         />
                                         <span class="min-w-0 flex-1 leading-3.5">
-                                          <span class="block truncate">
-                                            {item().entity.project.name}
-                                          </span>
+                                          <TruncatedCellText
+                                            class="block"
+                                            text={item().entity.project.name}
+                                          />
                                           <Gantt.DateHint
                                             {...projectTimelineDates(
                                               item().entity,

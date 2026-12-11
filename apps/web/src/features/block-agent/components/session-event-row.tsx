@@ -12,7 +12,7 @@ import type {
   SessionNotification,
 } from '@service-agent-fold/generated/types';
 import { Button } from '@ui/components/Button';
-import { Tooltip } from '@ui/components/Tooltip';
+import { TruncatedText } from '@ui/components/Tooltip';
 import { Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
@@ -184,11 +184,7 @@ export function SessionEventRow(props: {
       <span aria-hidden="true" class="size-4 shrink-0 [&>svg]:size-4">
         <Dynamic component={display().icon} />
       </span>
-      <span class="min-w-0 flex-1 truncate">
-        <Tooltip label={display().summary} as="span" class="block truncate">
-          <span>{display().summary}</span>
-        </Tooltip>
-      </span>
+      <TruncatedText class="min-w-0 flex-1" text={display().summary} />
       <time
         class="shrink-0 text-ink-extra-muted"
         dateTime={props.event.createdAt}

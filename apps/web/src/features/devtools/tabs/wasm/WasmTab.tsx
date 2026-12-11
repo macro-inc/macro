@@ -3,7 +3,7 @@ import { WASM_SOURCE, type WasmSnapshot } from '@app/lib/devtools/wasm';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { humanFileSize } from '@core/util/humanFileSize';
 import { throttle } from '@solid-primitives/scheduled';
-import { cn } from '@ui';
+import { cn, TruncatedText } from '@ui';
 import { createSignal, For, Index, onCleanup, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { z } from 'zod';
@@ -166,11 +166,11 @@ export default function WasmTab(props: { client: DevtoolsClient }) {
                       </td>
                       <td class="px-2">{milliseconds(row().medianMs)}</td>
                       <td class="px-2">{milliseconds(row().maxMs)}</td>
-                      <td
-                        class="max-w-48 truncate px-2"
-                        title={row().lastError ?? ''}
-                      >
-                        {row().lastError ?? ''}
+                      <td class="px-2">
+                        <TruncatedText
+                          class="block max-w-44"
+                          text={row().lastError ?? ''}
+                        />
                       </td>
                     </tr>
                   )}

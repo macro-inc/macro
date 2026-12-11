@@ -22,7 +22,7 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import Newspaper from '@icon/system/regular/newspaper.svg';
 import StarIcon from '@icon/system/regular/sparkle.svg';
 import { Spinner } from '@ui/components/Spinner';
-import { Tooltip } from '@ui/components/Tooltip';
+import { Tooltip, TruncatedText } from '@ui/components/Tooltip';
 import type { JSX } from 'solid-js';
 import { createMemo, createSignal, For, Index, Show } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -273,9 +273,7 @@ export const delegateHandler = createToolRenderer({
               class="flex min-w-0 flex-1 items-center justify-between gap-3 overflow-hidden"
               data-testid="delegate-passive-row"
             >
-              <Tooltip label={title()} as="span" class="min-w-0 flex-1">
-                <span class="min-w-0 truncate">{title()}</span>
-              </Tooltip>
+              <TruncatedText class="min-w-0 flex-1" text={title()} />
               <Tool.ResultToggle
                 expanded={isExpanded()}
                 onToggle={() => setIsExpanded((expanded) => !expanded)}

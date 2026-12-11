@@ -4,7 +4,7 @@ import ArrowsInSimpleIcon from '@icon/system/regular/arrows-in-simple.svg';
 import ArrowsOutSimpleIcon from '@icon/system/regular/arrows-out-simple.svg';
 import GitBranchIcon from '@icon/system/regular/git-branch.svg';
 import XIcon from '@icon/system/regular/x.svg';
-import { Button } from '@ui';
+import { Button, TruncatedText } from '@ui';
 import { Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { pullRequestNumber } from '../core/pull-request';
@@ -49,12 +49,10 @@ export function ChangesHeader(props: {
       <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
         <Show when={props.spotlit && props.pullRequestTitle}>
           {(title) => (
-            <span
-              class="min-w-0 max-w-full truncate pt-1 text-sm font-medium text-ink"
-              title={title()}
-            >
-              {title()}
-            </span>
+            <TruncatedText
+              class="min-w-0 max-w-full pt-1 text-sm font-medium text-ink"
+              text={title()}
+            />
           )}
         </Show>
         <div class="flex min-w-0 max-w-full flex-nowrap items-center gap-1 text-xs leading-4">
@@ -63,12 +61,9 @@ export function ChangesHeader(props: {
             fallback={
               <Show when={props.range}>
                 {(range) => (
-                  <span
-                    class="flex min-w-0 items-center gap-1 text-ink-subtle"
-                    title={range()}
-                  >
+                  <span class="flex min-w-0 items-center gap-1 text-ink-subtle">
                     <GitBranchIcon class="size-3.5 shrink-0" />
-                    <span class="truncate">{range()}</span>
+                    <TruncatedText text={range()} />
                   </span>
                 )}
               </Show>

@@ -20,6 +20,7 @@ import DiamondsFour from '@icon/system/regular/diamonds-four.svg';
 import Eye from '@icon/system/regular/eye.svg';
 import EyeSlash from '@icon/system/regular/eye-slash.svg';
 import { Tabs } from '@kobalte/core/tabs';
+import { TruncatedText } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import type { Alignment } from '../core/align';
 import type { BooleanOperation } from '../core/boolean';
@@ -348,9 +349,10 @@ export function DesignPanel(props: {
             <Show
               when={props.onPatch}
               fallback={
-                <div class="truncate text-ink-muted" title={info().name}>
-                  {info().name}
-                </div>
+                <TruncatedText
+                  class="block text-ink-muted"
+                  text={info().name}
+                />
               }
             >
               {(patch) => (

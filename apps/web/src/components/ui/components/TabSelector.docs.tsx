@@ -2,7 +2,7 @@ import { defineDoc } from '@app/features/ui-gallery/types';
 import { createSignal, For } from 'solid-js';
 import { Dropdown } from './Dropdown';
 import { TabSelector } from './TabSelector';
-import { Tooltip } from './Tooltip';
+import { TruncatedText } from './Tooltip';
 
 // #region demo:overflow
 function OverflowDemo() {
@@ -18,11 +18,9 @@ function OverflowDemo() {
         <TabSelector.List aria-label="Example tables">
           <For each={['Authors', 'Books', 'Reading log', 'Recommendations']}>
             {(name) => (
-              <Tooltip label={name}>
-                <TabSelector.Tab value={name}>
-                  <span class="truncate">{name}</span>
-                </TabSelector.Tab>
-              </Tooltip>
+              <TabSelector.Tab value={name}>
+                <TruncatedText text={name} />
+              </TabSelector.Tab>
             )}
           </For>
         </TabSelector.List>

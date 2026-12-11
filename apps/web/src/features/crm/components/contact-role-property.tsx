@@ -5,7 +5,7 @@ import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { useSearchInputFocus } from '@property/utils';
-import { Button, badgeTriggerClasses, Input, Tooltip } from '@ui';
+import { Button, badgeTriggerClasses, Input, TruncatedText } from '@ui';
 import { createSignal, createUniqueId, Show } from 'solid-js';
 import {
   CONTACT_ROLE_MAX_CHARS,
@@ -221,11 +221,9 @@ export function ContactRoleList(props: {
           >
             {(role) => (
               <div class="group/value flex min-w-0 items-center rounded-full not-touch:hover:bg-button-tertiary-hover not-touch:focus-within:bg-button-tertiary-hover">
-                <Tooltip label={role()} class="min-w-0">
-                  <span class="ph-no-capture inline-flex h-6 min-w-0 items-center rounded-full pl-2 text-xs text-ink-muted not-touch:group-hover/value:text-ink touch:h-9">
-                    <span class="min-w-0 truncate">{role()}</span>
-                  </span>
-                </Tooltip>
+                <span class="ph-no-capture inline-flex h-6 min-w-0 items-center rounded-full pl-2 text-xs text-ink-muted not-touch:group-hover/value:text-ink touch:h-9">
+                  <TruncatedText class="min-w-0" text={role()} />
+                </span>
                 <div class="ml-auto flex shrink-0 items-center gap-0.5 overflow-hidden pr-0.5 not-touch:w-0 not-touch:pr-0 not-touch:group-hover/value:w-auto not-touch:group-hover/value:pr-0.5 not-touch:group-focus-within/value:w-auto not-touch:group-focus-within/value:pr-0.5">
                   <Button
                     variant="danger-ghost"

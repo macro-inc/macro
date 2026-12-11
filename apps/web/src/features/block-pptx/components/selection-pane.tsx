@@ -13,6 +13,8 @@ import CaretRight from '@icon/system/regular/caret-right.svg';
 import Eye from '@icon/system/regular/eye.svg';
 import EyeSlash from '@icon/system/regular/eye-slash.svg';
 import { Button } from '@ui/components/Button';
+import { TruncatedText } from '@ui/components/Tooltip';
+import { cn } from '@ui/utils/classname';
 import { createSignal, For, Show } from 'solid-js';
 import { PaneShell } from './pane-controls';
 
@@ -162,13 +164,13 @@ export function SelectionPane(props: {
           <Show
             when={renaming() === s().id}
             fallback={
-              <span
-                class="min-w-0 flex-1 truncate text-ink"
-                classList={{ 'text-ink-muted italic': s().hidden }}
-                title={s().name}
-              >
-                {s().name}
-              </span>
+              <TruncatedText
+                class={cn(
+                  'min-w-0 flex-1 text-ink',
+                  s().hidden && 'text-ink-muted italic'
+                )}
+                text={s().name}
+              />
             }
           >
             <input

@@ -9,6 +9,7 @@ import {
   validationReference,
 } from '@macro-inc/spreadsheet/data-validation';
 import { parseChartReference } from '@macro-inc/spreadsheet/sheet-drawings';
+import { TruncatedText } from '@ui';
 import { Button } from '@ui/components/Button';
 import {
   createDeferred,
@@ -1382,7 +1383,6 @@ export function SpreadsheetEditor(props: {
           <Button
             variant="ghost"
             aria-label={`Add ${Math.min(100, SPREADSHEET_MAX_ROWS - props.store.rowCount())} rows`}
-            tooltip={`Add ${Math.min(100, SPREADSHEET_MAX_ROWS - props.store.rowCount())} rows`}
             size="sm"
             class="max-sm:hidden touch:min-h-[44px]"
             onClick={() => {
@@ -1391,7 +1391,8 @@ export function SpreadsheetEditor(props: {
               focusGrid();
             }}
           >
-            + Add rows
+            + Add {Math.min(100, SPREADSHEET_MAX_ROWS - props.store.rowCount())}{' '}
+            rows
           </Button>
         </Show>
         <Show
@@ -1402,7 +1403,6 @@ export function SpreadsheetEditor(props: {
           <Button
             variant="ghost"
             aria-label="Add 26 columns"
-            tooltip="Add 26 columns"
             size="sm"
             class="max-sm:hidden touch:min-h-[44px]"
             onClick={() => {
@@ -1411,7 +1411,7 @@ export function SpreadsheetEditor(props: {
               focusGrid();
             }}
           >
-            + Add columns
+            + Add 26 columns
           </Button>
         </Show>
         <span role="status" class="w-18 min-w-0 truncate max-sm:sr-only">
@@ -1490,9 +1490,7 @@ export function SpreadsheetEditor(props: {
               </>
             }
           >
-            <span class="truncate" title={footerNotice()}>
-              {footerNotice()}
-            </span>
+            <TruncatedText text={footerNotice()} />
           </Show>
         </div>
         <div class="flex shrink-0 items-center gap-0.5 border-l border-edge-muted pl-1 max-sm:order-1">

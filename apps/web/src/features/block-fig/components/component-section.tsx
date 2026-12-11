@@ -14,6 +14,7 @@ import type {
 import type { ComponentInfo } from '@core/fig-engine/types';
 import Minus from '@icon/system/regular/minus.svg';
 import Plus from '@icon/system/regular/plus.svg';
+import { TruncatedText } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import {
   defaultPropertyName,
@@ -175,12 +176,10 @@ export function ComponentSection(props: {
                         actions().onRenameVariantProperty(v.name, name)
                       }
                     />
-                    <span
-                      class="min-w-0 flex-1 truncate text-ink-muted"
-                      title={v.values.join(', ')}
-                    >
-                      {v.values.join(', ')}
-                    </span>
+                    <TruncatedText
+                      class="min-w-0 flex-1 text-ink-muted"
+                      text={v.values.join(', ')}
+                    />
                     <IconButton
                       label={`Remove ${v.name}`}
                       testId={`fig-variant-property-remove-${slug(v.name)}`}

@@ -201,6 +201,7 @@ export type ButtonTooltipOptions = {
   content: JSX.Element;
   placement?: ComponentProps<typeof Tooltip.Root>['placement'];
   disabled?: boolean;
+  measureTarget?: ComponentProps<typeof Tooltip.Root>['measureTarget'];
   hotkey?: HotkeyToken | HotkeyToken[];
   shortcut?: string | string[];
 };
@@ -321,6 +322,7 @@ export function Button<T extends ValidComponent = 'button'>(
       <Tooltip.Root
         disabled={tooltip().disabled}
         placement={tooltip().placement}
+        measureTarget={tooltip().measureTarget}
       >
         <Control
           {...native}

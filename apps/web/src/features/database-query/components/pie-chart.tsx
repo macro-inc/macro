@@ -1,3 +1,4 @@
+import { TruncatedText } from '@ui';
 import { scaleOrdinal } from 'd3-scale';
 import { arc, type PieArcDatum, pie } from 'd3-shape';
 import { createMemo, createSignal, For, Show } from 'solid-js';
@@ -149,9 +150,7 @@ export function PieChart(props: {
                 class="size-2.5 shrink-0"
                 style={{ 'background-color': color()(point.label) }}
               />
-              <span class="max-w-40 truncate" title={point.label}>
-                {point.label}
-              </span>
+              <TruncatedText class="max-w-40" text={point.label} />
             </li>
           )}
         </For>

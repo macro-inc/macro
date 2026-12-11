@@ -167,7 +167,12 @@ function FilterChip(props: {
   onRemove: () => void;
   removeLabel: string;
 }) {
-  const value = () => <span class="min-w-0 truncate">{props.value}</span>;
+  let valueText: HTMLSpanElement | undefined;
+  const value = () => (
+    <span ref={valueText} class="min-w-0 truncate">
+      {props.value}
+    </span>
+  );
   return (
     <ButtonGroup class="min-w-0 max-w-full">
       <Popover.Trigger
@@ -187,7 +192,12 @@ function FilterChip(props: {
       >
         <Show when={props.tooltip} fallback={value()}>
           {(tooltip) => (
-            <Tooltip label={tooltip()} as="span" class="min-w-0">
+            <Tooltip
+              label={tooltip()}
+              as="span"
+              class="min-w-0"
+              measureTarget={() => valueText}
+            >
               {value()}
             </Tooltip>
           )}

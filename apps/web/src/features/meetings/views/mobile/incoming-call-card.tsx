@@ -1,5 +1,5 @@
 import PhoneIcon from '@icon/system/regular/phone.svg';
-import { Avatar, Button, Tooltip } from '@ui';
+import { Avatar, Button } from '@ui';
 import { MEETING_INVITATION_RING_MS } from '../../core/meeting-invitations';
 
 /**
@@ -62,14 +62,10 @@ export function MobileIncomingCallCard(props: {
               0:{String(remainingSeconds()).padStart(2, '0')}
             </span>
           </div>
-          <Tooltip label={title()} class="block">
-            <h2 class="truncate text-base font-semibold">{title()}</h2>
-          </Tooltip>
-          <Tooltip label={`${props.callerName} is calling you`} class="block">
-            <p class="truncate text-sm text-ink-muted">
-              {props.callerName} is calling you
-            </p>
-          </Tooltip>
+          <h2 class="truncate text-base font-semibold">{title()}</h2>
+          <p class="truncate text-sm text-ink-muted">
+            {props.callerName} is calling you
+          </p>
         </div>
       </div>
       <div class="mt-4 flex gap-2">

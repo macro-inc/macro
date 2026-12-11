@@ -9,7 +9,7 @@ import {
   currentQueryAccount,
   isCurrentQueryAccount,
 } from '@queries/auth/account-scope';
-import { Button, cn, confirmDialog, Tooltip } from '@ui';
+import { Button, cn, confirmDialog, TruncatedText } from '@ui';
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import {
   DriveContentSkeleton,
@@ -350,11 +350,10 @@ export function DriveRedesignTrash() {
                             size="fill"
                           />
                         </span>
-                        <Tooltip label={item.name} class="min-w-0 max-w-full">
-                          <span class="min-w-0 truncate text-ink">
-                            {item.name}
-                          </span>
-                        </Tooltip>
+                        <TruncatedText
+                          class="min-w-0 text-ink"
+                          text={item.name}
+                        />
                         <Show when={nestedCount() > 0}>
                           <span class="shrink-0 rounded-full bg-inset px-1.5 py-0.5 text-[11px] text-ink-muted">
                             {t('drive.itemCount', { count: nestedCount() })}

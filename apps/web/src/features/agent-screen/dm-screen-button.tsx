@@ -47,7 +47,6 @@ export function DmScreenButton(props: {
     <HeaderActionButton
       grouped={props.grouped}
       label={t('agentScreen.screen')}
-      tooltip={t('agentScreen.viewScreen')}
       onClick={() => openScreen(props.harnessId)}
       icon={
         <DesktopIcon class="pointer-events-none size-3.5 shrink-0 touch:size-6" />

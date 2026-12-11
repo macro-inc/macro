@@ -118,6 +118,7 @@ vi.mock('../../../plugins/mentions', () => ({
 }));
 vi.mock('@ui', () => ({
   Surface: (props: ParentProps) => <div>{props.children}</div>,
+  TruncatedText: (props: { text: string }) => <span>{props.text}</span>,
   cn: (base: string) => base,
 }));
 

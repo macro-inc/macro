@@ -3,8 +3,15 @@
 Tooltips should add genuinely useful context (extra description, keyboard
 shortcut, or overflow reveal), not echo a label that is already visible on
 screen. Evaluates static strings and localized `t('ns.key')` expressions across
-all repository locales using Unicode NFKC + casefold normalization. Existing
-violations are tracked in BASELINE so counts can only shrink.
+all repository locales using Unicode NFKC + casefold normalization.
+
+Dynamic text is compared too, with each expression the check cannot resolve
+standing for itself: a tooltip whose expression is one its trigger renders
+(`label={name()}` around `{name()}`), or whose template reads like the
+trigger's text, repeats it. A `Tooltip` whose own trigger truncates its text
+reveals that text, so it must pass `measureTarget` to open only when the text
+is cut off. Existing violations are tracked in BASELINE so counts can only
+shrink.
 """
 
 from __future__ import annotations
@@ -55,24 +62,8 @@ TOOLTIP_PORTAL_TAGS = frozenset(
     {"Tooltip.Portal", "KTooltip.Portal", "KobalteTooltip.Portal"}
 )
 
-# Counts from the tree when this rule was introduced. Only lower or remove them.
-BASELINE: dict[str, int] = {
-    "apps/marketing/src/features/marketing/components/calls/CallChannel.tsx": 1,
-    "apps/marketing/src/features/marketing/components/calls/CallRecord.tsx": 1,
-    "apps/marketing/src/features/marketing/components/tasks/TaskProjectView.tsx": 1,
-    "apps/web/src/components/ui/components/Calendar.tsx": 1,
-    "apps/web/src/features/agent-screen/dm-screen-button.tsx": 1,
-    "apps/web/src/features/block-call/component/CallRecording/CallRecordingBody.tsx": 1,
-    "apps/web/src/features/block-call/views/mobile/call-recording-header.tsx": 1,
-    "apps/web/src/features/block-pptx/components/slide-rail.tsx": 1,
-    "apps/web/src/features/block-spreadsheet/views/SpreadsheetEditor.tsx": 1,
-    "apps/web/src/features/channel/Call/NewMeetingButton.tsx": 1,
-    "apps/web/src/features/crm/views/record-actions.tsx": 1,
-    "apps/web/src/features/next-soup/soup-view/search-ask-ai-button.tsx": 1,
-    "apps/web/src/features/projects/views/create-project.tsx": 1,
-    "apps/web/src/features/task-composer/views/shared/task-composer-parts.tsx": 1,
-    "apps/web/src/lib/core/component/LexicalMarkdown/component/misc/TableMoveHandle.tsx": 1,
-}
+# Files allowed to keep violations. Only lower or remove counts.
+BASELINE: dict[str, int] = {}
 
 JS_STRING_ESCAPE = {
     "n": "\n",
@@ -104,6 +95,17 @@ EXPR_PREFIX_KEYWORDS = frozenset(
 )
 
 TAG_OPEN_RE = re.compile(r"<([A-Za-z][A-Za-z0-9_.-]*)(?=[\s/>])")
+TOKEN_RE = re.compile(r"\u27e6[^\u27e7]*\u27e7")
+TRUNCATE_CLASS_RE = re.compile(r"(?<![\w-])truncate(?![\w-])")
+# Components that render a prop as their visible text.
+TEXT_PROP_COMPONENTS = {"TruncatedText": "text", "TruncatedCellText": "text"}
+# Variants that apply only where tooltips never open.
+TOUCH_VARIANTS = frozenset({"touch", "mobile"})
+CLASS_TOKEN_RE = re.compile(r"[^\s'\"`,{}()]+")
+DISPLAY_UTILITY_RE = re.compile(
+    r"^(?:block|inline|inline-block|flex|inline-flex|grid|inline-grid|table|"
+    r"contents|flow-root|list-item|line-clamp-\d+)$"
+)
 HTML_LOWER_TAG_RE = re.compile(r"^[a-z][a-z0-9-]*$")
 T_CALL_RE = re.compile(
     r"""^\s*t\(\s*(['"])([^'"]+)\1\s*(?:,\s*(\{.*\})\s*)?,?\s*\)\s*$""",
@@ -224,6 +226,7 @@ class Finding:
     tooltip: str
     ratio: float
     locale_matches: tuple[tuple[str, float], ...] = ()
+    reason: str = ""
 
 
 def decode_js_string(raw: str) -> str:
@@ -901,11 +904,29 @@ def parse_attrs(tag_inner: str) -> dict[str, tuple[str, str]]:
     return attrs
 
 
-def is_sr_only(attrs: dict[str, tuple[str, str]]) -> bool:
+def _class_hides(classes: str) -> bool:
+    """An unprefixed `sr-only`, or an unprefixed `hidden` that no breakpoint
+    shows again where tooltips open: `hidden touch:block` hides, `hidden sm:inline` doesn't."""
+    tokens = [token.strip("!") for token in CLASS_TOKEN_RE.findall(classes)]
+    if "sr-only" in tokens:
+        return True
+    if "hidden" not in tokens:
+        return False
+    for token in tokens:
+        variants, _, utility = token.rpartition(":")
+        touch_only = TOUCH_VARIANTS.intersection(variants.split(":"))
+        if variants and not touch_only and DISPLAY_UTILITY_RE.match(utility):
+            return False
+    return True
+
+
+def is_hidden_text(attrs: dict[str, tuple[str, str]]) -> bool:
+    """Text a reader never sees on the layout where tooltips open: `sr-only`,
+    the `hidden` attribute, or a `hidden` class only touch layouts undo."""
     for key in ("class", "className"):
         if key in attrs:
             _, val = attrs[key]
-            if re.search(r"\bsr-only\b", val):
+            if _class_hides(val):
                 return True
     if "hidden" in attrs:
         kind, val = attrs["hidden"]
@@ -973,7 +994,17 @@ def extract_visible_text(
                     attr_str = jsx_body[m.end() : open_end - (2 if sc else 1)]
                     attrs = parse_attrs(attr_str)
                     if sc:
-                        if not is_decorative_self_closing(tag, icon_names):
+                        text_prop = TEXT_PROP_COMPONENTS.get(tag)
+                        if text_prop and text_prop in attrs:
+                            kind, val = attrs[text_prop]
+                            resolved = (
+                                val if kind == "str" else resolve_static_expr(val, catalog)
+                            )
+                            if resolved is None:
+                                has_dynamic = True
+                            else:
+                                parts.append(resolved)
+                        elif not is_decorative_self_closing(tag, icon_names):
                             has_dynamic = True
                         i = open_end
                         continue
@@ -984,7 +1015,7 @@ def extract_visible_text(
                     c_start, c_end = close
                     child_body = jsx_body[open_end:c_start]
                     i = c_end
-                    if is_sr_only(attrs) or is_ignored_child_tag(tag, icon_names):
+                    if is_hidden_text(attrs) or is_ignored_child_tag(tag, icon_names):
                         continue
                     if tag in ("Show", "Match", "Switch", "For", "Index"):
                         has_dynamic = True
@@ -1010,13 +1041,182 @@ def extract_visible_text(
     return " ".join(p.strip() for p in parts if p.strip()), has_dynamic
 
 
-def _find_tooltip_root_parts(body: str) -> tuple[str | None, str | None]:
-    """Walk JSX children of `<Tooltip.Root>` (skipping comments/nested roots) to find Trigger and Content bodies."""
+def _strip_outer_parens(expr: str) -> str:
+    s = expr.strip()
+    while (
+        s.startswith("(")
+        and s.endswith(")")
+        and skip_balanced(s, 0, "(", ")") == len(s)
+    ):
+        s = s[1:-1].strip()
+    return s
+
+
+def _expr_key(expr: str) -> str:
+    return re.sub(r"\s+", "", _strip_outer_parens(expr))
+
+
+def _expr_token(expr: str) -> str:
+    """An unresolvable expression as an opaque token that matches only itself."""
+    return "\u27e6" + _expr_key(expr) + "\u27e7"
+
+
+def _template_text(s: str, catalog: Mapping[str, str]) -> str | None:
+    """Text of a template literal, its `${...}` parts resolved or tokenized."""
+    if not (s.startswith("`") and skip_js_string(s, 0) == len(s)):
+        return None
+    parts: list[str] = []
+    raw: list[str] = []
+    i = 1
+    end = len(s) - 1
+    while i < end:
+        ch = s[i]
+        if ch == "\\" and i + 1 < end:
+            raw.append(s[i : i + 2])
+            i += 2
+            continue
+        if s.startswith("${", i):
+            close = skip_balanced(s, i + 1, "{", "}")
+            parts.append(decode_js_string("".join(raw)))
+            raw = []
+            parts.append(expression_text(s[i + 2 : close - 1], catalog))
+            i = close
+            continue
+        raw.append(ch)
+        i += 1
+    parts.append(decode_js_string("".join(raw)))
+    return "".join(parts)
+
+
+def expression_text(expr: str, catalog: Mapping[str, str]) -> str:
+    """Text an expression shows, with each unresolvable part as an opaque token."""
+    s = _strip_outer_parens(expr)
+    static = resolve_static_expr(s, catalog)
+    if static is not None:
+        return static
+    template = _template_text(s, catalog)
+    if template is not None:
+        return template
+    m = T_CALL_RE.match(s)
+    if m:
+        message = catalog.get(m.group(2))
+        fields = parse_js_object_fields(m.group(3)) if m.group(3) else {}
+        if message is not None and fields is not None:
+            return PLACEHOLDER_RE.sub(
+                lambda pm: (
+                    expression_text(fields[pm.group(1)], catalog)
+                    if pm.group(1) in fields
+                    else pm.group(0)
+                ),
+                message,
+            )
+    return _expr_token(s)
+
+
+def extract_text_with_tokens(
+    jsx_body: str, catalog: Mapping[str, str], icon_names: set[str]
+) -> tuple[str, set[str]]:
+    """Return `(text, rendered)` for JSX children, conditional ones included.
+
+    `text` shows each unresolvable expression or component as a token, and
+    `rendered` holds the whitespace-free source of every unresolved expression
+    child, so a tooltip reusing one is caught whatever surrounds it.
+    """
+    parts: list[str] = []
+    rendered: set[str] = set()
+    i = 0
+    n = len(jsx_body)
+    while i < n:
+        ch = jsx_body[i]
+        if ch == "{":
+            end = skip_balanced(jsx_body, i, "{", "}")
+            inner = jsx_body[i + 1 : end - 1].strip()
+            i = end
+            if _is_only_comments_and_ws(inner) or inner in (
+                "null",
+                "undefined",
+                "false",
+                "true",
+            ):
+                continue
+            text = expression_text(inner, catalog)
+            if TOKEN_RE.search(text):
+                rendered.add(_expr_key(inner))
+            parts.append(text)
+            continue
+        if ch == "<":
+            if jsx_body.startswith("<>", i):
+                i += 2
+                continue
+            if jsx_body.startswith("</", i):
+                gt = jsx_body.find(">", i)
+                i = n if gt == -1 else gt + 1
+                continue
+            m = TAG_OPEN_RE.match(jsx_body, i)
+            if m:
+                tag = m.group(1)
+                res = find_tag_open_end(jsx_body, m.end())
+                if res is not None:
+                    open_end, sc = res
+                    attrs = parse_attrs(jsx_body[m.end() : open_end - (2 if sc else 1)])
+                    if sc:
+                        text_prop = TEXT_PROP_COMPONENTS.get(tag)
+                        if text_prop and text_prop in attrs:
+                            kind, val = attrs[text_prop]
+                            text = val if kind == "str" else expression_text(val, catalog)
+                            if kind == "expr" and TOKEN_RE.search(text):
+                                rendered.add(_expr_key(val))
+                            parts.append(text)
+                        elif not is_decorative_self_closing(tag, icon_names):
+                            parts.append(_expr_token(f"<{tag}/>"))
+                        i = open_end
+                        continue
+                    close = find_matching_close(jsx_body, tag, open_end)
+                    if close is None:
+                        i = open_end
+                        continue
+                    c_start, c_end = close
+                    i = c_end
+                    if is_hidden_text(attrs) or is_ignored_child_tag(tag, icon_names):
+                        continue
+                    sub_text, sub_rendered = extract_text_with_tokens(
+                        jsx_body[open_end:c_start], catalog, icon_names
+                    )
+                    if sub_text:
+                        parts.append(sub_text)
+                    rendered |= sub_rendered
+                    continue
+            parts.append("<")
+            i += 1
+            continue
+        j = i + 1
+        while j < n and jsx_body[j] not in ("<", "{"):
+            j += 1
+        raw_txt = html.unescape(jsx_body[i:j])
+        if raw_txt.strip():
+            parts.append(raw_txt)
+        i = j
+    return " ".join(p.strip() for p in parts if p.strip()), rendered
+
+
+def _single_expression(jsx_body: str) -> str | None:
+    """The expression of a body that is exactly one `{expr}` child."""
+    s = jsx_body.strip()
+    if s.startswith("{") and skip_balanced(s, 0, "{", "}") == len(s):
+        inner = s[1:-1].strip()
+        if not _is_only_comments_and_ws(inner):
+            return inner
+    return None
+
+
+def _find_tooltip_root_parts(body: str) -> tuple[str | None, str | None, str]:
+    """Walk JSX children of `<Tooltip.Root>` (skipping comments/nested roots) to find Trigger and Content bodies and the Trigger's attributes."""
     trigger_body: str | None = None
     content_body: str | None = None
+    trigger_attrs = ""
 
     def walk(fragment: str) -> None:
-        nonlocal trigger_body, content_body
+        nonlocal trigger_body, content_body, trigger_attrs
         i = 0
         n = len(fragment)
         while i < n and (trigger_body is None or content_body is None):
@@ -1058,6 +1258,7 @@ def _find_tooltip_root_parts(body: str) -> tuple[str | None, str | None]:
                 continue
             if tag in TOOLTIP_TRIGGER_TAGS and trigger_body is None:
                 trigger_body = inner
+                trigger_attrs = fragment[tm.end() : open_end - 1]
             elif tag in TOOLTIP_CONTENT_TAGS and content_body is None:
                 content_body = inner
             elif tag in TOOLTIP_PORTAL_TAGS:
@@ -1066,7 +1267,7 @@ def _find_tooltip_root_parts(body: str) -> tuple[str | None, str | None]:
                 walk(inner)
 
     walk(body)
-    return trigger_body, content_body
+    return trigger_body, content_body, trigger_attrs
 
 
 def _is_trivial_edge_char(ch: str) -> bool:
@@ -1134,6 +1335,11 @@ def _has_hotkey_markup(jsx: str) -> bool:
     return "<Hotkey" in jsx or "<kbd" in jsx or "<Kbd" in jsx
 
 
+def _options_gated(fields: Mapping[str, str]) -> bool:
+    """Tooltip options that never open (`disabled: true`) or open only on overflow."""
+    return fields.get("disabled", "").strip() == "true" or "measureTarget" in fields
+
+
 def resolve_tooltip_expr(
     expr: str, catalog: Mapping[str, str], icon_names: set[str]
 ) -> tuple[str | None, bool, bool]:
@@ -1145,7 +1351,7 @@ def resolve_tooltip_expr(
             key in fields and _is_present_shortcut_value(fields[key])
             for key in ("hotkey", "shortcut")
         )
-        is_disabled = fields.get("disabled", "").strip() == "true"
+        is_disabled = _options_gated(fields)
         tip_text: str | None = None
         if "content" in fields:
             c_expr = fields["content"]
@@ -1173,6 +1379,92 @@ def _score_pair(
         return None
     ratio = text_similarity(vis_norm, tip_norm)
     return ratio if ratio > SIMILARITY_THRESHOLD else None
+
+
+def _dynamic_finding(
+    path: str,
+    line: int,
+    kind: str,
+    tooltip: str | None,
+    visible: str,
+    rendered: set[str],
+    tooltip_expr: str | None,
+    has_shortcut: bool,
+) -> Finding | None:
+    """Flag a tooltip that repeats its trigger's text where either holds an expression.
+
+    Fully static pairs are left to the locale-aware comparison.
+    """
+    if not tooltip or has_shortcut:
+        return None
+    if not (TOKEN_RE.search(tooltip) or TOKEN_RE.search(visible)):
+        return None
+    if tooltip_expr is not None and _expr_key(tooltip_expr) in rendered:
+        return Finding(
+            path=path,
+            line=line,
+            kind=kind,
+            visible=visible,
+            tooltip=tooltip,
+            ratio=1.0,
+            reason=(
+                f"tooltip {{{_expr_key(tooltip_expr)}}} repeats text its trigger "
+                "already renders; remove it, or pass measureTarget if it reveals "
+                "truncated text"
+            ),
+        )
+    if tooltip_adds_inline_shortcut(visible, tooltip):
+        return None
+    # An expression the trigger never renders is information it doesn't show.
+    if set(TOKEN_RE.findall(tooltip)) - set(TOKEN_RE.findall(visible)):
+        return None
+    # Each distinct expression becomes one private-use character, so two
+    # different expressions never look alike however similar their source.
+    symbols: dict[str, str] = {}
+
+    def symbol(m: re.Match[str]) -> str:
+        return symbols.setdefault(m.group(0), chr(0xE000 + len(symbols)))
+
+    ratio = _score_pair(TOKEN_RE.sub(symbol, visible), TOKEN_RE.sub(symbol, tooltip))
+    if ratio is None:
+        return None
+    return Finding(
+        path=path,
+        line=line,
+        kind=kind,
+        visible=visible,
+        tooltip=tooltip,
+        ratio=ratio,
+    )
+
+
+def _truncating_trigger_finding(
+    path: str, line: int, tag: str, trigger_attrs: str, tooltip_text: str
+) -> Finding | None:
+    """Flag a tooltip whose own trigger truncates its text but never measures it.
+
+    Static tooltip text is left to the similarity score; an expression may be
+    the cut-off text built another way (`label={line()}` over its parts)."""
+    if not TOKEN_RE.search(tooltip_text):
+        return None
+    for key in ("class", "className"):
+        value = parse_attrs(trigger_attrs).get(key)
+        if value is not None and TRUNCATE_CLASS_RE.search(value[1]):
+            return Finding(
+                path=path,
+                line=line,
+                kind=f"<{tag}> truncate",
+                visible="",
+                tooltip="",
+                ratio=1.0,
+                reason=(
+                    f"<{tag}> truncates its trigger's text without measureTarget; "
+                    "pass measureTarget if it shows the cut-off text, or put "
+                    "truncate on the text element if it says something the "
+                    "trigger never shows"
+                ),
+            )
+    return None
 
 
 class _TrackingCatalog(Mapping[str, str]):
@@ -1278,6 +1570,29 @@ def _evaluate_across_locales(
     )
 
 
+def _tooltip_prop_text(
+    kind: str, value: str, catalog: Mapping[str, str], icon_names: set[str]
+) -> tuple[str | None, str | None, bool, bool]:
+    """Resolve a `tooltip=` prop to `(text, expression, has_shortcut, is_disabled)` with tokens."""
+    if kind == "str":
+        return value, None, False, False
+    fields = parse_js_object_fields(value)
+    if fields is None:
+        return expression_text(value, catalog), value, False, False
+    has_shortcut = any(
+        key in fields and _is_present_shortcut_value(fields[key])
+        for key in ("hotkey", "shortcut")
+    )
+    is_disabled = _options_gated(fields)
+    content = fields.get("content")
+    if content is None:
+        return None, None, has_shortcut, is_disabled
+    if content.lstrip().startswith("<"):
+        text, _ = extract_text_with_tokens(content, catalog, icon_names)
+        return text, None, has_shortcut or _has_hotkey_markup(content), is_disabled
+    return expression_text(content, catalog), content, has_shortcut, is_disabled
+
+
 def _check_jsx_element(
     rel: str,
     src: str,
@@ -1301,7 +1616,7 @@ def _check_jsx_element(
         return
 
     attrs = parse_attrs(attr_str)
-    if is_sr_only(attrs):
+    if is_hidden_text(attrs):
         return
     has_tooltip_prop = "tooltip" in attrs
     has_title_attr = is_lower and "title" in attrs
@@ -1309,6 +1624,7 @@ def _check_jsx_element(
         return
 
     tag_line = src.count("\n", 0, pos) + 1
+    en_catalog = locales.get("en", {})
 
     # Self-closing labeled components like <HeaderActionButton label="..." tooltip="..." />
     if body is None:
@@ -1344,6 +1660,23 @@ def _check_jsx_element(
             f = _evaluate_across_locales(
                 rel, tag_line, f"<{tag} tooltip=...>", locales, resolve_labeled
             )
+            if f is None:
+                tip_text, tip_expr, has_shortcut, is_disabled = _tooltip_prop_text(
+                    tk, tv, en_catalog, icon_names
+                )
+                vis_text = lv if lk == "str" else expression_text(lv, en_catalog)
+                rendered = {_expr_key(lv)} if lk == "expr" else set()
+                if not is_disabled:
+                    f = _dynamic_finding(
+                        rel,
+                        tag_line,
+                        f"<{tag} tooltip=...>",
+                        tip_text,
+                        vis_text,
+                        rendered,
+                        tip_expr,
+                        has_shortcut or sibling_shortcut,
+                    )
             if f is not None:
                 findings.append(f)
         return
@@ -1357,6 +1690,7 @@ def _check_jsx_element(
             tip_attr = (
                 attrs.get("label") or attrs.get("content") or attrs.get("text")
             )
+            f: Finding | None = None
             if tip_attr is not None:
                 tk, tv = tip_attr
 
@@ -1374,15 +1708,40 @@ def _check_jsx_element(
                 f = _evaluate_across_locales(
                     rel, tag_line, f"<{tag}>", locales, resolve_wrapper
                 )
-                if f is not None:
-                    findings.append(f)
+                if f is None:
+                    vis_text, rendered = extract_text_with_tokens(
+                        body, en_catalog, icon_names
+                    )
+                    f = _dynamic_finding(
+                        rel,
+                        tag_line,
+                        f"<{tag}>",
+                        tv if tk == "str" else expression_text(tv, en_catalog),
+                        vis_text,
+                        rendered,
+                        tv if tk == "expr" else None,
+                        has_shortcut,
+                    )
+            if f is None:
+                tooltip_text = _expr_token("?")
+                if tip_attr is not None:
+                    tk, tv = tip_attr
+                    tooltip_text = (
+                        tv if tk == "str" else expression_text(tv, en_catalog)
+                    )
+                f = _truncating_trigger_finding(
+                    rel, tag_line, tag, attr_str, tooltip_text
+                )
+            if f is not None:
+                findings.append(f)
 
     # 2. <Tooltip.Root> ... <Tooltip.Trigger> ... <Tooltip.Content> ... </Tooltip.Root>
     if is_root:
         if "measureTarget" not in attrs and not _attr_is_literal_true(
             attrs, "disabled"
         ):
-            t_body, c_body = _find_tooltip_root_parts(body)
+            t_body, c_body, t_attrs = _find_tooltip_root_parts(body)
+            f = None
             if t_body is not None and c_body is not None:
                 has_shortcut = _has_hotkey_markup(c_body)
 
@@ -1400,8 +1759,33 @@ def _check_jsx_element(
                 f = _evaluate_across_locales(
                     rel, tag_line, f"<{tag}>", locales, resolve_root
                 )
-                if f is not None:
-                    findings.append(f)
+                if f is None:
+                    vis_text, rendered = extract_text_with_tokens(
+                        t_body, en_catalog, icon_names
+                    )
+                    tip_text, _ = extract_text_with_tokens(
+                        c_body, en_catalog, icon_names
+                    )
+                    f = _dynamic_finding(
+                        rel,
+                        tag_line,
+                        f"<{tag}>",
+                        tip_text,
+                        vis_text,
+                        rendered,
+                        _single_expression(c_body),
+                        has_shortcut,
+                    )
+            if f is None and t_body is not None:
+                f = _truncating_trigger_finding(
+                    rel,
+                    tag_line,
+                    tag,
+                    t_attrs,
+                    extract_text_with_tokens(c_body or "", en_catalog, icon_names)[0],
+                )
+            if f is not None:
+                findings.append(f)
 
     # 3. <Button tooltip=...>...</Button> and other components with tooltip prop
     if has_tooltip_prop and tag not in SELF_GATING_TOOLTIP_COMPONENTS:
@@ -1427,6 +1811,24 @@ def _check_jsx_element(
             f = _evaluate_across_locales(
                 rel, tag_line, f"<{tag} tooltip=...>", locales, resolve_prop
             )
+            if f is None:
+                tip_text, tip_expr, has_shortcut, is_disabled = _tooltip_prop_text(
+                    tk, tv, en_catalog, icon_names
+                )
+                vis_text, rendered = extract_text_with_tokens(
+                    body, en_catalog, icon_names
+                )
+                if not is_disabled:
+                    f = _dynamic_finding(
+                        rel,
+                        tag_line,
+                        f"<{tag} tooltip=...>",
+                        tip_text,
+                        vis_text,
+                        rendered,
+                        tip_expr,
+                        has_shortcut or sibling_shortcut,
+                    )
             if f is not None:
                 findings.append(f)
 
@@ -1444,6 +1846,20 @@ def _check_jsx_element(
         f = _evaluate_across_locales(
             rel, tag_line, f"<{tag} title=...>", locales, resolve_title
         )
+        if f is None:
+            vis_text, rendered = extract_text_with_tokens(
+                body, en_catalog, icon_names
+            )
+            f = _dynamic_finding(
+                rel,
+                tag_line,
+                f"<{tag} title=...>",
+                tv if tk == "str" else expression_text(tv, en_catalog),
+                vis_text,
+                rendered,
+                tv if tk == "expr" else None,
+                False,
+            )
         if f is not None:
             findings.append(f)
 
@@ -1681,6 +2097,8 @@ def format_locale_summary(locale_matches: tuple[tuple[str, float], ...]) -> str:
 
 
 def format_finding(f: Finding) -> str:
+    if f.reason:
+        return f"{f.path}:{f.line}: {f.reason}"
     loc_info = format_locale_summary(f.locale_matches)
     return (
         f"{f.path}:{f.line}: tooltip {f.tooltip!r} is {format_pct(f.ratio)} "

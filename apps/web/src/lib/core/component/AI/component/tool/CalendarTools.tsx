@@ -5,7 +5,7 @@ import CalendarPlus from '@icon/system/regular/calendar-plus.svg';
 import CalendarX from '@icon/system/regular/calendar-x.svg';
 import VideoCamera from '@icon/system/regular/video-camera.svg';
 import type { NamedTool } from '@service-cognition/generated/tools/tool';
-import { Tooltip } from '@ui';
+import { TruncatedText } from '@ui';
 import { format, isSameDay, subDays } from 'date-fns';
 import { createSignal, For, Match, Show, Switch } from 'solid-js';
 import { BaseTool } from './BaseTool';
@@ -305,11 +305,10 @@ export const readCalendarEventHandler = createToolRenderer({
         <span class="shrink-0">Read calendar event</span>
         <Show when={ctx.response?.data}>
           {(event) => (
-            <Tooltip label={event().title} as="span" class="min-w-0">
-              <span class="min-w-0 truncate text-xs text-ink-extra-muted">
-                {event().title}
-              </span>
-            </Tooltip>
+            <TruncatedText
+              class="min-w-0 text-xs text-ink-extra-muted"
+              text={event().title}
+            />
           )}
         </Show>
       </div>

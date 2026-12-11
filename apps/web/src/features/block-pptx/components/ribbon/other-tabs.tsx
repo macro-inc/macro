@@ -869,7 +869,6 @@ export function TransitionsTab() {
             {(t) => (
               <button
                 type="button"
-                title={t.label}
                 aria-pressed={kind() === t.kind}
                 data-testid={`pptx-transition-${t.kind}`}
                 disabled={ro()}

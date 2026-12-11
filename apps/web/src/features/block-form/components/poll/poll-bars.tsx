@@ -1,7 +1,7 @@
 import CheckCircle from '@icon/system/fill/check-circle-fill.svg';
 import Circle from '@icon/system/regular/circle.svg';
 import { Key } from '@solid-primitives/keyed';
-import { cn } from '@ui';
+import { cn, TruncatedText } from '@ui';
 import { For, type JSX, Show } from 'solid-js';
 import type { PollBar } from '../../core/tally';
 
@@ -71,7 +71,6 @@ export function PollBars(props: {
             <li role="none">
               <button
                 type="button"
-                title={bar().label}
                 data-poll-option
                 data-keyboard-input
                 role={props.multi ? 'checkbox' : 'radio'}
@@ -118,7 +117,7 @@ export function PollBars(props: {
                       aria-hidden="true"
                     />
                   </Show>
-                  <span class="truncate">{bar().label}</span>
+                  <TruncatedText text={bar().label} />
                 </span>
                 <Show when={props.showResults}>
                   <span class="relative flex shrink-0 items-center gap-2 text-xs text-ink-muted tabular-nums">

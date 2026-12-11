@@ -73,10 +73,12 @@ export function ChannelJoinLinkButton(props: {
     copyResetTimeout = setTimeout(() => setCopied(false), 2000);
   };
 
+  const tooltip = () => (props.iconOnly ? buttonLabel() : undefined);
+
   return (
     <Button
       aria-label={buttonLabel()}
-      tooltip={buttonLabel()}
+      tooltip={tooltip()}
       variant="secondary"
       size={props.iconOnly ? 'icon-md' : 'sm'}
       disabled={getJoinLinkMutation.isPending}

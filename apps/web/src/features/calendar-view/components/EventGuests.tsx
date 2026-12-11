@@ -247,6 +247,7 @@ function GuestEditorAction(props: {
   disabled?: boolean;
   children: JSX.Element;
 }) {
+  const tooltip = () => (props.showLabel ? undefined : props.label);
   return (
     <Show
       when={isMobile()}
@@ -267,7 +268,7 @@ function GuestEditorAction(props: {
         >
           <Popover.Trigger
             aria-label={props.label}
-            tooltip={props.label}
+            tooltip={tooltip()}
             as={Button}
             variant="ghost"
             size={props.showLabel ? 'sm' : 'icon-sm'}
@@ -293,7 +294,7 @@ function GuestEditorAction(props: {
     >
       <Button
         aria-label={props.label}
-        tooltip={props.label}
+        tooltip={tooltip()}
         variant="ghost"
         size={props.showLabel ? 'sm' : 'icon-sm'}
         disabled={props.disabled}

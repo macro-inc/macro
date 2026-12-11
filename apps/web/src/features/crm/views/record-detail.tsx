@@ -164,23 +164,22 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
               order={index() + 1}
             >
               {(item) => (
-                <Tooltip label={name()} class="min-w-0">
-                  <ViewBreadcrumbs.Button
-                    isActive={item.isActive()}
-                    onClick={item.onSelect}
-                    class="gap-1.5"
-                  >
-                    <CrmRecordIcon
-                      recordId={record.id}
-                      targetType={
-                        record.type === 'company' ? 'crm_company' : 'contact'
-                      }
-                      size="xs"
-                      class="shrink-0"
-                    />
-                    <span class="truncate">{name()}</span>
-                  </ViewBreadcrumbs.Button>
-                </Tooltip>
+                <ViewBreadcrumbs.Button
+                  isActive={item.isActive()}
+                  onClick={item.onSelect}
+                  class="gap-1.5"
+                  tooltip={name()}
+                >
+                  <CrmRecordIcon
+                    recordId={record.id}
+                    targetType={
+                      record.type === 'company' ? 'crm_company' : 'contact'
+                    }
+                    size="xs"
+                    class="shrink-0"
+                  />
+                  <span class="truncate">{name()}</span>
+                </ViewBreadcrumbs.Button>
               )}
             </ViewBreadcrumbs.Item>
           );

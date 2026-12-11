@@ -17,6 +17,7 @@ import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import DiamondsFour from '@icon/system/regular/diamonds-four.svg';
 import Swap from '@icon/system/regular/swap.svg';
+import { TruncatedText } from '@ui';
 import { For, Show } from 'solid-js';
 import type { PropertyInput } from '../core/design-system';
 import { ComponentPicker } from './component-picker';
@@ -105,12 +106,11 @@ export function InstanceSection(props: {
     <Section title="Instance" testId="fig-instance-section">
       <div class="flex min-w-0 items-center gap-1">
         <DiamondsFour class="size-3.5 shrink-0 text-accent" />
-        <span
-          class="min-w-0 flex-1 truncate font-medium text-ink"
-          title={mainLabel()}
-          data-testid="fig-main-component"
-        >
-          {mainLabel()}
+        <span class="min-w-0 flex-1" data-testid="fig-main-component">
+          <TruncatedText
+            class="block font-medium text-ink"
+            text={mainLabel()}
+          />
         </span>
         <Show when={i().main && i().mainPage !== null}>
           <button

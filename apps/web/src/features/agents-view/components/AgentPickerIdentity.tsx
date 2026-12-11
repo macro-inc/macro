@@ -1,7 +1,7 @@
 import { AgentOfflineBadge } from '@core/component/AgentOfflineBadge';
 import { modelLabel } from '@core/component/AI/constant/model-label';
 import Check from '@icon/system/regular/check.svg';
-import { cn } from '@ui';
+import { cn, TruncatedText } from '@ui';
 import { Show } from 'solid-js';
 import type { RosterAgent } from '../core/roster';
 import { AgentIcon } from './AgentGlyph';
@@ -32,14 +32,12 @@ export function AgentPickerIdentity(props: {
       </span>
       <span class="min-w-0 flex-1 text-left">
         <span class="flex min-w-0 items-center gap-2">
-          <span
-            class={cn('block min-w-0 truncate text-sm font-normal leading-5', {
+          <TruncatedText
+            class={cn('block min-w-0 text-sm font-normal leading-5', {
               'text-ink-muted': props.agent.offline || props.agent.poweredOff,
             })}
-            title={props.agent.name}
-          >
-            {props.agent.name}
-          </span>
+            text={props.agent.name}
+          />
           <Show when={props.agent.offline}>
             <AgentOfflineBadge />
           </Show>

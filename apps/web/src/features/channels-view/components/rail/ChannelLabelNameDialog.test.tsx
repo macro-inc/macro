@@ -46,6 +46,7 @@ vi.mock('@ui', async () => ({
   Surface: (props: ParentProps) => <div>{props.children}</div>,
   HoverCard: (props: ParentProps) => <div>{props.children}</div>,
   Tooltip: (props: ParentProps) => <span>{props.children}</span>,
+  TruncatedText: (props: { text: string }) => <span>{props.text}</span>,
   Input: (props: ComponentProps<'input'>) => <input {...props} />,
   Button: (props: ComponentProps<'button'>) => (
     <button type={props.type} disabled={props.disabled} onClick={props.onClick}>

@@ -1,7 +1,7 @@
 import ArrowsClockwiseIcon from '@icon/system/regular/arrows-clockwise.svg';
 import GitBranchIcon from '@icon/system/regular/git-branch.svg';
 import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
-import { Button, Spinner } from '@ui';
+import { Button, Spinner, TruncatedText } from '@ui';
 import { type JSX, Show } from 'solid-js';
 
 /** A full-pane message for the states with nothing to diff. */
@@ -61,9 +61,7 @@ export function CaptureBanner(props: {
       ) : (
         <Spinner size="sm" decorative class="size-3.5" />
       )}
-      <span class="min-w-0 flex-1 truncate" title={props.text}>
-        {props.text}
-      </span>
+      <TruncatedText class="min-w-0 flex-1" text={props.text} />
       <Show when={props.onRefresh}>
         <Button
           variant="ghost"

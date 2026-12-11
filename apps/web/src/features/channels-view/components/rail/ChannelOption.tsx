@@ -7,7 +7,7 @@ import {
   createDroppable,
   useDragDropContext,
 } from '@thisbeyond/solid-dnd';
-import { cn, Tooltip } from '@ui';
+import { cn, Tooltip, TruncatedText } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import { Match, Show, Switch } from 'solid-js';
 import { canLabelChannel } from '../../core/channel-label-eligibility';
@@ -204,12 +204,10 @@ export function ChannelOption(props: {
           </span>
           <Show when={props.teamName}>
             {(name) => (
-              <Tooltip
-                label={name()}
-                class="max-w-24 truncate text-xs text-ink-extra-muted"
-              >
-                {name()}
-              </Tooltip>
+              <TruncatedText
+                class="max-w-24 text-xs text-ink-extra-muted"
+                text={name()}
+              />
             )}
           </Show>
           <Show when={unjoined()}>

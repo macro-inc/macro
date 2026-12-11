@@ -23,6 +23,12 @@ import { BoardLaneHeader } from './board-lane-header';
 import { DatabaseBoard } from './database-board';
 import { GridCell } from './grid-cell';
 
+/** A card field as a reader sees it: its name, then its value. */
+function fieldText(field: Element) {
+  const value = field.querySelector('[aria-label]');
+  return `${value?.getAttribute('aria-label')}: ${value?.textContent}`;
+}
+
 let menuStyles: HTMLStyleElement;
 beforeEach(() => {
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
@@ -309,7 +315,7 @@ describe('database board', () => {
     expect(
       Array.from(
         card.closest('article')!.querySelectorAll('[data-card-field]'),
-        (element) => element.getAttribute('title')
+        fieldText
       )
     ).toEqual(['Notes: Bring draft', 'Owner: Ada']);
   });
@@ -633,7 +639,7 @@ describe('database board', () => {
     expect(
       Array.from(
         owned.closest('article')!.querySelectorAll('[data-card-field]'),
-        (element) => element.getAttribute('title')
+        fieldText
       )
     ).toEqual(['Name: Launch project']);
     const unowned = screen.getByRole('button', { name: 'Open Unnamed' });
@@ -643,7 +649,7 @@ describe('database board', () => {
     expect(
       Array.from(
         unowned.closest('article')!.querySelectorAll('[data-card-field]'),
-        (element) => element.getAttribute('title')
+        fieldText
       )
     ).toEqual(['Name: Tidy backlog']);
   });

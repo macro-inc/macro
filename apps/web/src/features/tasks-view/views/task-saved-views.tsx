@@ -18,6 +18,7 @@ import {
   type DialogHandle,
   Dropdown,
   openDialog,
+  Tooltip,
 } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { ok } from 'neverthrow';
@@ -647,6 +648,7 @@ export function TaskSavedViewActions(props: TaskSavedViewDialogProps = {}) {
       ? error
       : null;
   };
+  let errorMessage: HTMLSpanElement | undefined;
   return (
     <>
       <Show when={savedViews?.view().kind === 'new' || selected()?.dirty}>
@@ -691,13 +693,21 @@ export function TaskSavedViewActions(props: TaskSavedViewDialogProps = {}) {
       <Show when={failure()}>
         {(error) => (
           <HeaderActionGroup label="Saved view save error" size="md">
-            <span
-              role="alert"
-              class="max-w-48 truncate text-xs text-failure-ink"
-              title={savedViewErrorMessage(error())}
-            >
-              {savedViewErrorMessage(error())}
-            </span>
+            <Tooltip.Root measureTarget={() => errorMessage}>
+              <Tooltip.Trigger
+                as="span"
+                ref={errorMessage}
+                role="alert"
+                class="max-w-48 truncate text-xs text-failure-ink"
+              >
+                {savedViewErrorMessage(error())}
+              </Tooltip.Trigger>
+              <Tooltip.Portal>
+                <Tooltip.Content>
+                  {savedViewErrorMessage(error())}
+                </Tooltip.Content>
+              </Tooltip.Portal>
+            </Tooltip.Root>
             <Show
               when={error().graphQLErrors[0]?.extensions.code === 'CONFLICT'}
             >

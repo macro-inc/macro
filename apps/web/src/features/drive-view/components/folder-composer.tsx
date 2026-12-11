@@ -4,7 +4,7 @@ import FileIcon from '@icon/system/regular/file.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import UploadIcon from '@icon/system/regular/upload-simple.svg';
 import XIcon from '@icon/system/regular/x.svg';
-import { Button, EntityComposer } from '@ui';
+import { Button, EntityComposer, TruncatedText } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import type { FolderUpload } from '../core/folder-composer';
 
@@ -215,9 +215,7 @@ export function FolderComposer(props: {
         <EntityComposer.Footer class="items-center">
           <span class="flex min-w-0 items-center gap-1.5 px-2 text-xs text-ink-muted">
             <FolderIcon class="size-4 shrink-0" />
-            <span class="truncate" title={props.destination}>
-              Inside {props.destination}
-            </span>
+            <TruncatedText text={`Inside ${props.destination}`} />
           </span>
           <EntityComposer.Submit
             type="submit"

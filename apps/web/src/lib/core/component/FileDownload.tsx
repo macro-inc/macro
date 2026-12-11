@@ -30,6 +30,10 @@ export function FileDownloadButton(props: {
         ? 'Save file'
         : 'Download';
   const label = () => (props.download.busy() ? preparing() : saveLabel());
+  // Labelled buttons already show their name; plain accessors keep Tooltip's
+  // handlers from building memos outside any root.
+  const tooltip = () => (props.iconOnly ? label() : undefined);
+  const cancelTooltip = () => (props.iconOnly ? 'Cancel download' : undefined);
   const start = async (action: 'save' | 'share' = 'save') => {
     await props.download.start(action);
     if (props.download.phase() === 'idle') setMenuOpen(false);
@@ -58,7 +62,7 @@ export function FileDownloadButton(props: {
             variant="ghost"
             size={buttonSize()}
             aria-label={label()}
-            tooltip={label()}
+            tooltip={tooltip()}
             disabled={props.download.busy()}
             onClick={save}
           >
@@ -71,7 +75,7 @@ export function FileDownloadButton(props: {
               variant="ghost"
               size={buttonSize()}
               aria-label="Cancel download"
-              tooltip="Cancel download"
+              tooltip={cancelTooltip()}
               onClick={props.download.cancel}
             >
               <Show when={props.iconOnly} fallback="Cancel">
@@ -88,7 +92,7 @@ export function FileDownloadButton(props: {
           variant="ghost"
           size={buttonSize()}
           aria-label={label()}
-          tooltip={label()}
+          tooltip={tooltip()}
         >
           {icon()}
           <Show when={!props.iconOnly}>{label()}</Show>

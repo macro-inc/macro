@@ -35,7 +35,7 @@ materials, and porting steps are in the
   parallel implementations or legacy-prop adapters.
 - Buttons perform actions; navigation uses anchors (`variant="link"` is only a
   look). Name icon-only actions with `aria-label`; tooltips are a string or
-  `{ content, placement, disabled, hotkey, shortcut }`. Do not restore `label`,
+  `{ content, placement, disabled, measureTarget, hotkey, shortcut }`. Do not restore `label`,
   root `hotkey`/`shortcut`, `square`, `depth`, `glass`, or `noTouchResize`.
 - Sizes `xs`–`xl` (labelled) and `icon-xs`–`icon-xl` (square) have minimum
   heights 24/28/32/40/48px; keep the 36px touch minimum and size glyphs

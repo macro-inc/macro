@@ -15,7 +15,7 @@ import ProjectIcon from '@icon/system/regular/cube.svg';
 import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
-import { Button, cn, Layer } from '@ui';
+import { Button, cn, Layer, TruncatedCellText } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import type { ComponentProps } from 'solid-js';
 import {
@@ -227,7 +227,6 @@ export function TaskGanttView(props: {
                                     <button
                                       type="button"
                                       class="flex h-7 w-full min-w-0 items-center gap-1.5 overflow-hidden rounded-md px-2 text-left text-xs outline-none hover:bg-hover focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent"
-                                      title={item().entity.name}
                                       onClick={(event) =>
                                         props.onOpen(item().entity, event)
                                       }
@@ -241,9 +240,10 @@ export function TaskGanttView(props: {
                                         class="size-3.5 shrink-0"
                                       />
                                       <span class="min-w-0 flex-1 leading-3.5">
-                                        <span class="block truncate">
-                                          {item().entity.name}
-                                        </span>
+                                        <TruncatedCellText
+                                          class="block"
+                                          text={item().entity.name}
+                                        />
                                         <Gantt.DateHint
                                           {...taskGanttDates(
                                             item().entity,

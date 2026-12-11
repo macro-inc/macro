@@ -218,22 +218,32 @@ function RemovingInboxMenuItems(props: {
 }) {
   return (
     <For each={props.selection.removing()}>
-      {(option) => (
-        <Tooltip label={option.label} class="w-full" tabIndex={0}>
-          <Dropdown.Item disabled>
-            <span
-              aria-hidden="true"
-              class="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4"
-            >
-              <InboxOptionAvatar option={option} />
-            </span>
-            <span class="min-w-0 flex-1 truncate">{option.label}</span>
-            <span class="shrink-0 text-xs text-ink-muted">
-              {t('emailAccounts.removing')}
-            </span>
-          </Dropdown.Item>
-        </Tooltip>
-      )}
+      {(option) => {
+        let label!: HTMLSpanElement;
+        return (
+          <Tooltip
+            label={option.label}
+            class="w-full"
+            tabIndex={0}
+            measureTarget={() => label}
+          >
+            <Dropdown.Item disabled>
+              <span
+                aria-hidden="true"
+                class="flex size-4 shrink-0 items-center justify-center [&_svg]:size-4"
+              >
+                <InboxOptionAvatar option={option} />
+              </span>
+              <span ref={label} class="min-w-0 flex-1 truncate">
+                {option.label}
+              </span>
+              <span class="shrink-0 text-xs text-ink-muted">
+                {t('emailAccounts.removing')}
+              </span>
+            </Dropdown.Item>
+          </Tooltip>
+        );
+      }}
     </For>
   );
 }
@@ -405,28 +415,35 @@ function InboxAccountList(props: {
           )}
         </For>
         <For each={selection.removing()}>
-          {(option) => (
-            <Tooltip
-              label={option.label}
-              class="w-full"
-              tabIndex={isTouchDevice() ? undefined : 0}
-            >
-              <ViewSidebar.Item
-                disabled
-                class="touch:h-auto touch:min-h-11 touch:py-2"
+          {(option) => {
+            let label!: HTMLSpanElement;
+            return (
+              <Tooltip
+                label={option.label}
+                class="w-full"
+                tabIndex={isTouchDevice() ? undefined : 0}
+                measureTarget={() => label}
               >
-                <ViewSidebar.Icon>
-                  <InboxOptionAvatar option={option} class="size-5" />
-                </ViewSidebar.Icon>
-                <span class="min-w-0 flex-1 truncate touch:whitespace-normal touch:break-all">
-                  {option.label}
-                </span>
-                <span class="shrink-0 text-xs">
-                  {t('emailAccounts.removing')}
-                </span>
-              </ViewSidebar.Item>
-            </Tooltip>
-          )}
+                <ViewSidebar.Item
+                  disabled
+                  class="touch:h-auto touch:min-h-11 touch:py-2"
+                >
+                  <ViewSidebar.Icon>
+                    <InboxOptionAvatar option={option} class="size-5" />
+                  </ViewSidebar.Icon>
+                  <span
+                    ref={label}
+                    class="min-w-0 flex-1 truncate touch:whitespace-normal touch:break-all"
+                  >
+                    {option.label}
+                  </span>
+                  <span class="shrink-0 text-xs">
+                    {t('emailAccounts.removing')}
+                  </span>
+                </ViewSidebar.Item>
+              </Tooltip>
+            );
+          }}
         </For>
       </ViewSidebar.Nav>
       <ViewSidebar.Item {...pressHandlers(selection.addInbox)}>

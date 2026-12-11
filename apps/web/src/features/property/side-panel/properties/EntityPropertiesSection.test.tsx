@@ -107,6 +107,9 @@ vi.mock('./entity-collection-drop', () => ({
 }));
 vi.mock('@ui', async () => ({
   ...(await import('@ui/utils/classname')),
+  TruncatedText: (props: { text: string }) => (
+    <span data-truncated-text>{props.text}</span>
+  ),
   Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button {...props} />
   ),
@@ -159,7 +162,7 @@ it('orders required defaults, uses fetched values, retains custom properties, an
     />
   ));
   expect(
-    [...view.container.querySelectorAll('span[title]')].map(
+    [...view.container.querySelectorAll('[data-truncated-text]')].map(
       (element) => element.textContent
     )
   ).toEqual([...order, 'Custom']);

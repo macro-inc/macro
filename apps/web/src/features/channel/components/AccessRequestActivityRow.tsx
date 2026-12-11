@@ -86,18 +86,22 @@ export function AccessRequestActivityRow(props: {
             <Match
               when={props.outcome.kind === 'denied' ? props.outcome : undefined}
             >
-              {(outcome) => (
-                <Tooltip
-                  label={`Denied by ${outcome().by}`}
-                  class="min-w-0 max-w-max truncate"
-                  as="span"
-                >
-                  <span class="truncate">
-                    Denied by{' '}
-                    <span class="font-medium text-ink">{outcome().by}</span>
-                  </span>
-                </Tooltip>
-              )}
+              {(outcome) => {
+                let line!: HTMLSpanElement;
+                return (
+                  <Tooltip
+                    label={`Denied by ${outcome().by}`}
+                    measureTarget={() => line}
+                    class="min-w-0 max-w-max truncate"
+                    as="span"
+                  >
+                    <span ref={line} class="truncate">
+                      Denied by{' '}
+                      <span class="font-medium text-ink">{outcome().by}</span>
+                    </span>
+                  </Tooltip>
+                );
+              }}
             </Match>
             <Match when={props.outcome.kind === 'withdrawn'}>
               <span class="truncate">Request withdrawn</span>

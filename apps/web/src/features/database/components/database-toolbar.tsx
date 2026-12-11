@@ -14,11 +14,11 @@ import {
   DragDropSensors,
   SortableProvider,
 } from '@thisbeyond/solid-dnd';
+import { TruncatedText } from '@ui';
 import { Button } from '@ui/components/Button';
 import { DeleteDialog } from '@ui/components/DeleteDialog';
 import { Dropdown } from '@ui/components/Dropdown';
 import { Input } from '@ui/components/Input';
-import { Tooltip } from '@ui/components/Tooltip';
 import type { ResultAsync } from 'neverthrow';
 import {
   createEffect,
@@ -514,33 +514,31 @@ function ViewTab(props: {
         }
       >
         <ContextMenu>
-          <Tooltip label={props.view.name}>
-            <ContextMenu.Trigger
-              tooltip={{ content: undefined, disabled: true }}
-              as={Button}
-              variant="secondary"
-              size="md"
-              type="button"
-              {...(props.canReorder ? sortable.dragActivators : {})}
-              data-view-id={props.view.id}
-              aria-pressed={props.selected}
-              aria-keyshortcuts={props.canEdit ? 'F2 Shift+F10' : undefined}
-              onClick={props.onSelect}
-              onDblClick={(event: MouseEvent) => {
+          <ContextMenu.Trigger
+            tooltip={{ content: undefined, disabled: true }}
+            as={Button}
+            variant="secondary"
+            size="md"
+            type="button"
+            {...(props.canReorder ? sortable.dragActivators : {})}
+            data-view-id={props.view.id}
+            aria-pressed={props.selected}
+            aria-keyshortcuts={props.canEdit ? 'F2 Shift+F10' : undefined}
+            onClick={props.onSelect}
+            onDblClick={(event: MouseEvent) => {
+              event.preventDefault();
+              props.onRename();
+            }}
+            onKeyDown={(event: KeyboardEvent) => {
+              if (event.key === 'F2') {
                 event.preventDefault();
                 props.onRename();
-              }}
-              onKeyDown={(event: KeyboardEvent) => {
-                if (event.key === 'F2') {
-                  event.preventDefault();
-                  props.onRename();
-                }
-              }}
-              class="max-w-40"
-            >
-              <span class="truncate">{props.view.name}</span>
-            </ContextMenu.Trigger>
-          </Tooltip>
+              }
+            }}
+            class="max-w-40"
+          >
+            <TruncatedText text={props.view.name} />
+          </ContextMenu.Trigger>
           <Show when={props.canEdit}>
             <ContextMenu.Portal>
               <ContextMenuContent class="min-w-48">

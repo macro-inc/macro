@@ -7,10 +7,10 @@ import { ContextMenu } from '@kobalte/core/context-menu';
 import { Key } from '@solid-primitives/keyed';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { DragDropProvider, DragOverlay } from '@thisbeyond/solid-dnd';
+import { TruncatedText } from '@ui';
 import { DeleteDialog } from '@ui/components/DeleteDialog';
 import { Dropdown } from '@ui/components/Dropdown';
 import { TabSelector } from '@ui/components/TabSelector';
-import { Tooltip } from '@ui/components/Tooltip';
 import {
   createEffect,
   createSignal,
@@ -252,68 +252,66 @@ export function TableNavigation(props: {
                             : undefined,
                       }}
                     >
-                      <Tooltip label={table().name}>
-                        <TabSelector.Tab
-                          value={table().id}
-                          aria-haspopup={
-                            canRename() || canReorder() ? 'menu' : undefined
+                      <TabSelector.Tab
+                        value={table().id}
+                        aria-haspopup={
+                          canRename() || canReorder() ? 'menu' : undefined
+                        }
+                        aria-keyshortcuts={
+                          canRename() ? 'F2 Shift+F10' : undefined
+                        }
+                        onDblClick={(
+                          event: MouseEvent & {
+                            currentTarget: HTMLButtonElement;
                           }
-                          aria-keyshortcuts={
-                            canRename() ? 'F2 Shift+F10' : undefined
+                        ) => {
+                          if (!canRename()) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          rename(table(), event.currentTarget);
+                        }}
+                        onContextMenu={(
+                          event: MouseEvent & {
+                            currentTarget: HTMLButtonElement;
                           }
-                          onDblClick={(
-                            event: MouseEvent & {
-                              currentTarget: HTMLButtonElement;
-                            }
-                          ) => {
-                            if (!canRename()) return;
+                        ) => {
+                          if (!canRename() && !canReorder()) return;
+                          event.preventDefault();
+                          event.stopPropagation();
+                          openMenu(
+                            table(),
+                            event.currentTarget,
+                            event.clientX,
+                            event.clientY
+                          );
+                        }}
+                        onKeyDown={(event) => {
+                          if (!canRename() && !canReorder()) return;
+                          if (event.key === 'F2' && canRename()) {
                             event.preventDefault();
                             event.stopPropagation();
                             rename(table(), event.currentTarget);
-                          }}
-                          onContextMenu={(
-                            event: MouseEvent & {
-                              currentTarget: HTMLButtonElement;
-                            }
-                          ) => {
-                            if (!canRename() && !canReorder()) return;
+                          } else if (
+                            event.key === 'ContextMenu' ||
+                            (event.shiftKey && event.key === 'F10')
+                          ) {
                             event.preventDefault();
                             event.stopPropagation();
+                            const bounds =
+                              event.currentTarget.getBoundingClientRect();
                             openMenu(
                               table(),
                               event.currentTarget,
-                              event.clientX,
-                              event.clientY
+                              bounds.left,
+                              bounds.bottom
                             );
-                          }}
-                          onKeyDown={(event) => {
-                            if (!canRename() && !canReorder()) return;
-                            if (event.key === 'F2' && canRename()) {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              rename(table(), event.currentTarget);
-                            } else if (
-                              event.key === 'ContextMenu' ||
-                              (event.shiftKey && event.key === 'F10')
-                            ) {
-                              event.preventDefault();
-                              event.stopPropagation();
-                              const bounds =
-                                event.currentTarget.getBoundingClientRect();
-                              openMenu(
-                                table(),
-                                event.currentTarget,
-                                bounds.left,
-                                bounds.bottom
-                              );
-                            }
-                          }}
-                          classList={{ hidden: renaming()?.id === table().id }}
-                        >
-                          <TableIcon class="size-3.5 shrink-0" />
-                          <span class="truncate">{table().name}</span>
-                        </TabSelector.Tab>
-                      </Tooltip>
+                          }
+                        }}
+                        classList={{ hidden: renaming()?.id === table().id }}
+                      >
+                        <TableIcon class="size-3.5 shrink-0" />
+                        <TruncatedText text={table().name} />
+                      </TabSelector.Tab>
                       <Show when={renaming()?.id === table().id}>
                         <input
                           ref={renameInput}

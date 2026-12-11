@@ -13,7 +13,7 @@ import {
   Select,
   Tabs,
   ToggleSwitch,
-  Tooltip,
+  TruncatedText,
 } from '@ui';
 import { ButtonGroupBoundary } from '@ui/components/ButtonGroup';
 import { createMemo, createSignal, createUniqueId, For, Show } from 'solid-js';
@@ -121,23 +121,6 @@ function LayoutTabs<TId extends string>(props: {
   );
 }
 
-/** One line of text; hovering it shows all of it when it's cut short. */
-function TruncatedText(props: { text: string }) {
-  let text!: HTMLSpanElement;
-  return (
-    <Tooltip.Root measureTarget={() => text}>
-      <Tooltip.Trigger as="span" ref={text} class="block truncate">
-        {props.text}
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content>
-          <span class="min-w-0 wrap-anywhere">{props.text}</span>
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
-  );
-}
-
 /**
  * A label and its select, as two cells of the surrounding grid. The select
  * fits its value and sits at the end of its row.
@@ -186,14 +169,17 @@ function SelectionRow<TId extends string>(props: {
           fallback={
             <Select.Value<ListControlOption<TId>>>
               {(state) => (
-                <TruncatedText text={state.selectedOption()?.label ?? ''} />
+                <TruncatedText
+                  class="block"
+                  text={state.selectedOption()?.label ?? ''}
+                />
               )}
             </Select.Value>
           }
         >
           {(reason) => (
             <span class="min-w-0 flex-1">
-              <TruncatedText text={reason()} />
+              <TruncatedText class="block" text={reason()} />
             </span>
           )}
         </Show>
@@ -220,7 +206,7 @@ function SwitchRow(props: {
 }) {
   // Built once: ToggleSwitch reads `label` twice, and JSX in the prop would
   // build a second tooltip for the read that only tests it.
-  const label = <TruncatedText text={props.label} />;
+  const label = <TruncatedText class="block" text={props.label} />;
   const toggle = (checked: boolean) => {
     const focused = document.activeElement;
     props.onChange(checked);
@@ -266,6 +252,7 @@ function ColumnPill(props: {
   shown: boolean;
   onToggle: () => void;
 }) {
+  let text: HTMLSpanElement | undefined;
   return (
     <Button
       type="button"
@@ -273,9 +260,12 @@ function ColumnPill(props: {
       size="xs"
       class="max-w-full"
       aria-pressed={props.shown}
+      tooltip={{ content: props.label, measureTarget: () => text }}
       onClick={() => props.onToggle()}
     >
-      <TruncatedText text={props.label} />
+      <span ref={text} class="block truncate">
+        {props.label}
+      </span>
     </Button>
   );
 }

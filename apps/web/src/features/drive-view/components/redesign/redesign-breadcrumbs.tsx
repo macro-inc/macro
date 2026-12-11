@@ -4,7 +4,7 @@ import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
-import { Button, cn, Dropdown, Tooltip } from '@ui';
+import { Button, cn, Dropdown, TruncatedText } from '@ui';
 import { For, type JSX, Show } from 'solid-js';
 import { collapseBreadcrumbs } from '../../core/breadcrumbs';
 
@@ -34,22 +34,20 @@ function DropSegment(props: {
         dropTarget?.isOver() && 'bg-accent/12 ring-2 ring-inset ring-accent'
       )}
     >
-      <Tooltip label={props.segment.label} class="min-w-0 max-w-full">
-        <button
-          type="button"
-          aria-current={props.isActive ? 'page' : undefined}
-          class={cn(
-            'inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm transition-colors outline-none focus-visible:outline-2 focus-visible:outline-accent',
-            props.compact ? 'max-w-24' : 'max-w-44',
-            props.isActive
-              ? 'font-semibold tracking-[-0.02em] text-ink hover:bg-hover'
-              : 'font-medium text-ink-muted hover:bg-hover hover:text-ink'
-          )}
-          onClick={props.segment.onSelect}
-        >
-          <span class="truncate">{props.segment.label}</span>
-        </button>
-      </Tooltip>
+      <button
+        type="button"
+        aria-current={props.isActive ? 'page' : undefined}
+        class={cn(
+          'inline-flex h-7 min-w-0 items-center gap-1.5 rounded-lg px-2 text-sm transition-colors outline-none focus-visible:outline-2 focus-visible:outline-accent',
+          props.compact ? 'max-w-24' : 'max-w-44',
+          props.isActive
+            ? 'font-semibold tracking-[-0.02em] text-ink hover:bg-hover'
+            : 'font-medium text-ink-muted hover:bg-hover hover:text-ink'
+        )}
+        onClick={props.segment.onSelect}
+      >
+        <TruncatedText text={props.segment.label} />
+      </button>
     </div>
   );
 }

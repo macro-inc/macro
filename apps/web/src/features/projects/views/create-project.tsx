@@ -252,7 +252,6 @@ export function CreateProject(props: {
           <Show when={!props.templateEditor && composer.edited()}>
             <Button
               tabIndex={-1}
-              tooltip="Clear Draft"
               size="xs"
               variant="secondary"
               disabled={pending()}

@@ -14,7 +14,7 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import SquareSplitIcon from '@icon/system/regular/square-split-horizontal.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
-import { Button, cn, Tooltip } from '@ui';
+import { Button, cn, Tooltip, TruncatedText } from '@ui';
 import { createEffect, createSignal, For, on, Show } from 'solid-js';
 import type { DesktopTab, TabManager } from './tab-manager';
 
@@ -75,9 +75,7 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
           <Show
             when={renaming()}
             fallback={
-              <Tooltip label={title()} as="span" class="min-w-0 flex-1">
-                <span class="block truncate">{title()}</span>
-              </Tooltip>
+              <TruncatedText class="block min-w-0 flex-1" text={title()} />
             }
           >
             <span

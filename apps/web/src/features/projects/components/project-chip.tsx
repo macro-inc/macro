@@ -1,4 +1,5 @@
 import ProjectIcon from '@icon/system/regular/cube.svg';
+import { TruncatedText } from '@ui';
 import { Show } from 'solid-js';
 import { AppearanceGlyph } from '../../entity-appearance/components/appearance-glyph';
 import { appearanceColor } from '../../entity-appearance/core/appearance';
@@ -25,7 +26,6 @@ export function ProjectChip(props: {
         <button
           type="button"
           data-blocks-navigation
-          title={project().name}
           class="inline-flex max-w-full items-center gap-1 rounded-sm border border-edge-muted px-1.5 py-0.5 text-xs hover:bg-hover"
           onClick={(event) => {
             event.stopPropagation();
@@ -43,7 +43,7 @@ export function ProjectChip(props: {
               <ProjectIcon class="size-full" />
             </AppearanceGlyph>
           </span>
-          <span class="truncate">{project().name}</span>
+          <TruncatedText text={project().name} />
         </button>
       )}
     </Show>

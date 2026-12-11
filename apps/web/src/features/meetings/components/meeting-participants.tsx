@@ -1,4 +1,4 @@
-import { Avatar, Tooltip } from '@ui';
+import { Avatar, TruncatedText } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { For, Match, Switch } from 'solid-js';
 
@@ -72,9 +72,10 @@ export function MeetingParticipants(props: {
               {participants().length}{' '}
               {participants().length === 1 ? 'person' : 'people'} in this call
             </p>
-            <Tooltip label={names()}>
-              <p class="truncate text-sm text-ink-muted">{names()}</p>
-            </Tooltip>
+            <TruncatedText
+              class="block text-sm text-ink-muted"
+              text={names()}
+            />
           </div>
         </Match>
       </Switch>

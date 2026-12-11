@@ -45,9 +45,14 @@ the right side of a bar at one height: detail headers use `sm`/`icon-sm` segment
 (32px). New and Search retain `md` sizing. Inside an `@container/split-header`
 600px or narrower (the `@max-[600px]/split-header` rule header actions share),
 New drops its label and keeps its icon, its caret when it opens a menu, its name
-and its tooltip. A fully visible New label has no default label-only hint;
-explicit contextual hints and shortcuts remain. Breadcrumb name tooltips appear
-only when their text is truncated. The open Search field narrows, down
+and its tooltip. A fully visible New or header action label has no
+label-only hint (a header action shows its label as a tooltip only once the
+header hides it); explicit contextual hints and shortcuts remain. Breadcrumb
+names, channel activity lines and other truncating text show their tooltip
+only when cut off (`TruncatedText`, or `measureTarget` on a control whose
+text is measured; board card fields and gantt rows use `TruncatedCellText`,
+a native title with no tooltip root per cell), and an empty property in the side panel has no hover card
+repeating its empty state. The open Search field narrows, down
 to its 96px minimum, before the header's actions would push its end and its
 close button out of view; check a narrowed pane (Customers or Tasks at 760px,
 or beside a docked sidebar) with the field open. A block whose split header is

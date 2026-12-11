@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { getDisplayNameParts, tryMacroId } from '@core/user';
 import { useAgentOwnerId } from '@queries/team-agents/agent-owner';
-import { cn, Tooltip } from '@ui';
+import { cn, TruncatedText } from '@ui';
 import { Show } from 'solid-js';
 
 /**
@@ -33,9 +33,7 @@ export function AgentTag(props: { userId?: string; class?: string }) {
     >
       <Show when={ownerName()} fallback={label()}>
         {/* A long name is cut; the whole tag is on hover. */}
-        <Tooltip label={label()} as="span" class="min-w-0">
-          <span class="block max-w-48 truncate">{label()}</span>
-        </Tooltip>
+        <TruncatedText class="block min-w-0 max-w-48" text={label()} />
       </Show>
     </span>
   );

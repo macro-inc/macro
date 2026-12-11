@@ -266,7 +266,12 @@ export type {
 } from './components/Toolbar';
 export { Toolbar } from './components/Toolbar';
 export type { TooltipClassOptions } from './components/Tooltip';
-export { Tooltip, tooltipClasses } from './components/Tooltip';
+export {
+  Tooltip,
+  TruncatedCellText,
+  TruncatedText,
+  tooltipClasses,
+} from './components/Tooltip';
 export type {
   TreeRailGeometry,
   TreeRailsProps,

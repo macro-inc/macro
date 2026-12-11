@@ -504,7 +504,6 @@ export function SlideRail(props: SlideRailProps) {
         <div class="border-edge-muted border-t p-2">
           <Button
             aria-label="New slide"
-            tooltip="New slide"
             size="sm"
             variant="secondary"
             class="w-full"

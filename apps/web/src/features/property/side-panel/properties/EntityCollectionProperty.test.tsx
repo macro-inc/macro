@@ -61,6 +61,7 @@ vi.mock('./entity-collection-drop', () => ({
 }));
 vi.mock('@ui', async () => ({
   ...(await import('@ui/utils/classname')),
+  TruncatedText: (props: { text: string }) => <span>{props.text}</span>,
   Button: (
     props: JSX.ButtonHTMLAttributes<HTMLButtonElement> & { tooltip?: string }
   ) => (

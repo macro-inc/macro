@@ -52,7 +52,7 @@ function RepositoryScopeLabel(props: { trigger: EventTriggerDraft }) {
     if (repositories.length > 1) return `${repositories.length} repositories`;
     return repositories[0];
   };
-  return <span title={label()}>{label()}</span>;
+  return <span>{label()}</span>;
 }
 
 const EMAIL_LABELED: RoutineEventName[] = ['email.labeled'];

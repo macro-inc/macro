@@ -25,12 +25,19 @@ export function DatabaseMentionLabel(props: {
   icon: JSX.Element;
   entityType: DatabaseEntityType;
 }) {
-  // A native title shows the whole of a cut-off name; a styled tooltip in
-  // every cell of a column costs a Kobalte root each.
+  // A native title, set only while the name is cut off, shows the whole of
+  // it; a styled tooltip in every cell of a column costs a Kobalte root each.
+  let text!: HTMLSpanElement;
+  const titleWhenCutOff = (event: PointerEvent) => {
+    const root = event.currentTarget as HTMLElement;
+    if (text.scrollWidth > text.clientWidth)
+      root.title = text.textContent ?? '';
+    else root.removeAttribute('title');
+  };
   return (
     <span
       class="inline-flex min-w-0 max-w-full items-center"
-      title={props.name || mentionTypeLabel(props.entityType)}
+      onPointerEnter={titleWhenCutOff}
     >
       <span class="flex min-w-0 items-center gap-1.5">
         <span
@@ -39,7 +46,7 @@ export function DatabaseMentionLabel(props: {
         >
           {props.icon}
         </span>
-        <span class="truncate" data-database-mention-label>
+        <span ref={text} class="truncate" data-database-mention-label>
           {props.name || mentionTypeLabel(props.entityType)}
         </span>
       </span>

@@ -13,7 +13,14 @@ import Link from '@icon/system/regular/link.svg';
 import Pencil from '@icon/system/regular/pencil-simple.svg';
 import Trash from '@icon/system/regular/trash.svg';
 import { Popover } from '@kobalte/core/popover';
-import { Badge, Button, ConfirmDialog, Dropdown, Tooltip } from '@ui';
+import {
+  Badge,
+  Button,
+  ConfirmDialog,
+  Dropdown,
+  Tooltip,
+  TruncatedText,
+} from '@ui';
 import {
   batch,
   createMemo,
@@ -249,6 +256,7 @@ export function AvailabilityPanel(props: {
           {(schedule) => {
             let actionsButton: HTMLButtonElement | undefined;
             let nameButton: HTMLButtonElement | undefined;
+            let timeZone: HTMLSpanElement | undefined;
             const groups = createMemo(() => availabilityWeekGroups(schedule));
             const week = () =>
               groups().flatMap((group) =>
@@ -282,6 +290,7 @@ export function AvailabilityPanel(props: {
                           <Tooltip
                             label={schedule.name}
                             class="min-w-0 max-w-full"
+                            measureTarget={() => nameButton}
                           >
                             <button
                               ref={nameButton}
@@ -318,9 +327,10 @@ export function AvailabilityPanel(props: {
                       <Tooltip
                         label={schedule.timeZone.replaceAll('_', ' ')}
                         class="mt-1 max-w-full gap-1.5 text-xs text-ink-muted"
+                        measureTarget={() => timeZone}
                       >
                         <Globe class="size-3.5 shrink-0" />
-                        <span class="truncate">
+                        <span ref={timeZone} class="truncate">
                           {schedule.timeZone.replaceAll('_', ' ')}
                         </span>
                       </Tooltip>
@@ -396,14 +406,10 @@ export function AvailabilityPanel(props: {
                             {dayGroupLabel(group.days)}
                           </dt>
                           <dd class="min-w-0 flex-1 text-right tabular-nums">
-                            <Tooltip
-                              label={hoursLabel(group.hours, timeFormat())}
-                              class="min-w-0 max-w-full"
-                            >
-                              <span class="min-w-0 truncate">
-                                {hoursLabel(group.hours, timeFormat())}
-                              </span>
-                            </Tooltip>
+                            <TruncatedText
+                              class="block"
+                              text={hoursLabel(group.hours, timeFormat())}
+                            />
                           </dd>
                         </div>
                       )}

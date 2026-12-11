@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import { UnreadIndicator } from '@entity/components/UnreadIndicator';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { Button, cn, Tooltip } from '@ui';
-import { createSignal, For } from 'solid-js';
+import { For } from 'solid-js';
 import { type ChannelStack, stackIsUnread } from '../core/channel-stacks';
 import { StackKindIcon } from './stack-kind-icon';
 import { type SenderName, stackLabel } from './stack-label';
@@ -24,25 +24,19 @@ export function StackList(props: {
         {(stack) => {
           const label = () => stackLabel(stack, props.senderName);
           const unseen = () => stackIsUnread(stack);
-          // The tooltip repeats the label only when the clamp hid some of
-          // it; measured as the pointer or focus arrives.
+          // The tooltip repeats the label only when the clamp hid some of it.
           let labelElement!: HTMLSpanElement;
-          const [clamped, setClamped] = createSignal(false);
-          const measureClamp = () =>
-            setClamped(labelElement.scrollHeight > labelElement.clientHeight);
 
           return (
             <li
               data-unread={unseen() ? '' : undefined}
               class="group/stack relative flex items-center rounded-lg not-touch:hover:bg-hover"
             >
-              <Tooltip.Root disabled={!clamped()}>
+              <Tooltip.Root measureTarget={() => labelElement}>
                 <Tooltip.Trigger
                   as="button"
                   type="button"
                   class="flex min-w-0 flex-1 items-start gap-2 rounded-lg py-1.5 pr-8 pl-2 text-left text-[13px] leading-[18px] text-ink outline-hidden focus-visible:ring-2 focus-visible:ring-edge-focus"
-                  onPointerEnter={measureClamp}
-                  onFocus={measureClamp}
                   onClick={() => props.onOpen(stack)}
                 >
                   {/* The notification inbox's leading unread dot; its slot

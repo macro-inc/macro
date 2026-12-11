@@ -1,5 +1,5 @@
 import type { ConnectorSource } from '@queries/connectors';
-import { Badge, cn } from '@ui';
+import { Badge, cn, Tooltip } from '@ui';
 import { type Component, For, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { settingsTarget } from '../core/settings-target';
@@ -177,6 +177,7 @@ export function IntegrationListRow(props: {
     typeof props.kind === 'string' ? [props.kind] : (props.kind ?? []);
   const dotState = () =>
     props.status === 'available' ? undefined : props.status;
+  let description!: HTMLSpanElement;
   return (
     <Columns
       role="row"
@@ -237,12 +238,20 @@ export function IntegrationListRow(props: {
               )}
             </Show>
           </div>
-          <span
-            class="ph-no-capture min-w-0 truncate text-xs text-ink-extra-muted"
-            title={props.description}
-          >
-            {props.description}
-          </span>
+          <Tooltip.Root measureTarget={() => description}>
+            <Tooltip.Trigger
+              as="span"
+              ref={description}
+              class="ph-no-capture min-w-0 truncate text-xs text-ink-extra-muted"
+            >
+              {props.description}
+            </Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content class="ph-no-capture">
+                <span class="min-w-0 wrap-anywhere">{props.description}</span>
+              </Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
           {props.notices}
         </div>
       </div>

@@ -21,6 +21,7 @@ import { References } from '@core/component/References';
 import { openExternalUrl } from '@core/util/url';
 import GitBranch from '@icon/system/regular/git-branch.svg';
 import { useAttachmentReferencesQuery } from '@queries/storage/attachment-references';
+import { TruncatedText } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, For, Show, Suspense } from 'solid-js';
 import { useAgentSession } from '../../context/AgentSessionContext';
@@ -165,12 +166,10 @@ export function AgentSidePanelSections() {
             <For each={files()}>
               {(file) => (
                 <div class="flex items-center gap-2 text-xs">
-                  <span
-                    class="min-w-0 flex-1 truncate text-ink"
-                    title={file.path}
-                  >
-                    {file.path}
-                  </span>
+                  <TruncatedText
+                    class="min-w-0 flex-1 text-ink"
+                    text={file.path}
+                  />
                   <DiffCounts
                     additions={file.additions}
                     deletions={file.deletions}

@@ -127,7 +127,6 @@ function ClearDraft() {
         onMouseDown={composer.clearDraft}
         disabled={composer.isCreating()}
         tabIndex={-1}
-        tooltip="Clear Draft"
         size="xs"
         variant="secondary"
       >

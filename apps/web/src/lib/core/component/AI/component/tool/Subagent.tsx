@@ -1,7 +1,7 @@
 import { ChatMessageMarkdown } from '@core/component/AI/component/message/ChatMessageMarkdown';
 import { PulsingStar } from '@entity/components/PulsingStar';
 import StarIcon from '@icon/system/regular/sparkle.svg';
-import { Tooltip } from '@ui/components/Tooltip';
+import { TruncatedText } from '@ui/components/Tooltip';
 import type { JSX } from 'solid-js';
 import { createSignal, Show } from 'solid-js';
 import { BaseTool } from './BaseTool';
@@ -78,16 +78,10 @@ const handler = createToolRenderer({
         }
       >
         <div class="flex min-w-0 flex-1 items-center justify-between gap-3 overflow-hidden">
-          <Tooltip
-            label={subagentTitle(ctx.tool.data.task)}
-            as="span"
+          <TruncatedText
             class="min-w-0 flex-1"
-          >
-            {/* The trigger is a flex box, whose own text never ellipsizes. */}
-            <span class="min-w-0 truncate">
-              {subagentTitle(ctx.tool.data.task)}
-            </span>
-          </Tooltip>
+            text={subagentTitle(ctx.tool.data.task)}
+          />
           <Tool.ResultToggle
             expanded={isExpanded()}
             onToggle={() => setIsExpanded((expanded) => !expanded)}

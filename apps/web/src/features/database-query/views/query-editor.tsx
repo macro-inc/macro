@@ -12,6 +12,7 @@ import {
   isDatabaseQueryDisplayMode,
 } from '@macro-inc/lexical-core/nodes/databaseQueryData';
 import { Telemetry } from '@macro-inc/observability';
+import { TruncatedText } from '@ui';
 import { Button } from '@ui/components/Button';
 import { Hotkey } from '@ui/components/Hotkey';
 import {
@@ -274,16 +275,11 @@ export function QueryEditor(props: {
             fallback={
               <div class="flex min-w-0 items-center gap-1.5 text-ink-muted">
                 <TableIcon class="size-3.5 shrink-0" />
-                <span
-                  class="truncate"
-                  title={focusTable()?.name ?? composer.schema().name}
-                >
-                  {focusTable()?.name ?? composer.schema().name}
-                </span>
+                <TruncatedText
+                  text={focusTable()?.name ?? composer.schema().name}
+                />
                 <Show when={focusTable()}>
-                  <span class="truncate" title={composer.schema().name}>
-                    · {composer.schema().name}
-                  </span>
+                  <TruncatedText text={`· ${composer.schema().name}`} />
                 </Show>
               </div>
             }

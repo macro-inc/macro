@@ -12,6 +12,7 @@ import { homepagePeople } from '../../core/homepage-demo-people';
 import { ViewShell } from '../DemoWorkspaceChrome';
 import { DocumentShareSheet } from '../documents/DocumentShareSheet';
 import { ChannelComposer } from '../email/frozen/ChannelComposer';
+import { titleWhileTextHidden } from '../title-while-text-hidden';
 import { PanelToggle } from '../workspace/frozen/DetailPanel';
 import { MessageRow } from '../workspace/frozen/MessageRow';
 import { PropertyValueIcon } from '../workspace/frozen/PropertyValueIcon';
@@ -316,8 +317,16 @@ function TasksGrid(props: { state: TasksWorkspace }) {
                           type="button"
                           class="tasks-native-name"
                           data-open-task={item.id}
-                          title={item.title}
                           aria-label={title(item)}
+                          onPointerEnter={(event) =>
+                            titleWhileTextHidden(
+                              event.currentTarget,
+                              event.currentTarget.querySelector<HTMLElement>(
+                                ':scope > span'
+                              ),
+                              item.title
+                            )
+                          }
                           onClick={() => open(item)}
                         >
                           <Show

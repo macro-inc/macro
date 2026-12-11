@@ -12,6 +12,7 @@ import type {
 } from '@core/fig-engine/design-types';
 import type { ComponentInfo } from '@core/fig-engine/types';
 import CaretDown from '@icon/system/regular/caret-down.svg';
+import { TruncatedText } from '@ui';
 import { type JSX, Match, Switch } from 'solid-js';
 import { type PropertyInput, valueLabel } from '../core/design-system';
 import { ComponentPicker } from './component-picker';
@@ -26,9 +27,7 @@ export function PropertyRow(props: {
 }) {
   return (
     <div class="flex min-w-0 items-center gap-2">
-      <span class="w-20 shrink-0 truncate text-ink-muted" title={props.label}>
-        {props.label}
-      </span>
+      <TruncatedText class="w-20 shrink-0 text-ink-muted" text={props.label} />
       <div class="min-w-0 flex-1">{props.children}</div>
       {props.action}
     </div>

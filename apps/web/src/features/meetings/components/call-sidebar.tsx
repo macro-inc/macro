@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import PhoneIcon from '@icon/system/regular/phone.svg';
 import { Key } from '@solid-primitives/keyed';
-import { cn, Skeleton, Tooltip } from '@ui';
+import { cn, Skeleton, TruncatedText } from '@ui';
 import { For, Show } from 'solid-js';
 import { isKeyboardActivation } from '../../calendar/utils/composer-focus';
 import type { ActiveQuickCall } from '../context/call-sidebar';
@@ -53,11 +53,10 @@ export function CallSidebar(props: {
               aria-hidden="true"
               class="size-3.5 shrink-0 text-success"
             />
-            <Tooltip as="span" class="min-w-0 flex-1" label={call.title}>
-              <span class="truncate text-xs font-medium text-ink">
-                {call.title}
-              </span>
-            </Tooltip>
+            <TruncatedText
+              class="min-w-0 flex-1 text-xs font-medium text-ink"
+              text={call.title}
+            />
             <span class="ml-auto shrink-0 text-[10px] text-success">
               {t('calendar.liveNow')}
             </span>
@@ -105,15 +104,10 @@ export function CallSidebar(props: {
                   class="size-2.5 shrink-0 rounded-sm"
                   style={{ 'background-color': calendarEvent().color }}
                 />
-                <Tooltip
-                  as="span"
-                  class="min-w-0 flex-1"
-                  label={calendarEvent().title}
-                >
-                  <span class="truncate text-xs text-ink">
-                    {calendarEvent().title}
-                  </span>
-                </Tooltip>
+                <TruncatedText
+                  class="min-w-0 flex-1 text-xs text-ink"
+                  text={calendarEvent().title}
+                />
                 <span class="ml-auto shrink-0 text-xs tabular-nums text-ink-muted">
                   {props.when(calendarEvent())}
                 </span>

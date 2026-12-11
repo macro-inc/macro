@@ -69,7 +69,7 @@ export function SystemActivityLine(props: {
   actor?: string;
   verb: string;
   subject?: string;
-  /** The whole line, for the tooltip. */
+  /** The whole line, for the tooltip shown while it is cut off. */
   label: string;
   occurredAt: string;
   /**
@@ -78,6 +78,7 @@ export function SystemActivityLine(props: {
    */
   wrap?: boolean;
 }) {
+  let line!: HTMLSpanElement;
   return (
     <div
       class={cn(
@@ -97,10 +98,11 @@ export function SystemActivityLine(props: {
       </span>
       <Tooltip
         label={props.label}
+        measureTarget={() => line}
         class={cn('min-w-0 max-w-max flex-1', !props.wrap && 'truncate')}
         as="span"
       >
-        <span class={props.wrap ? undefined : 'truncate'}>
+        <span ref={line} class={props.wrap ? undefined : 'truncate'}>
           <Show when={props.actor}>
             {(actor) => (
               <>

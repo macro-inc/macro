@@ -1,6 +1,6 @@
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import type { SlashMenuMcp } from '@queries/slash-menu-mcps';
-import { cn } from '@ui';
+import { cn, TruncatedText } from '@ui';
 import { createEffect } from 'solid-js';
 
 export function McpRow(props: {
@@ -36,13 +36,10 @@ export function McpRow(props: {
           class="size-4 shrink-0 text-ink-muted"
         />
       </div>
-      <span
-        class="min-w-0 max-w-full overflow-hidden text-nowrap text-ink text-xs sm:text-sm font-medium"
-        style={{ 'text-overflow': 'ellipsis' }}
-        title={props.item.name}
-      >
-        {props.item.name}
-      </span>
+      <TruncatedText
+        class="min-w-0 max-w-full text-ink text-xs sm:text-sm font-medium"
+        text={props.item.name}
+      />
     </div>
   );
 }

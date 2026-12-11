@@ -17,7 +17,7 @@ import type {
 import Hexagon from '@icon/system/regular/hexagon.svg';
 import LinkBreak from '@icon/system/regular/link-break.svg';
 import { Popover } from '@kobalte/core/popover';
-import { Layer } from '@ui';
+import { Layer, TruncatedText } from '@ui';
 import { createSignal, For, Show } from 'solid-js';
 import { splitStyleName } from '../core/design-system';
 import { Section } from './panel-section';
@@ -251,12 +251,10 @@ export function VariablesList(props: {
                     data-testid="fig-variable"
                     data-variable-name={v.name}
                   >
-                    <span
-                      class="min-w-0 flex-1 truncate text-ink"
-                      title={v.name}
-                    >
-                      {v.name}
-                    </span>
+                    <TruncatedText
+                      class="min-w-0 flex-1 text-ink"
+                      text={v.name}
+                    />
                     <For each={v.values.slice(0, 4)}>
                       {(value) => <ValuePreview value={value} />}
                     </For>

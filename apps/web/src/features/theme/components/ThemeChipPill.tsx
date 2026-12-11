@@ -1,5 +1,5 @@
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
-import { cn } from '@ui';
+import { cn, TruncatedText } from '@ui';
 import {
   type ComponentProps,
   Show,
@@ -61,16 +61,14 @@ export function ThemeChipPill(props: ThemeChipPillProps) {
           doesn't crowd its row; `/split` variants no-op where there's no split
           container ancestor, falling back to the base width. Callers can widen
           it via `maxLabelWidth` (e.g. to show a long label in full). */}
-      <span
+      <TruncatedText
         class={cn(
-          'min-w-0 truncate cursor-default',
+          'min-w-0 cursor-default',
           local.maxLabelWidth ??
             'max-w-26 @max-[600px]/split:max-w-20 @max-[480px]/split:max-w-14'
         )}
-        title={local.name}
-      >
-        {local.name}
-      </span>
+        text={local.name}
+      />
       <Show when={local.caret}>
         <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted" />
       </Show>

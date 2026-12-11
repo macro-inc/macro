@@ -47,7 +47,7 @@ import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity'
 import { useTagsQuery } from '@queries/properties/tags';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Key } from '@solid-primitives/keyed';
-import { Badge, Button, Layer } from '@ui';
+import { Badge, Button, Layer, TruncatedText } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import { ResultAsync } from 'neverthrow';
@@ -670,15 +670,13 @@ function SidePanelPropertyRow(props: {
 
   return (
     <div class="contents group/property-row">
-      <span
-        class={cn('min-w-0 truncate text-ink-muted', {
+      <TruncatedText
+        class={cn('min-w-0 text-ink-muted', {
           'self-start pt-[0.3125rem]': isMultilineRow(),
           'self-center': !isMultilineRow(),
         })}
-        title={props.property.displayName}
-      >
-        {props.property.displayName}
-      </span>
+        text={props.property.displayName}
+      />
       <div
         class={cn(
           'min-w-0 max-w-full overflow-hidden',
@@ -912,7 +910,7 @@ function SinglePill(props: {
   );
 
   return (
-    <PropertyNS.Tooltip property={props.property}>
+    <PropertyNS.Tooltip property={props.property} disabled={empty()}>
       <Switch fallback={pill()}>
         <Match
           when={
@@ -969,7 +967,7 @@ function UserStackPill(props: {
   const empty = () => !hasValue(shown());
 
   const peoplePill = () => (
-    <PropertyNS.Tooltip property={shown()}>
+    <PropertyNS.Tooltip property={shown()} disabled={empty()}>
       <Layer depth={2}>
         <PropertyNS.Pill class="w-fit" empty={host() ? empty() : undefined}>
           <Show
@@ -1045,7 +1043,10 @@ function MultiValue(props: {
         />
       }
     >
-      <PropertyNS.Tooltip property={props.property}>
+      <PropertyNS.Tooltip
+        property={props.property}
+        disabled={!hasValue(props.property)}
+      >
         <div class="flex flex-wrap items-center gap-1.5">
           <Show when={!hasValue(props.property)}>
             <PropertyNS.Pill class="w-fit overflow-hidden">

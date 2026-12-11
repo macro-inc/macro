@@ -19,6 +19,7 @@ import type {
   DemoMessagePart,
 } from '../core/deploy-agent-demo';
 import { TextPart } from './DemoMarkdown';
+import { titleWhileTextHidden } from './title-while-text-hidden';
 
 const DeployDiff = lazy(() => import('./DemoDeployDiff'));
 
@@ -110,14 +111,29 @@ function ToolRow(props: { part: ToolPart }) {
           <span class="flex min-w-0 flex-1 items-center gap-1.5 overflow-hidden">
             <span
               class="min-w-0 truncate text-ink-muted"
-              title={props.part.name.name}
+              onPointerEnter={(event) =>
+                titleWhileTextHidden(
+                  event.currentTarget,
+                  event.currentTarget,
+                  props.part.name.name
+                )
+              }
             >
               {props.part.name.name}
             </span>
             <span aria-hidden="true" class="shrink-0 text-ink-placeholder">
               ·
             </span>
-            <span class="truncate font-mono" title={subtitle()}>
+            <span
+              class="truncate font-mono"
+              onPointerEnter={(event) =>
+                titleWhileTextHidden(
+                  event.currentTarget,
+                  event.currentTarget,
+                  subtitle()
+                )
+              }
+            >
               {subtitle()}
             </span>
           </span>

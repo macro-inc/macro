@@ -2,7 +2,7 @@ import { ViewSidebar } from '@app/components/view-shell/ViewSidebar';
 import PhoneCallIcon from '@icon/system/fill/phone-call-fill.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Key } from '@solid-primitives/keyed';
-import { cn, Tooltip } from '@ui';
+import { cn, TruncatedText } from '@ui';
 import { createUniqueId, Show } from 'solid-js';
 
 export type LiveCallRow = {
@@ -42,33 +42,29 @@ export function LiveCallsSidebar<T extends LiveCallRow>(props: {
               const dismissable = () => !!call().ringing && !!props.onDismiss;
               return (
                 <div class="relative flex min-w-0 shrink-0 flex-col">
-                  <Tooltip
-                    label={call().label}
-                    placement="right"
-                    class="min-w-0"
+                  <ViewSidebar.Item
+                    aria-label={`${action(call())} ${call().label}`}
+                    class={cn(
+                      'bg-accent-bg text-ink not-disabled:hover:bg-accent-bg not-disabled:hover:overlay-hover',
+                      dismissable() && 'pr-9'
+                    )}
+                    onClick={() => props.onSelect(call())}
                   >
-                    <ViewSidebar.Item
-                      aria-label={`${action(call())} ${call().label}`}
-                      class={cn(
-                        'bg-accent-bg text-ink not-disabled:hover:bg-accent-bg not-disabled:hover:overlay-hover',
-                        dismissable() && 'pr-9'
-                      )}
-                      onClick={() => props.onSelect(call())}
+                    <ViewSidebar.Icon class="text-accent">
+                      <PhoneCallIcon />
+                    </ViewSidebar.Icon>
+                    <TruncatedText
+                      class="min-w-0 flex-1"
+                      text={call().label}
+                      placement="right"
+                    />
+                    <span
+                      aria-hidden="true"
+                      class="ml-auto shrink-0 text-xs font-medium text-accent"
                     >
-                      <ViewSidebar.Icon class="text-accent">
-                        <PhoneCallIcon />
-                      </ViewSidebar.Icon>
-                      <span class="min-w-0 flex-1 truncate">
-                        {call().label}
-                      </span>
-                      <span
-                        aria-hidden="true"
-                        class="ml-auto shrink-0 text-xs font-medium text-accent"
-                      >
-                        {action(call())}
-                      </span>
-                    </ViewSidebar.Item>
-                  </Tooltip>
+                      {action(call())}
+                    </span>
+                  </ViewSidebar.Item>
                   <Show when={dismissable()}>
                     <span class="absolute right-(--sidebar-action-inset) top-1/2 flex -translate-y-1/2">
                       <ViewSidebar.Control

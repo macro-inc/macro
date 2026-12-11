@@ -573,26 +573,32 @@ export function AddPipelineRecordDialog(
               mount={dialog()}
             />
             <Show when={!draft().companyId && suggestedCompany()} keyed>
-              {(suggestion) => (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  class="max-w-full self-start"
-                  tooltip={suggestion.name}
-                  disabled={pending()}
-                  onClick={() => {
-                    changeChoice({ ...draft(), companyId: suggestion.id });
-                    focusReplacement(focusFirstField, () =>
-                      document.getElementById(companySelectId)?.focus()
-                    );
-                  }}
-                >
-                  <span class="truncate">
-                    Use suggested company: {suggestion.name}
-                  </span>
-                </Button>
-              )}
+              {(suggestion) => {
+                let suggestionText: HTMLSpanElement | undefined;
+                return (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    class="max-w-full self-start"
+                    tooltip={{
+                      content: `Use suggested company: ${suggestion.name}`,
+                      measureTarget: () => suggestionText,
+                    }}
+                    disabled={pending()}
+                    onClick={() => {
+                      changeChoice({ ...draft(), companyId: suggestion.id });
+                      focusReplacement(focusFirstField, () =>
+                        document.getElementById(companySelectId)?.focus()
+                      );
+                    }}
+                  >
+                    <span ref={suggestionText} class="truncate">
+                      Use suggested company: {suggestion.name}
+                    </span>
+                  </Button>
+                );
+              }}
             </Show>
           </>
         )}

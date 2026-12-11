@@ -11,6 +11,7 @@ import { TagDot } from '@property/tags/TagDot';
 import type { DatabaseOpsError } from '@service-storage/databases';
 import type { ViewLayout } from '@service-storage/generated/schemas/viewLayout';
 import { Key } from '@solid-primitives/keyed';
+import { TruncatedCellText } from '@ui';
 import { Button } from '@ui/components/Button';
 import { Dropdown } from '@ui/components/Dropdown';
 import type { Result } from 'neverthrow';
@@ -962,15 +963,12 @@ function BoardCard(props: {
                 <div
                   class="flex min-w-0 flex-col gap-0.5 rounded has-[[aria-invalid=true]]:ring-1 has-[[aria-invalid=true]]:ring-failure"
                   data-card-field
-                  title={`${column().name}: ${formatCellValue(column(), rowValue(props.row, column().id), props.row.cells)}`}
                   data-kanban-no-drag={props.renderCell ? '' : undefined}
                 >
-                  <span
-                    class="truncate text-xs text-ink-extra-muted"
-                    title={column().name}
-                  >
-                    {column().name}
-                  </span>
+                  <TruncatedCellText
+                    class="text-xs text-ink-extra-muted"
+                    text={column().name}
+                  />
                   <div
                     class="min-w-0 [&_[data-database-mention-label]]:whitespace-normal [&_[data-database-mention-label]]:break-words [&_[data-cell-text-editor]]:min-h-6 [&_[data-cell-text-editor]]:border-0 [&_[data-cell-text-editor]]:bg-transparent [&_[data-cell-text-editor]]:px-0 [&_[data-cell-text-editor]]:py-0.5 [&_[data-cell-text-editor]]:text-xs [&_[data-cell-text-editor]]:[font-weight:inherit] [&_[data-cell-text-editor]]:leading-5 [&_[data-cell-text-editor]]:ring-0"
                     classList={{

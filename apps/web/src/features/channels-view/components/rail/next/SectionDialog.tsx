@@ -21,7 +21,7 @@ import {
   openDialog,
   Surface,
   ToggleSwitch,
-  Tooltip,
+  TruncatedText,
 } from '@ui';
 import {
   type Accessor,
@@ -91,9 +91,7 @@ function SmartSectionPreview(props: {
                 }}
               >
                 <HashIcon class="size-3.5 shrink-0" />
-                <Tooltip as="span" class="min-w-0" label={channel.name}>
-                  <span class="truncate">{channel.name}</span>
-                </Tooltip>
+                <TruncatedText class="min-w-0" text={channel.name} />
               </li>
             )}
           </For>

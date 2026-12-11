@@ -12,6 +12,7 @@ import type {
 import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
+import { Tooltip } from '@ui/components/Tooltip';
 import { createSignal, For, Show } from 'solid-js';
 import {
   CATEGORIES,
@@ -91,43 +92,54 @@ export function SmartArtDialog(props: {
             class="grid min-w-0 flex-1 auto-rows-min grid-cols-3 gap-2 overflow-y-auto rounded-lg border border-edge-muted p-2"
           >
             <For each={layouts()}>
-              {(layout) => (
-                <button
-                  type="button"
-                  role="option"
-                  aria-selected={current()?.short === layout.short}
-                  aria-label={layout.name}
-                  title={layout.name}
-                  data-testid={`pptx-smartart-layout-${layout.short}`}
-                  class="flex flex-col items-center gap-1 rounded-md border p-1.5 hover:bg-ink/5"
-                  classList={{
-                    'border-accent bg-accent-bg':
-                      current()?.short === layout.short,
-                    'border-transparent': current()?.short !== layout.short,
-                  }}
-                  onClick={() => setPicked(layout.short)}
-                  onDblClick={() => {
-                    setPicked(layout.short);
-                    ok();
-                  }}
-                >
-                  <div class="flex aspect-[4/3] w-full items-center justify-center rounded-sm bg-[white]">
-                    <SmartArtPreview
-                      paths={props.preview({
-                        layout: layout.short,
-                        width: 120,
-                        height: 90,
-                      })}
-                      width={120}
-                      height={90}
-                      class="size-full"
-                    />
-                  </div>
-                  <span class="line-clamp-2 text-center text-[11px] text-ink leading-tight">
-                    {layout.name}
-                  </span>
-                </button>
-              )}
+              {(layout) => {
+                let name!: HTMLSpanElement;
+                return (
+                  <Tooltip.Root measureTarget={() => name}>
+                    <Tooltip.Trigger
+                      as="button"
+                      type="button"
+                      role="option"
+                      aria-selected={current()?.short === layout.short}
+                      aria-label={layout.name}
+                      data-testid={`pptx-smartart-layout-${layout.short}`}
+                      class="flex flex-col items-center gap-1 rounded-md border p-1.5 hover:bg-ink/5"
+                      classList={{
+                        'border-accent bg-accent-bg':
+                          current()?.short === layout.short,
+                        'border-transparent': current()?.short !== layout.short,
+                      }}
+                      onClick={() => setPicked(layout.short)}
+                      onDblClick={() => {
+                        setPicked(layout.short);
+                        ok();
+                      }}
+                    >
+                      <div class="flex aspect-[4/3] w-full items-center justify-center rounded-sm bg-[white]">
+                        <SmartArtPreview
+                          paths={props.preview({
+                            layout: layout.short,
+                            width: 120,
+                            height: 90,
+                          })}
+                          width={120}
+                          height={90}
+                          class="size-full"
+                        />
+                      </div>
+                      <span
+                        ref={name}
+                        class="line-clamp-2 text-center text-[11px] text-ink leading-tight"
+                      >
+                        {layout.name}
+                      </span>
+                    </Tooltip.Trigger>
+                    <Tooltip.Portal>
+                      <Tooltip.Content>{layout.name}</Tooltip.Content>
+                    </Tooltip.Portal>
+                  </Tooltip.Root>
+                );
+              }}
             </For>
           </div>
           <div class="flex w-52 shrink-0 flex-col gap-2">

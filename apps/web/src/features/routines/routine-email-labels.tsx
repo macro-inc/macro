@@ -225,5 +225,5 @@ export function RoutineEmailLabelsLabel(props: { labels: string[] }) {
       return t('routineFilters.eitherLabel', { first, second });
     return t('routineFilters.labelCount', { count });
   };
-  return <span title={label()}>{label()}</span>;
+  return <span>{label()}</span>;
 }

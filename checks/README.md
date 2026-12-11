@@ -51,7 +51,13 @@ tooltips (`<Tooltip>`, `<Tooltip.Root>`, `tooltip=...`, and native HTML
 evaluating both literals and localized `t('...')` strings across all repository
 locales (`en` plus all translated catalogs under
 `apps/web/src/lib/i18n/locales/`) with Unicode NFKC + casefold normalization.
-Icon-only controls, overflow-gated (`measureTarget`) tooltips, explicitly
-disabled tooltips, and tooltips that add a keyboard shortcut are allowed. When
-removing an existing grandfathered tooltip, lower its baseline count in the
-check or delete its entry if none remain.
+Dynamic text counts too: each expression it cannot resolve matches only
+itself, so a tooltip whose expression the trigger renders (`title={name()}`
+around `{name()}`, or `TruncatedText`/`TruncatedCellText text={name()}`) or whose template reads
+like the trigger's text fails, and a `Tooltip` with expression content whose own
+trigger truncates must pass `measureTarget`. Text hidden where tooltips open
+(`sr-only`, or `hidden` that only touch layouts undo) does not count as shown.
+Icon-only controls, overflow-gated (`measureTarget`, `TruncatedText`) tooltips,
+explicitly disabled tooltips, tooltips that add a keyboard shortcut, and
+tooltips with an expression the trigger never renders are allowed. Its
+baseline is empty: fix a new finding instead of adding it.

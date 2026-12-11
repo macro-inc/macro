@@ -2,7 +2,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import type { IUser } from '@core/user/types';
 import { Popover } from '@kobalte/core/popover';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
-import { Button } from '@ui';
+import { Button, TruncatedText } from '@ui';
 import { createSignal, Show } from 'solid-js';
 
 /** Single-assignee property picker; only its open window and current choice live here. */
@@ -46,9 +46,7 @@ export function ImportAssigneePicker(props: {
             />
           )}
         </Show>
-        <span class="truncate" title={label()}>
-          {label()}
-        </span>
+        <TruncatedText text={label()} />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Content class="menu-surface z-action-menu w-80 max-w-[calc(100vw-1rem)] menu-open-animation">

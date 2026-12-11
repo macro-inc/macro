@@ -7,6 +7,7 @@ import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Key } from '@solid-primitives/keyed';
+import { TruncatedText } from '@ui';
 import { Button, buttonClasses } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
 import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
@@ -309,10 +310,7 @@ function RecordFields(
         <Key each={fields()} by="id">
           {(column) => (
             <div class="grid min-h-9 grid-cols-[minmax(5rem,0.75fr)_minmax(0,1.5fr)] items-start gap-2">
-              <div
-                class="flex min-w-0 items-center gap-2 pt-2.5 text-xs text-ink-muted"
-                title={column().name}
-              >
+              <div class="flex min-w-0 items-center gap-2 pt-2.5 text-xs text-ink-muted">
                 <PropertyIcon
                   type={column().dataType}
                   relation={!!column().relation}
@@ -320,7 +318,7 @@ function RecordFields(
                   percentage={!!column().percentage}
                   entityType={column().specificEntityType}
                 />
-                <span class="truncate">{column().name}</span>
+                <TruncatedText text={column().name} />
               </div>
               <div class="min-w-0">
                 {props.renderCell(() => props.row, column, options(column))}

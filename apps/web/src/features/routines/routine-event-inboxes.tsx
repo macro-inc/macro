@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import { useUserId } from '@core/context/user';
 import { useEmailLinksQuery } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
-import { Tooltip } from '@ui';
+import { TruncatedText } from '@ui';
 import { type Accessor, createMemo } from 'solid-js';
 import {
   type InboxChoices,
@@ -48,11 +48,7 @@ export function InboxScopeLabel() {
 export function RoutineInboxesLabel(props: { inboxes: string[] }) {
   const choices = useInboxChoices();
   const label = () => pickedInboxesLabel(props.inboxes, choices());
-  return (
-    <Tooltip label={label()} as="span" class="min-w-0">
-      <span class="truncate">{label()}</span>
-    </Tooltip>
-  );
+  return <TruncatedText class="block" text={label()} />;
 }
 
 /** The person's inboxes to check for an email trigger. */

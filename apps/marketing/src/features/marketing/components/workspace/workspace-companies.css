@@ -101,7 +101,7 @@ button.sample-record-row:hover, div.sample-record-row:hover { background: var(--
   .sample-company-topbar { gap: 6px; padding: 0 8px; }
   .sample-company-crumbs { display: none; }
   .sample-record-tab > svg { display: block; }
-  .sample-record-tab > span { display: none; }
+  .sample-record-tab > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .sample-company-copy > span { display: none; }
   .sample-company-copy { width: 28px; padding: 0; justify-content: center; }
   .sample-company-scroll { padding: 24px 16px 0; }

@@ -2,7 +2,7 @@ import { EntityIcon } from '@core/component/EntityIcon';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import { Badge, badgeTriggerClasses } from '@ui/components/Badge';
 import { Checkbox } from '@ui/components/Checkbox';
-import { Tooltip } from '@ui/components/Tooltip';
+import { Tooltip, TruncatedText } from '@ui/components/Tooltip';
 import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -300,19 +300,15 @@ export function ImportPlanRow(props: {
           size="xs"
         />
         <span class="flex min-w-0 flex-1 flex-col mobile:contents">
-          <span
-            class="truncate text-sm mobile:min-w-0 mobile:flex-1 mobile:whitespace-normal mobile:wrap-break-word"
-            title={props.node.title}
-          >
-            {props.node.title || 'Untitled'}
-          </span>
+          <TruncatedText
+            class="text-sm mobile:min-w-0 mobile:flex-1 mobile:whitespace-normal mobile:wrap-break-word"
+            text={props.node.title || 'Untitled'}
+          />
           <Show when={linkedFrom()?.length}>
-            <span
-              class="truncate text-xs text-ink-muted mobile:order-last mobile:basis-full mobile:whitespace-normal mobile:wrap-break-word"
-              title={linkedFrom()?.join(', ')}
-            >
-              Linked from {linkedFrom()?.join(', ')}
-            </span>
+            <TruncatedText
+              class="text-xs text-ink-muted mobile:order-last mobile:basis-full mobile:whitespace-normal mobile:wrap-break-word"
+              text={`Linked from ${linkedFrom()?.join(', ')}`}
+            />
           </Show>
           <Show when={props.node.decision === 'hand' && props.node.reason}>
             <span class="truncate text-xs text-ink-muted mobile:order-last mobile:basis-full mobile:whitespace-normal mobile:wrap-break-word">

@@ -41,7 +41,7 @@ export function RoutineEventScopeLabel(props: ScopeProps) {
   return (
     <Show
       when={props.kind === 'THREAD' && props.ids === undefined}
-      fallback={<span title={label()}>{label()}</span>}
+      fallback={<span>{label()}</span>}
     >
       <InboxScopeLabel />
     </Show>

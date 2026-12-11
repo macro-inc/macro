@@ -1,7 +1,7 @@
 import { SidePanel } from '@components/app/side-panel';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ListIcon from '@icon/system/regular/list-bullets.svg';
-import { Button } from '@ui';
+import { Button, TruncatedText } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, Show } from 'solid-js';
 import { RECORD_PANEL_ORDER } from '../core/record';
@@ -82,12 +82,9 @@ export function CompanyListsSection(props: { companyId: string }) {
             >
               <For each={memberships()}>
                 {(list) => (
-                  <span
-                    class="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-active px-2 py-1 text-xs"
-                    title={list.name}
-                  >
+                  <span class="inline-flex max-w-full items-center gap-1.5 rounded-lg bg-active px-2 py-1 text-xs">
                     <ListIcon class="size-3.5 shrink-0" />
-                    <span class="truncate">{list.name}</span>
+                    <TruncatedText text={list.name} />
                   </span>
                 )}
               </For>
@@ -144,9 +141,7 @@ export function CompanyListsSection(props: { companyId: string }) {
                           );
                         }}
                       />
-                      <span class="min-w-0 truncate" title={list.name}>
-                        {list.name}
-                      </span>
+                      <TruncatedText class="min-w-0" text={list.name} />
                     </label>
                   )}
                 </For>

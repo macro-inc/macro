@@ -9,6 +9,7 @@ import type { NodeInfo, Rect } from '@core/fig-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Tabs } from '@kobalte/core/tabs';
 import { Telemetry } from '@macro-inc/observability';
+import { TruncatedText } from '@ui';
 import { copyFromMenu } from '@ui/utils/announce-copied';
 import {
   createEffect,
@@ -1082,12 +1083,10 @@ export function FigViewer() {
                   fireAndForget(handoff.exportFramesPdf(), 'fig-viewer')
                 }
               />
-              <span
-                class="min-w-0 flex-1 truncate font-semibold"
-                title={context.fileName()}
-              >
-                {context.fileName()}
-              </span>
+              <TruncatedText
+                class="min-w-0 flex-1 font-semibold"
+                text={context.fileName()}
+              />
               <Show when={editor.enabled()}>
                 <SaveIndicator state={editor.saveState()} />
               </Show>

@@ -1,4 +1,4 @@
-import { Button, cn } from '@ui';
+import { Button, cn, TruncatedCellText } from '@ui';
 import { Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { GanttCalendarScene } from './gantt-clip';
@@ -116,12 +116,10 @@ export function GanttDateHint(props: {
   };
   return (
     <Show when={hint()}>
-      <span
-        class={cn('block truncate text-xxs text-ink-muted', props.class)}
-        title={hint()}
-      >
-        {hint()}
-      </span>
+      <TruncatedCellText
+        class={cn('block text-xxs text-ink-muted', props.class)}
+        text={hint()}
+      />
     </Show>
   );
 }

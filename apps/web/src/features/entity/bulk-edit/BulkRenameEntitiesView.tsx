@@ -1,6 +1,6 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowRight from '@icon/system/regular/arrow-right.svg';
-import { ActionDialogShell, Button, Tabs, TextField, Tooltip } from '@ui';
+import { ActionDialogShell, Button, Tabs, TextField, TruncatedText } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { createBulkRenameDssEntityMutation } from '../queries/rename';
@@ -127,23 +127,15 @@ export const BulkRenameEntitiesView = (props: {
                 </span>
               </div>
               <div class="grid grid-cols-[minmax(0,1fr)_16px_minmax(0,1fr)] items-center gap-2 rounded-lg border border-edge-muted bg-input/50 p-3 text-xs">
-                <Tooltip
-                  label={preview()?.entity.name ?? 'Untitled'}
-                  class="min-w-0 max-w-full"
-                >
-                  <span class="truncate text-ink-muted">
-                    {preview()?.entity.name ?? 'Untitled'}
-                  </span>
-                </Tooltip>
+                <TruncatedText
+                  class="min-w-0 text-ink-muted"
+                  text={preview()?.entity.name ?? 'Untitled'}
+                />
                 <ArrowRight class="size-3 text-ink-muted" />
-                <Tooltip
-                  label={preview()?.newName || 'Empty name'}
-                  class="min-w-0 max-w-full"
-                >
-                  <span class="truncate">
-                    {preview()?.newName || 'Empty name'}
-                  </span>
-                </Tooltip>
+                <TruncatedText
+                  class="min-w-0"
+                  text={preview()?.newName || 'Empty name'}
+                />
               </div>
               <Show when={mode() === 'total'}>
                 <p class="mt-2 text-xs text-ink-muted">

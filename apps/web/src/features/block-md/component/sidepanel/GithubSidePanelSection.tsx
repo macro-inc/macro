@@ -75,7 +75,6 @@ export function GithubSidePanelSection(props: {
                       <button
                         type="button"
                         class="block min-w-0 max-w-full text-left whitespace-normal wrap-break-word leading-snug underline decoration-current/20 decoration-[max(1px,0.1em)] underline-offset-2 hover:decoration-current"
-                        title={title()}
                         {...navHandlers}
                       >
                         {title()}

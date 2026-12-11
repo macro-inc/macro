@@ -597,7 +597,6 @@ export function TableMoveHandle() {
                   <button
                     type="button"
                     aria-label="Split cell"
-                    title="Split cell"
                     class="col-span-2 flex items-center justify-center gap-1.5 rounded-md py-2 ring-1 ring-edge active:bg-accent/10 text-ink-muted"
                     onClick={() => runMenuAction(() => $unmergeCell())}
                   >

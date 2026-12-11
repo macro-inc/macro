@@ -5,7 +5,22 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Button } from './Button';
 import { ButtonGroup } from './ButtonGroup';
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllEnvs();
+});
+
+/** jsdom lays nothing out: give the text a fixed content width and a box width the test changes. */
+function layOut(
+  text: HTMLElement,
+  scrollWidth: number,
+  clientWidth: () => number
+) {
+  Object.defineProperty(text, 'clientWidth', { get: clientWidth });
+  Object.defineProperty(text, 'scrollWidth', { get: () => scrollWidth });
+  const rect = text.getBoundingClientRect();
+  text.getClientRects = () => Object.assign([rect], { item: () => rect });
+}
 
 describe('Button', () => {
   it('disables activation while loading and preserves its accessible name', () => {
@@ -108,5 +123,91 @@ describe('Button', () => {
     const independent = screen.getByRole('button', { name: 'Independent' });
     expect(independent.getAttribute('data-variant')).toBe('primary');
     expect(independent.getAttribute('data-size')).toBe('md');
+  });
+
+  it('opens a measured tooltip on keyboard focus only while its text is cut off', () => {
+    vi.stubEnv('MODE', 'production');
+    let text: HTMLSpanElement | undefined;
+    render(() => (
+      <Button
+        tooltip={{
+          content: 'Quarterly planning notes',
+          measureTarget: () => text,
+        }}
+      >
+        <span ref={text}>Quarterly planning notes</span>
+      </Button>
+    ));
+    if (!text) throw new Error('text not rendered');
+    let clientWidth = 200;
+    layOut(text, 160, () => clientWidth);
+    const button = screen.getByRole('button');
+
+    fireEvent.focus(button);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.blur(button);
+
+    clientWidth = 100;
+    fireEvent.focus(button);
+    expect(screen.getByRole('tooltip').textContent).toContain(
+      'Quarterly planning notes'
+    );
+  });
+
+  it('reopens a measured tooltip that its text closed while it was open', () => {
+    vi.stubEnv('MODE', 'production');
+    const [name, setName] = createSignal('Quarterly planning notes');
+    let text: HTMLSpanElement | undefined;
+    render(() => (
+      <Button tooltip={{ content: name(), measureTarget: () => text }}>
+        <span ref={text}>{name()}</span>
+      </Button>
+    ));
+    if (!text) throw new Error('text not rendered');
+    let clientWidth = 100;
+    layOut(text, 160, () => clientWidth);
+    const button = screen.getByRole('button');
+
+    fireEvent.focus(button);
+    expect(screen.getByRole('tooltip')).toBeTruthy();
+    clientWidth = 200;
+    setName('Quarterly notes');
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.blur(button);
+
+    clientWidth = 100;
+    fireEvent.focus(button);
+    expect(screen.getByRole('tooltip').textContent).toContain(
+      'Quarterly notes'
+    );
+  });
+
+  it('opens once a disabled read from layout lets go, after its content changed meanwhile', () => {
+    vi.stubEnv('MODE', 'production');
+    let labelShown = true;
+    const [name, setName] = createSignal('Share');
+    render(() => (
+      <Button
+        aria-label={name()}
+        tooltip={{
+          content: name(),
+          get disabled() {
+            return labelShown;
+          },
+        }}
+      >
+        <span aria-hidden="true">+</span>
+      </Button>
+    ));
+    const button = screen.getByRole('button');
+
+    fireEvent.focus(button);
+    expect(screen.queryByRole('tooltip')).toBeNull();
+    fireEvent.blur(button);
+
+    setName('Share link');
+    labelShown = false;
+    fireEvent.focus(button);
+    expect(screen.getByRole('tooltip').textContent).toContain('Share link');
   });
 });

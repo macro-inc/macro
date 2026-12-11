@@ -19,7 +19,7 @@ import { isAccessiblePreviewItem, useItemPreview } from '@queries/preview';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Key } from '@solid-primitives/keyed';
-import { Button, Layer } from '@ui';
+import { Button, Layer, TruncatedText } from '@ui';
 import { Spinner } from '@ui/components/Spinner';
 import { cn } from '@ui/utils/classname';
 import {
@@ -313,9 +313,8 @@ function EntityCollectionPropertyBody(props: {
           'flex min-w-0 items-center gap-1.5 transition-colors duration-150 motion-reduce:transition-none',
           canDrop() ? 'text-accent' : 'text-ink-muted'
         )}
-        title={props.property.displayName}
       >
-        <span class="min-w-0 truncate">{props.property.displayName}</span>
+        <TruncatedText class="min-w-0" text={props.property.displayName} />
         <Show when={canDrop()}>
           <DropIcon class="size-3.5 shrink-0" aria-hidden="true" />
         </Show>

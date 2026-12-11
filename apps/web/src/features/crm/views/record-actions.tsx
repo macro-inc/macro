@@ -63,7 +63,6 @@ function AskMacroAction(props: { onClick: () => void; disabled?: boolean }) {
     <HeaderActionButton
       grouped
       label={t('entityActions.askMacro')}
-      tooltip={t('entityActions.askMacro')}
       disabled={props.disabled}
       onClick={props.onClick}
       icon={

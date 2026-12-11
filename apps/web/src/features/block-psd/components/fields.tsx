@@ -5,7 +5,7 @@
  * one drag can be one undo step. Presentational.
  */
 
-import { cn } from '@ui';
+import { cn, TruncatedText } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 
 const clamp = (v: number, min: number, max: number) =>
@@ -30,9 +30,7 @@ export function SliderField(props: {
   };
   return (
     <label class="flex items-center gap-2 text-ink-muted text-xs">
-      <span class="w-20 shrink-0 truncate" title={props.label}>
-        {props.label}
-      </span>
+      <TruncatedText class="w-20 shrink-0" text={props.label} />
       <input
         type="range"
         class="h-1 min-w-0 flex-1 accent-accent"

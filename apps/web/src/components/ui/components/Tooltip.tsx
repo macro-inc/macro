@@ -48,9 +48,20 @@ const TooltipContext = createContext<{
 }>();
 
 type TooltipRootProps = ComponentProps<typeof KobalteTooltip> & {
-  /** Only open when this measured element overflows horizontally. */
+  /** Only open while this element's text is out of sight: hidden, truncated, or past its line clamp. */
   measureTarget?: () => HTMLElement | undefined;
 };
+
+function hidesText(target: HTMLElement) {
+  if (target.getClientRects().length === 0) return true;
+  if (target.scrollWidth > target.clientWidth) return true;
+  const clamp = getComputedStyle(target).getPropertyValue('-webkit-line-clamp');
+  return (
+    clamp !== '' &&
+    clamp !== 'none' &&
+    target.scrollHeight > target.clientHeight
+  );
+}
 
 function TooltipRoot(props: TooltipRootProps) {
   const [local, rest] = splitProps(props, [
@@ -61,7 +72,11 @@ function TooltipRoot(props: TooltipRootProps) {
     'onOpenChange',
     'measureTarget',
   ]);
-  const [open, setOpen] = createSignal(local.defaultOpen ?? false);
+  // Every change re-runs visible(): one that hid the tooltip without closing
+  // it leaves open() true, and the next opening must measure again.
+  const [open, setOpen] = createSignal(local.defaultOpen ?? false, {
+    equals: false,
+  });
   // Kobalte cannot close a tooltip its owner holds open (`open`), yet its layer
   // still takes every Escape, so a dialog around it never closes. Escape hides
   // it until the owner lets go or Kobalte opens it again, like any tooltip.
@@ -77,16 +92,18 @@ function TooltipRoot(props: TooltipRootProps) {
   const allowsOpen = () => {
     if (!local.measureTarget) return true;
     const target = local.measureTarget();
-    return !!target && target.scrollWidth > target.clientWidth;
+    return !!target && hidesText(target);
   };
   const enabled = () =>
     import.meta.env.MODE !== 'test' &&
     !local.disabled &&
     !isTouchDevice() &&
     tooltipsEnabled();
+  // Open state first: whatever tracks visible() then always hears it open,
+  // even after a `disabled` that reads layout cut the rest short.
   const visible = () =>
-    enabled() &&
     (local.open ?? open()) &&
+    enabled() &&
     !dismissed() &&
     !pressed() &&
     (!local.measureTarget || (mounted() && allowsOpen()));
@@ -217,6 +234,47 @@ function TooltipPortal(props: ComponentProps<typeof KobalteTooltip.Portal>) {
   );
 }
 
+/** One line of text that shows all of itself in a tooltip only while it is cut short. */
+export function TruncatedText(props: {
+  text: string;
+  class?: string;
+  placement?: TooltipRootProps['placement'];
+}) {
+  let text!: HTMLSpanElement;
+  return (
+    <TooltipRoot measureTarget={() => text} placement={props.placement}>
+      <TooltipTrigger as="span" ref={text} class={cn('truncate', props.class)}>
+        {props.text}
+      </TooltipTrigger>
+      <TooltipPortal>
+        <TooltipContent>
+          <span class="min-w-0 wrap-anywhere">{props.text}</span>
+        </TooltipContent>
+      </TooltipPortal>
+    </TooltipRoot>
+  );
+}
+
+/**
+ * TruncatedText for cells repeated by the hundred (board cards, gantt rows):
+ * a native title, set on hover only while the text is cut short, so no cell
+ * pays for a tooltip root.
+ */
+export function TruncatedCellText(props: { text: string; class?: string }) {
+  return (
+    <span
+      class={cn('truncate', props.class)}
+      onPointerEnter={(event) => {
+        const text = event.currentTarget;
+        if (hidesText(text)) text.title = props.text;
+        else text.removeAttribute('title');
+      }}
+    >
+      {props.text}
+    </span>
+  );
+}
+
 type TooltipProps = ParentProps<{
   hotkey?: HotkeyToken | HotkeyToken[];
   /** Raw shortcuts for actions without a registered HotkeyToken. */
@@ -297,7 +355,8 @@ function TooltipComponent(props: TooltipProps) {
 /**
  * Supplemental context on desktop hover or keyboard focus.
  * @do Use compound parts to keep interactive controls as the trigger.
- * @do Pass measureTarget to show a full label only while its text is truncated.
+ * @do Pass measureTarget, or use TruncatedText, to show a full label only while its text is hidden or truncated.
+ * @dont Repeat text the trigger already shows: no label-only hint on a labelled control.
  * @dont Put essential information only in a tooltip; touch devices do not show it.
  */
 export const Tooltip = Object.assign(TooltipComponent, {

@@ -421,7 +421,6 @@ export function CalendarMonthMenu(props: CalendarMonthMenuProps) {
         <div class="flex pt-3">
           <Button
             aria-label={t('common.goToToday')}
-            tooltip={t('common.goToToday')}
             fullWidth
             variant="ghost"
             size="sm"

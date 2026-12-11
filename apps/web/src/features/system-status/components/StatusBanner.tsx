@@ -2,7 +2,7 @@ import { t } from '@app/lib/i18n';
 import WarningIcon from '@phosphor/warning.svg';
 import WarningOctagonIcon from '@phosphor/warning-octagon.svg';
 import XIcon from '@phosphor/x.svg';
-import { Button, cn } from '@ui';
+import { Button, cn, Tooltip } from '@ui';
 import { Show } from 'solid-js';
 import { type BannerStatus, STATUS_LABELS } from '../core/status';
 
@@ -24,6 +24,7 @@ export function StatusBanner(
   }
 ) {
   const isOutage = () => props.level === 'major_outage';
+  let line!: HTMLParagraphElement;
   return (
     <div
       role="status"
@@ -43,11 +44,16 @@ export function StatusBanner(
           >
             <WarningOctagonIcon class="size-4 shrink-0" />
           </Show>
-          <p class="min-w-0 line-clamp-2" title={props.message}>
-            <span class="font-semibold">{STATUS_LABELS[props.level]}</span>
-            <span class="mx-1.5 opacity-60">·</span>
-            {props.message}
-          </p>
+          <Tooltip.Root measureTarget={() => line}>
+            <Tooltip.Trigger as="p" ref={line} class="min-w-0 line-clamp-2">
+              <span class="font-semibold">{STATUS_LABELS[props.level]}</span>
+              <span class="mx-1.5 opacity-60">·</span>
+              {props.message}
+            </Tooltip.Trigger>
+            <Tooltip.Portal>
+              <Tooltip.Content>{props.message}</Tooltip.Content>
+            </Tooltip.Portal>
+          </Tooltip.Root>
         </div>
         <Show when={props.onDismiss}>
           <Button

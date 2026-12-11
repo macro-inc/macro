@@ -27,6 +27,7 @@ import teoVideo from '../../../../assets/people/teo.webp';
 import { homepagePeople } from '../../core/homepage-demo-people';
 import { DemoMarkdown } from '../DemoMarkdown';
 import { ViewShell } from '../DemoWorkspaceChrome';
+import { titleWhileTextHidden } from '../title-while-text-hidden';
 import { MessageRow } from '../workspace/frozen/MessageRow';
 import {
   type CallPerson,
@@ -90,6 +91,7 @@ export function CallRecordTopBar(props: {
   onCallAgain?: () => void;
   onAsk?: () => void;
 }) {
+  let askLabel: HTMLSpanElement | undefined;
   return (
     <ViewShell.TopBar class="call-bar">
       <Show when={props.onBack}>
@@ -119,12 +121,16 @@ export function CallRecordTopBar(props: {
           size="md"
           aria-label="Ask Macro"
           onClick={props.onAsk}
+          onPointerEnter={(event) =>
+            titleWhileTextHidden(event.currentTarget, askLabel, 'Ask Macro')
+          }
           disabled={!props.onAsk}
-          tooltip="Ask Macro"
           class="call-bar-action"
         >
           <Sparkle />
-          <span class="call-bar-label">Ask Macro</span>
+          <span ref={askLabel} class="call-bar-label">
+            Ask Macro
+          </span>
         </Button>
         <Button
           variant="plain"

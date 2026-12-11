@@ -1,4 +1,4 @@
-import { cn } from '@ui';
+import { cn, TruncatedText } from '@ui';
 import { createEffect, Show } from 'solid-js';
 import type { AgentCommandItem } from '../../../plugins/agent-commands';
 
@@ -45,12 +45,10 @@ export function AgentCommandRow(props: {
           {props.command.inputHint}
         </span>
       </Show>
-      <span
-        class="min-w-0 truncate text-xs text-ink-muted"
-        title={props.command.description}
-      >
-        {props.command.description}
-      </span>
+      <TruncatedText
+        class="min-w-0 text-xs text-ink-muted"
+        text={props.command.description}
+      />
     </div>
   );
 }

@@ -24,6 +24,7 @@ import { homepagePeople } from '../../core/homepage-demo-people';
 import { ViewShell } from '../DemoWorkspaceChrome';
 import { ChannelComposer } from '../email/frozen/ChannelComposer';
 import { SearchBar } from '../email/frozen/SearchBar';
+import { titleWhileTextHidden } from '../title-while-text-hidden';
 import { MessageRow } from '../workspace/frozen/MessageRow';
 import type { CallPerson } from './call-fixtures';
 
@@ -60,6 +61,7 @@ export function ChannelTopBar(props: {
   onCall?: () => void;
   onAsk?: () => void;
 }) {
+  let askLabel: HTMLSpanElement | undefined;
   const tabs = () =>
     TABS.filter((tab) => tab.value !== 'call' || props.live).map((tab) => ({
       value: tab.value,
@@ -127,12 +129,16 @@ export function ChannelTopBar(props: {
           size="md"
           aria-label="Ask Macro"
           onClick={props.onAsk}
+          onPointerEnter={(event) =>
+            titleWhileTextHidden(event.currentTarget, askLabel, 'Ask Macro')
+          }
           disabled={!props.onAsk}
-          tooltip="Ask Macro"
           class="call-bar-action"
         >
           <Sparkle />
-          <span class="call-bar-label">Ask Macro</span>
+          <span ref={askLabel} class="call-bar-label">
+            Ask Macro
+          </span>
         </Button>
       </div>
     </ViewShell.TopBar>

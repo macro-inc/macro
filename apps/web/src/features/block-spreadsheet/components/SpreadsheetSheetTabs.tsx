@@ -310,7 +310,11 @@ export function SpreadsheetSheetTabs(props: SpreadsheetSheetTabsProps) {
                   if (open) props.onSelect(sheet.id);
                 }}
               >
-                <Tooltip label={sheet.name} class="shrink-0">
+                <Tooltip
+                  label={sheet.name}
+                  class="shrink-0"
+                  measureTarget={() => buttons.get(sheet.id)}
+                >
                   <ContextMenu.Trigger
                     as="button"
                     ref={(element) => {
