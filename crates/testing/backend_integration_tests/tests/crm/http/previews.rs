@@ -802,7 +802,9 @@ async fn private_natural_key_lookups_hide_records_from_every_other_team_role(poo
     fixtures("fixtures/private_previews.sql")
 )]
 async fn private_csv_lookup_refuses_private_and_archived_domains_without_aborting(pool: PgPool) {
-    use crm_core::crm_transfer::{Created, CrmTransferRecords, TransferRecords};
+    use crm_core::crm_transfer::{
+        ContactWithCompanyCreated, Created, CrmTransferRecords, TransferRecords,
+    };
     use databases_core::models::Viewer;
     let records = CrmTransferRecords::new(
         Arc::new(CrmServiceImpl::new(
@@ -820,6 +822,17 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
         "team.example.com".to_owned(),
         overlong.clone(),
     ];
+    let held_by_private = async || -> i64 {
+        sqlx::query_scalar(
+            "SELECT COUNT(*) FROM crm_contacts WHERE company_id = $1 OR LOWER(email) = 'new-person@private.example.com'",
+        )
+        .bind(ids(&[101])[0])
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let held_before = held_by_private().await;
+    let mut private_answers = Vec::new();
     for actor in OTHER_VIEWERS {
         let viewer = Viewer {
             user_id: MacroUserIdStr::parse_from_str(actor).unwrap().into_owned(),
@@ -831,13 +844,23 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
             .unwrap();
         assert_eq!(found.len(), 1);
         assert_eq!(found.get("team.example.com").copied(), Some(ids(&[102])[0]));
-        assert!(matches!(
-            records
-                .create_company(&viewer, "[dev-verify] conflict", "private.example.com")
-                .await
-                .unwrap(),
-            Created::DomainRefused(_)
-        ));
+        let company = records
+            .create_company(&viewer, "[dev-verify] conflict", "private.example.com")
+            .await
+            .unwrap();
+        let person = records
+            .create_contact_with_company(
+                &viewer,
+                "[dev-verify] conflict person",
+                "new-person@private.example.com",
+            )
+            .await
+            .unwrap();
+        assert!(
+            matches!(person, ContactWithCompanyCreated::DomainRefused(_)),
+            "{actor}: {person:?}"
+        );
+        private_answers.push((company, person));
         assert!(matches!(
             records
                 .create_company(&viewer, "[dev-verify] overlong", &overlong)
@@ -873,7 +896,8 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
     .execute(&pool)
     .await
     .unwrap();
-    for actor in OTHER_VIEWERS {
+    assert_eq!(held_by_private().await, held_before);
+    for (actor, private_answer) in OTHER_VIEWERS.into_iter().zip(private_answers) {
         let viewer = Viewer {
             user_id: MacroUserIdStr::parse_from_str(actor).unwrap().into_owned(),
             acting_bot: None,
@@ -883,6 +907,22 @@ async fn private_csv_lookup_refuses_private_and_archived_domains_without_abortin
             .await
             .unwrap();
         assert!(found.is_empty(), "{actor}: {found:?}");
+        // A teammate's private company answers a CSV row as an archived one does.
+        let archived_answer = (
+            records
+                .create_company(&viewer, "[dev-verify] conflict", "team.example.com")
+                .await
+                .unwrap(),
+            records
+                .create_contact_with_company(
+                    &viewer,
+                    "[dev-verify] conflict person",
+                    "new-person@team.example.com",
+                )
+                .await
+                .unwrap(),
+        );
+        assert_eq!(private_answer, archived_answer, "{actor}");
     }
     let owner_after_archive = records
         .company_domains_for(&owner_viewer, &requested)

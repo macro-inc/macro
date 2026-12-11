@@ -941,6 +941,9 @@ mod commercial;
 #[path = "pipeline_workflows/requirements.rs"]
 mod requirements;
 
+#[path = "pipeline_workflows/csv_private_domains.rs"]
+mod csv_private_domains;
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_generic_pipeline_takes_entries_by_their_fields(pool: PgPool) {
     let Fixture { workflows, .. } = fixture(&pool).await;

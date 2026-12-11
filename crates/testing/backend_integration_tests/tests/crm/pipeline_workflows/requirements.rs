@@ -6,7 +6,7 @@ use {
     crm_core::crm_transfer::TransferError,
 };
 
-struct TextOnly;
+pub(super) struct TextOnly;
 impl CsvFiles for TextOnly {
     async fn read(&self, _: &Viewer, _: Uuid) -> Result<CsvFile, TransferError> {
         panic!("text import does not read a file")
