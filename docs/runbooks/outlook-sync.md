@@ -28,7 +28,9 @@ Failed, deferred, throttled and slow (over 5 s) Outlook spans are always
 indexed, with their whole trace; successes are sampled.
 
 Re-importing folders whose first import was cut short has its own runbook:
-[Outlook folder re-import](outlook-folder-reimport.md).
+[Outlook folder re-import](outlook-folder-reimport.md). So does settling mail
+deleted for good that was stored before Recoverable Items were read:
+[Outlook unlisted mail recheck](outlook-unlisted-mail-recheck.md).
 
 Each mailbox's Graph subscription is renewed every 12 hours. An upkeep run
 that fails waits 30 s, doubling with each failed run in a row: up to 30

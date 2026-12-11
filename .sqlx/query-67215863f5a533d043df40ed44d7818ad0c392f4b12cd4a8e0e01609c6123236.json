@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                l.provider = $2::text::email_user_provider_enum AS \"provider_matches!\",\n                l.is_sync_active\n                AND NOT l.needs_reauth\n                AND l.mailbox_unavailable_at IS NULL AS \"active!\",\n                l.sync_generation,\n                l.grant_generation,\n                c.recoverable_folder_ids,\n                COALESCE(c.initial_complete, false) AS \"catalog_complete!\",\n                EXISTS (\n                    SELECT\n                        1\n                    FROM\n                        email_sync_streams s\n                    WHERE\n                        s.link_id = l.id\n                        AND s.generation = l.sync_generation\n                        AND s.kind IN ('folder_catalog', 'mail_folder')\n                        AND NOT s.initial_complete)\n                OR EXISTS (\n                    SELECT\n                        1\n                    FROM\n                        email_message_reconciliation q\n                    WHERE\n                        q.link_id = l.id\n                        AND q.generation = l.sync_generation\n                        AND q.is_import\n                        AND q.available_at <> 'infinity') AS \"importing!\"\n            FROM\n                email_links l\n                LEFT JOIN email_sync_streams c ON c.link_id = l.id\n                    AND c.generation = l.sync_generation\n                    AND c.kind = 'folder_catalog'\n            WHERE\n                l.id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "provider_matches!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "active!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "sync_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "grant_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "recoverable_folder_ids",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "catalog_complete!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "importing!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      false,
+      false,
+      true,
+      null,
+      null
+    ]
+  },
+  "hash": "67215863f5a533d043df40ed44d7818ad0c392f4b12cd4a8e0e01609c6123236"
+}

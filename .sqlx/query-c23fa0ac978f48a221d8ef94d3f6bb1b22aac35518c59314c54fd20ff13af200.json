@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                m.id,\n                m.provider_folder_id = ANY ($3) AS \"recoverable!\"\n            FROM\n                email_messages m\n            WHERE\n                m.link_id = $1\n                AND m.provider_folder_id IS NOT NULL\n                AND m.provider_folder_id = ANY ($2)\n                AND m.provider_id IS NOT NULL\n                AND NOT COALESCE((m.mailbox_state ->> 'provider_missing')::boolean, false)\n            ORDER BY\n                m.provider_folder_id = ANY ($3) DESC,\n                m.id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "recoverable!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "c23fa0ac978f48a221d8ef94d3f6bb1b22aac35518c59314c54fd20ff13af200"
+}

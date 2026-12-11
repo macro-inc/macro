@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO email_message_reconciliation (link_id, generation, provider_id, is_import, provider)\n            SELECT\n                m.link_id,\n                $2,\n                m.provider_id,\n                TRUE,\n                $4::text::email_user_provider_enum\n            FROM\n                email_messages m\n            WHERE\n                m.id = ANY ($3)\n                AND m.link_id = $1\n                AND m.provider_id IS NOT NULL\n                AND m.provider_folder_id IS NOT NULL\n                AND NOT COALESCE((m.mailbox_state ->> 'provider_missing')::boolean, false)\n                AND NOT EXISTS (\n                    SELECT\n                        1\n                    FROM\n                        email_mailbox_folders f\n                    WHERE\n                        f.link_id = m.link_id\n                        AND f.provider_id = m.provider_folder_id\n                        AND f.deleted_at IS NULL)\n            ON CONFLICT (link_id, generation, provider_id)\n                DO UPDATE SET\n                    revision = email_message_reconciliation.revision + 1,\n                    available_at = now()\n            RETURNING\n                provider_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "provider_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f5bf413a6b771333637f81ef7b50f0c04467bfa4d6f64e0a466c2e6477f38252"
+}

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH RECURSIVE folders AS (\n                (\n                    SELECT\n                        provider_folder_id AS id\n                    FROM\n                        email_messages\n                    WHERE\n                        link_id = $1\n                        AND provider_folder_id IS NOT NULL\n                    ORDER BY\n                        provider_folder_id\n                    LIMIT 1)\n                UNION ALL\n                SELECT\n                    next.id\n                FROM\n                    folders\n                    CROSS JOIN LATERAL (\n                        SELECT\n                            m.provider_folder_id AS id\n                        FROM\n                            email_messages m\n                        WHERE\n                            m.link_id = $1\n                            AND m.provider_folder_id IS NOT NULL\n                            AND m.provider_folder_id > folders.id\n                        ORDER BY\n                            m.provider_folder_id\n                        LIMIT 1) next\n)\n            SELECT\n                folders.id AS \"id!\"\n            FROM\n                folders\n            WHERE\n                NOT EXISTS (\n                    SELECT\n                        1\n                    FROM\n                        email_mailbox_folders f\n                    WHERE\n                        f.link_id = $1\n                        AND f.provider_id = folders.id\n                        AND f.deleted_at IS NULL)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "788cf5b9d31d1a5f2c652ab64c2be2c9b2d848b352f06e40ffb60210ddc77c24"
+}

@@ -58,6 +58,7 @@ pub mod settings;
 pub mod telemetry;
 #[cfg(test)]
 mod test;
+pub mod unlisted_recheck;
 pub mod watches;
 
 #[derive(Debug, thiserror::Error)]

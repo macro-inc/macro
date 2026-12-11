@@ -8,6 +8,9 @@ use super::notified_reads::{catalog_due, imported, notify, seed};
 use super::outlook_import::{ADA, Gateway, gateway};
 use crate::mailbox_pg::PgMailboxSync;
 use email_core::mailbox::recoverable_items::RecoverableItems;
+use email_core::mailbox::unlisted_recheck::{
+    BatchProgress, LinkRecheck, UnlistedRecheckRepository,
+};
 use email_core::mailbox::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use outlook_emulator::{Fault, FaultError, MessageChange, NewMessage, OutlookEmulator, Route};
@@ -325,4 +328,89 @@ async fn a_message_moved_into_a_folder_made_since_the_last_discovery_keeps_its_p
     let moved = stored(&db, link, &message).await.unwrap();
     assert!(!moved.missing);
     assert_eq!(moved.folder.as_deref(), Some(receipts.as_str()));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_recheck_settles_mail_stored_before_recoverable_items_were_read(db: PgPool) {
+    let emulator = OutlookEmulator::start(seed()).await.unwrap();
+    let (repo, link, _) = imported(&db, &emulator).await;
+    let kept = imported_message(&emulator);
+    let [purged, restored] = ["Purged", "Restored"].map(|subject| {
+        emulator
+            .deliver(
+                ADA,
+                &NewMessage {
+                    subject: Some(subject.into()),
+                    ..NewMessage::default()
+                },
+            )
+            .unwrap()
+            .id
+    });
+    sync(&db, &repo, &emulator, link, false).await;
+    let inbox = stored(&db, link, &kept).await.unwrap().folder;
+
+    // Deleted for good before the switch: each read found the message in a
+    // folder the catalog lacks and stored it there, shown as archived.
+    for id in [&kept, &purged, &restored] {
+        emulator
+            .update_message(ADA, id, &moved_to("recoverableitemsdeletions"))
+            .unwrap();
+    }
+    sync(&db, &repo, &emulator, link, false).await;
+    let deletions = stored(&db, link, &kept).await.unwrap().folder.unwrap();
+    for id in [&kept, &purged, &restored] {
+        let stale = stored(&db, link, id).await.unwrap();
+        assert!(!stale.missing && stale.folder.as_deref() == Some(deletions.as_str()));
+    }
+
+    // The switch records Recoverable Items, but nothing reads those copies again.
+    sync(&db, &repo, &emulator, link, true).await;
+    assert!(
+        recoverable_ids(&db, link)
+            .await
+            .unwrap()
+            .contains(&deletions)
+    );
+    assert!(!stored(&db, link, &kept).await.unwrap().missing);
+
+    emulator.delete_message(ADA, &purged).unwrap();
+    emulator
+        .update_message(ADA, &restored, &moved_to("inbox"))
+        .unwrap();
+    let LinkRecheck::Due {
+        mailbox,
+        candidates,
+    } = repo.link_recheck(link).await.unwrap()
+    else {
+        panic!("the link is due");
+    };
+    assert_eq!(candidates.len(), 3);
+    assert!(candidates.iter().all(|candidate| candidate.recoverable));
+    let ids: Vec<Uuid> = candidates.iter().map(|c| c.message_id).collect();
+    let queued = repo.queue_batch(mailbox, &ids).await.unwrap().unwrap();
+    hold_streams(&db, link).await;
+    let service = service(&repo, &emulator, true);
+    while service.reconcile_once().await.unwrap() {}
+
+    assert_eq!(
+        repo.batch_progress(mailbox, &queued).await.unwrap(),
+        BatchProgress::Done {
+            settled: 2,
+            abandoned: 0,
+        }
+    );
+    assert!(stored(&db, link, &kept).await.unwrap().missing);
+    assert!(stored(&db, link, &purged).await.unwrap().missing);
+    let back = stored(&db, link, &restored).await.unwrap();
+    assert!(!back.missing);
+    assert_eq!(back.folder, inbox, "mail Graph finds elsewhere stays");
+    assert_eq!(
+        repo.link_recheck(link).await.unwrap(),
+        LinkRecheck::Due {
+            mailbox,
+            candidates: Vec::new(),
+        },
+        "a rerun has nothing left to read"
+    );
 }

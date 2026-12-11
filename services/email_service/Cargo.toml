@@ -38,6 +38,10 @@ name = "reimport_outlook_folders"
 path = "src/bin/reimport_outlook_folders/main.rs"
 
 [[bin]]
+name = "recheck_outlook_unlisted_mail"
+path = "src/bin/recheck_outlook_unlisted_mail/main.rs"
+
+[[bin]]
 name = "backfill_gmail_attachments"
 path = "src/bin/backfill_gmail_attachments/main.rs"
 

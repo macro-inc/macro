@@ -35,6 +35,7 @@ mod settings;
 mod settle;
 #[cfg(test)]
 mod test;
+mod unlisted_recheck;
 mod watches;
 
 #[derive(Clone)]
