@@ -22,7 +22,7 @@ function replacementFailure(error: EventReplacementError) {
 function ReplacementConfirmation(props: {
   preview: EventReplacementPreview;
   pending: boolean;
-  onConfirm: () => void;
+  onConfirm: (button: HTMLElement) => void;
 }) {
   const [accepted, setAccepted] = createSignal(false);
   return (
@@ -42,13 +42,14 @@ function ReplacementConfirmation(props: {
           checked={accepted()}
           onChange={(event) => setAccepted(event.currentTarget.checked)}
           disabled={props.pending}
+          data-replacement-next=""
         />
         <span>{t('calendar.replacementUnderstand')}</span>
       </label>
       <Button
         variant="secondary"
         disabled={props.pending || !accepted()}
-        onClick={props.onConfirm}
+        onClick={(event) => props.onConfirm(event.currentTarget)}
       >
         {t('calendar.replaceEvent')}
       </Button>
@@ -64,6 +65,49 @@ export function EventReplacementDialog(props: {
   onDone: () => void;
 }) {
   const state = props.controller;
+  let panel: HTMLDivElement | undefined;
+  let close: HTMLButtonElement | undefined;
+  // A step swaps or disables the button that ran it, which drops focus to the
+  // page (or the phone sheet): hold it on the dialog while the step runs, then
+  // return to that button or the step's next action, unless the person has
+  // moved on.
+  const focusLost = (dialog: HTMLElement) => {
+    const active = document.activeElement;
+    return (
+      !(active instanceof HTMLElement) ||
+      active === document.body ||
+      active.contains(dialog) ||
+      (dialog.contains(active) && active.matches(':disabled'))
+    );
+  };
+  const handFocusOn = async (running: Promise<void>, button: HTMLElement) => {
+    try {
+      await running;
+    } finally {
+      if (state.open() && panel?.isConnected && focusLost(panel)) {
+        const next = panel.querySelector<HTMLElement>(
+          '[data-replacement-next]:not(:disabled)'
+        );
+        [button, next, close]
+          .find(
+            (element) =>
+              element?.isConnected &&
+              panel?.contains(element) &&
+              !element.matches(':disabled')
+          )
+          ?.focus();
+      }
+    }
+  };
+  const runStep = (step: () => Promise<void>, button: HTMLElement) => {
+    const running = step();
+    queueMicrotask(() => {
+      if (panel?.isConnected && focusLost(panel)) {
+        panel.focus({ preventScroll: true });
+      }
+    });
+    fireAndForget(handFocusOn(running, button), 'calendar-replacement');
+  };
   return (
     <Dialog
       open={state.open()}
@@ -72,7 +116,14 @@ export function EventReplacementDialog(props: {
       }}
       class="w-128"
     >
-      <Panel depth={2} class="rounded-xl text-ink">
+      <Panel
+        ref={panel}
+        role="group"
+        aria-label={t('calendar.replaceOutlookEvent')}
+        tabIndex={-1}
+        depth={2}
+        class="rounded-xl text-ink outline-none"
+      >
         <Panel.Header class="p-3">
           <Dialog.Title>{t('calendar.replaceOutlookEvent')}</Dialog.Title>
         </Panel.Header>
@@ -83,8 +134,9 @@ export function EventReplacementDialog(props: {
               <Show when={state.error() && !state.pending()}>
                 <Button
                   variant="secondary"
-                  onClick={() =>
-                    fireAndForget(state.prepare(), 'calendar-replacement')
+                  data-replacement-next=""
+                  onClick={(event) =>
+                    runStep(() => state.prepare(), event.currentTarget)
                   }
                 >
                   {t('calendar.reviewReplacement')}
@@ -134,10 +186,10 @@ export function EventReplacementDialog(props: {
                             <Button
                               variant="ghost"
                               disabled={state.pending()}
-                              onClick={() =>
-                                fireAndForget(
-                                  state.check(),
-                                  'calendar-replacement'
+                              onClick={(event) =>
+                                runStep(
+                                  () => state.check(),
+                                  event.currentTarget
                                 )
                               }
                             >
@@ -146,10 +198,11 @@ export function EventReplacementDialog(props: {
                             <Button
                               variant="primary"
                               disabled={state.pending()}
-                              onClick={() =>
-                                fireAndForget(
-                                  state.confirm(),
-                                  'calendar-replacement'
+                              data-replacement-next=""
+                              onClick={(event) =>
+                                runStep(
+                                  () => state.confirm(),
+                                  event.currentTarget
                                 )
                               }
                             >
@@ -162,15 +215,19 @@ export function EventReplacementDialog(props: {
                       <ReplacementConfirmation
                         preview={preview()}
                         pending={state.pending()}
-                        onConfirm={() =>
-                          fireAndForget(state.confirm(), 'calendar-replacement')
+                        onConfirm={(button) =>
+                          runStep(() => state.confirm(), button)
                         }
                       />
                     </Show>
                   }
                 >
                   <p role="status">{t('calendar.replacementComplete')}</p>
-                  <Button variant="secondary" onClick={props.onDone}>
+                  <Button
+                    variant="secondary"
+                    data-replacement-next=""
+                    onClick={props.onDone}
+                  >
                     {t('calendar.replacementDone')}
                   </Button>
                 </Show>
@@ -212,7 +269,7 @@ export function EventReplacementDialog(props: {
           <Show when={state.pending()}>
             <p role="status">{t('calendar.checkingOutlook')}</p>
           </Show>
-          <Button variant="ghost" onClick={() => state.close()}>
+          <Button ref={close} variant="ghost" onClick={() => state.close()}>
             {t('calendar.closeReplacement')}
           </Button>
         </Panel.Body>

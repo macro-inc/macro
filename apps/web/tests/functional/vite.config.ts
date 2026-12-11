@@ -108,6 +108,10 @@ export default defineConfig(async (environment) => {
             'optimistic-mutations/index.html'
           ),
           phoneMonthFocus: resolve(directory, 'phone-month-focus/index.html'),
+          outlookTeamsFocus: resolve(
+            directory,
+            'outlook-teams-focus/index.html'
+          ),
           whatsappLinked: resolve(directory, 'whatsapp-linked/index.html'),
           moveToFolder: resolve(directory, 'move-to-folder/index.html'),
           prPageLarge: resolve(directory, 'pr-page-large/index.html'),

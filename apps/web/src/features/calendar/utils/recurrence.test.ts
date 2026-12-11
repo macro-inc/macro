@@ -12,7 +12,6 @@ import {
   eventRecurrenceDescriptionInEnglish,
   eventRecurrenceZone,
   formatRecurrenceDescription,
-  formatRecurrenceDescriptionInEnglish,
   monthlyOrdinalFor,
   parseRecurrenceConfig,
   parseRecurrenceLines,
@@ -344,16 +343,6 @@ describe('repeat descriptions in the interface language', () => {
       TRANSLATED[language]
     );
   });
-
-  it.each(['de', 'ja'] as const)(
-    'stay English for emails and untranslated surfaces in %s',
-    async (language) => {
-      await speak(language);
-      expect(descriptions(formatRecurrenceDescriptionInEnglish)).toEqual(
-        ENGLISH
-      );
-    }
-  );
 
   it('word an event’s rule in the reader’s zone in both', async () => {
     await speak('de');

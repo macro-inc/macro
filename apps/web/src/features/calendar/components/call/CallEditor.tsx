@@ -162,6 +162,7 @@ export function DesktopCallEditor(props: CallEditorProps & { wide?: boolean }) {
                       ref={(element: HTMLButtonElement) => {
                         trigger = element;
                       }}
+                      data-composer-call=""
                       variant="row"
                       size="md"
                       class={composerSelectTriggerClasses(
@@ -290,6 +291,7 @@ export function MobileCallEditor(props: CallEditorProps) {
                 ref={(element: HTMLButtonElement) => {
                   trigger = element;
                 }}
+                data-composer-call=""
                 variant="row"
                 size="lg"
                 class={sheetRowButtonClasses(

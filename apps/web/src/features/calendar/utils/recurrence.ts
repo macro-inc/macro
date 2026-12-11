@@ -663,23 +663,6 @@ export function formatRecurrenceDescription(
   );
 }
 
-/**
- * The same description in English: for surfaces not translated yet, which
- * must not mix languages, and for emails sent to other people.
- */
-export function formatRecurrenceDescriptionInEnglish(
-  lines: string[],
-  options: RecurrenceDescriptionOptions = {}
-): string | undefined {
-  return inEnglish(() =>
-    describeRecurrence(
-      parseRecurrenceLines(lines),
-      options.start,
-      ENGLISH_LOCALES
-    )
-  );
-}
-
 /** Weekday codes in RFC 5545 order for a Sunday-first chip row. */
 export const WEEKDAY_CODES = [
   'SU',

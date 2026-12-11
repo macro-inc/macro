@@ -1,4 +1,4 @@
-import { formatLocale, inEnglish, t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import type { EventReminderOverride } from '@service-storage/generated/schemas/eventReminderOverride';
 import type { EventReminders } from '@service-storage/generated/schemas/eventReminders';
 import type { EventType } from '@service-storage/generated/schemas/eventType';
@@ -90,11 +90,6 @@ export function formatReminderList(minutes: readonly number[]): string {
         ]
       : []),
   ]);
-}
-
-/** The same label in English, for the event forms not translated yet. */
-export function formatReminderOffsetInEnglish(minutes: number): string {
-  return inEnglish(() => formatReminderOffset(minutes));
 }
 
 /** The popup offsets in a reminder list, sorted ascending. */

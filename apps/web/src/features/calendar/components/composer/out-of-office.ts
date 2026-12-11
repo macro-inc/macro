@@ -19,16 +19,6 @@ export function eventKindOf(
   return eventType === 'out_of_office' ? 'out_of_office' : 'default';
 }
 
-/** What the composer's kind pill displays for an event type. */
-export function eventKindLabel(eventType: EventType | undefined) {
-  return match(eventType)
-    .with('out_of_office', () => 'Out of office')
-    .with('focus_time', () => 'Focus time')
-    .with('working_location', () => 'Working location')
-    .with('birthday', () => 'Birthday')
-    .otherwise(() => 'Event');
-}
-
 /**
  * The consequential side effects of an out-of-office save, so a composer can
  * disclose them before the user confirms. Without this an event that looks

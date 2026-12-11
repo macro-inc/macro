@@ -727,7 +727,6 @@ new session from the same meeting link must start a separate chat thread.
 
 Phone event creation and editing use the single grouped sheet described above.
 Recurring scope opens from Save in the fixed footer, and dismissal preserves dirty-draft confirmation.
-Legacy EventForm/MobileEventForm remain unwired reference components.
 An event created from Home's **+ New** → Event opens the calendar on it once it saves, with its
 details showing; events created inside the calendar stay where they were made.
 
@@ -2531,7 +2530,7 @@ Outlook cannot remove Teams from an existing event. In the editor of a writable
 Outlook event you organize, the conferencing choice offers only the event's
 meeting and `No meeting link`. Turning Teams off disables Save (Enter and the
 recurring Save menu too) and shows a notice with `Undo`, which turns Teams back
-on. An older event that carries both a Macro call and Teams opens on the Macro
+on and returns focus to the conferencing row. An older event that carries both a Macro call and Teams opens on the Macro
 call and offers the calendar's choices: a save that keeps the call leaves Teams in place,
 choosing Teams drops the Macro call, and turning the call off shows the same
 notice. `Replace without meeting`, after the notice at the end of the fields,
@@ -2541,7 +2540,9 @@ recurring events, it asks for Apply to this event or Apply to all events before 
 A time or repeat change on the whole series drops its changed and cancelled occurrences, as Outlook does;
 otherwise occurrences still showing the series' value take the edit, and guests
 added or removed on the series are added to or removed from every occurrence. Check the
-cancellation/reinvitation acknowledgement before `Replace event`. The old
+cancellation/reinvitation acknowledgement before `Replace event`; focus then
+moves to `Done` once the replacement completes, or `Continue replacement` while
+it is still under way. The old
 invitation is cancelled after the replacement is prepared; guests receive a new
 invitation and must respond again. Closing the dialog before confirming discards
 the preview. There is no other entry point: Google events remove Meet with an
