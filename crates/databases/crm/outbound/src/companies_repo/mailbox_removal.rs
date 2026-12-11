@@ -32,6 +32,7 @@ use crm_core::{
     },
     model::CrmError,
 };
+use messages_outbound::{record_merge::MergedParent, record_removal::restore_discussions_in};
 
 struct LockedActor {
     admin: bool,
@@ -1422,6 +1423,14 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         let lifted =
             Self::lift_deletion_blocks(&mut tx, scope.team_id, removal_id, &plan.companies).await?;
         Self::restore_records(&mut tx, scope.team_id, removal_id, &plan).await?;
+        // A deletion parked their discussions. They return before the copies
+        // go, whose removal deletes whatever is still parked.
+        restore_discussions_in(&mut tx, MergedParent::CrmCompany, &plan.companies)
+            .await
+            .map_err(db)?;
+        restore_discussions_in(&mut tx, MergedParent::CrmContact, &plan.contacts)
+            .await
+            .map_err(db)?;
         if lifted > 0 {
             // Mail the block kept out while the records were in the Trash.
             Self::schedule_contribution_history(&mut tx, scope.team_id, None).await?;

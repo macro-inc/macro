@@ -72,7 +72,6 @@ function refusalOf(code: string | undefined): RemovalRefusal {
     )
     .with(
       'removal_request_reused',
-      'record_has_discussion',
       'deletion_too_large',
       'invalid_request',
       'contended',

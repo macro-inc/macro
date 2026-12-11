@@ -21,6 +21,7 @@ use crm_core::{
     email_privacy::{EmailBlockScope, mailbox_domains},
     mailbox_removal::deletion::{DeletionOutcome, MAX_DELETE_CASCADE},
 };
+use messages_outbound::{record_merge::MergedParent, record_removal::park_discussions_in};
 
 /// A lock wait past the transaction's `lock_timeout`, or a deadlock, as
 /// contention the caller retries.
@@ -458,9 +459,6 @@ impl CompaniesRepositoryImpl {
         if found.revision() != command.revision {
             return Self::deletion_stale_unless_replayed(&mut tx, scope, command).await;
         }
-        if Self::discussions_of(&mut tx, &found.companies, &found.contacts).await? > 0 {
-            return Err(RemovalError::HasDiscussion);
-        }
 
         span.record("phase", "lock");
         Self::lock_email_privacy(&mut tx, scope.team_id, true)
@@ -500,9 +498,6 @@ impl CompaniesRepositoryImpl {
             }
             Err(error) => return Err(error),
         }
-        if Self::discussions_of(&mut tx, &found.companies, &found.contacts).await? > 0 {
-            return Err(RemovalError::HasDiscussion);
-        }
 
         span.record("phase", "delete");
         let removal_id = Uuid::now_v7();
@@ -526,6 +521,14 @@ impl CompaniesRepositoryImpl {
         .fetch_one(&mut *tx)
         .await
         .map_err(db)?;
+        // Before the delete, whose cascade would take the discussions: they
+        // wait in the Trash with the records.
+        park_discussions_in(&mut tx, MergedParent::CrmCompany, &found.companies)
+            .await
+            .map_err(db)?;
+        park_discussions_in(&mut tx, MergedParent::CrmContact, &found.contacts)
+            .await
+            .map_err(db)?;
         Self::snapshot_and_delete(&mut tx, removal_id, &found.companies, &found.contacts).await?;
         // After the delete, whose cascade takes an archived company's own
         // blocks; one that outlives the deletion was never offered.

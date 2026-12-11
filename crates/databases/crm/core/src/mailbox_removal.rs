@@ -379,9 +379,6 @@ pub enum RemovalError {
     /// A record to delete is not in CRM, or not one the caller can see.
     #[error("a company or person to delete is not in CRM")]
     RecordsUnavailable,
-    /// A record to delete has a discussion, which a deletion can't keep yet.
-    #[error("companies and people with a discussion can't be deleted yet")]
-    HasDiscussion,
     /// The records and the companies' people are more than one deletion takes.
     #[error(
         "this would delete more than {} companies and people; delete fewer companies at a time",
@@ -418,7 +415,6 @@ impl RemovalError {
             Self::PermissionRequired => "removal_permission_required",
             Self::DeletionPermissionRequired(_) => "deletion_permission_required",
             Self::RecordsUnavailable => "records_unavailable",
-            Self::HasDiscussion => "record_has_discussion",
             Self::DeletionTooLarge => "deletion_too_large",
             Self::MailboxUnavailable => "mailbox_unavailable",
             Self::StillSharing => "mailbox_still_sharing",

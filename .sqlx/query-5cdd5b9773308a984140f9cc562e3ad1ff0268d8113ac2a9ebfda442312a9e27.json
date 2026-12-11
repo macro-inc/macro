@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH old_messages AS MATERIALIZED (\n               SELECT id FROM comms_messages\n               WHERE parent_entity_type = $1 AND parent_entity_id = ANY($3)\n               ORDER BY id\n               FOR UPDATE\n           ), old_threads AS MATERIALIZED (\n               SELECT root_id FROM comms_message_threads\n               WHERE parent_entity_type = $1 AND parent_entity_id = ANY($3)\n               ORDER BY root_id\n               FOR UPDATE\n           ), messages AS (\n               UPDATE comms_messages m SET parent_entity_type = $2\n               FROM old_messages o WHERE m.id = o.id\n               RETURNING m.id\n           ), threads AS (\n               UPDATE comms_message_threads t SET parent_entity_type = $2\n               FROM old_threads o WHERE t.root_id = o.root_id AND t.parent_entity_type = $1\n           )\n           SELECT count(*) AS \"moved!\" FROM messages",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "moved!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5cdd5b9773308a984140f9cc562e3ad1ff0268d8113ac2a9ebfda442312a9e27"
+}

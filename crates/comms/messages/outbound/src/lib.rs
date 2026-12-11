@@ -22,6 +22,8 @@ pub mod pg_discussion_context;
 pub mod pg_message_repo;
 /// Discussions and mentions that follow a merged CRM record.
 pub mod record_merge;
+/// Discussions that wait in the CRM Trash with a deleted CRM record.
+pub mod record_removal;
 /// Displayed sizes of uploaded images and videos, read from their files.
 #[cfg(feature = "static_media")]
 pub mod static_media_sizes;

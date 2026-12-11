@@ -107,7 +107,7 @@ export type CrmDeletionPreview = {
   contacts: number;
   /** Pipelines with an entry for one of them; deleting the records leaves the entries in place. */
   pipelines: number;
-  /** Records with a discussion, which can't be deleted yet. */
+  /** Records with a discussion, which waits in the Trash with them. */
   discussions: number;
   /** Team companies' domains that `deleteRecords` may block mail from. */
   domains: string[];
@@ -337,7 +337,7 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
  *
  * ## Deleting companies and people
  *
- * `previewDeletion([company, contact])` counts what deleting them takes; a company takes its people. Show the user the counts and the number of `pipelines` with an entry for them, which stay in place. When `domains` is not empty, ask whether to block mail from them, suggesting yes when `syncedCompanies` is above 0, since email sync would otherwise add those companies again. After they confirm, call `deleteRecords` with the same records, the preview's `revision` and their `blockDomains` answer. Only the roles the team's CRM settings allow may delete: team admins and owners unless the team changed it. Deleted records stay in the Trash for 30 days; `removal.restore()` brings them back and lifts the block it added. A refusal's `code` says why: `removal_preview_stale` means the records or domains changed, so preview again and ask again; `records_unavailable` means a record is gone or the caller can't see it; `record_has_discussion` means records with a discussion can't be deleted yet; `deletion_too_large` means the records and the companies' people are more than one deletion takes, so delete fewer companies at a time; `deletion_permission_required` means the caller's role can't delete.
+ * `previewDeletion([company, contact])` counts what deleting them takes; a company takes its people. Show the user the counts, the number of `pipelines` with an entry for them, which stay in place, and how many have `discussions`, which go to the Trash with them. When `domains` is not empty, ask whether to block mail from them, suggesting yes when `syncedCompanies` is above 0, since email sync would otherwise add those companies again. After they confirm, call `deleteRecords` with the same records, the preview's `revision` and their `blockDomains` answer. Only the roles the team's CRM settings allow may delete: team admins and owners unless the team changed it. Deleted records stay in the Trash for 30 days; `removal.restore()` brings them back with their discussions and lifts the block it added. A refusal's `code` says why: `removal_preview_stale` means the records or domains changed, so preview again and ask again; `records_unavailable` means a record is gone or the caller can't see it; `deletion_too_large` means the records and the companies' people are more than one deletion takes, so delete fewer companies at a time; `deletion_permission_required` means the caller's role can't delete.
  *
  * ## The CRM Trash
  *

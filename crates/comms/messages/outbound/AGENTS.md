@@ -12,6 +12,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `pg_discussion_context`: Parent and thread audience facts.
 - `pg_message_repo`: Postgres persistence for the shared message store.
 - `record_merge`: Discussions and mentions that follow a merged CRM record.
+- `record_removal`: Discussions that wait in the CRM Trash with a deleted CRM record.
 - `static_media_sizes`: Displayed sizes of uploaded images and videos, read from their files.
 
 ## Boundaries

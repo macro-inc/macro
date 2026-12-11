@@ -118,7 +118,7 @@ pub struct RemovalErrorResponse {
     /// A stable code: `removal_permission_required`,
     /// `deletion_permission_required`, `mailbox_unavailable`,
     /// `mailbox_still_sharing`, `records_unavailable`,
-    /// `record_has_discussion`, `deletion_too_large`,
+    /// `deletion_too_large`,
     /// `removal_preview_stale` (review again),
     /// `removal_request_reused`, `removal_unavailable`, `invalid_request`,
     /// `storage_error`.
@@ -418,9 +418,9 @@ pub async fn preview_deletion<
 }
 
 /// Delete the companies and people a preview counted. They go to the CRM
-/// Trash for 30 days, where whoever may delete records can restore them.
-/// Refused with `removal_preview_stale` when the records changed since the
-/// preview, and with `record_has_discussion` while one has a discussion.
+/// Trash for 30 days with their discussions, where whoever may delete records
+/// can restore them. Refused with `removal_preview_stale` when the records
+/// changed since the preview.
 /// Answered 503 while other CRM writes hold the records; retry with the same
 /// request key.
 #[utoipa::path(

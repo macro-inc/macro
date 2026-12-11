@@ -14245,7 +14245,7 @@
     "/crm/record-deletions": {
       "post": {
         "tags": ["crm::inbound::mailbox_removal"],
-        "summary": "Delete the companies and people a preview counted. They go to the CRM\nTrash for 30 days, where whoever may delete records can restore them.\nRefused with `removal_preview_stale` when the records changed since the\npreview, and with `record_has_discussion` while one has a discussion.\nAnswered 503 while other CRM writes hold the records; retry with the same\nrequest key.",
+        "summary": "Delete the companies and people a preview counted. They go to the CRM\nTrash for 30 days with their discussions, where whoever may delete records\ncan restore them. Refused with `removal_preview_stale` when the records\nchanged since the preview.\nAnswered 503 while other CRM writes hold the records; retry with the same\nrequest key.",
         "operationId": "delete_crm_records",
         "requestBody": {
           "content": {
@@ -50529,7 +50529,7 @@
           "discussions": {
             "type": "integer",
             "format": "int32",
-            "description": "Records with a discussion. A deletion refuses them for now.",
+            "description": "Records with a discussion, which waits in the Trash with them.",
             "minimum": 0
           },
           "domains": {
@@ -74330,7 +74330,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "A stable code: `removal_permission_required`,\n`deletion_permission_required`, `mailbox_unavailable`,\n`mailbox_still_sharing`, `records_unavailable`,\n`record_has_discussion`, `deletion_too_large`,\n`removal_preview_stale` (review again),\n`removal_request_reused`, `removal_unavailable`, `invalid_request`,\n`storage_error`."
+            "description": "A stable code: `removal_permission_required`,\n`deletion_permission_required`, `mailbox_unavailable`,\n`mailbox_still_sharing`, `records_unavailable`,\n`deletion_too_large`,\n`removal_preview_stale` (review again),\n`removal_request_reused`, `removal_unavailable`, `invalid_request`,\n`storage_error`."
           },
           "message": {
             "type": "string",

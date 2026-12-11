@@ -22924,9 +22924,9 @@ export const previewCrmRecordsResponse = zod
 
 /**
  * @summary Delete the companies and people a preview counted. They go to the CRM
-Trash for 30 days, where whoever may delete records can restore them.
-Refused with `removal_preview_stale` when the records changed since the
-preview, and with `record_has_discussion` while one has a discussion.
+Trash for 30 days with their discussions, where whoever may delete records
+can restore them. Refused with `removal_preview_stale` when the records
+changed since the preview.
 Answered 503 while other CRM writes hold the records; retry with the same
 request key.
  */
@@ -23044,7 +23044,9 @@ export const previewCrmRecordDeletionResponse = zod
     discussions: zod
       .number()
       .min(previewCrmRecordDeletionResponseDiscussionsMin)
-      .describe('Records with a discussion. A deletion refuses them for now.'),
+      .describe(
+        'Records with a discussion, which waits in the Trash with them.'
+      ),
     domains: zod
       .array(zod.string())
       .describe(

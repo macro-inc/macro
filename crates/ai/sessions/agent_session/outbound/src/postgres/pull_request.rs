@@ -176,7 +176,8 @@ impl<B: BotFacts + 'static> agent_session_core::pull_request_links::SessionPullR
                 link.agent_session_id,
                 link.source,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
-                 FROM comms_messages WHERE id = session.thread_id)
+                 FROM comms_messages WHERE id = session.thread_id
+                   AND parent_entity_type NOT IN ('crm_company_removed', 'crm_contact_removed'))
                     AS "thread_parent?: Json<MessageParent>",
                 COALESCE(session.originating_message_id, session.thread_id)
                     AS "origin_message_id?: Uuid"

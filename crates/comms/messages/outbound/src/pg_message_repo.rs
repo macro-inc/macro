@@ -972,7 +972,8 @@ impl MessageRepository for PgMessageRepository {
         let id = id.into_uuid();
         let row = sqlx::query!(
             "SELECT parent_entity_type, parent_entity_id FROM comms_messages
-             WHERE id = $1 AND deleted_at IS NULL",
+             WHERE id = $1 AND deleted_at IS NULL
+               AND parent_entity_type NOT IN ('crm_company_removed', 'crm_contact_removed')",
             id
         )
         .fetch_optional(&self.pool)

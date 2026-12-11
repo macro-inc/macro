@@ -112,6 +112,57 @@ async fn blocks(pool: &PgPool) -> Vec<(String, Option<Uuid>, Option<Uuid>)> {
     .collect()
 }
 
+const CONTACT_NOTE: Uuid = Uuid::from_u128(0xd0000000_0000_0000_0000_000000000001);
+const COMPANY_NOTE: Uuid = Uuid::from_u128(0xd0000000_0000_0000_0000_000000000002);
+
+/// A reply in company 10's discussion that mentions a document.
+async fn add_reply_with_a_mention(pool: &PgPool) -> Uuid {
+    let reply = Uuid::from_u128(0xd0000000_0000_0000_0000_000000000003);
+    sqlx::query!(
+        r#"INSERT INTO comms_messages (id, sender_id, content, parent_entity_type, parent_entity_id, thread_id)
+           VALUES ($1, $2, 'Sent the quote', 'crm_company', 'c0000000-0000-0000-0000-000000000010', $3)"#,
+        reply,
+        ADMIN,
+        COMPANY_NOTE,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO comms_entity_mentions (id, entity_type, entity_id, source_entity_type, source_entity_id)
+           VALUES ($1, 'document', 'quote', 'message', $2)"#,
+        Uuid::now_v7(),
+        reply.to_string(),
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    reply
+}
+
+async fn discussions(pool: &PgPool) -> serde_json::Value {
+    sqlx::query_scalar!(
+        r#"SELECT jsonb_build_object(
+               'messages', (SELECT jsonb_agg(to_jsonb(m.*) ORDER BY m.id) FROM comms_messages m),
+               'threads', (SELECT jsonb_agg(to_jsonb(t.*) ORDER BY t.root_id) FROM comms_message_threads t),
+               'mentions', (SELECT jsonb_agg(to_jsonb(e.*) ORDER BY e.id) FROM comms_entity_mentions e)
+           ) AS "discussions!""#,
+    )
+    .fetch_one(pool)
+    .await
+    .unwrap()
+}
+
+async fn message_parents(pool: &PgPool) -> Vec<(Uuid, String)> {
+    sqlx::query!("SELECT id, parent_entity_type FROM comms_messages ORDER BY id")
+        .fetch_all(pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .map(|row| (row.id, row.parent_entity_type))
+        .collect()
+}
+
 /// The rows a delete cascades to that the Trash copy did not keep before:
 /// a phone, the old ids merges retired, a deal copy and an archive's block.
 async fn add_cascading_rows(pool: &PgPool) {
@@ -378,24 +429,126 @@ async fn a_changed_set_is_refused_and_a_retry_gets_the_first_deletion(pool: PgPo
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures("fixtures/mailbox_removal.sql")
 )]
-async fn records_with_a_discussion_or_out_of_reach_are_refused(pool: PgPool) {
+async fn a_deletion_keeps_its_records_discussions_in_the_trash_and_a_restore_brings_them_back(
+    pool: PgPool,
+) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let reply = add_reply_with_a_mention(&pool).await;
     // Company 10 has a discussion, as does person 1 of company 05.
-    for records in [
-        companies(&[company(0x10)]),
-        companies(&[company(5)]),
-        vec![RemovedRecord::Contact { id: person(5, 1) }],
-    ] {
-        let set = repo.deletion_set(&scope(ADMIN), &records).await.unwrap();
-        assert_eq!(set.discussions, 1);
-        assert!(matches!(
-            repo.delete_records(&scope(ADMIN), &command(records, &set, false))
-                .await,
-            Err(RemovalError::HasDiscussion)
-        ));
-    }
-    assert_eq!(existing(&pool, &[company(0x10), company(5)]).await, 2);
+    let records = companies(&[company(0x10), company(5)]);
+    let before = (state(&pool).await, discussions(&pool).await);
+    let set = repo.deletion_set(&scope(ADMIN), &records).await.unwrap();
+    assert_eq!(set.discussions, 2);
 
+    let removal_id = repo
+        .delete_records(&scope(ADMIN), &command(records, &set, false))
+        .await
+        .unwrap()
+        .outcome
+        .removal_id;
+    assert_eq!(
+        existing(&pool, &[company(0x10), company(5), person(5, 1)]).await,
+        0
+    );
+    assert_eq!(
+        message_parents(&pool).await,
+        [
+            (CONTACT_NOTE, "crm_contact_removed".to_owned()),
+            (COMPANY_NOTE, "crm_company_removed".to_owned()),
+            (reply, "crm_company_removed".to_owned()),
+        ]
+    );
+
+    repo.restore(&scope(ADMIN), removal_id, None).await.unwrap();
+    assert_eq!((state(&pool).await, discussions(&pool).await), before);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_purge_deletes_the_parked_discussions_with_the_mentions_in_them(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let reply = add_reply_with_a_mention(&pool).await;
+    let records = companies(&[company(0x10)]);
+    let set = repo.deletion_set(&scope(ADMIN), &records).await.unwrap();
+    repo.delete_records(&scope(ADMIN), &command(records, &set, false))
+        .await
+        .unwrap();
+
+    let later = chrono::Utc::now() + chrono::Duration::days(31);
+    assert_eq!(purge_expired_removals(&pool, later, 10).await.unwrap(), 1);
+    assert_eq!(
+        message_parents(&pool).await,
+        [(CONTACT_NOTE, "crm_contact".to_owned())]
+    );
+    let left: i64 = sqlx::query_scalar!(
+        r#"SELECT (SELECT count(*) FROM comms_message_threads WHERE root_id = $1)
+                + (SELECT count(*) FROM comms_entity_mentions WHERE source_entity_id = $2) AS "n!""#,
+        COMPANY_NOTE,
+        reply.to_string(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(left, 0);
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_copy_a_restore_leaves_in_the_trash_keeps_its_discussion_parked(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let records = vec![RemovedRecord::Contact { id: person(5, 1) }];
+    let set = repo.deletion_set(&scope(ADMIN), &records).await.unwrap();
+    let removal_id = repo
+        .delete_records(&scope(ADMIN), &command(records, &set, false))
+        .await
+        .unwrap()
+        .outcome
+        .removal_id;
+    let typed = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO crm_contacts (id, email, team_id, manually_created, first_interaction, last_interaction)
+           VALUES ($1, 'person1@epsilon.example', $2, TRUE, '2026-03-01', '2026-03-01')"#,
+        typed,
+        TEAM
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let restored = repo.restore(&scope(ADMIN), removal_id, None).await.unwrap();
+    assert_eq!(restored.skipped_contacts, 1);
+    assert_eq!(
+        message_parents(&pool).await,
+        [
+            (CONTACT_NOTE, "crm_contact_removed".to_owned()),
+            (COMPANY_NOTE, "crm_company".to_owned()),
+        ]
+    );
+
+    sqlx::query!("DELETE FROM crm_contacts WHERE id = $1", typed)
+        .execute(&pool)
+        .await
+        .unwrap();
+    repo.restore(&scope(ADMIN), removal_id, None).await.unwrap();
+    assert_eq!(
+        message_parents(&pool).await,
+        [
+            (CONTACT_NOTE, "crm_contact".to_owned()),
+            (COMPANY_NOTE, "crm_company".to_owned()),
+        ]
+    );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn records_out_of_reach_are_refused(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
     // Another team's company, or one that is gone.
     assert!(matches!(
         repo.deletion_set(&scope(ADMIN), &companies(&[Uuid::now_v7()]))

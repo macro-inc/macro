@@ -336,6 +336,8 @@ struct AgentSessionRow {
     archived_at: Option<DateTime<Utc>>,
     owner_id: String,
     thread_id: Option<Uuid>,
+    /// `None` while the thread waits in the CRM Trash with a deleted record:
+    /// a parked parent type is no `MessageParent`.
     thread_parent: Option<Json<MessageParent>>,
     originating_message_id: Option<Uuid>,
     bot_id: Uuid,
@@ -519,7 +521,8 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 mcp_scope, mcp_servers, acp_session_id, status,
                 status_event_name, created_at, modified_at, runtime_credential_stale, parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
-                 FROM comms_messages WHERE id = agent_session.thread_id)
+                 FROM comms_messages WHERE id = agent_session.thread_id
+                   AND parent_entity_type NOT IN ('crm_company_removed', 'crm_contact_removed'))
                     AS "thread_parent?: Json<MessageParent>",
                 (SELECT to_jsonb(origin_row) FROM agent_session_source origin_row
                  WHERE origin_row.id = agent_session.source_id)
@@ -699,7 +702,8 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 mcp_scope, mcp_servers, acp_session_id, status,
                 status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
-                 FROM comms_messages WHERE id = agent_session.thread_id)
+                 FROM comms_messages WHERE id = agent_session.thread_id
+                   AND parent_entity_type NOT IN ('crm_company_removed', 'crm_contact_removed'))
                     AS "thread_parent?: Json<MessageParent>",
                 (SELECT to_jsonb(origin_row) FROM agent_session_source origin_row
                  WHERE origin_row.id = agent_session.source_id)
@@ -758,7 +762,8 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                       AND ea.source_id IN (SELECT source_id FROM viewer_source_ids)
                 ) AS "has_access!",
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
-                 FROM comms_messages WHERE id = s.thread_id)
+                 FROM comms_messages WHERE id = s.thread_id
+                   AND parent_entity_type NOT IN ('crm_company_removed', 'crm_contact_removed'))
                     AS "thread_parent?: Json<MessageParent>"
             FROM agent_session s
             WHERE s.id = ANY($1)
@@ -809,7 +814,8 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 mcp_scope, mcp_servers, acp_session_id, status,
                 status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
-                 FROM comms_messages WHERE id = agent_session.thread_id)
+                 FROM comms_messages WHERE id = agent_session.thread_id
+                   AND parent_entity_type NOT IN ('crm_company_removed', 'crm_contact_removed'))
                     AS "thread_parent?: Json<MessageParent>",
                 (SELECT to_jsonb(origin_row) FROM agent_session_source origin_row
                  WHERE origin_row.id = agent_session.source_id)
@@ -853,7 +859,8 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 mcp_scope, mcp_servers, acp_session_id, status,
                 status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
-                 FROM comms_messages WHERE id = agent_session.thread_id)
+                 FROM comms_messages WHERE id = agent_session.thread_id
+                   AND parent_entity_type NOT IN ('crm_company_removed', 'crm_contact_removed'))
                     AS "thread_parent?: Json<MessageParent>",
                 (SELECT to_jsonb(origin_row) FROM agent_session_source origin_row
                  WHERE origin_row.id = agent_session.source_id)
@@ -890,7 +897,8 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 mcp_scope, mcp_servers, acp_session_id, status,
                 status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
-                 FROM comms_messages WHERE id = agent_session.thread_id)
+                 FROM comms_messages WHERE id = agent_session.thread_id
+                   AND parent_entity_type NOT IN ('crm_company_removed', 'crm_contact_removed'))
                     AS "thread_parent?: Json<MessageParent>",
                 (SELECT to_jsonb(origin_row) FROM agent_session_source origin_row
                  WHERE origin_row.id = agent_session.source_id)
@@ -929,7 +937,8 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
                 mcp_scope, mcp_servers, acp_session_id, status,
                 status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,
                 (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)
-                 FROM comms_messages WHERE id = agent_session.thread_id)
+                 FROM comms_messages WHERE id = agent_session.thread_id
+                   AND parent_entity_type NOT IN ('crm_company_removed', 'crm_contact_removed'))
                     AS "thread_parent?: Json<MessageParent>",
                 (SELECT to_jsonb(origin_row) FROM agent_session_source origin_row
                  WHERE origin_row.id = agent_session.source_id)

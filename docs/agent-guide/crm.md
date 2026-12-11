@@ -1366,9 +1366,11 @@ blocking the domain explicitly clears the tag. A deleted record CRM has again by
 domain or address stays in the Trash when restored, and the restore's
 `conflicts` say which and why. A fully restored deletion leaves the Trash but
 keeps its request key until it would have been purged, so a retry answers with
-the first deletion and deletes nothing. Records with a discussion are refused
-(`record_has_discussion`) until discussions can move to the Trash. The Trash
-lists a deletion as **Deleted by** its author.
+the first deletion and deletes nothing. A deleted record's discussion waits in
+the Trash under `crm_company_removed` / `crm_contact_removed` (readers treat
+those as no parent), comes back with the record, and is deleted with its
+mentions once the Trash copy goes. The Trash lists a deletion as **Deleted by**
+its author.
 
 ### Exclude one thread from CRM
 

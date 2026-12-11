@@ -1085,6 +1085,49 @@ async fn find_for_thread_matches_the_originating_thread_and_bot(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_session_on_a_thread_parked_in_the_crm_trash_reads_without_a_parent(pool: PgPool) {
+    let repo = test_repo(&pool);
+    let bot = create_test_bot(&pool).await;
+    let record = macro_uuid::generate_uuid_v7();
+    let thread = macro_uuid::generate_uuid_v7();
+    let originating_message = macro_uuid::generate_uuid_v7();
+    for (id, thread_id) in [(thread, None), (originating_message, Some(thread))] {
+        sqlx::query!(
+            "INSERT INTO comms_messages (id, parent_entity_type, parent_entity_id, thread_id, sender_id, content)
+             VALUES ($1, 'crm_company_removed', $2::uuid::text, $3, 'macro|agent-session-thread-owner@example.com', '')",
+            id,
+            record,
+            thread_id,
+        )
+        .execute(&pool)
+        .await
+        .expect("park a CRM discussion thread");
+    }
+
+    let session = create_session(
+        &repo,
+        new_session(bot, Some(thread), Some(originating_message)),
+    )
+    .await;
+    assert_eq!(session.thread_parent, None);
+    let found = repo
+        .find_for_thread(Some(thread), Some(bot))
+        .await
+        .expect("find the session on a parked thread");
+    let ThreadSession::CreatedFromThread(matched) = found else {
+        panic!("expected the originating-thread session, got {found:?}");
+    };
+    assert_eq!(matched.thread_parent, None);
+    assert_eq!(
+        AgentSessionRepo::get(&repo, session.id)
+            .await
+            .expect("read the session")
+            .thread_parent,
+        None
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn find_all_for_thread_returns_every_session_on_the_thread(pool: PgPool) {
     let repo = test_repo(&pool);
     let bot_a = create_test_bot(&pool).await;

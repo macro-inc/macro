@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                id, name, archived_by::TEXT AS \"archived_by?\", archived_at, owner_id, thread_id, originating_message_id, bot_id,\n                model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,\n                mcp_scope, mcp_servers, acp_session_id, status,\n                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,\n                (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)\n                 FROM comms_messages WHERE id = agent_session.thread_id)\n                    AS \"thread_parent?: Json<MessageParent>\",\n                (SELECT to_jsonb(origin_row) FROM agent_session_source origin_row\n                 WHERE origin_row.id = agent_session.source_id)\n                    AS \"source_row?: Json<source::SourceRow>\",\n                ext.provider AS \"external_provider?\", ext.external_id AS \"external_id?\",\n                ext.external_name AS \"external_name?\", ext.external_url AS \"external_url?\",\n                ext.last_run_id AS \"external_last_run_id?\"\n            FROM agent_session\n            LEFT JOIN external_agent_session AS ext ON ext.agent_session_id = agent_session.id\n            WHERE owner_id = $1 AND visibility <> 'hidden'\n            ORDER BY agent_session.created_at DESC, id DESC\n            LIMIT $2\n            ",
+  "query": "\n            SELECT\n                id, name, archived_by::TEXT AS \"archived_by?\", archived_at, owner_id, thread_id, originating_message_id, bot_id,\n                model, harness, repo_url, repo_branch, pull_request_url, task_id, source, visibility, workspace, sandbox_size, instructions,\n                mcp_scope, mcp_servers, acp_session_id, status,\n                status_event_name, agent_session.created_at, modified_at, runtime_credential_stale, agent_session.parent_session_id,\n                (SELECT jsonb_build_object('type', parent_entity_type, 'id', parent_entity_id)\n                 FROM comms_messages WHERE id = agent_session.thread_id\n                   AND parent_entity_type NOT IN ('crm_company_removed', 'crm_contact_removed'))\n                    AS \"thread_parent?: Json<MessageParent>\",\n                (SELECT to_jsonb(origin_row) FROM agent_session_source origin_row\n                 WHERE origin_row.id = agent_session.source_id)\n                    AS \"source_row?: Json<source::SourceRow>\",\n                ext.provider AS \"external_provider?\", ext.external_id AS \"external_id?\",\n                ext.external_name AS \"external_name?\", ext.external_url AS \"external_url?\",\n                ext.last_run_id AS \"external_last_run_id?\"\n            FROM agent_session\n            LEFT JOIN external_agent_session AS ext ON ext.agent_session_id = agent_session.id\n            WHERE thread_id = $1 AND bot_id = $2\n            ORDER BY agent_session.created_at DESC\n            LIMIT 1\n            ",
   "describe": {
     "columns": [
       {
@@ -181,8 +181,8 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
-        "Int8"
+        "Uuid",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -223,5 +223,5 @@
       true
     ]
   },
-  "hash": "acc73a82488751a755f6089cb94e85b8e394020fc79734c64a7af3a6ecd78054"
+  "hash": "c543c0bcca36e166bc9995931b03511d1a3ba286917340fe8f5cc7068d577a17"
 }

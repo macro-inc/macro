@@ -25,7 +25,6 @@ export const CRM_REMOVAL_ERROR_CODES = [
   'mailbox_unavailable',
   'mailbox_still_sharing',
   'records_unavailable',
-  'record_has_discussion',
   'deletion_too_large',
   'removal_preview_stale',
   'removal_request_reused',

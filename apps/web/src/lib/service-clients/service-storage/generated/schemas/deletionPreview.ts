@@ -20,7 +20,7 @@ export interface DeletionPreview {
    */
   contacts: number;
   /**
-   * Records with a discussion. A deletion refuses them for now.
+   * Records with a discussion, which waits in the Trash with them.
    * @minimum 0
    */
   discussions: number;

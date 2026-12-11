@@ -527,8 +527,9 @@ pub trait MessageRepository: Send + Sync + 'static {
         id: i64,
         is_thread: bool,
     ) -> impl Future<Output = Result<Option<Uuid>, MessageError>> + Send;
-    /// The parent a live message belongs to; `None` once it is deleted. Grants
-    /// nothing: it only tells an id-addressed adapter which parent receipt to mint.
+    /// The parent a live message belongs to; `None` once it is deleted or while
+    /// it waits in the CRM Trash with a deleted record. Grants nothing: it only
+    /// tells an id-addressed adapter which parent receipt to mint.
     fn parent_of(
         &self,
         _id: MessageId,

@@ -82,7 +82,7 @@ pub struct DeletionPreview {
     /// Pipelines with an entry for one of them. Deleting the records leaves
     /// the entries in their pipelines.
     pub pipelines: u32,
-    /// Records with a discussion. A deletion refuses them for now.
+    /// Records with a discussion, which waits in the Trash with them.
     pub discussions: u32,
     /// The companies' domains a deletion could block mail from, so email
     /// sync does not add them again.
