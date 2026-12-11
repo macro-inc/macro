@@ -179,7 +179,7 @@ fn missing_as_none<T>(
 
 impl OpenBaoClient {
     /// Log in through the parent's `macro-provisioner` JWT mount.
-    #[tracing::instrument(skip_all, err, name = "openbao.login_provisioner")]
+    #[tracing::instrument(skip_all, err, name = "openbao.login_provisioner", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn login_provisioner(
         &self,
         role: &str,
@@ -204,7 +204,7 @@ impl OpenBaoClient {
     }
 
     /// The parent's audit devices by path, each with its options.
-    #[tracing::instrument(skip_all, err, name = "openbao.audit_devices")]
+    #[tracing::instrument(skip_all, err, name = "openbao.audit_devices", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn audit_devices(
         &self,
         session: &Session,
@@ -225,7 +225,7 @@ impl OpenBaoClient {
     }
 
     /// A child namespace, or `None` when it does not exist.
-    #[tracing::instrument(skip_all, err, name = "openbao.namespace")]
+    #[tracing::instrument(skip_all, err, name = "openbao.namespace", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn namespace(
         &self,
         session: &Session,
@@ -249,7 +249,7 @@ impl OpenBaoClient {
 
     /// Create a child namespace. OpenBao answers a POST to an existing one as an
     /// update; one mid-creation or mid-deletion is `Cause::NamespaceBusy`.
-    #[tracing::instrument(skip_all, err, name = "openbao.create_namespace")]
+    #[tracing::instrument(skip_all, err, name = "openbao.create_namespace", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn create_namespace(
         &self,
         session: &Session,
@@ -270,7 +270,7 @@ impl OpenBaoClient {
     }
 
     /// A role on the parent's `macro-lifecycle` JWT mount.
-    #[tracing::instrument(skip_all, err, name = "openbao.lifecycle_role")]
+    #[tracing::instrument(skip_all, err, name = "openbao.lifecycle_role", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn lifecycle_role(
         &self,
         session: &Session,
@@ -288,7 +288,7 @@ impl OpenBaoClient {
     }
 
     /// Write a role on the parent's `macro-lifecycle` JWT mount.
-    #[tracing::instrument(skip_all, err, name = "openbao.write_lifecycle_role")]
+    #[tracing::instrument(skip_all, err, name = "openbao.write_lifecycle_role", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn write_lifecycle_role(
         &self,
         session: &Session,
@@ -305,7 +305,7 @@ impl OpenBaoClient {
     }
 
     /// Secrets engine mounts in `namespace`, by path (`passwords/`).
-    #[tracing::instrument(skip_all, err, name = "openbao.mounts")]
+    #[tracing::instrument(skip_all, err, name = "openbao.mounts", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn mounts(
         &self,
         session: &Session,
@@ -322,7 +322,7 @@ impl OpenBaoClient {
     }
 
     /// Enable a secrets engine; an existing mount at `path` is `Cause::PathInUse`.
-    #[tracing::instrument(skip_all, err, name = "openbao.enable_mount")]
+    #[tracing::instrument(skip_all, err, name = "openbao.enable_mount", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn enable_mount(
         &self,
         session: &Session,
@@ -345,7 +345,7 @@ impl OpenBaoClient {
     }
 
     /// Auth method mounts in `namespace`, by path (`macro/`).
-    #[tracing::instrument(skip_all, err, name = "openbao.auth_methods")]
+    #[tracing::instrument(skip_all, err, name = "openbao.auth_methods", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn auth_methods(
         &self,
         session: &Session,
@@ -362,7 +362,7 @@ impl OpenBaoClient {
     }
 
     /// Enable an auth method with no options; an existing one is `Cause::PathInUse`.
-    #[tracing::instrument(skip_all, err, name = "openbao.enable_auth_method")]
+    #[tracing::instrument(skip_all, err, name = "openbao.enable_auth_method", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn enable_auth_method(
         &self,
         session: &Session,
@@ -381,7 +381,7 @@ impl OpenBaoClient {
     }
 
     /// The `passwords` KV v2 configuration in `namespace`.
-    #[tracing::instrument(skip_all, err, name = "openbao.kv_config")]
+    #[tracing::instrument(skip_all, err, name = "openbao.kv_config", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn kv_config(
         &self,
         session: &Session,
@@ -402,7 +402,7 @@ impl OpenBaoClient {
     }
 
     /// Write the `passwords` KV v2 configuration in `namespace`.
-    #[tracing::instrument(skip_all, err, name = "openbao.write_kv_config")]
+    #[tracing::instrument(skip_all, err, name = "openbao.write_kv_config", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn write_kv_config(
         &self,
         session: &Session,
@@ -423,7 +423,7 @@ impl OpenBaoClient {
     }
 
     /// The `macro` JWT auth configuration in `namespace`.
-    #[tracing::instrument(skip_all, err, name = "openbao.jwt_config")]
+    #[tracing::instrument(skip_all, err, name = "openbao.jwt_config", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn jwt_config(
         &self,
         session: &Session,
@@ -453,7 +453,7 @@ impl OpenBaoClient {
     }
 
     /// Write the `macro` JWT auth configuration in `namespace`.
-    #[tracing::instrument(skip_all, err, name = "openbao.write_jwt_config")]
+    #[tracing::instrument(skip_all, err, name = "openbao.write_jwt_config", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn write_jwt_config(
         &self,
         session: &Session,
@@ -475,7 +475,7 @@ impl OpenBaoClient {
     }
 
     /// An ACL policy's text in `namespace`.
-    #[tracing::instrument(skip_all, err, name = "openbao.policy")]
+    #[tracing::instrument(skip_all, err, name = "openbao.policy", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn policy(
         &self,
         session: &Session,
@@ -494,7 +494,7 @@ impl OpenBaoClient {
     }
 
     /// Write an ACL policy in `namespace`.
-    #[tracing::instrument(skip_all, err, name = "openbao.write_policy")]
+    #[tracing::instrument(skip_all, err, name = "openbao.write_policy", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn write_policy(
         &self,
         session: &Session,
@@ -515,7 +515,7 @@ impl OpenBaoClient {
     }
 
     /// A role on the `macro` JWT mount in `namespace`.
-    #[tracing::instrument(skip_all, err, name = "openbao.team_role")]
+    #[tracing::instrument(skip_all, err, name = "openbao.team_role", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn team_role(
         &self,
         session: &Session,
@@ -534,7 +534,7 @@ impl OpenBaoClient {
     }
 
     /// Write a role on the `macro` JWT mount in `namespace`.
-    #[tracing::instrument(skip_all, err, name = "openbao.write_team_role")]
+    #[tracing::instrument(skip_all, err, name = "openbao.write_team_role", fields(error.type = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     pub async fn write_team_role(
         &self,
         session: &Session,

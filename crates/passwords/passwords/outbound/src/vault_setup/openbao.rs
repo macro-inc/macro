@@ -116,14 +116,21 @@ impl Failure {
             Self::Signing => "signing_failed",
         }
     }
+
+    /// Stable, groupable kind for `error.type`: the OpenBao cause for a
+    /// provider failure (`authentication`, `timeout`, `transport`, ...),
+    /// otherwise the outcome.
+    fn error_type(&self) -> &'static str {
+        match self {
+            Self::Provider(error) => error.cause().as_str(),
+            failure => failure.outcome(),
+        }
+    }
 }
 
 impl From<Failure> for SetupError {
     fn from(failure: Failure) -> Self {
-        match failure {
-            Failure::Incompatible(_) => SetupError::Incompatible,
-            _ => SetupError::Unavailable,
-        }
+        setup_error(&failure)
     }
 }
 
@@ -541,7 +548,10 @@ where
     loop {
         match read().await {
             Err(error) if transient(&error, retry_400) => match delays.next() {
-                Some(delay) => tokio::time::sleep(*delay).await,
+                Some(delay) => {
+                    retrying(&error);
+                    tokio::time::sleep(*delay).await;
+                }
                 None => return Err(error),
             },
             outcome => return outcome,
@@ -579,10 +589,25 @@ where
             return Ok(Step::Kept);
         }
         match delays.next() {
-            Some(delay) => tokio::time::sleep(*delay).await,
+            Some(delay) => {
+                retrying(&error);
+                tokio::time::sleep(*delay).await;
+            }
             None => return Err(error),
         }
     }
+}
+
+/// One event per retried call on the setup span, so a slow or failed setup
+/// shows which calls OpenBao kept failing and how.
+fn retrying(error: &ProviderError) {
+    tracing::info!(
+        openbao.operation = error.operation(),
+        error.type = error.cause().as_str(),
+        openbao.reason = error.reason().as_str(),
+        http.response.status_code = error.status().map(i64::from),
+        "openbao transient failure; retrying"
+    );
 }
 
 /// No clock leeway and 60-second, default-policy-free tokens, as the
@@ -648,21 +673,66 @@ fn legacy_lifecycle_role(team: TeamId) -> JwtRole {
     )
 }
 
-fn warn_failure(failure: &Failure) {
+/// Why setup failed, from fixed categories only: OpenBao's own messages are
+/// reduced to a `Reason`, never quoted.
+impl std::fmt::Display for Failure {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Self::Provider(error) => {
+                write!(
+                    formatter,
+                    "{} failed: {}",
+                    error.operation().unwrap_or("openbao call"),
+                    error.cause().as_str()
+                )?;
+                if let Some(status) = error.status() {
+                    write!(formatter, ", status {status}")?;
+                }
+                write!(formatter, ", {}", error.reason().as_str())
+            }
+            Self::Incompatible(piece) => write!(formatter, "incompatible {}", piece.as_str()),
+            Self::DeadlineExceeded => formatter.write_str("deadline passed"),
+            Self::NamespaceBusy => formatter.write_str("namespace stayed busy"),
+            Self::AuditNotRedacting => formatter.write_str("no redacting passwords audit device"),
+            Self::Signing => formatter.write_str("provisioner JWT signing failed"),
+        }
+    }
+}
+
+/// Record why setup failed on the current `passwords.vault.*` span and mark it
+/// failed, so the alerting error span carries its cause: which OpenBao call,
+/// its cause, status and reason (sealed, permission_denied, connect, ...).
+fn record_failure(failure: &Failure) {
+    let span = tracing::Span::current();
+    span.record("outcome", failure.outcome());
+    span.record("error.type", failure.error_type());
     match failure {
-        Failure::Provider(error) => tracing::warn!(
-            cause = ?error.cause(),
-            status = error.status().map(i64::from),
-            "passwords vault provisioner call failed"
-        ),
-        Failure::Incompatible(piece) => tracing::warn!(
-            piece = piece.as_str(),
-            "passwords team vault has an incompatible existing piece"
-        ),
-        failure => tracing::warn!(
-            outcome = failure.outcome(),
-            "passwords vault provision failed"
-        ),
+        Failure::Provider(error) => {
+            if let Some(operation) = error.operation() {
+                span.record("openbao.operation", operation);
+            }
+            span.record("openbao.reason", error.reason().as_str());
+            if let Some(status) = error.status() {
+                span.record("http.response.status_code", i64::from(status));
+            }
+        }
+        Failure::Incompatible(piece) => {
+            span.record("piece", piece.as_str());
+        }
+        _ => {}
+    }
+    tracing::error!(
+        error = %format_args!("{}: {failure}", setup_error(failure)),
+        error.type = failure.error_type(),
+        "passwords vault provisioner failed"
+    );
+}
+
+/// The port's error for a failure: only `Incompatible` is final.
+fn setup_error(failure: &Failure) -> SetupError {
+    match failure {
+        Failure::Incompatible(_) => SetupError::Incompatible,
+        _ => SetupError::Unavailable,
     }
 }
 
@@ -672,7 +742,9 @@ impl VaultSetup for OpenBaoVaultSetup {
         true
     }
 
-    #[tracing::instrument(skip_all, err, name = "passwords.vault.provision", fields(team_id = %team.0, outcome = tracing::field::Empty, piece = tracing::field::Empty, created_count = tracing::field::Empty, created_pieces = tracing::field::Empty))]
+    // No `err`: `record_failure` marks the span failed with the cause, not
+    // just the port's "unavailable".
+    #[tracing::instrument(skip_all, name = "passwords.vault.provision", fields(team_id = %team.0, outcome = tracing::field::Empty, piece = tracing::field::Empty, created_count = tracing::field::Empty, created_pieces = tracing::field::Empty, error.type = tracing::field::Empty, openbao.operation = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     async fn provision(&self, team: TeamId, deadline: Duration) -> Result<Provisioned, SetupError> {
         let deadline = Instant::now() + deadline;
         let span = tracing::Span::current();
@@ -694,17 +766,13 @@ impl VaultSetup for OpenBaoVaultSetup {
                 })
             }
             Err(failure) => {
-                span.record("outcome", failure.outcome());
-                if let Failure::Incompatible(piece) = &failure {
-                    span.record("piece", piece.as_str());
-                }
-                warn_failure(&failure);
+                record_failure(&failure);
                 Err(failure.into())
             }
         }
     }
 
-    #[tracing::instrument(skip_all, err, name = "passwords.vault.namespace_exists", fields(team_id = %team.0, outcome = tracing::field::Empty))]
+    #[tracing::instrument(skip_all, name = "passwords.vault.namespace_exists", fields(team_id = %team.0, outcome = tracing::field::Empty, error.type = tracing::field::Empty, openbao.operation = tracing::field::Empty, openbao.reason = tracing::field::Empty, http.response.status_code = tracing::field::Empty))]
     async fn namespace_exists(&self, team: TeamId) -> Result<bool, SetupError> {
         let audit = audit_id();
         let check = async {
@@ -723,8 +791,7 @@ impl VaultSetup for OpenBaoVaultSetup {
                 Ok(exists)
             }
             Err(failure) => {
-                span.record("outcome", failure.outcome());
-                warn_failure(&failure);
+                record_failure(&failure);
                 Err(failure.into())
             }
         }

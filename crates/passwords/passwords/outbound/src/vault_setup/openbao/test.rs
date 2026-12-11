@@ -599,6 +599,120 @@ async fn unbootstrapped_provisioner_mount_is_unavailable() {
     }
 }
 
+#[derive(Clone, Default)]
+struct LogBuffer(Arc<Mutex<Vec<u8>>>);
+impl std::io::Write for LogBuffer {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().expect("log lock").extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for LogBuffer {
+    type Writer = Self;
+    fn make_writer(&'a self) -> Self::Writer {
+        self.clone()
+    }
+}
+
+/// Run `provision` under a capturing subscriber and return what it logged.
+async fn provision_logs(setup: &OpenBaoVaultSetup) -> (Result<Provisioned, SetupError>, String) {
+    use tracing::instrument::WithSubscriber;
+    let buffer = LogBuffer::default();
+    let subscriber = tracing_subscriber::fmt()
+        .with_max_level(tracing::Level::TRACE)
+        .with_ansi(false)
+        .with_writer(buffer.clone())
+        .finish();
+    let team = TeamId(uuid::Uuid::now_v7());
+    let result = setup
+        .provision(team, Duration::from_secs(8))
+        .with_subscriber(subscriber)
+        .await;
+    let logs = String::from_utf8_lossy(&buffer.0.lock().expect("logs")).into_owned();
+    (result, logs)
+}
+
+/// The failed setup span names the OpenBao call, its status and the reason
+/// OpenBao gave, as a fixed category, never OpenBao's own text.
+#[tokio::test]
+async fn a_failed_provision_records_which_call_failed_and_why() {
+    for (denial, error_type, reason) in [
+        (
+            (StatusCode::SERVICE_UNAVAILABLE, "Vault is sealed"),
+            "unavailable",
+            "sealed",
+        ),
+        (
+            (StatusCode::FORBIDDEN, "permission denied"),
+            "authentication",
+            "permission_denied",
+        ),
+        (
+            (
+                StatusCode::BAD_REQUEST,
+                "role \"provisioner\" could not be found",
+            ),
+            "authentication",
+            "role_not_found",
+        ),
+    ] {
+        let (setup, _, _, server) = fake_openbao(Vault {
+            deny_login: Some(denial),
+            ..Vault::default()
+        })
+        .await;
+
+        let (result, logs) = provision_logs(&setup).await;
+
+        server.abort();
+        assert_eq!(result, Err(SetupError::Unavailable));
+        let status = denial.0.as_u16();
+        assert!(
+            logs.contains(&format!(
+                "team vault provisioner unavailable: openbao.login_provisioner failed: {error_type}, status {status}, {reason}"
+            )),
+            "{logs}"
+        );
+        assert!(
+            logs.contains(&format!("error.type=\"{error_type}\"")),
+            "{logs}"
+        );
+        assert!(
+            logs.contains(&format!("openbao.reason=\"{reason}\"")),
+            "{logs}"
+        );
+        assert!(
+            logs.contains(&format!("http.response.status_code={status}")),
+            "{logs}"
+        );
+        assert!(!logs.contains(denial.1), "{logs}");
+    }
+}
+
+#[tokio::test]
+async fn an_unreachable_vault_is_recorded_as_a_connect_failure() {
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("listener");
+    let address = listener.local_addr().expect("address");
+    drop(listener);
+    let signer = Arc::new(LoginSigner::new(
+        ISSUER.into(),
+        Arc::new(LocalJwtSigner::new(signing_key())),
+    ));
+    let setup = OpenBaoVaultSetup::new(format!("http://{address}"), signer).expect("setup");
+
+    let (result, logs) = provision_logs(&setup).await;
+
+    assert_eq!(result, Err(SetupError::Unavailable));
+    assert!(
+        logs.contains("openbao.login_provisioner failed: transport, connect"),
+        "{logs}"
+    );
+    assert!(logs.contains("openbao.reason=\"connect\""), "{logs}");
+}
+
 #[tokio::test]
 async fn namespace_exists_reads_without_writing() {
     let (setup, vault, _, server) = fake_openbao(Vault::default()).await;

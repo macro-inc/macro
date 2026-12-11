@@ -15,5 +15,5 @@ pub use client::{
     JwtConfig, JwtConfigReading, JwtRole, JwtRoleReading, KvConfig, KvMetadata, KvVersion, Mount,
     Namespace, OpenBaoClient, Session,
 };
-pub use error::{Cause, Error};
+pub use error::{Cause, Error, Reason};
 pub use secret::SecretString;
