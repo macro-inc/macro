@@ -129,6 +129,10 @@ fn deploy_website() -> CallJob {
         .cond(on_release())
 }
 
+/// The [`publish_ios`] job's name, which
+/// [`super::alert_native_build_failures`] alerts on.
+pub(crate) const PUBLISH_IOS_JOB_NAME: &str = "Publish iOS App Store Version";
+
 /// Releases the iOS version Apple approved for the native changes in this
 /// release; it is held until now. It waits for the web deploy, so the native
 /// build never goes live while prod still serves the previous web bundle (a
@@ -138,7 +142,7 @@ fn publish_ios() -> CallJob {
     CallIosAppStorePublish::new()
         .secret_ios_release_doppler_token(vars::IOS_RELEASE_DOPPLER_TOKEN)
         .job()
-        .name("Publish iOS App Store Version")
+        .name(PUBLISH_IOS_JOB_NAME)
         .needs(vec![DEPLOY.to_string()])
         .permissions(Permissions::default().contents(Level::Read))
 }

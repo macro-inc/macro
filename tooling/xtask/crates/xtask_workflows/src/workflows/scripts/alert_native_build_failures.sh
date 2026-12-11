@@ -25,17 +25,23 @@ failed_jobs=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID/jobs?
             # Every job matters: the publish jobs attach the installers and
             # promote the update feed. A job that ran out of time is cancelled.
             .conclusion == "failure" or .conclusion == "timed_out" or .conclusion == "cancelled"
-          elif $workflow == "Release Android App Bundle" then
+          elif $workflow == "Deploy Production Release" then
+            # Only the iOS App Store publish is native; its called job is
+            # named "<caller job> / <job>".
             (.conclusion == "failure" or .conclusion == "timed_out")
-              and .name == "Build signed Android App Bundle"
-          else false end
+              and (.name | startswith("Publish iOS App Store Version"))
+          else
+            # The Android and iOS release and publish workflows: every job
+            # builds, checks or publishes the app.
+            .conclusion == "failure" or .conclusion == "timed_out"
+          end
         )
       | .name] | unique | join(", ")
   ')
 echo "Failed jobs: ${failed_jobs:-none}"
 
-# An Android release may fail in a deploy or publish job without a
-# native build failing.
+# A production release may fail in a deploy job without the iOS publish
+# failing.
 if [[ -z "$failed_jobs" ]]; then
   exit 0
 fi
@@ -50,7 +56,7 @@ case "$SOURCE_CONCLUSION" in
   timed_out) outcome='timed out' ;;
   *) outcome=failed ;;
 esac
-message="🚨 $SOURCE_WORKFLOW build $outcome on $SOURCE_REF. Failed jobs: $failed_jobs."
+message="🚨 $SOURCE_WORKFLOW $outcome on $SOURCE_REF. Failed jobs: $failed_jobs."
 if [[ "$failed_jobs" == *"QA macOS release app"* ]]; then
   message="$message The macOS release app failed QA, so this version's Mac apps were not promoted to desktop-stable."
 fi
