@@ -113,6 +113,7 @@ pub(crate) fn connection(
         icon: None,
         enabled: true,
         grant: GrantState::Working,
+        auth: None,
         mcp: Some(Arc::new(Undialed { identity: None })),
         api: Some(Arc::new(Undialed {
             identity: Some(format!("{name}-credential")),
@@ -335,8 +336,15 @@ impl ServerDirectory<NoSession> for FakeSource {
         url: &ServerUrl,
         name: &str,
         _added_by: AddedBy,
+        static_auth: Option<crate::models::StaticServerAuth>,
     ) -> Result<SourceConnection<NoSession>, rootcause::Report> {
-        let added = server_connection(name, url.as_str());
+        let mut added = server_connection(name, url.as_str());
+        if let Some(auth) = static_auth {
+            added.grant = GrantState::Working;
+            added.auth = Some(auth.metadata());
+        } else {
+            added.auth = Some(crate::models::ServerAuth::OAuth);
+        }
         self.held
             .lock()
             .unwrap()

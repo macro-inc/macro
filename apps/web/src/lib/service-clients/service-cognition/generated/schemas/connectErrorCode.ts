@@ -15,4 +15,5 @@ export type ConnectErrorCode =
 export const ConnectErrorCode = {
   connect_misconfigured: 'connect_misconfigured',
   reconnect_required: 'reconnect_required',
+  oauth_not_supported: 'oauth_not_supported',
 } as const;

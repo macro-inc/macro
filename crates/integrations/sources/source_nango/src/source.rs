@@ -361,6 +361,7 @@ impl NangoSource {
             // Nango refreshes its grants itself; a dead one shows when a
             // call is refused (no webhook yet).
             grant: GrantState::Working,
+            auth: None,
             mcp: connection
                 .clone()
                 .map(|connection| connection as Arc<dyn McpConnection<McpServer>>),
@@ -571,6 +572,9 @@ impl Source<McpServer> for NangoSource {
                 self.repo.set_enabled(user, &[slug], *enabled).await?
             }
             ConnectionChange::Name(name) => self.repo.rename(user, &[slug], name).await?,
+            ConnectionChange::StaticAuth(_) => {
+                return Err(refusal(SourceRefusal::Unsupported(key.clone())));
+            }
         };
         if changed == 0 {
             return Err(refusal(SourceRefusal::NotFound(key.clone())));

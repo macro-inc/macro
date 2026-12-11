@@ -242,6 +242,7 @@ where
             } else {
                 GrantState::Dead
             },
+            auth: None,
             mcp: Some(Arc::new(GithubMcp {
                 key,
                 by: ServedBy::new(ID, github_app(), id),
@@ -312,11 +313,13 @@ where
             url: GITHUB_MCP_SERVER_URL.to_owned(),
             server_name: GITHUB_NAME.to_owned(),
             credentials: None,
+            static_auth: None,
             enabled: true,
         });
         update(&mut row);
         // The token lives with the link; the row never holds one.
         row.credentials = None;
+        row.static_auth = None;
         self.rows
             .store()
             .save(&row)
@@ -462,6 +465,9 @@ where
         key: &ConnectorKey,
         change: &ConnectionChange,
     ) -> Result<(), Report> {
+        if matches!(change, ConnectionChange::StaticAuth(_)) {
+            return Err(SourceRefusal::Unsupported(key.clone()).into());
+        }
         match self.held(key).await? {
             Held::Vendor(url) => self.rows.update(user, &url, change).await,
             Held::Link => match change {
@@ -475,6 +481,9 @@ where
                     }
                     self.update_toggle(user, |row| name.clone_into(&mut row.server_name))
                         .await
+                }
+                ConnectionChange::StaticAuth(_) => {
+                    Err(SourceRefusal::Unsupported(key.clone()).into())
                 }
             },
         }

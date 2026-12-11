@@ -525,7 +525,7 @@ where
                                     audited.finish(audit::exchange_status(&sent));
                                 }
                                 let mut response = sent?;
-                                sanitize_response_headers(response.headers_mut());
+                                sanitize_upstream_response(response.headers_mut(), &upstream);
                                 Ok(response)
                             })
                         }),
@@ -569,7 +569,7 @@ where
             audited.finish(audit::exchange_status(&sent));
         }
         let mut response = sent?;
-        sanitize_response_headers(response.headers_mut());
+        sanitize_upstream_response(response.headers_mut(), &upstream);
 
         let status = response.status();
         tracing::Span::current().record("upstream_status", status.as_u16());
@@ -857,6 +857,18 @@ async fn sign_and_send<F: Forwarder + ?Sized>(
             return Ok(response);
         }
         retried = true;
+    }
+}
+
+/// Strip response headers that must never reach the sandbox, including any
+/// sensitive credential headers (such as custom API-key headers) attached for
+/// this upstream call so an upstream cannot echo them back.
+fn sanitize_upstream_response(headers: &mut http::HeaderMap, upstream: &UpstreamCall) {
+    sanitize_response_headers(headers);
+    for (name, value) in upstream.scope_headers() {
+        if value.is_sensitive() {
+            headers.remove(name);
+        }
     }
 }
 

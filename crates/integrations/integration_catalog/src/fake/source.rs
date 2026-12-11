@@ -74,6 +74,8 @@ pub(crate) struct FakeRow {
     /// has dropped after a failure: its upstream's bearer is
     /// `fake-session-<n + 1>`.
     pub(crate) sessions: Option<Arc<AtomicUsize>>,
+    /// Static API-key auth when configured on a fake custom server.
+    pub(crate) static_auth: Option<integrations_core::models::StaticServerAuth>,
 }
 
 /// Answers an API call from what it asks for, as a model of a vendor API.
@@ -114,6 +116,7 @@ impl FakeRow {
             names_account: true,
             downloads_bytes: true,
             sessions: None,
+            static_auth: None,
         }
     }
 }
@@ -220,6 +223,15 @@ impl FakeSource {
             }) as Arc<dyn ApiConnection>
         });
 
+        let auth = if row.apps.is_empty() && matches!(row.key, ConnectorKey::Server(_)) {
+            Some(match &row.static_auth {
+                Some(static_auth) => static_auth.metadata(),
+                None => integrations_core::models::ServerAuth::OAuth,
+            })
+        } else {
+            None
+        };
+
         SourceConnection {
             id: by.connection.clone(),
             key: row.key.clone(),
@@ -228,6 +240,7 @@ impl FakeSource {
             icon: None,
             enabled: row.enabled,
             grant: row.grant,
+            auth,
             mcp: Some(Arc::new(FakeMcp {
                 by,
                 name: row.name.clone(),
@@ -401,6 +414,18 @@ impl Source<McpServer> for FakeSource {
         match change {
             ConnectionChange::Enabled(enabled) => row.enabled = *enabled,
             ConnectionChange::Name(name) => row.name.clone_from(name),
+            ConnectionChange::StaticAuth(static_auth) => {
+                if !matches!(row.key, ConnectorKey::Server(_)) || !row.apps.is_empty() {
+                    return Err(
+                        rootcause::Report::new(SourceRefusal::Unsupported(key.clone()))
+                            .into_dynamic(),
+                    );
+                }
+                row.static_auth = static_auth.clone();
+                if row.static_auth.is_some() {
+                    row.grant = GrantState::Working;
+                }
+            }
         }
 
         Ok(())
@@ -453,6 +478,7 @@ impl ServerDirectory<McpServer> for FakeSource {
         url: &ServerUrl,
         name: &str,
         added_by: AddedBy,
+        static_auth: Option<integrations_core::models::StaticServerAuth>,
     ) -> Result<SourceConnection<McpServer>, rootcause::Report> {
         if added_by == AddedBy::Agent && !url.as_str().starts_with("https://") {
             return Err(
@@ -460,26 +486,45 @@ impl ServerDirectory<McpServer> for FakeSource {
             );
         }
 
-        let key = ConnectorKey::Server(url.clone());
-        let mut store = lock(&self.store);
-        if let Some(row) = store
-            .rows
-            .iter()
-            .find(|row| self.is_mine(row, user) && row.key == key)
-        {
-            return Ok(self.connection(row));
-        }
-
         // A server at a vendor server's address is that app.
-        let apps = self
+        let apps: Vec<_> = self
             .apps
             .iter()
             .filter(|(_, app)| app.server.as_ref() == Some(url))
             .map(|(id, _)| id.clone())
             .collect();
+        if !apps.is_empty() && static_auth.is_some() {
+            return Err(rootcause::Report::new(SourceRefusal::InvalidServerAuth(
+                integrations_core::models::InvalidServerAuth::UnsupportedForApp,
+            ))
+            .into_dynamic());
+        }
+
+        let key = ConnectorKey::Server(url.clone());
+        let mut store = lock(&self.store);
+        if let Some(row) = store
+            .rows
+            .iter_mut()
+            .find(|row| self.is_mine(row, user) && row.key == key)
+        {
+            if let Some(auth) = static_auth {
+                row.name = name.to_owned();
+                row.static_auth = Some(auth);
+                row.grant = GrantState::Working;
+                row.enabled = true;
+            }
+            let updated = row.clone();
+            return Ok(self.connection(&updated));
+        }
+
         let mut row = FakeRow::new(user.clone(), self.info.id, key, apps, false);
         row.name = name.to_owned();
-        row.grant = GrantState::Missing;
+        row.grant = if static_auth.is_some() {
+            GrantState::Working
+        } else {
+            GrantState::Missing
+        };
+        row.static_auth = static_auth;
         store.rows.push(row.clone());
 
         Ok(self.connection(&row))

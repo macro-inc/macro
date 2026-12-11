@@ -8,6 +8,7 @@ import type { ConnectorNotice } from './connectorNotice.ts';
 import type { ConnectorSource } from './connectorSource.ts';
 import type { ConnectorStatus } from './connectorStatus.ts';
 import type { ConnectorTarget } from './connectorTarget.ts';
+import type { ServerAuth } from './serverAuth.ts';
 
 /**
  * One app or server and where the user stands with it, and who serves it.
@@ -15,6 +16,7 @@ import type { ConnectorTarget } from './connectorTarget.ts';
 export interface Connector {
   /** Whether its connection provides the app's REST API. */
   api: boolean;
+  auth?: null | ServerAuth;
   /** Whether the user can connect it from here. */
   connectable: boolean;
   /**

@@ -293,6 +293,9 @@ impl ConnectorsHttpError {
             Self::Service(ConnectorsError::RefusedConnect(_) | ConnectorsError::NeedsReauth(_)) => {
                 Some(ConnectErrorCode::ReconnectRequired)
             }
+            Self::Service(ConnectorsError::OAuthNotSupported) => {
+                Some(ConnectErrorCode::OAuthNotSupported)
+            }
             _ => None,
         }
     }
@@ -325,6 +328,8 @@ impl IntoResponse for ConnectorsHttpError {
                 ConnectorsError::NonPublicServer(_)
                 | ConnectorsError::NotHttps(_)
                 | ConnectorsError::EmptyName
+                | ConnectorsError::InvalidServerAuth(_)
+                | ConnectorsError::OAuthNotSupported
                 | ConnectorsError::RefusedConnect(_) => StatusCode::BAD_REQUEST,
                 ConnectorsError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
                 // A provider's outage answers 503 with a message the client
@@ -341,6 +346,9 @@ impl IntoResponse for ConnectorsHttpError {
             let message = match code {
                 ConnectErrorCode::ConnectMisconfigured => "the app can't be connected right now",
                 ConnectErrorCode::ReconnectRequired => "the app must be connected again",
+                ConnectErrorCode::OAuthNotSupported => {
+                    "this server does not support OAuth sign-in; configure an API key instead"
+                }
             };
             return (
                 status,
@@ -486,9 +494,15 @@ where
 {
     let url = ServerUrl::parse(&body.url)
         .map_err(|error| ConnectorsHttpError::InvalidRequest(error.to_string()))?;
+    let static_auth = body
+        .auth
+        .map(|auth| auth.into_static_auth())
+        .transpose()
+        .map_err(ConnectorsError::from)?
+        .flatten();
     let connector = state
         .connectors
-        .add_server(user, url, &body.name, added_by)
+        .add_server(user, url, &body.name, added_by, static_auth)
         .await?;
 
     Ok((
@@ -808,12 +822,28 @@ where
     S: ConnectionManagementService,
 {
     let key = path.key()?;
-    if body.enabled.is_none() && body.name.is_none() {
+    if body.enabled.is_none() && body.name.is_none() && body.auth.is_none() {
         return Err(ConnectorsHttpError::InvalidRequest(
-            "set `enabled`, `name`, or both".to_owned(),
+            "set at least one of `enabled`, `name`, or `auth`".to_owned(),
         ));
     }
 
+    let static_auth = body
+        .auth
+        .map(|auth| auth.into_static_auth())
+        .transpose()
+        .map_err(ConnectorsError::from)?;
+    if body.name.as_deref().is_some_and(|n| n.trim().is_empty()) {
+        return Err(ConnectorsError::EmptyName.into());
+    }
+
+    if let Some(auth) = static_auth {
+        state
+            .connectors
+            .set_static_auth(user, &key, auth)
+            .await
+            .map_err(ConnectorsHttpError::about(&key, AppOperation::Update))?;
+    }
     if let Some(name) = &body.name {
         state
             .connectors

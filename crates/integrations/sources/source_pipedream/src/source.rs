@@ -136,6 +136,7 @@ impl PipedreamSource {
             // Pipedream refreshed its grants itself; whether one still works
             // is not known without calling it, which never happens.
             grant: GrantState::Working,
+            auth: None,
             mcp: Some(unavailable.clone()),
             api: Some(unavailable),
         })
@@ -204,6 +205,9 @@ impl Source<McpServer> for PipedreamSource {
                     return Err(SourceRefusal::EmptyName.into());
                 }
                 self.repo.rename(user, &slugs, name).await?
+            }
+            ConnectionChange::StaticAuth(_) => {
+                return Err(SourceRefusal::Unsupported(key.clone()).into());
             }
         };
         if changed == 0 {

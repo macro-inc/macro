@@ -49,6 +49,7 @@ fn record(credentials: Option<StoredCredentials>) -> McpServerRecord {
         url: "https://mcp.example.com/mcp".to_owned(),
         server_name: "Example".to_owned(),
         credentials,
+        static_auth: None,
         enabled: true,
     }
 }
@@ -434,4 +435,35 @@ mod refresh {
         );
         assert_eq!(stored_refresh_token(&store), Some("refresh-2".to_owned()));
     }
+}
+
+#[tokio::test]
+async fn static_auth_returns_bearer_or_sensitive_custom_header_without_network() {
+    use integrations_core::models::StaticServerAuth;
+
+    let mut bearer_row = record(None);
+    bearer_row.static_auth = Some(StaticServerAuth::new("Bearer sk_static_1", None).unwrap());
+    let bearer_access = server_access(&bearer_row, &by(), &local_http(), Arc::new(UntouchedStore))
+        .await
+        .unwrap();
+    assert_eq!(
+        bearer_access,
+        ServerAccess::Bearer("sk_static_1".to_owned())
+    );
+    assert!(!format!("{bearer_access:?}").contains("sk_static_1"));
+
+    let mut custom_row = record(None);
+    custom_row.static_auth = Some(StaticServerAuth::new("sk_custom_2", Some("X-API-Key")).unwrap());
+    let custom_access = server_access(&custom_row, &by(), &local_http(), Arc::new(UntouchedStore))
+        .await
+        .unwrap();
+    match &custom_access {
+        ServerAccess::Header { name, value } => {
+            assert_eq!(name.as_str(), "x-api-key");
+            assert_eq!(value.to_str().unwrap(), "sk_custom_2");
+            assert!(value.is_sensitive());
+        }
+        other => panic!("expected Header access, got {other:?}"),
+    }
+    assert!(!format!("{custom_access:?}").contains("sk_custom_2"));
 }

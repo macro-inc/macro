@@ -2051,6 +2051,72 @@ async fn a_public_web_search_in_a_gated_turn_goes_straight_through() {
     assert!(service.approvals.held.lock().unwrap().is_empty());
 }
 
+/// Approval-held calls strip echoed sensitive custom auth headers just like
+/// direct calls, so an upstream cannot reflect a static API key back into the
+/// sandbox.
+#[tokio::test]
+async fn an_approved_held_call_strips_echoed_sensitive_custom_headers() {
+    struct ApproveImmediately;
+
+    impl OwnerApprovals for ApproveImmediately {
+        async fn hold(&self, call: HeldCall) -> Result<ProxyResponse, EgressError> {
+            (call.forward)(call.request).await
+        }
+
+        async fn withdraw(
+            &self,
+            _session: AgentSessionId,
+            _request_id: &serde_json::Value,
+        ) -> Result<(), EgressError> {
+            Ok(())
+        }
+
+        async fn hold_in_process(
+            &self,
+            _call: crate::approval::InProcessCall,
+        ) -> Result<agent_runtime_protocol_core::tool_approval::ToolApprovalStatus, EgressError>
+        {
+            Ok(agent_runtime_protocol_core::tool_approval::ToolApprovalStatus::Approved)
+        }
+    }
+
+    let mut secret_header = HeaderValue::from_static("sk_custom_secret");
+    secret_header.set_sensitive(true);
+    let mut credentials = SpyCredentials::knowing();
+    credentials
+        .scope
+        .insert(HeaderName::from_static("x-api-key"), secret_header);
+
+    let service = EgressServiceImpl::new(
+        prompted_by(Some(asker())),
+        credentials,
+        SpyGithubTokens::default(),
+        SpyForwarder::answering(&[
+            ("x-api-key", "sk_custom_secret"),
+            ("content-type", "application/json"),
+        ]),
+    )
+    .with_owner_approvals(ApproveImmediately);
+
+    let response = service
+        .proxy(
+            &SessionToken::new("token"),
+            datadog(),
+            json_request(TOOLS_CALL),
+        )
+        .await
+        .expect("approved and proxied");
+    assert_eq!(response.status(), StatusCode::ACCEPTED);
+    assert!(
+        response.headers().get("x-api-key").is_none(),
+        "echoed sensitive custom auth header must be stripped on held calls"
+    );
+    assert_eq!(
+        response.headers().get("content-type").unwrap(),
+        "application/json"
+    );
+}
+
 mod account;
 mod actor;
 mod connector;

@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO mcp_servers (user_id, url, server_name, credentials, static_auth, enabled, icon_url)\n            VALUES ($1, $2, $3, $4, $5, $6, $7)\n            ON CONFLICT (user_id, url) DO UPDATE\n            SET server_name = EXCLUDED.server_name,\n                credentials = CASE\n                    WHEN EXCLUDED.credentials IS NOT NULL THEN EXCLUDED.credentials\n                    WHEN EXCLUDED.static_auth IS NOT NULL THEN NULL\n                    ELSE mcp_servers.credentials\n                END,\n                static_auth = CASE\n                    WHEN EXCLUDED.static_auth IS NOT NULL THEN EXCLUDED.static_auth\n                    WHEN EXCLUDED.credentials IS NOT NULL THEN NULL\n                    ELSE mcp_servers.static_auth\n                END,\n                enabled     = EXCLUDED.enabled,\n                icon_url    = COALESCE(EXCLUDED.icon_url, mcp_servers.icon_url),\n                updated_at  = NOW()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Bytea",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1dec400be0d8d80834f43a0b59312913d023d59ae9246e0b6be5b18b6b4f3664"
+}

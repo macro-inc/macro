@@ -36,6 +36,7 @@ fn record(owner: &str, url: &str, credentials: Option<StoredCredentials>) -> Mcp
         url: url.to_owned(),
         server_name: "Wiki".to_owned(),
         credentials,
+        static_auth: None,
         enabled: true,
     }
 }
@@ -146,4 +147,82 @@ async fn rows_are_scoped_to_their_user(pool: PgPool) {
     repo.delete(&user(OWNER), WIKI).await.unwrap();
     assert!(repo.load(&user(OWNER), WIKI).await.unwrap().is_none());
     assert!(repo.load(&user(OTHER), WIKI).await.unwrap().is_some());
+}
+
+/// Static API keys round-trip through AES-256-GCM encryption, never appear in
+/// plaintext in Postgres, survive toggles/renames, clear prior OAuth grants,
+/// and can be rotated or explicitly cleared.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn static_auth_is_encrypted_mutually_exclusive_and_rotatable(pool: PgPool) {
+    let repo = PgServerRepo::new(pool.clone(), key(7));
+
+    // Seed an OAuth grant first, then replace with a static API key.
+    repo.save(&record(OWNER, WIKI, Some(granted("oauth-token"))))
+        .await
+        .unwrap();
+
+    let mut keyed = record(OWNER, WIKI, None);
+    keyed.static_auth = Some(StaticServerAuth::new("sk_top_secret_1", Some("X-API-Key")).unwrap());
+    repo.save(&keyed).await.unwrap();
+
+    let loaded = repo.load(&user(OWNER), WIKI).await.unwrap().unwrap();
+    assert!(loaded.credentials.is_none());
+    let static_auth = loaded.static_auth.as_ref().unwrap();
+    assert_eq!(static_auth.api_key(), "sk_top_secret_1");
+    assert_eq!(static_auth.header_name(), Some("x-api-key"));
+
+    // Raw column must not contain plaintext key.
+    let stored = sqlx::query_scalar!(
+        "SELECT static_auth FROM mcp_servers WHERE user_id = $1 AND url = $2",
+        OWNER,
+        WIKI
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap()
+    .unwrap();
+    assert!(
+        !stored
+            .windows("sk_top_secret_1".len())
+            .any(|window| window == b"sk_top_secret_1")
+    );
+
+    // Wrong AES key must fail to decrypt.
+    let wrong_key = PgServerRepo::new(pool.clone(), key(9));
+    assert!(wrong_key.load(&user(OWNER), WIKI).await.is_err());
+
+    // Saving a metadata-only update (both credentials and static_auth None) keeps static_auth.
+    let mut toggled = record(OWNER, WIKI, None);
+    toggled.enabled = false;
+    toggled.server_name = "Renamed".to_owned();
+    repo.save(&toggled).await.unwrap();
+    let after_toggle = repo.load(&user(OWNER), WIKI).await.unwrap().unwrap();
+    assert!(!after_toggle.enabled);
+    assert_eq!(after_toggle.server_name, "Renamed");
+    assert_eq!(
+        after_toggle.static_auth.as_ref().unwrap().api_key(),
+        "sk_top_secret_1"
+    );
+
+    // Rotating the key overwrites static_auth.
+    let mut rotated = record(OWNER, WIKI, None);
+    rotated.static_auth = Some(StaticServerAuth::new("sk_rotated_2", None).unwrap());
+    repo.save(&rotated).await.unwrap();
+    let after_rotate = repo.load(&user(OWNER), WIKI).await.unwrap().unwrap();
+    assert_eq!(
+        after_rotate.static_auth.as_ref().unwrap().api_key(),
+        "sk_rotated_2"
+    );
+    assert_eq!(
+        after_rotate.static_auth.as_ref().unwrap().header_name(),
+        None
+    );
+
+    // Explicit clear removes static_auth.
+    repo.clear_static_auth(&user(OWNER), WIKI).await.unwrap();
+    let after_clear = repo.load(&user(OWNER), WIKI).await.unwrap().unwrap();
+    assert!(after_clear.static_auth.is_none());
 }

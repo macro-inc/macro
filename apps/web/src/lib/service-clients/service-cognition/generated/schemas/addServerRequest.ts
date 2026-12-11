@@ -4,11 +4,13 @@
  * Document Cognition Service
  * OpenAPI spec version: 1.0.0
  */
+import type { ServerAuthInput } from './serverAuthInput.ts';
 
 /**
  * Adding a server by URL.
  */
 export interface AddServerRequest {
+  auth?: null | ServerAuthInput;
   /** Its display name; its tools are listed under it. */
   name: string;
   /** The server's streamable HTTP URL. */

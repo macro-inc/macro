@@ -151,13 +151,15 @@ async fn the_list_shows_what_the_user_holds_and_who_serves_it() {
     assert_eq!(keys, expected);
 
     for connector in &listed {
+        let is_server = connector["target"]["type"] == "server";
+        assert_eq!(connector.get("auth").is_some(), is_server, "{connector}");
         let mut fields: Vec<&str> = connector
             .as_object()
             .unwrap()
             .keys()
             .map(String::as_str)
-            // Present only where the connection's source has an icon.
-            .filter(|field| *field != "iconUrl")
+            // Optional fields: `iconUrl` where a source has one, `auth` on custom servers.
+            .filter(|field| *field != "iconUrl" && *field != "auth")
             .collect();
         fields.sort_unstable();
         assert_eq!(fields, CONNECTOR_FIELDS, "{connector}");
@@ -816,4 +818,138 @@ async fn an_account_managers_key_cannot_add_or_change_connections() {
     // Connectors are outside every scope a manager's grant can hold, so even
     // a removal is refused to its key.
     assert_eq!(status, StatusCode::FORBIDDEN);
+}
+
+/// Adding a custom MCP server with a static API key returns it connected with
+/// non-secret auth metadata, never leaks the secret on GET/POST, validates
+/// header injection, and supports key rotation via PATCH.
+#[tokio::test]
+async fn custom_server_with_static_api_key_lifecycle() {
+    let fake = FakeConnectors::new().with_catalog_app("linear");
+    let harness = harness(&fake);
+
+    // Header injection is refused with 400.
+    let (status, _) = harness
+        .send(
+            "POST",
+            "/connectors",
+            "owner",
+            Some(json!({
+                "url": "https://api-key.example.com/mcp",
+                "name": "Keyed",
+                "auth": { "type": "apiKey", "apiKey": "sk_123\r\nX-Evil: 1" }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Forbidden header name is refused with 400.
+    let (status, _) = harness
+        .send(
+            "POST",
+            "/connectors",
+            "owner",
+            Some(json!({
+                "url": "https://api-key.example.com/mcp",
+                "name": "Keyed",
+                "auth": { "type": "apiKey", "apiKey": "sk_123", "headerName": "Host" }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+
+    // Valid Bearer API key succeeds immediately as connected and never leaks secret.
+    let (status, created) = harness
+        .send(
+            "POST",
+            "/connectors",
+            "owner",
+            Some(json!({
+                "url": "https://api-key.example.com/mcp",
+                "name": "Keyed",
+                "auth": { "type": "apiKey", "apiKey": "Bearer sk_never_leak_1" }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::CREATED);
+    assert_eq!(created["status"], "connected");
+    assert_eq!(created["auth"], json!({ "type": "apiKey" }));
+    assert!(!created.to_string().contains("sk_never_leak_1"));
+
+    let key = created["key"].as_str().unwrap().to_owned();
+    let listed = harness.list("owner").await;
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0]["auth"], json!({ "type": "apiKey" }));
+    assert!(
+        !serde_json::to_string(&listed)
+            .unwrap()
+            .contains("sk_never_leak_1")
+    );
+
+    // Rotate to custom header via PATCH.
+    let (status, _) = harness
+        .send(
+            "PATCH",
+            &format!("/connectors/{key}"),
+            "owner",
+            Some(json!({
+                "auth": {
+                    "type": "apiKey",
+                    "apiKey": "sk_never_leak_2",
+                    "headerName": "X-API-Key"
+                }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+
+    let listed = harness.list("owner").await;
+    assert_eq!(
+        listed[0]["auth"],
+        json!({ "type": "apiKey", "headerName": "x-api-key" })
+    );
+    assert!(
+        !serde_json::to_string(&listed)
+            .unwrap()
+            .contains("sk_never_leak_2")
+    );
+
+    // PATCH with valid auth AND blank name fails atomically without mutating auth.
+    let (status, _) = harness
+        .send(
+            "PATCH",
+            &format!("/connectors/{key}"),
+            "owner",
+            Some(json!({
+                "auth": { "type": "apiKey", "apiKey": "sk_should_not_commit" },
+                "name": "   "
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+    let listed = harness.list("owner").await;
+    assert_eq!(
+        listed[0]["auth"],
+        json!({ "type": "apiKey", "headerName": "x-api-key" }),
+        "blank name must reject before committing auth update"
+    );
+
+    // Cannot set API key on a catalog app.
+    let (status, _) = harness
+        .send(
+            "PATCH",
+            "/connectors/app/linear",
+            "owner",
+            Some(json!({
+                "auth": { "type": "apiKey", "apiKey": "sk_app_nope" }
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::BAD_REQUEST);
+}
+
+#[test]
+fn oauth_not_supported_maps_to_400_with_actionable_code() {
+    let response = ConnectorsHttpError::Service(ConnectorsError::OAuthNotSupported).into_response();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }

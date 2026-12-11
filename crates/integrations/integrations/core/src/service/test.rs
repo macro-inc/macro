@@ -429,15 +429,60 @@ async fn adding_a_server_goes_to_the_directory() {
     let url = "https://tools.example.com/mcp";
 
     let added = connectors
-        .add_server(&user(), server(url), "Tools", AddedBy::User)
+        .add_server(&user(), server(url), "Tools", AddedBy::User, None)
         .await
         .unwrap();
     assert_eq!(added.key(), &server_key(url));
     assert!(matches!(
         connectors
-            .add_server(&user(), server(url), " ", AddedBy::User)
+            .add_server(&user(), server(url), " ", AddedBy::User, None)
             .await,
         Err(ConnectorsError::EmptyName)
+    ));
+}
+
+/// Adding a server with static API-key auth reports it as connected with
+/// non-secret auth metadata, and rotating the key reaches the holder while
+/// rejecting catalog apps.
+#[tokio::test]
+async fn adding_and_updating_static_auth_on_a_custom_server() {
+    let world = world();
+    let connectors = world.connectors(catalog());
+    let url = "https://api-key.example.com/mcp";
+    let auth = crate::models::StaticServerAuth::new("Bearer sk_initial", None).unwrap();
+
+    let added = connectors
+        .add_server(&user(), server(url), "Keyed", AddedBy::User, Some(auth))
+        .await
+        .unwrap();
+    assert_eq!(added.key(), &server_key(url));
+    assert_eq!(added.status(), Status::Connected);
+    assert_eq!(
+        added.auth(),
+        Some(&crate::models::ServerAuth::ApiKey { header_name: None })
+    );
+
+    let rotated = crate::models::StaticServerAuth::new("sk_rotated", Some("X-API-Key")).unwrap();
+    connectors
+        .set_static_auth(&user(), &server_key(url), Some(rotated))
+        .await
+        .unwrap();
+    assert!(
+        world
+            .servers
+            .calls()
+            .iter()
+            .any(|call| call.contains("StaticAuth") && !call.contains("sk_rotated")),
+        "update call must reach source without logging raw secret"
+    );
+
+    assert!(matches!(
+        connectors
+            .set_static_auth(&user(), &app_key("one"), None)
+            .await,
+        Err(ConnectorsError::InvalidServerAuth(
+            crate::models::InvalidServerAuth::UnsupportedForApp
+        ))
     ));
 }
 
@@ -453,7 +498,7 @@ async fn adding_a_server_at_a_built_in_address_answers_the_app() {
     let connectors = world.connectors(catalog());
 
     let added = connectors
-        .add_server(&user(), server(url), "One", AddedBy::User)
+        .add_server(&user(), server(url), "One", AddedBy::User, None)
         .await
         .unwrap();
     assert_eq!(added.key(), &app_key("one"));

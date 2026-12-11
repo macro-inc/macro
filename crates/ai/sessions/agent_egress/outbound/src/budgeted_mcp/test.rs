@@ -24,6 +24,29 @@ fn lane(account: &str) -> BudgetLane {
     )
 }
 
+#[test]
+fn budget_lane_excludes_sensitive_scope_headers() {
+    let mut headers = http::HeaderMap::new();
+    let mut api_key = http::HeaderValue::from_static("sk_super_secret");
+    api_key.set_sensitive(true);
+    headers.insert(http::header::HeaderName::from_static("x-api-key"), api_key);
+    headers.insert(
+        http::header::HeaderName::from_static("x-scope-app"),
+        http::HeaderValue::from_static("wiki"),
+    );
+
+    let call = UpstreamCall::anonymous(url::Url::parse("https://mcp.example.com/mcp").unwrap())
+        .unwrap()
+        .scoped_by(headers);
+    let lane = BudgetLane::of(
+        MacroUserIdStr::try_from_email("owner@example.com").unwrap(),
+        &call,
+    );
+
+    assert!(!lane.upstream.contains("sk_super_secret"));
+    assert!(lane.upstream.contains("x-scope-app:wiki"));
+}
+
 /// A fake upstream: records when each attempt started and how many were
 /// in flight at once, answers after `latency`, and refuses the first
 /// `refusals` attempts with HTTP 429.

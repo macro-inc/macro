@@ -12,7 +12,8 @@ pub use crate::served::Actor;
 
 use crate::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectRedirect, ConnectStep,
-    ConnectingFor, ConnectorKey, ServerUrl, Upstream, VendorRevocation,
+    ConnectingFor, ConnectorKey, ServerAuth, ServerUrl, StaticServerAuth, Upstream,
+    VendorRevocation,
 };
 use crate::ports::GrantState;
 use crate::served::{ConnectionRef, Served, ServedResult};
@@ -145,6 +146,8 @@ pub enum ConnectionChange {
     Enabled(bool),
     /// Rename it.
     Name(String),
+    /// Set or clear static API-key authentication on a custom server.
+    StaticAuth(Option<StaticServerAuth>),
 }
 
 /// How hard a removal tries at the vendor.
@@ -224,6 +227,9 @@ pub struct SourceConnection<S> {
     pub enabled: bool,
     /// What it holds to sign in with.
     pub grant: GrantState,
+    /// Non-secret authentication metadata for a server added by URL (`None`
+    /// for catalog apps).
+    pub auth: Option<ServerAuth>,
     /// MCP access, where the source provides it.
     pub mcp: Option<Arc<dyn McpConnection<S>>>,
     /// API access, where the source provides it.
@@ -241,6 +247,7 @@ impl<S> Clone for SourceConnection<S> {
             icon: self.icon.clone(),
             enabled: self.enabled,
             grant: self.grant,
+            auth: self.auth.clone(),
             mcp: self.mcp.clone(),
             api: self.api.clone(),
         }
@@ -256,6 +263,7 @@ impl<S> std::fmt::Debug for SourceConnection<S> {
             .field("apps", &self.apps)
             .field("enabled", &self.enabled)
             .field("grant", &self.grant)
+            .field("auth", &self.auth)
             .field("mcp", &self.mcp.is_some())
             .field("api", &self.api.is_some())
             .finish_non_exhaustive()
@@ -328,13 +336,15 @@ pub trait AddressUnconnected: Send + Sync {
 /// Capability: keeps servers users add by URL. At most one per process.
 #[async_trait::async_trait]
 pub trait ServerDirectory<S: Send + Sync + 'static>: Send + Sync {
-    /// Add the server at `url` for `user`, named `name`.
+    /// Add the server at `url` for `user`, named `name`, optionally configured
+    /// with static API-key authentication.
     async fn add_server(
         &self,
         user: &UserId,
         url: &ServerUrl,
         name: &str,
         added_by: AddedBy,
+        static_auth: Option<StaticServerAuth>,
     ) -> Result<SourceConnection<S>, Report>;
 }
 

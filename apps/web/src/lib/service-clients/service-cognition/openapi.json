@@ -4535,6 +4535,17 @@
         "description": "Adding a server by URL.",
         "required": ["url", "name"],
         "properties": {
+          "auth": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServerAuthInput",
+                "description": "Optional authentication mode (defaults to OAuth)."
+              }
+            ]
+          },
           "name": {
             "type": "string",
             "description": "Its display name; its tools are listed under it."
@@ -5518,7 +5529,11 @@
       "ConnectErrorCode": {
         "type": "string",
         "description": "What a failed connect means for the user, for clients that branch on it.\nA provider outage is an `UpstreamErrorResponse` instead.",
-        "enum": ["connect_misconfigured", "reconnect_required"]
+        "enum": [
+          "connect_misconfigured",
+          "reconnect_required",
+          "oauth_not_supported"
+        ]
       },
       "ConnectErrorResponse": {
         "type": "object",
@@ -5638,6 +5653,17 @@
           "api": {
             "type": "boolean",
             "description": "Whether its connection provides the app's REST API."
+          },
+          "auth": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServerAuth",
+                "description": "Authentication method configured for a custom MCP server (non-secret\nmetadata only; absent for catalog apps)."
+              }
+            ]
           },
           "connectable": {
             "type": "boolean",
@@ -8675,6 +8701,72 @@
           }
         }
       },
+      "ServerAuth": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "OAuth 2.1 (or anonymous when the server requires no auth).",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["oauth"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Static API key / Bearer token.",
+            "required": ["type"],
+            "properties": {
+              "headerName": {
+                "type": ["string", "null"],
+                "description": "Custom HTTP header name when not using `Authorization: Bearer`."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["apiKey"]
+              }
+            }
+          }
+        ],
+        "description": "Non-secret authentication metadata for a custom MCP server."
+      },
+      "ServerAuthInput": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "OAuth 2.1 (default).",
+            "required": ["type"],
+            "properties": {
+              "type": {
+                "type": "string",
+                "enum": ["oauth"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Static API key / Bearer token.",
+            "required": ["apiKey", "type"],
+            "properties": {
+              "apiKey": {
+                "type": "string",
+                "description": "API key or bearer token (encrypted at rest, never returned)."
+              },
+              "headerName": {
+                "type": ["string", "null"],
+                "description": "Optional custom HTTP header name (e.g. `X-API-Key`). Omit to send\n`Authorization: Bearer <apiKey>`."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["apiKey"]
+              }
+            }
+          }
+        ],
+        "description": "Authentication configuration supplied when adding or updating a custom MCP\nserver."
+      },
       "SetPricingRequest": {
         "type": "object",
         "description": "Request body for [`set_pricing_handler`].",
@@ -9587,6 +9679,17 @@
         "type": "object",
         "description": "Changing a connection. Each field present is applied.",
         "properties": {
+          "auth": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ServerAuthInput",
+                "description": "Set, rotate, or clear static API-key authentication on a custom server."
+              }
+            ]
+          },
           "enabled": {
             "type": ["boolean", "null"],
             "description": "Turn it on or off."

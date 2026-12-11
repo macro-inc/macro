@@ -24,7 +24,8 @@ function app(
 function server(
   url: string,
   status: ConnectorStatus = 'connected',
-  name = 'My server'
+  name = 'My server',
+  overrides: Partial<Connector> = {}
 ): Connector {
   return {
     key: `server/${btoa(url).replace(/=+$/, '')}`,
@@ -36,6 +37,7 @@ function server(
     api: false,
     importAvailable: false,
     source: 'custom',
+    ...overrides,
   };
 }
 
@@ -117,6 +119,7 @@ describe('toConnectionsModel', () => {
         notices: [],
         source: 'custom',
         host: 'mcp.example.com',
+        auth: undefined,
       },
     ]);
   });
@@ -190,6 +193,41 @@ describe('toConnectionsModel', () => {
       expect(model.leftovers[0]?.status).toBe('action-required');
     }
   );
+
+  it('carries custom server auth metadata onto server leftovers', () => {
+    const model = toConnectionsModel([
+      server('https://mcp.example.com/bearer', 'connected', 'Bearer Server', {
+        auth: { type: 'apiKey' },
+      }),
+      server('https://mcp.example.com/header', 'connected', 'Header Server', {
+        auth: { type: 'apiKey', headerName: 'X-API-Key' },
+      }),
+      server('https://mcp.example.com/oauth', 'notConnected', 'OAuth Server', {
+        auth: { type: 'oauth' },
+      }),
+    ]);
+
+    expect(model.leftovers).toEqual([
+      expect.objectContaining({
+        kind: 'server',
+        title: 'Bearer Server',
+        status: 'connected',
+        auth: { type: 'apiKey' },
+      }),
+      expect.objectContaining({
+        kind: 'server',
+        title: 'Header Server',
+        status: 'connected',
+        auth: { type: 'apiKey', headerName: 'X-API-Key' },
+      }),
+      expect.objectContaining({
+        kind: 'server',
+        title: 'OAuth Server',
+        status: 'not-connected',
+        auth: { type: 'oauth' },
+      }),
+    ]);
+  });
 
   it('leaves a connection with no notices exactly as before', () => {
     const model = toConnectionsModel([

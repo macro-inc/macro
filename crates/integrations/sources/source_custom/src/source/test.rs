@@ -33,6 +33,7 @@ fn row(url: &str, enabled: bool) -> McpServerRecord {
         url: url.to_owned(),
         server_name: "Wiki".to_owned(),
         credentials: None,
+        static_auth: None,
         enabled,
     }
 }
@@ -327,7 +328,7 @@ async fn a_user_adds_a_server_enabled_and_not_signed_in() {
 
     let added = fixture
         .source
-        .add_server(&user(), &url, " Local ", AddedBy::User)
+        .add_server(&user(), &url, " Local ", AddedBy::User, None)
         .await
         .unwrap();
 
@@ -354,6 +355,7 @@ async fn adding_a_held_url_keeps_its_grant() {
             &ServerUrl::parse(WIKI).unwrap(),
             "Other",
             AddedBy::User,
+            None,
         )
         .await
         .unwrap();
@@ -381,7 +383,7 @@ async fn an_agent_may_only_add_public_https() {
         let url = ServerUrl::parse(url).unwrap();
         let error = fixture
             .source
-            .add_server(&user(), &url, "Wiki", AddedBy::Agent)
+            .add_server(&user(), &url, "Wiki", AddedBy::Agent, None)
             .await
             .unwrap_err();
         assert_eq!(refusal(&error), Some(&SourceRefusal::NonPublic(url)));
@@ -395,6 +397,7 @@ async fn an_agent_may_only_add_public_https() {
             &ServerUrl::parse(WIKI).unwrap(),
             "Wiki",
             AddedBy::Agent,
+            None,
         )
         .await
         .unwrap();
@@ -412,6 +415,7 @@ async fn an_empty_name_is_refused() {
             &ServerUrl::parse("https://new.example.com/mcp").unwrap(),
             "  ",
             AddedBy::User,
+            None,
         )
         .await
         .unwrap_err();
@@ -782,7 +786,7 @@ async fn a_server_added_at_a_built_in_address_is_that_apps_row() {
 
     let added = fixture
         .source
-        .add_server(&user(), &url(LINEAR), "Linear", AddedBy::User)
+        .add_server(&user(), &url(LINEAR), "Linear", AddedBy::User, None)
         .await
         .unwrap();
 
@@ -959,4 +963,161 @@ async fn a_refused_grant_fails_the_dial() {
             .iter()
             .any(|bearer| bearer == "stale")
     );
+}
+
+/// Adding a custom server with a static API key connects immediately without
+/// OAuth, sends the bearer or custom header in upstream and dial, supports
+/// key rotation and clearing, and rejects static keys for built-in overlays.
+#[tokio::test]
+async fn static_api_key_server_connects_immediately_rotates_and_rejects_overlays() {
+    use integrations_core::models::{InvalidServerAuth, ServerAuth, StaticServerAuth};
+
+    // Built-in overlay address refuses static API key auth.
+    let overlay_fixture = with(Vec::new(), built_in(), FakeOAuth::default());
+    let key = StaticServerAuth::new("sk_1", None).unwrap();
+    let overlay_err = overlay_fixture
+        .source
+        .add_server(&user(), &url(LINEAR), "Linear", AddedBy::User, Some(key))
+        .await
+        .unwrap_err();
+    assert_eq!(
+        refusal(&overlay_err),
+        Some(&SourceRefusal::InvalidServerAuth(
+            InvalidServerAuth::UnsupportedForApp
+        ))
+    );
+
+    // Custom server with Bearer static key connects immediately.
+    let (address, bearers) = mcp_server("sk_bearer_live").await;
+    let fixture = holding(Vec::new());
+    let bearer_auth = StaticServerAuth::new("Bearer sk_bearer_live", None).unwrap();
+    let added = fixture
+        .source
+        .add_server(
+            &user(),
+            &url(&address),
+            "Keyed Server",
+            AddedBy::User,
+            Some(bearer_auth),
+        )
+        .await
+        .unwrap();
+    assert_eq!(added.grant, GrantState::Working);
+    assert_eq!(added.auth, Some(ServerAuth::ApiKey { header_name: None }));
+    assert!(added.enabled);
+
+    // Upstream returns bearer token directly.
+    let up = added.mcp.as_ref().unwrap().upstream().await.unwrap();
+    assert_eq!(up.bearer(), Some("sk_bearer_live"));
+    assert!(up.headers().is_empty());
+
+    // Dialing sends the Bearer token without touching OAuth.
+    let dialed = added.mcp.as_ref().unwrap().dial().await.unwrap();
+    assert_eq!(dialed.len(), 1);
+    assert!(
+        bearers
+            .lock()
+            .unwrap()
+            .iter()
+            .all(|token| token == "sk_bearer_live")
+    );
+
+    // Rotating to a custom header updates upstream and metadata.
+    let custom_auth = StaticServerAuth::new("sk_rotated", Some("X-API-Key")).unwrap();
+    fixture
+        .source
+        .update(
+            &user(),
+            &server(&address),
+            &ConnectionChange::StaticAuth(Some(custom_auth)),
+        )
+        .await
+        .unwrap();
+    let updated = fixture.source.connections(&user()).await.unwrap().remove(0);
+    assert_eq!(
+        updated.auth,
+        Some(ServerAuth::ApiKey {
+            header_name: Some("x-api-key".to_owned()),
+        })
+    );
+    let custom_up = updated.mcp.unwrap().upstream().await.unwrap();
+    assert_eq!(custom_up.bearer(), None);
+    let header_val = custom_up.headers().get("x-api-key").unwrap();
+    assert_eq!(header_val.to_str().unwrap(), "sk_rotated");
+    assert!(header_val.is_sensitive());
+
+    // Clearing static auth switches back to OAuth metadata.
+    fixture
+        .source
+        .update(
+            &user(),
+            &server(&address),
+            &ConnectionChange::StaticAuth(None),
+        )
+        .await
+        .unwrap();
+    let cleared = fixture.source.connections(&user()).await.unwrap().remove(0);
+    assert_eq!(cleared.auth, Some(ServerAuth::OAuth));
+    assert_eq!(cleared.grant, GrantState::Missing);
+}
+
+/// Clicking Sign in on a custom server that returns 401 on OAuth discovery
+/// returns `SourceRefusal::OAuthNotSupported` instead of an internal 500.
+#[tokio::test]
+async fn sign_in_on_server_returning_401_for_oauth_discovery_is_oauth_not_supported() {
+    use axum::{Router, http::StatusCode, routing::any};
+    use integrations_outbound::mcp_servers::models::OAuthClientMetadata;
+    use integrations_outbound::mcp_servers::oauth::OAuthService;
+    use integrations_outbound::mcp_servers::store::{OAuthStateStore, PendingAuth};
+
+    #[derive(Default)]
+    struct UnusedStateStore;
+    impl OAuthStateStore for UnusedStateStore {
+        async fn save(&self, _csrf_token: &str, _pending: PendingAuth) -> anyhow::Result<()> {
+            unreachable!()
+        }
+        async fn take(&self, _csrf_token: &str) -> anyhow::Result<Option<PendingAuth>> {
+            unreachable!()
+        }
+        async fn peek(&self, _csrf_token: &str) -> anyhow::Result<Option<PendingAuth>> {
+            unreachable!()
+        }
+    }
+
+    // Server returns bare 401 Unauthorized (no OAuth WWW-Authenticate / metadata).
+    let app = Router::new().fallback(any(|| async { StatusCode::UNAUTHORIZED }));
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let port = listener.local_addr().unwrap().port();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+
+    let server_url = format!("http://127.0.0.1:{port}/mcp");
+    let store = Arc::new(MemoryStore::holding(vec![row(&server_url, true)]));
+    let http = McpHttp::new(AddressPolicy::AnyAddress).unwrap();
+    let metadata = OAuthClientMetadata::new(
+        "https://document-cognition.macro.com/mcp/servers/auth/client-metadata".to_owned(),
+        "https://document-cognition.macro.com/mcp/servers/auth/callback".to_owned(),
+    );
+    let oauth = Arc::new(OAuthService::new(
+        MemoryStore::default(),
+        UnusedStateStore,
+        metadata,
+        http.clone(),
+        integrations_outbound::mcp_servers::provider_registry::PreRegisteredProviders::empty(),
+    ));
+    let source = CustomSource::new(
+        store,
+        oauth,
+        http,
+        Arc::new(FakeOverlays(Overlays::default())),
+    );
+
+    let err = source
+        .connect(ConnectRequest {
+            user: &user(),
+            target: ConnectTarget::Server(&url(&server_url)),
+            connecting: ConnectingFor::Themselves,
+        })
+        .await
+        .unwrap_err();
+    assert_eq!(refusal(&err), Some(&SourceRefusal::OAuthNotSupported));
 }

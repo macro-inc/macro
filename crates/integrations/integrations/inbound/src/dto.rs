@@ -18,8 +18,8 @@ use base64::Engine as _;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use integrations_core::discovery::{Availability, CatalogApp};
 use integrations_core::models::{
-    ConnectStep, Connector, ConnectorId, ConnectorKey, InvalidConnectorId, InvalidServerUrl,
-    ServerUrl,
+    ConnectStep, Connector, ConnectorId, ConnectorKey, InvalidConnectorId, InvalidServerAuth,
+    InvalidServerUrl, ServerAuth, ServerUrl, StaticServerAuth,
 };
 use integrations_core::serving::{Notice, NoticeKind};
 use integrations_core::source::Provider;
@@ -284,6 +284,43 @@ pub struct ConnectorResponse {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(required = false)]
     pub icon_url: Option<String>,
+    /// Authentication method configured for a custom MCP server (non-secret
+    /// metadata only; absent for catalog apps).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(required = false)]
+    pub auth: Option<ServerAuthResponse>,
+}
+
+/// Non-secret authentication metadata for a custom MCP server.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(tag = "type", rename_all = "camelCase")]
+#[schema(as = ServerAuth)]
+pub enum ServerAuthResponse {
+    /// OAuth 2.1 (or anonymous when the server requires no auth).
+    #[serde(rename = "oauth")]
+    OAuth,
+    /// Static API key / Bearer token.
+    ApiKey {
+        /// Custom HTTP header name when not using `Authorization: Bearer`.
+        #[serde(
+            rename = "headerName",
+            default,
+            skip_serializing_if = "Option::is_none"
+        )]
+        #[schema(required = false)]
+        header_name: Option<String>,
+    },
+}
+
+impl From<&ServerAuth> for ServerAuthResponse {
+    fn from(auth: &ServerAuth) -> Self {
+        match auth {
+            ServerAuth::OAuth => Self::OAuth,
+            ServerAuth::ApiKey { header_name } => Self::ApiKey {
+                header_name: header_name.clone(),
+            },
+        }
+    }
 }
 
 /// Who provides a connection, for display: Macro (anything Macro runs the
@@ -399,6 +436,7 @@ impl ConnectorResponse {
                 .collect(),
             source: connector.provider().try_into()?,
             icon_url: connector.icon_url().map(str::to_owned),
+            auth: connector.auth().map(Into::into),
         })
     }
 }
@@ -473,18 +511,81 @@ impl From<ConnectStep> for ConnectStepResponse {
     }
 }
 
+/// Authentication configuration supplied when adding or updating a custom MCP
+/// server.
+#[derive(Clone, Deserialize, ToSchema)]
+#[serde(tag = "type", rename_all = "camelCase")]
+#[schema(as = ServerAuthInput)]
+pub enum ServerAuthInput {
+    /// OAuth 2.1 (default).
+    #[serde(rename = "oauth")]
+    OAuth,
+    /// Static API key / Bearer token.
+    ApiKey {
+        /// API key or bearer token (encrypted at rest, never returned).
+        #[serde(rename = "apiKey")]
+        api_key: String,
+        /// Optional custom HTTP header name (e.g. `X-API-Key`). Omit to send
+        /// `Authorization: Bearer <apiKey>`.
+        #[serde(rename = "headerName", default)]
+        #[schema(required = false)]
+        header_name: Option<String>,
+    },
+}
+
+impl ServerAuthInput {
+    /// Validate into domain static-auth credentials, or `None` for OAuth.
+    pub(crate) fn into_static_auth(self) -> Result<Option<StaticServerAuth>, InvalidServerAuth> {
+        match self {
+            Self::OAuth => Ok(None),
+            Self::ApiKey {
+                api_key,
+                header_name,
+            } => StaticServerAuth::new(&api_key, header_name.as_deref()).map(Some),
+        }
+    }
+}
+
+impl fmt::Debug for ServerAuthInput {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::OAuth => formatter.write_str("OAuth"),
+            Self::ApiKey { header_name, .. } => formatter
+                .debug_struct("ApiKey")
+                .field("header_name", header_name)
+                .field("api_key", &"<redacted>")
+                .finish(),
+        }
+    }
+}
+
 /// Adding a server by URL.
-#[derive(Clone, Debug, Deserialize, ToSchema)]
+#[derive(Clone, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct AddServerRequest {
     /// The server's streamable HTTP URL.
     pub url: String,
     /// Its display name; its tools are listed under it.
     pub name: String,
+    /// Optional authentication mode (defaults to OAuth).
+    #[serde(default)]
+    #[schema(required = false)]
+    pub auth: Option<ServerAuthInput>,
+}
+
+impl fmt::Debug for AddServerRequest {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("AddServerRequest")
+            .field("url", &self.url)
+            .field("name", &self.name)
+            .field("auth", &self.auth)
+            .finish()
+    }
 }
 
 /// Changing a connection. Each field present is applied.
-#[derive(Clone, Debug, Default, Deserialize, ToSchema)]
+#[derive(Clone, Default, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct UpdateConnectorRequest {
     /// Turn it on or off.
@@ -493,6 +594,21 @@ pub struct UpdateConnectorRequest {
     /// A new display name.
     #[serde(default)]
     pub name: Option<String>,
+    /// Set, rotate, or clear static API-key authentication on a custom server.
+    #[serde(default)]
+    #[schema(required = false)]
+    pub auth: Option<ServerAuthInput>,
+}
+
+impl fmt::Debug for UpdateConnectorRequest {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("UpdateConnectorRequest")
+            .field("enabled", &self.enabled)
+            .field("name", &self.name)
+            .field("auth", &self.auth)
+            .finish()
+    }
 }
 
 /// Browsing the catalog.
@@ -745,6 +861,10 @@ pub enum ConnectErrorCode {
     /// The user's consent was declined, expired or no longer works: connect
     /// again.
     ReconnectRequired,
+    /// The custom MCP server does not support OAuth discovery or registration
+    /// (for example, it requires a static API key).
+    #[serde(rename = "oauth_not_supported")]
+    OAuthNotSupported,
 }
 
 /// The body of a connect that failed for a reason the client can explain.

@@ -10,9 +10,19 @@ import type {
   Connector,
   ConnectorNotice,
   ConnectStep,
+  ServerAuth,
 } from '@service-cognition/generated/schemas';
 import openapi from '@service-cognition/openapi.json' with { type: 'json' };
 import { describe, expect, it } from 'vitest';
+
+const SERVER_AUTH_OAUTH = {
+  type: 'oauth',
+} as const satisfies ServerAuth;
+
+const SERVER_AUTH_API_KEY = {
+  type: 'apiKey',
+  headerName: 'X-API-Key',
+} as const satisfies ServerAuth;
 
 const APP_CONNECTOR = {
   key: 'app/linear',
@@ -30,6 +40,7 @@ const APP_CONNECTOR = {
   ],
   source: 'nango',
   iconUrl: 'https://linear.app/icon.png',
+  auth: SERVER_AUTH_API_KEY,
 } as const satisfies Connector;
 
 const MUST_RECONNECT = {
@@ -113,6 +124,15 @@ const propertyKeys = (value: Schema) =>
 describe('the generated connector types match what the server sends', () => {
   it('Connector', () => {
     expect(propertyKeys(schema('Connector'))).toEqual(keys(APP_CONNECTOR));
+  });
+
+  it('ServerAuth, OAuth and API key', () => {
+    expect(schema('ServerAuth').oneOf?.map(propertyKeys)).toEqual(
+      expect.arrayContaining([
+        keys(SERVER_AUTH_OAUTH),
+        keys(SERVER_AUTH_API_KEY),
+      ])
+    );
   });
 
   it('Connector target, for an app and for a server', () => {

@@ -3,13 +3,16 @@ import { toast } from '@core/component/Toast/Toast';
 import { ConnectedAppIcon } from '@core/connectors/ConnectedAppIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
+import CaretDownIcon from '@icon/system/regular/caret-down.svg';
+import CaretRightIcon from '@icon/system/regular/caret-right.svg';
+import KeyIcon from '@icon/system/regular/key.svg';
 import PlugIcon from '@icon/system/regular/plug.svg';
 import {
   useRemoveConnectorMutation,
   useUpdateConnectorMutation,
 } from '@queries/connectors';
-import { Button, Dialog, Panel } from '@ui';
-import { createSignal, type JSX } from 'solid-js';
+import { Button, Dialog, Panel, SecretInput } from '@ui';
+import { createSignal, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ConnectAction } from '../integration-ui';
 import {
@@ -30,6 +33,11 @@ import {
 import type { Leftover } from './model';
 import { mustReconnect, reconnectAsked } from './notices';
 import { RowNotices } from './row-notices';
+import {
+  buildApiKeyAuthInput,
+  serverDescription,
+  serverErrorMessage,
+} from './server-auth';
 
 const AGENT_APP_DESCRIPTION =
   'Agents can use this app when you ask them to. Nothing is copied into Macro.';
@@ -68,6 +76,10 @@ export function LeftoverRow(props: {
   );
   const [renaming, setRenaming] = createSignal(false);
   const [nameDraft, setNameDraft] = createSignal('');
+  const [editingApiKey, setEditingApiKey] = createSignal(false);
+  const [apiKeyDraft, setApiKeyDraft] = createSignal('');
+  const [headerNameDraft, setHeaderNameDraft] = createSignal('');
+  const [showCustomHeader, setShowCustomHeader] = createSignal(false);
   const update = useUpdateConnectorMutation();
   const removal = useRemoveConnectorMutation();
   const { connect, busy: connectBusy } = createConnectAction({
@@ -144,6 +156,52 @@ export function LeftoverRow(props: {
     );
   };
 
+  const serverAuth = () =>
+    props.leftover.kind === 'server' ? props.leftover.auth : undefined;
+  const isApiKeyServer = () => serverAuth()?.type === 'apiKey';
+
+  const openApiKeyDialog = () => {
+    const current = serverAuth();
+    const existingHeader =
+      current?.type === 'apiKey' ? (current.headerName ?? '') : '';
+    setApiKeyDraft('');
+    setHeaderNameDraft(existingHeader);
+    setShowCustomHeader(existingHeader.length > 0);
+    setEditingApiKey(true);
+  };
+
+  const closeApiKeyDialog = () => {
+    setApiKeyDraft('');
+    setHeaderNameDraft('');
+    setShowCustomHeader(false);
+    setEditingApiKey(false);
+  };
+
+  const saveApiKey = () => {
+    if (update.isPending || !apiKeyDraft().trim()) return;
+    update.mutate(
+      {
+        key: props.leftover.key,
+        auth: buildApiKeyAuthInput(apiKeyDraft(), headerNameDraft()),
+      },
+      {
+        onSuccess: () => {
+          closeApiKeyDialog();
+          toast.success('API key updated');
+        },
+        onError: (error) =>
+          toast.failure(serverErrorMessage(error, 'Failed to update API key')),
+      }
+    );
+  };
+
+  const apiKeyItem = (): ConnectionMenuItem => ({
+    label: isApiKeyServer() ? 'Update API key' : 'Set API key',
+    onSelect: openApiKeyDialog,
+    disabled: busy(),
+    icon: 'key',
+  });
+
   const disconnectItem = (connected = true): ConnectionMenuItem => ({
     label: connected ? 'Disconnect' : 'Remove',
     onSelect: () => askRemove(connected),
@@ -204,6 +262,7 @@ export function LeftoverRow(props: {
           primary={signInAction()}
           items={[
             renameItem(),
+            apiKeyItem(),
             // A server never signed in to holds nothing to disconnect.
             disconnectItem(props.leftover.status === 'action-required'),
           ]}
@@ -219,7 +278,8 @@ export function LeftoverRow(props: {
               icon: 'disable',
             },
             renameItem(),
-            signInItem(),
+            apiKeyItem(),
+            ...(isApiKeyServer() ? [] : [signInItem()]),
             disconnectItem(),
           ]}
         />
@@ -234,7 +294,12 @@ export function LeftoverRow(props: {
               disabled={busy()}
             />
           }
-          items={[renameItem(), signInItem(), disconnectItem()]}
+          items={[
+            renameItem(),
+            apiKeyItem(),
+            ...(isApiKeyServer() ? [] : [signInItem()]),
+            disconnectItem(),
+          ]}
         />
       ))
       .exhaustive();
@@ -364,7 +429,7 @@ export function LeftoverRow(props: {
           icon={<PlugIcon />}
           name={item.title}
           kind="mcp"
-          description={item.subtitle}
+          description={serverDescription(item.subtitle, item.auth)}
           status={status()}
           statusLabel={statusLabel()}
           notices={<RowNotices notices={item.notices} app={item.title} />}
@@ -417,7 +482,7 @@ export function LeftoverRow(props: {
         onOpenChange={(open) => !open && setRenaming(false)}
         position="center"
         visibleScrim
-        class="w-100"
+        class="w-100 max-w-[calc(100vw-2rem)]"
       >
         <Panel depth={2} class="rounded-xl">
           <Panel.Header class="px-6">
@@ -450,6 +515,97 @@ export function LeftoverRow(props: {
                 size="sm"
                 disabled={!nameDraft().trim() || update.isPending}
                 onClick={saveRename}
+              >
+                {update.isPending ? 'Saving...' : 'Save'}
+              </Button>
+            </div>
+          </Panel.Body>
+        </Panel>
+      </Dialog>
+      <Dialog
+        open={editingApiKey()}
+        onOpenChange={(open) => {
+          if (!open) closeApiKeyDialog();
+        }}
+        position="center"
+        visibleScrim
+        class="w-100 max-w-[calc(100vw-2rem)]"
+      >
+        <Panel depth={2} class="rounded-xl">
+          <Panel.Header class="p-6">
+            <span class="text-ink text-sm font-semibold">
+              {isApiKeyServer() ? 'Update API key' : 'Set API key'}
+            </span>
+          </Panel.Header>
+          <Panel.Body class="p-6 flex flex-col gap-5">
+            <div class="flex flex-col gap-3">
+              <p class="text-xs text-ink-muted">
+                {isApiKeyServer()
+                  ? `Enter a new API key for ${props.leftover.title}. Existing keys are never shown.`
+                  : `Authenticate ${props.leftover.title} with a static API key instead of OAuth.`}
+              </p>
+              <label class="flex flex-col gap-1.5">
+                <span class="text-xs text-ink-muted">API Key</span>
+                <SecretInput
+                  autocomplete="new-password"
+                  icon={<KeyIcon class="size-3.5" />}
+                  saved={isApiKeyServer()}
+                  placeholder={isApiKeyServer() ? undefined : 'sk_...'}
+                  value={apiKeyDraft()}
+                  onValueChange={setApiKeyDraft}
+                  onSubmit={saveApiKey}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Escape') closeApiKeyDialog();
+                  }}
+                />
+              </label>
+              <button
+                type="button"
+                class="self-start flex items-center gap-1 text-xs text-ink-muted hover:text-ink transition-colors"
+                aria-expanded={showCustomHeader()}
+                onClick={() => setShowCustomHeader((v) => !v)}
+              >
+                <Show
+                  when={showCustomHeader()}
+                  fallback={<CaretRightIcon class="size-3 shrink-0" />}
+                >
+                  <CaretDownIcon class="size-3 shrink-0" />
+                </Show>
+                Custom header (optional)
+              </button>
+              <Show when={showCustomHeader()}>
+                <label class="flex flex-col gap-1.5">
+                  <span class="text-xs text-ink-muted">Header name</span>
+                  <input
+                    type="text"
+                    class="settings-input w-full font-mono text-xs"
+                    placeholder="X-API-Key"
+                    spellcheck={false}
+                    autocapitalize="off"
+                    autocorrect="off"
+                    value={headerNameDraft()}
+                    onInput={(e) => setHeaderNameDraft(e.currentTarget.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') saveApiKey();
+                      if (e.key === 'Escape') closeApiKeyDialog();
+                    }}
+                  />
+                  <span class="text-xs text-ink-muted">
+                    Leave blank to send{' '}
+                    <code class="font-mono">Authorization: Bearer</code>.
+                  </span>
+                </label>
+              </Show>
+            </div>
+            <div class="flex justify-end gap-2">
+              <Button variant="ghost" size="sm" onClick={closeApiKeyDialog}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                size="sm"
+                disabled={!apiKeyDraft().trim() || update.isPending}
+                onClick={saveApiKey}
               >
                 {update.isPending ? 'Saving...' : 'Save'}
               </Button>

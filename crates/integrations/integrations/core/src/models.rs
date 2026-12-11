@@ -296,6 +296,193 @@ pub enum AddedBy {
     Agent,
 }
 
+/// Maximum byte length accepted for a custom MCP server's static API key.
+const MAX_STATIC_API_KEY_LEN: usize = 8192;
+
+/// Maximum byte length accepted for a custom MCP server's HTTP header name.
+const MAX_STATIC_HEADER_NAME_LEN: usize = 128;
+
+/// HTTP framing, hop-by-hop, and MCP transport headers that must not be
+/// overridden by a custom API-key header.
+const FORBIDDEN_STATIC_AUTH_HEADERS: &[&str] = &[
+    "accept",
+    "connection",
+    "content-length",
+    "content-type",
+    "cookie",
+    "host",
+    "keep-alive",
+    "mcp-protocol-version",
+    "mcp-session-id",
+    "proxy-authenticate",
+    "proxy-authorization",
+    "proxy-connection",
+    "te",
+    "trailer",
+    "transfer-encoding",
+    "upgrade",
+];
+
+/// Why static API-key authentication for a custom MCP server was rejected.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+pub enum InvalidServerAuth {
+    /// The API key is empty (or contained only a `Bearer ` prefix).
+    #[error("the API key is empty")]
+    EmptyApiKey,
+    /// The API key exceeds the maximum allowed length.
+    #[error("the API key is too long")]
+    ApiKeyTooLong,
+    /// The API key contains control characters, newlines, or whitespace
+    /// forbidden in an HTTP header value.
+    #[error("the API key contains invalid header characters")]
+    InvalidApiKey,
+    /// The custom header name is not a valid HTTP header token or is too long.
+    #[error("invalid header name")]
+    InvalidHeaderName,
+    /// The custom header name is reserved by HTTP or MCP transport framing.
+    #[error("header `{0}` cannot be used for API key authentication")]
+    ForbiddenHeaderName(String),
+    /// Static API-key auth is only supported for custom MCP servers, not
+    /// built-in or catalog apps.
+    #[error("API key authentication is only supported for custom MCP servers")]
+    UnsupportedForApp,
+}
+
+/// Non-secret authentication metadata for a custom MCP server.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ServerAuth {
+    /// OAuth 2.1 (or anonymous if the server allows unauthenticated requests).
+    OAuth,
+    /// Static API key / Bearer token.
+    ApiKey {
+        /// Custom header name (e.g. `x-api-key`), or `None` when sent as
+        /// `Authorization: Bearer <key>`.
+        header_name: Option<String>,
+    },
+}
+
+/// Static API-key / Bearer-token credentials for a custom MCP server.
+///
+/// `Debug` redacts the secret; the raw key is never logged or returned in API
+/// responses.
+#[derive(Clone, PartialEq, Eq)]
+pub struct StaticServerAuth {
+    api_key: String,
+    header_name: Option<String>,
+}
+
+impl StaticServerAuth {
+    /// Validate and normalize a static API key and optional custom header name.
+    ///
+    /// - Rejects CR/LF/NUL/control characters to prevent header injection.
+    /// - Treats a blank or `Authorization` (case-insensitive) header name as
+    ///   default `Authorization: Bearer <key>` authentication.
+    /// - For default Bearer auth, strips an accidental leading `Bearer `
+    ///   prefix (case-insensitive) and rejects embedded whitespace.
+    pub fn new(
+        api_key: &str,
+        header_name: Option<&str>,
+    ) -> std::result::Result<Self, InvalidServerAuth> {
+        let header_name = normalize_header_name(header_name)?;
+
+        if api_key.bytes().any(|byte| byte < 0x20 || byte == 0x7f) {
+            return Err(InvalidServerAuth::InvalidApiKey);
+        }
+        let trimmed = api_key.trim_matches(' ');
+        let token = if header_name.is_none() {
+            strip_bearer_prefix(trimmed)
+        } else {
+            trimmed
+        };
+        if token.is_empty() {
+            return Err(InvalidServerAuth::EmptyApiKey);
+        }
+        if token.len() > MAX_STATIC_API_KEY_LEN {
+            return Err(InvalidServerAuth::ApiKeyTooLong);
+        }
+        if header_name.is_none() && token.bytes().any(|byte| byte.is_ascii_whitespace()) {
+            return Err(InvalidServerAuth::InvalidApiKey);
+        }
+
+        let wire_value = match &header_name {
+            None => format!("Bearer {token}"),
+            Some(_) => token.to_owned(),
+        };
+        http::HeaderValue::from_str(&wire_value).map_err(|_| InvalidServerAuth::InvalidApiKey)?;
+
+        Ok(Self {
+            api_key: token.to_owned(),
+            header_name,
+        })
+    }
+
+    /// The validated secret token (without any `Bearer ` prefix when using
+    /// default `Authorization` auth).
+    pub fn api_key(&self) -> &str {
+        &self.api_key
+    }
+
+    /// Custom lowercase HTTP header name, or `None` for default
+    /// `Authorization: Bearer <key>`.
+    pub fn header_name(&self) -> Option<&str> {
+        self.header_name.as_deref()
+    }
+
+    /// Non-secret authentication metadata describing this credential.
+    pub fn metadata(&self) -> ServerAuth {
+        ServerAuth::ApiKey {
+            header_name: self.header_name.clone(),
+        }
+    }
+}
+
+impl fmt::Debug for StaticServerAuth {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter
+            .debug_struct("StaticServerAuth")
+            .field("header_name", &self.header_name)
+            .field("api_key", &"<redacted>")
+            .finish()
+    }
+}
+
+/// Strip an accidental leading `Bearer ` prefix (case-insensitive) while
+/// leaving tokens like `bearer_123` intact.
+fn strip_bearer_prefix(value: &str) -> &str {
+    if value.len() >= 6 && value[..6].eq_ignore_ascii_case("bearer") {
+        let rest = &value[6..];
+        if rest.is_empty() || rest.starts_with(' ') {
+            return rest.trim_matches(' ');
+        }
+    }
+    value
+}
+
+fn normalize_header_name(
+    header_name: Option<&str>,
+) -> std::result::Result<Option<String>, InvalidServerAuth> {
+    let Some(raw) = header_name else {
+        return Ok(None);
+    };
+    if raw.bytes().any(|byte| byte < 0x20 || byte == 0x7f) {
+        return Err(InvalidServerAuth::InvalidHeaderName);
+    }
+    let trimmed = raw.trim_matches(' ');
+    if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("authorization") {
+        return Ok(None);
+    }
+    if trimmed.len() > MAX_STATIC_HEADER_NAME_LEN {
+        return Err(InvalidServerAuth::InvalidHeaderName);
+    }
+    let parsed = http::header::HeaderName::from_bytes(trimmed.as_bytes())
+        .map_err(|_| InvalidServerAuth::InvalidHeaderName)?;
+    let canonical = parsed.as_str();
+    if FORBIDDEN_STATIC_AUTH_HEADERS.contains(&canonical) {
+        return Err(InvalidServerAuth::ForbiddenHeaderName(canonical.to_owned()));
+    }
+    Ok(Some(canonical.to_owned()))
+}
+
 /// One app or server as the web shows it. It never says which source holds
 /// the connection.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -309,6 +496,7 @@ pub struct Connector {
     notices: Vec<Notice>,
     provider: Provider,
     icon_url: Option<String>,
+    auth: Option<ServerAuth>,
 }
 
 impl Connector {
@@ -333,12 +521,26 @@ impl Connector {
             notices: Vec::new(),
             provider,
             icon_url: None,
+            auth: None,
         }
     }
 
     /// Who provides it.
     pub fn provider(&self) -> Provider {
         self.provider
+    }
+
+    /// The same connector, carrying non-secret custom-server authentication
+    /// metadata (`None` for catalog apps).
+    #[must_use]
+    pub fn with_auth(mut self, auth: Option<ServerAuth>) -> Self {
+        self.auth = auth;
+        self
+    }
+
+    /// How a server added by URL authenticates, or `None` for a catalog app.
+    pub fn auth(&self) -> Option<&ServerAuth> {
+        self.auth.as_ref()
     }
 
     /// The same connector, identified by `icon_url`: an absolute `https:` or
@@ -746,6 +948,8 @@ pub(crate) struct Resolved<Server> {
     /// A call was refused for a scope the grant lacks: connecting again
     /// steps it up.
     pub(crate) needs_more_access: bool,
+    /// Non-secret authentication metadata for a server added by URL.
+    pub(crate) auth: Option<ServerAuth>,
 }
 
 // Clone and Debug written out so they do not require `Server: Clone + Debug`.
@@ -758,6 +962,7 @@ impl<Server> Clone for Resolved<Server> {
             surfaces: self.surfaces,
             mcp: self.mcp.clone(),
             needs_more_access: self.needs_more_access,
+            auth: self.auth.clone(),
         }
     }
 }
@@ -772,6 +977,7 @@ impl<Server> fmt::Debug for Resolved<Server> {
             .field("surfaces", &self.surfaces)
             .field("mcp", &self.mcp)
             .field("needs_more_access", &self.needs_more_access)
+            .field("auth", &self.auth)
             .finish()
     }
 }
@@ -1269,6 +1475,14 @@ pub enum ConnectorsError {
     /// The display name is empty.
     #[error("the name is empty")]
     EmptyName,
+    /// Static API-key authentication for a custom server is invalid or not
+    /// allowed for this target.
+    #[error(transparent)]
+    InvalidServerAuth(#[from] InvalidServerAuth),
+    /// The custom MCP server does not advertise OAuth discovery/registration
+    /// (for example, it requires a static API key).
+    #[error("this server does not support OAuth sign-in; configure an API key instead")]
+    OAuthNotSupported,
     /// A connect redirect names no flow this user started (unknown,
     /// expired or already finished).
     #[error("no such connect flow")]

@@ -21,6 +21,8 @@ export {
   type ConnectorStatus,
   GITHUB_CONNECTOR_KEY,
   readConnectors,
+  type ServerAuth,
+  type ServerAuthInput,
   useConnectors,
 } from './connectors';
 export {

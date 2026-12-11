@@ -18,6 +18,10 @@ export default {
   // The failure toast for connecting an app when the user's consent was
   // declined or expired, so connecting again can work
   connectAgain: '{{name}} wasn’t connected. Try connecting it again.',
+  // The failure toast for signing in to a custom MCP server that does not
+  // support OAuth discovery or registration
+  connectOAuthNotSupported:
+    '{{name}} doesn’t support OAuth sign-in. Configure an API key instead.',
   // A line on a connection or catalog app whose app is having problems; it
   // stays usable (and connectable). {{app}} is the app's name
   noticeOutage: '{{app}} is having problems right now. Calls may fail.',

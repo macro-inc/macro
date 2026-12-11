@@ -2,6 +2,7 @@ import type {
   Connector,
   ConnectorSource,
   ConnectorStatus,
+  ServerAuth,
 } from '@queries/connectors';
 import { Result } from 'neverthrow';
 import { match } from 'ts-pattern';
@@ -69,6 +70,8 @@ export type Leftover =
       source: ConnectorSource;
       /** The server's host, which handles a direct connection. */
       host: string;
+      /** Non-secret authentication metadata (OAuth vs API key). */
+      auth?: ServerAuth;
     }
   | {
       /** A catalog app. */
@@ -190,6 +193,7 @@ export function toConnectionsModel(
           notices,
           source: connector.source,
           host: urlHost(target.url),
+          auth: connector.auth ?? undefined,
         })
       )
       .with({ type: 'app' }, (target) => {

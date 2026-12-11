@@ -137,6 +137,8 @@ fn transport_class(error: &ConnectorsError) -> TransportClass {
         | ConnectorsError::SignedInAccountOnly(_)
         | ConnectorsError::ConnectMisconfigured(_)
         | ConnectorsError::EmptyName
+        | ConnectorsError::InvalidServerAuth(_)
+        | ConnectorsError::OAuthNotSupported
         | ConnectorsError::UnknownConnect
         | ConnectorsError::RefusedConnect(_) => TransportClass::Other,
     }

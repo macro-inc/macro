@@ -3,6 +3,7 @@
 //! The settings dialog and the `ConnectMcpServer` AI tool both add servers
 //! through here, so a server added either way is the same row.
 
+use integrations_core::models::StaticServerAuth;
 use integrations_outbound::guarded_http::is_public;
 use integrations_outbound::mcp_servers::models::{MacroUserIdStr, McpServerRecord};
 use integrations_outbound::mcp_servers::store::McpServerStore;
@@ -85,17 +86,19 @@ where
     }
 
     /// Add `url` to `user_id`'s servers under `server_name`, enabled and
-    /// without credentials; the user signs in afterwards through OAuth.
+    /// optionally configured with static API-key authentication.
     ///
-    /// A URL the user already has is returned as stored. Saving over it
-    /// would wipe the grant it holds.
-    #[tracing::instrument(skip(self), err)]
+    /// A URL the user already has is returned as stored when `static_auth` is
+    /// `None` so re-adding never wipes an existing grant. When `static_auth`
+    /// is provided on an existing server, its credentials and name are updated.
+    #[tracing::instrument(skip(self, static_auth), err)]
     pub async fn add(
         &self,
         user_id: MacroUserIdStr<'static>,
         url: &str,
         server_name: &str,
         added_by: AddedBy,
+        static_auth: Option<StaticServerAuth>,
     ) -> Result<AddedServer, AddServerError> {
         let url = url.trim();
         let server_name = server_name.trim();
@@ -110,12 +113,22 @@ where
             return Err(AddServerError::EmptyName);
         }
 
-        if let Some(existing) = self
+        if let Some(mut existing) = self
             .store
             .load(&user_id, url)
             .await
             .map_err(|error| AddServerError::Store(error.into()))?
         {
+            if let Some(auth) = static_auth {
+                existing.server_name = server_name.to_owned();
+                existing.static_auth = Some(auth);
+                existing.credentials = None;
+                existing.enabled = true;
+                self.store
+                    .save(&existing)
+                    .await
+                    .map_err(|error| AddServerError::Store(error.into()))?;
+            }
             return Ok(AddedServer::Existing(existing));
         }
 
@@ -125,6 +138,7 @@ where
             url: url.to_owned(),
             server_name: server_name.to_owned(),
             credentials: None,
+            static_auth,
             enabled: true,
         };
         self.store

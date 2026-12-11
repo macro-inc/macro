@@ -34,6 +34,7 @@ use {
     integrations_inbound::dto::ConnectorResponse, integrations_inbound::dto::ConnectorSource,
     integrations_inbound::dto::ConnectorStatus, integrations_inbound::dto::ConnectorTarget,
     integrations_inbound::dto::FinishConnectRequest, integrations_inbound::dto::RemovedResponse,
+    integrations_inbound::dto::ServerAuthInput, integrations_inbound::dto::ServerAuthResponse,
     integrations_inbound::dto::UpdateConnectorRequest,
     integrations_inbound::dto::VendorRevokeResponse,
 };
@@ -342,6 +343,8 @@ use utoipa::OpenApi;
                 RemovedResponse,
                 VendorRevokeResponse,
                 AddServerRequest,
+                ServerAuthInput,
+                ServerAuthResponse,
                 UpdateConnectorRequest,
                 CatalogPageResponse,
                 CatalogAppResponse,

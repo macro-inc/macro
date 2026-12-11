@@ -4,11 +4,13 @@
  * Document Cognition Service
  * OpenAPI spec version: 1.0.0
  */
+import type { ServerAuthInput } from './serverAuthInput.ts';
 
 /**
  * Changing a connection. Each field present is applied.
  */
 export interface UpdateConnectorRequest {
+  auth?: null | ServerAuthInput;
   /**
    * Turn it on or off.
    * @nullable

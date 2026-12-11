@@ -66,6 +66,7 @@ async fn a_new_url_is_stored_enabled_and_without_credentials() {
             "  https://mcp.linear.app/mcp ",
             " Linear ",
             AddedBy::User,
+            None,
         )
         .await
         .unwrap();
@@ -100,6 +101,7 @@ async fn re_adding_a_url_keeps_the_grant_it_holds() {
                 Vec::new(),
                 Some(1_000),
             )),
+            static_auth: None,
             enabled: false,
         })
         .await
@@ -112,6 +114,7 @@ async fn re_adding_a_url_keeps_the_grant_it_holds() {
             "https://mcp.linear.app/mcp",
             "Renamed",
             AddedBy::User,
+            None,
         )
         .await
         .unwrap();
@@ -129,7 +132,9 @@ async fn a_url_that_is_not_http_is_refused() {
     let directory = ServerDirectory::new(Arc::new(FakeServerStore::default()));
 
     for url in ["linear", "file:///etc/passwd", "ftp://mcp.example.com"] {
-        let result = directory.add(owner(), url, "Linear", AddedBy::User).await;
+        let result = directory
+            .add(owner(), url, "Linear", AddedBy::User, None)
+            .await;
         assert!(
             matches!(result, Err(AddServerError::InvalidUrl(_))),
             "{url}: {result:?}"
@@ -142,7 +147,13 @@ async fn an_empty_name_is_refused() {
     let directory = ServerDirectory::new(Arc::new(FakeServerStore::default()));
 
     let result = directory
-        .add(owner(), "https://mcp.linear.app/mcp", "   ", AddedBy::User)
+        .add(
+            owner(),
+            "https://mcp.linear.app/mcp",
+            "   ",
+            AddedBy::User,
+            None,
+        )
         .await;
 
     assert!(
@@ -175,7 +186,7 @@ async fn an_agent_may_not_add_a_non_public_or_cleartext_destination() {
         "https://[::ffff:127.0.0.1]/mcp",
     ] {
         let result = directory
-            .add(owner(), url, "Internal", AddedBy::Agent)
+            .add(owner(), url, "Internal", AddedBy::Agent, None)
             .await;
         assert!(
             matches!(result, Err(AddServerError::NonPublicDestination(_))),
@@ -190,7 +201,9 @@ async fn an_agent_may_add_a_public_https_destination() {
     let directory = ServerDirectory::new(Arc::new(FakeServerStore::default()));
 
     for url in ["https://mcp.linear.app/mcp", "https://8.8.8.8/mcp"] {
-        let result = directory.add(owner(), url, "Public", AddedBy::Agent).await;
+        let result = directory
+            .add(owner(), url, "Public", AddedBy::Agent, None)
+            .await;
         assert!(
             matches!(result, Ok(AddedServer::New(_))),
             "{url}: {result:?}"
@@ -203,7 +216,13 @@ async fn a_user_may_still_add_a_cleartext_or_local_destination() {
     let directory = ServerDirectory::new(Arc::new(FakeServerStore::default()));
 
     let result = directory
-        .add(owner(), "http://localhost:8080/mcp", "Local", AddedBy::User)
+        .add(
+            owner(),
+            "http://localhost:8080/mcp",
+            "Local",
+            AddedBy::User,
+            None,
+        )
         .await;
 
     assert!(matches!(result, Ok(AddedServer::New(_))), "{result:?}");

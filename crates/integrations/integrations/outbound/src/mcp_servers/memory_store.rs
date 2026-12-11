@@ -29,15 +29,42 @@ impl McpServerStore for MemoryStore {
 
     async fn save(&self, record: &McpServerRecord) -> Result<(), Self::Err> {
         let mut rows = self.rows.lock().unwrap();
-        let kept = rows
+        let previous = rows
             .iter()
             .find(|row| row.user_id == record.user_id && row.url == record.url)
-            .and_then(|row| row.credentials.clone());
+            .cloned();
         rows.retain(|row| !(row.user_id == record.user_id && row.url == record.url));
         let mut record = record.clone();
-        // As the table does: saving no credentials keeps the stored ones.
-        record.credentials = record.credentials.or(kept);
+        // Mirror PgServerRepo::save: setting OAuth credentials clears static_auth,
+        // setting static_auth clears OAuth credentials, and setting neither keeps
+        // whatever was stored.
+        if record.credentials.is_some() {
+            record.static_auth = None;
+        } else if record.static_auth.is_some() {
+            record.credentials = None;
+        } else if let Some(prev) = &previous {
+            record.credentials = prev.credentials.clone();
+            record.static_auth = prev.static_auth.clone();
+        }
+        if record.icon_url.is_none() {
+            record.icon_url = previous.and_then(|prev| prev.icon_url);
+        }
         rows.push(record);
+        Ok(())
+    }
+
+    async fn clear_static_auth(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        server_url: &str,
+    ) -> Result<(), Self::Err> {
+        let mut rows = self.rows.lock().unwrap();
+        if let Some(row) = rows
+            .iter_mut()
+            .find(|row| row.user_id == *user_id && row.url == server_url)
+        {
+            row.static_auth = None;
+        }
         Ok(())
     }
 

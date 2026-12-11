@@ -1,7 +1,9 @@
 import { ThrownResultError } from '@core/util/result';
 import {
   CONNECTOR_MISCONFIGURED,
+  CONNECTOR_OAUTH_NOT_SUPPORTED,
   CONNECTOR_UPSTREAM_UNAVAILABLE,
+  connectorBadRequestFilter,
   connectorErrorResponse,
 } from '@service-cognition/connector-errors';
 import { describe, expect, it } from 'vitest';
@@ -99,6 +101,25 @@ describe('connectFailureMessage', () => {
     }
   });
 
+  it('tells the user to use an API key when a custom server rejects OAuth', async () => {
+    const error = await rejectionFor(
+      json(400, {
+        code: 'oauth_not_supported',
+        message: 'this server does not support OAuth',
+      })
+    );
+
+    expect(error.errors[0]?.code).toBe(CONNECTOR_OAUTH_NOT_SUPPORTED);
+    expect(
+      connectFailureMessage(
+        { error, key: 'server/abc', name: 'Custom MCP' },
+        'Failed to sign in to Custom MCP'
+      )
+    ).toBe(
+      'Custom MCP doesn’t support OAuth sign-in. Configure an API key instead.'
+    );
+  });
+
   it('keeps the fallback for a code it does not know', async () => {
     const error = await rejectionFor(
       json(502, { code: 'something_new', message: 'x' })
@@ -112,5 +133,49 @@ describe('connectFailureMessage', () => {
     const error = await rejectionFor(json(404, { message: 'not yet' }));
 
     expect(error.errors[0]?.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('connectorBadRequestFilter', () => {
+  it('preserves JSON 400 validation errors from ConnectorsHttpError', async () => {
+    const result = await connectorBadRequestFilter(
+      json(400, { message: 'custom header name is reserved' })
+    );
+    expect(result).toEqual({
+      code: 'HTTP_ERROR',
+      status: 400,
+      message: 'custom header name is reserved',
+    });
+  });
+
+  it('preserves plain-text 400 validation errors', async () => {
+    const result = await connectorBadRequestFilter(
+      new Response('header name is reserved', {
+        status: 400,
+        headers: { 'Content-Type': 'text/plain; charset=utf-8' },
+      })
+    );
+    expect(result).toEqual({
+      code: 'HTTP_ERROR',
+      status: 400,
+      message: 'header name is reserved',
+    });
+  });
+
+  it('ignores non-400, malformed JSON, or missing-message responses', async () => {
+    expect(
+      await connectorBadRequestFilter(
+        new Response('server failure', {
+          status: 500,
+          headers: { 'Content-Type': 'text/plain' },
+        })
+      )
+    ).toBeUndefined();
+    expect(
+      await connectorBadRequestFilter(json(500, { message: 'server failure' }))
+    ).toBeUndefined();
+    expect(
+      await connectorBadRequestFilter(json(400, { error: 'no message key' }))
+    ).toBeUndefined();
   });
 });

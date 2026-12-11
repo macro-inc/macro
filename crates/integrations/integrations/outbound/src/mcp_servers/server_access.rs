@@ -40,6 +40,13 @@ pub enum ServerAccess {
     Anonymous,
     /// A bearer good for at least [`REFRESH_BUFFER_SECS`] more seconds.
     Bearer(String),
+    /// A custom HTTP authentication header (e.g. `X-API-Key: <token>`).
+    Header {
+        /// Validated lowercase HTTP header name.
+        name: http::HeaderName,
+        /// Sensitive HTTP header value.
+        value: http::HeaderValue,
+    },
     /// The stored grant no longer yields a token - expired with no refresh
     /// token, refused on refresh, or an authorization that never finished -
     /// and only the owner re-authorizing can mend it.
@@ -52,6 +59,7 @@ impl ServerAccess {
         match self {
             Self::Anonymous => "anonymous",
             Self::Bearer(_) => "bearer",
+            Self::Header { .. } => "header",
             Self::AuthorizationRequired => "authorization_required",
         }
     }
@@ -62,6 +70,11 @@ impl std::fmt::Debug for ServerAccess {
         match self {
             Self::Anonymous => f.write_str("Anonymous"),
             Self::Bearer(_) => f.write_str("Bearer([REDACTED])"),
+            Self::Header { name, .. } => f
+                .debug_struct("Header")
+                .field("name", name)
+                .field("value", &"[REDACTED]")
+                .finish(),
             Self::AuthorizationRequired => f.write_str("AuthorizationRequired"),
         }
     }
@@ -134,6 +147,21 @@ async fn stored_or_refreshed<S: McpServerStore>(
     http: &impl McpServerHttp,
     store: Arc<S>,
 ) -> Result<ServerAccess, AuthError> {
+    if let Some(static_auth) = &record.static_auth {
+        tracing::Span::current().record("client_kind", "static_api_key");
+        return match static_auth.header_name() {
+            None => Ok(ServerAccess::Bearer(static_auth.api_key().to_owned())),
+            Some(header_name) => {
+                let name = http::HeaderName::from_bytes(header_name.as_bytes())
+                    .map_err(|error| AuthError::InternalError(error.to_string()))?;
+                let mut value = http::HeaderValue::from_str(static_auth.api_key())
+                    .map_err(|error| AuthError::InternalError(error.to_string()))?;
+                value.set_sensitive(true);
+                Ok(ServerAccess::Header { name, value })
+            }
+        };
+    }
+
     let Some(credentials) = &record.credentials else {
         return Ok(ServerAccess::Anonymous);
     };

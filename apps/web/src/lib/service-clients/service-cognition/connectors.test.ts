@@ -2,7 +2,10 @@ import { fetchWithToken } from '@core/util/fetchWithToken';
 import { ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { cognitionApiServiceClient } from './client';
-import { connectorErrorResponse } from './connector-errors';
+import {
+  connectorBadRequestFilter,
+  connectorErrorResponse,
+} from './connector-errors';
 
 vi.mock('@core/util/fetchWithToken', () => ({
   fetchWithToken: vi.fn(async () => ok({})),
@@ -73,6 +76,7 @@ describe('connector routes', () => {
             name: 'Docs',
             url: 'https://mcp.example.com/mcp',
           }),
+          errorResponseFilter: connectorBadRequestFilter,
         },
       ],
       [
@@ -85,7 +89,11 @@ describe('connector routes', () => {
       ],
       [
         `${TEAMMATE_BASE}/server/aHR0cHM6Ly94`,
-        { method: 'PATCH', body: JSON.stringify({ enabled: false }) },
+        {
+          method: 'PATCH',
+          body: JSON.stringify({ enabled: false }),
+          errorResponseFilter: connectorBadRequestFilter,
+        },
       ],
       [`${TEAMMATE_BASE}/app/linear`, { method: 'DELETE' }],
     ]);

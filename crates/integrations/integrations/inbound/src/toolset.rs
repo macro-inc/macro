@@ -269,7 +269,7 @@ where
     let url = ServerUrl::parse(&server.url)
         .map_err(|error| ConnectorToolError::Refused(error.to_string()))?;
     let connector = connectors
-        .add_server(user, url.clone(), &server.server_name, AddedBy::Agent)
+        .add_server(user, url.clone(), &server.server_name, AddedBy::Agent, None)
         .await
         .map_err(|error| tool_error(error, "Could not save the MCP server."))?;
 

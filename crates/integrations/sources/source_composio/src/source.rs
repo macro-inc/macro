@@ -418,6 +418,7 @@ impl ComposioSource {
             icon: None,
             enabled: row.enabled,
             grant,
+            auth: None,
             mcp: connection
                 .clone()
                 .map(|connection| connection as Arc<dyn McpConnection<McpServer>>),
@@ -640,6 +641,9 @@ impl Source<McpServer> for ComposioSource {
                 self.repo.set_enabled(user, &[slug], *enabled).await?
             }
             ConnectionChange::Name(name) => self.repo.rename(user, &[slug], name).await?,
+            ConnectionChange::StaticAuth(_) => {
+                return Err(refusal(SourceRefusal::Unsupported(key.clone())));
+            }
         };
         if changed == 0 {
             return Err(refusal(SourceRefusal::NotFound(key.clone())));

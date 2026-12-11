@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT user_id, url, server_name, credentials, enabled, icon_url\n            FROM mcp_servers\n            WHERE user_id = $1 AND url = $2\n            ",
+  "query": "\n            SELECT user_id, url, server_name, credentials, static_auth, enabled, icon_url\n            FROM mcp_servers\n            WHERE user_id = $1\n            ORDER BY created_at\n            ",
   "describe": {
     "columns": [
       {
@@ -25,18 +25,22 @@
       },
       {
         "ordinal": 4,
+        "name": "static_auth",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 5,
         "name": "enabled",
         "type_info": "Bool"
       },
       {
-        "ordinal": 5,
+        "ordinal": 6,
         "name": "icon_url",
         "type_info": "Text"
       }
     ],
     "parameters": {
       "Left": [
-        "Text",
         "Text"
       ]
     },
@@ -45,9 +49,10 @@
       false,
       false,
       true,
+      true,
       false,
       true
     ]
   },
-  "hash": "a51f82700638f96da614f4d66f4c6c743ada5d94620f3bd77c3e2612cf902d66"
+  "hash": "169aac0b95533ef546e1f550aaf27be29cf16d1d1df2dcc3251cb84c3d840ef2"
 }

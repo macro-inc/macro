@@ -126,7 +126,7 @@ async fn a_server_added_by_url_lists_and_an_agent_may_add_only_public_https() {
     let wiki = ServerUrl::parse("https://wiki.example.com/mcp").unwrap();
 
     connectors
-        .add_server(&user(), wiki.clone(), "Wiki", AddedBy::Agent)
+        .add_server(&user(), wiki.clone(), "Wiki", AddedBy::Agent, None)
         .await
         .unwrap();
     let servers = connectors
@@ -138,7 +138,7 @@ async fn a_server_added_by_url_lists_and_an_agent_may_add_only_public_https() {
     let local = ServerUrl::parse("http://localhost:9/mcp").unwrap();
     assert!(
         connectors
-            .add_server(&user(), local, "Local", AddedBy::Agent)
+            .add_server(&user(), local, "Local", AddedBy::Agent, None)
             .await
             .is_err()
     );

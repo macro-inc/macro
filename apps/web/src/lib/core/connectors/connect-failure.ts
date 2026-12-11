@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import {
   CONNECTOR_MISCONFIGURED,
+  CONNECTOR_OAUTH_NOT_SUPPORTED,
   CONNECTOR_RECONNECT_REQUIRED,
   CONNECTOR_UPSTREAM_UNAVAILABLE,
 } from '@service-cognition/connector-errors';
@@ -43,5 +44,9 @@ export function connectFailureMessage(
     });
   if (thrownResultErrorHasCode(failure.error, CONNECTOR_RECONNECT_REQUIRED))
     return t('settingsIntegrations.connectAgain', { name: failure.name });
+  if (thrownResultErrorHasCode(failure.error, CONNECTOR_OAUTH_NOT_SUPPORTED))
+    return t('settingsIntegrations.connectOAuthNotSupported', {
+      name: failure.name,
+    });
   return fallback;
 }

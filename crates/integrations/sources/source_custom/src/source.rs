@@ -9,7 +9,9 @@
 
 use crate::server_directory::{self, AddServerError, ServerDirectory};
 use crate::server_icon::server_icon;
-use integrations_core::models::{AddedBy, ConnectStep, ConnectorId, ConnectorKey, ServerUrl};
+use integrations_core::models::{
+    AddedBy, ConnectStep, ConnectorId, ConnectorKey, InvalidServerAuth, ServerUrl, StaticServerAuth,
+};
 use integrations_core::ports::SourceRefusal;
 use integrations_core::serving::{SourceApp, SourceAppId};
 use integrations_core::source::{
@@ -166,7 +168,14 @@ where
     #[tracing::instrument(name = "custom.connect", skip_all, err)]
     async fn connect(&self, request: ConnectRequest<'_>) -> Result<ConnectStep, Report> {
         match request.target {
-            ConnectTarget::Server(url) => self.rows.sign_in(request.user, url).await,
+            ConnectTarget::Server(url) => {
+                let overlays = self.overlays.overlays().await?;
+                if overlays.is_built_in(url) {
+                    self.rows.sign_in(request.user, url).await
+                } else {
+                    self.rows.sign_in_custom(request.user, url).await
+                }
+            }
             ConnectTarget::App(app) => {
                 let slug = ConnectorId::parse(app.as_str()).map_err(Report::new)?;
                 Err(SourceRefusal::Unsupported(ConnectorKey::App(slug)).into())
@@ -233,24 +242,46 @@ where
     O: OAuthClient,
     anyhow::Error: From<S::Err>,
 {
-    /// Add `url` to the user's servers under `name`, enabled and not yet
-    /// signed in to. A URL the user already has, in any spelling, is
-    /// returned as it stands: saving over it would wipe its grant. An agent
-    /// may only add a public `https` server ([`SourceRefusal::NonPublic`]);
-    /// an empty name is [`SourceRefusal::EmptyName`]. A server added at a
-    /// built-in address is stored all the same and answered as that app's
-    /// row; from then on the native source lists it.
-    #[tracing::instrument(name = "custom.add_server", skip(self, user, name), err)]
+    /// Add `url` to the user's servers under `name`, enabled and optionally
+    /// configured with static API-key authentication. A URL the user already
+    /// has, in any spelling, is returned as it stands when `static_auth` is
+    /// `None` (saving over it would wipe its grant). An agent may only add a
+    /// public `https` server ([`SourceRefusal::NonPublic`]); an empty name is
+    /// [`SourceRefusal::EmptyName`]. A server added at a built-in address
+    /// cannot use static API-key auth; without static auth it is stored and
+    /// answered as that app's row.
+    #[tracing::instrument(name = "custom.add_server", skip(self, user, name, static_auth), err)]
     async fn add_server(
         &self,
         user: &UserId,
         url: &ServerUrl,
         name: &str,
         added_by: AddedBy,
+        static_auth: Option<StaticServerAuth>,
     ) -> Result<SourceConnection<McpServer>, Report> {
         let overlays = self.overlays.overlays().await?;
+        if overlays.is_built_in(url) && static_auth.is_some() {
+            return Err(
+                SourceRefusal::InvalidServerAuth(InvalidServerAuth::UnsupportedForApp).into(),
+            );
+        }
         let apps = || overlays.apps_at(url).map(SourceAppId::from).collect();
-        if let Some(record) = self.rows.row_at(user, url).await? {
+        if let Some(mut record) = self.rows.row_at(user, url).await? {
+            if let Some(auth) = static_auth {
+                let trimmed = name.trim();
+                if trimmed.is_empty() {
+                    return Err(SourceRefusal::EmptyName.into());
+                }
+                trimmed.clone_into(&mut record.server_name);
+                record.static_auth = Some(auth);
+                record.credentials = None;
+                record.enabled = true;
+                self.rows
+                    .store()
+                    .save(&record)
+                    .await
+                    .map_err(|error| anyhow::Error::from(error).into_rootcause())?;
+            }
             return Ok(self.added(url, record, apps()));
         }
 
@@ -259,7 +290,7 @@ where
             AddedBy::Agent => server_directory::AddedBy::Agent,
         };
         let added = ServerDirectory::new(self.rows.store().clone())
-            .add(user.clone(), url.as_str(), name, added_by)
+            .add(user.clone(), url.as_str(), name, added_by, static_auth)
             .await
             .map_err(|error| match error {
                 AddServerError::NonPublicDestination(_) => {

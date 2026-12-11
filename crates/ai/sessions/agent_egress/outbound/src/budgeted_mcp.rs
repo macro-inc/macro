@@ -87,6 +87,11 @@ impl BudgetLane {
     pub fn of(account: MacroUserIdStr<'static>, upstream: &UpstreamCall) -> Self {
         let mut key = upstream.url().to_string();
         for (name, value) in upstream.scope_headers() {
+            // Sensitive headers carry credentials (e.g. a custom API key header);
+            // never include them in the plaintext budget-lane key.
+            if value.is_sensitive() {
+                continue;
+            }
             key.push('\n');
             key.push_str(name.as_str());
             key.push(':');

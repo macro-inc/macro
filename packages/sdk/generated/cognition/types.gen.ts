@@ -40,6 +40,7 @@ export type ActivityReports = {
  * Adding a server by URL.
  */
 export type AddServerRequest = {
+    auth?: null | ServerAuthInput;
     /**
      * Its display name; its tools are listed under it.
      */
@@ -639,7 +640,7 @@ export type ConfirmedNotionWrites = {
  * What a failed connect means for the user, for clients that branch on it.
  * A provider outage is an `UpstreamErrorResponse` instead.
  */
-export type ConnectErrorCode = 'connect_misconfigured' | 'reconnect_required';
+export type ConnectErrorCode = 'connect_misconfigured' | 'reconnect_required' | 'oauth_not_supported';
 
 /**
  * The body of a connect that failed for a reason the client can explain.
@@ -723,6 +724,7 @@ export type Connector = {
      * Whether its connection provides the app's REST API.
      */
     api: boolean;
+    auth?: null | ServerAuth;
     /**
      * Whether the user can connect it from here.
      */
@@ -2473,6 +2475,38 @@ export type SendChatMessageResponse = {
 };
 
 /**
+ * Non-secret authentication metadata for a custom MCP server.
+ */
+export type ServerAuth = {
+    type: 'oauth';
+} | {
+    /**
+     * Custom HTTP header name when not using `Authorization: Bearer`.
+     */
+    headerName?: string | null;
+    type: 'apiKey';
+};
+
+/**
+ * Authentication configuration supplied when adding or updating a custom MCP
+ * server.
+ */
+export type ServerAuthInput = {
+    type: 'oauth';
+} | {
+    /**
+     * API key or bearer token (encrypted at rest, never returned).
+     */
+    apiKey: string;
+    /**
+     * Optional custom HTTP header name (e.g. `X-API-Key`). Omit to send
+     * `Authorization: Bearer <apiKey>`.
+     */
+    headerName?: string | null;
+    type: 'apiKey';
+};
+
+/**
  * Request body for [`set_pricing_handler`].
  */
 export type SetPricingRequest = {
@@ -3006,6 +3040,7 @@ export type UpdateChannelSharePermission = {
  * Changing a connection. Each field present is applied.
  */
 export type UpdateConnectorRequest = {
+    auth?: null | ServerAuthInput;
     /**
      * Turn it on or off.
      */

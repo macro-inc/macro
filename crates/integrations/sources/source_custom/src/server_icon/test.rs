@@ -10,6 +10,7 @@ fn record(name: &str, icon_url: Option<&str>) -> McpServerRecord {
         url: String::new(),
         server_name: name.to_owned(),
         credentials: None,
+        static_auth: None,
         enabled: true,
         icon_url: icon_url.map(str::to_owned),
     }

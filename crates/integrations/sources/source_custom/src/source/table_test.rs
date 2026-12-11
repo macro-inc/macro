@@ -52,6 +52,7 @@ fn record(owner: &str, url: &str, credentials: Option<StoredCredentials>) -> Mcp
         url: url.to_owned(),
         server_name: "Wiki".to_owned(),
         credentials,
+        static_auth: None,
         enabled: true,
     }
 }

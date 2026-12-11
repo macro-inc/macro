@@ -15,6 +15,7 @@ import {
 } from '../ai-usage-limit';
 import {
   type ConnectorErrorCode,
+  connectorBadRequestFilter,
   connectorErrorResponse,
 } from './connector-errors';
 import type { AddServerRequest } from './generated/schemas/addServerRequest';
@@ -174,6 +175,7 @@ export const cognitionApiServiceClient = {
       await dcsFetch<Connector>(connectorsPath(account), {
         method: 'POST',
         body: JSON.stringify(body),
+        errorResponseFilter: connectorBadRequestFilter,
       })
     ).map((result) => result);
   },
@@ -234,12 +236,13 @@ export const cognitionApiServiceClient = {
     });
   },
 
-  /** Turn a connection on or off, or rename it. */
+  /** Turn a connection on or off, rename it, or update its auth credentials. */
   async updateConnector(args: ConnectorArgs & UpdateConnectorRequest) {
     const { key, account, ...body } = args;
     return await dcsFetch(`${connectorsPath(account)}/${key}`, {
       method: 'PATCH',
       body: JSON.stringify(body),
+      errorResponseFilter: connectorBadRequestFilter,
     });
   },
 

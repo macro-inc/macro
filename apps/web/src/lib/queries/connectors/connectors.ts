@@ -17,6 +17,8 @@ export type {
   Connector,
   ConnectorSource,
   ConnectorStatus,
+  ServerAuth,
+  ServerAuthInput,
 } from '@service-cognition/generated/schemas';
 
 /** GitHub's connector key. Its connection may be the Macro GitHub account link. */

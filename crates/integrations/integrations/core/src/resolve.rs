@@ -223,6 +223,7 @@ pub(crate) fn resolve<Server>(
             surfaces,
             mcp,
             needs_more_access: connection.grant == GrantState::NeedsScope,
+            auth: connection.auth,
         });
     }
 

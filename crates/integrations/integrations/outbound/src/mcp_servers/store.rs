@@ -74,6 +74,19 @@ pub trait McpServerStore: Send + Sync + 'static {
             Ok(())
         }
     }
+
+    /// Clear any stored static API-key credentials on the user's row at
+    /// `server_url`, leaving OAuth credentials and display fields untouched.
+    fn clear_static_auth(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        server_url: &str,
+    ) -> impl Future<Output = Result<(), Self::Err>> + Send {
+        async move {
+            let _ = (user_id, server_url);
+            Ok(())
+        }
+    }
 }
 
 /// Port for establishing a connection to an MCP server.

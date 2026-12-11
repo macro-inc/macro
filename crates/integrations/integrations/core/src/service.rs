@@ -17,8 +17,8 @@ use crate::discovery::{
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
     ConnectRedirect, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
-    ConnectorsError, FinishedConnect, McpConnections, McpHandle, Permitted, Result, ServerUrl,
-    Sought, Status, Surfaces, Upstream, VendorRevocation,
+    ConnectorsError, FinishedConnect, InvalidServerAuth, McpConnections, McpHandle, Permitted,
+    Result, ServerUrl, Sought, StaticServerAuth, Status, Surfaces, Upstream, VendorRevocation,
 };
 use crate::ports::{CatalogStore, DialedServer, McpRuntime, SourceRefusal};
 use crate::resolve::{self, Held, Resolution};
@@ -182,14 +182,16 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         redirect: &ConnectRedirect,
     ) -> impl Future<Output = Result<FinishedConnect>> + Send;
 
-    /// Add a server by URL, enabled and not yet signed in to. A URL the user
-    /// already has is returned as it stands.
+    /// Add a server by URL, enabled and optionally configured with static API-key
+    /// authentication. A URL the user already has is returned as it stands when
+    /// `static_auth` is `None`.
     fn add_server(
         &self,
         user: &MacroUserIdStr<'static>,
         url: ServerUrl,
         name: &str,
         added_by: AddedBy,
+        static_auth: Option<StaticServerAuth>,
     ) -> impl Future<Output = Result<Connector>> + Send;
 
     /// Turn a connection on or off.
@@ -206,6 +208,14 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
         name: &str,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Set or clear static API-key authentication on a custom server added by URL.
+    fn set_static_auth(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+        auth: Option<StaticServerAuth>,
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Remove a connection, and answer what happened at the vendor where its
@@ -655,7 +665,8 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                 )
                 .needing_more_access(resolved.needs_more_access)
                 .with_notices(row.map(|row| table.notices(row)).unwrap_or_default())
-                .with_icon(icon),
+                .with_icon(icon)
+                .with_auth(resolved.auth.clone()),
             );
         }
         for (key, (name, serving)) in uncounted {
@@ -867,6 +878,8 @@ fn refusal_error(report: rootcause::Report) -> ConnectorsError {
         SourceRefusal::Misconfigured => ConnectorsError::ConnectMisconfigured(report),
         // Only a connect is refused this way, and its caller names the key.
         SourceRefusal::SignedInAccountOnly => ConnectorsError::Internal(report),
+        SourceRefusal::InvalidServerAuth(error) => ConnectorsError::InvalidServerAuth(error),
+        SourceRefusal::OAuthNotSupported => ConnectorsError::OAuthNotSupported,
     }
 }
 
@@ -1272,13 +1285,18 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         Ok(FinishedConnect::new(finished.user, connectors))
     }
 
-    #[tracing::instrument(name = "connectors.add_server", skip(self, user, name), err)]
+    #[tracing::instrument(
+        name = "connectors.add_server",
+        skip(self, user, name, static_auth),
+        err
+    )]
     async fn add_server(
         &self,
         user: &MacroUserIdStr<'static>,
         url: ServerUrl,
         name: &str,
         added_by: AddedBy,
+        static_auth: Option<StaticServerAuth>,
     ) -> Result<Connector> {
         if name.trim().is_empty() {
             return Err(ConnectorsError::EmptyName);
@@ -1291,7 +1309,7 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
             .ok_or_else(not_found)?;
         let directory = registered.servers_capability().ok_or_else(not_found)?;
         let added = directory
-            .add_server(user, &url, name, added_by)
+            .add_server(user, &url, name, added_by, static_auth)
             .await
             .map_err(refusal_error)?;
 
@@ -1337,6 +1355,30 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
             return Err(ConnectorsError::EmptyName);
         }
         let change = ConnectionChange::Name(name.to_owned());
+        for (registered, handle) in self.holding(user, key).await? {
+            registered
+                .source()
+                .update(user, &handle, &change)
+                .await
+                .map_err(refusal_error)?;
+        }
+
+        Ok(())
+    }
+
+    #[tracing::instrument(name = "connectors.set_static_auth", skip(self, user, auth), err)]
+    async fn set_static_auth(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+        auth: Option<StaticServerAuth>,
+    ) -> Result<()> {
+        if !matches!(key, ConnectorKey::Server(_)) {
+            return Err(ConnectorsError::InvalidServerAuth(
+                InvalidServerAuth::UnsupportedForApp,
+            ));
+        }
+        let change = ConnectionChange::StaticAuth(auth);
         for (registered, handle) in self.holding(user, key).await? {
             registered
                 .source()

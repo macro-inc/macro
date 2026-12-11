@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE mcp_servers\n            SET static_auth = NULL, updated_at = NOW()\n            WHERE user_id = $1 AND url = $2\n              AND static_auth IS NOT NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "235bab2e005652f1df63a8c77c49e206fd049675efe279b7033bc800cac053ec"
+}

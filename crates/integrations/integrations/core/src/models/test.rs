@@ -136,3 +136,80 @@ fn an_integrations_display_name_is_its_slug_in_words() {
 fn an_integration_id_is_kept_as_written() {
     assert_eq!(ConnectorId::parse("alpha_v2").unwrap().as_str(), "alpha_v2");
 }
+
+#[test]
+fn static_server_auth_strips_bearer_prefix_and_redacts_debug() {
+    let auth = StaticServerAuth::new("  Bearer   sk_test_12345  ", None).unwrap();
+    assert_eq!(auth.api_key(), "sk_test_12345");
+    assert_eq!(auth.header_name(), None);
+    assert_eq!(auth.metadata(), ServerAuth::ApiKey { header_name: None });
+    assert!(!format!("{auth:?}").contains("sk_test_12345"));
+
+    // Lowercase prefix and Authorization header normalize to default Bearer.
+    let lower = StaticServerAuth::new("bearer sk_lower", Some("Authorization")).unwrap();
+    assert_eq!(lower.api_key(), "sk_lower");
+    assert_eq!(lower.header_name(), None);
+
+    // Tokens that merely begin with "bearer" without a space are kept intact.
+    let intact = StaticServerAuth::new("bearer_token_value", None).unwrap();
+    assert_eq!(intact.api_key(), "bearer_token_value");
+}
+
+#[test]
+fn static_server_auth_accepts_custom_header_and_normalizes_name() {
+    let auth = StaticServerAuth::new("key-abc", Some(" X-API-Key ")).unwrap();
+    assert_eq!(auth.api_key(), "key-abc");
+    assert_eq!(auth.header_name(), Some("x-api-key"));
+    assert_eq!(
+        auth.metadata(),
+        ServerAuth::ApiKey {
+            header_name: Some("x-api-key".to_owned()),
+        }
+    );
+}
+
+#[test]
+fn static_server_auth_rejects_injection_empty_and_forbidden_headers() {
+    assert_eq!(
+        StaticServerAuth::new("", None),
+        Err(InvalidServerAuth::EmptyApiKey)
+    );
+    assert_eq!(
+        StaticServerAuth::new("Bearer   ", None),
+        Err(InvalidServerAuth::EmptyApiKey)
+    );
+    assert_eq!(
+        StaticServerAuth::new("sk_123\r\nX-Injected: evil", None),
+        Err(InvalidServerAuth::InvalidApiKey)
+    );
+    assert_eq!(
+        StaticServerAuth::new("sk_123\n", None),
+        Err(InvalidServerAuth::InvalidApiKey)
+    );
+    assert_eq!(
+        StaticServerAuth::new("sk_123\0", None),
+        Err(InvalidServerAuth::InvalidApiKey)
+    );
+    assert_eq!(
+        StaticServerAuth::new("sk_with space", None),
+        Err(InvalidServerAuth::InvalidApiKey)
+    );
+    assert_eq!(
+        StaticServerAuth::new("sk_123", Some("X-Bad\r\nHeader")),
+        Err(InvalidServerAuth::InvalidHeaderName)
+    );
+    assert_eq!(
+        StaticServerAuth::new("sk_123", Some("Bad Header")),
+        Err(InvalidServerAuth::InvalidHeaderName)
+    );
+    assert_eq!(
+        StaticServerAuth::new("sk_123", Some("Host")),
+        Err(InvalidServerAuth::ForbiddenHeaderName("host".to_owned()))
+    );
+    assert_eq!(
+        StaticServerAuth::new("sk_123", Some("Mcp-Session-Id")),
+        Err(InvalidServerAuth::ForbiddenHeaderName(
+            "mcp-session-id".to_owned()
+        ))
+    );
+}

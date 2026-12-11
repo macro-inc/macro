@@ -10,6 +10,7 @@ import type {
   AddServerRequest,
   Connector,
   RemovedConnector,
+  ServerAuthInput,
 } from '@service-cognition/generated/schemas';
 import { useMutation } from '@tanstack/solid-query';
 import { match } from 'ts-pattern';
@@ -27,7 +28,11 @@ import {
  * manages (an agent teammate), that account; without one it is the viewer's.
  */
 type Target = { key: string; account?: string };
-type UpdateVariables = Target & { enabled?: boolean; name?: string };
+type UpdateVariables = Target & {
+  enabled?: boolean;
+  name?: string;
+  auth?: ServerAuthInput;
+};
 type Snapshot = { previous: Connector[] | undefined };
 
 async function updateConnector(variables: UpdateVariables) {

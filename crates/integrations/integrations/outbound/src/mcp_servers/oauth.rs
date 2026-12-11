@@ -311,6 +311,7 @@ where
             url: pending.server_url,
             server_name: pending.server_name,
             credentials: Some(credentials.clone()),
+            static_auth: None,
             enabled: true,
         };
 

@@ -1,5 +1,6 @@
 use crate::mcp_servers::persisting_credential_store::PersistingCredentialStore;
 use crate::mcp_servers::store::{McpConnector, McpServerHttp, McpServerStore};
+use integrations_core::models::StaticServerAuth;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::{McpServer, client_info};
 use rmcp::service::{ClientInitializeError, ServiceExt};
@@ -7,6 +8,7 @@ use rmcp::transport::StreamableHttpClientTransport;
 use rmcp::transport::auth::{AuthClient, StoredCredentials};
 use rmcp::transport::streamable_http_client::StreamableHttpClientTransportConfig;
 use serde::{Deserialize, Serialize};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -59,6 +61,9 @@ pub struct McpServerRecord {
     /// The OAuth credentials.
     #[serde(skip)]
     pub credentials: Option<StoredCredentials>,
+    /// Static API-key / Bearer-token credentials for a custom MCP server.
+    #[serde(skip)]
+    pub static_auth: Option<StaticServerAuth>,
     /// Whether the user has this toolset enabled.
     pub enabled: bool,
     /// The icon the server names in its MCP `serverInfo`, recorded when
@@ -89,6 +94,26 @@ impl McpConnector for McpServerRecord {
         server_store: Arc<S>,
     ) -> anyhow::Result<McpServer> {
         http.check_url(&url::Url::parse(&self.url)?)?;
+        if let Some(static_auth) = &self.static_auth {
+            let config = match static_auth.header_name() {
+                None => StreamableHttpClientTransportConfig::with_uri(&*self.url)
+                    .auth_header(static_auth.api_key()),
+                Some(header_name) => {
+                    let name = http::header::HeaderName::from_bytes(header_name.as_bytes())?;
+                    let mut value = http::HeaderValue::from_str(static_auth.api_key())?;
+                    value.set_sensitive(true);
+                    let mut headers = HashMap::new();
+                    headers.insert(name, value);
+                    StreamableHttpClientTransportConfig::with_uri(&*self.url)
+                        .custom_headers(headers)
+                }
+            };
+            let transport = StreamableHttpClientTransport::with_client(http.transport(), config);
+            let server = handshake(client_info().serve(transport)).await?;
+            self.record_icon(&server, &*server_store).await;
+            return Ok(server);
+        }
+
         let config = StreamableHttpClientTransportConfig::with_uri(&*self.url);
         match &self.credentials {
             Some(credentials) => {

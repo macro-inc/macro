@@ -152,6 +152,7 @@ fn toggle_row(url: &str, name: &str, enabled: bool) -> McpServerRecord {
         url: url.to_owned(),
         server_name: name.to_owned(),
         credentials: None,
+        static_auth: None,
         enabled,
     }
 }

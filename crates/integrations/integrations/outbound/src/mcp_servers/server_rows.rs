@@ -11,7 +11,9 @@ use crate::mcp_servers::server_access::{
     ServerAccess, now_epoch_secs, server_access, unexpired_access_token,
 };
 use crate::mcp_servers::store::{McpConnector, McpServerStore, OAuthClient};
-use integrations_core::models::{ConnectRedirect, ConnectStep, ConnectorKey, ServerUrl, Upstream};
+use integrations_core::models::{
+    ConnectRedirect, ConnectStep, ConnectorKey, ServerAuth, ServerUrl, StaticServerAuth, Upstream,
+};
 use integrations_core::ports::{GrantState, SourceRefusal};
 use integrations_core::served::{ConnectionRef, ServedBy};
 use integrations_core::serving::SourceAppId;
@@ -108,7 +110,19 @@ where
         let id = ConnectionRef::of_user_server(&record.user_id, url.as_str());
         let by = self.served_by(id.clone(), &url, apps.first());
         let key = ConnectorKey::Server(url);
-        let grant = grant(record.credentials.as_ref(), now_epoch_secs());
+        let grant = grant(
+            record.credentials.as_ref(),
+            record.static_auth.as_ref(),
+            now_epoch_secs(),
+        );
+        let auth = if apps.is_empty() {
+            Some(match &record.static_auth {
+                Some(static_auth) => static_auth.metadata(),
+                None => ServerAuth::OAuth,
+            })
+        } else {
+            None
+        };
         SourceConnection {
             id,
             key: key.clone(),
@@ -117,6 +131,7 @@ where
             icon: None,
             enabled: record.enabled,
             grant,
+            auth,
             mcp: Some(Arc::new(StoredMcp {
                 key,
                 by,
@@ -132,6 +147,27 @@ where
     /// authorization server. The row need not exist yet: redeeming the
     /// redirect stores it, under the host's name if it was never added.
     pub async fn sign_in(&self, user: &UserId, url: &ServerUrl) -> Result<ConnectStep, Report> {
+        self.sign_in_inner(user, url, false).await
+    }
+
+    /// Like [`sign_in`](Self::sign_in), for a user-added custom server outside
+    /// Macro's built-in directory: non-transient OAuth discovery or
+    /// registration refusals become [`SourceRefusal::OAuthNotSupported`] so
+    /// callers can direct the user to static API-key authentication.
+    pub async fn sign_in_custom(
+        &self,
+        user: &UserId,
+        url: &ServerUrl,
+    ) -> Result<ConnectStep, Report> {
+        self.sign_in_inner(user, url, true).await
+    }
+
+    async fn sign_in_inner(
+        &self,
+        user: &UserId,
+        url: &ServerUrl,
+        map_oauth_not_supported: bool,
+    ) -> Result<ConnectStep, Report> {
         if is_github(url) {
             return Err(SourceRefusal::Unsupported(ConnectorKey::Server(url.clone())).into());
         }
@@ -143,7 +179,14 @@ where
             .oauth
             .start_authorization(user, &server_url, &server_name)
             .await
-            .into_rootcause()?;
+            .map_err(|error| {
+                if map_oauth_not_supported && is_oauth_not_supported(&error) {
+                    tracing::info!(error = ?error, "MCP server does not support OAuth sign-in");
+                    Report::from(SourceRefusal::OAuthNotSupported)
+                } else {
+                    error.into_rootcause()
+                }
+            })?;
 
         Ok(ConnectStep::OpenUrl(Url::parse(&authorization_url)?))
     }
@@ -197,16 +240,16 @@ where
     }
 
     /// Whether the user's row at `url` holds a grant: a sign-in to it came
-    /// back.
+    /// back, or it has static API-key authentication.
     pub async fn signed_in(&self, user: &UserId, url: &ServerUrl) -> Result<bool, Report> {
         Ok(self
             .row_at(user, url)
             .await?
-            .is_some_and(|record| record.credentials.is_some()))
+            .is_some_and(|record| record.credentials.is_some() || record.static_auth.is_some()))
     }
 
-    /// Toggle or rename the user's row at `url`, saved in the spelling it
-    /// was stored under, its grant kept.
+    /// Toggle, rename, or update static auth on the user's row at `url`, saved
+    /// in the spelling it was stored under.
     pub async fn update(
         &self,
         user: &UserId,
@@ -225,6 +268,17 @@ where
                     return Err(SourceRefusal::EmptyName.into());
                 }
                 name.clone_into(&mut record.server_name);
+            }
+            ConnectionChange::StaticAuth(Some(static_auth)) => {
+                record.static_auth = Some(static_auth.clone());
+                record.credentials = None;
+            }
+            ConnectionChange::StaticAuth(None) => {
+                return self
+                    .store
+                    .clear_static_auth(user, &record.url)
+                    .await
+                    .map_err(|error| anyhow::Error::from(error).into_rootcause());
             }
         }
         self.store
@@ -300,24 +354,25 @@ impl<S: McpServerStore> McpConnection<McpServer> for StoredMcp<S> {
         }])
     }
 
-    /// The stored bearer, refreshed and written back first if it is about to
-    /// expire; no bearer for a server added without signing in.
+    /// The stored credential (static API key or OAuth bearer, refreshed and
+    /// written back first if about to expire); no credential for a server
+    /// added without auth.
     async fn upstream(&self) -> Result<Upstream, Report> {
         let url = Url::parse(&self.record.url)?;
         let access = server_access(&self.record, &self.by, &self.http, self.store.clone()).await?;
+        let mut headers = http::HeaderMap::new();
         let bearer = match access {
             ServerAccess::Anonymous => None,
             ServerAccess::Bearer(token) => Some(token),
+            ServerAccess::Header { name, value } => {
+                headers.insert(name, value);
+                None
+            }
             ServerAccess::AuthorizationRequired => {
                 return Err(SourceRefusal::NeedsReauth(self.key.clone()).into());
             }
         };
-        Ok(Upstream::new(
-            url,
-            bearer,
-            http::HeaderMap::new(),
-            self.by.clone(),
-        ))
+        Ok(Upstream::new(url, bearer, headers, self.by.clone()))
     }
 }
 
@@ -327,7 +382,14 @@ impl<S: McpServerStore> McpConnection<McpServer> for StoredMcp<S> {
 /// the refresh token, see [`server_access`]). Dead is what the proxy would
 /// answer "authorization required" for without asking the server: a sign-in
 /// that never finished, or an expired token with no refresh token.
-pub fn grant(credentials: Option<&StoredCredentials>, now_epoch_secs: u64) -> GrantState {
+pub fn grant(
+    credentials: Option<&StoredCredentials>,
+    static_auth: Option<&StaticServerAuth>,
+    now_epoch_secs: u64,
+) -> GrantState {
+    if static_auth.is_some() {
+        return GrantState::Working;
+    }
     let Some(credentials) = credentials else {
         return GrantState::Missing;
     };
@@ -341,6 +403,26 @@ pub fn grant(credentials: Option<&StoredCredentials>, now_epoch_secs: u64) -> Gr
     }
 
     GrantState::Working
+}
+
+/// Whether an OAuth start error means the server does not support OAuth
+/// discovery or dynamic client registration (e.g. returns 401/404 on
+/// `/.well-known/oauth-*` or `/register` because it expects a static API key).
+/// Transient network / 5xx / 429 discovery failures (`DiscoveryRequestFailed`)
+/// are intentionally excluded so outages are not misreported as unsupported.
+fn is_oauth_not_supported(error: &anyhow::Error) -> bool {
+    matches!(
+        error.downcast_ref::<AuthError>(),
+        Some(
+            AuthError::NoAuthorizationSupport
+                | AuthError::MetadataError(_)
+                | AuthError::ProtectedResourceMetadataInvalid { .. }
+                | AuthError::AuthorizationServersUnavailable { .. }
+                | AuthError::RegistrationFailed(_)
+                | AuthError::PkceUnsupported
+                | AuthError::AuthorizationRequired
+        )
+    )
 }
 
 /// The name a server signed in to before it was added goes by: its host.

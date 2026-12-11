@@ -73,6 +73,7 @@ fn record() -> McpServerRecord {
         url: "https://mcp.linear.app/mcp".to_string(),
         server_name: "Linear".to_string(),
         credentials: None,
+        static_auth: None,
         enabled: true,
     }
 }

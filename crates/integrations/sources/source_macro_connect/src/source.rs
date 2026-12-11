@@ -224,6 +224,7 @@ impl ConnectorSource {
             icon: None,
             enabled: row.enabled,
             grant: grant_state,
+            auth: None,
             mcp: provided.mcp().then(|| app.clone() as _),
             api: provided.api().then_some(app as Arc<dyn ApiConnection>),
         })
@@ -649,6 +650,9 @@ impl Source<McpServer> for ConnectorSource {
                 self.repo.set_enabled(user, &[provider], *enabled).await?
             }
             ConnectionChange::Name(name) => self.repo.rename(user, &[provider], name).await?,
+            ConnectionChange::StaticAuth(_) => {
+                return Err(refusal(SourceRefusal::Unsupported(key.clone())));
+            }
         };
         if changed == 0 {
             return Err(refusal(SourceRefusal::NotFound(key.clone())));

@@ -97,6 +97,7 @@ impl OAuthClient for FakeOAuth {
             url: sign_in.server_url,
             server_name: "Signed in".to_owned(),
             credentials: Some(granted("fresh")),
+            static_auth: None,
             enabled: true,
         })
     }

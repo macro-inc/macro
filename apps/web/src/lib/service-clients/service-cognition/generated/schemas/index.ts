@@ -171,6 +171,8 @@ export * from './sendChatMessagePayload.ts';
 export * from './sendChatMessageResponse.ts';
 export * from './sendConfirmedEmail200.ts';
 export * from './sendConfirmedEmailBody.ts';
+export * from './serverAuth.ts';
+export * from './serverAuthInput.ts';
 export * from './setPricingRequest.ts';
 export * from './sharePermissionV2.ts';
 export * from './skillContentResponse.ts';

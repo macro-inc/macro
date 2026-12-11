@@ -3,7 +3,7 @@
 //! operation, and the catalog tables' store and writer. Only the source
 //! crates and `integration_catalog` implement these.
 
-use crate::models::{ConnectorKey, ServerUrl};
+use crate::models::{ConnectorKey, InvalidServerAuth, ServerUrl};
 use crate::served::{CallScope, ServedBy};
 use std::sync::Arc;
 
@@ -68,6 +68,13 @@ pub enum SourceRefusal {
     /// made for a managed account.
     #[error("only the signed-in account can make this connection")]
     SignedInAccountOnly,
+    /// Static API-key authentication is invalid or not allowed for this target.
+    #[error(transparent)]
+    InvalidServerAuth(#[from] InvalidServerAuth),
+    /// The server does not advertise OAuth discovery or dynamic client
+    /// registration (for example, it requires a static API key).
+    #[error("this server does not support OAuth sign-in; configure an API key instead")]
+    OAuthNotSupported,
 }
 
 /// What a caller may ask of the tools an [`McpRuntime`] builds besides

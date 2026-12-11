@@ -134,7 +134,7 @@ async fn a_server_added_through_the_composed_services_is_usable(pool: PgPool) {
     let wiki = ServerUrl::parse(WIKI).unwrap();
 
     let added = connectors
-        .add_server(&owner, wiki.clone(), "Wiki", AddedBy::User)
+        .add_server(&owner, wiki.clone(), "Wiki", AddedBy::User, None)
         .await
         .unwrap();
     assert_eq!(*added.key(), ConnectorKey::Server(wiki.clone()));
@@ -201,6 +201,7 @@ async fn the_catalog_lists_what_serves(pool: PgPool) {
             ServerUrl::parse(WIKI).unwrap(),
             "Wiki",
             AddedBy::User,
+            None,
         )
         .await
         .unwrap();
