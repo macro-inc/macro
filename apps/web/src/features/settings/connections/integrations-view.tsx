@@ -171,7 +171,10 @@ function ConnectionsContent(props: IntegrationsViewProps) {
       when={importSlackChannels()}
       fallback={
         <Show
-          when={ready() && view.provider()}
+          when={
+            (ready() || (error() && view.provider() === 'github')) &&
+            view.provider()
+          }
           keyed
           fallback={
             <SettingsPage

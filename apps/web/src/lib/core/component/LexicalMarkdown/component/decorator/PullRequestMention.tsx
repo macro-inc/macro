@@ -762,7 +762,10 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
     }
     const synced = syncedEntity();
     // Until its lookup settles, the opener resolves the PR itself.
-    pullRequests.open(synced ? { entity: synced } : { id: props.id, url }, e);
+    pullRequests.open(
+      synced ? { entity: synced, url } : { id: props.id, url },
+      e
+    );
   };
 
   if (editor) {

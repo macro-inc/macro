@@ -3,6 +3,12 @@ import {
   type SplitLocation,
   useOptionalSplitRouter,
 } from '@app/lib/split-router';
+import {
+  type GithubPullRequestOpenTarget,
+  githubExternalUrl,
+  githubPullRequestOpenTarget,
+  openGithubPullRequestsOnGithub,
+} from '@app/preferences/github-pull-request-open';
 import { paneRoute } from '@app/routes/app-route';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { SplitPanelContext } from '@components/app/split-layout/context';
@@ -60,8 +66,15 @@ export type PullRequestDestination =
  */
 export function pullRequestDestination(
   target: Pick<PullRequestTarget, 'id' | 'url'>,
-  known: ForeignEntity | null | undefined
+  known: ForeignEntity | null | undefined,
+  openTarget: GithubPullRequestOpenTarget = 'macro'
 ): PullRequestDestination {
+  if (openTarget === 'github') {
+    const externalUrl =
+      githubExternalUrl(target.url) ??
+      githubExternalUrl(pullRequestGithubUrl(known ?? undefined));
+    if (externalUrl) return { kind: 'github', url: externalUrl };
+  }
   if (known) return { kind: 'app', id: known.id };
   if (known === undefined && target.id) return { kind: 'app', id: target.id };
   // openExternalUrl refuses any scheme it can't open safely.
@@ -213,16 +226,19 @@ export function usePullRequestOpener() {
     event?: MouseEvent | KeyboardEvent | null,
     options?: OpenPullRequestOptions
   ) => {
+    const openTarget = githubPullRequestOpenTarget();
     const known = target.entity ?? readCachedPullRequest(lookup(target));
-    if (!known) refresh(target);
-    const destination = pullRequestDestination(target, known);
+    const destination = pullRequestDestination(target, known, openTarget);
+    if (!known && !(openTarget === 'github' && destination.kind === 'github')) {
+      refresh(target);
+    }
     if (destination.kind === 'app') {
       const newSplit =
         options?.newSplit ??
         openInNewSplitForMention(event?.shiftKey, event != null);
       if (openInApp(destination.id, newSplit, options?.referredFrom)) return;
     }
-    // Not synced or not readable, or no router to open it in: GitHub.
+    // Not synced or not readable, user prefers GitHub, or no router to open it in: GitHub.
     const url =
       destination.kind === 'github'
         ? destination.url
@@ -232,9 +248,15 @@ export function usePullRequestOpener() {
 
   /** Warm the lookup (and the PR view, once known) on navigation intent. */
   const prefetch = (target: PullRequestTarget) => {
+    if (openGithubPullRequestsOnGithub() && githubExternalUrl(target.url)) {
+      return;
+    }
     const known = target.entity ?? readCachedPullRequest(lookup(target));
-    if (known) preload(known.id);
-    else refresh(target);
+    if (known) {
+      if (!openGithubPullRequestsOnGithub()) preload(known.id);
+    } else {
+      refresh(target);
+    }
   };
 
   return { open, prefetch };

@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { tryOpenGithubPullRequestExternally } from '@app/preferences/github-pull-request-open';
 import { GithubPullRequestStatusIcon } from '@components/app/side-panel';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { USE_MACRO_PR_SUMMARY_BLOCK } from '@core/constant/featureFlags';
@@ -119,6 +120,7 @@ export function PullRequestPill(props: { pr: GithubPullRequest }): JSX.Element {
   const foreignEntityId = () =>
     USE_MACRO_PR_SUMMARY_BLOCK ? props.pr.foreignEntityId : undefined;
   const navHandlers = useSplitNavigationHandler<HTMLButtonElement>((event) => {
+    if (tryOpenGithubPullRequestExternally(props.pr.url)) return;
     const id = foreignEntityId();
     if (!id) return;
     openWithSplit(

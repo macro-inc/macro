@@ -3,6 +3,7 @@ import { searchTypeOperator } from '@app/features/next-soup/core/search-operator
 import { createGlobalSearchOpener } from '@app/features/next-soup/open-search';
 import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { t } from '@app/lib/i18n';
+import { tryOpenGithubPullRequestExternally } from '@app/preferences/github-pull-request-open';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { ReferredFrom } from '@components/app/split-layout/layoutManager';
@@ -52,6 +53,9 @@ export function createCommandResultOpener(
     openInNewSplit: boolean
   ) => {
     if (isGithubPrEntity(item.data)) {
+      if (tryOpenGithubPullRequestExternally(item.data.metadata.url)) {
+        return true;
+      }
       if (USE_MACRO_PR_SUMMARY_BLOCK) {
         const result = openWithSplit(
           { type: 'pr', id: item.data.id },

@@ -204,6 +204,13 @@ describe('individual settings search', () => {
     expect(search('slack import')[0].tab).toBe('Connected');
     expect(search('team github')[0].tab).toBe('Connected');
   });
+  it('finds the GitHub pull request click preference under Integrations', () => {
+    expect(
+      search('github pull request').find(
+        (result) => result.title === 'When clicking a GitHub pull request'
+      )
+    ).toMatchObject({ tab: 'Connected', target: 'github' });
+  });
   it('finds and targets each integration row by name', () => {
     expect(search('granola')[0]).toMatchObject({
       tab: 'Connected',

@@ -1,5 +1,6 @@
 import { createCalendarRange } from '@app/features/calendar-view/calendar-range';
 import { createSearchParamsCodec } from '@app/lib/split-router';
+import { setGithubPullRequestOpenTarget } from '@app/preferences/github-pull-request-open';
 import {
   previewBlockTarget,
   previewCalendarTarget,
@@ -1443,6 +1444,70 @@ describe('Hosted details and Drive document routing', () => {
         preferNewSplit: true,
       })
     );
+  });
+
+  it('opens GitHub pull requests directly on GitHub when preferred and falls back without a URL', async () => {
+    const openWithSplit = vi.fn(() => ({ status: 'unavailable' }));
+    setGlobalSplitManager({
+      paneShowing: vi.fn(),
+      activeSplit: vi.fn(),
+      openWithSplit,
+    } as never);
+    setGithubPullRequestOpenTarget('github');
+
+    const prEntity = {
+      type: 'foreign',
+      id: 'pr-1',
+      foreignSource: 'github_pull_request',
+      metadata: { url: 'https://github.com/example/repo/pull/1' },
+    } as EntityData;
+
+    try {
+      await openEntityInSplitFromUnifiedList(prEntity, {
+        openInNewSplit: true,
+      });
+
+      expect(operationMocks.openExternalUrl).toHaveBeenCalledWith(
+        'https://github.com/example/repo/pull/1'
+      );
+      expect(openWithSplit).not.toHaveBeenCalled();
+
+      // Explicit in-app actions (context menu split/tab) and history-merged
+      // stepping (j/k, Prev/Next) stay inside Macro.
+      operationMocks.openExternalUrl.mockClear();
+      await openEntityInSplitFromUnifiedList(prEntity, {
+        openInNewSplit: true,
+        forceInApp: true,
+      });
+      await openEntityInSplitFromUnifiedList(prEntity, {
+        mergeHistory: true,
+      });
+      expect(operationMocks.openExternalUrl).not.toHaveBeenCalled();
+      expect(openWithSplit).toHaveBeenCalledTimes(2);
+
+      openWithSplit.mockClear();
+      operationMocks.openExternalUrl.mockClear();
+      openEntityInNewTab({ entity: prEntity });
+      expect(operationMocks.openExternalUrl).toHaveBeenCalledWith(
+        'https://github.com/example/repo/pull/1'
+      );
+
+      operationMocks.openExternalUrl.mockClear();
+      await openEntityInSplitFromUnifiedList(
+        {
+          type: 'foreign',
+          id: 'pr-no-url',
+          foreignSource: 'github_pull_request',
+          metadata: { url: '' },
+        } as EntityData,
+        { openInNewSplit: false }
+      );
+
+      expect(operationMocks.openExternalUrl).not.toHaveBeenCalled();
+      expect(openWithSplit).toHaveBeenCalled();
+    } finally {
+      setGithubPullRequestOpenTarget('macro');
+    }
   });
 
   it('keeps task documents as legacy task blocks on touch', async () => {

@@ -154,10 +154,11 @@ export function NotificationsInbox() {
               isOpen: calendarPreview.isOpen,
               refocus: calendarPreview.refocus,
             }}
-            onOpen={(row, { newSplit, newTab, notification }) =>
+            onOpen={(row, { newSplit, newTab, forceInApp, notification }) =>
               openNotificationInSplit(row, {
                 newSplit,
                 newTab,
+                forceInApp,
                 notification,
                 splitHandle: panel.handle,
                 passwords,

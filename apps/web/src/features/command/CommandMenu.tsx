@@ -7,6 +7,10 @@ import {
   TraceFlow,
   usePending,
 } from '@app/observability/flow';
+import {
+  githubExternalUrl,
+  openGithubPullRequestsOnGithub,
+} from '@app/preferences/github-pull-request-open';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import {
@@ -166,11 +170,19 @@ export function CommandMenu() {
   });
 
   const handleSelect = (item: CommandMenuItem) => {
+    const opensPrInApp =
+      isEntityItem(item) &&
+      isGithubPrEntity(item.data) &&
+      USE_MACRO_PR_SUMMARY_BLOCK &&
+      !(
+        openGithubPullRequestsOnGithub() &&
+        githubExternalUrl(item.data.metadata.url)
+      );
     CommandState.setFocusDestinationOnClose(
       isEntityItem(item) &&
         (item.bucket === 'initiative' ||
-          (item.data.type !== 'foreign' &&
-            (!isGithubPrEntity(item.data) || USE_MACRO_PR_SUMMARY_BLOCK)))
+          opensPrInApp ||
+          item.data.type !== 'foreign')
     );
     if (
       destinationTakesKeyboard(item) ||
@@ -644,7 +656,15 @@ function CommandSearchMenu(
   const selectedOpensInSplit = () => {
     const item = selectedItem();
     if (!item || !isEntityItem(item)) return false;
-    if (isGithubPrEntity(item.data)) return USE_MACRO_PR_SUMMARY_BLOCK;
+    if (isGithubPrEntity(item.data)) {
+      return (
+        USE_MACRO_PR_SUMMARY_BLOCK &&
+        !(
+          openGithubPullRequestsOnGithub() &&
+          githubExternalUrl(item.data.metadata.url)
+        )
+      );
+    }
     return item.data.type !== 'foreign';
   };
   const selectedIsSearch = () => {

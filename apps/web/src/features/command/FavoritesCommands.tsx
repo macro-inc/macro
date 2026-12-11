@@ -1,15 +1,20 @@
 import { FavoriteIcon } from '@app/features/favorites/FavoriteIcon';
 import { t } from '@app/lib/i18n';
+import { tryOpenGithubPullRequestExternally } from '@app/preferences/github-pull-request-open';
 import {
   favoriteSplitContent,
   useFavoriteDisplayName,
 } from '@app/util/favorites';
+import { usePrForeignEntityQuery } from '@block-pr/data/queries';
+import { pullRequestGithubUrl } from '@block-pr/util/pr-github-url';
+import { prHtmlUrl } from '@block-pr/util/prKey';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { createHotkeyGroup, registerHotkey } from '@core/hotkey/hotkeys';
 import { registerScope } from '@core/hotkey/utils';
 import Star from '@icon/system/regular/star.svg';
 import { useFavoritesData } from '@queries/favorites/favorites';
+import { readCachedPullRequest } from '@queries/storage/pr-mention';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { createEffect, createRoot, onCleanup } from 'solid-js';
 import { CommandState } from './state';
@@ -37,7 +42,19 @@ export function FavoritesCommands() {
   const favoritesData = useFavoritesData();
   const { openWithSplit } = useSplitLayout();
 
-  const openFavorite = (favorite: Favorite) => {
+  const openFavorite = (favorite: Favorite, githubUrl?: string) => {
+    if (favorite.entityType === 'foreign_entity') {
+      const url =
+        githubUrl ||
+        pullRequestGithubUrl(
+          readCachedPullRequest({ id: favorite.entityId }) ?? undefined
+        );
+      if (tryOpenGithubPullRequestExternally(url)) {
+        CommandState.close();
+        CommandState.setQuery('');
+        return;
+      }
+    }
     const result = openWithSplit(favoriteSplitContent(favorite), {
       referredFrom: 'kommand-menu',
       allowDuplicate: favorite.entityType === 'foreign_entity',
@@ -86,12 +103,21 @@ export function FavoritesCommands() {
     disposeFavoritePreviews = createRoot((dispose) => {
       list.forEach((favorite) => {
         const description = useFavoriteDisplayName(favorite);
+        const prQuery =
+          favorite.entityType === 'foreign_entity'
+            ? usePrForeignEntityQuery(() => favorite.entityId)
+            : undefined;
         dynamicGroup.add(
           registerHotkey({
             scopeId: FAVORITES_COMMAND_SCOPE,
             description,
             keyDownHandler: () => {
-              openFavorite(favorite);
+              const prData =
+                prQuery && !prQuery.isPending ? prQuery.data : undefined;
+              const githubUrl = prData
+                ? prData.pullRequest.url || prHtmlUrl(prData.prRef)
+                : undefined;
+              openFavorite(favorite, githubUrl);
               return true;
             },
             commandPaletteIcon: (props) => (

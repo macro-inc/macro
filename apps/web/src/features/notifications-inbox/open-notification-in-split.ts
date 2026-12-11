@@ -19,6 +19,8 @@ type OpenOptions = {
   newSplit: boolean;
   /** Open in a new desktop tab, as this split's open would. */
   newTab?: boolean;
+  /** Keep explicit context-menu split/tab opens inside Macro. */
+  forceInApp?: boolean;
   splitHandle: SplitHandle;
   passwords?: PasswordsVisibility;
 };
@@ -105,16 +107,28 @@ async function openStackNotification(
   const manager = globalSplitManager();
   const opened =
     manager &&
-    (await openNotification(
-      notification,
-      manager,
-      options.newSplit,
-      {
-        fileType: 'fileType' in entity ? entity.fileType : undefined,
-        subType: 'subType' in entity ? entity.subType : undefined,
-      },
-      options.splitHandle
-    ));
+    (await (options.forceInApp
+      ? openNotification(
+          notification,
+          manager,
+          options.newSplit,
+          {
+            fileType: 'fileType' in entity ? entity.fileType : undefined,
+            subType: 'subType' in entity ? entity.subType : undefined,
+          },
+          options.splitHandle,
+          { forceInApp: true }
+        )
+      : openNotification(
+          notification,
+          manager,
+          options.newSplit,
+          {
+            fileType: 'fileType' in entity ? entity.fileType : undefined,
+            subType: 'subType' in entity ? entity.subType : undefined,
+          },
+          options.splitHandle
+        )));
   if (!opened || opened.isErr()) {
     // Notification-only teams never fall back to a generic entity page.
     if (entity.type === 'team') return;
@@ -122,6 +136,7 @@ async function openStackNotification(
       openInNewSplit: options.newSplit,
       splitHandle: options.splitHandle,
       commentOnTouch: true,
+      ...(options.forceInApp ? { forceInApp: true } : {}),
     });
     return;
   }
@@ -173,6 +188,7 @@ export function openNotificationInSplit(
           splitHandle: options.splitHandle,
           channelFallbackName: rowChannelName(row),
           commentOnTouch: true,
+          ...(options.forceInApp ? { forceInApp: true } : {}),
         });
   const opening = options.newTab ? openInNewTab(open) : open();
   if (opening) fireAndForget(opening, 'notifications-inbox');

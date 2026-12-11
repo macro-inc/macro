@@ -237,14 +237,25 @@ export function useGithubItem(
     return (
       <Switch
         fallback={
-          <Show when={connectable()}>
-            <ConnectAction
-              label="Connect"
-              ariaLabel="Connect GitHub"
-              onClick={startConnect}
-              loading={busy()}
-            />
-          </Show>
+          <ConnectionRowActions
+            primary={
+              <Show when={connectable()}>
+                <ConnectAction
+                  label="Connect"
+                  ariaLabel="Connect GitHub"
+                  onClick={startConnect}
+                  loading={busy()}
+                />
+              </Show>
+            }
+            items={[
+              {
+                label: 'Settings',
+                icon: 'settings',
+                onSelect: () => view.openProvider('github'),
+              },
+            ]}
+          />
         }
       >
         <Match
@@ -254,6 +265,14 @@ export function useGithubItem(
           }
         >
           <ConnectionRowActions
+            primary={
+              <ConnectAction
+                label="Manage"
+                variant="neutral"
+                ariaLabel="Manage GitHub"
+                onClick={() => view.openProvider('github')}
+              />
+            }
             items={[
               ...(link.linked()
                 ? [
@@ -264,11 +283,6 @@ export function useGithubItem(
                     },
                   ]
                 : []),
-              {
-                label: 'Agent tools',
-                icon: 'settings',
-                onSelect: () => view.openProvider('github'),
-              },
               {
                 label: 'Disconnect',
                 icon: 'disconnect',
@@ -292,6 +306,11 @@ export function useGithubItem(
               />
             }
             items={[
+              {
+                label: 'Settings',
+                icon: 'settings',
+                onSelect: () => view.openProvider('github'),
+              },
               {
                 label: 'Disconnect',
                 icon: 'disconnect',

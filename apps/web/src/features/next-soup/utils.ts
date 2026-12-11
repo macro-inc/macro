@@ -32,6 +32,7 @@ import {
 } from '@app/features/soup/entity-notifications';
 import { replacePaneSearchParams } from '@app/lib/split-router';
 import { beginInteraction } from '@app/observability/flow';
+import { tryOpenGithubPullRequestExternally } from '@app/preferences/github-pull-request-open';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { CALENDAR_BLOCK_ID } from '@block-calendar/types';
 import {
@@ -261,6 +262,12 @@ export const openEntityInNewTab = ({
   location?: SearchLocation;
 }) => {
   if (entity.type === 'team') return;
+  if (
+    isGithubPrEntity(entity) &&
+    tryOpenGithubPullRequestExternally(entity.metadata.url)
+  ) {
+    return;
+  }
   location ??= getRowClickFallbackLocation(entity);
   // Build URL for the entity
   let entityPath: string;
@@ -383,6 +390,8 @@ interface OpenEntityOptions {
    * `openEntity`); the notification list opens the comment, its point.
    */
   commentOnTouch?: boolean;
+  /** Keep explicit in-app actions (context menu split/tab, drag-drop) in Macro. */
+  forceInApp?: boolean;
 }
 
 /**
@@ -731,6 +740,13 @@ const openEntity = async (
   }
 
   if (isGithubPrEntity(entity)) {
+    if (
+      !options.forceInApp &&
+      !mergeHistory &&
+      tryOpenGithubPullRequestExternally(entity.metadata.url)
+    ) {
+      return;
+    }
     if (USE_MACRO_PR_SUMMARY_BLOCK) {
       const content = { type: 'pr' as const, id: entity.id };
       const result = splitManager.openWithSplit(

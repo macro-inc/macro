@@ -14,6 +14,7 @@ import { projectClaim } from '@app/features/projects/project-content';
 import { t } from '@app/lib/i18n';
 import { SplitRouter, useClaim } from '@app/lib/split-router';
 import { markEmailReadOnOpen } from '@app/preferences/email-read-on-open';
+import { tryOpenGithubPullRequestExternally } from '@app/preferences/github-pull-request-open';
 import {
   createPreviewSelectionGuard,
   type PreviewYieldOptions,
@@ -38,8 +39,10 @@ import { deepEqual } from '@core/util/compareUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
 import EmptyStateInboxTrayGraphic from '@design/empty-state-inbox-tray.svg';
+import { isGithubPrEntity } from '@entity';
 import { formatTimestamp } from '@entity/utils/timestamp';
 import CheckIcon from '@icon/system/regular/check.svg';
+import { githubNotificationUrls } from '@notifications/notification-navigation';
 import type { UnifiedNotification } from '@notifications/types';
 import { useMutationUndoContext } from '@queries/undo';
 import { createElementSize } from '@solid-primitives/resize-observer';
@@ -147,6 +150,8 @@ export type NotificationsViewProps = {
       newSplit: boolean;
       /** Open in a new desktop tab instead of this split. */
       newTab?: boolean;
+      /** Keep explicit context-menu split/tab opens inside Macro. */
+      forceInApp?: boolean;
       notification?: UnifiedNotification;
     }
   ) => void;
@@ -439,6 +444,20 @@ export function NotificationsView(props: NotificationsViewProps) {
       if (!row) return;
       const notification = notificationOf(item);
       dropMove();
+      const activatedEntity = rowEntity(row, notification);
+      if (isGithubPrEntity(activatedEntity)) {
+        const urls = githubNotificationUrls(
+          notification ?? row.content.notifications[0]
+        );
+        if (
+          tryOpenGithubPullRequestExternally(urls.primary) ||
+          tryOpenGithubPullRequestExternally(urls.fallback) ||
+          tryOpenGithubPullRequestExternally(activatedEntity.metadata.url)
+        ) {
+          markSeen(row);
+          return;
+        }
+      }
       // Phones show one pane: open in place.
       if (isTouchDevice()) {
         markSeen(row);
@@ -679,7 +698,7 @@ export function NotificationsView(props: NotificationsViewProps) {
     open: ({ row, notification }, { newSplit, newTab }) => {
       dropMove();
       markSeen(row);
-      props.onOpen(row, { newSplit, newTab, notification });
+      props.onOpen(row, { newSplit, newTab, forceInApp: true, notification });
     },
     restoreFocus: focusList,
   };

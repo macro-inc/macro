@@ -1,4 +1,9 @@
 import { t } from '@app/lib/i18n';
+import {
+  githubPullRequestOpenTarget,
+  parseGithubPullRequestOpenTarget,
+  setGithubPullRequestOpenTarget,
+} from '@app/preferences/github-pull-request-open';
 import { toast } from '@core/component/Toast/Toast';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -10,11 +15,13 @@ import {
 import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { match } from 'ts-pattern';
+import { SettingsSelect } from '../components/settings-select';
 import { type ConnectionState, StatusDot } from '../integration-ui';
 import {
   IntegrationRow,
   SettingsCard,
   SettingsPage,
+  SettingsRow,
   SettingsSection,
 } from '../primitives';
 import { AiGrantActions } from './ai-grant-actions';
@@ -191,6 +198,9 @@ export function AiProviderPage(props: {
           </Show>
         </SettingsCard>
       </SettingsSection>
+      <Show when={props.provider === 'github'}>
+        <GithubPullRequestOpenSetting />
+      </Show>
       <Show
         when={
           props.provider === 'slack' &&
@@ -213,5 +223,49 @@ export function AiProviderPage(props: {
         onClose={() => setDisconnect(null)}
       />
     </SettingsPage>
+  );
+}
+
+/**
+ * Per-device preference for whether clicking a GitHub pull request opens
+ * Macro's native PR view or goes straight to github.com.
+ */
+export function GithubPullRequestOpenSetting() {
+  return (
+    <SettingsSection
+      title={t('settingsIntegrations.githubPullRequests')}
+      target="When clicking a GitHub pull request"
+    >
+      <SettingsCard>
+        <SettingsRow
+          stackOnNarrow
+          label={t('settingsIntegrations.githubPullRequestClick')}
+          description={t(
+            'settingsIntegrations.githubPullRequestClickDescription'
+          )}
+        >
+          <SettingsSelect
+            label={t('settingsIntegrations.githubPullRequestClick')}
+            class="w-full @[460px]:w-auto @[460px]:min-w-48"
+            options={[
+              {
+                id: 'macro',
+                name: t('settingsIntegrations.githubPullRequestOpenInMacro'),
+              },
+              {
+                id: 'github',
+                name: t('settingsIntegrations.githubPullRequestOpenOnGithub'),
+              },
+            ]}
+            value={githubPullRequestOpenTarget()}
+            onChange={(id) =>
+              setGithubPullRequestOpenTarget(
+                parseGithubPullRequestOpenTarget(id)
+              )
+            }
+          />
+        </SettingsRow>
+      </SettingsCard>
+    </SettingsSection>
   );
 }

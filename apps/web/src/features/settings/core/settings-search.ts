@@ -376,6 +376,13 @@ const SETTINGS: Setting[] = [
   },
   {
     tab: 'Connected',
+    title: 'When clicking a GitHub pull request',
+    target: 'GitHub',
+    keywords:
+      'github pull request pr entity open macro native external browser link click',
+  },
+  {
+    tab: 'Connected',
     title: 'Slack',
     target: 'Slack',
     keywords: 'chat messages channels agent tools mcp connect',

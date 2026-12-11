@@ -23,7 +23,11 @@ const copyLink = makeCopyLinkAction({ silent: true });
 /** A pull request's right-click actions, for list rows and board cards alike. */
 export function ReviewContextMenuContent(props: {
   review: GithubPullRequestEntity;
-  onOpen: (foreignEntityId: string, newSplit: boolean) => void;
+  onOpen: (
+    foreignEntityId: string,
+    newSplit: boolean,
+    options?: { url?: string; forceInApp?: boolean }
+  ) => void;
 }) {
   return (
     <ContextMenu.Portal>
@@ -34,7 +38,7 @@ export function ReviewContextMenuContent(props: {
           disabled={!globalSplitManager()?.canAppendSplit()}
           onClick={() => {
             if (globalSplitManager()?.canAppendSplit())
-              props.onOpen(props.review.id, true);
+              props.onOpen(props.review.id, true, { forceInApp: true });
           }}
         />
         <Show when={canOpenInNewTab()}>
@@ -42,7 +46,9 @@ export function ReviewContextMenuContent(props: {
             icon={ArrowSquareOutIcon}
             text={t('entityActions.openInNewTab')}
             onClick={() =>
-              openInNewTab(() => props.onOpen(props.review.id, false))
+              openInNewTab(() =>
+                props.onOpen(props.review.id, false, { forceInApp: true })
+              )
             }
           />
         </Show>

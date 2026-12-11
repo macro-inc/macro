@@ -372,6 +372,7 @@ export function SplitHeader(props: {
         splitHandle: panel.handle,
         allowDuplicate: true,
         notificationSource,
+        forceInApp: true,
       }),
       'open-entity-in-split'
     );

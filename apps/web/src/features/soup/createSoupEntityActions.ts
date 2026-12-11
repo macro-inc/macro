@@ -433,6 +433,7 @@ export function createSoupEntityActions(
         notificationSource,
         channelNavigation: viewContext.channelNavigation,
         channelReadScope: viewContext.channelReadScope,
+        forceInApp: true,
       });
     };
 

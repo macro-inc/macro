@@ -18,12 +18,17 @@ import {
   useParams,
 } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
+import {
+  githubExternalUrl,
+  tryOpenGithubPullRequestExternally,
+} from '@app/preferences/github-pull-request-open';
 import { reviewsPrRoute, reviewsSplitRoute } from '@app/routes/routes';
 import { PR_ORIGIN_TOOLS } from '@block-pr/data/pr-origin';
 import {
   prLinksTarget,
   usePrLinksQuery,
 } from '@block-pr/queries/pr-links-query';
+import { pullRequestGithubUrl } from '@block-pr/util/pr-github-url';
 import { type PillTabItem, PillTabs } from '@components/app/mobile/PillTabs';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
@@ -39,6 +44,7 @@ import {
 } from '@entity';
 import { GithubLabelPill } from '@entity/components/GithubLabelPill';
 import { useGithubLinkStatusQuery } from '@queries/auth/github-link';
+import { readCachedPullRequest } from '@queries/storage/pr-mention';
 import { makePersisted } from '@solid-primitives/storage';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -233,7 +239,27 @@ function ReviewsRoot() {
       { route: reviewsSplitRoute, params: {} },
       { search: searchForTab(next) }
     );
-  const openReview = (foreignEntityId: string, newSplit: boolean) => {
+  const openReview = (
+    foreignEntityId: string,
+    newSplit: boolean,
+    options?: { url?: string; forceInApp?: boolean }
+  ) => {
+    if (!options?.forceInApp) {
+      const url =
+        githubExternalUrl(options?.url) ??
+        githubExternalUrl(
+          source.reviews().find((review) => review.id === foreignEntityId)
+            ?.metadata.url
+        ) ??
+        githubExternalUrl(
+          pullRequestGithubUrl(
+            readCachedPullRequest({ id: foreignEntityId }) ?? undefined
+          )
+        );
+      if (tryOpenGithubPullRequestExternally(url)) {
+        return;
+      }
+    }
     if (newSplit) {
       const tabSearchParams = reviewsTabSearchCodec.serialize({ tab: scope() });
       const content = reviewsHostedContent(

@@ -78,7 +78,11 @@ export type ReviewsListProps = {
   hasFilters: boolean;
   onClearSearch: () => void;
   onClearFilters: () => void;
-  onOpen: (foreignEntityId: string, newSplit: boolean) => void;
+  onOpen: (
+    foreignEntityId: string,
+    newSplit: boolean,
+    options?: { url?: string; forceInApp?: boolean }
+  ) => void;
   links: ReviewsListLinks;
 };
 

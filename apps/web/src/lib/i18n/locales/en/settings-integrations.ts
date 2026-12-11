@@ -59,4 +59,15 @@ export default {
   connectThirdPartyTitle: 'Connect {{app}}',
   // The button that goes on to connect, after that notice
   connectThirdPartyContinue: 'Continue',
+  // Section heading on Settings → Integrations → GitHub for pull request behavior
+  githubPullRequests: 'Pull requests',
+  // Row label choosing where clicking a GitHub pull request opens
+  githubPullRequestClick: 'When clicking a GitHub pull request',
+  // Helper text under that row
+  githubPullRequestClickDescription:
+    'Choose whether pull requests open in Macro or directly on GitHub.',
+  // Option to open pull requests in Macro's native PR view (default)
+  githubPullRequestOpenInMacro: 'Open in Macro',
+  // Option to open pull requests directly on github.com
+  githubPullRequestOpenOnGithub: 'Open on GitHub',
 };

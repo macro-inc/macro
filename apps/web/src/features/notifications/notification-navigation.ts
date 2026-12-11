@@ -4,6 +4,7 @@ import { crmRecordContent } from '@app/features/crm/crm-hosted-content';
 import { requestComputerSetup } from '@app/features/settings/computers/primitives/setup-request';
 import { requestRuntimeShare } from '@app/features/settings/runtimeSettingsState';
 import { analytics } from '@app/lib/analytics';
+import { tryOpenGithubPullRequestExternally } from '@app/preferences/github-pull-request-open';
 import { paneRoute } from '@app/routes/app-route';
 import {
   channelFallbackNameState,
@@ -425,11 +426,40 @@ type OpenNotificationFromIdError =
   | NavigationDeferredError
   | NavigationFailedError;
 
+/**
+ * GitHub URLs carried by a GitHub pull request notification: for check runs,
+ * `primary` prefers the check run URL and `fallback` keeps the PR URL.
+ */
+export function githubNotificationUrls(
+  notification: UnifiedNotification | undefined
+): { primary?: string; fallback?: string } {
+  const meta = notification?.notification_metadata;
+  if (!meta) return {};
+  if (
+    meta.tag !== 'github_pr_status_changed' &&
+    meta.tag !== 'github_review_requested' &&
+    meta.tag !== 'github_pr_comment' &&
+    meta.tag !== 'github_pr_mention' &&
+    meta.tag !== 'github_pr_review' &&
+    meta.tag !== 'github_pr_check_run'
+  ) {
+    return {};
+  }
+  if (meta.tag === 'github_pr_check_run') {
+    return {
+      primary: meta.content.checkUrl || meta.content.url,
+      fallback: meta.content.url,
+    };
+  }
+  return { primary: meta.content.url };
+}
+
 function getSupportedHandler(
   notification: UnifiedNotification,
   entity?: NotificationEntityOverride,
   sourceHandle?: SplitHandle,
-  onApplied?: VoidFunction
+  onApplied?: VoidFunction,
+  forceInApp?: boolean
 ): ((layoutManager: SplitManager, newSplit?: boolean) => Promise<void>) | null {
   const tag = notification.notification_metadata.tag as NotificationType;
 
@@ -718,6 +748,20 @@ function getSupportedHandler(
           return null;
         }
         return async (lm: SplitManager, newSplit: boolean = false) => {
+          let url = meta.content.url;
+          if (meta.tag === 'github_pr_check_run') {
+            url = meta.content.checkUrl || meta.content.url;
+          }
+
+          if (
+            !forceInApp &&
+            (tryOpenGithubPullRequestExternally(url) ||
+              tryOpenGithubPullRequestExternally(meta.content.url))
+          ) {
+            onApplied?.();
+            return;
+          }
+
           if (USE_MACRO_PR_SUMMARY_BLOCK) {
             openSplitIfNotOpen(lm, 'pr', notification.entity_id, {
               newSplit,
@@ -725,11 +769,6 @@ function getSupportedHandler(
               onApplied,
             });
             return;
-          }
-
-          let url = meta.content.url;
-          if (meta.tag === 'github_pr_check_run') {
-            url = meta.content.checkUrl || meta.content.url;
           }
 
           openExternalUrl(url);
@@ -1080,7 +1119,11 @@ export function openNotification(
    * clicked).
    */
   sourceHandle?: SplitHandle,
-  options: { onApplied?: VoidFunction; source?: NotificationOpenSource } = {}
+  options: {
+    onApplied?: VoidFunction;
+    source?: NotificationOpenSource;
+    forceInApp?: boolean;
+  } = {}
 ): ResultAsync<void, NotSupportedError> {
   const reportOpened = () =>
     analytics.track('notification_opened', {
@@ -1101,7 +1144,8 @@ export function openNotification(
           reportOpened();
           reportOnApplied();
         }
-      : options.onApplied
+      : options.onApplied,
+    options.forceInApp
   );
   if (!handler) {
     return errAsync({

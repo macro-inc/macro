@@ -24,6 +24,7 @@ import {
 } from '@app/features/soup';
 import { DEBUG_SETTING_KEYS, useDebugSetting } from '@app/lib/debugSettings';
 import { makePersistedState } from '@app/lib/persistence';
+import { tryOpenGithubPullRequestExternally } from '@app/preferences/github-pull-request-open';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { PullToRefresh } from '@components/app/mobile/PullToRefresh';
 import { holdRowPress } from '@components/app/mobile/rowPress';
@@ -45,6 +46,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type EntityData,
   EntitySelectionToolbar,
+  isGithubPrEntity,
   isNonMemberChannelEntity,
   ListLayoutProvider,
   type WithNotification,
@@ -245,6 +247,14 @@ export function HomeList(props: HomeListProps) {
     if (sourceRow?.kind !== 'entity') return;
 
     cancelPreviewAfterNavigation();
+
+    if (
+      isGithubPrEntity(sourceRow.entity) &&
+      tryOpenGithubPullRequestExternally(sourceRow.entity.metadata.url)
+    ) {
+      markEntitySeen(sourceRow.entity);
+      return;
+    }
 
     const newSplit =
       metadata?.newSplit === true || metadata?.event?.shiftKey === true;
