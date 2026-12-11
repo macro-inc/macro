@@ -102,6 +102,30 @@ fn workspace_notion_failures_use_safe_copy_for_direct_and_wrapped_provider_error
 }
 
 #[test]
+fn a_folder_refused_for_depth_says_to_move_the_folders_up_not_to_check_access() {
+    use crate::ports::{DatabaseWriteFailure, ImportError};
+
+    let refused = || anyhow::Error::new(DatabaseWriteFailure::FolderTooDeep);
+    for error in [
+        ImportError::Other(refused().context("could not create a folder")),
+        ImportError::Other(anyhow::Error::new(ImportError::Other(refused()))),
+    ] {
+        assert_eq!(
+            super::super::failure_text(&error, ImportSource::Notion),
+            "Macro folders can’t nest this deep. Move the import’s Notion folders nearer the top of your folders and import again."
+        );
+    }
+    // An inaccessible folder keeps its own text.
+    assert_ne!(
+        super::super::failure_text(
+            &ImportError::Other(DatabaseWriteFailure::FolderUnavailable.into()),
+            ImportSource::Notion,
+        ),
+        super::super::FOLDER_TOO_DEEP
+    );
+}
+
+#[test]
 fn reports_an_unavailable_source_once_with_its_page_context() {
     use crate::models::{ImportNotice, ImportNoticeKind};
     use import_notion_core::{

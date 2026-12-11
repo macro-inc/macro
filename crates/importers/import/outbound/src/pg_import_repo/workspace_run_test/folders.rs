@@ -610,3 +610,159 @@ async fn shared_notion_re_review_clears_only_its_own_task_notices(pool: PgPool) 
             .any(|marker| marker.kind == WrittenKind::Task && marker.macro_id == task)
     );
 }
+
+/// Page `n` (from 1) of a chain of pages, each under the one before.
+fn chained_page(n: u128) -> PlanRow {
+    let id = |n: u128| NotionId::parse(&format!("{n:032x}")).unwrap();
+    let mut row = planned_page('a', &format!("Level {n}"), false);
+    row.foreign_id = id(n).as_str().to_string();
+    row.metadata["url"] = id(n).url().into();
+    row.parent_foreign_id = (n > 1).then(|| id(n - 1).as_str().to_string());
+    row
+}
+
+/// The id of the folder `name`, which must have been made.
+fn folder_named(writer: &Writer, name: &str) -> Uuid {
+    writer
+        .folder_records
+        .lock()
+        .unwrap()
+        .iter()
+        .find(|(_, folder, _)| folder == name)
+        .unwrap_or_else(|| panic!("no folder {name}"))
+        .0
+}
+
+/// How many documents were written into `folder`.
+fn documents_in(writer: &Writer, folder: Uuid) -> usize {
+    writer
+        .document_folders
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|(_, parent)| *parent == Some(folder))
+        .count()
+}
+
+async fn depth_notices(service: &Service, owner: &MacroUserIdStr<'static>) -> Vec<String> {
+    service
+        .notion_import_report(owner)
+        .await
+        .unwrap()
+        .warnings
+        .into_iter()
+        .filter(|warning| warning.contains("nested deeper than Macro folders go"))
+        .collect()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn pages_nested_deeper_than_folders_go_are_filed_in_the_deepest_folder(pool: PgPool) {
+    use import_core::ports::FOLDER_DEPTH_LIMIT;
+    let owner = teammate(&pool, "deep-pages", Uuid::now_v7()).await;
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        TaskTracker::new(),
+    );
+    service
+        .repo()
+        .start_run(&owner, ImportSource::Notion, &[])
+        .await
+        .unwrap();
+    // One page more than folders nest: "Notion" is depth 1 and a page with
+    // pages under it becomes a folder inside its parent's.
+    let pages: Vec<_> = (1..=u128::from(FOLDER_DEPTH_LIMIT) + 1)
+        .map(chained_page)
+        .collect();
+
+    write_plan_rows(&service, &owner, &pages).await;
+
+    // Folders stop one level short of the limit, leaving room for a task or
+    // row-page folder inside the deepest; nothing failed.
+    let writer = service.creator();
+    let made = writer.folder_records.lock().unwrap().len();
+    assert_eq!(made, usize::from(FOLDER_DEPTH_LIMIT) - 1);
+    let deepest = folder_named(writer, "Level 98");
+    assert!(
+        !writer
+            .folder_records
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, name, _)| name == "Level 99")
+    );
+    // Its own page and the three below it.
+    assert_eq!(documents_in(writer, deepest), 4);
+    assert_eq!(
+        depth_notices(&service, &owner).await,
+        [
+            "Page “Level 99” is nested deeper than Macro folders go, so it and everything under it were filed in the folder of the page above it."
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_root_moved_deep_files_what_no_longer_fits_in_the_deepest_folder(pool: PgPool) {
+    use import_core::ports::{FOLDER_DEPTH_LIMIT, NotionRunRepo};
+    let owner = teammate(&pool, "moved-root", Uuid::now_v7()).await;
+    let service = service(
+        &pool,
+        Writer::default(),
+        CancellationToken::new(),
+        TaskTracker::new(),
+    );
+    service
+        .repo()
+        .start_run(&owner, ImportSource::Notion, &[])
+        .await
+        .unwrap();
+    // The user moved the import's "Notion" folder three levels short of the
+    // limit.
+    let mut root = None;
+    for level in 1..=FOLDER_DEPTH_LIMIT - 3 {
+        root = Some(
+            service
+                .creator()
+                .create_folder(
+                    &owner,
+                    &format!("Outer {level}"),
+                    root,
+                    ImportVisibility::Personal,
+                )
+                .await
+                .unwrap(),
+        );
+    }
+    service
+        .repo()
+        .set_root_folder(&owner, root.unwrap())
+        .await
+        .unwrap();
+
+    write_plan_rows(
+        &service,
+        &owner,
+        &(1..=5).map(chained_page).collect::<Vec<_>>(),
+    )
+    .await;
+
+    // Levels 1 to 3 fit; Level 4 is refused, so it and Level 5 join Level 3.
+    let writer = service.creator();
+    let deepest = folder_named(writer, "Level 3");
+    assert!(
+        !writer
+            .folder_records
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, name, _)| name == "Level 4")
+    );
+    assert_eq!(documents_in(writer, deepest), 3);
+    assert_eq!(
+        depth_notices(&service, &owner).await,
+        [
+            "Page “Level 4” is nested deeper than Macro folders go, so it and everything under it were filed in the folder of the page above it."
+        ]
+    );
+}

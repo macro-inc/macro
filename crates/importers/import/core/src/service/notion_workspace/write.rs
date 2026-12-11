@@ -23,8 +23,8 @@ use crate::models::{
     WrittenObject,
 };
 use crate::ports::{
-    ImportVisibility, NotionLinks, NotionUserLink, SharedEntity, SourceDates, WorkspaceWriter,
-    WrittenObjects,
+    FOLDER_DEPTH_LIMIT, ImportVisibility, NotionLinks, NotionUserLink, SharedEntity, SourceDates,
+    WorkspaceWriter, WrittenObjects,
 };
 
 use super::values::{task_body, task_properties};
@@ -140,16 +140,27 @@ impl WriteItem {
     }
 }
 
+/// Page folders one branch nests below the import's root. The root is a
+/// top-level folder (depth 1), so the deepest page folder sits one level
+/// above [`FOLDER_DEPTH_LIMIT`], leaving room for the task or row-page
+/// folder made inside it.
+pub(super) const PAGE_FOLDER_LEVELS: usize = FOLDER_DEPTH_LIMIT as usize - 2;
+
 /// Which folder each written object goes in.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub(super) struct FolderLayout {
     /// Pages that become folders (they have something under them), in the
     /// order to create them: parents first.
     pub folders: Vec<Uuid>,
+    /// Pages that would have become folders deeper than Macro folders
+    /// nest, only the topmost of each branch: they and everything under
+    /// them are filed in the folder of the page above.
+    pub flattened: Vec<Uuid>,
 }
 
 /// Plan rows that have something being written under them, in an order
-/// where every such row's parents come first.
+/// where every such row's parents come first, cut at
+/// [`PAGE_FOLDER_LEVELS`].
 pub(super) fn folder_layout(items: &[WriteItem]) -> FolderLayout {
     let by_id: HashMap<Uuid, &WriteItem> =
         items.iter().map(|item| (item.import_id, item)).collect();
@@ -167,22 +178,40 @@ pub(super) fn folder_layout(items: &[WriteItem]) -> FolderLayout {
             current = by_id.get(&parent).and_then(|parent| parent.parent);
         }
     }
-    let mut ordered: Vec<Uuid> = needs_folder.into_iter().collect();
-    ordered.sort_by_key(|id| depth(*id, &by_id));
-    FolderLayout { folders: ordered }
+    let mut ordered: Vec<(usize, Uuid)> = needs_folder
+        .into_iter()
+        .map(|id| (level(id, &by_id), id))
+        .collect();
+    ordered.sort_by_key(|(level, _)| *level);
+    let flattened = ordered
+        .iter()
+        .filter(|(level, id)| *level == PAGE_FOLDER_LEVELS && by_id.contains_key(id))
+        .map(|(_, id)| *id)
+        .collect();
+    // A page past the limit has no folder of its own, so `folder_for` files
+    // it and everything under it in the deepest folder above.
+    let folders = ordered
+        .into_iter()
+        .filter(|(level, _)| *level < PAGE_FOLDER_LEVELS)
+        .map(|(_, id)| id)
+        .collect();
+    FolderLayout { folders, flattened }
 }
 
-fn depth(id: Uuid, by_id: &HashMap<Uuid, &WriteItem>) -> usize {
-    let mut depth = 0;
+/// How many pages of the plan sit above `id`: its folder's level below the
+/// import's root, where `folder_for` files a page whose parent is not in
+/// the plan.
+fn level(id: Uuid, by_id: &HashMap<Uuid, &WriteItem>) -> usize {
+    let mut level = 0;
     let mut current = by_id.get(&id).and_then(|item| item.parent);
-    while let Some(parent) = current {
-        depth += 1;
-        if depth > by_id.len() {
+    while let Some(parent) = current.and_then(|parent| by_id.get(&parent)) {
+        level += 1;
+        if level > by_id.len() {
             break;
         }
-        current = by_id.get(&parent).and_then(|item| item.parent);
+        current = parent.parent;
     }
-    depth
+    level
 }
 
 /// The folder `item` goes in: its own when it became one, otherwise its
@@ -390,6 +419,23 @@ impl<'a, Store: WrittenObjects> Progress<'a, Store> {
             notice: crate::models::ImportNotice::new(object, source, kind),
         }])
         .await
+    }
+
+    /// Note that `item` sits deeper than Macro folders nest, so its branch
+    /// went in the folder above, and store the note now: no object of its
+    /// own may be written to carry it.
+    pub async fn folder_too_deep(&self, item: &WriteItem) -> anyhow::Result<()> {
+        tracing::info!(
+            import_id = %item.import_id,
+            "notion page past the folder depth limit filed in the folder above"
+        );
+        self.notice(
+            &item.notion_id,
+            &item.title,
+            crate::models::ImportNoticeKind::FolderDepthLimit,
+        )
+        .await?;
+        self.flush_warnings().await
     }
 
     /// Forward another source's already counted warnings after its access check.

@@ -216,6 +216,22 @@ impl WorkspaceWriter for Writer {
         if let Some(delay) = self.folder_delay {
             tokio::time::sleep(delay).await;
         }
+        // Folders nest as deep as Macro's do, a top-level folder being 1.
+        let mut depth = 1;
+        let mut above = parent;
+        while let Some(folder) = above {
+            depth += 1;
+            above = self
+                .folder_records
+                .lock()
+                .unwrap()
+                .iter()
+                .find(|(id, _, _)| *id == folder)
+                .and_then(|(_, _, parent)| *parent);
+        }
+        if depth > usize::from(import_core::ports::FOLDER_DEPTH_LIMIT) {
+            return Err(import_core::ports::DatabaseWriteFailure::FolderTooDeep.into());
+        }
         self.folder_visibilities
             .lock()
             .unwrap()

@@ -16,6 +16,12 @@ use std::time::Duration;
 use thiserror::Error;
 use uuid::Uuid;
 
+/// How deep Macro folders nest, a top-level folder being depth 1: the
+/// writer's `create_folder` refuses a deeper one with
+/// [`DatabaseWriteFailure::FolderTooDeep`]. It mirrors
+/// `folder_core::models::MAX_FOLDER_DEPTH`, which the writer's tests pin.
+pub const FOLDER_DEPTH_LIMIT: u8 = 100;
+
 /// Host database failures classified without exposing provider details.
 #[derive(Debug, Clone, Copy, Error)]
 pub enum DatabaseWriteFailure {
@@ -37,6 +43,10 @@ pub enum DatabaseWriteFailure {
     /// Filing folder access must be checked again on the next run.
     #[error("the import folder is inaccessible; retry the import")]
     FolderUnavailable,
+    /// The folder would sit deeper than Macro folders nest
+    /// ([`FOLDER_DEPTH_LIMIT`]); retrying cannot change that.
+    #[error("the folder would sit deeper than Macro folders can nest")]
+    FolderTooDeep,
     /// A source version changed during its reservation.
     #[error("the source database changed during reservation")]
     Conflict,
@@ -1070,7 +1080,9 @@ pub trait WorkspaceWriter: ImportedTargetReader {
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
 
     /// Create a folder, inside `parent` when given, dated by what is written
-    /// into it rather than by when it was made. Returns the folder id.
+    /// into it rather than by when it was made. Returns the folder id, or
+    /// [`DatabaseWriteFailure::FolderTooDeep`] when it would sit deeper than
+    /// [`FOLDER_DEPTH_LIMIT`].
     fn create_folder(
         &self,
         user: &MacroUserIdStr<'static>,

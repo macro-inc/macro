@@ -103,6 +103,9 @@ pub enum ImportNoticeKind {
     },
     /// The dependency scan deliberately did not drain rows.
     DependencyRowsUnknown,
+    /// The page sits deeper than Macro folders nest, so it and everything
+    /// under it went in the folder of the page above.
+    FolderDepthLimit,
 }
 
 impl ImportNotice {
@@ -181,6 +184,9 @@ impl ImportNotice {
             ImportNoticeKind::DependencyRowsUnknown => format!(
                 "Database “{source}”: rows will be read during import; the row count is not yet available."
             ),
+            ImportNoticeKind::FolderDepthLimit => format!(
+                "Page “{source}” is nested deeper than Macro folders go, so it and everything under it were filed in the folder of the page above it."
+            ),
         }
     }
     pub(super) fn bound_text(&mut self, mut bound: impl FnMut(&mut String)) {
@@ -214,7 +220,8 @@ impl ImportNotice {
             | ImportNoticeKind::DatabaseOccurrence { .. }
             | ImportNoticeKind::MissingContainerIdentity
             | ImportNoticeKind::ReferencesUnavailable { .. }
-            | ImportNoticeKind::DependencyRowsUnknown => {}
+            | ImportNoticeKind::DependencyRowsUnknown
+            | ImportNoticeKind::FolderDepthLimit => {}
         }
     }
 }

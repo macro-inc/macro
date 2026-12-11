@@ -795,10 +795,26 @@ where
             .collect();
         let mut folders: HashMap<Uuid, Uuid> = HashMap::new();
         let mut folder_paths: HashMap<Uuid, Vec<String>> = [(root, Vec::new())].into();
+        // Branches too deep for Macro folders go in the folder above, and
+        // the report says so on the page where each was cut.
+        for flattened in &layout.flattened {
+            if let Some(item) = by_id.get(flattened) {
+                let progress = write::Progress::new(&self.repo, user, item.import_id, &written);
+                progress.folder_too_deep(item).await?;
+            }
+        }
+        // Rows refused a folder for depth below the layout's cut, which
+        // happens when the import's root was moved into another folder.
+        let mut too_deep: std::collections::HashSet<Uuid> = std::collections::HashSet::new();
         for folder_row in &layout.folders {
             let Some(item) = by_id.get(folder_row) else {
                 continue;
             };
+            // Its parent was refused at the same folder, so it would be too.
+            if item.parent.is_some_and(|parent| too_deep.contains(&parent)) {
+                too_deep.insert(*folder_row);
+                continue;
+            }
             let progress = write::Progress::new(&self.repo, user, item.import_id, &written);
             let parent = write::folder_for(item, false, &folders, &parents, root);
             let mut path = folder_paths
@@ -806,7 +822,7 @@ where
                 .cloned()
                 .ok_or_else(|| anyhow::anyhow!("missing source folder path"))?;
             path.push(item.title.clone());
-            let folder = self
+            let folder = match self
                 .planned_page_folder(
                     user,
                     item,
@@ -820,7 +836,16 @@ where
                     },
                     &progress,
                 )
-                .await?;
+                .await
+            {
+                Ok(folder) => folder,
+                Err(error) if nests_too_deep(&error) => {
+                    progress.folder_too_deep(item).await?;
+                    too_deep.insert(*folder_row);
+                    continue;
+                }
+                Err(error) => return Err(error),
+            };
             folder_paths.insert(folder, path);
             folders.insert(*folder_row, folder);
         }
@@ -1185,12 +1210,31 @@ fn tracker_failure_kind(error: &import_tracker_core::model::TrackerError) -> Run
     }
 }
 
+/// What a run or row refused a folder for depth reads.
+const FOLDER_TOO_DEEP: &str = "Macro folders can’t nest this deep. Move the import’s Notion folders nearer the top of your folders and import again.";
+
 /// A write failure whose text Macro wrote: a canned reason and the title of
 /// the reviewed object it stopped at, never a provider's text. The run's
 /// report keeps it; anything else reads from the failure's kind.
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
 pub(super) struct NamedRunFailure(pub(super) String);
+
+/// Whether Macro refused a folder because it would nest deeper than
+/// folders go.
+fn nests_too_deep(error: &ImportError) -> bool {
+    let ImportError::Other(error) = error else {
+        return false;
+    };
+    error.chain().any(|cause| {
+        matches!(
+            cause.downcast_ref::<crate::ports::DatabaseWriteFailure>(),
+            Some(crate::ports::DatabaseWriteFailure::FolderTooDeep)
+        ) || cause
+            .downcast_ref::<ImportError>()
+            .is_some_and(nests_too_deep)
+    })
+}
 
 /// A failure as the user and the agent read it on the run or the row,
 /// written from its kind. The raw error (which can carry a provider's
@@ -1200,6 +1244,11 @@ pub fn failure_text(error: &ImportError, source: ImportSource) -> String {
         && let Some(named) = error.downcast_ref::<NamedRunFailure>()
     {
         return named.0.clone();
+    }
+    // Only where the import's folders were moved deeper than it made them:
+    // moving them back up makes room, retrying alone never does.
+    if nests_too_deep(error) {
+        return FOLDER_TOO_DEEP.to_owned();
     }
     // Notion's own failures keep their finer, Macro-written copy; a lost or
     // unusable connection reads from its kind, which says how to fix it.

@@ -97,3 +97,56 @@ fn initial_notion_links_resolve_known_people_only() {
         "only people matched to a teammate become mentions"
     );
 }
+
+#[test]
+fn page_folders_stop_short_of_the_folder_depth_limit() {
+    // A chain from 1 down to 103: below "Notion" (depth 1) a page folder
+    // sits one level deeper than its parent's, and the deepest must leave
+    // room for a task or row-page folder inside it.
+    let deepest = PAGE_FOLDER_LEVELS as u128 + 5;
+    let items: Vec<_> = (1..=deepest)
+        .map(|n| item(n, (n > 1).then(|| n - 1), &format!("Level {n}")))
+        .collect();
+
+    let layout = folder_layout(&items);
+
+    // Level n is a folder at depth n + 1, so the last is one short of the
+    // limit.
+    let last = PAGE_FOLDER_LEVELS as u128;
+    assert_eq!(last + 1, u128::from(FOLDER_DEPTH_LIMIT) - 1);
+    assert_eq!(
+        layout.folders,
+        (1..=last).map(Uuid::from_u128).collect::<Vec<_>>()
+    );
+    // Only the top of the branch past the limit is reported.
+    assert_eq!(layout.flattened, [Uuid::from_u128(last + 1)]);
+
+    let root = Uuid::from_u128(1 << 64);
+    let folders: HashMap<Uuid, Uuid> = layout
+        .folders
+        .iter()
+        .map(|id| (*id, Uuid::from_u128(id.as_u128() | 1 << 65)))
+        .collect();
+    let parents: HashMap<Uuid, Option<Uuid>> = items
+        .iter()
+        .map(|item| (item.import_id, item.parent))
+        .collect();
+    // Pages past the limit, and their own pages, go in the deepest folder.
+    let in_deepest = Uuid::from_u128(last | 1 << 65);
+    for page in &items[last as usize..] {
+        assert_eq!(folder_for(page, true, &folders, &parents, root), in_deepest);
+    }
+}
+
+#[test]
+fn a_branch_that_fits_keeps_every_folder() {
+    let items: Vec<_> = (1..=PAGE_FOLDER_LEVELS as u128)
+        .map(|n| item(n, (n > 1).then(|| n - 1), &format!("Level {n}")))
+        .collect();
+
+    let layout = folder_layout(&items);
+
+    // The last page has nothing under it, so it is a document, not a folder.
+    assert_eq!(layout.folders.len(), PAGE_FOLDER_LEVELS - 1);
+    assert!(layout.flattened.is_empty());
+}

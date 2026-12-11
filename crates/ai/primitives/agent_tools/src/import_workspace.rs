@@ -319,7 +319,14 @@ impl import_core::ports::WorkspaceWriter for ToolEntityCreator {
                 crate::tool_context::imported_link_share(visibility),
             )
             .await
-            .map_err(|_| DatabaseWriteFailure::FolderUnavailable)?;
+            .map_err(|error| match error {
+                // Retrying cannot make room, so the import files the
+                // branch higher instead of failing as an access error.
+                folder_core::models::ProjectError::NestingTooDeep { .. } => {
+                    DatabaseWriteFailure::FolderTooDeep
+                }
+                _ => DatabaseWriteFailure::FolderUnavailable,
+            })?;
         Ok(project
             .id
             .parse()

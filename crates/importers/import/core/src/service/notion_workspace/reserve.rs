@@ -309,7 +309,11 @@ where
                 ImportVisibility::Shared => Some(planned),
                 ImportVisibility::Personal => Some(self.personal_item_folder(
                     user, item.import_id, planned, place.path_for(planned)?,
-                ).await.map_err(|_| crate::ports::DatabaseWriteFailure::FolderUnavailable)?),
+                ).await.map_err(|error| if super::nests_too_deep(&error) {
+                    crate::ports::DatabaseWriteFailure::FolderTooDeep
+                } else {
+                    crate::ports::DatabaseWriteFailure::FolderUnavailable
+                })?),
             };
             let database = write::prepare_database(api, writer, user, item, folder, &progress, cancel).await?;
             if item.parent.is_none() && folder == Some(place.root) && !item.dependency_of.is_empty() {
