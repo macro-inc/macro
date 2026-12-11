@@ -1,5 +1,4 @@
 import { ViewSidebar } from '@app/components/view-shell';
-import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
@@ -12,11 +11,11 @@ import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UploadIcon from '@icon/system/regular/upload-simple.svg';
 import { ActionDialogShell } from '@ui/components/ActionDialogShell';
 import { Button } from '@ui/components/Button';
-import { DeleteDialog } from '@ui/components/DeleteDialog';
 import { Dialog } from '@ui/components/Dialog';
 import { Dropdown } from '@ui/components/Dropdown';
 import { Input } from '@ui/components/Input';
 import { createSignal, type JSX, Show } from 'solid-js';
+import { PipelineTrashDialog } from '../components/pipeline-trash-dialog';
 import { returnFocusTo } from '../components/return-focus';
 import type {
   PipelineEditor,
@@ -369,22 +368,13 @@ export function PipelineView(props: {
           </Show>
         )}
       </Show>
-      <DeleteDialog
+      <PipelineTrashDialog
+        pipeline={props.pipeline}
         open={deleting()}
         onOpenChange={setDeleting}
         onCloseAutoFocus={returnFocus}
         pending={pending()}
-        title={t('crm.pipelineTrashTitle')}
-        body={
-          <p>
-            {tracked()
-              ? t('crm.pipelineTrashBodyTracked')
-              : t('crm.pipelineTrashBody')}
-          </p>
-        }
-        deleteLabel={t('crm.pipelineTrashConfirm')}
-        cancelLabel={t('common.cancel')}
-        onDelete={() =>
+        onTrash={() =>
           fireAndForget(
             save(async () => {
               await props.source.trash(props.pipeline.id);

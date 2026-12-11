@@ -16,6 +16,13 @@ one-line description rows, with a check on the selected type. The
 **Records** section lists **Companies**, **People**, **Sales Tasks**, **Sales Email**,
 **Sales Notes**, and **Sales Calls**, in that order; Pipelines and
 Lists follow. Record-detail tabs keep their unprefixed names.
+A sidebar pipeline's right-click menu (also Shift+F10 or the context-menu key
+on the focused row) is the shared context menu with **Open in new split**,
+**Open in new tab** (desktop app), **Rename** (editors), **Copy Link**,
+**Share** (the header's share dialog) and **Trash pipeline** (owner, with the
+header's confirmation); Shift-click opens the pipeline in a new split. On a
+phone, a long press on a pipeline's tab or its sidebar row opens the same
+actions, without the split ones, in an action sheet.
 There are no built-in company views or Board/List layout. Companies and People
 are plain soup lists with the shared pagination. Existing personal/team saved
 views stay in the toolbar's Views menu.

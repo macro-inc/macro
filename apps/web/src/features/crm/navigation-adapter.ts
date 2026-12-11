@@ -8,6 +8,10 @@ import type {
   SplitId,
 } from '@components/app/split-layout/layoutManager';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import {
+  canOpenInNewTab,
+  openInNewTab,
+} from '@components/app/tab-layout/open-in-new-tab';
 import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -16,7 +20,10 @@ import { getWebOrigin } from '@core/util/webOrigin';
 import { openEntityInSplitFromUnifiedList } from '../next-soup/utils';
 import type { CrmContext } from './context/crm-context';
 import type { CrmViewConfig } from './core/saved-view';
-import { crmRecordYieldContent } from './crm-hosted-content';
+import {
+  crmPipelineContent,
+  crmRecordYieldContent,
+} from './crm-hosted-content';
 import { leaveDeletedRecords } from './leave-deleted-records';
 import {
   CRM_VIEW_URL_PARAM,
@@ -139,6 +146,32 @@ export function createAppCrmNavigation(): ReturnType<
         globalSplitManager(),
         panel?.handle
       );
+    },
+    canOpenInNewSplit: () => globalSplitManager()?.canAppendSplit() ?? false,
+    canOpenInNewTab,
+    focusActiveSplit: () => globalSplitManager()?.returnFocus(),
+    openPipeline: (pipelineId, options) => {
+      const content = crmPipelineContent(pipelineId);
+      if (options.newTab) {
+        openInNewTab(() =>
+          layout.openWithSplit(content, {
+            referredFrom: 'sidebar',
+            activate: true,
+          })
+        );
+        return;
+      }
+      // Through the router, as records open: Customers is open in this
+      // split, so a plain open would reuse it, and a split already showing
+      // the pipeline comes forward instead of a second one.
+      layout.openWithSplit(content, {
+        referredFrom: 'sidebar',
+        activate: true,
+        preferNewSplit: true,
+        search: {},
+        allowDuplicate: false,
+        focusShownPane: true,
+      });
     },
     openEntity: (entity, options) => {
       fireAndForget(

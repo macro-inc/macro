@@ -82,7 +82,11 @@ import {
   copyCrmViewLink,
   createAppCrmNavigation,
 } from './navigation-adapter';
-import { PipelineDatabaseEditor, PipelineShare } from './pipeline-adapter';
+import {
+  PipelineDatabaseEditor,
+  PipelineShare,
+  sharePipeline,
+} from './pipeline-adapter';
 import { createCrmPipelineEntries } from './pipeline-entries-adapter';
 import { createLastPipeline } from './primitives/last-pipeline';
 import { createCrmPermissions } from './primitives/team-config';
@@ -366,6 +370,7 @@ export function createAppCrmContext(): CrmContext {
         record
       ),
     PipelineSharing: PipelineShare,
+    sharePipeline,
     MemberAccess: CrmMemberAccess,
     createPipelineTransfer: (pipeline) =>
       createPipelineTransfer(deps, pipeline),

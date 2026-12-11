@@ -7,7 +7,11 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
-import { useShareModal } from '@core/component/TopBar/shareModal';
+import {
+  openShareModal,
+  type ShareModalInput,
+  useShareModal,
+} from '@core/component/TopBar/shareModal';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { queryReadyGate } from '@queries/gate';
@@ -64,6 +68,7 @@ import {
   isTrackedPipeline,
   type Pipeline,
 } from './core/pipeline';
+import { copyCrmPipelineLink } from './navigation-adapter';
 import { PipelineAddEntry } from './pipeline-add-entry';
 import { PipelineMentionPicker } from './pipeline-mention-picker';
 import { PipelineRecordMentionValue } from './pipeline-record-mention';
@@ -83,20 +88,35 @@ import { useStageRequirements } from './queries/stage-requirements';
 import { AddPipelineRecordDialog } from './views/add-pipeline-record';
 
 /** Pipelines supply their own identity and owner to the existing share dialog. */
+function pipelineShareInput(
+  pipeline: Pipeline,
+  copyLink: () => Promise<boolean>
+): ShareModalInput {
+  return {
+    id: pipeline.id,
+    blockAlias: 'pipeline',
+    itemType: 'crm_pipeline',
+    name: pipeline.name,
+    owner: pipeline.userId,
+    userPermissions: getPermissions(pipeline.grant),
+    copyLink,
+  };
+}
+
+export async function sharePipeline(pipeline: Pipeline) {
+  await openShareModal(
+    pipelineShareInput(pipeline, () => copyCrmPipelineLink(pipeline.id))
+  ).closed;
+}
+
 export function PipelineShare(props: {
   pipeline: Pipeline;
   /** Resolves to whether the link was copied; the copy button checks in place. */
   onCopyLink(): Promise<boolean>;
 }) {
-  const openShare = useShareModal(() => ({
-    id: props.pipeline.id,
-    blockAlias: 'pipeline',
-    itemType: 'crm_pipeline',
-    name: props.pipeline.name,
-    owner: props.pipeline.userId,
-    userPermissions: getPermissions(props.pipeline.grant),
-    copyLink: props.onCopyLink,
-  }));
+  const openShare = useShareModal(() =>
+    pipelineShareInput(props.pipeline, props.onCopyLink)
+  );
   return (
     <ShareTrigger
       id={props.pipeline.id}

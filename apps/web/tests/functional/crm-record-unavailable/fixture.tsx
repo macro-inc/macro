@@ -778,6 +778,10 @@ function CrmRecordUnavailableFixture() {
       leaveDeleted: async () => {},
       splitId: undefined,
       openWithSplit: () => undefined,
+      canOpenInNewSplit: () => false,
+      openPipeline: () => undefined,
+      canOpenInNewTab: () => false,
+      focusActiveSplit: () => undefined,
       openEntity: (entity, options) =>
         setOpenLog((prev) => [
           ...prev,

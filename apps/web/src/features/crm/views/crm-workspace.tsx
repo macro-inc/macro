@@ -22,12 +22,17 @@ import { SoupActiveFiltersBar } from '@app/features/next-soup/soup-view/filters-
 import { SoupFiltersBar } from '@app/features/next-soup/soup-view/filters-bar/soup-filters-bar';
 import { SoupViewContextSort } from '@app/features/next-soup/soup-view/filters-bar/soup-view-context-sort';
 import { useFilterRefinements } from '@app/features/next-soup/soup-view/filters-bar/use-filter-refinements';
+import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import { toast } from '@core/component/Toast/Toast';
+import { triggerFocusNewElement } from '@core/directive/focusInput';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createLabelCollapse } from '@core/signal/create-label-collapse';
 import { debounce } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { type EntityData, isCrmCompanyEntity } from '@entity';
+import { RENAME_FIELD_SELECTOR } from '@entity/utils/rename-field-focus';
 import FileCsvIcon from '@icon/system/regular/file-csv.svg';
 import { Button, ButtonGroup, cn } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -55,7 +60,14 @@ import { CrmSidebar } from '../components/crm-sidebar';
 import { CrmListError, CrmListSkeleton } from '../components/list-state';
 import { PeopleDisplayMenu } from '../components/people-display-menu';
 import { PipelineDialog } from '../components/pipeline-dialog';
+import {
+  PipelineActionSheet,
+  type PipelineMenuActions,
+} from '../components/pipeline-menu';
+import { PipelineRenameDialog } from '../components/pipeline-rename-dialog';
 import { PipelineSidebar } from '../components/pipeline-sidebar';
+import { PipelineTrashDialog } from '../components/pipeline-trash-dialog';
+import { returnFocusTo } from '../components/return-focus';
 import { useCrmContext } from '../context/crm-context';
 import { useCrmWorkspace } from '../context/workspace-context';
 import { crmWorkspaceMobileCreate } from '../core/mobile-create';
@@ -67,6 +79,7 @@ import {
   pipelineIdOfTab,
   pipelineTab,
 } from '../core/navigation';
+import type { Pipeline } from '../core/pipeline';
 import type { CrmRecordRef } from '../core/record';
 import { createCrmExportLoader } from '../primitives/export-source';
 import { createSharedPipelineNavigation } from '../primitives/shared-pipelines';
@@ -259,7 +272,8 @@ export function CrmWorkspaceView(props: {
   };
 
   const settings = view.host.settings;
-  const { openWithSplit } = useCrmContext().createNavigation();
+  const crmNavigation = useCrmContext().createNavigation();
+  const { openWithSplit } = crmNavigation;
   const records = view.host.record.records;
   const itemKey = () => {
     const item = view.host.record.item();
@@ -301,6 +315,87 @@ export function CrmWorkspaceView(props: {
     settings.close();
     if (pipelineTab(id) === view.activeTab()) view.host.record.close();
     else view.setActiveTab(pipelineTab(id));
+  };
+  const [renamingPipeline, setRenamingPipeline] = createSignal<Pipeline>();
+  const [trashingPipeline, setTrashingPipeline] = createSignal<Pipeline>();
+  const [trashPending, setTrashPending] = createSignal(false);
+  // The pipeline whose menu last opened; its dialogs return focus to its row,
+  // found again because a rename rebuilds it. Once an action opens a dialog
+  // or another split, the menu skips its own restore.
+  let menuPipelineId: string | undefined;
+  let menuLeftRow = false;
+  // The menu holds focus until it has closed, so a split it opened is
+  // focused only then.
+  let menuOpenedSplit = false;
+  const [pipelineSheet, showPipelineSheet] = createSignal<Pipeline>();
+  // The sheet has no row to return to, unlike an earlier right-click.
+  const setPipelineSheet = (pipeline: Pipeline | undefined) => {
+    if (pipeline) menuPipelineId = undefined;
+    showPipelineSheet(pipeline);
+  };
+  const { sharePipeline } = useCrmContext();
+  const panel = useSplitPanel();
+  const leaveRow = (action: () => void) => {
+    menuLeftRow = true;
+    action();
+  };
+  // A trashed pipeline's row is gone, so its pane takes focus; touch moves none.
+  const returnFocusToRow = returnFocusTo(
+    () =>
+      menuPipelineId === undefined
+        ? undefined
+        : panel
+            ?.panelRef()
+            ?.querySelector<HTMLElement>(
+              `[data-pipeline-id="${CSS.escape(menuPipelineId)}"] button`
+            ),
+    () => (isTouchDevice() ? undefined : panel?.panelRef())
+  );
+  const pipelineMenu: PipelineMenuActions = {
+    canOpenInNewSplit: crmNavigation.canOpenInNewSplit,
+    openInNewSplit: (pipeline) =>
+      leaveRow(() => {
+        menuOpenedSplit = true;
+        crmNavigation.openPipeline(pipeline.id, {});
+      }),
+    canOpenInNewTab: crmNavigation.canOpenInNewTab,
+    openInNewTab: (pipeline) =>
+      leaveRow(() => crmNavigation.openPipeline(pipeline.id, { newTab: true })),
+    rename: (pipeline) =>
+      leaveRow(() => {
+        // In the tap's own turn, so a phone raises its keyboard.
+        triggerFocusNewElement(RENAME_FIELD_SELECTOR, { touchOnly: true });
+        setRenamingPipeline(pipeline);
+      }),
+    share: (pipeline) =>
+      leaveRow(() =>
+        fireAndForget(
+          sharePipeline(pipeline).then(() =>
+            returnFocusToRow(new Event('close'))
+          ),
+          'crm'
+        )
+      ),
+    copyLink: (pipeline) => copyPipelineLink(pipeline.id),
+    trash: (pipeline) => leaveRow(() => setTrashingPipeline(pipeline)),
+  };
+  const trashPipeline = async (pipeline: Pipeline) => {
+    if (trashPending()) return;
+    setTrashPending(true);
+    try {
+      await pipelines.trash(pipeline.id);
+      setTrashingPipeline(undefined);
+      // As trashing it from its own page does, leave the page it was on.
+      if (pipelineId() === pipeline.id) navigate('active');
+    } catch {
+      toast.failure(t('crm.pipelineTrashFailed'));
+    } finally {
+      setTrashPending(false);
+    }
+  };
+  const openPipelineSheet = (id: string) => {
+    const pipeline = pipelines.pipelines().find((each) => each.id === id);
+    if (pipeline) setPipelineSheet(pipeline);
   };
   const listsFlag = useCrmContext().listsEnabled();
   const listsEnabled = () => canAccess() && listsFlag();
@@ -460,6 +555,7 @@ export function CrmWorkspaceView(props: {
             if (pipeline) selectPipeline(pipeline);
             else navigate(id);
           }}
+          onPipelineMenu={openPipelineSheet}
           leading={<ViewSidebar.Toggle action="expand" presentation="pill" />}
         />
         <Show when={canAccess() && !pipelineId() && !activityTab()}>
@@ -543,8 +639,26 @@ export function CrmWorkspaceView(props: {
                 error={pipelines.error()}
                 canCreate={canCreatePipeline()}
                 onCreate={() => setCreatingPipeline(true)}
-                onSelect={selectPipeline}
+                onSelect={(id, event) => {
+                  if (event.shiftKey && !isTouchDevice())
+                    crmNavigation.openPipeline(id, {});
+                  else selectPipeline(id);
+                }}
                 onRetry={() => fireAndForget(pipelines.refresh(), 'crm')}
+                menu={{
+                  actions: pipelineMenu,
+                  onOpen: (pipeline) => {
+                    menuPipelineId = pipeline.id;
+                    menuLeftRow = false;
+                    menuOpenedSplit = false;
+                  },
+                  onOpenSheet: setPipelineSheet,
+                  onCloseAutoFocus: (event) => {
+                    if (menuLeftRow) event.preventDefault();
+                    if (menuOpenedSplit && !isTouchDevice())
+                      crmNavigation.focusActiveSplit();
+                  },
+                }}
               />
             }
             active={settings.isOpen() ? 'settings' : activeRecord()}
@@ -868,6 +982,41 @@ export function CrmWorkspaceView(props: {
             selectPipeline(pipeline.id);
           }}
         />
+      </Show>
+      <Show when={renamingPipeline()}>
+        {(pipeline) => (
+          <PipelineRenameDialog
+            name={pipeline().name}
+            onOpenChange={(open) => {
+              if (!open) setRenamingPipeline(undefined);
+            }}
+            onRename={(name) => pipelines.rename(pipeline().id, name)}
+            onCloseAutoFocus={returnFocusToRow}
+          />
+        )}
+      </Show>
+      <Show when={trashingPipeline()}>
+        {(pipeline) => (
+          <PipelineTrashDialog
+            pipeline={pipeline()}
+            open
+            pending={trashPending()}
+            onOpenChange={(open) => {
+              if (!open && !trashPending()) setTrashingPipeline(undefined);
+            }}
+            onCloseAutoFocus={returnFocusToRow}
+            onTrash={() => fireAndForget(trashPipeline(pipeline()), 'crm')}
+          />
+        )}
+      </Show>
+      <Show when={pipelineSheet()}>
+        {(pipeline) => (
+          <PipelineActionSheet
+            pipeline={pipeline()}
+            actions={pipelineMenu}
+            onClose={() => setPipelineSheet(undefined)}
+          />
+        )}
       </Show>
       <Show when={listsEnabled() && editing()}>
         {(initial) => {

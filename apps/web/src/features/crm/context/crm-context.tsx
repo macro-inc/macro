@@ -127,6 +127,8 @@ export type CrmContext = {
     record: Accessor<PipelineEntryRecord>
   ): AddToPipelineSource;
   PipelineSharing: PipelineSharing;
+  /** Opens the share dialog the pipeline's Sharing button opens; resolves once it closes. */
+  sharePipeline(pipeline: Pipeline): Promise<void>;
   /** CRM settings' Who can use CRM; renders nothing for viewers who can't change it. */
   MemberAccess: Component;
   createPipelineTransfer(pipeline: Pipeline): PipelineTransfer;
@@ -151,6 +153,14 @@ export type CrmContext = {
       target: { type: 'company' | 'contact' | 'email'; id: string },
       options?: { activate?: boolean; preferNewSplit?: boolean }
     ): void;
+    /** Whether there is room for another split. */
+    canOpenInNewSplit(): boolean;
+    /** Opens a pipeline in a new split, or a new tab where the app has tabs. */
+    openPipeline(pipelineId: string, options: { newTab?: boolean }): void;
+    /** Whether the app has tabs to open a pipeline in. */
+    canOpenInNewTab(): boolean;
+    /** Focuses the active split, for a menu that opened one once it closes. */
+    focusActiveSplit(): void;
     /** Open any soup row (email, file, call, ...) in a split. */
     openEntity(
       entity: import('@entity').EntityData,
