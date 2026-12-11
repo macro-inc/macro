@@ -879,6 +879,27 @@ loading, every control is as the other sections describe it.
   (`macro:tasks:columns:v1:<user id>` in local storage) and is shared by all
   their task lists; a saved view stores its own. Two task lists open at once
   do not sync until one is opened again.
+- On desktop, in the List layout, drag the handle on a column header's edge
+  to resize the column. Left and Right on the focused
+  handle narrow or widen it by 8px, and a double-click gives back its
+  default width. The first resize stores a layout.
+- Drag a column's header to move the column. Alt+Left and Alt+Right move the
+  focused header's column one place. The checkbox and **Task** title stay
+  first.
+- With a stored layout, a list too narrow for its columns scrolls sideways.
+  The checkbox and title stay pinned at the left, on an opaque backdrop, and
+  each header scrolls with its column.
+- Right-click a column header, or press Shift+F10 or the menu key on a
+  focused one, for its menu:
+  - **Sort ascending** and **Sort descending**, for Task, Due date and
+    Updated. The current sort is checked.
+  - **Hide column**, for every column but Task.
+  - **Move left** and **Move right**, disabled at the ends and for Task.
+  - **Add column**: the hidden columns, custom properties too. The chosen one
+    goes right after this column; from Task it goes first.
+
+  A right-click never sorts, resizes or drags. Touch devices have no header
+  menu: the Display sheet has the columns.
 - Touch: **Display** sits beside **Filter** and opens a sheet with **Group by**
   and **Sort** as option lists, and no layout tabs. Tapping the chosen sort
   again reverses it, as in the drawer. The filter drawer then has

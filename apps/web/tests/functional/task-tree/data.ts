@@ -10,3 +10,9 @@ export const CUSTOM_PROPERTIES = [
   { id: '01a0cf92-3101-7e21-9a20-6e21058d20e2', name: 'Team' },
   { id: '01a0cf92-3101-7e21-9a20-6e21058d20e3', name: 'Estimate' },
 ];
+
+/** The option of Stage, the first custom property, that `parent` is at. */
+export const STAGE_DESIGN = {
+  id: '01a0cf92-3101-7e21-9a20-6e21058d20e4',
+  label: 'Design',
+};

@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from '@playwright/test';
 import type { PropertyCatalogDefinitionsWithOptionsQuery } from '../../src/lib/service-clients/service-storage/graphql/generated/graphql';
-import { CUSTOM_PROPERTIES } from './task-tree/data';
+import { CUSTOM_PROPERTIES, STAGE_DESIGN } from './task-tree/data';
 import { routeFixtureFlags } from './task-tree/flags';
 
 const fixture = '/tests/functional/task-tree/index.html';
@@ -20,6 +20,9 @@ const BUILTIN_COLUMNS = [
   'Created by',
 ];
 
+const [STAGE] = CUSTOM_PROPERTIES;
+const STAGE_COLUMN = `property:${STAGE.id}`;
+
 /** The service's property definitions: the fixture's three custom selects. */
 const definitions: PropertyCatalogDefinitionsWithOptionsQuery = {
   user: {
@@ -36,7 +39,24 @@ const definitions: PropertyCatalogDefinitionsWithOptionsQuery = {
       createdAt: '2026-01-01T00:00:00Z',
       updatedAt: '2026-01-01T00:00:00Z',
       owner: { scope: 'USER', principalId: 'viewer' },
-      options: [],
+      options:
+        id === STAGE.id
+          ? [
+              {
+                __typename: 'GraphqlPropertyOption',
+                id: STAGE_DESIGN.id,
+                propertyDefinitionId: id,
+                displayOrder: 0,
+                color: null,
+                createdAt: '2026-01-01T00:00:00Z',
+                updatedAt: '2026-01-01T00:00:00Z',
+                value: {
+                  __typename: 'GraphqlStringPropertyOptionValue',
+                  stringValue: STAGE_DESIGN.label,
+                },
+              },
+            ]
+          : [],
     })),
   },
 };
@@ -338,6 +358,191 @@ test('without the flag the header keeps its Filter, layout, Sort and Group butto
     await expect(headerButton(page, name)).toBeVisible();
   }
   await expect(headerButton(page, 'Display')).toHaveCount(0);
+});
+
+/** The header cells' columns, left to right. */
+const headerColumns = (page: Page) =>
+  page
+    .getByRole('columnheader')
+    .evaluateAll((cells) => cells.map((cell) => cell.dataset.column));
+const header = (page: Page, name: string) =>
+  page.getByRole('columnheader', { name, exact: true });
+const cellOf = (page: Page, taskId: string, column: string) =>
+  page.locator(`[id="row:${taskId}"] [data-column="${column}"]`);
+const widthOf = async (locator: Locator) =>
+  Math.round((await locator.boundingBox())?.width ?? Number.NaN);
+const menuItem = (page: Page, name: string) =>
+  page.getByRole('menu').getByRole('menuitem', { name, exact: true });
+
+test('a custom property shows as a column with its value, and dragging its header edge resizes it', async ({
+  page,
+}) => {
+  await openFixture(page, COLUMNS_FLAG);
+  await openDisplayMenu(page);
+  await columnLabel(page, 'Stage').click();
+  await page.keyboard.press('Escape');
+
+  await expect(header(page, 'Stage')).toBeVisible();
+  await expect(cellOf(page, 'parent', STAGE_COLUMN)).toContainText(
+    STAGE_DESIGN.label
+  );
+
+  const stage = cellOf(page, 'parent', STAGE_COLUMN);
+  const before = await widthOf(stage);
+  const handle = await page
+    .getByRole('separator', { name: 'Resize Stage' })
+    .boundingBox();
+  if (!handle) throw new Error('The Stage header has no resize handle');
+  const y = handle.y + handle.height / 2;
+  // The handle is on the side of the column that moves: a drag away from
+  // the column's middle widens it.
+  const middle = await stage.boundingBox();
+  const outward = middle && handle.x < middle.x + middle.width / 2 ? -40 : 40;
+  await page.mouse.move(handle.x + handle.width / 2, y);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + handle.width / 2 + outward, y, {
+    steps: 8,
+  });
+  await page.mouse.up();
+
+  await expect.poll(() => widthOf(stage)).toBe(before + 40);
+});
+
+test('dragging the Assignees header before the first column moves it there', async ({
+  page,
+}) => {
+  await openFixture(page, COLUMNS_FLAG);
+  const assignees = await header(page, 'Assignees').boundingBox();
+  const dueDate = await header(page, 'Due date').boundingBox();
+  if (!assignees || !dueDate) throw new Error('A column header is missing');
+  const middle = dueDate.y + dueDate.height / 2;
+
+  await page.mouse.move(assignees.x + assignees.width / 2, middle);
+  await page.mouse.down();
+  await page.mouse.move(dueDate.x + 10, middle, { steps: 8 });
+  await page.mouse.up();
+
+  await expect
+    .poll(() => headerColumns(page))
+    .toEqual([
+      'indicator',
+      'content',
+      'assignees',
+      'dueDate',
+      'initiative',
+      'timestamp',
+      'createdBy',
+    ]);
+  expect(await taskRows(page)).toEqual(LIST_ROWS);
+});
+
+test.describe('in a pane too narrow for 8 columns', () => {
+  test.use({ viewport: { width: 900, height: 700 } });
+
+  test('the list scrolls sideways and the title stays', async ({ page }) => {
+    await openFixture(page, '?columns=8&tasks=5', {
+      rows: ['task-1', 'task-2', 'task-3', 'task-4', 'task-5'],
+    });
+    const title = page
+      .locator('[id="row:task-3"]')
+      .getByText('task-3', { exact: true });
+    const scroller = page.locator('[data-list-viewport]');
+    const titleLeft = (await title.boundingBox())?.x ?? Number.NaN;
+    const stageLeft = (await header(page, 'Stage').boundingBox())?.x ?? 0;
+
+    await scroller.evaluate((element) => {
+      element.scrollLeft = 300;
+    });
+
+    await expect
+      .poll(async () => (await header(page, 'Stage').boundingBox())?.x)
+      .toBeCloseTo(stageLeft - 300, 0);
+    // The title gives up 8px of the row's padding, and no more.
+    expect((await title.boundingBox())?.x).toBeCloseTo(titleLeft - 8, 0);
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(header(page, 'Task')).toBeInViewport({ ratio: 1 });
+  });
+});
+
+test("a column header's right-click menu sorts, hides, moves and adds columns, and a right-click sorts nothing", async ({
+  page,
+}) => {
+  await openFixture(page, COLUMNS_FLAG);
+  const sortRadio = (name: string) =>
+    page.getByRole('menu').getByRole('menuitemradio', { name });
+
+  // The title's menu: Sort, no Hide, no move. The right-click sorted nothing.
+  await header(page, 'Task').click({ button: 'right' });
+  await expect(sortRadio('Sort ascending')).toBeVisible();
+  expect(await taskRows(page)).toEqual(LIST_ROWS);
+  await expect(menuItem(page, 'Hide column')).toHaveCount(0);
+  await expect(menuItem(page, 'Move left')).toBeDisabled();
+  await expect(menuItem(page, 'Move right')).toBeDisabled();
+  await page.keyboard.press('Escape');
+
+  // Due date sorts. Its first move left is past the title: disabled.
+  await header(page, 'Due date').click({ button: 'right' });
+  await expect(menuItem(page, 'Move left')).toBeDisabled();
+  await sortRadio('Sort descending').click();
+  await header(page, 'Due date').click({ button: 'right' });
+  await expect(sortRadio('Sort descending')).toHaveAttribute(
+    'aria-checked',
+    'true'
+  );
+  await menuItem(page, 'Hide column').click();
+  await expect(header(page, 'Due date')).toHaveCount(0);
+
+  // Project has no sort. Move right, then add Stage after it.
+  await header(page, 'Project').click({ button: 'right' });
+  await expect(sortRadio('Sort ascending')).toHaveCount(0);
+  await menuItem(page, 'Move right').click();
+  await header(page, 'Project').click({ button: 'right' });
+  await menuItem(page, 'Add column').hover();
+  // A pointer that jumps off Add column closes its submenu: glide over.
+  const stage = await page
+    .getByRole('menuitem', { name: 'Stage', exact: true })
+    .boundingBox();
+  if (!stage) throw new Error('Add column lists no Stage');
+  await page.mouse.move(stage.x + 20, stage.y + stage.height / 2, {
+    steps: 6,
+  });
+  await page.mouse.down();
+  await page.mouse.up();
+  await expect
+    .poll(() => headerColumns(page))
+    .toEqual([
+      'indicator',
+      'content',
+      'assignees',
+      'initiative',
+      STAGE_COLUMN,
+      'timestamp',
+      'createdBy',
+    ]);
+  await expect(cellOf(page, 'parent', STAGE_COLUMN)).toContainText(
+    STAGE_DESIGN.label
+  );
+
+  // From the keyboard: Shift+F10 on a focused header, and the focus comes
+  // back to it.
+  const updated = header(page, 'Updated').getByRole('button', {
+    name: 'Updated',
+  });
+  await updated.focus();
+  await page.keyboard.press('Shift+F10');
+  await menuItem(page, 'Move left').click();
+  await expect
+    .poll(() => headerColumns(page))
+    .toEqual([
+      'indicator',
+      'content',
+      'assignees',
+      'initiative',
+      'timestamp',
+      STAGE_COLUMN,
+      'createdBy',
+    ]);
+  await expect(updated).toBeFocused();
 });
 
 const filterDrawer = (page: Page) =>

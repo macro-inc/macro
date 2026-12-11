@@ -59,7 +59,7 @@ import { MutationUndoProvider } from '@queries/undo';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createMemo, createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-import { ABSENT_PARENT, CUSTOM_PROPERTIES } from './data';
+import { ABSENT_PARENT, CUSTOM_PROPERTIES, STAGE_DESIGN } from './data';
 
 // The spec serves the flags a URL stands for (`routeFixtureFlags` in
 // `flags.ts`): `?columns` is a person with the columns flag. `?layout=tree`
@@ -71,12 +71,30 @@ import { ABSENT_PARENT, CUSTOM_PROPERTIES } from './data';
 const search = new URLSearchParams(location.search);
 const taskCount = Number(search.get('tasks'));
 
+// `parent` is at the Design stage, a value for the Stage column.
+const parent = task('parent');
+const stage = boardProperty(
+  CUSTOM_PROPERTIES[0].id,
+  { type: 'SelectOption', value: [STAGE_DESIGN.id] },
+  'SELECT_STRING'
+);
+parent.properties = [
+  {
+    ...stage,
+    definition: {
+      ...stage.definition,
+      display_name: CUSTOM_PROPERTIES[0].name,
+      is_system: false,
+    },
+  },
+];
+
 // In the order the list layout shows them. The tree layout nests them:
 // parent > (child-two, child-one > grandchild), then orphan.
 const TASKS = [
   task('grandchild', 'child-one'),
   task('child-two', 'parent'),
-  task('parent'),
+  parent,
   task('orphan', ABSENT_PARENT),
   task('child-one', 'parent'),
   ...Array.from({ length: Number(search.get('more') ?? 0) }, (_, index) =>

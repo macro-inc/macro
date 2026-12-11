@@ -14,6 +14,7 @@ import {
   ListColumnResizeHandle,
 } from '@app/components/list/ListColumnHeader';
 import type { SortSelection } from '@app/features/soup';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getScrollParentElement } from '@core/util/scrollParent';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
@@ -23,13 +24,17 @@ import { cn } from '@ui/utils/classname';
 import { createSignal, For, onMount, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { match } from 'ts-pattern';
-import { searchKeepsTaskSort } from '../../constants';
+import { searchKeepsTaskSort, taskSortDirection } from '../../constants';
 import type {
   TaskBuiltinColumnId,
   TaskListColumn,
 } from '../../core/task-columns';
-import { useTasksView } from '../../tasks-view-context';
+import { type TasksViewContext, useTasksView } from '../../tasks-view-context';
 import type { TaskSortId } from '../../types';
+import {
+  TaskColumnHeaderMenu,
+  type TaskColumnSort,
+} from './TaskColumnHeaderMenu';
 import { type TaskColumnHeader, taskColumnHeader } from './task-column-cells';
 import {
   taskColumnCssName,
@@ -39,17 +44,17 @@ import {
   taskTitleSlack,
 } from './task-grid-template';
 
-type SortableHeaderProps = Omit<
-  ListColumnHeaderProps,
-  'onClick' | 'active' | 'reversed'
-> & {
+const SEARCH_SORT: SortSelection<TaskSortId> = { id: 'updated_at' };
+
+type HeaderSortIds = {
+  /** The sort a click sets; a second click sets `reverseSortId`. */
   sortId?: TaskSortId;
   reverseSortId?: TaskSortId;
 };
 
-const SEARCH_SORT: SortSelection<TaskSortId> = { id: 'updated_at' };
-function SortableHeader(props: SortableHeaderProps) {
-  const { state, source, setPrimarySort } = useTasksView();
+/** How a header sorts the list: a click on it, or a direction from its menu. */
+function taskHeaderSort(view: TasksViewContext, ids: HeaderSortIds) {
+  const { state, source, setPrimarySort } = view;
   const searching = () => Boolean(state.search.trim());
   // A search keeps the service's order, or reruns the list's query, which
   // keeps every sort but a date sort.
@@ -61,36 +66,66 @@ function SortableHeader(props: SortableHeaderProps) {
     return selected && sortsSearch(selected.id) ? selected : SEARCH_SORT;
   };
   const sortable = () =>
-    props.sortId !== undefined && (!searching() || sortsSearch(props.sortId));
+    ids.sortId !== undefined && (!searching() || sortsSearch(ids.sortId));
   const active = () => {
     const id = shownSort()?.id;
-    return (
-      id !== undefined && (id === props.sortId || id === props.reverseSortId)
-    );
+    return id !== undefined && (id === ids.sortId || id === ids.reverseSortId);
   };
   const reversed = () =>
     active() &&
-    (shownSort()?.id === props.reverseSortId || shownSort()?.reversed === true);
-  const sort = () => {
-    if (!props.sortId) return;
+    (shownSort()?.id === ids.reverseSortId || shownSort()?.reversed === true);
+  const toggle = () => {
+    if (!ids.sortId) return;
     // Shown in place of a sort the search doesn't keep, it turns from what it shows.
     const shown = shownSort();
-    if (shown?.id === props.sortId && state.sort[0]?.id !== props.sortId) {
-      setPrimarySort(props.sortId, !shown.reversed);
+    if (shown?.id === ids.sortId && state.sort[0]?.id !== ids.sortId) {
+      setPrimarySort(ids.sortId, !shown.reversed);
       return;
     }
-    if (props.reverseSortId && state.sort[0]?.id === props.sortId) {
-      setPrimarySort(props.reverseSortId);
+    if (ids.reverseSortId && state.sort[0]?.id === ids.sortId) {
+      setPrimarySort(ids.reverseSortId);
       return;
     }
-    setPrimarySort(props.sortId);
+    setPrimarySort(ids.sortId);
   };
+  const menuSort = (sortId: TaskSortId): TaskColumnSort => {
+    const natural = taskSortDirection(sortId);
+    return {
+      direction: () => {
+        if (!active()) return undefined;
+        if (!reversed()) return natural;
+        return natural === 'asc' ? 'desc' : 'asc';
+      },
+      setDirection: (direction) => {
+        if (direction === natural) setPrimarySort(sortId, false);
+        else if (ids.reverseSortId) setPrimarySort(ids.reverseSortId, false);
+        else setPrimarySort(sortId, true);
+      },
+    };
+  };
+  return {
+    active,
+    reversed,
+    toggle: () => (sortable() ? toggle : undefined),
+    /** The header menu's sort, while the header can sort. */
+    menu: () => (ids.sortId && sortable() ? menuSort(ids.sortId) : undefined),
+  };
+}
+
+type SortableHeaderProps = Omit<
+  ListColumnHeaderProps,
+  'onClick' | 'active' | 'reversed'
+> &
+  HeaderSortIds;
+
+function SortableHeader(props: SortableHeaderProps) {
+  const sort = taskHeaderSort(useTasksView(), props);
   return (
     <ListColumnHeader
       {...props}
-      active={active()}
-      reversed={reversed()}
-      onClick={sortable() ? sort : undefined}
+      active={sort.active()}
+      reversed={sort.reversed()}
+      onClick={sort.toggle()}
     />
   );
 }
@@ -150,7 +185,8 @@ export function TaskListHeader(props: {
   >;
 }) {
   const startDateEnabled = useStartDateEnabled();
-  const { columns: chosenColumns } = useTasksView();
+  const view = useTasksView();
+  const chosenColumns = view.columns;
   let row: HTMLDivElement | undefined;
 
   const widthsOnScreen = () =>
@@ -313,6 +349,17 @@ export function TaskListHeader(props: {
     };
   };
 
+  // The header menu sorts by a column as a click on its header does.
+  const sortOf = (cell: string) => {
+    if (cell === 'content')
+      return taskHeaderSort(view, { sortId: 'title' }).menu();
+    const column = props.columns.find(({ id }) => id === cell);
+    const header = column && taskColumnHeader(column);
+    return header?.kind === 'label'
+      ? taskHeaderSort(view, header).menu()
+      : undefined;
+  };
+
   return (
     <DragDropProvider
       collisionDetector={reorder.collisionDetector}
@@ -326,71 +373,81 @@ export function TaskListHeader(props: {
         activationDistance={4}
         onCancel={reorder.cancel}
       />
-      <div
-        ref={(element) => {
-          row = element;
-        }}
-        role="row"
-        class={cn(
-          'task-grid-row task-grid-icon-creator grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted',
-          startDateEnabled() && 'task-grid-dates'
-        )}
-        style={taskListGridTemplate(props.columns, { table: props.tableMode })}
+      {/* Touch has the Display sheet: a long press opens no menu. */}
+      <TaskColumnHeaderMenu
+        columns={chosenColumns}
+        shown={props.columns}
+        sortOf={sortOf}
+        disabled={!chosenColumns.enabled() || isTouchDevice()}
       >
-        <span
-          role="columnheader"
-          data-column="indicator"
-          style={{ 'grid-area': 'indicator' }}
-        />
-        <SortableHeader
-          label="Task"
-          area="content"
-          column="content"
-          sortId="title"
-        />
-        <For each={props.columns}>
-          {(column) => {
-            const columnHandle = columnResize(column);
-            // A handle only while a person can choose the columns.
-            const resize = () =>
-              chosenColumns.enabled() ? columnHandle : undefined;
-            const drag = columnDrag(column);
-
-            return match(taskColumnHeader(column))
-              .with({ kind: 'label' }, (header) => (
-                <SortableHeader
-                  label={column.label}
-                  area={taskColumnCssName(column.id)}
-                  column={column.id}
-                  sortId={header.sortId}
-                  reverseSortId={header.reverseSortId}
-                  class={header.class}
-                  align={header.align}
-                  narrowIcon={
-                    header.narrowIcon && <header.narrowIcon class="size-4" />
-                  }
-                  onWidthChange={
-                    column.kind === 'builtin'
-                      ? props.onColumnWidthChange?.[column.id]
-                      : undefined
-                  }
-                  resize={resize()}
-                  drag={drag}
-                />
-              ))
-              .with({ kind: 'icon' }, (header) => (
-                <IconHeader
-                  label={column.label}
-                  area={column.id}
-                  header={header}
-                  resize={resize()}
-                  drag={drag}
-                />
-              ))
-              .exhaustive();
+        <div
+          ref={(element) => {
+            row = element;
           }}
-        </For>
-      </div>
+          role="row"
+          class={cn(
+            'task-grid-row task-grid-icon-creator grid h-10 w-full shrink-0 items-center gap-2 px-3 text-xs font-medium text-ink-extra-muted',
+            startDateEnabled() && 'task-grid-dates'
+          )}
+          style={taskListGridTemplate(props.columns, {
+            table: props.tableMode,
+          })}
+        >
+          <span
+            role="columnheader"
+            data-column="indicator"
+            style={{ 'grid-area': 'indicator' }}
+          />
+          <SortableHeader
+            label="Task"
+            area="content"
+            column="content"
+            sortId="title"
+          />
+          <For each={props.columns}>
+            {(column) => {
+              const columnHandle = columnResize(column);
+              // A handle only while a person can choose the columns.
+              const resize = () =>
+                chosenColumns.enabled() ? columnHandle : undefined;
+              const drag = columnDrag(column);
+
+              return match(taskColumnHeader(column))
+                .with({ kind: 'label' }, (header) => (
+                  <SortableHeader
+                    label={column.label}
+                    area={taskColumnCssName(column.id)}
+                    column={column.id}
+                    sortId={header.sortId}
+                    reverseSortId={header.reverseSortId}
+                    class={header.class}
+                    align={header.align}
+                    narrowIcon={
+                      header.narrowIcon && <header.narrowIcon class="size-4" />
+                    }
+                    onWidthChange={
+                      column.kind === 'builtin'
+                        ? props.onColumnWidthChange?.[column.id]
+                        : undefined
+                    }
+                    resize={resize()}
+                    drag={drag}
+                  />
+                ))
+                .with({ kind: 'icon' }, (header) => (
+                  <IconHeader
+                    label={column.label}
+                    area={column.id}
+                    header={header}
+                    resize={resize()}
+                    drag={drag}
+                  />
+                ))
+                .exhaustive();
+            }}
+          </For>
+        </div>
+      </TaskColumnHeaderMenu>
       {/* The line runs down the list: the preview covers the header row. */}
       <Show when={landing()}>
         {(drop) => (

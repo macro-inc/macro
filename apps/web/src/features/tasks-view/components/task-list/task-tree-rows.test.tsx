@@ -57,7 +57,7 @@ import {
 } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createEffect, createRoot, on } from 'solid-js';
-import { afterAll, afterEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import {
   isTaskListColumn,
   taskPropertyColumnId,
@@ -1399,4 +1399,63 @@ it('moves the focused column one place on Alt+Right and keeps the focus, which s
     'timestamp',
     'createdBy',
   ]);
+});
+
+it('opens the header menu on a right-click, which sorts, resizes and moves nothing; its Sort items set the sort', async () => {
+  await setTaskColumnsFlag(true);
+  const list = await mountTaskList(FAMILY, 'tree');
+  const sortBefore = list.sort();
+  const dueDate = within(
+    list.view.getByRole('columnheader', { name: 'Due date' })
+  ).getByRole('button', { name: 'Due date' });
+
+  // jsdom runs no animation: a menu with one would never close.
+  const menuStyles = document.createElement('style');
+  menuStyles.textContent = '[role=menu] { animation-name: none; }';
+  document.head.append(menuStyles);
+  onTestFinished(() => menuStyles.remove());
+
+  fireEvent.mouseDown(dueDate, { button: 2 });
+  fireEvent.contextMenu(dueDate, { button: 2 });
+  await screen.findByRole('menu');
+
+  expect(list.sort()).toEqual(sortBefore);
+  expect(list.storedColumns()).toBeUndefined();
+  await list.pick(
+    screen.getByRole('menuitemradio', { name: 'Sort descending' })
+  );
+  expect(list.sort()).toEqual([{ id: 'due_date_latest', reversed: false }]);
+
+  // Updated runs newest first: ascending is its reverse.
+  fireEvent.contextMenu(list.view.getByRole('button', { name: 'Updated' }));
+  await list.pick(
+    await screen.findByRole('menuitemradio', { name: 'Sort ascending' })
+  );
+  expect(list.sort()).toEqual([{ id: 'updated_at', reversed: true }]);
+});
+
+it('opens the header menu on Shift+F10, and a move from it keeps the focus in the moved header', async () => {
+  await setTaskColumnsFlag(true);
+  const list = await mountTaskList(FAMILY, 'tree');
+  const dueDateButton = () =>
+    within(list.view.getByRole('columnheader', { name: 'Due date' })).getByRole(
+      'button',
+      { name: 'Due date' }
+    );
+  dueDateButton().focus();
+
+  fireEvent.keyDown(dueDateButton(), { key: 'F10', shiftKey: true });
+  await list.pick(await screen.findByRole('menuitem', { name: 'Move right' }));
+
+  expect(list.columns('parent').header).toEqual([
+    'indicator',
+    'content',
+    'initiative',
+    'dueDate',
+    'assignees',
+    'timestamp',
+    'createdBy',
+  ]);
+  // The first layout drew a new header: its Due date button has the focus.
+  await waitFor(() => expect(document.activeElement).toBe(dueDateButton()));
 });

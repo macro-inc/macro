@@ -38,13 +38,13 @@ only `TasksView` mounts saved-view sources, through the shared app GraphQL provi
   and fences completions by account, navigation, and filter edits.
 - Mark row opens via `features/notifications/mark-row-seen.ts`. Close menus before mobile action dialogs (`onCloseAutoFocus`).
 - Tree: branch on `state.layout`, not the flag; `source.items()` is pre-nested.
-- Columns (`enable-task-columns`): only `useTasksView().columns` reads it. `flag()` swaps layout, Sort and Group
-  for `TasksViewMenu`: no Tree tab; Show subtasks stores `layout: 'tree'` under List. Columns: not on phones, read on
-  open. No layout: rows as before. A layout is table mode: `TaskList` holds widths in root CSS variables, no `u-list`.
-  `state.columns`: the device's layout; a saved view has its own. Ids: `core/task-columns.ts`; cells: `task-column-cells.tsx`.
+- Columns (`enable-task-columns`): only `useTasksView().columns` reads it. `flag()` swaps layout, Sort, Group for
+  `TasksViewMenu`; Show subtasks is layout `tree`. Not on phones; properties load on open. A layout is table mode
+  (root CSS widths, no `u-list`); desktop scrolls sideways, title pinned. Header cells resize, drag (Alt+arrows) and open
+  `TaskColumnHeaderMenu` by `data-column`. `state.columns`: the device's; saved views own theirs. Ids: `core/task-columns.ts`; cells: `task-column-cells.tsx`.
 
 ## Checks
 
 From `apps/web`:
 - `bun run test src/features/tasks-view`
-- `just test-functional task-tree.spec.ts task-columns.spec.ts task-columns-scroll.spec.ts` (Tree, Board, menu, columns)
+- `just test-functional task-tree.spec.ts task-columns.spec.ts task-columns-scroll.spec.ts`
