@@ -1051,6 +1051,9 @@ fields other than Outcome and currency can create a new option. Choosing **Add c
 with the row: a searched domain fills the domain and the name. **Add contact “…”**
 works the same way. A new company may omit its domain. A new contact accepts a
 full email address and an explicit company choice, including a name-only company.
+Its company chooser, shared with New contact, lists the Quick Access companies
+whose name or domain holds every typed word, in any order, then the server
+search's matches beyond them, as Merge with… finds them, each company once.
 An email-domain match offers **Use suggested company**; accept it or select a
 different company before submitting. Editing the email keeps that explicit choice.
 Focusing the suggestion reveals its full name; Enter accepts it without submitting

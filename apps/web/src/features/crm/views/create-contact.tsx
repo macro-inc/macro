@@ -8,6 +8,7 @@ import {
   type CompanyOption,
   CompanySelect,
 } from '../components/company-select';
+import { useCompanySelectSearch } from './company-select-search';
 import { contactCreationError } from './contact-creation-error';
 import {
   useCreateContactMutation,
@@ -30,6 +31,7 @@ function ContactCompanySelect(props: {
   onChange: (company: CompanyOption) => void;
 }) {
   const suggestions = useQuickAccessCrmCompaniesQuery();
+  const search = useCompanySelectSearch();
   const options = createMemo(() =>
     suggestions.companies().map((company) => ({
       id: company.id,
@@ -41,6 +43,7 @@ function ContactCompanySelect(props: {
     <CompanySelect
       id="new-contact-company"
       companies={options()}
+      search={search}
       value={props.value}
       onChange={props.onChange}
       loading={suggestions.query.isLoading}

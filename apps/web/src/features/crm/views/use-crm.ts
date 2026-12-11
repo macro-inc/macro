@@ -73,3 +73,6 @@ export const useQuickAccessCrmCompaniesQuery = (
 export const useQuickAccessCrmContactsQuery = (
   ...args: Parameters<CrmContext['createContactSuggestions']>
 ) => useCrmContext().createContactSuggestions(...args);
+export const useCompanySearch = (
+  ...args: Parameters<CrmContext['createCompanySearch']>
+) => useCrmContext().createCompanySearch(...args);

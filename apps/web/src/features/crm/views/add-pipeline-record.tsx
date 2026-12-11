@@ -34,7 +34,10 @@ import type {
 } from '../../database/core/database-view';
 import { canEditCell, titleColumn } from '../../database/core/table';
 import type { RecordCreation } from '../../database/primitives/record-actions';
-import { CompanySelect } from '../components/company-select';
+import {
+  type CompanyOption,
+  CompanySelect,
+} from '../components/company-select';
 import { RecordSearch } from '../components/record-search';
 import { pasteNormalized } from '../components/record-value-editor';
 import { startingValues } from '../core/add-to-pipeline';
@@ -59,6 +62,7 @@ import {
   requiredStageFields,
   type StageRequirement,
 } from '../core/stage-requirements';
+import { useCompanySelectSearch } from './company-select-search';
 import { contactCreationError } from './contact-creation-error';
 import { companyCreationError } from './create-company';
 import {
@@ -105,6 +109,19 @@ export function AddPipelineRecordDialog(
     : useQuickAccessCrmCompaniesQuery();
   const contacts =
     company || props.record ? undefined : useQuickAccessCrmContactsQuery();
+  // Only a new contact chooses a company.
+  const companySearch =
+    company || props.record ? undefined : useCompanySelectSearch();
+  // A company the server search found lies beyond Quick Access: keep the one
+  // picked, so the draft can show it and the contact can join it.
+  const [pickedCompany, setPickedCompany] = createSignal<CompanyOption>();
+  const pickedBeyondList = () => {
+    const picked = pickedCompany();
+    return picked &&
+      !companies?.companies().some((entry) => entry.id === picked.id)
+      ? picked
+      : undefined;
+  };
   const companyList = () => companies?.companies() ?? [];
   const options = (): RecordOption[] =>
     contacts
@@ -118,8 +135,8 @@ export function AddPipelineRecordDialog(
           name: entry.name,
           detail: entry.domains[0]?.domain ?? '',
         }));
-  const domainCompanies = () =>
-    companyList().flatMap<DomainCompany>((entry) =>
+  const domainCompanies = () => {
+    const listed = companyList().flatMap<DomainCompany>((entry) =>
       entry.domains.length
         ? entry.domains.map((domain) => ({
             id: entry.id,
@@ -127,13 +144,20 @@ export function AddPipelineRecordDialog(
           }))
         : [{ id: entry.id, domain: undefined }]
     );
-  const companyOptions = createMemo(() =>
-    companyList().map((company) => ({
+    const picked = pickedBeyondList();
+    return picked
+      ? [...listed, { id: picked.id, domain: picked.domain }]
+      : listed;
+  };
+  const companyOptions = createMemo(() => {
+    const listed = companyList().map((company) => ({
       id: company.id,
       name: company.name,
       domain: company.domains[0]?.domain,
-    }))
-  );
+    }));
+    const picked = pickedBeyondList();
+    return picked ? [...listed, picked] : listed;
+  });
   // One intent per dialog, so submitting again never adds a second row.
   const intentId = `pipeline-record:${createUniqueId()}`;
   const [choice, setChoice] = createSignal<RecordChoice | undefined>(
@@ -250,7 +274,7 @@ export function AddPipelineRecordDialog(
     }
     const email = current.email.trim().toLowerCase();
     const joins = current.companyId
-      ? companyList().find((company) => company.id === current.companyId)
+      ? companyOptions().find((company) => company.id === current.companyId)
       : undefined;
     if (!joins) throw new Error('A new contact needs a company.');
     const { id } = await createContact.mutateAsync({
@@ -473,12 +497,14 @@ export function AddPipelineRecordDialog(
             </NewRecordFields>
             <CompanySelect
               companies={companyOptions()}
+              search={companySearch}
               value={companyOptions().find(
                 (company) => company.id === draft().companyId
               )}
-              onChange={(company) =>
-                changeChoice({ ...draft(), companyId: company.id })
-              }
+              onChange={(company) => {
+                setPickedCompany(company);
+                changeChoice({ ...draft(), companyId: company.id });
+              }}
               loading={companies?.query.isLoading ?? false}
               disabled={pending()}
               mount={dialog()}

@@ -1,0 +1,174 @@
+import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
+import { createSignal } from 'solid-js';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  type CompanyOption,
+  type CompanySearch,
+  CompanySelect,
+} from './company-select';
+import { layOutVirtualLists } from './virtual-list-layout';
+
+const LISTED: CompanyOption[] = [
+  { id: 'delta', name: 'Delta Corp d4', domain: 'delta.example' },
+  { id: 'deltaforce', name: 'Deltaforce', domain: 'deltaforce.example' },
+  { id: 'globex', name: 'Globex', domain: 'globex.example' },
+];
+const FAR: CompanyOption = {
+  id: 'far',
+  name: 'Delta Far',
+  domain: 'far.example',
+};
+
+function serverSearch() {
+  const [companies, setCompanies] = createSignal<readonly CompanyOption[]>([]);
+  const [loading, setLoading] = createSignal(false);
+  const [failed, setFailed] = createSignal(false);
+  const searches: string[] = [];
+  const search: CompanySearch = {
+    onSearch: (text) => searches.push(text),
+    companies,
+    loading,
+    failed,
+    retry: vi.fn(),
+  };
+  return { search, searches, setCompanies, setLoading, setFailed };
+}
+
+function mount(search?: CompanySearch) {
+  const onChange = vi.fn();
+  const [value, setValue] = createSignal<CompanyOption>();
+  render(() => (
+    <CompanySelect
+      companies={LISTED}
+      search={search}
+      value={value()}
+      onChange={(company) => {
+        setValue(company);
+        onChange(company);
+      }}
+      loading={false}
+    />
+  ));
+  return onChange;
+}
+
+async function typeSearch(text: string) {
+  await userEvent.click(
+    screen.getByRole('button', { name: 'Choose a company' })
+  );
+  const field = await screen.findByPlaceholderText('Search companies...');
+  await userEvent.type(field, text);
+  return field;
+}
+
+const listed = () =>
+  screen.queryAllByRole('option').map((option) => option.textContent);
+const highlighted = () =>
+  screen
+    .queryAllByRole('option')
+    .find((option) => option.hasAttribute('data-highlighted'))?.textContent;
+
+beforeEach(layOutVirtualLists);
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
+
+describe('CompanySelect search', () => {
+  it('finds a company by the words of its name typed in any order', async () => {
+    mount();
+    await typeSearch('d4 Delta');
+    expect(listed()).toEqual(['Delta Corp d4delta.example']);
+  });
+
+  it('matches a typed word against the domain too', async () => {
+    mount();
+    await typeSearch('delta.example corp');
+    expect(listed()).toEqual(['Delta Corp d4delta.example']);
+  });
+
+  it("lists the server's matches after the listed ones, each company once", async () => {
+    const server = serverSearch();
+    mount(server.search);
+    await typeSearch('delta');
+    server.setCompanies([LISTED[0], FAR]);
+    await waitFor(() =>
+      expect(listed()).toEqual([
+        'Delta Corp d4delta.example',
+        'Deltaforcedeltaforce.example',
+        'Delta Farfar.example',
+      ])
+    );
+    expect(server.searches.at(-1)).toBe('delta');
+  });
+
+  it("keeps the keyboard's row and order while the server's matches arrive", async () => {
+    const server = serverSearch();
+    mount(server.search);
+    const field = await typeSearch('delta');
+    await userEvent.keyboard('{ArrowDown}');
+    const reached = highlighted();
+    expect(reached).toBeDefined();
+
+    server.setCompanies([FAR]);
+    await waitFor(() =>
+      expect(listed()).toEqual([
+        'Delta Corp d4delta.example',
+        'Deltaforcedeltaforce.example',
+        'Delta Farfar.example',
+      ])
+    );
+    expect(highlighted()).toBe(reached);
+    expect(field).toBe(document.activeElement);
+  });
+
+  it('lists a server match the listed words would miss, as the server found it', async () => {
+    const server = serverSearch();
+    mount(server.search);
+    await typeSearch('cafe');
+    expect(listed()).toEqual([]);
+    server.setCompanies([{ id: 'cafe', name: 'Café Delta' }]);
+    await waitFor(() => expect(listed()).toEqual(['Café Delta']));
+  });
+
+  it('picks a company only the server found', async () => {
+    const server = serverSearch();
+    const onChange = mount(server.search);
+    await typeSearch('far');
+    server.setCompanies([FAR]);
+    await userEvent.click(
+      await screen.findByRole('option', { name: /Delta Far/ })
+    );
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(FAR);
+    expect(server.searches.at(-1)).toBe('');
+
+    // Reopened with an empty search, the chooser still lists the choice.
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Company: Delta Far' })
+    );
+    const chosen = await screen.findByRole('option', { name: /Delta Far/ });
+    expect(chosen.getAttribute('aria-selected')).toBe('true');
+  });
+
+  it('offers Retry when the server search fails, instead of no matches', async () => {
+    const server = serverSearch();
+    server.setFailed(true);
+    mount(server.search);
+    await typeSearch('initech');
+    expect(screen.getByRole('alert')).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Retry' }));
+    expect(server.search.retry).toHaveBeenCalledOnce();
+  });
+
+  it("waits for the server's matches before saying none match", async () => {
+    const server = serverSearch();
+    server.setLoading(true);
+    mount(server.search);
+    await typeSearch('initech');
+    expect(screen.queryByRole('listbox')).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.getByLabelText('Loading companies')).toBeTruthy();
+  });
+});

@@ -10,6 +10,7 @@ import userEvent from '@testing-library/user-event';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseViewColumn } from '../../database/core/database-view';
+import { layOutVirtualLists } from '../components/virtual-list-layout';
 import { AddPipelineRecordDialog } from './add-pipeline-record';
 import { contactCreationError } from './contact-creation-error';
 
@@ -24,8 +25,28 @@ const crm = vi.hoisted(() => ({
     ],
     query: { isLoading: false },
   })),
+  // The search service finds companies beyond the ones Quick Access keeps.
+  companySearch: vi.fn((search: () => string) => ({
+    companies: () =>
+      search().trim()
+        ? [
+            {
+              id: 'far',
+              name: 'Far Corp',
+              domains: [{ domain: 'far.example' }],
+            },
+          ]
+        : [],
+    isLoading: () => false,
+    hasMore: () => false,
+    isLoadingMore: () => false,
+    loadMore: async () => {},
+    error: () => undefined,
+    retry: async () => {},
+  })),
 }));
 vi.mock('./use-crm', () => ({
+  useCompanySearch: crm.companySearch,
   useCreateCompanyMutation: () => ({ mutateAsync: crm.createCompany }),
   useCreateContactMutation: () => ({ mutateAsync: crm.createContact }),
   useIsTeamAdmin: () => () => false,
@@ -94,6 +115,7 @@ afterEach(() => {
   cleanup();
   vi.clearAllMocks();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 describe('AddPipelineRecordDialog', () => {
@@ -258,7 +280,69 @@ describe('AddPipelineRecordDialog', () => {
       />
     ));
     expect(crm.companies).not.toHaveBeenCalled();
+    expect(crm.companySearch).not.toHaveBeenCalled();
     expect(screen.getByText('Maya Ortiz')).toBeTruthy();
+  });
+
+  it('adds a new contact to a company only the server search found', async () => {
+    layOutVirtualLists();
+    crm.createContact.mockResolvedValueOnce({ id: 'jane' });
+    const onCreate = vi.fn(async () => true);
+    const onClose = vi.fn();
+    render(() => (
+      <AddPipelineRecordDialog
+        pipeline={{ name: 'Hiring', recordType: 'contact' }}
+        columns={[
+          {
+            id: 'person',
+            name: 'Person',
+            dataType: 'ENTITY',
+            specificEntityType: 'CONTACT',
+            isMultiSelect: false,
+            options: [],
+            writable: true,
+          },
+        ]}
+        initialValues={{}}
+        onCreate={onCreate}
+        onClose={onClose}
+      />
+    ));
+    await userEvent.type(
+      screen.getByRole('combobox', { name: 'Find or add a contact' }),
+      'Jane Roe'
+    );
+    await userEvent.click(
+      await screen.findByRole('option', { name: 'Add contact “Jane Roe”' })
+    );
+    await userEvent.type(
+      screen.getByRole('textbox', { name: 'Email' }),
+      'jane@far.example'
+    );
+    await userEvent.click(
+      screen.getByRole('button', { name: 'Choose a company' })
+    );
+    await userEvent.type(
+      await screen.findByPlaceholderText('Search companies...'),
+      'far'
+    );
+    await userEvent.click(
+      await screen.findByRole('option', { name: /Far Corp/ })
+    );
+    expect(
+      screen.getByRole('button', { name: 'Company: Far Corp' })
+    ).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /^Add contact/ }));
+    await waitFor(() => expect(onClose).toHaveBeenCalledOnce());
+    expect(crm.createContact).toHaveBeenCalledExactlyOnceWith({
+      companyId: 'far',
+      name: 'Jane Roe',
+      email: 'jane@far.example',
+    });
+    expect(onCreate).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ values: { person: 'jane' } })
+    );
   });
 
   it('keeps a field still being edited when the form submits', async () => {

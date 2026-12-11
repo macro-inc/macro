@@ -245,6 +245,7 @@ export default {
   cancel: 'Cancel',
   company: 'Company',
   loadingCompanies: 'Loading companies',
+  companySearchFailed: 'Couldn’t search all companies.',
   retryContact: 'Retry',
   addCompany: 'Add company',
   editContactCompany: 'Change contact company',
