@@ -77,6 +77,8 @@ enum Slot {
     CrmEmailSharing,
     /// One stack of joins to the same team.
     TeamMemberJoined,
+    /// One account manager grant's notices, by its grant.
+    AccountManagerNotice(Uuid),
 }
 
 impl Slot {
@@ -97,6 +99,7 @@ impl Slot {
             Self::AccessRemoved(id) => format!("access_removed:{id}"),
             Self::CrmEmailSharing => "crm_email_sharing".to_string(),
             Self::TeamMemberJoined => "team_member_joined".to_string(),
+            Self::AccountManagerNotice(id) => format!("account_manager_notice:{id}"),
         }
     }
 }
@@ -518,6 +521,9 @@ fn place_event(notification: &FeedNotification, now: DateTime<Utc>) -> Option<(S
         }
         NotifEvent::CrmEmailSharingChanged(_) => (Slot::CrmEmailSharing, true),
         NotifEvent::TeamMemberJoined(_) => (Slot::TeamMemberJoined, true),
+        NotifEvent::AccountManagerNotice(notice) => {
+            (Slot::AccountManagerNotice(notice.grant_id), true)
+        }
         NotifEvent::AiResponse(_)
         | NotifEvent::AgentSessionSettled(_)
         | NotifEvent::AgentSessionWaitingForInput(_)
@@ -577,6 +583,7 @@ fn row_type(slot: &Slot, channel: bool, mention: bool) -> InboxRowType {
         (Slot::AccessRemoved(_), ..) => InboxRowType::AccessRemoved,
         (Slot::CrmEmailSharing, ..) => InboxRowType::CrmEmailSharingChanged,
         (Slot::TeamMemberJoined, ..) => InboxRowType::TeamMemberJoined,
+        (Slot::AccountManagerNotice(_), ..) => InboxRowType::AccountManagerNotice,
     }
 }
 
@@ -697,6 +704,7 @@ fn actions(slot: &Slot, shown: &[FeedNotification]) -> Vec<InboxRowAction> {
         | Slot::AccessRemoved(_)
         | Slot::PasswordAccessRequested(_)
         | Slot::TeamMemberJoined
+        | Slot::AccountManagerNotice(_)
         | Slot::CrmEmailSharing => {
             vec![action(InboxRowActionKind::Open, None, None)]
         }
@@ -771,7 +779,28 @@ pub fn rows(
 ) -> Vec<InboxRow> {
     let channel = group.entity().entity_type == EntityType::Channel;
     let placed: Vec<Placed> = if channel {
-        place_channel(notifications, viewer)
+        let mut placed = place_channel(notifications, viewer);
+        // An account manager notice is filed under the pair's DM but is no
+        // channel activity: it keeps a row of its own there.
+        placed.extend(
+            notifications
+                .iter()
+                .filter(|notification| {
+                    matches!(
+                        notification.notification_metadata,
+                        NotifEvent::AccountManagerNotice(_)
+                    )
+                })
+                .filter_map(|notification| {
+                    place_event(notification, now).map(|(slot, shown)| Placed {
+                        notification: notification.clone(),
+                        slot,
+                        shown,
+                        mention: false,
+                    })
+                }),
+        );
+        placed
     } else {
         let mut placed =
             place_discussions(notifications.iter().filter_map(discussion_view).collect());

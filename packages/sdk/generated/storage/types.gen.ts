@@ -153,7 +153,7 @@ export type AccountManagerDecision = 'approve' | 'decline';
 /**
  * Something that happened to a grant, as recorded in its history.
  */
-export type AccountManagerEventKind = 'requested' | 'approved' | 'declined' | 'claimed' | 'revoked' | 'expired' | 'replaced' | 'renewed';
+export type AccountManagerEventKind = 'requested' | 'approved' | 'declined' | 'claimed' | 'revoked' | 'expired' | 'replaced' | 'renewed' | 'firstUsed';
 
 /**
  * A request for manager access and what became of it.
@@ -25185,6 +25185,16 @@ export type SetSkillDescriptionRequest = {
 };
 
 /**
+ * Request body for turning account managers on or off for the team.
+ */
+export type SetTeamAccountManagersBody = {
+    /**
+     * Whether the team's members may be managed.
+     */
+    enabled: boolean;
+};
+
+/**
  * SHA-256 encoded as exactly 64 lowercase hexadecimal characters.
  */
 export type Sha256Digest = string;
@@ -29008,6 +29018,24 @@ export type TaskTimeTotal = {
 };
 
 /**
+ * Account managers on a team, as its admins see them.
+ */
+export type TeamAccountManagers = {
+    /**
+     * Whether the team's members may be managed.
+     */
+    enabled: boolean;
+    /**
+     * The approved and active grants on members' accounts.
+     */
+    grants: Array<AccountManagerGrant>;
+    /**
+     * The team.
+     */
+    teamId: string;
+};
+
+/**
  * Public body of `team.auto_join_domain_toggled`.
  */
 export type TeamAutoJoinDomainToggled = {
@@ -31960,6 +31988,50 @@ export type ListAccountManagerHistoryResponses = {
 };
 
 export type ListAccountManagerHistoryResponse = ListAccountManagerHistoryResponses[keyof ListAccountManagerHistoryResponses];
+
+export type GetTeamAccountManagersData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/account-managers/team';
+};
+
+export type GetTeamAccountManagersErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetTeamAccountManagersError = GetTeamAccountManagersErrors[keyof GetTeamAccountManagersErrors];
+
+export type GetTeamAccountManagersResponses = {
+    200: TeamAccountManagers;
+};
+
+export type GetTeamAccountManagersResponse = GetTeamAccountManagersResponses[keyof GetTeamAccountManagersResponses];
+
+export type SetTeamAccountManagersData = {
+    body: SetTeamAccountManagersBody;
+    path?: never;
+    query?: never;
+    url: '/account-managers/team';
+};
+
+export type SetTeamAccountManagersErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetTeamAccountManagersError = SetTeamAccountManagersErrors[keyof SetTeamAccountManagersErrors];
+
+export type SetTeamAccountManagersResponses = {
+    200: TeamAccountManagers;
+};
+
+export type SetTeamAccountManagersResponse = SetTeamAccountManagersResponses[keyof SetTeamAccountManagersResponses];
 
 export type GetAccountManagerPairData = {
     body?: never;

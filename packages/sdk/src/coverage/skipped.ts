@@ -399,6 +399,10 @@ export const storageExcluded = [
   // web app's Settings page reads it, never a program.
   'listAccountManagerActivity',
   'listAccountManagerHistory',
+  // A team admin's account-manager setting (who is managed, on or off) is
+  // changed in the app's team settings, never by a program or a manager key.
+  'getTeamAccountManagers',
+  'setTeamAccountManagers',
   // The web frame's content token: a page URL for one viewer, renewed every
   // few minutes. Programs read an artifact's files with `files()` instead.
   'viewArtifact',

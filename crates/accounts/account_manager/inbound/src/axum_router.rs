@@ -27,88 +27,116 @@ use {
     macro_authorization_inbound::is_program_run,
 };
 
+use {
+    entity_access_core::models::AdminTeamRole, entity_access_core::ports::EntityAccessService,
+    entity_access_inbound::axum_extractors::MacroUserTeamExtractorV2,
+};
+
 use account_manager_core::{
     models::{
         AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerGrantEvent,
         AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CallerSignIn,
-        HistoryCursor, HistoryPage,
+        HistoryCursor, HistoryPage, TeamAccountManagers, TeamAdmin,
     },
     ports::AccountManagerService,
 };
 
-/// Router state for account manager endpoints.
-pub struct AccountManagerRouterState<S, Auth> {
+/// Router state for account manager endpoints. `E` resolves the caller's
+/// team role for the team admin routes.
+pub struct AccountManagerRouterState<S, Auth, E> {
     service: Arc<S>,
     authorization_state: MacroAuthorizationState<Auth>,
+    entity_access: Arc<E>,
 }
 
-impl<S, Auth> Clone for AccountManagerRouterState<S, Auth> {
+impl<S, Auth, E> Clone for AccountManagerRouterState<S, Auth, E> {
     fn clone(&self) -> Self {
         Self {
             service: self.service.clone(),
             authorization_state: self.authorization_state.clone(),
+            entity_access: self.entity_access.clone(),
         }
     }
 }
 
-impl<S, Auth> AccountManagerRouterState<S, Auth> {
-    /// Create router state from a shared service and authorization state.
-    pub fn new(service: Arc<S>, authorization_state: MacroAuthorizationState<Auth>) -> Self {
+impl<S, Auth, E> AccountManagerRouterState<S, Auth, E> {
+    /// Create router state from a shared service, authorization state and
+    /// the entity access service that resolves team roles.
+    pub fn new(
+        service: Arc<S>,
+        authorization_state: MacroAuthorizationState<Auth>,
+        entity_access: Arc<E>,
+    ) -> Self {
         Self {
             service,
             authorization_state,
+            entity_access,
         }
     }
 }
 
-impl<S, Auth> FromRef<AccountManagerRouterState<S, Auth>> for MacroAuthorizationState<Auth> {
-    fn from_ref(state: &AccountManagerRouterState<S, Auth>) -> Self {
+impl<S, Auth, E> FromRef<AccountManagerRouterState<S, Auth, E>> for MacroAuthorizationState<Auth> {
+    fn from_ref(state: &AccountManagerRouterState<S, Auth, E>) -> Self {
         state.authorization_state.clone()
+    }
+}
+
+impl<S, Auth, E> FromRef<AccountManagerRouterState<S, Auth, E>> for Arc<E> {
+    fn from_ref(state: &AccountManagerRouterState<S, Auth, E>) -> Self {
+        state.entity_access.clone()
     }
 }
 
 /// Build the account manager router. Every route refuses a manager credential,
 /// so a manager can't change who manages the account it acts as.
-pub fn account_manager_router<S, Auth, T>(state: AccountManagerRouterState<S, Auth>) -> Router<T>
+pub fn account_manager_router<S, Auth, E, T>(
+    state: AccountManagerRouterState<S, Auth, E>,
+) -> Router<T>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
     T: Send + Sync + 'static,
 {
     Router::new()
         .route(
+            "/team",
+            get(get_team_account_managers_handler::<S, Auth, E>)
+                .put(set_team_account_managers_handler::<S, Auth, E>),
+        )
+        .route(
             "/",
-            get(list_account_managers_handler::<S, Auth>)
-                .post(request_account_manager_handler::<S, Auth>),
+            get(list_account_managers_handler::<S, Auth, E>)
+                .post(request_account_manager_handler::<S, Auth, E>),
         )
         .route(
             "/history",
-            get(list_account_manager_history_handler::<S, Auth>),
+            get(list_account_manager_history_handler::<S, Auth, E>),
         )
         .route(
             "/{id}/activity",
-            get(list_account_manager_activity_handler::<S, Auth>),
+            get(list_account_manager_activity_handler::<S, Auth, E>),
         )
         .route(
             "/with/{counterparty_id}",
-            get(get_account_manager_pair_handler::<S, Auth>),
+            get(get_account_manager_pair_handler::<S, Auth, E>),
         )
         .route(
             "/{id}",
-            get(get_account_manager_grant_handler::<S, Auth>)
-                .delete(revoke_account_manager_grant_handler::<S, Auth>),
+            get(get_account_manager_grant_handler::<S, Auth, E>)
+                .delete(revoke_account_manager_grant_handler::<S, Auth, E>),
         )
         .route(
             "/{id}/response",
-            post(respond_to_account_manager_request_handler::<S, Auth>),
+            post(respond_to_account_manager_request_handler::<S, Auth, E>),
         )
         .route(
             "/{id}/token",
-            post(claim_account_manager_token_handler::<S, Auth>),
+            post(claim_account_manager_token_handler::<S, Auth, E>),
         )
         .route(
             "/{id}/renewal",
-            post(renew_account_manager_grant_handler::<S, Auth>),
+            post(renew_account_manager_grant_handler::<S, Auth, E>),
         )
         .with_state(state)
 }
@@ -297,14 +325,15 @@ fn next_cursor<T>(page: &HistoryPage<T>) -> Option<String> {
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn list_account_manager_history_handler<S, Auth>(
-    State(state): State<AccountManagerRouterState<S, Auth>>,
+pub async fn list_account_manager_history_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     Query(query): Query<AccountManagerHistoryQuery>,
 ) -> Result<Json<AccountManagerHistory>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
 {
     require_session(&user.authorization.user)?;
     let (cursor, limit) = query.parts()?;
@@ -337,8 +366,8 @@ where
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn list_account_manager_activity_handler<S, Auth>(
-    State(state): State<AccountManagerRouterState<S, Auth>>,
+pub async fn list_account_manager_activity_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     Path(params): Path<AccountManagerGrantParams>,
     Query(query): Query<AccountManagerHistoryQuery>,
@@ -346,6 +375,7 @@ pub async fn list_account_manager_activity_handler<S, Auth>(
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
 {
     require_session(&user.authorization.user)?;
     let (cursor, limit) = query.parts()?;
@@ -381,8 +411,8 @@ where
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn request_account_manager_handler<S, Auth>(
-    State(state): State<AccountManagerRouterState<S, Auth>>,
+pub async fn request_account_manager_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Json(body): Json<RequestAccountManagerBody>,
@@ -390,6 +420,7 @@ pub async fn request_account_manager_handler<S, Auth>(
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
 {
     refuse_program(&user.authorization.user, &headers, None)?;
     let grant = state
@@ -419,13 +450,14 @@ where
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn list_account_managers_handler<S, Auth>(
-    State(state): State<AccountManagerRouterState<S, Auth>>,
+pub async fn list_account_managers_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
 ) -> Result<Json<AccountManagersList>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
 {
     let grants = state
         .service
@@ -450,14 +482,15 @@ where
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn get_account_manager_grant_handler<S, Auth>(
-    State(state): State<AccountManagerRouterState<S, Auth>>,
+pub async fn get_account_manager_grant_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     Path(params): Path<AccountManagerGrantParams>,
 ) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
 {
     let grant = state
         .service
@@ -492,14 +525,15 @@ pub struct AccountManagerPairParams {
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn get_account_manager_pair_handler<S, Auth>(
-    State(state): State<AccountManagerRouterState<S, Auth>>,
+pub async fn get_account_manager_pair_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     Path(params): Path<AccountManagerPairParams>,
 ) -> Result<Json<AccountManagerPair>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
 {
     let grant = state
         .service
@@ -529,8 +563,8 @@ where
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn respond_to_account_manager_request_handler<S, Auth>(
-    State(state): State<AccountManagerRouterState<S, Auth>>,
+pub async fn respond_to_account_manager_request_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Path(params): Path<AccountManagerGrantParams>,
@@ -539,6 +573,7 @@ pub async fn respond_to_account_manager_request_handler<S, Auth>(
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
 {
     // Declining only takes access away, so a program may still decline.
     if body.decision == AccountManagerDecision::Approve {
@@ -575,8 +610,8 @@ where
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn claim_account_manager_token_handler<S, Auth>(
-    State(state): State<AccountManagerRouterState<S, Auth>>,
+pub async fn claim_account_manager_token_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Path(params): Path<AccountManagerGrantParams>,
@@ -584,6 +619,7 @@ pub async fn claim_account_manager_token_handler<S, Auth>(
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
 {
     refuse_program(&user.authorization.user, &headers, Some(params.id))?;
     let claimed = state
@@ -619,8 +655,8 @@ where
     )
 )]
 #[tracing::instrument(err, skip_all, fields(grant_id = %params.id))]
-pub async fn renew_account_manager_grant_handler<S, Auth>(
-    State(state): State<AccountManagerRouterState<S, Auth>>,
+pub async fn renew_account_manager_grant_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     headers: HeaderMap,
     Path(params): Path<AccountManagerGrantParams>,
@@ -628,6 +664,7 @@ pub async fn renew_account_manager_grant_handler<S, Auth>(
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
 {
     refuse_program(&user.authorization.user, &headers, Some(params.id))?;
     let grant = state
@@ -659,14 +696,15 @@ where
     )
 )]
 #[tracing::instrument(err, skip_all)]
-pub async fn revoke_account_manager_grant_handler<S, Auth>(
-    State(state): State<AccountManagerRouterState<S, Auth>>,
+pub async fn revoke_account_manager_grant_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
     user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
     Path(params): Path<AccountManagerGrantParams>,
 ) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
 where
     S: AccountManagerService,
     Auth: MacroAuthorizationService,
+    E: EntityAccessService,
 {
     let grant = state
         .service
@@ -677,6 +715,104 @@ where
         )
         .await?;
     Ok(Json(grant))
+}
+
+/// Request body for turning account managers on or off for the team.
+#[derive(Debug, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct SetTeamAccountManagersBody {
+    /// Whether the team's members may be managed.
+    pub enabled: bool,
+}
+
+/// The admin's team, from the team-role check.
+fn team_admin(
+    team: &MacroUserTeamExtractorV2<AdminTeamRole, impl Sized, impl Sized>,
+) -> Result<TeamAdmin, AccountManagerError> {
+    let team_id = team
+        .entity_access_receipt
+        .entity()
+        .entity_id
+        .parse()
+        .map_err(|_| AccountManagerError::NotFound)?;
+    Ok(TeamAdmin { team_id })
+}
+
+/// Which accounts on the caller's team are managed, by which agent, and
+/// whether the team allows account managers. Team admins and owners only.
+#[utoipa::path(
+    get,
+    tag = "account-managers",
+    operation_id = "get_team_account_managers",
+    path = "/account-managers/team",
+    responses(
+        (status = 200, body = TeamAccountManagers),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all)]
+pub async fn get_team_account_managers_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
+    _user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    team: MacroUserTeamExtractorV2<AdminTeamRole, E, Auth>,
+) -> Result<Json<TeamAccountManagers>, AccountManagerApiError>
+where
+    S: AccountManagerService,
+    Auth: MacroAuthorizationService,
+    E: EntityAccessService,
+{
+    let team = state
+        .service
+        .team_account_managers(team_admin(&team)?)
+        .await?;
+    Ok(Json(team))
+}
+
+/// Turn account managers on or off for the caller's team. Turning them off
+/// revokes every pending, approved and active grant on a member's account,
+/// and refuses new requests, approvals and claims for members. Team admins
+/// and owners only, and never an agent's program.
+#[utoipa::path(
+    put,
+    tag = "account-managers",
+    operation_id = "set_team_account_managers",
+    path = "/account-managers/team",
+    request_body = SetTeamAccountManagersBody,
+    responses(
+        (status = 200, body = TeamAccountManagers),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all, fields(enabled = body.enabled))]
+pub async fn set_team_account_managers_handler<S, Auth, E>(
+    State(state): State<AccountManagerRouterState<S, Auth, E>>,
+    user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    team: MacroUserTeamExtractorV2<AdminTeamRole, E, Auth>,
+    headers: HeaderMap,
+    Json(body): Json<SetTeamAccountManagersBody>,
+) -> Result<Json<TeamAccountManagers>, AccountManagerApiError>
+where
+    S: AccountManagerService,
+    Auth: MacroAuthorizationService,
+    E: EntityAccessService,
+{
+    refuse_program(&user.authorization.user, &headers, None)?;
+    let team = state
+        .service
+        .set_team_enabled(
+            &user.authorization.user.macro_user_id,
+            actor_credential(&user.authorization.user),
+            team_admin(&team)?,
+            body.enabled,
+        )
+        .await?;
+    Ok(Json(team))
 }
 
 /// HTTP response mapping for account manager use-case errors.

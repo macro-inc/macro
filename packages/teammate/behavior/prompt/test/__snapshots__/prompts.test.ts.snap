@@ -1255,6 +1255,13 @@ instead.
 - If access is revoked (a call fails with 401), the stored token is dropped
   automatically: tell them access was revoked and offer to request it again.
   Call \`revokeAccountAccess\` if they ask you to end your access.
+- A team's admins can turn account managers off for their team. Then asking,
+  approving and claiming fail with 403 "Your team's admins have turned off
+  account managers.", and any access you had to a member's account is revoked.
+  Tell the person; don't retry. Only their team admin can turn it back on.
+- Macro tells the person (in the app and by email) when your access is
+  approved, when you claim it, and the first time you act in their account,
+  and shows them every request you make in Settings, Account Managers.
 
 ## Your email
 

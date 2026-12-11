@@ -32,6 +32,7 @@ export default {
   kindInvite: 'Invite',
   kindAccess: 'Access',
   kindTeamMemberJoined: 'New team member',
+  kindAccountManager: 'Account manager',
   memberJoined: '{{member}} joined',
   memberJoinedTeam: '{{member}} joined {{team}}',
   unknownTeamMember: 'A new member',

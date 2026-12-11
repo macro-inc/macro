@@ -12,10 +12,12 @@ use crate::models::{
     ACCESS_WINDOW, AccountManagerActor, AccountManagerDecision, AccountManagerError,
     AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus,
     AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CLAIM_WINDOW, CallerSignIn,
-    HistoryCursor, HistoryPage, MAX_HISTORY_PAGE, REQUEST_WINDOW, RESPONSE_WINDOW,
+    HistoryCursor, HistoryPage, MAX_HISTORY_PAGE, NOTICE_BATCH, REQUEST_WINDOW, RESPONSE_WINDOW,
+    TEAM_DISABLED, TeamAccountManagers, TeamAdmin,
 };
 use crate::ports::{
-    AccountManagerDelivery, AccountManagerRepo, AccountManagerService, ClaimedCredential,
+    AccountManagerDelivery, AccountManagerNotifier, AccountManagerRepo, AccountManagerService,
+    ClaimedCredential,
 };
 
 /// One page from rows fetched with one more than the page holds.
@@ -49,19 +51,76 @@ fn internal(error: impl std::error::Error + Send + Sync + 'static) -> AccountMan
 
 /// Concrete account manager service.
 #[derive(Debug, Clone)]
-pub struct AccountManagerServiceImpl<R, D> {
+pub struct AccountManagerServiceImpl<R, D, N> {
     repo: R,
     delivery: D,
+    notifier: N,
 }
 
-impl<R, D> AccountManagerServiceImpl<R, D>
+impl<R, D, N> AccountManagerServiceImpl<R, D, N>
 where
     R: AccountManagerRepo,
     D: AccountManagerDelivery,
+    N: AccountManagerNotifier,
 {
-    /// Create the service from its repository and DM delivery.
-    pub fn new(repo: R, delivery: D) -> Self {
-        Self { repo, delivery }
+    /// Create the service from its repository, DM delivery and the notices
+    /// sent to the managed person.
+    pub fn new(repo: R, delivery: D, notifier: N) -> Self {
+        Self {
+            repo,
+            delivery,
+            notifier,
+        }
+    }
+
+    /// Refuse when the managed person's team turned account managers off.
+    async fn require_team_allows(
+        &self,
+        managed: &MacroUserIdStr<'_>,
+    ) -> Result<(), AccountManagerError> {
+        if self.repo.team_allows(managed).await.map_err(internal)? {
+            Ok(())
+        } else {
+            Err(AccountManagerError::Forbidden(TEAM_DISABLED))
+        }
+    }
+
+    /// Tell managed people about approvals, claims and first uses they
+    /// haven't heard about, once each. A notice that fails stays queued for
+    /// the next pass. Returns how many were sent.
+    #[tracing::instrument(
+        name = "account_manager.send_notices",
+        err,
+        skip_all,
+        fields(sent = tracing::field::Empty, failed = tracing::field::Empty)
+    )]
+    pub async fn send_notices(&self) -> Result<usize, AccountManagerError> {
+        let mut sent = 0;
+        let mut failed = 0;
+        for notice in self.repo.unnotified(NOTICE_BATCH).await.map_err(internal)? {
+            match self.notifier.notify(&notice).await {
+                Ok(()) => {
+                    self.repo
+                        .mark_notified(notice.event_id)
+                        .await
+                        .map_err(internal)?;
+                    sent += 1;
+                }
+                Err(error) => {
+                    failed += 1;
+                    tracing::warn!(
+                        error = ?error,
+                        grant_id = %notice.grant_id,
+                        event_id = notice.event_id,
+                        "could not send an account manager notice; retained for retry"
+                    );
+                }
+            }
+        }
+        let span = tracing::Span::current();
+        span.record("sent", sent);
+        span.record("failed", failed);
+        Ok(sent)
     }
 
     /// Load a grant the caller is part of. A stranger gets the same answer as
@@ -134,10 +193,11 @@ where
     }
 }
 
-impl<R, D> AccountManagerService for AccountManagerServiceImpl<R, D>
+impl<R, D, N> AccountManagerService for AccountManagerServiceImpl<R, D, N>
 where
     R: AccountManagerRepo,
     D: AccountManagerDelivery,
+    N: AccountManagerNotifier,
 {
     #[tracing::instrument(err, skip_all, fields(role = %caller_role, credential = %credential, grant_id = tracing::field::Empty))]
     async fn request(
@@ -183,6 +243,7 @@ where
                 "an agent account cannot be managed",
             ));
         }
+        self.require_team_allows(managed).await?;
 
         // Anyone can sign up an agent account and pick its display name, so
         // only an agent the person's team runs may ask or be asked.
@@ -322,6 +383,9 @@ where
                 "only the side that didn't ask can respond",
             ));
         }
+        if decision == AccountManagerDecision::Approve {
+            self.require_team_allows(&grant.managed_user_id).await?;
+        }
 
         // Declining only takes access away, so it needs neither check.
         if decision == AccountManagerDecision::Approve {
@@ -382,6 +446,7 @@ where
                 "only the manager can claim this token",
             ));
         }
+        self.require_team_allows(&grant.managed_user_id).await?;
 
         // The pair may have parted between approval and claim.
         let (grant, ended) = self.settle(grant).await?;
@@ -533,5 +598,52 @@ where
         let page = page(rows, limit);
         tracing::Span::current().record("count", page.items.len());
         Ok(page)
+    }
+
+    #[tracing::instrument(err, skip(self), fields(count = tracing::field::Empty))]
+    async fn team_account_managers(
+        &self,
+        admin: TeamAdmin,
+    ) -> Result<TeamAccountManagers, AccountManagerError> {
+        let mut team = self
+            .repo
+            .team_account_managers(admin.team_id)
+            .await
+            .map_err(internal)?
+            .ok_or(AccountManagerError::NotFound)?;
+        let now = Utc::now();
+        team.grants = team
+            .grants
+            .into_iter()
+            .map(|grant| grant.at(now))
+            .filter(|grant| grant.status != AccountManagerGrantStatus::Expired)
+            .collect();
+        tracing::Span::current().record("count", team.grants.len());
+        Ok(team)
+    }
+
+    #[tracing::instrument(err, skip(self, caller), fields(revoked = tracing::field::Empty))]
+    async fn set_team_enabled(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
+        admin: TeamAdmin,
+        enabled: bool,
+    ) -> Result<TeamAccountManagers, AccountManagerError> {
+        let revoked = self
+            .repo
+            .set_team_enabled(
+                admin.team_id,
+                enabled,
+                &AccountManagerActor {
+                    user_id: caller,
+                    credential,
+                },
+            )
+            .await
+            .map_err(internal)?
+            .ok_or(AccountManagerError::NotFound)?;
+        tracing::Span::current().record("revoked", revoked.len());
+        self.team_account_managers(admin).await
     }
 }

@@ -284,6 +284,8 @@ pub enum AccountManagerEventKind {
     Replaced,
     /// The person extended the grant.
     Renewed,
+    /// The claimed credential made its first request.
+    FirstUsed,
 }
 
 /// The kind of credential the account behind a grant change used. Recorded
@@ -404,6 +406,60 @@ pub struct HistoryPage<T> {
 
 /// The most entries a page holds.
 pub const MAX_HISTORY_PAGE: u32 = 100;
+
+/// What a notice tells the managed person.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccountManagerNoticeKind {
+    /// A request was approved: the agent can now claim access.
+    Approved,
+    /// The agent claimed its credential.
+    Claimed,
+    /// The agent's credential made its first request.
+    FirstUsed,
+}
+
+/// A grant event the managed person hasn't been told about yet.
+#[derive(Debug, Clone)]
+pub struct AccountManagerNotice {
+    /// The event's row id; the notice is sent once per event.
+    pub event_id: i64,
+    /// The grant it happened to.
+    pub grant_id: Uuid,
+    /// What happened.
+    pub kind: AccountManagerNoticeKind,
+    /// The person to tell.
+    pub managed_user_id: MacroUserIdStr<'static>,
+    /// The agent.
+    pub manager_user_id: MacroUserIdStr<'static>,
+    /// The agent's display name, when its profile has one.
+    pub manager_name: Option<String>,
+}
+
+/// The most notices one delivery pass sends.
+pub const NOTICE_BATCH: u32 = 50;
+
+/// Refusal when the managed person's team has turned account managers off.
+pub const TEAM_DISABLED: &str = "Your team's admins have turned off account managers.";
+
+/// A team admin acting on their own team, as proven by the inbound team-role
+/// check.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TeamAdmin {
+    /// The admin's team.
+    pub team_id: Uuid,
+}
+
+/// Account managers on a team, as its admins see them.
+#[derive(Debug, Clone, Serialize, Deserialize, utoipa::ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct TeamAccountManagers {
+    /// The team.
+    pub team_id: Uuid,
+    /// Whether the team's members may be managed.
+    pub enabled: bool,
+    /// The approved and active grants on members' accounts.
+    pub grants: Vec<AccountManagerGrant>,
+}
 
 /// A response to a request.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]

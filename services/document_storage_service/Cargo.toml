@@ -367,7 +367,7 @@ time_tracking_inbound = { workspace = true, default-features = false, features =
 time_tracking_outbound = {workspace = true, default-features = false}
 account_manager_core = {workspace = true,  default-features = false}
 account_manager_inbound = {workspace = true, default-features = false}
-account_manager_outbound = {workspace = true, features = ["postgres"], default-features = false}
+account_manager_outbound = {workspace = true, features = ["postgres", "notifications"], default-features = false}
 user_api_key_core = {workspace = true,  default-features = false}
 user_api_key_inbound = {workspace = true, default-features = false}
 user_api_key_outbound = {workspace = true, features = ["postgres"], default-features = false}

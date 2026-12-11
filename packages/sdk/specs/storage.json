@@ -217,6 +217,132 @@
         }
       }
     },
+    "/account-managers/team": {
+      "get": {
+        "tags": ["account-managers"],
+        "summary": "Which accounts on the caller's team are managed, by which agent, and\nwhether the team allows account managers. Team admins and owners only.",
+        "operationId": "get_team_account_managers",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAccountManagers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["account-managers"],
+        "summary": "Turn account managers on or off for the caller's team. Turning them off\nrevokes every pending, approved and active grant on a member's account,\nand refuses new requests, approvals and claims for members. Team admins\nand owners only, and never an agent's program.",
+        "operationId": "set_team_account_managers",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetTeamAccountManagersBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeamAccountManagers"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/account-managers/with/{counterparty_id}": {
       "get": {
         "tags": ["account-managers"],
@@ -38927,7 +39053,8 @@
           "revoked",
           "expired",
           "replaced",
-          "renewed"
+          "renewed",
+          "firstUsed"
         ]
       },
       "AccountManagerGrant": {
@@ -77567,6 +77694,17 @@
           }
         }
       },
+      "SetTeamAccountManagersBody": {
+        "type": "object",
+        "description": "Request body for turning account managers on or off for the team.",
+        "required": ["enabled"],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the team's members may be managed."
+          }
+        }
+      },
       "Sha256Digest": {
         "type": "string",
         "description": "SHA-256 encoded as exactly 64 lowercase hexadecimal characters."
@@ -83547,6 +83685,29 @@
             "format": "int32",
             "description": "The task's Time logged, in minutes.",
             "minimum": 0
+          }
+        }
+      },
+      "TeamAccountManagers": {
+        "type": "object",
+        "description": "Account managers on a team, as its admins see them.",
+        "required": ["teamId", "enabled", "grants"],
+        "properties": {
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether the team's members may be managed."
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AccountManagerGrant"
+            },
+            "description": "The approved and active grants on members' accounts."
+          },
+          "teamId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The team."
           }
         }
       },

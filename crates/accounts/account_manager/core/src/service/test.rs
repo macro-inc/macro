@@ -6,7 +6,7 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use uuid::Uuid;
 
 use super::*;
-use crate::models::AccountManagerEventKind;
+use crate::models::{AccountManagerEventKind, AccountManagerNotice, AccountManagerNoticeKind};
 use crate::models::{
     AccountManagerProfile, IDLE_WINDOW, PENDING_PER_TARGET, REQUEST_WINDOW, REQUESTS_PER_WINDOW,
     RequestLoad,
@@ -26,6 +26,10 @@ struct FakeError;
 struct FakeRepo {
     grants: Arc<Mutex<Vec<AccountManagerGrant>>>,
     events: Arc<Mutex<Vec<(HistoryCursor, AccountManagerGrantEvent)>>>,
+    /// Accounts whose team turned account managers off.
+    team_off: Arc<Mutex<HashSet<String>>>,
+    /// Notices and whether each was marked sent.
+    notices: Arc<Mutex<Vec<(AccountManagerNotice, bool)>>>,
     /// `(manager, managed)` pairs that don't share a team; every other pair
     /// does.
     apart: Arc<Mutex<HashSet<(String, String)>>>,
@@ -337,12 +341,121 @@ impl AccountManagerRepo for FakeRepo {
     ) -> Result<Vec<(HistoryCursor, AccountManagerRequestRecord)>, FakeError> {
         Ok(Vec::new())
     }
+
+    async fn team_allows(&self, managed: &MacroUserIdStr<'_>) -> Result<bool, FakeError> {
+        Ok(!self.team_off.lock().unwrap().contains(managed.as_ref()))
+    }
+
+    async fn team_account_managers(
+        &self,
+        team_id: Uuid,
+    ) -> Result<Option<TeamAccountManagers>, FakeError> {
+        if team_id != TEAM {
+            return Ok(None);
+        }
+        let enabled = !self.team_off.lock().unwrap().contains(PERSON);
+        let grants = self
+            .grants
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|grant| grant.managed_user_id.as_ref() == PERSON)
+            .filter(|grant| {
+                matches!(
+                    grant.status,
+                    AccountManagerGrantStatus::Approved | AccountManagerGrantStatus::Active
+                )
+            })
+            .cloned()
+            .collect();
+        Ok(Some(TeamAccountManagers {
+            team_id,
+            enabled,
+            grants,
+        }))
+    }
+
+    /// The team is `TEAM`, and `PERSON` is its only member.
+    async fn set_team_enabled(
+        &self,
+        team_id: Uuid,
+        enabled: bool,
+        _actor: &AccountManagerActor<'_>,
+    ) -> Result<Option<Vec<Uuid>>, FakeError> {
+        if team_id != TEAM {
+            return Ok(None);
+        }
+        if enabled {
+            self.team_off.lock().unwrap().remove(PERSON);
+            return Ok(Some(Vec::new()));
+        }
+        self.team_off.lock().unwrap().insert(PERSON.to_string());
+        let mut revoked = Vec::new();
+        for grant in self.grants.lock().unwrap().iter_mut() {
+            if grant.managed_user_id.as_ref() == PERSON
+                && matches!(
+                    grant.status,
+                    AccountManagerGrantStatus::Pending
+                        | AccountManagerGrantStatus::Approved
+                        | AccountManagerGrantStatus::Active
+                )
+            {
+                grant.status = AccountManagerGrantStatus::Revoked;
+                revoked.push(grant.id);
+            }
+        }
+        Ok(Some(revoked))
+    }
+
+    async fn unnotified(&self, limit: u32) -> Result<Vec<AccountManagerNotice>, FakeError> {
+        Ok(self
+            .notices
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(_, sent)| !sent)
+            .take(limit as usize)
+            .map(|(notice, _)| notice.clone())
+            .collect())
+    }
+
+    async fn mark_notified(&self, event_id: i64) -> Result<(), FakeError> {
+        for (notice, sent) in self.notices.lock().unwrap().iter_mut() {
+            if notice.event_id == event_id {
+                *sent = true;
+            }
+        }
+        Ok(())
+    }
 }
+
+#[derive(Clone, Default)]
+struct FakeNotifier {
+    /// Grant ids that fail to send.
+    failing: Arc<Mutex<HashSet<Uuid>>>,
+    sent: Arc<Mutex<Vec<(Uuid, AccountManagerNoticeKind)>>>,
+}
+
+impl AccountManagerNotifier for FakeNotifier {
+    async fn notify(&self, notice: &AccountManagerNotice) -> Result<(), rootcause::Report> {
+        if self.failing.lock().unwrap().contains(&notice.grant_id) {
+            return Err(rootcause::report!("ingress refused"));
+        }
+        self.sent
+            .lock()
+            .unwrap()
+            .push((notice.grant_id, notice.kind));
+        Ok(())
+    }
+}
+
+/// Each post: sender, recipient and kind.
+type Posts = Arc<Mutex<Vec<(String, String, &'static str)>>>;
 
 #[derive(Clone, Default)]
 struct FakeDelivery {
     fail: Arc<Mutex<bool>>,
-    posts: Arc<Mutex<Vec<(String, String, &'static str)>>>,
+    posts: Posts,
 }
 
 impl FakeDelivery {
@@ -384,19 +497,26 @@ impl AccountManagerDelivery for FakeDelivery {
     }
 }
 
-fn service() -> (
-    AccountManagerServiceImpl<FakeRepo, FakeDelivery>,
-    FakeRepo,
-    FakeDelivery,
-) {
+type TestService = AccountManagerServiceImpl<FakeRepo, FakeDelivery, FakeNotifier>;
+
+fn service_with_notifier() -> (TestService, FakeRepo, FakeDelivery, FakeNotifier) {
     let repo = FakeRepo::default();
     let delivery = FakeDelivery::default();
+    let notifier = FakeNotifier::default();
     (
-        AccountManagerServiceImpl::new(repo.clone(), delivery.clone()),
+        AccountManagerServiceImpl::new(repo.clone(), delivery.clone(), notifier.clone()),
         repo,
         delivery,
+        notifier,
     )
 }
+
+fn service() -> (TestService, FakeRepo, FakeDelivery) {
+    let (service, repo, delivery, _) = service_with_notifier();
+    (service, repo, delivery)
+}
+
+const TEAM: Uuid = Uuid::from_u128(0x7465_616d);
 
 const AGENT: &str = "macro|agent@example.com";
 const AGENT_2: &str = "macro|agent2@example.com";
@@ -980,6 +1100,194 @@ fn a_cursor_survives_its_round_trip() {
     assert_eq!(HistoryCursor::decode("nope"), None);
 }
 
+fn notice(event_id: i64, grant_id: Uuid, kind: AccountManagerNoticeKind) -> AccountManagerNotice {
+    AccountManagerNotice {
+        event_id,
+        grant_id,
+        kind,
+        managed_user_id: user(PERSON),
+        manager_user_id: user(AGENT),
+        manager_name: Some("Helper".to_string()),
+    }
+}
+
+#[tokio::test]
+async fn each_notice_is_sent_once() {
+    let (service, repo, _, notifier) = service_with_notifier();
+    let grant = Uuid::now_v7();
+    repo.notices.lock().unwrap().extend([
+        (notice(1, grant, AccountManagerNoticeKind::Approved), false),
+        (notice(2, grant, AccountManagerNoticeKind::Claimed), false),
+        (notice(3, grant, AccountManagerNoticeKind::FirstUsed), false),
+    ]);
+
+    assert_eq!(service.send_notices().await.unwrap(), 3);
+    assert_eq!(service.send_notices().await.unwrap(), 0);
+
+    assert_eq!(
+        notifier.sent.lock().unwrap().as_slice(),
+        [
+            (grant, AccountManagerNoticeKind::Approved),
+            (grant, AccountManagerNoticeKind::Claimed),
+            (grant, AccountManagerNoticeKind::FirstUsed),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_notice_that_fails_is_retried_and_does_not_hold_up_the_others() {
+    let (service, repo, _, notifier) = service_with_notifier();
+    let failing = Uuid::now_v7();
+    let other = Uuid::now_v7();
+    repo.notices.lock().unwrap().extend([
+        (notice(1, failing, AccountManagerNoticeKind::Claimed), false),
+        (notice(2, other, AccountManagerNoticeKind::Claimed), false),
+    ]);
+    notifier.failing.lock().unwrap().insert(failing);
+
+    assert_eq!(service.send_notices().await.unwrap(), 1);
+    notifier.failing.lock().unwrap().clear();
+    assert_eq!(service.send_notices().await.unwrap(), 1);
+    assert_eq!(service.send_notices().await.unwrap(), 0);
+
+    assert_eq!(
+        notifier.sent.lock().unwrap().as_slice(),
+        [
+            (other, AccountManagerNoticeKind::Claimed),
+            (failing, AccountManagerNoticeKind::Claimed),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_team_that_turned_account_managers_off_refuses_asking_approving_and_claiming() {
+    let (service, repo, _) = service();
+    let pending = service
+        .request(
+            &user(AGENT),
+            ActorCredential::Session,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+    let approved = service
+        .request(
+            &user(AGENT_2),
+            ActorCredential::Session,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+    service
+        .respond(
+            &user(PERSON),
+            ActorCredential::Session,
+            approved.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
+        .await
+        .unwrap();
+    repo.team_off.lock().unwrap().insert(PERSON.to_string());
+
+    let ask = service
+        .request(
+            &user(PERSON),
+            ActorCredential::Session,
+            &user(AGENT),
+            AccountManagerRole::Managed,
+            SESSION,
+        )
+        .await;
+    assert!(matches!(
+        ask,
+        Err(AccountManagerError::Forbidden(TEAM_DISABLED))
+    ));
+    let approve = service
+        .respond(
+            &user(PERSON),
+            ActorCredential::Session,
+            pending.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
+        .await;
+    assert!(matches!(
+        approve,
+        Err(AccountManagerError::Forbidden(TEAM_DISABLED))
+    ));
+    let claim = service
+        .claim(&user(AGENT_2), ActorCredential::UserApiKey, approved.id)
+        .await;
+    assert!(matches!(
+        claim,
+        Err(AccountManagerError::Forbidden(TEAM_DISABLED))
+    ));
+
+    // Saying no is always allowed.
+    let declined = service
+        .respond(
+            &user(PERSON),
+            ActorCredential::Session,
+            pending.id,
+            AccountManagerDecision::Decline,
+            SESSION,
+        )
+        .await
+        .unwrap();
+    assert_eq!(declined.status, AccountManagerGrantStatus::Declined);
+}
+
+#[tokio::test]
+async fn turning_account_managers_off_revokes_the_teams_grants() {
+    let (service, _, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            ActorCredential::Session,
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+    service
+        .respond(
+            &user(PERSON),
+            ActorCredential::Session,
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
+        .await
+        .unwrap();
+    let admin = TeamAdmin { team_id: TEAM };
+
+    let before = service.team_account_managers(admin).await.unwrap();
+    assert!(before.enabled);
+    assert_eq!(before.grants.len(), 1);
+
+    let after = service
+        .set_team_enabled(&user(PERSON_2), ActorCredential::Session, admin, false)
+        .await
+        .unwrap();
+    assert!(!after.enabled);
+    assert!(after.grants.is_empty());
+    let revoked = service.get(&user(PERSON), grant.id).await.unwrap();
+    assert_eq!(revoked.status, AccountManagerGrantStatus::Revoked);
+
+    let other_team = service
+        .team_account_managers(TeamAdmin {
+            team_id: Uuid::now_v7(),
+        })
+        .await;
+    assert!(matches!(other_team, Err(AccountManagerError::NotFound)));
+}
+
 fn past_request(
     manager: &'static str,
     managed: &'static str,
@@ -1003,11 +1311,7 @@ fn past_request(
     }
 }
 
-async fn active_grant() -> (
-    AccountManagerServiceImpl<FakeRepo, FakeDelivery>,
-    FakeRepo,
-    AccountManagerGrant,
-) {
+async fn active_grant() -> (TestService, FakeRepo, AccountManagerGrant) {
     let (service, repo, _) = service();
     let grant = service
         .request(

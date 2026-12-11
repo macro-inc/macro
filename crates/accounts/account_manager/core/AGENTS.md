@@ -18,3 +18,7 @@ The domain: models, ports and services. No I/O. Family guide: [`account_manager`
   renewal revives it.
 - Requests are limited per requester and per target by counting rows
   (`request_load`); re-asking a pending pair is never limited.
+- A team admin's switch (`team.account_managers_enabled`) refuses asking,
+  approving and claiming for members (403 `TEAM_DISABLED`), revokes their
+  grants, and `find_key_owner` stops resolving them; only the managed side's
+  team counts.

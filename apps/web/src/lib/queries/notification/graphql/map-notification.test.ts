@@ -275,3 +275,40 @@ it('preserves canonical external chat identity and notification metadata through
     },
   });
 });
+
+it.each([
+  ['APPROVED', 'approved'],
+  ['CLAIMED', 'claimed'],
+  ['FIRST_USED', 'first_used'],
+] as const)(
+  'maps an account manager notice at %s, sent by the agent',
+  async (stage, expected) => {
+    const mapped = mapGraphqlNotification({
+      __typename: 'GraphqlNotification',
+      id: 'notice',
+      entityId: 'macro|agent@example.com',
+      entityType: 'OUTSIDE_SOUP',
+      targetEntityType: 'USER',
+      eventType: 'account_manager_notice',
+      state: 'UNSEEN',
+      sent: true,
+      senderId: 'macro|agent@example.com',
+      viewedAt: null,
+      createdAt: '2026-12-10T10:00:00Z',
+      updatedAt: '2026-12-10T10:00:00Z',
+      metadata: {
+        __typename: 'GraphqlAccountManagerNoticeMetadata',
+        accountManagerNoticeGrantId: 'grant-1',
+        accountManagerNoticeStage: stage,
+        accountManagerNoticeManagerName: null,
+      },
+    });
+
+    expect(mapped.sender_id).toBe('macro|agent@example.com');
+    expect(mapped.entity_type).toBe('user');
+    expect(mapped.notification_metadata).toEqual({
+      tag: 'account_manager_notice',
+      content: { grantId: 'grant-1', stage: expected, managerName: null },
+    });
+  }
+);

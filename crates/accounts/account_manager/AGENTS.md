@@ -46,4 +46,4 @@ Not here: authenticating with a manager credential → `macro_authorization`
 - Revocation stops the credential at once (open streams and gateway sockets
   re-check every minute) but undoes nothing, so lasting, money-moving or
   permanent routes refuse a manager (`NotAccountManager`; see
-  `macro_authorization`). Expiry, renewal, request limits: [`core`](core/AGENTS.md).
+  `macro_authorization`). Expiry, renewal, limits, the team switch: [`core`](core/AGENTS.md).

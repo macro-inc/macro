@@ -943,6 +943,26 @@ function getSupportedHandler(
               { newSplit, sourceHandle, onApplied }
             )
       )
+      // Reviewing and revoking access happens in Settings → Account Managers.
+      .with(
+        'account_manager_notice',
+        () =>
+          async (lm: SplitManager, newSplit: boolean = false) =>
+            openContent(
+              lm,
+              {
+                type: 'component',
+                id: 'settings',
+                entryMetadata: {
+                  route: paneRoute({
+                    id: 'settings',
+                    params: { tab: 'account-managers' },
+                  }),
+                },
+              },
+              { newSplit, sourceHandle, onApplied }
+            )
+      )
       // Back into the computer's guided setup, at Bring your AI: a ready
       // computer continues there, a failed one offers Retry setup. An agent
       // teammate's computer has no setup of its own: a ready agent opens its

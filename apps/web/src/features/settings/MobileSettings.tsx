@@ -1,3 +1,4 @@
+import { ManagedByIndicator } from '@app/features/account-manager/managed-by-indicator';
 import {
   useCalendarTeamSharingFlag,
   useCalendarTimeZoneSettingFlag,
@@ -77,6 +78,7 @@ export function MobileSettings() {
           </Show>
         </Suspense>
       }
+      accountNotice={<ManagedByIndicator />}
       onClose={settings.close}
       onNavigate={settings.selectPage}
       onLogout={() => {

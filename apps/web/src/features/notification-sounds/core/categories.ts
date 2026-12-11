@@ -122,6 +122,7 @@ const CATEGORY_BY_EVENT: Record<
   inbox_reauth_required: 'other',
   crm_email_sharing_changed: 'other',
   agent_sign_in_expiry: 'other',
+  account_manager_notice: 'other',
   computer_setup: 'other',
   github_pr_status_changed: 'other',
   github_pr_check_run: 'other',

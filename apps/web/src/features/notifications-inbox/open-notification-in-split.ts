@@ -156,12 +156,15 @@ export function openNotificationInSplit(
     return;
   // A runtime or team has no page of its own: its newest notification opens
   // its target (Settings → Machines, the vault item a request is about, or
-  // Settings → CRM for a change to the viewer's email sharing).
+  // Settings → CRM for a change to the viewer's email sharing). An account
+  // manager notice is about the agent, but opens Settings → Account Managers.
+  const opensByNotification =
+    row.content.entity.type === 'harness' ||
+    row.content.entity.type === 'team' ||
+    row.type === 'account_manager_notice';
   const notification =
     options.notification ??
-    (row.content.entity.type === 'harness' || row.content.entity.type === 'team'
-      ? row.content.notifications[0]
-      : undefined);
+    (opensByNotification ? row.content.notifications[0] : undefined);
   const open = () =>
     notification
       ? openStackNotification(row, notification, options)

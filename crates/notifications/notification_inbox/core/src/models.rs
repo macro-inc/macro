@@ -62,11 +62,14 @@ pub enum InboxRowType {
     CrmEmailSharingChanged,
     /// A new member joined the viewer's team.
     TeamMemberJoined,
+    /// An agent was approved to manage, claimed, or first used the viewer's
+    /// account; one row per grant.
+    AccountManagerNotice,
 }
 
 impl InboxRowType {
     /// Every kind of row.
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Agent,
         Self::Email,
         Self::ChannelMention,
@@ -85,6 +88,7 @@ impl InboxRowType {
         Self::AccessRemoved,
         Self::CrmEmailSharingChanged,
         Self::TeamMemberJoined,
+        Self::AccountManagerNotice,
     ];
 }
 

@@ -21,9 +21,9 @@ use crate::models::request::{
     UpdateNotificationsRequest,
 };
 use crate::models::{
-    DeviceEndpoint, DisabledNotificationType, ExclusionReason, MobilePushRecipients, Notification,
-    NotificationResult, NotificationStatusPayload, NotificationTypeName, PatchDelete,
-    UserNotificationRow,
+    ACCOUNT_MANAGER_NOTICE_EVENT_TYPE, DeviceEndpoint, DisabledNotificationType, ExclusionReason,
+    MobilePushRecipients, Notification, NotificationResult, NotificationStatusPayload,
+    NotificationTypeName, PatchDelete, UserNotificationRow,
 };
 use crate::ports::{
     NoopNotificationRealtimePublisher, NotificationIngressQueue, NotificationQueue,
@@ -398,7 +398,11 @@ where
         mut req: SendNotificationRequest<'a, T, U>,
     ) -> Result<SendNotificationRequest<'a, T, U>, Report> {
         let notification_type = req.req.notification.tag.as_ref().to_owned();
-        let channel_id = settings_channel(&req.req.notification_entity, &notification_type);
+        // Security notices reach the person whatever the item's mute or
+        // channel settings say.
+        let security_notice = notification_type == ACCOUNT_MANAGER_NOTICE_EVENT_TYPE;
+        let channel_id = settings_channel(&req.req.notification_entity, &notification_type)
+            .filter(|_| !security_notice);
         let channel_kind = req
             .channel_settings_kind
             .or_else(|| notification_type.parse().ok());
@@ -423,11 +427,18 @@ where
             agent_session_settings,
         ) = tokio::try_join!(
             self.repository.get_muted_users(&lookup_ids),
-            self.repository.get_unsubscribed_users(
-                &req.req.notification_entity.entity_id,
-                is_direct_mention(&notification_type),
-                &lookup_ids
-            ),
+            async {
+                if security_notice {
+                    return Ok(HashSet::new());
+                }
+                self.repository
+                    .get_unsubscribed_users(
+                        &req.req.notification_entity.entity_id,
+                        is_direct_mention(&notification_type),
+                        &lookup_ids,
+                    )
+                    .await
+            },
             self.repository
                 .get_users_with_type_disabled(&notification_type, &lookup_ids),
             async {

@@ -14,6 +14,7 @@ import HashIcon from '@icon/system/regular/hash.svg';
 import LockKeyIcon from '@icon/system/regular/lock-key.svg';
 import RobotIcon from '@icon/system/regular/robot.svg';
 import SmileyIcon from '@icon/system/regular/smiley.svg';
+import UserGearIcon from '@icon/system/regular/user-gear.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
@@ -29,6 +30,7 @@ const iconFor = (kind: InboxCardKind) =>
     .with('email', () => EnvelopeIcon)
     .with('comment', () => ChatTeardropIcon)
     .with('invite', 'team_member_joined', () => UserPlusIcon)
+    .with('account_manager', () => UserGearIcon)
     .with('access', () => LockKeyIcon)
     .with('agent', () => RobotIcon)
     // A ping shows what it is about; see `InboxKindIcon`.
@@ -53,6 +55,7 @@ export const inboxKindLabel = (kind: InboxCardKind) =>
     .with('team_member_joined', () =>
       t('notificationsInbox.kindTeamMemberJoined')
     )
+    .with('account_manager', () => t('notificationsInbox.kindAccountManager'))
     .with('access', () => t('notificationsInbox.kindAccess'))
     .with('agent', () => t('notificationsInbox.kindAgent'))
     .with('ping', () => t('notificationsInbox.kindPing'))

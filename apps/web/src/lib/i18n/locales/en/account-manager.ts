@@ -79,4 +79,44 @@ export default {
   revokeConfirm:
     '{{name}} will lose access to your account immediately. Anything it already created stays.',
   revokeFailed: 'Couldn’t revoke access',
+
+  pastTitle: 'Past access',
+  pastEmpty: 'No account manager has had access before.',
+  pastLoadFailed: 'Couldn’t load past access.',
+  deletedAgent: 'Deleted agent',
+  loadMore: 'Load more',
+  /** `{{time}}` is a date and time. */
+  endedRevokedByYou: 'Revoked by you {{time}}',
+  endedRevokedByAgent: 'Revoked by the agent {{time}}',
+  endedRevokedAutomatically: 'Revoked automatically {{time}}',
+  endedRevoked: 'Revoked {{time}}',
+  endedDeclinedByYou: 'Declined by you {{time}}',
+  endedDeclinedByAgent: 'Declined by the agent {{time}}',
+  endedDeclined: 'Declined {{time}}',
+  endedExpired: 'Expired {{time}}',
+  endedReplaced: 'Replaced by a newer token {{time}}',
+
+  activityShow: 'Activity',
+  activityHide: 'Hide activity',
+  activityEmpty: 'No requests yet.',
+  activityLoadFailed: 'Couldn’t load activity.',
+  activityUnmatched: 'Unknown route',
+
+  managedBy: 'Managed by {{name}}',
+
+  teamTitle: 'Account managers',
+  teamAllow: 'Allow account managers',
+  teamAllowDescription:
+    'Let agent accounts manage team members’ accounts when the member approves.',
+  teamLoadFailed: 'Couldn’t load account managers for the team.',
+  teamSaveFailed: 'Couldn’t change the setting',
+  teamTurnOffTitle: 'Turn off account managers?',
+  teamTurnOffBody:
+    'Every agent that manages a team member’s account loses access immediately, and no one on the team can approve a new one until it’s turned back on.',
+  teamTurnOff: 'Turn off',
+  teamManagedEmpty: 'No one on the team is managed by an agent.',
+  /** A team member's account, managed by an agent account. */
+  teamManagedBy: 'managed by {{name}}',
+  teamStatusActive: 'Active',
+  teamStatusApproved: 'Approved, token not revealed',
 };

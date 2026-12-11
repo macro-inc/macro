@@ -33,6 +33,12 @@ use uuid::Uuid;
 /// Stored event type for a notification about a new team member.
 pub const TEAM_MEMBER_JOINED_EVENT_TYPE: &str = "team_member_joined";
 
+/// Stored event type for a security notice that an agent was approved to
+/// manage, claimed, or first used the recipient's account. Filed under the
+/// pair's DM, it ignores the DM's mute and channel settings: a person can't
+/// silence being told someone else acts as them.
+pub const ACCOUNT_MANAGER_NOTICE_EVENT_TYPE: &str = "account_manager_notice";
+
 /// Notification ID paired with its APNS collapse key, for push clearing.
 #[derive(Debug, Clone)]
 pub struct NotificationIdAndCollapseKey {

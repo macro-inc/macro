@@ -7,8 +7,9 @@ use uuid::Uuid;
 
 use crate::models::{
     AccountManagerActor, AccountManagerDecision, AccountManagerError, AccountManagerGrant,
-    AccountManagerGrantEvent, AccountManagerProfile, AccountManagerRequestRecord,
-    AccountManagerRole, ActorCredential, CallerSignIn, HistoryCursor, HistoryPage, RequestLoad,
+    AccountManagerGrantEvent, AccountManagerNotice, AccountManagerProfile,
+    AccountManagerRequestRecord, AccountManagerRole, ActorCredential, CallerSignIn, HistoryCursor,
+    HistoryPage, RequestLoad, TeamAccountManagers, TeamAdmin,
 };
 
 /// Outbound persistence port for grants. Every status change is one conditional
@@ -148,6 +149,51 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
         before: Option<HistoryCursor>,
         limit: u32,
     ) -> impl Future<Output = Result<Vec<(HistoryCursor, AccountManagerRequestRecord)>, Self::Err>> + Send;
+
+    /// Whether `managed` may be managed: `false` when their team turned
+    /// account managers off; `true` without a team.
+    fn team_allows(
+        &self,
+        managed: &MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Whether the team allows account managers, and the approved and active
+    /// grants on its members' accounts. `None` when there is no such team.
+    fn team_account_managers(
+        &self,
+        team_id: Uuid,
+    ) -> impl Future<Output = Result<Option<TeamAccountManagers>, Self::Err>> + Send;
+
+    /// Turn account managers on or off for a team. Turning them off revokes
+    /// every pending, approved and active grant on a member's account in the
+    /// same transaction, recording `revoked` with `actor`. Returns the revoked
+    /// grants' ids, or `None` when there is no such team.
+    fn set_team_enabled(
+        &self,
+        team_id: Uuid,
+        enabled: bool,
+        actor: &AccountManagerActor<'_>,
+    ) -> impl Future<Output = Result<Option<Vec<Uuid>>, Self::Err>> + Send;
+
+    /// Up to `limit` approvals, claims and first uses whose managed person
+    /// hasn't been told yet, oldest first.
+    fn unnotified(
+        &self,
+        limit: u32,
+    ) -> impl Future<Output = Result<Vec<AccountManagerNotice>, Self::Err>> + Send;
+
+    /// Record that the managed person was told about an event.
+    fn mark_notified(&self, event_id: i64) -> impl Future<Output = Result<(), Self::Err>> + Send;
+}
+
+/// Outbound port that tells the managed person (in-app and by email) that an
+/// agent was approved to manage their account, claimed it, or first used it.
+pub trait AccountManagerNotifier: Send + Sync + 'static {
+    /// Send one notice. Sending the same notice again must not notify twice.
+    fn notify(
+        &self,
+        notice: &AccountManagerNotice,
+    ) -> impl Future<Output = Result<(), rootcause::Report>> + Send;
 }
 
 /// The result of opening a request.
@@ -276,4 +322,20 @@ pub trait AccountManagerService: Send + Sync + 'static {
         before: Option<HistoryCursor>,
         limit: u32,
     ) -> impl Future<Output = Result<HistoryPage<AccountManagerRequestRecord>, AccountManagerError>> + Send;
+
+    /// Who manages accounts on the admin's team, and whether it allows it.
+    fn team_account_managers(
+        &self,
+        admin: TeamAdmin,
+    ) -> impl Future<Output = Result<TeamAccountManagers, AccountManagerError>> + Send;
+
+    /// Turn account managers on or off for the admin's team; off revokes every
+    /// grant on its members' accounts.
+    fn set_team_enabled(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        credential: ActorCredential,
+        admin: TeamAdmin,
+        enabled: bool,
+    ) -> impl Future<Output = Result<TeamAccountManagers, AccountManagerError>> + Send;
 }

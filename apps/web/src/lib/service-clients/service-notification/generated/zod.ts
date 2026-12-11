@@ -3135,6 +3135,35 @@ export const listTypedNotificationsResponse = zod
                     .describe(
                       'A new member joined a team the recipient administers.'
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          grantId: zod.uuid().describe('The grant.'),
+                          managerName: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              "The agent's display name when the notice was sent, if it has one."
+                            ),
+                          settingsUrl: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'Where the person reviews and revokes access (Settings, Account\nManagers), linked from the email.'
+                            ),
+                          stage: zod
+                            .enum(['approved', 'claimed', 'first_used'])
+                            .describe('What happened to the grant.'),
+                        })
+                        .describe(
+                          'Tells the managed person what an account manager grant on their account\njust did. Sent once per grant and stage, in-app and by email; the sender is\nthe agent.'
+                        ),
+                      tag: zod.enum(['account_manager_notice']),
+                    })
+                    .describe(
+                      "An agent was approved to manage the user's account, claimed that\naccess, or used it for the first time."
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -5630,6 +5659,35 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                     .describe(
                       'A new member joined a team the recipient administers.'
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          grantId: zod.uuid().describe('The grant.'),
+                          managerName: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              "The agent's display name when the notice was sent, if it has one."
+                            ),
+                          settingsUrl: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'Where the person reviews and revokes access (Settings, Account\nManagers), linked from the email.'
+                            ),
+                          stage: zod
+                            .enum(['approved', 'claimed', 'first_used'])
+                            .describe('What happened to the grant.'),
+                        })
+                        .describe(
+                          'Tells the managed person what an account manager grant on their account\njust did. Sent once per grant and stage, in-app and by email; the sender is\nthe agent.'
+                        ),
+                      tag: zod.enum(['account_manager_notice']),
+                    })
+                    .describe(
+                      "An agent was approved to manage the user's account, claimed that\naccess, or used it for the first time."
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -8075,6 +8133,35 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                     .describe(
                       'A new member joined a team the recipient administers.'
                     ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
+                          grantId: zod.uuid().describe('The grant.'),
+                          managerName: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              "The agent's display name when the notice was sent, if it has one."
+                            ),
+                          settingsUrl: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'Where the person reviews and revokes access (Settings, Account\nManagers), linked from the email.'
+                            ),
+                          stage: zod
+                            .enum(['approved', 'claimed', 'first_used'])
+                            .describe('What happened to the grant.'),
+                        })
+                        .describe(
+                          'Tells the managed person what an account manager grant on their account\njust did. Sent once per grant and stage, in-app and by email; the sender is\nthe agent.'
+                        ),
+                      tag: zod.enum(['account_manager_notice']),
+                    })
+                    .describe(
+                      "An agent was approved to manage the user's account, claimed that\naccess, or used it for the first time."
+                    ),
                 ])
                 .describe(
                   'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'
@@ -10417,6 +10504,35 @@ export const getTypedNotificationByIdResponse = zod
               tag: zod.enum(['team_member_joined']),
             })
             .describe('A new member joined a team the recipient administers.'),
+          zod
+            .object({
+              content: zod
+                .object({
+                  grantId: zod.uuid().describe('The grant.'),
+                  managerName: zod
+                    .string()
+                    .nullish()
+                    .describe(
+                      "The agent's display name when the notice was sent, if it has one."
+                    ),
+                  settingsUrl: zod
+                    .string()
+                    .nullish()
+                    .describe(
+                      'Where the person reviews and revokes access (Settings, Account\nManagers), linked from the email.'
+                    ),
+                  stage: zod
+                    .enum(['approved', 'claimed', 'first_used'])
+                    .describe('What happened to the grant.'),
+                })
+                .describe(
+                  'Tells the managed person what an account manager grant on their account\njust did. Sent once per grant and stage, in-app and by email; the sender is\nthe agent.'
+                ),
+              tag: zod.enum(['account_manager_notice']),
+            })
+            .describe(
+              "An agent was approved to manage the user's account, claimed that\naccess, or used it for the first time."
+            ),
         ])
         .describe(
           'Mirrors [`model_notifications::NotificationEvent`] but uses `tag` \/ `content`\nas the serde adjacently-tagged field names so it can be deserialized from the\nshape produced by [`UserNotificationRow::into_tagged`] +\n[`UserNotificationRow::into_json`].\n\nOnly includes variants whose metadata types implement the `Notification` trait.'

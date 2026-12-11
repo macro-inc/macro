@@ -86,6 +86,7 @@ use {
     account_manager_core::service::AccountManagerServiceImpl,
     account_manager_inbound::axum_router::AccountManagerRouterState,
     account_manager_outbound::dm_delivery::DmAccountManagerDelivery,
+    account_manager_outbound::notices::IngressAccountManagerNotifier,
     account_manager_outbound::pg_account_manager_repo::PgAccountManagerRepo,
 };
 use {
@@ -2871,6 +2872,15 @@ async fn run_server() -> anyhow::Result<()> {
             entity_access_service.clone(),
             service_urls::AppServiceUrl::new()?,
         ),
+        IngressAccountManagerNotifier::new(
+            notification_ingress_service.clone(),
+            channels_service.clone(),
+            service_urls::AppServiceUrl::new()?,
+        ),
+    ));
+    consumer_tracker.spawn(crate::account_manager_notices::run(
+        account_manager_service.clone(),
+        consumer_cancellation_token.clone(),
     ));
     let user_api_key_service = Arc::new(UserApiKeyServiceImpl::new(PgUserApiKeysRepo::new(
         db.clone(),
@@ -3201,6 +3211,7 @@ async fn run_server() -> anyhow::Result<()> {
         account_manager_state: AccountManagerRouterState::new(
             account_manager_service,
             authorization_state.clone(),
+            entity_access_service.clone(),
         ),
         user_api_key_state: UserApiKeyRouterState::new(
             user_api_key_service,

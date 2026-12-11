@@ -1281,3 +1281,63 @@ fn each_removal_of_runtime_access_is_its_own_row_that_opens() {
         vec![action(InboxRowActionKind::Open, None, None)]
     );
 }
+
+fn account_manager_notice(id: u128, grant: u128, stage: &str, minute: u32) -> FeedNotification {
+    notification(
+        id,
+        entity(EntityType::User, 0xA6),
+        "account_manager_notice",
+        json!({ "grantId": uuid(grant), "stage": stage, "managerName": "Scout" }),
+        minute,
+        NotificationState::Unseen,
+    )
+}
+
+#[test]
+fn account_manager_notices_stack_on_one_row_per_grant() {
+    let notifications = [
+        account_manager_notice(1, 0x61, "approved", 1),
+        account_manager_notice(2, 0x61, "claimed", 2),
+        account_manager_notice(3, 0x62, "approved", 3),
+    ];
+
+    let rows = rows_of(&group(EntityType::User, 0xA6), &notifications);
+
+    let mut shape = shape(&rows);
+    shape.sort_by_key(|(_, shown, _)| shown.len());
+    assert_eq!(
+        shape,
+        [
+            (InboxRowType::AccountManagerNotice, vec![uuid(3)], vec![]),
+            (
+                InboxRowType::AccountManagerNotice,
+                vec![uuid(2), uuid(1)],
+                vec![]
+            ),
+        ]
+    );
+    assert!(rows.iter().all(|row| {
+        row.actions
+            .iter()
+            .any(|action| action.kind == InboxRowActionKind::Open)
+    }));
+}
+
+#[test]
+fn an_account_manager_notice_in_a_dm_keeps_its_own_row() {
+    let notice = notification(
+        9,
+        entity(EntityType::Channel, CHANNEL),
+        "account_manager_notice",
+        json!({ "grantId": uuid(0x61), "stage": "claimed" }),
+        5,
+        NotificationState::Unseen,
+    );
+
+    let rows = channel_rows(&[notice]);
+
+    assert_eq!(
+        shape(&rows),
+        [(InboxRowType::AccountManagerNotice, vec![uuid(9)], vec![])]
+    );
+}

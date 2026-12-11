@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH target AS (\n                SELECT id, last_used_at\n                FROM account_manager_grants\n                WHERE id = $1\n                  AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')\n                FOR UPDATE SKIP LOCKED\n            ),\n            touched AS (\n                UPDATE account_manager_grants g\n                SET last_used_at = now()\n                FROM target\n                WHERE g.id = target.id\n                RETURNING g.id, g.managed_user_id, g.manager_user_id,\n                    target.last_used_at IS NULL AS first_use\n            )\n            INSERT INTO account_manager_grant_events\n                (grant_id, kind, managed_account_id, manager_account_id, actor_account_id,\n                 actor_credential)\n            SELECT t.id, 'firstUsed', managed.macro_user_id, manager.macro_user_id,\n                manager.macro_user_id, 'account_manager'\n            FROM touched t\n            JOIN \"User\" managed ON managed.id = t.managed_user_id\n            JOIN \"User\" manager ON manager.id = t.manager_user_id\n            WHERE t.first_use\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a279b4489e6d1a44f30396e73bd6c51b993fd763b249c84948c3debb30c4e79f"
+}

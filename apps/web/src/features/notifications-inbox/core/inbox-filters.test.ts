@@ -140,6 +140,7 @@ describe('saved filters', () => {
       'access_granted',
       'access_removed',
       'team_member_joined',
+      'account_manager_notice',
     ]);
   });
 

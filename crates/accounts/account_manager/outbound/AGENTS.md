@@ -15,3 +15,5 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `account_manager_grant_events` and `account_manager_requests` have no
   foreign keys and store `"User".macro_user_id`, never the Macro user id (an
   email), so history outlives both accounts.
+- DSS's `account_manager_notices` loop tells the person each `approved`,
+  `claimed` and `firstUsed` event once (sets `notified_at`), under the pair's DM.

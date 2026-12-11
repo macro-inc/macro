@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { accountManagerKeys } from '@queries/account-managers/keys';
 import { calendarKeys } from '@queries/calendar/keys';
 import { queryClient } from '@queries/client';
 import { computerKeys } from '@queries/computers/keys';
@@ -149,6 +150,22 @@ export function handleNotificationUpdate(notification: UnifiedNotification) {
     .with({ tag: 'routine_run_finished' }, () => {
       queryClient.invalidateQueries({
         queryKey: scheduledActionKeys.list.queryKey,
+      });
+    })
+    // Settings → Account Managers, the managed indicator and the agent's
+    // Access row all read the grant this notice is about.
+    .with({ tag: 'account_manager_notice' }, (metadata) => {
+      queryClient.invalidateQueries({
+        queryKey: accountManagerKeys.list.queryKey,
+      });
+      queryClient.invalidateQueries({
+        queryKey: accountManagerKeys.history.queryKey,
+      });
+      queryClient.invalidateQueries({
+        queryKey: accountManagerKeys.grant(metadata.content.grantId).queryKey,
+      });
+      queryClient.invalidateQueries({
+        queryKey: accountManagerKeys.pair._def,
       });
     })
     // The computer's row in Runtimes shows its Claude account.

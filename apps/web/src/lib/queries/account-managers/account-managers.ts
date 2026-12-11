@@ -1,10 +1,13 @@
 import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
 import { storageServiceClient } from '@service-storage/client';
+import type { AccountManagerActivity } from '@service-storage/generated/schemas/accountManagerActivity';
 import type { AccountManagerDecision } from '@service-storage/generated/schemas/accountManagerDecision';
 import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
+import type { AccountManagerHistory } from '@service-storage/generated/schemas/accountManagerHistory';
 import type { AccountManagerRole } from '@service-storage/generated/schemas/accountManagerRole';
-import { useMutation, useQuery } from '@tanstack/solid-query';
+import type { TeamAccountManagers } from '@service-storage/generated/schemas/teamAccountManagers';
+import { useInfiniteQuery, useMutation, useQuery } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { accountManagerKeys } from './keys';
 
@@ -16,6 +19,9 @@ function storeGrant(grant: AccountManagerGrant) {
     }),
     queryClient.invalidateQueries({
       queryKey: accountManagerKeys.pair._def,
+    }),
+    queryClient.invalidateQueries({
+      queryKey: accountManagerKeys.history.queryKey,
     }),
   ]);
 }
@@ -29,6 +35,82 @@ function accountManagersOptions() {
 
 export function useAccountManagersQuery() {
   return useQuery(accountManagersOptions);
+}
+
+function accountManagerHistoryOptions() {
+  return {
+    queryKey: accountManagerKeys.history.queryKey,
+    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+      throwOnErr(() =>
+        storageServiceClient.listAccountManagerHistory({ cursor: pageParam })
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: AccountManagerHistory) =>
+      page.nextCursor ?? undefined,
+  };
+}
+
+/** Every grant event on the viewer's account, newest first, a page at a time. */
+export function useAccountManagerHistoryQuery() {
+  return useInfiniteQuery(accountManagerHistoryOptions);
+}
+
+function accountManagerActivityOptions(id: string) {
+  return {
+    queryKey: accountManagerKeys.activity(id).queryKey,
+    queryFn: ({ pageParam }: { pageParam: string | undefined }) =>
+      throwOnErr(() =>
+        storageServiceClient.listAccountManagerActivity({
+          id,
+          cursor: pageParam,
+        })
+      ),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: (page: AccountManagerActivity) =>
+      page.nextCursor ?? undefined,
+    // The manager keeps acting while the list is open elsewhere.
+    staleTime: 0,
+  };
+}
+
+/** The requests one grant's credential made, newest first, a page at a time. */
+export function useAccountManagerActivityQuery(id: Accessor<string>) {
+  return useInfiniteQuery(() => accountManagerActivityOptions(id()));
+}
+
+function teamAccountManagersOptions() {
+  return {
+    queryKey: accountManagerKeys.team.queryKey,
+    queryFn: () =>
+      throwOnErr(() => storageServiceClient.getTeamAccountManagers()),
+  };
+}
+
+/**
+ * The team's account manager switch and the grants on its members. Team
+ * admins and owners only: the server answers anyone else with a 403.
+ */
+export function useTeamAccountManagersQuery() {
+  return useQuery(teamAccountManagersOptions);
+}
+
+export function useSetTeamAccountManagersMutation() {
+  return useMutation(() => ({
+    mutationFn: (vars: { enabled: boolean }) =>
+      throwOnErr(() => storageServiceClient.setTeamAccountManagers(vars)),
+    onSuccess: (team: TeamAccountManagers) => {
+      queryClient.setQueryData(accountManagerKeys.team.queryKey, team);
+      // Turning it off revokes grants, the admin's own included.
+      return Promise.all([
+        queryClient.invalidateQueries({
+          queryKey: accountManagerKeys.list.queryKey,
+        }),
+        queryClient.invalidateQueries({
+          queryKey: accountManagerKeys.history.queryKey,
+        }),
+      ]);
+    },
+  }));
 }
 
 function accountManagerGrantOptions(id: string) {

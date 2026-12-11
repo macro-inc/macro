@@ -10,9 +10,9 @@ use uuid::Uuid;
 
 use account_manager_core::models::{
     ACCESS_WINDOW, AccountManagerActor, AccountManagerDecision, AccountManagerEventKind,
-    AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus,
-    AccountManagerProfile, AccountManagerRequestRecord, AccountManagerRole, ActorCredential,
-    HistoryCursor, RequestLoad,
+    AccountManagerGrant, AccountManagerGrantEvent, AccountManagerGrantStatus, AccountManagerNotice,
+    AccountManagerNoticeKind, AccountManagerProfile, AccountManagerRequestRecord,
+    AccountManagerRole, ActorCredential, HistoryCursor, RequestLoad, TeamAccountManagers,
 };
 use account_manager_core::ports::{AccountManagerRepo, OpenedRequest};
 
@@ -214,6 +214,53 @@ impl From<RequestRow> for (HistoryCursor, AccountManagerRequestRecord) {
                 occurred_at: row.occurred_at,
             },
         )
+    }
+}
+
+/// The most grants the team view lists.
+const TEAM_GRANTS_LIMIT: i64 = 1000;
+
+struct NoticeRow {
+    id: i64,
+    grant_id: Uuid,
+    kind: String,
+    managed_user_id: String,
+    manager_user_id: String,
+    first_name: Option<String>,
+    last_name: Option<String>,
+}
+
+impl TryFrom<NoticeRow> for AccountManagerNotice {
+    type Error = PgAccountManagerRepoError;
+
+    fn try_from(row: NoticeRow) -> Result<Self, Self::Error> {
+        let kind = match row
+            .kind
+            .parse::<AccountManagerEventKind>()
+            .map_err(|_| PgAccountManagerRepoError::InvalidRow)?
+        {
+            AccountManagerEventKind::Approved => AccountManagerNoticeKind::Approved,
+            AccountManagerEventKind::Claimed => AccountManagerNoticeKind::Claimed,
+            AccountManagerEventKind::FirstUsed => AccountManagerNoticeKind::FirstUsed,
+            _ => return Err(PgAccountManagerRepoError::InvalidRow),
+        };
+        let name = [row.first_name, row.last_name]
+            .into_iter()
+            .flatten()
+            .map(|part| part.trim().to_owned())
+            .filter(|part| !part.is_empty())
+            .collect::<Vec<_>>()
+            .join(" ");
+        Ok(Self {
+            event_id: row.id,
+            grant_id: row.grant_id,
+            kind,
+            managed_user_id: MacroUserIdStr::try_from(row.managed_user_id)
+                .map_err(|_| PgAccountManagerRepoError::InvalidRow)?,
+            manager_user_id: MacroUserIdStr::try_from(row.manager_user_id)
+                .map_err(|_| PgAccountManagerRepoError::InvalidRow)?,
+            manager_name: (!name.is_empty()).then_some(name),
+        })
     }
 }
 
@@ -809,5 +856,183 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         .await?;
 
         Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn team_allows(&self, managed: &MacroUserIdStr<'_>) -> Result<bool, Self::Err> {
+        let allows = sqlx::query_scalar!(
+            r#"
+            SELECT COALESCE((
+                SELECT t.account_managers_enabled
+                FROM team_user tu
+                JOIN team t ON t.id = tu.team_id
+                WHERE tu.user_id = $1
+            ), true) AS "allows!"
+            "#,
+            managed.as_ref(),
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        Ok(allows)
+    }
+
+    async fn team_account_managers(
+        &self,
+        team_id: Uuid,
+    ) -> Result<Option<TeamAccountManagers>, Self::Err> {
+        let Some(enabled) = sqlx::query_scalar!(
+            "SELECT account_managers_enabled FROM team WHERE id = $1",
+            team_id,
+        )
+        .fetch_optional(&self.pool)
+        .await?
+        else {
+            return Ok(None);
+        };
+
+        let rows = sqlx::query_as!(
+            GrantRow,
+            r#"
+            SELECT g.id, g.managed_user_id, g.manager_user_id, g.requested_by, g.status,
+                g.expires_at, g.created_at, g.claimed_at, g.last_used_at, g.approved_at,
+                g.access_expires_at, g.renewed_at
+            FROM team_user tu
+            JOIN account_manager_grants g ON g.managed_user_id = tu.user_id
+            WHERE tu.team_id = $1
+              AND g.status IN ('approved', 'active')
+            ORDER BY g.id DESC
+            LIMIT $2
+            "#,
+            team_id,
+            TEAM_GRANTS_LIMIT,
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        Ok(Some(TeamAccountManagers {
+            team_id,
+            enabled,
+            grants: rows
+                .into_iter()
+                .map(AccountManagerGrant::try_from)
+                .collect::<Result<_, _>>()?,
+        }))
+    }
+
+    async fn set_team_enabled(
+        &self,
+        team_id: Uuid,
+        enabled: bool,
+        actor: &AccountManagerActor<'_>,
+    ) -> Result<Option<Vec<Uuid>>, Self::Err> {
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
+        let updated = sqlx::query_scalar!(
+            r#"
+            UPDATE team SET account_managers_enabled = $2
+            WHERE id = $1
+            RETURNING id
+            "#,
+            team_id,
+            enabled,
+        )
+        .fetch_optional(&mut *tx)
+        .await?;
+        if updated.is_none() {
+            return Ok(None);
+        }
+
+        let revoked = if enabled {
+            Vec::new()
+        } else {
+            let revoked = sqlx::query_scalar!(
+                r#"
+                UPDATE account_manager_grants g
+                SET status = 'revoked', key_hash = NULL, expires_at = NULL
+                FROM team_user tu
+                WHERE tu.team_id = $1
+                  AND g.managed_user_id = tu.user_id
+                  AND g.status IN ('pending', 'approved', 'active')
+                RETURNING g.id
+                "#,
+                team_id,
+            )
+            .fetch_all(&mut *tx)
+            .await?;
+            record_events(
+                &mut tx,
+                &revoked,
+                AccountManagerEventKind::Revoked,
+                Some(actor),
+                None,
+            )
+            .await?;
+            revoked
+        };
+        tx.commit().await?;
+
+        Ok(Some(revoked))
+    }
+
+    async fn unnotified(&self, limit: u32) -> Result<Vec<AccountManagerNotice>, Self::Err> {
+        // Nobody is left to tell once either account is deleted (the events
+        // outlive both); mark those told so they leave the queue. Both
+        // queries repeat the partial index's predicate so the scan stays on
+        // it.
+        sqlx::query!(
+            r#"
+            UPDATE account_manager_grant_events e
+            SET notified_at = now()
+            WHERE e.notified_at IS NULL
+              AND e.kind IN ('approved', 'claimed', 'firstUsed')
+              AND (
+                  NOT EXISTS (SELECT 1 FROM "User" u WHERE u.macro_user_id = e.managed_account_id)
+                  OR NOT EXISTS (SELECT 1 FROM "User" u WHERE u.macro_user_id = e.manager_account_id)
+              )
+            "#,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        let rows = sqlx::query_as!(
+            NoticeRow,
+            r#"
+            SELECT e.id, e.grant_id, e.kind,
+                managed.id AS managed_user_id,
+                manager.id AS manager_user_id,
+                NULLIF(mui.first_name, 'N/A') AS first_name,
+                NULLIF(mui.last_name, 'N/A') AS last_name
+            FROM account_manager_grant_events e
+            JOIN "User" managed ON managed.macro_user_id = e.managed_account_id
+            JOIN "User" manager ON manager.macro_user_id = e.manager_account_id
+            LEFT JOIN macro_user_info mui ON mui.macro_user_id = manager.macro_user_id
+            WHERE e.notified_at IS NULL
+              AND e.kind IN ('approved', 'claimed', 'firstUsed')
+            ORDER BY e.id
+            LIMIT $1
+            "#,
+            i64::from(limit),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+
+        rows.into_iter().map(TryInto::try_into).collect()
+    }
+
+    async fn mark_notified(&self, event_id: i64) -> Result<(), Self::Err> {
+        sqlx::query!(
+            r#"
+            UPDATE account_manager_grant_events
+            SET notified_at = now()
+            WHERE id = $1 AND notified_at IS NULL
+            "#,
+            event_id,
+        )
+        .execute(&self.pool)
+        .await?;
+
+        Ok(())
     }
 }

@@ -259,6 +259,125 @@ async fn a_batch_of_manager_requests_is_one_insert(pool: PgPool) {
     assert_eq!(recorded(&pool, grant_id, 3).await.len(), 3);
 }
 
+const MANAGER_KEY_2: &str = "mak_manager_secret_two";
+const MANAGER_ID_2: &str = "macro|manager-two@example.com";
+
+/// An active grant from `MANAGER_ID_2`, its teammate, on `USER_ID`'s account.
+async fn active_manager_grant(pool: &PgPool) -> Uuid {
+    insert_user_and_key(pool, USER_ID, USER_EMAIL, API_KEY).await;
+    insert_user_and_key(pool, MANAGER_ID_2, "manager-two@example.com", "mak_own_two").await;
+    let grant_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO account_manager_grants
+            (id, managed_user_id, manager_user_id, requested_by, status, key_hash, claimed_at)
+        VALUES ($1, $2, $3, 'manager', 'active', $4, now())
+        "#,
+        grant_id,
+        USER_ID,
+        MANAGER_ID_2,
+        &hash_user_api_key(MANAGER_KEY_2)[..],
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    put_on_one_team(pool, MANAGER_ID_2, USER_ID).await;
+    grant_id
+}
+
+async fn first_used_events(pool: &PgPool, grant_id: Uuid) -> Vec<(String, String)> {
+    sqlx::query!(
+        r#"
+        SELECT e.actor_credential,
+            CASE WHEN e.actor_account_id = e.manager_account_id THEN 'manager' ELSE 'other' END
+                AS "actor!"
+        FROM account_manager_grant_events e
+        WHERE e.grant_id = $1 AND e.kind = 'firstUsed'
+        "#,
+        grant_id,
+    )
+    .fetch_all(pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .map(|row| (row.actor_credential, row.actor))
+    .collect()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_a_grants_first_use_records_first_used(pool: PgPool) {
+    let grant_id = active_manager_grant(&pool).await;
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
+
+    repo.mark_account_manager_grant_used(grant_id)
+        .await
+        .unwrap();
+    assert_eq!(
+        first_used_events(&pool, grant_id).await,
+        [("account_manager".to_owned(), "manager".to_owned())]
+    );
+
+    // A later use, even once the throttle window has passed, records nothing.
+    sqlx::query!(
+        "UPDATE account_manager_grants SET last_used_at = now() - interval '1 hour' WHERE id = $1",
+        grant_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    repo.mark_account_manager_grant_used(grant_id)
+        .await
+        .unwrap();
+    repo.mark_account_manager_grant_used(grant_id)
+        .await
+        .unwrap();
+    assert_eq!(first_used_events(&pool, grant_id).await.len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn racing_first_uses_record_first_used_once(pool: PgPool) {
+    let grant_id = active_manager_grant(&pool).await;
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
+
+    let mut uses = tokio::task::JoinSet::new();
+    for _ in 0..8 {
+        let repo = repo.clone();
+        uses.spawn(async move { repo.mark_account_manager_grant_used(grant_id).await });
+    }
+    while let Some(result) = uses.join_next().await {
+        result.unwrap().unwrap();
+    }
+
+    assert_eq!(first_used_events(&pool, grant_id).await.len(), 1);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_team_that_turned_account_managers_off_stops_its_members_grants(pool: PgPool) {
+    active_manager_grant(&pool).await;
+    // The team the pair shares: the person owns it.
+    let team_id = sqlx::query_scalar!(
+        "SELECT team_id FROM team_agents WHERE user_id = $1",
+        MANAGER_ID_2,
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
+    assert!(repo.find_key_owner(MANAGER_KEY_2).await.unwrap().is_some());
+
+    sqlx::query!(
+        "UPDATE team SET account_managers_enabled = false WHERE id = $1",
+        team_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert!(repo.find_key_owner(MANAGER_KEY_2).await.unwrap().is_none());
+    // The person's own key still works.
+    assert!(repo.find_key_owner(API_KEY).await.unwrap().is_some());
+}
+
 const MANAGER_KEY: &str = "mak_manager_expiry_secret";
 const MANAGER_ID: &str = "macro|manager-expiry@example.com";
 

@@ -1,5 +1,6 @@
 use crate::{
-    ColleagueJoinedMacro, InviteToTeamMetadata, NewEmailMetadata, TeamMemberJoinedMetadata,
+    AccountManagerNoticeMetadata, ColleagueJoinedMacro, InviteToTeamMetadata, NewEmailMetadata,
+    TeamMemberJoinedMetadata,
 };
 use invite_email::InviteToMacro;
 use {
@@ -18,4 +19,5 @@ pub fn digest_email_block_list() -> EmailBlockList {
         .append::<invite_email::CallInvite>()
         .append::<ColleagueJoinedMacro>()
         .append::<TeamMemberJoinedMetadata>()
+        .append::<AccountManagerNoticeMetadata>()
 }

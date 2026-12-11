@@ -160,6 +160,7 @@ use {
     account_manager_core::models::AccountManagerRequestRecord,
     account_manager_core::models::AccountManagerRole,
     account_manager_core::models::ActorCredential,
+    account_manager_core::models::TeamAccountManagers,
 };
 use {
     account_manager_inbound::axum_router::AccountManagerActivity,
@@ -169,6 +170,7 @@ use {
     account_manager_inbound::axum_router::ClaimedAccountManagerToken,
     account_manager_inbound::axum_router::RequestAccountManagerBody,
     account_manager_inbound::axum_router::RespondToAccountManagerRequestBody,
+    account_manager_inbound::axum_router::SetTeamAccountManagersBody,
 };
 use {
     channel_labels_core::models::ChannelLabel, channel_labels_core::models::ChannelLabelRule,
@@ -762,6 +764,8 @@ impl Modify for StableTags {
         account_manager_inbound::axum_router::revoke_account_manager_grant_handler,
         account_manager_inbound::axum_router::list_account_manager_history_handler,
         account_manager_inbound::axum_router::list_account_manager_activity_handler,
+        account_manager_inbound::axum_router::get_team_account_managers_handler,
+        account_manager_inbound::axum_router::set_team_account_managers_handler,
         user_api_key_inbound::axum_router::create_user_api_key_handler,
         user_api_key_inbound::axum_router::list_user_api_keys_handler,
         user_api_key_inbound::axum_router::delete_user_api_key_handler,
@@ -1157,6 +1161,8 @@ impl Modify for StableTags {
             AccountManagerDecision,
             AccountManagerGrant,
             AccountManagerGrantStatus,
+            TeamAccountManagers,
+            SetTeamAccountManagersBody,
             AccountManagerProfile,
             AccountManagerRole,
             AccountManagerEventKind,

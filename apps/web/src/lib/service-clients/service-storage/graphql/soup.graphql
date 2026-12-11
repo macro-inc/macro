@@ -814,6 +814,11 @@ fragment SoupNotificationNavigationMetadataFields on GraphqlNotifEvent {
 		agentSignInExpiryStage: stage
 		agentSignInExpiryExpiresAt: expiresAt
 	}
+	... on GraphqlAccountManagerNoticeMetadata {
+		accountManagerNoticeGrantId: grantId
+		accountManagerNoticeStage: stage
+		accountManagerNoticeManagerName: managerName
+	}
 	... on GraphqlComputerSetupMetadata {
 		computerSetupComputerId: computerId
 		computerSetupHarnessId: harnessId

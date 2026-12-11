@@ -26,6 +26,7 @@ use {
     account_manager_core::service::AccountManagerServiceImpl,
     account_manager_inbound::axum_router::AccountManagerRouterState,
     account_manager_outbound::dm_delivery::DmAccountManagerDelivery,
+    account_manager_outbound::notices::IngressAccountManagerNotifier,
     account_manager_outbound::pg_account_manager_repo::PgAccountManagerRepo,
 };
 use {
@@ -808,11 +809,12 @@ pub(crate) type DssFavoritesState =
 pub(crate) type AccountManagerServiceType = AccountManagerServiceImpl<
     PgAccountManagerRepo,
     DmAccountManagerDelivery<DssChannelService, EntityAccessService>,
+    IngressAccountManagerNotifier<NotificationIngressType, DssChannelService>,
 >;
 
 /// Type alias for the account manager router state.
 pub(crate) type DssAccountManagerState =
-    AccountManagerRouterState<AccountManagerServiceType, AuthorizationService>;
+    AccountManagerRouterState<AccountManagerServiceType, AuthorizationService, EntityAccessService>;
 
 /// Type alias for the user API key service.
 pub(crate) type UserApiKeyServiceType = UserApiKeyServiceImpl<PgUserApiKeysRepo>;

@@ -10,6 +10,7 @@ import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import LockKeyIcon from '@icon/system/regular/lock-key.svg';
 import LockKeyOpenIcon from '@icon/system/regular/lock-key-open.svg';
 import RobotIcon from '@icon/system/regular/robot.svg';
+import UserGearIcon from '@icon/system/regular/user-gear.svg';
 import UserPlusIcon from '@icon/system/regular/user-plus.svg';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
@@ -29,6 +30,7 @@ const iconFor = (type: RowType) =>
     .with('pull_request', () => GitPullRequestIcon)
     .with('calendar_event', () => CalendarBlankIcon)
     .with('calendar_join_request', 'team_member_joined', () => UserPlusIcon)
+    .with('account_manager_notice', () => UserGearIcon)
     .with('access_requested', () => LockKeyIcon)
     .with('access_granted', () => LockKeyOpenIcon)
     .with('access_removed', () => LockKeyIcon)

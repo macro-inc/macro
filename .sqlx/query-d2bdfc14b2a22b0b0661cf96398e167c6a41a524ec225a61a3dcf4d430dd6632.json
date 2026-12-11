@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT COALESCE((\n                SELECT t.account_managers_enabled\n                FROM team_user tu\n                JOIN team t ON t.id = tu.team_id\n                WHERE tu.user_id = $1\n            ), true) AS \"allows!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "allows!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d2bdfc14b2a22b0b0661cf96398e167c6a41a524ec225a61a3dcf4d430dd6632"
+}

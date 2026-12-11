@@ -2,6 +2,7 @@
 //! Document storage service. The service binary and the OpenAPI generator both
 //! link this library, so the service compiles once and caches as one rlib.
 
+mod account_manager_notices;
 mod agent_approvals_delivery;
 mod api;
 mod config;

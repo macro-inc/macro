@@ -39,8 +39,10 @@ import {
 import { fetchDatabaseOps } from './databases';
 import type { AccessiblePipeline as PipelineResponse } from './generated/schemas/accessiblePipeline';
 import type { AccessLevel } from './generated/schemas/accessLevel';
+import type { AccountManagerActivity } from './generated/schemas/accountManagerActivity';
 import type { AccountManagerDecision } from './generated/schemas/accountManagerDecision';
 import type { AccountManagerGrant } from './generated/schemas/accountManagerGrant';
+import type { AccountManagerHistory } from './generated/schemas/accountManagerHistory';
 import type { AccountManagerPair } from './generated/schemas/accountManagerPair';
 import type { AccountManagersList } from './generated/schemas/accountManagersList';
 import type { AddParticipantsRequest } from './generated/schemas/addParticipantsRequest';
@@ -177,6 +179,7 @@ import type { SetContactLinkedinRequest } from './generated/schemas/setContactLi
 import type { SetContactNameRequest } from './generated/schemas/setContactNameRequest';
 import type { SetContactPhonesRequest } from './generated/schemas/setContactPhonesRequest';
 import type { SetContactRoleRequest } from './generated/schemas/setContactRoleRequest';
+import type { SetTeamAccountManagersBody } from './generated/schemas/setTeamAccountManagersBody';
 import type { SharePermissionV2 } from './generated/schemas/sharePermissionV2';
 import type { SkillDescriptionBody } from './generated/schemas/skillDescriptionBody';
 import type { SlackCompleteRequest } from './generated/schemas/slackCompleteRequest';
@@ -188,6 +191,7 @@ import type { StorageRowsQuery } from './generated/schemas/storageRowsQuery';
 import type { StoredGithubPullRequest } from './generated/schemas/storedGithubPullRequest';
 import type { SyncServiceVersionID } from './generated/schemas/syncServiceVersionID';
 import type { TableDetail } from './generated/schemas/tableDetail';
+import type { TeamAccountManagers } from './generated/schemas/teamAccountManagers';
 import type { TeamAvailability } from './generated/schemas/teamAvailability';
 import type { TeamAvailabilityRequest } from './generated/schemas/teamAvailabilityRequest';
 import type { TeamOutOfOfficeResponse } from './generated/schemas/teamOutOfOfficeResponse';
@@ -534,6 +538,15 @@ const { showPaywall } = usePaywallState();
 export const DOCUMENT_NAME_TOO_LONG_CODE = 'DOCUMENT_NAME_TOO_LONG' as const;
 
 type SlackImportJobArgs = { jobId: JobId; signal?: AbortSignal };
+
+/** `?cursor=&limit=` for a history or activity page; empty for the defaults. */
+function pageQuery(args: { cursor?: string; limit?: number }) {
+  const params = new URLSearchParams();
+  if (args.cursor) params.set('cursor', args.cursor);
+  if (args.limit !== undefined) params.set('limit', String(args.limit));
+  const query = params.toString();
+  return query ? `?${query}` : '';
+}
 
 export const storageServiceClient = {
   listCrmPipelines: () =>
@@ -1016,6 +1029,41 @@ export const storageServiceClient = {
       `/account-managers/${encodeURIComponent(args.id)}/token`,
       { method: 'POST' }
     );
+  },
+
+  /** A page of every grant event on the caller's account, newest first. */
+  async listAccountManagerHistory(args: { cursor?: string; limit?: number }) {
+    return await dssFetch<AccountManagerHistory>(
+      `/account-managers/history${pageQuery(args)}`,
+      { method: 'GET' }
+    );
+  },
+
+  /** A page of the requests one grant's credential made, newest first. */
+  async listAccountManagerActivity(args: {
+    id: string;
+    cursor?: string;
+    limit?: number;
+  }) {
+    return await dssFetch<AccountManagerActivity>(
+      `/account-managers/${encodeURIComponent(args.id)}/activity${pageQuery(args)}`,
+      { method: 'GET' }
+    );
+  },
+
+  /** Team admins only: the team's account manager switch and its members' grants. */
+  async getTeamAccountManagers() {
+    return await dssFetch<TeamAccountManagers>(`/account-managers/team`, {
+      method: 'GET',
+    });
+  },
+
+  /** Team admins only. Turning it off ends every grant on the team's members. */
+  async setTeamAccountManagers(args: SetTeamAccountManagersBody) {
+    return await dssFetch<TeamAccountManagers>(`/account-managers/team`, {
+      method: 'PUT',
+      body: JSON.stringify(args),
+    });
   },
 
   /** Extend a manager's access for another 30 days; needs the person's own session. */

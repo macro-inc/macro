@@ -26,6 +26,7 @@ import {
   SettingsSection,
 } from './primitives';
 import { teamNameSchema, useTeamViewer } from './Team';
+import { TeamAccountManagers } from './TeamAccountManagers';
 import {
   buildTeamTaskAutolinkTargetUrl,
   getTeamSlugError,
@@ -436,6 +437,10 @@ export function TeamGeneral(props: { team: TeamSummary }) {
             </Show>
           </SettingsCard>
         </SettingsSection>
+
+        <Show when={isAdminOrOwner()}>
+          <TeamAccountManagers />
+        </Show>
       </SettingsPage>
 
       <Dialog

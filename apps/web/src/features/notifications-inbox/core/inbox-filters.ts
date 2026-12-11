@@ -20,6 +20,7 @@ export const ALL_INBOX_ROW_TYPES: readonly InboxRowType[] = [
   'access_removed',
   'email_sharing_changed',
   'team_member_joined',
+  'account_manager_notice',
 ];
 
 /** The kinds of notification a reader filters by. */
@@ -64,10 +65,12 @@ export const rowCategory = (type: InboxRowType): InboxCategory =>
     .with('task', () => 'tasks' as const)
     .with('pull_request', () => 'pull_requests' as const)
     .with('calendar_event', 'calendar_join_request', () => 'calendar' as const)
+    // An agent getting access to the viewer's account is access news.
     .with(
       'access_requested',
       'access_granted',
       'access_removed',
+      'account_manager_notice',
       () => 'access' as const
     )
     .exhaustive();

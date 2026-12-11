@@ -104,6 +104,9 @@ async function resolveActorName(
   if (meta.tag === 'agent_sign_in_expiry') {
     return meta.content.computerName;
   }
+  if (meta.tag === 'account_manager_notice' && meta.content.managerName) {
+    return meta.content.managerName;
+  }
   if (meta.tag === 'ping' && meta.content.agent) {
     return meta.content.agent.name;
   }

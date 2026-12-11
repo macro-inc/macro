@@ -677,6 +677,192 @@ async fn history_pages_newest_first_and_only_shows_the_managed_side(pool: PgPool
     assert!(!repo.is_managed_grant(&user(AGENT), grant.id).await.unwrap());
 }
 
+const ADMIN: &str = "macro|admin@example.com";
+
+/// A team owned by `ADMIN` with `PERSON` as a member.
+async fn seed_team(pool: &PgPool) -> Uuid {
+    seed(pool, &[(ADMIN, false)]).await;
+    let team_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Team', $2)",
+        team_id,
+        ADMIN,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member'), ($1, $3, 'owner')",
+        team_id,
+        PERSON,
+        ADMIN,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    team_id
+}
+
+async fn active_grant(repo: &PgAccountManagerRepo) -> Uuid {
+    let grant = open(repo, Utc::now() + Duration::days(7)).await.grant;
+    approve(repo, grant.id).await;
+    repo.claim(
+        grant.id,
+        &[9; 32],
+        Utc::now() + Duration::days(30),
+        Utc::now(),
+        &by_agent(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+    grant.id
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn turning_a_team_off_revokes_its_members_grants_and_refuses_new_ones(pool: PgPool) {
+    seed_users(&pool).await;
+    let team_id = seed_team(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    let active = active_grant(&repo).await;
+    let pending = open(&repo, Utc::now() + Duration::days(7)).await.grant.id;
+
+    assert!(repo.team_allows(&user(PERSON)).await.unwrap());
+    let team = repo.team_account_managers(team_id).await.unwrap().unwrap();
+    assert!(team.enabled);
+    assert_eq!(
+        team.grants.iter().map(|grant| grant.id).collect::<Vec<_>>(),
+        [active]
+    );
+
+    let admin_id = user(ADMIN);
+    let by_admin = AccountManagerActor {
+        user_id: &admin_id,
+        credential: ActorCredential::Session,
+    };
+    let mut revoked = repo
+        .set_team_enabled(team_id, false, &by_admin)
+        .await
+        .unwrap()
+        .unwrap();
+    revoked.sort();
+    let mut expected = vec![active, pending];
+    expected.sort();
+    assert_eq!(revoked, expected);
+
+    assert!(!repo.team_allows(&user(PERSON)).await.unwrap());
+    let grant = repo.get(active).await.unwrap().unwrap();
+    assert_eq!(grant.status, AccountManagerGrantStatus::Revoked);
+    let key_hash = sqlx::query_scalar!(
+        "SELECT key_hash FROM account_manager_grants WHERE id = $1",
+        active
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert!(key_hash.is_none());
+    // The admin is neither side of the grant, so the history names no role.
+    let history = repo
+        .list_events_for_managed(&user(PERSON), None, 1)
+        .await
+        .unwrap();
+    assert_eq!(history[0].1.kind, AccountManagerEventKind::Revoked);
+    assert_eq!(history[0].1.actor_role, None);
+
+    let team = repo.team_account_managers(team_id).await.unwrap().unwrap();
+    assert!(!team.enabled);
+    assert!(team.grants.is_empty());
+
+    // Turning it back on revokes nothing and allows new grants.
+    let revoked = repo
+        .set_team_enabled(team_id, true, &by_admin)
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(revoked.is_empty());
+    assert!(repo.team_allows(&user(PERSON)).await.unwrap());
+
+    assert!(
+        repo.team_account_managers(Uuid::now_v7())
+            .await
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        repo.set_team_enabled(Uuid::now_v7(), false, &by_admin)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_person_on_no_team_may_be_managed(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+
+    assert!(repo.team_allows(&user(PERSON)).await.unwrap());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn approvals_and_claims_wait_to_be_told_once(pool: PgPool) {
+    seed_users(&pool).await;
+    sqlx::query!(
+        r#"INSERT INTO macro_user_info (macro_user_id, first_name, last_name)
+        SELECT macro_user_id, 'Helper', 'Bot' FROM "User" WHERE id = $1"#,
+        AGENT,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgAccountManagerRepo::new(pool);
+    let grant = active_grant(&repo).await;
+
+    let notices = repo.unnotified(10).await.unwrap();
+    assert_eq!(
+        notices
+            .iter()
+            .map(|notice| (notice.grant_id, notice.kind))
+            .collect::<Vec<_>>(),
+        [
+            (grant, AccountManagerNoticeKind::Approved),
+            (grant, AccountManagerNoticeKind::Claimed),
+        ]
+    );
+    assert_eq!(notices[0].managed_user_id.as_ref(), PERSON);
+    assert_eq!(notices[0].manager_user_id.as_ref(), AGENT);
+    assert_eq!(notices[0].manager_name.as_deref(), Some("Helper Bot"));
+
+    assert_eq!(repo.unnotified(1).await.unwrap().len(), 1);
+
+    repo.mark_notified(notices[0].event_id).await.unwrap();
+    let left = repo.unnotified(10).await.unwrap();
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].kind, AccountManagerNoticeKind::Claimed);
+    repo.mark_notified(left[0].event_id).await.unwrap();
+    assert!(repo.unnotified(10).await.unwrap().is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_notice_for_a_deleted_account_leaves_the_queue_unsent(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool.clone());
+    active_grant(&repo).await;
+    sqlx::query!(r#"DELETE FROM "User" WHERE id = $1"#, AGENT)
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    assert!(repo.unnotified(10).await.unwrap().is_empty());
+    let unsent = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM account_manager_grant_events WHERE notified_at IS NULL AND kind IN ('approved', 'claimed', 'firstUsed')"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(unsent, 0);
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn approval_is_stamped_and_claimed_access_carries_its_deadlines(pool: PgPool) {
     seed_users(&pool).await;

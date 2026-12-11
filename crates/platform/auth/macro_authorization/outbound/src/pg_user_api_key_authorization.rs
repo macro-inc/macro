@@ -141,6 +141,15 @@ impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
                    AND person_member.team_id = ta.team_id
                   WHERE ta.user_id = g.manager_user_id
               )
+              -- A team that turned account managers off stops its members'
+              -- grants at once, even one claimed before they joined.
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM team_user tu
+                  JOIN team t ON t.id = tu.team_id
+                  WHERE tu.user_id = g.managed_user_id
+                    AND NOT t.account_managers_enabled
+              )
             "#,
             &key_hash[..],
         )
@@ -152,17 +161,36 @@ impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
 
     async fn mark_account_manager_grant_used(&self, grant_id: uuid::Uuid) -> Result<(), Self::Err> {
         // Throttled, and skips a row another request is updating, so a busy
-        // credential never queues its requests on the row lock.
+        // credential never queues its requests on the row lock. The row lock
+        // also means exactly one request sees `last_used_at` still unset: that
+        // one records the grant's `firstUsed` event, which tells the managed
+        // person once (`account_manager`'s notices).
         sqlx::query!(
             r#"
-            UPDATE account_manager_grants
-            SET last_used_at = now()
-            WHERE id = (
-                SELECT id FROM account_manager_grants
+            WITH target AS (
+                SELECT id, last_used_at
+                FROM account_manager_grants
                 WHERE id = $1
                   AND (last_used_at IS NULL OR last_used_at < now() - interval '1 minute')
                 FOR UPDATE SKIP LOCKED
+            ),
+            touched AS (
+                UPDATE account_manager_grants g
+                SET last_used_at = now()
+                FROM target
+                WHERE g.id = target.id
+                RETURNING g.id, g.managed_user_id, g.manager_user_id,
+                    target.last_used_at IS NULL AS first_use
             )
+            INSERT INTO account_manager_grant_events
+                (grant_id, kind, managed_account_id, manager_account_id, actor_account_id,
+                 actor_credential)
+            SELECT t.id, 'firstUsed', managed.macro_user_id, manager.macro_user_id,
+                manager.macro_user_id, 'account_manager'
+            FROM touched t
+            JOIN "User" managed ON managed.id = t.managed_user_id
+            JOIN "User" manager ON manager.id = t.manager_user_id
+            WHERE t.first_use
             "#,
             grant_id,
         )

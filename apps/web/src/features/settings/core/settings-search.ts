@@ -326,6 +326,12 @@ const SETTINGS: Setting[] = [
   },
   {
     tab: 'Team',
+    title: 'Allow account managers',
+    target: 'Account managers',
+    keywords: 'agent manager access revoke team admin',
+  },
+  {
+    tab: 'Team',
     title: 'Default link sharing',
     target: 'Default link sharing',
     keywords: 'access public private permission',
@@ -435,6 +441,12 @@ const SETTINGS: Setting[] = [
     tab: 'Account Managers',
     title: 'See and revoke the agents managing your account',
     keywords: 'agent manager token access revoke',
+  },
+  {
+    tab: 'Account Managers',
+    title: 'Past access and activity',
+    target: 'Past access',
+    keywords: 'agent manager history log audit requests',
   },
   {
     tab: 'Downloads',

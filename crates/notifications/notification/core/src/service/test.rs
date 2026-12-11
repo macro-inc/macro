@@ -3383,3 +3383,38 @@ fn email_destination_cannot_redirect_multiple_or_unrelated_recipients() {
         );
     }
 }
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+struct SecurityNotice {
+    grant: String,
+}
+
+impl Notification for SecurityNotice {
+    const TYPE_NAME: &'static str = crate::models::ACCOUNT_MANAGER_NOTICE_EVENT_TYPE;
+}
+
+#[tokio::test]
+async fn a_security_notice_reaches_someone_who_muted_its_item() {
+    let person = test_user_id("managed@example.com");
+    let service = NotificationIngressService::new(
+        MockRepository::new().with_unsubscribed_user(person.clone()),
+        MockQueue::new(),
+        MockStateMachine,
+    );
+
+    let request = SendNotificationRequestBuilder {
+        notification_entity: EntityType::Channel
+            .with_entity_string("00000000-0000-0000-0000-0000000000d1".to_string()),
+        secondary_notification_entity: None,
+        notification: SecurityNotice {
+            grant: "grant".to_string(),
+        },
+        sender_id: None,
+        recipient_ids: HashSet::from([person]),
+    }
+    .into_request();
+
+    let result = service.send_notification(request).await.unwrap();
+
+    assert!(result.is_some());
+}

@@ -1668,6 +1668,35 @@
   },
   "components": {
     "schemas": {
+      "AccountManagerNoticeMetadata": {
+        "type": "object",
+        "description": "Tells the managed person what an account manager grant on their account\njust did. Sent once per grant and stage, in-app and by email; the sender is\nthe agent.",
+        "required": ["grantId", "stage"],
+        "properties": {
+          "grantId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The grant."
+          },
+          "managerName": {
+            "type": ["string", "null"],
+            "description": "The agent's display name when the notice was sent, if it has one."
+          },
+          "settingsUrl": {
+            "type": ["string", "null"],
+            "description": "Where the person reviews and revokes access (Settings, Account\nManagers), linked from the email."
+          },
+          "stage": {
+            "$ref": "#/components/schemas/AccountManagerNoticeStage",
+            "description": "What happened."
+          }
+        }
+      },
+      "AccountManagerNoticeStage": {
+        "type": "string",
+        "description": "What happened to the grant.",
+        "enum": ["approved", "claimed", "first_used"]
+      },
       "AgentProvider": {
         "type": "string",
         "description": "Whose account an agent signs in to: the Postgres `agent_provider` enum of\n`provider_accounts.provider` and `harness_account_logins.provider`. New\nproviders add a value there.",
@@ -4098,6 +4127,21 @@
               "tag": {
                 "type": "string",
                 "enum": ["team_member_joined"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "An agent was approved to manage the user's account, claimed that\naccess, or used it for the first time.",
+            "required": ["content", "tag"],
+            "properties": {
+              "content": {
+                "$ref": "#/components/schemas/AccountManagerNoticeMetadata",
+                "description": "An agent was approved to manage the user's account, claimed that\naccess, or used it for the first time."
+              },
+              "tag": {
+                "type": "string",
+                "enum": ["account_manager_notice"]
               }
             }
           }

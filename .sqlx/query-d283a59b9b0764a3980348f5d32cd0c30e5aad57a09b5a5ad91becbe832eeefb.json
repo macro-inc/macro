@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE account_manager_grant_events\n            SET notified_at = now()\n            WHERE id = $1 AND notified_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d283a59b9b0764a3980348f5d32cd0c30e5aad57a09b5a5ad91becbe832eeefb"
+}

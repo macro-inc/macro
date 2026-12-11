@@ -519,6 +519,23 @@ function mapGraphqlNotificationMetadata(
         }) satisfies NotifEventMember<'agent_sign_in_expiry'>
     )
     .with(
+      { __typename: 'GraphqlAccountManagerNoticeMetadata' },
+      (metadata) =>
+        ({
+          tag: 'account_manager_notice',
+          content: {
+            grantId: metadata.accountManagerNoticeGrantId,
+            stage: match(metadata.accountManagerNoticeStage)
+              .with('APPROVED', () => 'approved' as const)
+              .with('CLAIMED', () => 'claimed' as const)
+              .with('FIRST_USED', () => 'first_used' as const)
+              // A stage this build doesn't know still says the agent has access.
+              .exhaustive(() => 'claimed' as const),
+            managerName: metadata.accountManagerNoticeManagerName ?? null,
+          },
+        }) satisfies NotifEventMember<'account_manager_notice'>
+    )
+    .with(
       { __typename: 'GraphqlComputerSetupMetadata' },
       (metadata) =>
         ({

@@ -24,6 +24,174 @@ use {
 
 const PERSON: &str = "macro|owner@example.com";
 const NOBODY: &str = "macro|nobody@example.com";
+const ADMIN: &str = "macro|admin@example.com";
+const MEMBER: &str = "macro|member@example.com";
+const TEAM: Uuid = Uuid::from_u128(0x7465_616d);
+
+/// Team roles: `ADMIN` administers `TEAM`, `MEMBER` is a plain member, and
+/// everyone else is on no team. Every other access check errors.
+mod teams {
+    #![expect(unused_imports, reason = "the copied no-op impl uses a subset")]
+    use std::collections::{HashMap, HashSet};
+
+    use entity_access_core::models::*;
+    use entity_access_core::ports::EntityAccessService;
+    use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId, user_id::MacroUserIdStr};
+    use uuid::Uuid;
+
+    #[derive(Clone, Copy, Default)]
+    pub(super) struct Teams;
+
+    impl EntityAccessService for Teams {
+        async fn generate_entity_access_receipt<T: RequiredPermission>(
+            &self,
+            _user_id: &MacroUserId<Lowercase<'_>>,
+            _user_org_id: Option<i64>,
+            _entity_id: &str,
+            _entity_type: EntityType,
+        ) -> Result<EntityAccessReceipt<T>, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn generate_bot_entity_access_receipt<T: RequiredPermission>(
+            &self,
+            _bot_id: BotId,
+            _scope: BotAccessScope,
+            _entity_id: &str,
+            _entity_type: EntityType,
+        ) -> Result<EntityAccessReceipt<T>, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn get_access_level(
+            &self,
+            _user_id: Option<&MacroUserId<Lowercase<'_>>>,
+            _entity_id: &str,
+            _entity_type: EntityType,
+        ) -> Result<Option<AccessLevel>, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn check_access(
+            &self,
+            _user_id: Option<&MacroUserId<Lowercase<'_>>>,
+            _entity_id: &str,
+            _entity_type: EntityType,
+            _required_level: AccessLevel,
+        ) -> Result<AccessLevel, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn check_public_access(
+            &self,
+            _entity_id: &str,
+            _entity_type: EntityType,
+            _required_level: AccessLevel,
+        ) -> Result<AccessLevel, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn get_entity_permission(
+            &self,
+            _user_id: Option<&MacroUserId<Lowercase<'_>>>,
+            _entity_id: &str,
+            _entity_type: EntityType,
+            _user_org_id: Option<i64>,
+        ) -> Result<EntityPermission, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn get_crm_entity_permission_with_team(
+            &self,
+            _user_id: Option<&MacroUserId<Lowercase<'_>>>,
+            _entity_id: &str,
+            _entity_type: EntityType,
+        ) -> Result<(EntityPermission, Uuid, TeamRole), AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn get_users_by_entity(
+            &self,
+            _entity_id: &str,
+            _entity_type: EntityType,
+        ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn is_accessor(
+            &self,
+            _principal_id: &str,
+            _entity_id: &str,
+            _entity_type: EntityType,
+        ) -> Result<bool, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn get_users_by_entity_uncached(
+            &self,
+            _entity_id: &str,
+            _entity_type: EntityType,
+        ) -> Result<Vec<MacroUserIdStr<'static>>, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn get_call_channel(
+            &self,
+            _call_id: &Uuid,
+        ) -> Result<Option<CallChannelInfo>, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn get_call_channel_by_channel_id(
+            &self,
+            _channel_id: &Uuid,
+        ) -> Result<Option<CallChannelInfo>, AccessError> {
+            Err(AccessError::internal(
+                "entity access service not configured",
+            ))
+        }
+
+        async fn get_user_team(
+            &self,
+            user_id: &MacroUserId<Lowercase<'_>>,
+        ) -> Result<Option<UserTeamInfo>, AccessError> {
+            Ok(match user_id.as_ref() {
+                super::ADMIN => Some(UserTeamInfo {
+                    team_id: super::TEAM,
+                    role: TeamRole::Admin,
+                }),
+                super::MEMBER => Some(UserTeamInfo {
+                    team_id: super::TEAM,
+                    role: TeamRole::Member,
+                }),
+                _ => None,
+            })
+        }
+    }
+}
+use teams::Teams;
 
 /// Counts every call and answers it with a conflict, so a request the route
 /// let through shows as 409. Records how the caller signed in on the routes
@@ -134,6 +302,23 @@ impl AccountManagerService for Reached {
     ) -> Result<HistoryPage<AccountManagerRequestRecord>, AccountManagerError> {
         self.reached()
     }
+    async fn team_account_managers(
+        &self,
+        admin: TeamAdmin,
+    ) -> Result<TeamAccountManagers, AccountManagerError> {
+        assert_eq!(admin.team_id, TEAM);
+        self.reached()
+    }
+    async fn set_team_enabled(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: ActorCredential,
+        admin: TeamAdmin,
+        _: bool,
+    ) -> Result<TeamAccountManagers, AccountManagerError> {
+        assert_eq!(admin.team_id, TEAM);
+        self.reached()
+    }
 }
 
 /// The person's own API key.
@@ -215,7 +400,11 @@ fn router(service: Arc<Reached>) -> axum::Router {
         NoBotAuthorizer,
         ApiKeys,
     )));
-    account_manager_router(AccountManagerRouterState::new(service, authorization))
+    account_manager_router(AccountManagerRouterState::new(
+        service,
+        authorization,
+        Arc::new(Teams),
+    ))
 }
 
 fn requests(bearer: &str, code_execution: bool) -> Vec<(&'static str, Request<Body>)> {
@@ -496,6 +685,53 @@ async fn a_malformed_history_cursor_is_a_bad_request() {
         .unwrap();
     assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
     assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
+fn put_team(bearer: &str, code_execution: bool) -> Request<Body> {
+    let mut request = Request::put("/team")
+        .header("authorization", format!("Bearer {bearer}"))
+        .header("content-type", "application/json");
+    if code_execution {
+        request = request.header(macro_authorization_inbound::CODE_EXECUTION_HEADER, "1");
+    }
+    request.body(Body::from(r#"{"enabled":false}"#)).unwrap()
+}
+
+/// Only a team admin or owner reads and changes the team's account manager
+/// setting; a member or someone on no team is refused before the service
+/// (401, as the team-role extractor answers).
+#[tokio::test]
+async fn only_a_team_admin_reads_or_changes_the_team_setting() {
+    for (bearer, reached) in [(ADMIN, true), (MEMBER, false), (NOBODY, false)] {
+        for request in [get("/team", bearer), put_team(bearer, false)] {
+            let service = Arc::new(Reached::default());
+            let response = router(service.clone()).oneshot(request).await.unwrap();
+            let expected = if reached {
+                axum::http::StatusCode::CONFLICT
+            } else {
+                axum::http::StatusCode::UNAUTHORIZED
+            };
+            assert_eq!(response.status(), expected, "{bearer}");
+            assert_eq!(
+                service.0.load(Ordering::SeqCst),
+                usize::from(reached),
+                "{bearer}"
+            );
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_program_cannot_change_the_team_setting() {
+    for request in [
+        put_team(&format!("agent:{ADMIN}"), false),
+        put_team(ADMIN, true),
+    ] {
+        let service = Arc::new(Reached::default());
+        let response = router(service.clone()).oneshot(request).await.unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::FORBIDDEN);
+        assert_eq!(service.0.load(Ordering::SeqCst), 0);
+    }
 }
 
 fn renew(credential: (&str, &str)) -> Request<Body> {

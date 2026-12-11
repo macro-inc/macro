@@ -2,6 +2,7 @@ import { providerIdentity } from '@app/features/external-chat/providers/identity
 import { ENABLE_DOCUMENT_MENTION_NOTIFICATIONS } from '@core/constant/featureFlags';
 import type { Entity, NotificationType } from '@core/types';
 import {
+  accountManagerNoticeAction,
   channelMessagePreview,
   stoppedAgentsText,
 } from '@notifications/notification-metadata';
@@ -334,6 +335,15 @@ export function getNotificationActionText(n: Notification): string {
         : 'ready';
     })
     .with('ping', () => 'pinged')
+    .with('account_manager_notice', () => {
+      const meta = n.notification_metadata;
+      if (meta.tag !== 'account_manager_notice') return 'has access';
+      return match(meta.content.stage)
+        .with('approved', () => 'approved')
+        .with('claimed', () => 'has access')
+        .with('first_used', () => 'started acting')
+        .exhaustive(() => 'has access');
+    })
     .exhaustive(() => 'notified');
 }
 
@@ -430,6 +440,9 @@ export function extractMessageContent(notification: Notification): string {
       (m) => m.content.agent?.name ?? m.content.computerName
     )
     .with({ tag: 'ping' }, (m) => m.content.body)
+    .with({ tag: 'account_manager_notice' }, (m) =>
+      accountManagerNoticeAction(m.content.stage)
+    )
     .exhaustive(() => '');
 }
 

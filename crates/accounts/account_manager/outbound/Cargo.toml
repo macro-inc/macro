@@ -6,6 +6,7 @@ version = "0.1.0"
 
 [features]
 postgres = ["dep:sqlx"]
+notifications = ["dep:entity_kind", "dep:model_notifications", "dep:notification_core"]
 
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
@@ -20,6 +21,9 @@ channels_core = {workspace = true, default-features = false}
 entity_access_core = {workspace = true, default-features = false}
 messages_core = {workspace = true, default-features = false}
 service_urls = {workspace = true}
+entity_kind = { workspace = true, optional = true }
+model_notifications = { workspace = true, optional = true }
+notification_core = { workspace = true, default-features = false, optional = true }
 
 [dev-dependencies]
 macro_db_migrator = { workspace = true }

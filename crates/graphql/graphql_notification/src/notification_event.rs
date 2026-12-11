@@ -31,18 +31,19 @@ pub use team_member_joined::GraphqlTeamMemberJoinedMetadata;
 
 use async_graphql::{Enum, ID, Object, Union};
 use model_notifications::{
-    AgentProvider, AgentSessionMentionedMetadata, AgentSessionNotificationRef,
-    AgentSessionSettledMetadata, AgentSessionWaitingForInputMetadata, AgentSignInExpiryMetadata,
-    AgentSignInExpiryStage, AiResponseMetadata, CalendarEventReminderMetadata, CallStartedMetadata,
-    ChannelInviteMetadata, ChannelMentionMetadata, ChannelMessageReactionMetadata,
-    ChannelMessageSendMetadata, ChannelReplyMetadata, ChannelType, CommentedOnDocumentMetadata,
-    ComputerSetupMetadata, ComputerSetupOutcome, CrmEmailSharingChangeReason,
-    CrmEmailSharingChangedMetadata, DocumentMentionMetadata, GithubPrCheckRun,
-    GithubPrCheckRunState, GithubPrComment, GithubPrCommentKind, GithubPrEventAction,
-    GithubPrEventStatus, GithubPrMention, GithubPrMentionLocation, GithubPrNotificationCommon,
-    GithubPrReview, GithubPrReviewState, GithubPrStatusChanged, GithubReviewRequested,
-    InboxReauthRequiredMetadata, InviteToTeamMetadata, MentionedInDocumentCommentMetadata,
-    NewEmailMetadata, NotifEvent, NotificationDocumentSubType, PingMetadata, ReminderMetadata,
+    AccountManagerNoticeMetadata, AccountManagerNoticeStage, AgentProvider,
+    AgentSessionMentionedMetadata, AgentSessionNotificationRef, AgentSessionSettledMetadata,
+    AgentSessionWaitingForInputMetadata, AgentSignInExpiryMetadata, AgentSignInExpiryStage,
+    AiResponseMetadata, CalendarEventReminderMetadata, CallStartedMetadata, ChannelInviteMetadata,
+    ChannelMentionMetadata, ChannelMessageReactionMetadata, ChannelMessageSendMetadata,
+    ChannelReplyMetadata, ChannelType, CommentedOnDocumentMetadata, ComputerSetupMetadata,
+    ComputerSetupOutcome, CrmEmailSharingChangeReason, CrmEmailSharingChangedMetadata,
+    DocumentMentionMetadata, GithubPrCheckRun, GithubPrCheckRunState, GithubPrComment,
+    GithubPrCommentKind, GithubPrEventAction, GithubPrEventStatus, GithubPrMention,
+    GithubPrMentionLocation, GithubPrNotificationCommon, GithubPrReview, GithubPrReviewState,
+    GithubPrStatusChanged, GithubReviewRequested, InboxReauthRequiredMetadata,
+    InviteToTeamMetadata, MentionedInDocumentCommentMetadata, NewEmailMetadata, NotifEvent,
+    NotificationDocumentSubType, PingMetadata, ReminderMetadata,
     RepliedToDocumentCommentThreadMetadata, RoutineRunFinishedMetadata, RoutineRunOutcome,
     RuntimeAccessRemovedMetadata, StoppedAgent, TaskAssignedMetadata,
 };
@@ -907,6 +908,49 @@ impl GraphqlAgentSignInExpiryMetadata {
     }
 }
 
+/// What an account manager grant on the recipient's account just did.
+#[derive(Clone, Copy, Debug, Eq, Enum, PartialEq)]
+pub enum GraphqlAccountManagerNoticeStage {
+    /// The request was approved; the agent can now claim access.
+    Approved,
+    /// The agent claimed access to the account.
+    Claimed,
+    /// The agent acted on the account for the first time.
+    FirstUsed,
+}
+
+impl From<AccountManagerNoticeStage> for GraphqlAccountManagerNoticeStage {
+    fn from(value: AccountManagerNoticeStage) -> Self {
+        match value {
+            AccountManagerNoticeStage::Approved => Self::Approved,
+            AccountManagerNoticeStage::Claimed => Self::Claimed,
+            AccountManagerNoticeStage::FirstUsed => Self::FirstUsed,
+        }
+    }
+}
+
+/// GraphQL wrapper for account manager notice metadata.
+pub struct GraphqlAccountManagerNoticeMetadata(AccountManagerNoticeMetadata);
+
+/// Metadata for a notice about an agent managing the recipient's account.
+#[Object]
+impl GraphqlAccountManagerNoticeMetadata {
+    /// The grant.
+    async fn grant_id(&self) -> ID {
+        ID(self.0.grant_id.to_string())
+    }
+
+    /// What happened.
+    async fn stage(&self) -> GraphqlAccountManagerNoticeStage {
+        self.0.stage.into()
+    }
+
+    /// The agent's display name when the notice was sent, if it has one.
+    async fn manager_name(&self) -> Option<&str> {
+        self.0.manager_name.as_deref()
+    }
+}
+
 /// How a Macro computer's first setup ended.
 #[derive(Clone, Copy, Debug, Eq, Enum, PartialEq)]
 pub enum GraphqlComputerSetupOutcome {
@@ -1637,6 +1681,9 @@ pub enum GraphqlNotifEvent {
     RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata),
     /// A new member joined the recipient's team.
     TeamMemberJoined(GraphqlTeamMemberJoinedMetadata),
+    /// An agent was approved to manage, claimed, or first used the
+    /// recipient's account.
+    AccountManagerNotice(GraphqlAccountManagerNoticeMetadata),
 }
 
 impl From<NotifEvent> for GraphqlNotifEvent {
@@ -1711,6 +1758,9 @@ impl From<NotifEvent> for GraphqlNotifEvent {
                 Self::RuntimeAccessRemoved(GraphqlRuntimeAccessRemovedMetadata(metadata))
             }
             NotifEvent::TeamMemberJoined(metadata) => Self::TeamMemberJoined(metadata.into()),
+            NotifEvent::AccountManagerNotice(metadata) => {
+                Self::AccountManagerNotice(GraphqlAccountManagerNoticeMetadata(metadata))
+            }
             NotifEvent::InboxReauthRequired(metadata) => {
                 Self::InboxReauthRequired(GraphqlInboxReauthRequiredMetadata(metadata))
             }

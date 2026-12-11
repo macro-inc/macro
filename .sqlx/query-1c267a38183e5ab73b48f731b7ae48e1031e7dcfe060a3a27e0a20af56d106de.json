@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE account_manager_grant_events e\n            SET notified_at = now()\n            WHERE e.notified_at IS NULL\n              AND e.kind IN ('approved', 'claimed', 'firstUsed')\n              AND (\n                  NOT EXISTS (SELECT 1 FROM \"User\" u WHERE u.macro_user_id = e.managed_account_id)\n                  OR NOT EXISTS (SELECT 1 FROM \"User\" u WHERE u.macro_user_id = e.manager_account_id)\n              )\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "1c267a38183e5ab73b48f731b7ae48e1031e7dcfe060a3a27e0a20af56d106de"
+}

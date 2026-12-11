@@ -227,6 +227,7 @@ export const listAccountManagerHistoryResponse = zod
                 'expired',
                 'replaced',
                 'renewed',
+                'firstUsed',
               ])
               .describe(
                 'Something that happened to a grant, as recorded in its history.'
@@ -254,6 +255,200 @@ export const listAccountManagerHistoryResponse = zod
       .describe('Pass as `cursor` for the next page; `null` on the last.'),
   })
   .describe("A page of the caller's grant history.");
+
+/**
+ * @summary Which accounts on the caller's team are managed, by which agent, and
+whether the team allows account managers. Team admins and owners only.
+ */
+export const getTeamAccountManagersResponse = zod
+  .object({
+    enabled: zod
+      .boolean()
+      .describe("Whether the team's members may be managed."),
+    grants: zod
+      .array(
+        zod
+          .object({
+            approvedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the request was approved.'),
+            claimedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the manager claimed the credential.'),
+            createdAt: zod.iso
+              .datetime({})
+              .describe('When the request was made.'),
+            expiresAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
+              ),
+            id: zod.uuid().describe('Grant id.'),
+            idleExpiresAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+              ),
+            lastUsedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the credential was last used, to the minute.'),
+            managedUserId: zod.string().describe('The account being managed.'),
+            managerProfile: zod
+              .union([
+                zod.null(),
+                zod
+                  .object({
+                    createdByUserId: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The account that created the agent, when it still exists.'
+                      ),
+                    teamId: zod
+                      .uuid()
+                      .describe('The team the agent is a teammate on.'),
+                    teamName: zod.string().describe("That team's name."),
+                  })
+                  .describe(
+                    "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+                  ),
+              ])
+              .optional(),
+            managerUserId: zod
+              .string()
+              .describe('The agent account doing the managing.'),
+            renewedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the managed account last renewed the access.'),
+            requestedBy: zod
+              .enum(['managed', 'manager'])
+              .describe('One side of a grant.'),
+            status: zod
+              .enum([
+                'pending',
+                'approved',
+                'declined',
+                'active',
+                'revoked',
+                'expired',
+              ])
+              .describe('Where a grant is in its lifecycle.'),
+          })
+          .describe('A request for manager access and what became of it.')
+      )
+      .describe("The approved and active grants on members' accounts."),
+    teamId: zod.uuid().describe('The team.'),
+  })
+  .describe('Account managers on a team, as its admins see them.');
+
+/**
+ * @summary Turn account managers on or off for the caller's team. Turning them off
+revokes every pending, approved and active grant on a member's account,
+and refuses new requests, approvals and claims for members. Team admins
+and owners only, and never an agent's program.
+ */
+export const setTeamAccountManagersBody = zod
+  .object({
+    enabled: zod
+      .boolean()
+      .describe("Whether the team's members may be managed."),
+  })
+  .describe(
+    'Request body for turning account managers on or off for the team.'
+  );
+
+export const setTeamAccountManagersResponse = zod
+  .object({
+    enabled: zod
+      .boolean()
+      .describe("Whether the team's members may be managed."),
+    grants: zod
+      .array(
+        zod
+          .object({
+            approvedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the request was approved.'),
+            claimedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the manager claimed the credential.'),
+            createdAt: zod.iso
+              .datetime({})
+              .describe('When the request was made.'),
+            expiresAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
+              ),
+            id: zod.uuid().describe('Grant id.'),
+            idleExpiresAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+              ),
+            lastUsedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the credential was last used, to the minute.'),
+            managedUserId: zod.string().describe('The account being managed.'),
+            managerProfile: zod
+              .union([
+                zod.null(),
+                zod
+                  .object({
+                    createdByUserId: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The account that created the agent, when it still exists.'
+                      ),
+                    teamId: zod
+                      .uuid()
+                      .describe('The team the agent is a teammate on.'),
+                    teamName: zod.string().describe("That team's name."),
+                  })
+                  .describe(
+                    "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+                  ),
+              ])
+              .optional(),
+            managerUserId: zod
+              .string()
+              .describe('The agent account doing the managing.'),
+            renewedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the managed account last renewed the access.'),
+            requestedBy: zod
+              .enum(['managed', 'manager'])
+              .describe('One side of a grant.'),
+            status: zod
+              .enum([
+                'pending',
+                'approved',
+                'declined',
+                'active',
+                'revoked',
+                'expired',
+              ])
+              .describe('Where a grant is in its lifecycle.'),
+          })
+          .describe('A request for manager access and what became of it.')
+      )
+      .describe("The approved and active grants on members' accounts."),
+    teamId: zod.uuid().describe('The team.'),
+  })
+  .describe('Account managers on a team, as its admins see them.');
 
 /**
  * @summary Read the newest grant between the caller and another account, whichever

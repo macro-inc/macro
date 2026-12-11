@@ -6,6 +6,7 @@
  */
 import type { NotifEventOneOf } from './notifEventOneOf';
 import type { NotifEventOneOfEightone } from './notifEventOneOfEightone';
+import type { NotifEventOneOfEightthree } from './notifEventOneOfEightthree';
 import type { NotifEventOneOfFive } from './notifEventOneOfFive';
 import type { NotifEventOneOfFivefive } from './notifEventOneOfFivefive';
 import type { NotifEventOneOfFivenine } from './notifEventOneOfFivenine';
@@ -95,4 +96,5 @@ export type NotifEvent =
   | NotifEventOneOfSevenfive
   | NotifEventOneOfSevenseven
   | NotifEventOneOfSevennine
-  | NotifEventOneOfEightone;
+  | NotifEventOneOfEightone
+  | NotifEventOneOfEightthree;

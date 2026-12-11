@@ -1,4 +1,5 @@
 mod access_request;
+mod account_manager;
 mod agent_sign_in;
 mod calendar_join_request;
 mod channel_push;
@@ -10,6 +11,7 @@ pub use access_request::{
     ChannelAccessRequestedMetadata, EntityAccessGrantedMetadata, EntityAccessRequestedMetadata,
     RequestedAccessLevel, RuntimeAccessRemovedMetadata, StoppedAgent,
 };
+pub use account_manager::{AccountManagerNoticeMetadata, AccountManagerNoticeStage};
 pub use agent_sign_in::{AgentSignInExpiryMetadata, AgentSignInExpiryStage};
 pub use calendar_join_request::CalendarEventJoinRequestMetadata;
 use chrono::{DateTime, NaiveDate, Utc};

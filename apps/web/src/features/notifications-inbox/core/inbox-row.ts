@@ -16,7 +16,8 @@ export type InboxRowType =
   | 'access_granted'
   | 'access_removed'
   | 'email_sharing_changed'
-  | 'team_member_joined';
+  | 'team_member_joined'
+  | 'account_manager_notice';
 
 /** Who a row is from, per its newest notification. */
 export type InboxActor =
@@ -84,6 +85,7 @@ export type InboxCardKind =
   | 'comment'
   | 'invite'
   | 'team_member_joined'
+  | 'account_manager'
   | 'access'
   | 'agent'
   | 'ping'

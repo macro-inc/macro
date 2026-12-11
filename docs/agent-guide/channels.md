@@ -654,7 +654,17 @@ in the DM (`<m-account-manager-request>{"id":"<grant>"}</...>`).
   `/app/account-manager/<grant>`. **Reveal token** on either surface works once,
   only for the manager, and shows the token in a dialog.
 - Requests and unclaimed approvals expire after 7 days. Revoke active access from
-  Settings → Account Managers.
+  Settings → Account Managers, which also lists **Past access** (each ended
+  grant: how it ended, by whom, when; `GET /account-managers/history`) and, per
+  grant, an **Activity** list of the requests its token made
+  (`GET /account-managers/{grant}/activity`). Both page with **Load more**.
+- While a manager is active, the sidebar rail (above Settings) shows the
+  agent's avatar, and the phone settings sheet a "Managed by <agent>" pill
+  under the account; both open Settings → Account Managers.
+- Team admins and owners get **Account managers** in Team → General: an
+  **Allow account managers** switch (`PUT /account-managers/team`; turning it
+  off asks first and ends every grant on the team) and the team's managed
+  accounts.
 - Messages the manager sends with the token show the managed account as sender,
   with a `from <agent>` line (`triggered_by`).
 - In a DM with an agent teammate there is no button and no card: the teammate

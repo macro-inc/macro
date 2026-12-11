@@ -16,3 +16,5 @@ Once `ready: true`:
 - Access expires 30 days after approval, or after a week unused. An expired grant's managed calls get HTTP 401 saying it expired, and `accountAccessStatus` shows `status: 'expired'` with `accessExpired: true`. Only the person can renew it (in Macro: Settings → Account Managers, or Renew on the DM card); tell them, and keep using `managedMacro` once they have: the stored token works again.
 - If the person revokes access, the next managed call receives HTTP 401, drops the stale stored token automatically, and throws a clear error explaining that access was revoked.
 - Call `revokeAccountAccess(context, { person })` (or `{ grantId }`) to revoke a grant or withdraw an open request and remove the stored token.
+- If the person's team admins turned account managers off, request, approve and claim fail with HTTP 403 "Your team's admins have turned off account managers." and existing access is revoked (401 on the next call). Tell the person instead of retrying.
+- The person is notified when access is approved, claimed and first used, and can review each request you make in Settings, Account Managers.

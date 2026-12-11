@@ -21,4 +21,5 @@ export const AccountManagerEventKind = {
   expired: 'expired',
   replaced: 'replaced',
   renewed: 'renewed',
+  firstUsed: 'firstUsed',
 } as const;

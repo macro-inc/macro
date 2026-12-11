@@ -3,24 +3,37 @@ import {
   isLapsedAccess,
   isRenewable,
 } from '@app/features/account-manager/access-expiry';
+import { AccountManagerActivity } from '@app/features/account-manager/account-manager-activity';
+import {
+  grantEndedBy,
+  type PastGrant,
+  pastGrants,
+} from '@app/features/account-manager/core/grant-history';
 import { formatLocale, t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
+import { UserIcon } from '@core/component/UserIcon';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import XIcon from '@icon/system/regular/x.svg';
 import {
+  useAccountManagerHistoryQuery,
   useAccountManagersQuery,
   useRenewAccountManagerGrantMutation,
   useRevokeAccountManagerGrantMutation,
 } from '@queries/account-managers/account-managers';
 import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
 import { Button, Dialog, Panel } from '@ui';
-import { createSignal, For, Show } from 'solid-js';
+import { createSignal, For, type JSX, Show } from 'solid-js';
+import { match } from 'ts-pattern';
 import { SettingsRowsSkeleton } from './components/settings-skeletons';
-import { SettingsCard, SettingsPage } from './primitives';
+import { SettingsCard, SettingsPage, SettingsSection } from './primitives';
 
-const managerName = (grant: AccountManagerGrant) =>
-  getDisplayName(tryMacroId(grant.managerUserId));
+const nameOf = (managerUserId: string | null) =>
+  managerUserId
+    ? getDisplayName(tryMacroId(managerUserId))
+    : t('accountManager.deletedAgent');
+
+const managerName = (grant: AccountManagerGrant) => nameOf(grant.managerUserId);
 
 export function AccountManagers() {
   const grantsQuery = useAccountManagersQuery();
@@ -83,57 +96,49 @@ export function AccountManagers() {
             >
               <For each={grants()}>
                 {(grant) => (
-                  <div class="flex min-h-14 items-center gap-3 px-6 py-3.5">
-                    <div class="min-w-0 flex-1">
-                      <div class="truncate text-sm font-medium text-ink">
-                        {managerName(grant)}
-                      </div>
-                      <div class="mt-0.5 text-xs text-ink-extra-muted">
-                        {grantDetail(grant)}
-                      </div>
-                      <Show when={grantExpiry(grant)}>
-                        {(expiry) => (
-                          <div
-                            class={
-                              isLapsedAccess(grant)
-                                ? 'mt-0.5 text-xs text-alert-ink'
-                                : 'mt-0.5 text-xs text-ink-extra-muted'
+                  <GrantRow
+                    grantId={grant.id}
+                    managerUserId={grant.managerUserId}
+                    detail={grantDetail(grant)}
+                    expiry={grantExpiry(grant)}
+                    lapsed={isLapsedAccess(grant)}
+                    action={
+                      <>
+                        <Show when={isRenewable(grant)}>
+                          <Button
+                            variant={
+                              isLapsedAccess(grant) ? 'secondary' : 'ghost'
+                            }
+                            size="sm"
+                            disabled={renew.isPending}
+                            onClick={() =>
+                              fireAndForget(
+                                renewGrant(grant),
+                                'account-manager.renew'
+                              )
                             }
                           >
-                            {expiry()}
-                          </div>
-                        )}
-                      </Show>
-                    </div>
-                    <Show when={isRenewable(grant)}>
-                      <Button
-                        variant={isLapsedAccess(grant) ? 'secondary' : 'ghost'}
-                        size="sm"
-                        disabled={renew.isPending}
-                        onClick={() =>
-                          fireAndForget(
-                            renewGrant(grant),
-                            'account-manager.renew'
-                          )
-                        }
-                      >
-                        {t('accountManager.renew')}
-                      </Button>
-                    </Show>
-                    <Button
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => setPending(grant)}
-                    >
-                      {t('accountManager.revoke')}
-                    </Button>
-                  </div>
+                            {t('accountManager.renew')}
+                          </Button>
+                        </Show>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setPending(grant)}
+                        >
+                          {t('accountManager.revoke')}
+                        </Button>
+                      </>
+                    }
+                  />
                 )}
               </For>
             </Show>
           </Show>
         </Show>
       </SettingsCard>
+
+      <PastAccess current={grants()} />
 
       <Dialog
         open={pending() !== null}
@@ -223,4 +228,163 @@ function grantDetail(grant: AccountManagerGrant) {
   }
 
   return t('accountManager.settingsNeverUsed');
+}
+
+/**
+ * One grant in either list: the agent's picture and name, a muted line about
+ * its state, an optional action, and its activity behind a toggle.
+ */
+function GrantRow(props: {
+  grantId: string;
+  managerUserId: string | null;
+  detail: string;
+  /** When access ends; shown in the alert color once it has lapsed. */
+  expiry?: string;
+  lapsed?: boolean;
+  action?: JSX.Element;
+}) {
+  const [showActivity, setShowActivity] = createSignal(false);
+
+  return (
+    <div class="flex flex-col px-6 py-3.5">
+      <div class="flex min-h-7 items-center gap-3">
+        <Show
+          when={props.managerUserId}
+          fallback={<div class="size-6 shrink-0 rounded-full bg-ink/10" />}
+        >
+          {(id) => <UserIcon id={id()} size="md" />}
+        </Show>
+        <div class="min-w-0 flex-1">
+          <div class="truncate text-sm font-medium text-ink">
+            {nameOf(props.managerUserId)}
+          </div>
+          <div class="mt-0.5 text-xs text-ink-extra-muted">{props.detail}</div>
+          <Show when={props.expiry}>
+            {(expiry) => (
+              <div
+                class={
+                  props.lapsed
+                    ? 'mt-0.5 text-xs text-alert-ink'
+                    : 'mt-0.5 text-xs text-ink-extra-muted'
+                }
+              >
+                {expiry()}
+              </div>
+            )}
+          </Show>
+        </div>
+        <Button
+          variant="ghost"
+          size="sm"
+          aria-expanded={showActivity()}
+          onClick={() => setShowActivity((open) => !open)}
+        >
+          {showActivity()
+            ? t('accountManager.activityHide')
+            : t('accountManager.activityShow')}
+        </Button>
+        {props.action}
+      </div>
+      <Show when={showActivity()}>
+        <div class="pl-9">
+          <AccountManagerActivity grantId={props.grantId} />
+        </div>
+      </Show>
+    </div>
+  );
+}
+
+/** Grants that no longer give access, from the account's grant history. */
+function PastAccess(props: { current: AccountManagerGrant[] }) {
+  const history = useAccountManagerHistoryQuery();
+  const past = () =>
+    pastGrants(
+      history.data?.pages.flatMap((page) => page.events) ?? [],
+      props.current
+    );
+
+  return (
+    <SettingsSection title={t('accountManager.pastTitle')} target="Past access">
+      <SettingsCard>
+        <Show
+          when={!history.isPending}
+          fallback={
+            <SettingsRowsSkeleton
+              label={t('accountManager.pastTitle')}
+              leading="avatar"
+            />
+          }
+        >
+          <Show
+            when={past().length > 0}
+            fallback={
+              <div class="px-6 py-8 text-center text-sm text-ink-muted">
+                {history.isError
+                  ? t('accountManager.pastLoadFailed')
+                  : t('accountManager.pastEmpty')}
+              </div>
+            }
+          >
+            <For each={past()}>
+              {(grant) => (
+                <GrantRow
+                  grantId={grant.grantId}
+                  managerUserId={grant.managerUserId}
+                  detail={endingDetail(grant)}
+                />
+              )}
+            </For>
+          </Show>
+          <Show when={history.hasNextPage}>
+            <div class="px-6 py-2">
+              <Button
+                variant="ghost"
+                size="sm"
+                loading={history.isFetchingNextPage}
+                disabled={history.isFetchingNextPage}
+                onClick={() =>
+                  fireAndForget(
+                    history.fetchNextPage(),
+                    'account-manager-history'
+                  )
+                }
+              >
+                {t('accountManager.loadMore')}
+              </Button>
+            </div>
+          </Show>
+        </Show>
+      </SettingsCard>
+    </SettingsSection>
+  );
+}
+
+/** How a past grant ended, by whom, and when. */
+function endingDetail(grant: PastGrant) {
+  const time = formatTime(grant.ending.occurredAt);
+  const by = grantEndedBy(grant.ending);
+
+  return match(grant.ending.kind)
+    .with('revoked', () =>
+      match(by)
+        .with('you', () => t('accountManager.endedRevokedByYou', { time }))
+        .with('agent', () => t('accountManager.endedRevokedByAgent', { time }))
+        .with('automatically', () =>
+          t('accountManager.endedRevokedAutomatically', { time })
+        )
+        .with('other', () => t('accountManager.endedRevoked', { time }))
+        .exhaustive()
+    )
+    .with('declined', () =>
+      match(by)
+        .with('you', () => t('accountManager.endedDeclinedByYou', { time }))
+        .with('agent', () => t('accountManager.endedDeclinedByAgent', { time }))
+        .with('automatically', 'other', () =>
+          t('accountManager.endedDeclined', { time })
+        )
+        .exhaustive()
+    )
+    .with('expired', () => t('accountManager.endedExpired', { time }))
+    .with('replaced', () => t('accountManager.endedReplaced', { time }))
+    .exhaustive();
 }

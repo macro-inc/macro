@@ -552,7 +552,7 @@ export function describeInboxCard(
       'access_removed',
       () => ({ who: single.action, what: single.subject })
     )
-    .with('email_sharing_changed', 'other', () => ({
+    .with('email_sharing_changed', 'account_manager_notice', 'other', () => ({
       who: single.action,
       body: single.subject,
     }))
@@ -592,6 +592,7 @@ export function inboxCardKind(row: NotificationInboxRow): InboxCardKind {
     .with('email', () => (metadata?.tag === 'reminder' ? 'reminder' : 'email'))
     .with('email_sharing_changed', () => 'email')
     .with('team_member_joined', () => 'team_member_joined')
+    .with('account_manager_notice', () => 'account_manager')
     .with('agent', () => 'agent')
     .with('task', () => 'task')
     .with('pull_request', () => 'pull_request')

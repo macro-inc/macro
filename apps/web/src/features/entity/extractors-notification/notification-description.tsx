@@ -40,7 +40,8 @@ function actionFor(
   if (
     notification &&
     (metadata?.tag === 'agent_sign_in_expiry' ||
-      metadata?.tag === 'computer_setup')
+      metadata?.tag === 'computer_setup' ||
+      metadata?.tag === 'account_manager_notice')
   )
     return getNotificationAction(notification);
   return getActionVerb(type);
