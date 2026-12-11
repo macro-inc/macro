@@ -91,6 +91,31 @@ impl<
         }
     }
 
+    /// The folders the provider keeps mail deleted for good in, which no
+    /// folder listing shows.
+    pub async fn recoverable_folders(
+        &self,
+        mailbox: MailboxAccess,
+    ) -> Result<Vec<ProviderId>, EmailApiError> {
+        let token = self
+            .token(
+                mailbox,
+                ApiOperationKind::ListLabels,
+                TokenFreshness::Cached,
+            )
+            .await?;
+        let repository = self.repository.for_mailbox(mailbox);
+        match repository.recoverable_folders(&token).await {
+            Err(EmailApiError::AuthRequired) => {
+                let fresh = self
+                    .token(mailbox, ApiOperationKind::ListLabels, TokenFreshness::Fresh)
+                    .await?;
+                repository.recoverable_folders(&fresh).await
+            }
+            result => result,
+        }
+    }
+
     /// Fetch current mailbox state, including inline attachments and invitations.
     pub async fn message(
         &self,

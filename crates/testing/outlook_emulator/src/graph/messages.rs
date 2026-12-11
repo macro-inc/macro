@@ -69,7 +69,10 @@ pub(crate) fn list(ctx: &mut Ctx<'_>, folder: Option<&str>) -> Handled {
 
     let mut found = Vec::new();
     for message in mailbox.messages.values() {
-        let in_folder = folder.as_ref().is_none_or(|id| &message.folder_id == id);
+        let in_folder = match &folder {
+            Some(id) => &message.folder_id == id,
+            None => mailbox.in_folder_tree(&message.folder_id),
+        };
         let wanted = match &query.filter {
             Some(filter) => matches(message, filter)?,
             None => true,

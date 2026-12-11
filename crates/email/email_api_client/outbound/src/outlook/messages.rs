@@ -194,6 +194,43 @@ impl MailboxContentReader for OutlookApiClientRepository {
         Ok(MailFolderCatalog::Folders(result))
     }
 
+    async fn recoverable_folders(
+        &self,
+        token: &AccessToken,
+    ) -> Result<Vec<ProviderId>, EmailApiError> {
+        // Deletions, Purges, Versions and the rest: Exchange makes them on
+        // first use, so a mailbox may have none yet.
+        let mut found = Vec::new();
+        let mut pending =
+            vec![self.endpoint(&["me", "mailFolders", "recoverableitemsroot", "childFolders"])?];
+        let mut visited_pages = std::collections::HashSet::new();
+        while let Some(mut url) = pending.pop() {
+            url.query_pairs_mut().append_pair("$top", "100");
+            loop {
+                if !visited_pages.insert(url.as_str().to_owned()) {
+                    return Err(invalid_response("recoverable folder pages repeat"));
+                }
+                let page: wire::Page<wire::Folder> = self.get(token, url).await?;
+                for folder in page.value {
+                    if folder.child_folder_count > 0 {
+                        pending.push(self.endpoint(&[
+                            "me",
+                            "mailFolders",
+                            &folder.id,
+                            "childFolders",
+                        ])?);
+                    }
+                    found.push(ProviderId::new(folder.id)?);
+                }
+                match page.next {
+                    Some(next) => url = self.continuation(&StreamToken::new(next))?,
+                    None => break,
+                }
+            }
+        }
+        Ok(found)
+    }
+
     async fn message(
         &self,
         token: &AccessToken,

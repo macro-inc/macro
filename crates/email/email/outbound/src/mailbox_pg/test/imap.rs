@@ -486,7 +486,7 @@ async fn imap_excluded_trash_and_ancestors_preserve_roles_without_scheduling_bod
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_catalog(&catalog, &folders).await.unwrap();
+    repo.commit_catalog(&catalog, &folders, None).await.unwrap();
     sqlx::query!(
         r#"
         INSERT INTO email_message_reconciliation (link_id, generation, provider_id, is_import)
@@ -543,7 +543,7 @@ async fn imap_excluded_trash_and_ancestors_preserve_roles_without_scheduling_bod
             .unwrap()
             .into_lease()
             .unwrap();
-        repo.commit_catalog(&catalog, &folders).await.unwrap();
+        repo.commit_catalog(&catalog, &folders, None).await.unwrap();
         let retained = repo.folders(catalog.mailbox).await.unwrap();
         assert_eq!(
             retained.len(),

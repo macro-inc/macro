@@ -227,6 +227,7 @@ async fn a_new_import_reads_its_inbox_then_sent_before_folders_listed_ahead_of_t
             folder("projects", FolderRole::Other),
             folder("sent", FolderRole::Sent),
         ],
+        None,
     )
     .await
     .unwrap();

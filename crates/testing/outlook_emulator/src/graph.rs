@@ -137,8 +137,8 @@ impl Ctx<'_> {
         self.enter_folder(route, None)
     }
 
-    /// As `enter`, for a request on one folder's messages, the folder named
-    /// as its path names it: faults for that folder apply too.
+    /// As `enter`, for a request on one folder's messages or child folders,
+    /// the folder named as its path names it: faults for that folder apply too.
     pub(crate) fn enter_folder(
         &mut self,
         route: Route,
@@ -374,7 +374,7 @@ fn route(ctx: &mut Ctx<'_>) -> Handled {
             folders::get(ctx, folder)
         }
         ["mailFolders", folder, "childFolders"] if method == Method::GET => {
-            ctx.enter(R::FoldersList)?;
+            ctx.enter_folder(R::FoldersList, Some(folder))?;
             folders::list(ctx, Some(folder))
         }
         ["mailFolders", folder, "childFolders"] if method == Method::POST => {

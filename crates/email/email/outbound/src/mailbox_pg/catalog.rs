@@ -119,7 +119,10 @@ impl PgMailboxSync {
         &self,
         lease: &CatalogLease,
         folders: &[MailFolder],
+        recoverable: Option<&[ProviderId]>,
     ) -> Result<Option<ImportCompleted>, MailboxError> {
+        let recoverable: Option<Vec<String>> =
+            recoverable.map(|ids| ids.iter().map(|id| id.as_str().to_owned()).collect());
         let mut tx = self.begin().await.map_err(db_error)?;
         // Serialize against disconnect/reconnect before touching the shared catalog.
         let current = sqlx::query!(
@@ -144,6 +147,7 @@ impl PgMailboxSync {
             SET
                 initial_complete = true,
                 last_completed_at = now(),
+                recoverable_folder_ids = COALESCE($5::text[], s.recoverable_folder_ids),
                 next_run_at = CASE
                     WHEN s.provider = 'IMAP' THEN CASE
                         WHEN s.notification_revision > s.leased_notification_revision THEN now()
@@ -165,6 +169,7 @@ impl PgMailboxSync {
             lease.lease_id,
             lease.fence,
             lease.mailbox.grant_generation,
+            recoverable.as_deref(),
         )
         .execute(&mut *tx)
         .await

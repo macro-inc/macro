@@ -192,7 +192,7 @@ async fn successful_imap_commits_preserve_hints_even_when_their_timestamps_prece
     repo.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
-    repo.commit_catalog(&catalog, &[]).await.unwrap();
+    repo.commit_catalog(&catalog, &[], None).await.unwrap();
     let due = sqlx::query!(
         r#"
         SELECT id, next_run_at <= clock_timestamp() AS "due!"

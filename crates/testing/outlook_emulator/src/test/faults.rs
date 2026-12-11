@@ -276,3 +276,22 @@ async fn an_inbox_graph_answers_404_to_is_an_account_without_a_mailbox() {
     ));
     assert!(!folders(&api, &token).await.is_empty());
 }
+
+#[tokio::test]
+async fn a_fault_on_recoverable_items_fails_only_that_listing() {
+    let (emulator, api) = start(SEED).await;
+    let token = token(&emulator, ADA);
+    emulator.inject_fault(Fault {
+        mailbox: Some(ADA.into()),
+        route: Some(Route::FoldersList),
+        folder: Some("recoverableitemsroot".into()),
+        error: Some(FaultError::Forbidden),
+        ..Fault::default()
+    });
+
+    assert!(!folders(&api, &token).await.is_empty());
+    assert!(matches!(
+        api.recoverable_folders(&token).await,
+        Err(EmailApiError::Forbidden)
+    ));
+}

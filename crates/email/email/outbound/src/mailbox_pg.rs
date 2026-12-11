@@ -207,8 +207,9 @@ impl MailboxSyncRepository for PgMailboxSync {
         &self,
         lease: &CatalogLease,
         folders: &[MailFolder],
+        recoverable: Option<&[ProviderId]>,
     ) -> Result<Option<ImportCompleted>, MailboxError> {
-        self.commit_catalog_lease(lease, folders).await
+        self.commit_catalog_lease(lease, folders, recoverable).await
     }
     async fn release_catalog(
         &self,
@@ -565,6 +566,26 @@ impl MailboxSyncRepository for PgMailboxSync {
                 })
             })
             .collect()
+    }
+
+    async fn recoverable_folders(
+        &self,
+        mailbox: MailboxKey,
+    ) -> Result<Vec<ProviderId>, MailboxError> {
+        let ids = sqlx::query_scalar!(
+            r#"
+            SELECT COALESCE(recoverable_folder_ids, '{}') AS "ids!"
+            FROM email_sync_streams
+            WHERE link_id = $1 AND generation = $2 AND kind = 'folder_catalog'
+            "#,
+            mailbox.link_id,
+            mailbox.sync_generation,
+        )
+        .fetch_optional(&self.db)
+        .await
+        .map_err(db_error)?
+        .unwrap_or_default();
+        ids.into_iter().map(|id| Ok(ProviderId::new(id)?)).collect()
     }
 
     async fn wake_catalog(&self, mailbox: MailboxKey) -> Result<(), MailboxError> {

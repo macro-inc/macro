@@ -132,6 +132,7 @@ impl MailboxSyncRepository for Arc<LastImportRow> {
         &self,
         _: &CatalogLease,
         _: &[MailFolder],
+        _: Option<&[ProviderId]>,
     ) -> Result<Option<ImportCompleted>, MailboxError> {
         unreachable!("a message read commits no catalog")
     }
@@ -179,6 +180,9 @@ impl MailboxSyncRepository for Arc<LastImportRow> {
     }
     async fn folders(&self, _: MailboxKey) -> Result<Vec<MailFolder>, MailboxError> {
         Ok(Vec::new())
+    }
+    async fn recoverable_folders(&self, _: MailboxKey) -> Result<Vec<ProviderId>, MailboxError> {
+        unreachable!("Graph answers 404 for the row")
     }
     async fn wake_catalog(&self, _: MailboxKey) -> Result<(), MailboxError> {
         unreachable!("Graph answers 404 for the row")

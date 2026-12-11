@@ -437,13 +437,29 @@ async fn main() -> anyhow::Result<()> {
             flag_refresh,
             worker_cancellation_token.clone(),
         ));
+        // Reading Recoverable Items, and settling mail found there as
+        // deleted for good, follows `enable-outlook-recoverable-items`.
+        let recoverable_items = email_core::mailbox::recoverable_items::RecoverableItems::default();
+        let switch = recoverable_items.clone();
+        worker_tracker.spawn(email_service::outlook_flags::run(
+            flags.clone(),
+            email_service::outlook_flags::ServiceFlag {
+                key: email_service::outlook_flags::RECOVERABLE_ITEMS_FLAG,
+                context: email_service::outlook_flags::OUTLOOK_SYNC_CONTEXT,
+                name: "outlook recoverable items",
+                set: move |on| switch.set(on),
+            },
+            flag_refresh,
+            worker_cancellation_token.clone(),
+        ));
         let mailbox_sync = email_core::mailbox::MailboxSyncService::new(
             mailbox_repository.clone(),
             email_service::outbound::email_api::ProviderMailboxGateway(outlook_api.clone()),
             email_service::outbound::email_api::ProviderMailboxGateway(outlook_import_api),
             mailbox_repository.clone(),
         )
-        .with_live_import_pass(live_import_pass);
+        .with_live_import_pass(live_import_pass)
+        .with_recoverable_items(recoverable_items);
         worker_tracker.spawn(email_service::mailbox_sync_worker::run_health(
             email_core::mailbox::progress::MailboxProgressService::new(
                 mailbox_repository.clone(),

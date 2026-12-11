@@ -18,7 +18,7 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 /// One message in the inbox and an empty folder of the user's own.
-fn seed() -> Seed {
+pub(super) fn seed() -> Seed {
     Seed::parse(&format!(
         "mailboxes:\n  - email: {ADA}\n    folders:\n      - name: Projects\n    messages:\n      - {{ subject: Imported, date: \"2026-10-01T09:00:00Z\" }}\n"
     ))
@@ -27,7 +27,10 @@ fn seed() -> Seed {
 
 /// A connected mailbox whose import has finished, with a bound subscription
 /// attempt whose client state is `secret`.
-async fn imported(db: &PgPool, emulator: &OutlookEmulator) -> (PgMailboxSync, Uuid, Uuid) {
+pub(super) async fn imported(
+    db: &PgPool,
+    emulator: &OutlookEmulator,
+) -> (PgMailboxSync, Uuid, Uuid) {
     let link = connected(db).await;
     let repo = PgMailboxSync::new(db.clone(), email_core::models::UserProvider::Outlook);
     let service = MailboxSyncService::new(
@@ -73,7 +76,7 @@ async fn imported(db: &PgPool, emulator: &OutlookEmulator) -> (PgMailboxSync, Uu
     (repo, link, attempt)
 }
 
-async fn notify(repo: &PgMailboxSync, attempt: Uuid, reads: bool, message: &str) {
+pub(super) async fn notify(repo: &PgMailboxSync, attempt: Uuid, reads: bool, message: &str) {
     let switch = NotifiedMessageReads::default();
     switch.set(reads);
     MailboxWatchNotifications::new(repo.clone())
@@ -237,7 +240,7 @@ async fn a_notified_message_in_a_folder_the_catalog_does_not_list_is_not_stored(
     assert_eq!(left, 0, "the read settles without storing");
 }
 
-async fn catalog_due(db: &PgPool, link: Uuid) -> bool {
+pub(super) async fn catalog_due(db: &PgPool, link: Uuid) -> bool {
     sqlx::query_scalar!(
         r#"SELECT next_run_at <= now() AS "due!" FROM email_sync_streams WHERE link_id = $1 AND kind = 'folder_catalog'"#,
         link

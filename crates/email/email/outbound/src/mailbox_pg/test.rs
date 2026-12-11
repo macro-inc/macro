@@ -21,6 +21,7 @@ mod notified_reads;
 mod organization_rereads;
 mod outlook_import;
 mod outlook_subscriptions;
+mod outside_catalog;
 mod poll_schedule;
 mod projection_concurrency;
 mod projection_order;
@@ -321,6 +322,7 @@ async fn complete_catalog_resolves_roles_and_creates_folder_streams(db: PgPool) 
             has_children: false,
             total_items: Some(250),
         }],
+        None,
     )
     .await
     .unwrap();
@@ -331,7 +333,7 @@ async fn complete_catalog_resolves_roles_and_creates_folder_streams(db: PgPool) 
     let count = sqlx::query_scalar!("SELECT count(*) FROM email_sync_streams WHERE link_id = $1 AND kind = 'mail_folder' AND scope_id = 'inbox-id'",link).fetch_one(&db).await.unwrap();
     assert_eq!(count, Some(1));
     assert!(matches!(
-        repo.commit_catalog(&lease, &[]).await,
+        repo.commit_catalog(&lease, &[], None).await,
         Err(MailboxError::Stale)
     ));
     assert_eq!(repo.folders(lease.mailbox).await.unwrap().len(), 1);
@@ -354,6 +356,7 @@ async fn complete_catalog_resolves_roles_and_creates_folder_streams(db: PgPool) 
             has_children: false,
             total_items: Some(251),
         }],
+        None,
     )
     .await
     .unwrap();
@@ -384,7 +387,7 @@ async fn rediscovery_rewrites_only_changed_folders_and_retires_unlisted_ones(db:
                 .unwrap()
                 .into_lease()
                 .unwrap();
-            repo.commit_catalog(&lease, &folders).await.unwrap();
+            repo.commit_catalog(&lease, &folders, None).await.unwrap();
         }
     };
     let row_version = |provider_id: &'static str| {
@@ -843,7 +846,7 @@ async fn folder_delete_and_restore_reprojects_unchanged_message_etags(db: PgPool
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_catalog(&catalog, &folders).await.unwrap();
+    repo.commit_catalog(&catalog, &folders, None).await.unwrap();
     sqlx::query!("INSERT INTO email_message_reconciliation(link_id,generation,provider_id,is_import) VALUES($1,1,'same-message',true)",link).execute(&db).await.unwrap();
     let initial = repo
         .claim_message(Uuid::new_v4())
@@ -872,7 +875,7 @@ async fn folder_delete_and_restore_reprojects_unchanged_message_etags(db: PgPool
             .unwrap()
             .into_lease()
             .unwrap();
-        repo.commit_catalog(&catalog, &folders).await.unwrap();
+        repo.commit_catalog(&catalog, &folders, None).await.unwrap();
         let work = repo
             .claim_message(Uuid::new_v4())
             .await
@@ -931,7 +934,7 @@ async fn a_folder_moved_to_trash_turns_a_queued_import_recheck_into_live_work(db
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_catalog(&catalog, &folders).await.unwrap();
+    repo.commit_catalog(&catalog, &folders, None).await.unwrap();
     sqlx::query!("INSERT INTO email_message_reconciliation(link_id,generation,provider_id,is_import) VALUES($1,1,'stored',true)",link).execute(&db).await.unwrap();
     let initial = repo
         .claim_message(Uuid::new_v4())
@@ -957,7 +960,7 @@ async fn a_folder_moved_to_trash_turns_a_queued_import_recheck_into_live_work(db
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_catalog(&catalog, &folders).await.unwrap();
+    repo.commit_catalog(&catalog, &folders, None).await.unwrap();
 
     // The move is a live change: a read Graph answers 404 right after it is
     // read again rather than settling the message as gone.

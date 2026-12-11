@@ -39,6 +39,8 @@ const WELL_KNOWN_FOLDERS: [(&str, &str); 7] = [
     ("archive", "Archive"),
 ];
 const ROOT_FOLDER: &str = "msgfolderroot";
+const RECOVERABLE_ROOT: &str = "recoverableitemsroot";
+const RECOVERABLE_DELETIONS: &str = "recoverableitemsdeletions";
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct Address {
@@ -239,7 +241,7 @@ fn strip_tags(html: &str) -> String {
 pub(crate) struct Folder {
     pub(crate) id: String,
     pub(crate) name: String,
-    /// `None` only for the mailbox root.
+    /// `None` only for the mailbox root and Recoverable Items.
     pub(crate) parent: Option<String>,
     pub(crate) well_known: Option<&'static str>,
     pub(crate) properties: BTreeMap<String, String>,
@@ -456,6 +458,7 @@ impl Mailbox {
                     .map_err(|error| EmulatorError::InvalidEvent(error.message))?;
             }
         }
+        mailbox.add_recoverable_items();
         // Seeding is not a change a subscriber could have watched.
         mailbox.changes.clear();
         Ok(mailbox)
@@ -482,6 +485,52 @@ impl Mailbox {
         };
         let by_name = || self.folders.iter().find(|folder| folder.name == key);
         by_id.or_else(by_well_known).or_else(by_name)
+    }
+
+    /// Exchange keeps mail deleted for good in Recoverable Items' Deletions
+    /// until its retention ends: outside the root folder listings start at, so
+    /// no listing shows it, while Graph still reads its mail by id and lists
+    /// the folders under `recoverableitemsroot`. Made last, so seeded ids stay
+    /// as they were.
+    fn add_recoverable_items(&mut self) {
+        let root = self.new_id("folder");
+        self.folders.push(Folder {
+            id: root.clone(),
+            name: "Recoverable Items".to_string(),
+            parent: None,
+            well_known: Some(RECOVERABLE_ROOT),
+            properties: BTreeMap::new(),
+        });
+        for (name, well_known) in [
+            ("Deletions", Some(RECOVERABLE_DELETIONS)),
+            ("Versions", None),
+            ("Purges", None),
+        ] {
+            let id = self.new_id("folder");
+            self.folders.push(Folder {
+                id,
+                name: name.to_string(),
+                parent: Some(root.clone()),
+                well_known,
+                properties: BTreeMap::new(),
+            });
+        }
+    }
+
+    /// Whether the folder sits under the root folder, where `/me/messages`
+    /// looks: Recoverable Items does not.
+    pub(crate) fn in_folder_tree(&self, id: &str) -> bool {
+        let mut current = self.folders.iter().find(|folder| folder.id == id);
+        while let Some(folder) = current {
+            if folder.well_known == Some(ROOT_FOLDER) {
+                return true;
+            }
+            current = folder
+                .parent
+                .as_deref()
+                .and_then(|parent| self.folders.iter().find(|folder| folder.id == parent));
+        }
+        false
     }
 
     pub(crate) fn well_known(&self, name: &str) -> Option<&Folder> {

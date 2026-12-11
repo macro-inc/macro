@@ -177,6 +177,65 @@ async fn later_rounds_report_only_what_changed_since_the_checkpoint() {
 }
 
 #[tokio::test]
+async fn mail_deleted_for_good_leaves_every_listed_folder_but_still_reads_by_id() {
+    let (emulator, api) = start(&seed_with_inbox(1)).await;
+    let token = token(&emulator, ADA);
+    let deleted_items = id("deleteditems");
+    let message = message_id(&emulator, ADA, "Message 000");
+    let to = |folder: &str| MessageChange {
+        folder: Some(folder.into()),
+        ..MessageChange::default()
+    };
+    emulator
+        .update_message(ADA, message.as_str(), &to("deleteditems"))
+        .unwrap();
+    let (_, checkpoint) = round(&api, &token, &deleted_items, None).await;
+
+    emulator
+        .update_message(ADA, message.as_str(), &to("recoverableitemsdeletions"))
+        .unwrap();
+
+    let (pages, _) = round(&api, &token, &deleted_items, Some(checkpoint)).await;
+    let removed: Vec<ProviderId> = pages.iter().flat_map(|p| p.removed.clone()).collect();
+    assert_eq!(removed, vec![message.clone()]);
+    let folders = folders(&api, &token).await;
+    assert!(
+        folders
+            .iter()
+            .all(|folder| !folder.name.contains("Recoverable") && folder.name != "Deletions"),
+        "no folder listing shows Recoverable Items"
+    );
+    let read = api
+        .message(&token, Uuid::now_v7(), &message, &folders)
+        .await
+        .unwrap()
+        .expect("Graph still reads it by id");
+    let folder = read.folder_id.expect("it names its folder");
+    assert!(folders.iter().all(|listed| listed.id != folder));
+    assert!(!read.state.in_inbox && !read.state.in_trash);
+    let recoverable = api.recoverable_folders(&token).await.unwrap();
+    assert_eq!(recoverable.len(), 3, "Deletions, Versions and Purges");
+    assert!(recoverable.contains(&folder));
+    let mailbox_wide: serde_json::Value = reqwest::Client::new()
+        .get(format!("{}/me/messages", emulator.graph_url()))
+        .bearer_auth(emulator.access_token(ADA).unwrap())
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        mailbox_wide["value"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|listed| listed["id"] != message.as_str()),
+        "/me/messages looks only under the root folder"
+    );
+}
+
+#[tokio::test]
 async fn a_message_read_in_outlook_is_listed_but_keeps_its_change_key() {
     let (emulator, api) = start(&seed_with_inbox(1)).await;
     let token = token(&emulator, ADA);
@@ -452,4 +511,35 @@ mailboxes:
         .collect();
     assert_eq!(subjects, ["Sent today", "Sent yesterday"]);
     assert!(sent.iter().all(|message| message.content.message.is_sent));
+}
+
+#[tokio::test]
+async fn mail_recovered_from_recoverable_items_reads_in_its_folder_again() {
+    let (emulator, api) = start(&seed_with_inbox(1)).await;
+    let token = token(&emulator, ADA);
+    let message = message_id(&emulator, ADA, "Message 000");
+    let to = |folder: &str| MessageChange {
+        folder: Some(folder.into()),
+        ..MessageChange::default()
+    };
+    emulator
+        .update_message(ADA, message.as_str(), &to("recoverableitemsdeletions"))
+        .unwrap();
+
+    emulator
+        .update_message(ADA, message.as_str(), &to("inbox"))
+        .unwrap();
+
+    let folders = folders(&api, &token).await;
+    let read = api
+        .message(&token, Uuid::now_v7(), &message, &folders)
+        .await
+        .unwrap()
+        .expect("it is back");
+    let inbox = folders
+        .iter()
+        .find(|folder| folder.role == FolderRole::Inbox)
+        .unwrap();
+    assert_eq!(read.folder_id.as_ref(), Some(&inbox.id));
+    assert!(read.state.in_inbox);
 }

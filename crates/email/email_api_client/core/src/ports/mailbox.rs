@@ -66,6 +66,16 @@ pub trait MailboxContentReader: Send + Sync + 'static {
         token: &AccessToken,
     ) -> impl Future<Output = Result<crate::models::MailFolderCatalog, EmailApiError>> + Send;
 
+    /// The folders the provider keeps mail deleted for good in: no folder
+    /// listing shows them, while a read by id still finds their mail there
+    /// (Exchange's Recoverable Items). None for providers without them.
+    fn recoverable_folders(
+        &self,
+        _token: &AccessToken,
+    ) -> impl Future<Output = Result<Vec<ProviderId>, EmailApiError>> + Send {
+        std::future::ready(Ok(Vec::new()))
+    }
+
     /// Fetch a current message snapshot. Missing means absent now, not permanently deleted.
     fn message(
         &self,

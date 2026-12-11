@@ -307,7 +307,8 @@ pub struct Fault {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub route: Option<Route>,
     /// Only requests for this folder's messages (`…/mailFolders/{id}/messages`
-    /// and its delta), by id or by a well-known name such as `inbox`.
+    /// and its delta) or child folders, by id or by a well-known name such as
+    /// `inbox`.
     /// Requests for any folder, and those naming none, when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub folder: Option<String>,

@@ -142,6 +142,14 @@ attachments failed; one that had not gone out is not sent.
 A message Graph answers 404 for is settled as gone (`@outlook.outcome:absent`).
 Live work is read twice more first, 30 and 60 s apart
 (`@outlook.defer_reason:location_unsettled`); import work settles at once.
+Mail deleted for good still reads, from a folder under Recoverable Items that
+no listing shows. Discovery reads those folders
+(`@outlook.recoverable_folders`) and keeps their ids on the catalog's stream
+row (`recoverable_folder_ids`); a message read in one is settled as gone
+(`@outlook.outcome:deleted_for_good`). A failed read
+(`@outlook.recoverable_error`) keeps the ids the last one found, and the
+catalog commits all the same. Both follow `enable-outlook-recoverable-items`;
+off, such mail is stored as archived, as before.
 Deleted Items can list entries Graph never serves as messages, so its stored
 messages can stay below its `@outlook.provider_item_count`: every import
 settles those entries this way and never stores them.

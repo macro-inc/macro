@@ -20,6 +20,12 @@ pub const LIVE_IMPORT_PASS_FLAG: feature_flags_core::Flag =
 pub const NOTIFIED_MESSAGE_READS_FLAG: feature_flags_core::Flag =
     feature_flags_core::flags::ENABLE_OUTLOOK_NOTIFIED_MESSAGE_READS;
 
+/// Turns on reading an Outlook mailbox's Recoverable Items folders at each
+/// folder discovery and settling mail read in one as deleted for good
+/// (pubsub workers).
+pub const RECOVERABLE_ITEMS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_OUTLOOK_RECOVERABLE_ITEMS;
+
 /// Longest a flag read waits for PostHog.
 const FLAG_TIMEOUT: Duration = Duration::from_secs(3);
 

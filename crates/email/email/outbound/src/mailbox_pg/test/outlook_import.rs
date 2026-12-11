@@ -57,6 +57,12 @@ impl<T: MailboxTokenSource> MailboxGateway for Gateway<T> {
     async fn folders(&self, mailbox: MailboxKey) -> Result<MailFolderCatalog, EmailApiError> {
         self.0.folders(access(mailbox)).await
     }
+    async fn recoverable_folders(
+        &self,
+        mailbox: MailboxKey,
+    ) -> Result<Vec<ProviderId>, EmailApiError> {
+        self.0.recoverable_folders(access(mailbox)).await
+    }
     async fn changes(
         &self,
         mailbox: MailboxKey,

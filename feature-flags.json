@@ -145,6 +145,7 @@
   "enable-outlook": {"description": "PostHog flag that admits a user to new Outlook connections when the deployment switch is on.", "default": true},
   "enable-outlook-import-live-pass": {"description": "Turns on newest-first Outlook imports and the live pass that stores a folder's new mail during its import round (pubsub workers).", "default": true},
   "enable-outlook-notified-message-reads": {"description": "Turns on reading the message a Graph change notification names as soon as the webhook accepts it (email-service API).", "default": true},
+  "enable-outlook-recoverable-items": {"description": "Turns on reading an Outlook mailbox's Recoverable Items folders at each folder discovery and settling mail read in one as deleted for good (pubsub workers).", "default": true, "dev": true},
   "enable-passwords-v1": {"description": "Passwords v1: the `/passwords` route and its rail and dock entries (which also need a team).", "default": true},
   "enable-pptx-create": {"description": "Declared from PostHog; not read by code.", "default": false},
   "enable-pptx-editor": {"description": "The in-browser PowerPoint editor (`block-pptx`).", "default": true, "dev": true},

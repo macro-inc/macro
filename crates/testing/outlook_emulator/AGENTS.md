@@ -27,6 +27,8 @@ accounts. Gmail is `crates/testing/gmail_emulator`. Design:
 - It mirrors Graph quirks: attachment `size` exceeds the file length, written
   subjects cut at 255 characters, paging links stay on the emulator's origin,
   and an owner's read-state change keeps the message's change key and ETag.
+- Delete for good as Exchange does: move to `recoverableitemsdeletions` (no
+  listing shows it, Graph reads it by id). `DELETE` removes it outright (404).
 - Event times take IANA zones only; a Windows zone name is 400.
 - Seeds don't create guest copies of a meeting: seed each mailbox's copy with
   the same `iCalUId` and `organizer`.

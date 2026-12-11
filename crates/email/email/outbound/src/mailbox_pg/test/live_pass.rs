@@ -439,7 +439,7 @@ async fn a_removed_folder_takes_its_live_pass_with_it(db: PgPool) {
         .into_lease()
         .unwrap();
 
-    repo.commit_catalog(&catalog, &[]).await.unwrap();
+    repo.commit_catalog(&catalog, &[], None).await.unwrap();
 
     let streams = sqlx::query_scalar!(
         "SELECT kind FROM email_sync_streams WHERE link_id = $1 ORDER BY kind",
