@@ -7,6 +7,7 @@
 import type { RefreshEmailEventOneOf } from './refreshEmailEventOneOf';
 import type { RefreshEmailEventOneOfFive } from './refreshEmailEventOneOfFive';
 import type { RefreshEmailEventOneOfNine } from './refreshEmailEventOneOfNine';
+import type { RefreshEmailEventOneOfOneeight } from './refreshEmailEventOneOfOneeight';
 import type { RefreshEmailEventOneOfOnefive } from './refreshEmailEventOneOfOnefive';
 import type { RefreshEmailEventOneOfOneone } from './refreshEmailEventOneOfOneone';
 import type { RefreshEmailEventOneOfOnethree } from './refreshEmailEventOneOfOnethree';
@@ -25,4 +26,5 @@ export type RefreshEmailEvent =
   | RefreshEmailEventOneOfNine
   | RefreshEmailEventOneOfOneone
   | RefreshEmailEventOneOfOnethree
-  | RefreshEmailEventOneOfOnefive;
+  | RefreshEmailEventOneOfOnefive
+  | RefreshEmailEventOneOfOneeight;

@@ -18,12 +18,17 @@ use tracing::field;
 pub const CATALOG_REFRESH_EVERY: Duration = Duration::from_secs(5 * 60);
 
 /// Refreshes the stored catalog from Gmail when this mailbox's window has
-/// passed. It never fails the push: a refresh that can't run leaves the stored
-/// catalog in place until the next window.
+/// passed, and tells the owner's open tabs when it changed. It never fails the
+/// push: a refresh that can't run leaves the stored catalog in place until the
+/// next window.
 #[tracing::instrument(
     name = "inbox_sync.label_catalog_refresh",
     skip_all,
-    fields(link_id = %link.id, catalog.refresh = field::Empty)
+    fields(
+        link_id = %link.id,
+        catalog.refresh = field::Empty,
+        catalog.changed = field::Empty,
+    )
 )]
 pub(super) async fn refresh_if_due<L, R, G, Q, E>(
     ctx: &InboxSyncService<L, R, G, Q, E>,
@@ -32,7 +37,7 @@ pub(super) async fn refresh_if_due<L, R, G, Q, E>(
     R: InboxSyncCatalog,
     G: InboxSyncImportGmail,
     Q: InboxSyncQueue,
-    E: InboxSyncCatalogRefresh,
+    E: InboxSyncCatalogRefresh + InboxSyncRefresher,
 {
     let span = tracing::Span::current();
     match ctx
@@ -53,8 +58,12 @@ pub(super) async fn refresh_if_due<L, R, G, Q, E>(
     }
 
     match refresh(ctx, link).await {
-        Ok(()) => {
+        Ok(changed) => {
             span.record("catalog.refresh", "refreshed");
+            span.record("catalog.changed", changed);
+            if changed {
+                announce_catalog_change(ctx, link).await;
+            }
         }
         Err(error) => {
             span.record("catalog.refresh", "failed");
@@ -66,7 +75,7 @@ pub(super) async fn refresh_if_due<L, R, G, Q, E>(
 /// Makes sure the stored catalog holds every user label `labels` names before
 /// a message carrying them is stored, reading Gmail's catalog when one is new.
 /// A label missing from the catalog would otherwise be dropped from the
-/// message.
+/// message. A catalog that changed is announced to the owner's open tabs.
 #[tracing::instrument(
     name = "inbox_sync.label_catalog_lookup",
     skip_all,
@@ -87,7 +96,7 @@ where
     R: InboxSyncCatalog,
     G: InboxSyncImportGmail,
     Q: InboxSyncQueue,
-    E: InboxSyncCatalogRefresh,
+    E: InboxSyncCatalogRefresh + InboxSyncRefresher,
 {
     let span = tracing::Span::current();
     let named: BTreeSet<&str> = labels
@@ -147,7 +156,7 @@ where
             .await);
         }
     };
-    sync_labels(
+    let changed = sync_labels(
         &ctx.repository,
         &ctx.queue,
         link.id,
@@ -161,6 +170,9 @@ where
             source: e.context("Failed to reconcile labels"),
         })
     })?;
+    if changed {
+        announce_catalog_change(ctx, link).await;
+    }
 
     // Only an id this fresh read lacked is remembered, so a label made in
     // Gmail later in the window still gets read.
@@ -185,10 +197,24 @@ where
     Ok(())
 }
 
+/// Open tabs read the catalog again, so a label added, renamed or removed in
+/// Gmail shows without a reload.
+async fn announce_catalog_change<L, R, G, Q, E: InboxSyncRefresher>(
+    ctx: &InboxSyncService<L, R, G, Q, E>,
+    link: &Link,
+) {
+    ctx.effects
+        .refresh(
+            link.macro_id.as_ref(),
+            InboxSyncRefresh::LabelCatalog(link.id),
+        )
+        .await;
+}
+
 async fn refresh<L, R, G, Q, E>(
     ctx: &InboxSyncService<L, R, G, Q, E>,
     link: &Link,
-) -> anyhow::Result<()>
+) -> anyhow::Result<bool>
 where
     R: InboxSyncCatalog,
     G: InboxSyncImportGmail,

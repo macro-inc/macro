@@ -31,6 +31,7 @@ import { useQueryAccount } from '../auth/use-query-account';
 import { queryClient } from '../client';
 import { mapGraphqlThreadError } from './graphql/thread';
 import { emailKeys } from './keys';
+import { refreshEmailLabels } from './labels';
 import { getEmailListRevalidations } from './list-revalidations';
 
 type LabelChange =
@@ -178,10 +179,8 @@ export function useEmailLabelMutation() {
       const owner = mutationQueryAccount(context);
       if (!isCurrentQueryAccount(owner) || change.kind === 'assign') return;
       // The write succeeded. Catalog refresh failures must not invite a second
-      // creation or deletion; TanStack retains the data and exposes Retry.
-      await queryClient.invalidateQueries({
-        queryKey: emailKeys.userLabels(owner.userId).queryKey,
-      });
+      // creation or deletion; the cache retains the catalog and exposes Retry.
+      await refreshEmailLabels();
       await queryClient.invalidateQueries({
         queryKey: emailKeys.settingsOperations(change.linkId).queryKey,
       });

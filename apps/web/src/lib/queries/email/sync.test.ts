@@ -23,6 +23,10 @@ const revalidateMailFolderLists = vi.hoisted(() =>
 vi.mock('@queries/soup/graphql/mail-list-revalidation', () => ({
   revalidateMailFolderLists,
 }));
+const refreshEmailLabels = vi.hoisted(() =>
+  vi.fn(async (_parent?: unknown) => undefined)
+);
+vi.mock('./labels', () => ({ refreshEmailLabels }));
 
 import { handleRefreshEmail } from './sync';
 
@@ -30,6 +34,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   client = new QueryClient();
   revalidateMailFolderLists.mockClear();
+  refreshEmailLabels.mockClear();
 });
 afterEach(() => {
   vi.runOnlyPendingTimers();
@@ -61,4 +66,15 @@ it('reads the folder lists again when an inbox is removed or backfills', async (
     total_threads: 2,
   });
   expect(revalidateMailFolderLists).toHaveBeenCalledTimes(2);
+});
+
+it('reads the label catalog again when the mailbox changed it, in the sync trace', () => {
+  handleRefreshEmail({
+    event: 'label_catalog_updated',
+    link_id: 'inbox',
+    traceparent: '00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01',
+  });
+  expect(refreshEmailLabels).toHaveBeenCalledTimes(1);
+  expect(refreshEmailLabels.mock.calls[0]?.[0]).toBeDefined();
+  expect(revalidateMailFolderLists).not.toHaveBeenCalled();
 });

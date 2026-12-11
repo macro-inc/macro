@@ -193,6 +193,9 @@ pub enum InboxSyncRefresh {
     UpsertMessage(Uuid),
     /// A message's labels changed.
     UpdateLabels(Uuid),
+    /// The mailbox's label catalog changed: a label was added, renamed or
+    /// removed.
+    LabelCatalog(Uuid),
 }
 
 /// Best-effort frontend refresh using the host's existing gateway.

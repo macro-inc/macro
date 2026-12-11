@@ -467,6 +467,15 @@ impl InboxSyncRefresher for Fake {
                     .unwrap();
                 return;
             }
+            InboxSyncRefresh::LabelCatalog(link) => {
+                assert_eq!(link, LINK);
+                self.step(
+                    "refresh",
+                    Call::Import("refresh_catalog", serde_json::Value::Null),
+                )
+                .unwrap();
+                return;
+            }
             InboxSyncRefresh::DeleteMessage(link) => {
                 assert_eq!(link, LINK);
                 true

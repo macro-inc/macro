@@ -198,7 +198,11 @@ by = ["gateway refresh_email:UpsertMessage"]
 by = ["queue gmail-inbox-sync:UpdateLabels", "webhook outlook:change where /value/0/changeType=updated"]
 gmail = ["provider gmail:history.list"]
 outlook = ["provider outlook:messages.delta"]
-also = ["gateway refresh_email:UpdateLabels", "provider gmail:labels.get"]
+also = [
+  "gateway refresh_email:UpdateLabels",
+  "gateway refresh_email:LabelCatalogUpdated",
+  "provider gmail:labels.get",
+]
 
 [F-020]  # Pick up a message deleted at the provider
 by = ["queue gmail-inbox-sync:DeleteMessage", "webhook outlook:change where /value/0/changeType=deleted"]

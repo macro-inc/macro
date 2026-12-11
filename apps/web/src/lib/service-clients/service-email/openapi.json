@@ -9807,6 +9807,24 @@
                 "type": ["string", "null"]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "The label catalog of `link_id` changed outside Macro: a label was\nadded, renamed or removed in the mailbox, so readers of the catalog read\nit again. `traceparent` is the W3C trace context of the catalog sync,\nfor that read to join.",
+            "required": ["link_id", "event"],
+            "properties": {
+              "event": {
+                "type": "string",
+                "enum": ["label_catalog_updated"]
+              },
+              "link_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "traceparent": {
+                "type": ["string", "null"]
+              }
+            }
           }
         ],
         "description": "Payload for the `refresh_email` connection gateway event: identifies the\ninbox that changed and the kind of change."

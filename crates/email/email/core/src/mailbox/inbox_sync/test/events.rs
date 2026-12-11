@@ -356,7 +356,7 @@ async fn catalog_debug_counts_cover_add_update_delete_mixed_and_unchanged() {
         let (_, fake) = make_service(false);
         fake.0.lock().unwrap().import.catalog = stored;
         let output = Output::default();
-        super::super::catalog::sync_labels(
+        let changed = super::super::catalog::sync_labels(
             &fake,
             &fake,
             LINK,
@@ -366,6 +366,7 @@ async fn catalog_debug_counts_cover_add_update_delete_mixed_and_unchanged() {
         .with_subscriber(output.subscriber())
         .await
         .unwrap();
+        assert_eq!(changed, counts.is_some(), "{case}");
         if let Some((added, updated, deleted)) = counts {
             assert_event(
                 &output,

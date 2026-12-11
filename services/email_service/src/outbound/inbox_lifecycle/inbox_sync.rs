@@ -142,6 +142,10 @@ impl InboxSyncRefresher for InboxSyncEffects {
                 RefreshEmailEvent::DeleteMessage { link_id }
             }
             InboxSyncRefresh::UpdateLabels(link_id) => RefreshEmailEvent::UpdateLabels { link_id },
+            InboxSyncRefresh::LabelCatalog(link_id) => RefreshEmailEvent::LabelCatalogUpdated {
+                link_id,
+                traceparent: email_core::trace_context::current(),
+            },
         };
         crate::pubsub::util::cg_refresh_email(&self.connection_gateway_client, owner, event).await;
     }

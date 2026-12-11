@@ -652,6 +652,11 @@ async fn a_gained_label_the_stored_catalog_lacks_is_read_from_gmail_before_it_is
         .position(|call| matches!(call, Call::Add(_)))
         .expect("the label is added");
     assert!(upsert < added);
+    let announced = calls
+        .iter()
+        .position(|call| matches!(call, Call::Import("refresh_catalog", _)))
+        .expect("open tabs read the catalog again");
+    assert!(upsert < announced);
 }
 
 #[tokio::test]

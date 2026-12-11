@@ -2444,6 +2444,10 @@ export type RefreshEmailEvent = {
     event: 'focus_updated';
     link_id: string;
     traceparent?: string | null;
+} | {
+    event: 'label_catalog_updated';
+    link_id: string;
+    traceparent?: string | null;
 };
 
 /**

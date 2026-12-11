@@ -1,6 +1,7 @@
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_INBOX_SYNC_STATUS } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { Telemetry } from '@macro-inc/observability';
 import { queryClient } from '@queries/client';
 import { revalidateMailFolderLists } from '@queries/soup/graphql/mail-list-revalidation';
 import { invalidateAllSoup } from '@queries/soup/normalized-cache';
@@ -11,6 +12,7 @@ import { RefreshEmailEventOneOfOnethreeEvent } from '@service-email/generated/sc
 import { leadingAndTrailing, throttle } from '@solid-primitives/scheduled';
 import { clearBackfillProgress, setBackfillProgress } from './backfill';
 import { emailKeys } from './keys';
+import { refreshEmailLabels } from './labels';
 import { invalidateEmailLinks } from './link';
 
 const BACKFILL_SOUP_REFRESH_INTERVAL = 5_000;
@@ -51,6 +53,8 @@ function asRefreshEmailEvent(payload: unknown): RefreshEmailEvent | undefined {
  * completion, without thread counts, or a legacy job's failure. `photo_synced` refetches the links list so the inbox's derived
  * `photo_url` lands once its self-contact photo finishes uploading.
  * `focus_updated` belongs to the mounted Focus list (see `useEmailFocusQuery`).
+ * `label_catalog_updated` reads the label catalog again, for a label added,
+ * renamed or removed in the mailbox itself.
  */
 export function handleRefreshEmail(payload: unknown): void {
   const event = asRefreshEmailEvent(payload);
@@ -76,6 +80,18 @@ export function handleRefreshEmail(payload: unknown): void {
     invalidateAllSoup();
     fireAndForget(revalidateMailFolderLists(), 'email-folders');
     invalidateEmailLinks();
+    return;
+  }
+
+  if (event.event === 'label_catalog_updated') {
+    fireAndForget(
+      refreshEmailLabels(
+        event.traceparent
+          ? Telemetry.remoteContext(event.traceparent)
+          : undefined
+      ),
+      'email.labels.refresh'
+    );
     return;
   }
 

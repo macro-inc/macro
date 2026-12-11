@@ -47,8 +47,8 @@ const IN_WITHOUT_HASH = /(^|\s)-?in:[^#\s]/i;
 function useMailLabelNames(enabled: Accessor<boolean>) {
   const labels = useEmailUserLabelsQuery(enabled);
   return () => {
-    if (!labels.isSuccess) return undefined;
-    const all = labels.data.labels;
+    const all = labels.isSuccess ? labels.data?.labels : undefined;
+    if (!all) return undefined;
     return {
       all: all.map((label) => label.name),
       made: all

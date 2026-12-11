@@ -10,7 +10,8 @@ use uuid::Uuid;
 /// Reconcile the provider catalog with the stored catalog, preserving existing label identities.
 /// Search indexes a message's label names, so renaming a label also reindexes the threads
 /// carrying it. Those reindexes are queued before the new name is stored: if queueing fails, the
-/// rename is still found by the next sync.
+/// rename is still found by the next sync. Returns whether the stored catalog
+/// changed.
 #[tracing::instrument(
     skip(db, queue, owner, provider_labels),
     fields(
@@ -25,7 +26,7 @@ pub async fn sync_labels<R: LabelCatalogRepository, Q: ThreadReindexQueue>(
     link_id: Uuid,
     owner: &MacroUserIdStr<'static>,
     provider_labels: &[Label],
-) -> anyhow::Result<()> {
+) -> anyhow::Result<bool> {
     // Step 1: Fetch the persisted labels
     let db_labels = db
         .stored_catalog(link_id)
@@ -118,7 +119,8 @@ pub async fn sync_labels<R: LabelCatalogRepository, Q: ThreadReindexQueue>(
     };
 
     // Step 6: Perform insert/update operations
-    if !labels_to_upsert.is_empty() {
+    let upserted = !labels_to_upsert.is_empty();
+    if upserted {
         db.upsert_stored_catalog(labels_to_upsert)
             .await
             .map_err(ConnectionSourceError::into_original)
@@ -135,7 +137,7 @@ pub async fn sync_labels<R: LabelCatalogRepository, Q: ThreadReindexQueue>(
         );
     }
 
-    Ok(())
+    Ok(upserted || deleted_count > 0)
 }
 
 /// Messages read per page of a renamed label, so no read grows with the label.

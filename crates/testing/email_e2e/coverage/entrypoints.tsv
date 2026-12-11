@@ -6,13 +6,14 @@ elsewhere	document_storage_service GET /reminders/email/{thread_id}	both		crates
 elsewhere	document_storage_service POST /items/soup/ast	both		crates/search/soup/soup/inbound/src/axum_router.rs:820
 elsewhere	document_storage_service POST /properties/entities/{entity_type}/{entity_id}/{property_id}/options/{option_id}	both		crates/databases/properties/inbound/src/axum_router.rs:188
 elsewhere	document_storage_service POST /properties/tags	both		crates/databases/properties/inbound/src/axum_router.rs:163
-elsewhere	document_storage_service POST /search	both		services/document_storage_service/src/api.rs:421
+elsewhere	document_storage_service POST /search	both		services/document_storage_service/src/api.rs:427
 elsewhere	document_storage_service PUT /properties/entities/{entity_type}/{entity_id}/{property_id}	both		crates/databases/properties/inbound/src/axum_router.rs:183
 elsewhere	document_storage_service PUT /reminders/email/{thread_id}	both		crates/email/reminders/inbound/src/axum_router.rs:91
 gateway	refresh_email:Backfill	gmail	/event=backfill	crates/types/models/email_types/src/email/api/refresh.rs:23
 gateway	refresh_email:BackfillProgress	both	/event=backfill_progress	crates/types/models/email_types/src/email/api/refresh.rs:43
 gateway	refresh_email:DeleteMessage	gmail	/event=delete_message	crates/types/models/email_types/src/email/api/refresh.rs:32
 gateway	refresh_email:FocusUpdated	both	/event=focus_updated	crates/types/models/email_types/src/email/api/refresh.rs:53
+gateway	refresh_email:LabelCatalogUpdated	gmail	/event=label_catalog_updated	crates/types/models/email_types/src/email/api/refresh.rs:62
 gateway	refresh_email:LinkRemoved	both	/event=link_removed	crates/types/models/email_types/src/email/api/refresh.rs:34
 gateway	refresh_email:PhotoSynced	both	/event=photo_synced	crates/types/models/email_types/src/email/api/refresh.rs:37
 gateway	refresh_email:UpdateLabels	gmail	/event=update_labels	crates/types/models/email_types/src/email/api/refresh.rs:30
@@ -177,7 +178,7 @@ loop	mailbox_sync_worker::run_projections	both		services/email_service/src/mailb
 loop	mailbox_sync_worker::run_settings	both		services/email_service/src/mailbox_sync_worker.rs:355
 loop	mailbox_sync_worker::run_transfers	both		services/email_service/src/mailbox_sync_worker.rs:386
 loop	mailbox_sync_worker::run_watches	both		services/email_service/src/mailbox_sync_worker.rs:370
-loop	outlook_flags::run	outlook		services/email_service/src/outlook_flags.rs:71
+loop	outlook_flags::run	outlook		services/email_service/src/outlook_flags.rs:66
 provider	gmail:calendarList.list	gmail		crates/testing/gmail_emulator/src/fault.rs:131
 provider	gmail:channels.stop	gmail		crates/testing/gmail_emulator/src/fault.rs:158
 provider	gmail:drafts.create	gmail		crates/testing/gmail_emulator/src/fault.rs:86

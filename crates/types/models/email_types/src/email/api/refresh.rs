@@ -55,4 +55,13 @@ pub enum RefreshEmailEvent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         traceparent: Option<String>,
     },
+    /// The label catalog of `link_id` changed outside Macro: a label was
+    /// added, renamed or removed in the mailbox, so readers of the catalog read
+    /// it again. `traceparent` is the W3C trace context of the catalog sync,
+    /// for that read to join.
+    LabelCatalogUpdated {
+        link_id: Uuid,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        traceparent: Option<String>,
+    },
 }

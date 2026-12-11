@@ -1,7 +1,7 @@
 //! Labels, stars and sender rules, and how they travel to the provider.
 
 use email_e2e::gmail_emulator::{Fault, FaultError, Route, SeedLabel, SeedMailbox};
-use email_e2e::{Inbox, Mail, Provider, Report, Stack};
+use email_e2e::{DEFAULT_TIMEOUT, Inbox, Mail, Provider, Report, Stack, eventually};
 use serde_json::{Value, json};
 
 /// The thread's id from its preview.
@@ -763,6 +763,68 @@ async fn gmail_pushes_read_the_labels_only_for_a_label_macro_lacks() -> Result<(
         .await?;
     assert!(first_message_labels(&thread).contains(&label));
     assert_eq!(label_reads(), reads + 1, "the new label is read once");
+    stack.finish().await
+}
+
+/// How many times the owner's open app was told the inbox's labels changed.
+fn catalog_pushes(stack: &Stack, inbox: &Inbox) -> usize {
+    let link_id = inbox.link_id().to_string();
+    stack
+        .service_requests()
+        .into_iter()
+        .filter(|request| request.service == "connection-gateway")
+        .filter_map(|request| request.body)
+        .filter(|body| {
+            body["message_type"] == "refresh_email"
+                && body["message"]["event"] == "label_catalog_updated"
+                && body["message"]["link_id"] == link_id.as_str()
+        })
+        .count()
+}
+
+/// Waits until the owner's open app has been told of `count` label changes.
+async fn wait_for_catalog_pushes(stack: &Stack, inbox: &Inbox, count: usize) -> Result<(), Report> {
+    eventually(
+        "the open app to be told the labels changed",
+        DEFAULT_TIMEOUT,
+        async || Ok((catalog_pushes(stack, inbox) >= count).then_some(())),
+    )
+    .await
+}
+
+/// A label added or renamed in Gmail tells the owner's open app to read the
+/// labels again, once the push that finds it lands; a push that changes no
+/// label tells it nothing.
+///
+/// When this fails: the sidebar, the Labels dialog and label suggestions keep
+/// a label's old name, or miss a new one, until the page is reloaded.
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_a_label_added_or_renamed_in_gmail_reaches_the_open_app() -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let inbox = ada.link_gmail().await?;
+    sync_barrier(&inbox, "Before any label").await?;
+    let before = catalog_pushes(&stack, &inbox);
+
+    let label = stack.make_provider_label(&inbox, "Clients").await?;
+    stack.end_label_catalog_window(&inbox).await?;
+    sync_barrier(&inbox, "After the new label").await?;
+    wait_for_catalog_pushes(&stack, &inbox, before + 1).await?;
+
+    stack
+        .gmail()
+        .rename_label(inbox.email(), &label, "Customers")?;
+    stack.end_label_catalog_window(&inbox).await?;
+    sync_barrier(&inbox, "After the rename").await?;
+    wait_for_catalog_pushes(&stack, &inbox, before + 2).await?;
+
+    stack.end_label_catalog_window(&inbox).await?;
+    sync_barrier(&inbox, "Nothing renamed").await?;
+    assert_eq!(
+        catalog_pushes(&stack, &inbox),
+        before + 2,
+        "a push that changed no label told the app it did"
+    );
     stack.finish().await
 }
 

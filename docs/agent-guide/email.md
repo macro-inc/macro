@@ -310,7 +310,13 @@ Close and Escape stay usable, and the pressed control keeps keyboard focus
 focus to the row. A write that fails after the dialog closed shows a toast. Deleting a label asks for confirmation and keeps
 the emails. A failed write keeps the entered name for retry; an accepted change
 still syncing says so and offers **Refresh labels** to reload the catalog.
-Outlook category names cannot be renamed through its API.
+Outlook category names cannot be renamed through its API. A Gmail label added,
+renamed or removed in Gmail itself reaches the label list in the owner's open
+tabs without a reload: the inbox sync that finds it (the next push that names a
+new label, or the first push after a five-minute catalog window) sends
+`refresh_email` (`label_catalog_updated`) to the inbox's owner, and the mounted
+label readers read the catalog again through the GraphQL cache, as they do
+after a gateway reconnect. Delegates see it at their next catalog read.
 
 Mail lists can be filtered by a Gmail label or Outlook category of the
 viewer's own or managed inboxes (the `Label` condition). A label in an inbox

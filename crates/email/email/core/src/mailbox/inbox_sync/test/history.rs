@@ -121,6 +121,7 @@ async fn a_catalog_refresh_that_cannot_run_still_reads_and_accepts_changes() {
         );
         let calls = fake.calls();
         assert!(names(&calls).ends_with(&["changes", "accept"]), "{failure}");
+        assert!(!names(&calls).contains(&"refresh_catalog"), "{failure}");
         assert!(
             !calls.iter().any(|c| matches!(c, Call::Enqueue(_, _))),
             "{failure}"
@@ -398,6 +399,41 @@ async fn catalog_diff_deletes_missing_then_upserts_changed_and_new_labels() {
         unreachable!()
     };
     assert_eq!(labels.as_array().unwrap().len(), 2);
+}
+
+// When this fails, a label added, renamed or removed in Gmail shows in an open
+// tab only after a reload.
+#[tokio::test]
+async fn a_refresh_that_changes_the_catalog_tells_the_owners_open_tabs() {
+    let (svc, fake) = make_service(false);
+    {
+        let mut s = fake.0.lock().unwrap();
+        s.import.history = Some("1".into());
+        s.import.catalog_refresh_due = true;
+        let old: email_types::service::label::Label = super::fakes::label("keep").into();
+        let mut renamed = old.clone();
+        renamed.name = Some("renamed".into());
+        s.import.catalog = vec![old];
+        s.import.provider_catalog = Ok(vec![renamed]);
+    }
+    assert!(matches!(
+        svc.process(Ok(input(gmail_notification()))).await,
+        InboxSyncDisposition::DoneDelete
+    ));
+    assert_eq!(
+        names(&fake.calls()),
+        vec![
+            "history",
+            "claim_catalog_refresh",
+            "provider_catalog",
+            "catalog",
+            "labelled_messages",
+            "upsert_catalog",
+            "refresh_catalog",
+            "changes",
+            "accept"
+        ]
+    );
 }
 
 #[tokio::test]
