@@ -1,11 +1,11 @@
 use crate::cognition::model::stream::ToolSet;
 use agent_tools::{AiToolSet, ToolServiceContext};
-use connectors_outbound::composition::McpHandle;
+use integrations_core::mcp_runtime::McpHandle;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use std::sync::{Arc, LazyLock};
 use {
-    connectors_core::service::McpConnectionsService, connectors_outbound::mcp_runtime::UserMcpTools,
+    integrations_core::mcp_runtime::UserMcpTools, integrations_core::service::McpConnectionsService,
 };
 
 #[cfg(test)]
@@ -111,7 +111,11 @@ pub(crate) async fn user_mcp_tools<
     connectors: &S,
     user_id: &MacroUserIdStr<'static>,
 ) -> UserMcpTools {
-    let handles: Vec<McpHandle> = match connectors.connections(user_id).await {
+    // A chat in the app: the user's own calls.
+    let handles: Vec<McpHandle> = match connectors
+        .connections(user_id, integrations_core::served::Actor::User)
+        .await
+    {
         Ok(connections) => connections.handles().cloned().collect(),
         Err(error) => {
             tracing::warn!(error = ?error, "could not list the user's connections; loading no MCP tools");

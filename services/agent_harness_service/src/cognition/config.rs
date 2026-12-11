@@ -28,42 +28,6 @@ maybe_env_vars!(
     pub struct DocumentBatchLimit;
     /// Rollout gate for entities owned by bots or teams.
     pub struct EnableNonUserOwners;
-    /// OAuth client ID for the Pipedream API (Pipedream project settings).
-    /// When unset (along with the other Pipedream credentials), the
-    /// Pipedream MCP endpoints answer 501 and its toolsets come up empty.
-    pub struct PipedreamClientId;
-    /// OAuth client secret for the Pipedream API.
-    pub struct PipedreamClientSecret;
-    /// The Pipedream Connect project ID (`proj_...`).
-    pub struct PipedreamProjectId;
-    /// The Pipedream project environment (`development` or `production`).
-    /// Defaults by deploy environment: production in prd, development
-    /// elsewhere.
-    pub struct PipedreamEnvironment;
-    /// Base URL of the Pipedream API. Defaults to `https://api.pipedream.com`.
-    pub struct PipedreamApiUrl;
-    /// URL of Pipedream's remote MCP server. Defaults to
-    /// `https://remote.mcp.pipedream.net`.
-    pub struct PipedreamMcpUrl;
-    /// Comma-separated browser origins allowed to embed Pipedream's hosted
-    /// Connect UI (sent as the Connect token's `allowed_origins`). Defaults
-    /// to the app origin, `service_urls::AppServiceUrl`.
-    pub struct PipedreamAllowedOrigins;
-    /// Absolute URL Pipedream posts connect-flow outcomes to, minted into
-    /// every Connect token. Must carry the shared secret as a `secret` query
-    /// parameter, matching `PIPEDREAM_WEBHOOK_SECRET`. When unset (or when
-    /// the secret is unset), connect tokens are minted without a webhook.
-    pub struct PipedreamWebhookUri;
-    /// Shared secret guarding the public Pipedream webhook route, which is
-    /// unauthenticated because Pipedream is the caller. When unset, the
-    /// webhook route is not mounted.
-    pub struct PipedreamWebhookSecret;
-    /// The Nango environment's secret API key. When unset, Nango Cloud
-    /// connectors are off.
-    pub struct NangoSecretKey;
-    /// The Composio project's API key. When unset, Composio connectors are
-    /// off; set, Composio serves its project's enabled auth configs.
-    pub struct ComposioApiKey;
     /// PostHog project token. When unset, integration analytics are not sent.
     pub struct PosthogApiKey;
 );
@@ -129,28 +93,6 @@ pub struct Config {
         LocalOrRemoteSecret<DocumentStorageServiceCloudfrontSignerPrivateKey>,
     /// MCP credentials encryption key (base64-encoded, secret name or value)
     pub mcp_credentials_key_secret_name: LocalOrRemoteSecret<McpCredentialsKeySecretName>,
-    /// OAuth client ID for the Pipedream API.
-    pub pipedream_client_id: PipedreamClientId,
-    /// OAuth client secret for the Pipedream API.
-    pub pipedream_client_secret: PipedreamClientSecret,
-    /// The Pipedream Connect project ID.
-    pub pipedream_project_id: PipedreamProjectId,
-    /// The Pipedream project environment.
-    pub pipedream_environment: PipedreamEnvironment,
-    /// Base URL of the Pipedream API.
-    pub pipedream_api_url: PipedreamApiUrl,
-    /// URL of Pipedream's remote MCP server.
-    pub pipedream_mcp_url: PipedreamMcpUrl,
-    /// Browser origins allowed to embed Pipedream's hosted Connect UI.
-    pub pipedream_allowed_origins: PipedreamAllowedOrigins,
-    /// URL Pipedream posts connect-flow outcomes to.
-    pub pipedream_webhook_uri: PipedreamWebhookUri,
-    /// Shared secret guarding the public Pipedream webhook route.
-    pub pipedream_webhook_secret: PipedreamWebhookSecret,
-    /// The Nango environment's secret API key.
-    pub nango_secret_key: NangoSecretKey,
-    /// The Composio project's API key.
-    pub composio_api_key: ComposioApiKey,
     /// PostHog project token for integration connect/disconnect analytics.
     pub posthog_api_key: PosthogApiKey,
     /// Where feature flags come from (`FEATURE_FLAGS_SOURCE`): `posthog`
@@ -201,98 +143,22 @@ impl Config {
         Ok(config)
     }
 
-    /// What this process's one connectors composition is built from. Call
-    /// it on a configuration whose secrets are resolved.
-    pub async fn connectors_config(
+    /// What this process's one catalog composition is built from. Call it
+    /// on a configuration whose secrets are resolved.
+    pub async fn catalog_config(
         &self,
-    ) -> anyhow::Result<connectors_outbound::composition::ConnectorsConfig> {
-        let flags = feature_flags_outbound::FlagSettings::new(
-            self.feature_flags_source,
-            self.feature_flags_refresh_secs,
-            self.environment,
-        )
-        .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
-        let mcp_credentials_key = connectors_outbound::composition::AesKey::try_from(
+    ) -> anyhow::Result<integration_catalog::config::CatalogConfig> {
+        let mcp_credentials_key = integration_catalog::config::CredentialsKey::from_base64(
             self.mcp_credentials_key_secret_name.as_ref(),
         )
-        .context("invalid MCP credentials encryption key")?;
-        let value = |value: Option<&str>| {
-            value
-                .filter(|value| !value.trim().is_empty())
-                .map(str::to_owned)
-        };
-        let pipedream = agent_tools::connectors_config::pipedream_settings(
+        .map_err(|report| anyhow::anyhow!("invalid MCP credentials encryption key: {report:?}"))?;
+        integration_catalog::config::CatalogConfig::from_env(
             self.environment,
-            agent_tools::connectors_config::PipedreamEnvValues {
-                client_id: value(self.pipedream_client_id.value()),
-                client_secret: value(self.pipedream_client_secret.value()),
-                project_id: value(self.pipedream_project_id.value()),
-                environment: value(self.pipedream_environment.value()),
-                api_url: value(self.pipedream_api_url.value()),
-                mcp_url: value(self.pipedream_mcp_url.value()),
-            },
-            self.pipedream_allowed_origins()?,
-            self.pipedream_webhook_uri(),
-        );
-
-        Ok(connectors_outbound::composition::ConnectorsConfig {
-            environment: self.environment,
-            app_origin: agent_tools::connectors_config::app_origin()?,
             mcp_credentials_key,
-            mcp_oauth_client: agent_tools::connectors_config::mcp_oauth_client()?,
-            mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::from_env(
-            )?,
-            pipedream,
-            nango: agent_tools::connectors_config::nango_settings(
-                agent_tools::connectors_config::NangoEnvValues {
-                    secret_key: value(self.nango_secret_key.value()),
-                },
-            )?,
-            composio: agent_tools::connectors_config::composio_settings(
-                agent_tools::connectors_config::ComposioEnvValues {
-                    api_key: value(self.composio_api_key.value()),
-                },
-            )?,
-            connector: agent_tools::connectors_config::connector_config(self.environment).await?,
-            flag_refresh: flags.refresh(),
-            client_jwks: agent_tools::connectors_config::connector_client_jwks().await?,
-            feature_flags: agent_tools::connectors_config::feature_flags_config(
-                &flags,
-                self.posthog_api_key.value(),
-            )?,
-        })
-    }
-
-    /// Browser origins allowed to embed Pipedream's hosted Connect UI:
-    /// `PIPEDREAM_ALLOWED_ORIGINS`, or the app's origin.
-    pub fn pipedream_allowed_origins(&self) -> anyhow::Result<Vec<String>> {
-        match self.pipedream_allowed_origins.value() {
-            Some(origins) => Ok(origins
-                .split(',')
-                .map(|origin| origin.trim().to_owned())
-                .filter(|origin| !origin.is_empty())
-                .collect()),
-            None => Ok(vec![service_urls::AppServiceUrl::new()?.to_string()]),
-        }
-    }
-
-    /// Where Pipedream posts connect-flow outcomes. Needs both the URI and
-    /// the secret guarding the route: a half-set pair is ignored, so no
-    /// callback is minted that this process cannot serve.
-    pub fn pipedream_webhook_uri(&self) -> Option<String> {
-        match (
-            self.pipedream_webhook_uri.value(),
-            self.pipedream_webhook_secret.value(),
-        ) {
-            (Some(uri), Some(_)) => Some(uri.to_owned()),
-            (None, None) => None,
-            _ => {
-                tracing::warn!(
-                    "ignoring incomplete Pipedream webhook config; set both PIPEDREAM_WEBHOOK_URI and PIPEDREAM_WEBHOOK_SECRET"
-                );
-                None
-            }
-        }
+            integration_catalog::config::Host::AgentHarness,
+        )
+        .await
+        .map_err(|report| anyhow::anyhow!("failed to read the catalog configuration: {report:?}"))
     }
 
     pub fn non_user_owners(&self) -> anyhow::Result<NonUserOwners> {
@@ -350,17 +216,6 @@ impl Config {
             mcp_credentials_key_secret_name: LocalOrRemoteSecret::Local(
                 McpCredentialsKeySecretName::Comptime("MCP_CREDENTIALS_KEY_SECRET_NAME"),
             ),
-            pipedream_client_id: PipedreamClientId::Unset,
-            pipedream_client_secret: PipedreamClientSecret::Unset,
-            pipedream_project_id: PipedreamProjectId::Unset,
-            pipedream_environment: PipedreamEnvironment::Unset,
-            pipedream_api_url: PipedreamApiUrl::Unset,
-            pipedream_mcp_url: PipedreamMcpUrl::Unset,
-            pipedream_allowed_origins: PipedreamAllowedOrigins::Unset,
-            pipedream_webhook_uri: PipedreamWebhookUri::Unset,
-            pipedream_webhook_secret: PipedreamWebhookSecret::Unset,
-            nango_secret_key: NangoSecretKey::Unset,
-            composio_api_key: ComposioApiKey::Unset,
             posthog_api_key: PosthogApiKey::Unset,
             feature_flags_source: feature_flags_outbound::FlagsSource::PostHog,
             feature_flags_refresh_secs: None,

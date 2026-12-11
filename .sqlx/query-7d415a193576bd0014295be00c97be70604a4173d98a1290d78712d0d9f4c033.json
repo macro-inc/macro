@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT agent.user_id\n               FROM team_agents agent\n               JOIN team_user member\n                 ON member.team_id = agent.team_id AND member.user_id = agent.created_by\n               WHERE agent.created_by = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7d415a193576bd0014295be00c97be70604a4173d98a1290d78712d0d9f4c033"
+}

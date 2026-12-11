@@ -1,5 +1,5 @@
 use super::*;
-use connectors_core::models::ConnectorId;
+use integrations_core::models::ConnectorId;
 use std::str::FromStr;
 
 #[test]

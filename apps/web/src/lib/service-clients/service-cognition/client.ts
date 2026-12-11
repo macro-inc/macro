@@ -30,7 +30,6 @@ import type { GetChatPermissionsResponse } from './generated/schemas/getChatPerm
 import type { GetChatResponse } from './generated/schemas/getChatResponse';
 import type { GetChatsForAttachmentResponse } from './generated/schemas/getChatsForAttachmentResponse';
 import type { RemovedConnector } from './generated/schemas/removedConnector';
-import type { ReplacedConnections } from './generated/schemas/replacedConnections';
 import type { StopChatStreamRequest } from './generated/schemas/stopChatStreamRequest';
 import type { StopChatStreamResponse } from './generated/schemas/stopChatStreamResponse';
 import type { StructuredCompletionRequest } from './generated/schemas/structuredCompletionRequest';
@@ -175,18 +174,6 @@ export const cognitionApiServiceClient = {
       await dcsFetch<Connector>(connectorsPath(account), {
         method: 'POST',
         body: JSON.stringify(body),
-      })
-    ).map((result) => result);
-  },
-
-  /**
-   * The apps the user connected through a service Macro replaced and has not
-   * connected again; empty for a user whose old connections still count.
-   */
-  async listReplacedConnectors() {
-    return (
-      await dcsFetch<ReplacedConnections>('/connectors/replaced', {
-        method: 'GET',
       })
     ).map((result) => result);
   },

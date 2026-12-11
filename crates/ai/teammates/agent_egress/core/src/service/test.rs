@@ -5,12 +5,12 @@ use crate::model::{
     UpstreamCall, UpstreamCredential,
 };
 use bot_id::BotId;
-use connectors_core::models::{ConnectorId, Selection};
 use http::header::{AUTHORIZATION, HeaderMap, HeaderName, HeaderValue};
 use http::{Method, StatusCode};
 use http_body_util::{BodyExt, Empty, Full};
+use integrations_core::models::{ConnectorId, Selection};
 use macro_user_id::user_id::MacroUserIdStr;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use url::Url;
 
 fn owner() -> MacroUserIdStr<'static> {
@@ -128,7 +128,7 @@ struct SpyCredentials {
     url: String,
     scope: HeaderMap,
     /// Who the resolved call tells when a request through it fails.
-    on_failure: Option<connectors_core::models::UpstreamFailed>,
+    on_failure: Option<integrations_core::models::UpstreamFailed>,
 }
 
 impl SpyCredentials {
@@ -268,7 +268,8 @@ impl McpCredentials for SpyCredentials {
         }
         let call = UpstreamCall::bearer(url, BearerToken::new("upstream-token"))?
             .scoped_by(self.scope.clone())
-            .reporting_failures_to(self.on_failure.clone());
+            .reporting_failures_to(self.on_failure.clone())
+            .served_by(served_by());
         if self.known == Knowledge::Addressable {
             return Ok(McpResolution::Unconnected(call));
         }
@@ -523,6 +524,76 @@ async fn a_listed_connected_app_is_forwarded() {
 
     assert_eq!(response.status(), StatusCode::ACCEPTED);
     assert!(service.forward.was_called());
+}
+
+/// Who serves every connection the spy resolves.
+fn served_by() -> integrations_core::served::ServedBy {
+    integrations_core::served::ServedBy::new(
+        integrations_core::source::SourceId::new("fake"),
+        integrations_core::serving::SourceAppId::parse("datadog").expect("an app id"),
+        integrations_core::served::ConnectionRef::new("conn-1"),
+    )
+}
+
+/// Keeps every call recorded.
+#[derive(Default)]
+struct Audited(Mutex<Vec<integrations_core::served::ServedCall>>);
+
+impl integrations_core::served::AuditSink for Audited {
+    fn record(&self, call: integrations_core::served::ServedCall) {
+        self.0.lock().expect("lock").push(call);
+    }
+}
+
+/// One forwarded exchange is one record of who served it, made by the
+/// session, with the tool's name and the upstream's status, and nothing of
+/// the owner's but a hash.
+#[tokio::test]
+async fn a_forwarded_exchange_is_audited_once_with_who_served_it() {
+    let audited = Arc::new(Audited::default());
+    let sessions = StubSessions::granting_with(selected(&[("datadog", "Datadog")]));
+    let session = sessions.0.clone().expect("a grant").session;
+    let service = EgressServiceImpl::new(
+        sessions,
+        SpyCredentials::knowing(),
+        SpyGithubTokens::default(),
+        SpyForwarder::answering(&[]),
+    )
+    .with_audit(audited.clone());
+
+    service
+        .proxy(
+            &SessionToken::new("token"),
+            datadog(),
+            json_request(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"query","arguments":{"q":"secret"}}}"#),
+        )
+        .await
+        .expect("proxied");
+
+    let calls = audited.0.lock().expect("lock").clone();
+    assert_eq!(calls.len(), 1);
+    let call = &calls[0];
+    assert_eq!(call.by, served_by());
+    assert_eq!(
+        call.actor,
+        integrations_core::served::Actor::AgentSession(session.to_string())
+    );
+    assert_eq!(
+        call.owner,
+        integrations_core::served::OwnerRef::of(&owner())
+    );
+    assert_eq!(call.integration, ConnectorId::parse("datadog").ok());
+    assert_eq!(
+        call.status,
+        integrations_core::served::CallStatus::Http(202)
+    );
+    // Without the actor transport the body streams through unread: the
+    // HTTP method is what is known.
+    assert_eq!(call.method, "POST");
+    let text = format!("{call:?}");
+    assert!(!text.contains(owner().as_ref()), "{text}");
+    assert!(!text.contains("secret"), "{text}");
+    assert!(!text.contains("upstream-token"), "{text}");
 }
 
 /// A `tools/call` to an app the owner has not connected is answered by the

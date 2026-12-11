@@ -4,8 +4,8 @@ Macro's OAuth client for the connector (FAPI 2.0 + DPoP + `private_key_jwt`,
 Grant Management, RAR, RFC 7009, SETs). Standalone on purpose: no Macro
 domain crate, so the connector's own repository (macro-inc/connect, closed
 source) can vendor it and run its suites through it. The wire contract is
-in `src/wire.rs`; the KMS `Signer` lives in `connectors_outbound`
-(`connector::signing`). Only `connectors_outbound` uses it.
+in `src/wire.rs`; the KMS `Signer` lives in `integrations_outbound`
+(`connector::signing`). Only `integrations_outbound` uses it.
 
 ## Checks
 

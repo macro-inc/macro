@@ -3,7 +3,10 @@
 An `ai_toolset::ToolSet` adapter over already-connected MCP server sessions:
 lists their tools, mangles names (`mcp__<server>__<tool>`) and routes calls
 back. `CombinedToolSet` joins static and MCP tools for chat and the in-process
-runtime. Opening and authenticating sessions belongs to `connectors`.
+runtime. Opening and authenticating sessions belongs to the integration
+sources; `signed` is the one transport piece here: `SignedHttpClient`, an rmcp
+HTTP client whose every request a `RequestSigner` signs (the connector's
+DPoP-bound tokens), shared by `source_macro_connect` and the egress proxy.
 
 ## Gotchas
 

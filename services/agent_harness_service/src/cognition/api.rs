@@ -183,48 +183,31 @@ fn api_router(api_context: ApiContext) -> Router {
             activity_state,
         ))
         .merge(skills_inbound::axum_router::skills_router(skill_state))
-        .merge(connectors_inbound::axum_router::connectors_router(
+        .merge(integrations_inbound::axum_router::connectors_router(
             api_context.connectors_state.clone(),
         ))
+        // Operators change the connector catalog (internal callers only).
+        .merge(integrations_inbound::catalog_admin::catalog_admin_router(
+            api_context.catalog_admin_state.clone(),
+        ))
         // An agent teammate's owner connects its apps for it.
-        .merge(connectors_inbound::managed::managed_connectors_router(
+        .merge(integrations_inbound::managed::managed_connectors_router(
             api_context.connectors_state.clone(),
         ))
         .with_state(api_context.clone());
 
-    // Authorization servers, the connector service and Pipedream call these
+    // Authorization servers and the connector service call these
     // themselves, at paths registered with them, so they sit outside the
-    // authenticated router. Pipedream's webhook is guarded by the secret
-    // baked into the configured `webhook_uri`; unset, it is not mounted.
-    let app = Router::new()
+    // authenticated router: the callbacks, and the vendor routes (the
+    // connector's pushed grant events and the client keys it reads).
+    Router::new()
         .nest("/{version}", internal_router.clone())
         .merge(internal_router)
-        .merge(connectors_inbound::callbacks::callbacks_router(
+        .merge(integrations_inbound::callbacks::callbacks_router(
             api_context.callbacks_state.clone(),
         ))
+        .merge(api_context.vendor_routes.clone())
         .merge(granola_sync_inbound::webhook_router(
             api_context.granola_sync.clone(),
-        ));
-
-    // The connector reads Macro's client keys here (its `jwks_uri`): public
-    // keys only, 404 when none are configured to publish.
-    let app = app.merge(connectors_inbound::client_jwks::client_jwks_router(
-        api_context.client_jwks.clone(),
-    ));
-
-    // The connector pushes its grant events here (RFC 8935); each is a JWS
-    // checked against the keys it publishes at its /jwks.json.
-    let app = match api_context.connector_events.clone() {
-        Some(events) => {
-            app.merge(connectors_inbound::connector_events::connector_events_router(events))
-        }
-        None => app,
-    };
-
-    match api_context.config.pipedream_webhook_secret.value() {
-        Some(secret) => app.merge(connectors_inbound::callbacks::pipedream_webhook_router(
-            secret.to_owned(),
-        )),
-        None => app,
-    }
+        ))
 }

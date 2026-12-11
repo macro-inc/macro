@@ -15,14 +15,13 @@
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use std::sync::Arc;
+use {integrations_core::mcp_runtime::McpConnections, integrations_core::mcp_runtime::Permitted};
 use {
-    connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey,
-    connectors_core::models::ConnectorsError, connectors_core::models::PermitRefused,
-    connectors_core::models::Selection, connectors_core::models::Sought,
-    connectors_core::models::Upstream, connectors_core::service::McpConnectionsService,
-};
-use {
-    connectors_outbound::composition::McpConnections, connectors_outbound::composition::Permitted,
+    integrations_core::models::ConnectorId, integrations_core::models::ConnectorKey,
+    integrations_core::models::ConnectorsError, integrations_core::models::PermitRefused,
+    integrations_core::models::Selection, integrations_core::models::Sought,
+    integrations_core::models::Upstream, integrations_core::served::Actor,
+    integrations_core::service::McpConnectionsService,
 };
 
 use agent_egress_core::error::EgressError;
@@ -91,18 +90,19 @@ where
     async fn find(
         &self,
         owner: &MacroUserIdStr<'static>,
+        caller: McpCaller,
         destination: &McpDestination,
     ) -> Result<(McpConnections, ConnectorKey), EgressError> {
         match destination {
             McpDestination::Connected(slug) => {
                 let app = ConnectorId::parse(slug.as_str())
                     .map_err(|_| EgressError::UnknownServer(slug.clone()))?;
-                let connections = self.read(owner, Sought::App(&app)).await?;
+                let connections = self.read(owner, caller, Sought::App(&app)).await?;
 
                 Ok((connections, ConnectorKey::App(app)))
             }
             McpDestination::Custom(wanted) => {
-                let connections = self.read(owner, Sought::Servers).await?;
+                let connections = self.read(owner, caller, Sought::Servers).await?;
                 let key = connections
                     .handles()
                     .map(|handle| handle.key())
@@ -129,10 +129,11 @@ where
     async fn read(
         &self,
         owner: &MacroUserIdStr<'static>,
+        caller: McpCaller,
         sought: Sought<'_>,
     ) -> Result<McpConnections, EgressError> {
         self.connections
-            .connections_to(owner, sought)
+            .connections_to(owner, sought, actor(caller))
             .await
             .map_err(|error| {
                 EgressError::Internal(rootcause::report!(
@@ -211,10 +212,11 @@ where
     async fn connected(
         &self,
         owner: &MacroUserIdStr<'static>,
+        caller: McpCaller,
         selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
-        let (connections, key) = self.find(owner, destination).await?;
+        let (connections, key) = self.find(owner, caller, destination).await?;
 
         let scoped = connections.scoped(selection);
         match scoped.permit(&key) {
@@ -238,6 +240,15 @@ where
     }
 }
 
+/// Who a caller's calls are audited as made by: its session, or the
+/// account itself outside one.
+fn actor(caller: McpCaller) -> Actor {
+    match caller {
+        McpCaller::Session { session, .. } => Actor::AgentSession(session.to_string()),
+        McpCaller::Account => Actor::User,
+    }
+}
+
 /// The upstream as the proxy stamps it. Its constructors are what refuse a
 /// non-https endpoint, and they are the only way to pair a URL with a
 /// credential.
@@ -257,6 +268,7 @@ fn upstream_call(
         .map(|call| {
             call.scoped_by(upstream.headers().clone())
                 .reporting_failures_to(upstream.on_failure().cloned())
+                .served_by(upstream.served_by().clone())
         });
     }
     let call = match upstream.bearer() {
@@ -268,7 +280,8 @@ fn upstream_call(
 
     Ok(call
         .scoped_by(upstream.headers().clone())
-        .reporting_failures_to(upstream.on_failure().cloned()))
+        .reporting_failures_to(upstream.on_failure().cloned())
+        .served_by(upstream.served_by().clone()))
 }
 
 impl<Connections> McpCredentials for ConnectorsMcpCredentials<Connections>
@@ -281,11 +294,11 @@ where
     async fn resolve(
         &self,
         owner: &MacroUserIdStr<'static>,
-        _caller: McpCaller,
+        caller: McpCaller,
         selection: &Selection,
         destination: &McpDestination,
     ) -> Result<McpResolution, EgressError> {
-        self.connected(owner, selection, destination)
+        self.connected(owner, caller, selection, destination)
             .await
             .inspect_err(log_fault)
     }

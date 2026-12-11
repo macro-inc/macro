@@ -5,7 +5,7 @@ use granola_sync_core::{
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
-use {connectors_core::models::ConnectorId, connectors_core::service::ApiConnectionsService};
+use {integrations_core::models::ConnectorId, integrations_core::service::ApiConnectionsService};
 
 #[cfg(test)]
 mod test;
@@ -23,16 +23,27 @@ pub(crate) fn granola() -> Result<ConnectorId> {
     Ok(ConnectorId::parse(GRANOLA_APP)?)
 }
 
+/// Who the sync's calls are audited as made by: the Granola sync.
+pub(crate) fn sync() -> Result<integrations_core::served::Actor> {
+    Ok(integrations_core::served::Actor::Sync {
+        integration: granola()?,
+    })
+}
+
 #[async_trait]
 impl<S: ApiConnectionsService> Accounts for ConnectedAccounts<S> {
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool> {
-        Ok(self.0.connection(user, &granola()?).await?.is_some())
+        Ok(self
+            .0
+            .connection(user, &granola()?, sync()?)
+            .await?
+            .is_some())
     }
 
     async fn holders(&self) -> Result<Vec<MacroUserIdStr<'static>>> {
         Ok(self
             .0
-            .holders(&granola()?)
+            .holders(&granola()?, sync()?)
             .await?
             .into_iter()
             .map(|handle| handle.user().clone())

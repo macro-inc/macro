@@ -26,7 +26,7 @@ ai_usage_core = { workspace = true, default-features = false }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
 chrono = { workspace = true }
-connectors_core = { workspace = true, default-features = false }
+integrations_core = { workspace = true, default-features = false }
 databases_types = { workspace = true }
 futures = { workspace = true }
 import_hubspot_core = { workspace = true, default-features = false }

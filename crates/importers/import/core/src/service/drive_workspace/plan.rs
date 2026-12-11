@@ -36,10 +36,11 @@ where
             return Ok(());
         }
         let (counts, scanned) = tokio::sync::watch::channel(ScanCounts::default());
+        let job = control.job_id();
         let walk = async {
             let found = drive
                 .reader
-                .inventory(user, &|read| {
+                .inventory(user, &job, &|read| {
                     counts.send_replace(ScanCounts {
                         pages: u32::try_from(read.items).unwrap_or(u32::MAX),
                         data_sources: 0,

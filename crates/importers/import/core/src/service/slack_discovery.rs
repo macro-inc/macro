@@ -11,7 +11,7 @@ use crate::ports::{
     SlackWorkspaceSource,
 };
 use crate::service::ImportMcpTools;
-use connectors_core::service::McpConnectionsService;
+use integrations_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
@@ -39,7 +39,11 @@ pub enum NoSlackSession {}
 impl SlackWorkspaceSource for NoSlackSource {
     type Session = NoSlackSession;
 
-    async fn open(&self, _: &MacroUserIdStr<'static>) -> Result<Self::Session, SlackSourceError> {
+    async fn open(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &str,
+    ) -> Result<Self::Session, SlackSourceError> {
         Err(SlackSourceError::NotConnected)
     }
 }
@@ -106,12 +110,15 @@ impl SlackDirectory {
 
 /// Live membership context shared by the accepted Slack rows in one batch.
 pub(super) struct SlackBatch<Sess> {
+    /// The batch's import job, which its Slack reads are audited as.
+    job: String,
     state: Option<Option<(Sess, SlackDirectory, Vec<MacroUserIdStr<'static>>)>>,
 }
 
-impl<Sess> Default for SlackBatch<Sess> {
-    fn default() -> Self {
-        Self { state: None }
+impl<Sess> SlackBatch<Sess> {
+    /// The context of import job `job`'s batch, loaded on first use.
+    pub(super) fn new(job: String) -> Self {
+        Self { job, state: None }
     }
 }
 
@@ -132,7 +139,7 @@ impl<Sess: SlackWorkspaceSession> SlackBatch<Sess> {
     {
         if self.state.is_none() {
             let loaded: anyhow::Result<_> = async {
-                let session = service.slack_source.open(user).await?;
+                let session = service.slack_source.open(user, &self.job).await?;
                 let directory = SlackDirectory::load(&session).await?;
                 let roster = service.repo.team_members(team_id).await?;
                 Ok((session, directory, roster))
@@ -226,10 +233,12 @@ pub(super) async fn resolve_members(
 }
 
 /// Stage every visible public Slack channel for the user to pick from, then
-/// enrich staged rows with matched members until the deadline.
+/// enrich staged rows with matched members until the deadline. Its Slack
+/// reads are audited as made by import job `job`.
 pub(super) async fn discover_slack<R, S, C, W, N: Send + Sync + 'static>(
     service: &ImportServiceImpl<R, S, C, W, N>,
     user: &MacroUserIdStr<'static>,
+    job: &str,
 ) -> Result<usize, SlackSourceError>
 where
     R: ImportRepo + CanonicalImportRepo + Clone,
@@ -240,7 +249,7 @@ where
 {
     // Anchor before opening/listing: discovery time consumes the enrichment budget.
     let enrichment_deadline = Instant::now() + SLACK_DISCOVERY_TIMEOUT - ENRICHMENT_TIMEOUT_RESERVE;
-    let session = service.slack_source.open(user).await?;
+    let session = service.slack_source.open(user, job).await?;
     let mut channels = Vec::new();
     let mut seen = HashSet::new();
     let mut cursor = None;

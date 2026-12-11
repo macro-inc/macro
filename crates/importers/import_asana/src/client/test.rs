@@ -1,8 +1,8 @@
 use super::*;
-use connectors_core::models::ApiResponse;
 use http::StatusCode;
+use integrations_core::models::ApiResponse;
 use serde_json::json;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 #[path = "../../../import_tracker/test_support.rs"]
 mod support;
 
@@ -110,7 +110,7 @@ async fn a_workspace_maps_into_the_tracker_inventory() {
     );
     let counts = std::sync::Mutex::new(Vec::new());
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|issues, _| {
+        .inventory(&support::user(), "job", &|issues, _| {
             counts.lock().unwrap().push(issues)
         })
         .await
@@ -263,7 +263,7 @@ async fn a_task_missing_requested_fields_keeps_what_its_listings_proved() {
     responses.push(support::ok(json!({"data": [], "next_page": null})));
     let (fake, service) = support::connected("asana", responses);
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap();
 
@@ -312,7 +312,7 @@ async fn a_null_section_is_unsectioned_and_a_missing_one_is_counted() {
         responses.push(support::ok(json!({"data": [], "next_page": null})));
         let (_, service) = support::connected("asana", responses);
         let inventory = AsanaConnections::new(service)
-            .inventory(&support::user(), &|_, _| {})
+            .inventory(&support::user(), "job", &|_, _| {})
             .await
             .unwrap();
         assert_eq!(inventory.issues[0].status, "Completed");
@@ -335,7 +335,7 @@ async fn a_repeated_offset_stops_the_read_instead_of_looping() {
     let (fake, service) =
         support::connected("asana", vec![support::ok(page.clone()), support::ok(page)]);
     let error = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap_err();
     assert!(
@@ -355,7 +355,7 @@ async fn a_page_without_a_usable_marker_is_an_error() {
     ] {
         let (fake, service) = support::connected("asana", vec![support::ok(page)]);
         let error = AsanaConnections::new(service)
-            .inventory(&support::user(), &|_, _| {})
+            .inventory(&support::user(), "job", &|_, _| {})
             .await
             .unwrap_err();
         assert!(
@@ -379,7 +379,7 @@ async fn a_member_list_refusal_degrades_and_lost_access_fails() {
     };
     let (_, service) = support::connected("asana", refused(StatusCode::FORBIDDEN));
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap();
     assert!(inventory.users.is_empty());
@@ -390,7 +390,7 @@ async fn a_member_list_refusal_degrades_and_lost_access_fails() {
 
     let (_, service) = support::connected("asana", refused(StatusCode::UNAUTHORIZED));
     let error = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap_err();
     assert!(
@@ -417,7 +417,7 @@ async fn an_unreadable_task_is_counted_without_its_contents() {
         ],
     );
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap();
     assert!(inventory.issues.is_empty());
@@ -457,7 +457,7 @@ async fn a_task_that_vanished_mid_read_is_a_counted_loss() {
     ));
     let (_, service) = support::connected("asana", responses);
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap();
     assert_eq!(inventory.issues.len(), 1);
@@ -482,7 +482,7 @@ async fn an_inventory_needs_a_connection_with_api_access() {
         FakeConnectors::new().with_connection(&user, FakeConnection::app("asana").disabled());
     assert!(matches!(
         AsanaConnections::new(Arc::new(disabled.build()))
-            .inventory(&user, &|_, _| {})
+            .inventory(&user, "job", &|_, _| {})
             .await,
         Err(TrackerError::NotConnected)
     ));
@@ -493,7 +493,7 @@ async fn an_inventory_needs_a_connection_with_api_access() {
         .with_connection(&user, FakeConnection::app("asana"));
     assert!(matches!(
         AsanaConnections::new(Arc::new(overlaid.build()))
-            .inventory(&user, &|_, _| {})
+            .inventory(&user, "job", &|_, _| {})
             .await,
         Err(TrackerError::NotConnected)
     ));
@@ -537,7 +537,7 @@ async fn a_deadline_is_a_date_a_time_or_none() {
         ],
     );
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap();
     let deadlines: Vec<(Option<&str>, Option<String>)> = inventory
@@ -595,7 +595,7 @@ async fn a_wholly_unreadable_required_listing_fails() {
         )],
     );
     let error = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap_err();
     assert!(
@@ -612,7 +612,7 @@ async fn a_wholly_unreadable_required_listing_fails() {
         ],
     );
     let error = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap_err();
     assert!(
@@ -652,7 +652,7 @@ async fn comments_read_before_a_task_vanished_are_kept() {
         ],
     );
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap();
     let bodies: Vec<&str> = inventory.issues[0]
@@ -687,7 +687,7 @@ async fn a_team_without_its_name_keeps_its_projects() {
         ],
     );
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap();
     let groups: Vec<(&str, &str, Option<&str>)> = inventory
@@ -751,7 +751,7 @@ async fn a_vanished_task_is_counted_once() {
         ],
     );
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap();
     assert!(
@@ -800,7 +800,7 @@ async fn any_copy_with_subtasks_has_them_read() {
         ],
     );
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap();
     assert!(
@@ -847,7 +847,7 @@ async fn a_multi_homed_task_merges_every_copys_memberships() {
         ],
     );
     let inventory = AsanaConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await
         .unwrap();
     assert_eq!(inventory.issues[0].group, Some(id("1200")));
@@ -888,7 +888,7 @@ async fn a_named_section_survives_whichever_copy_comes_first() {
             ],
         );
         let inventory = AsanaConnections::new(service)
-            .inventory(&support::user(), &|_, _| {})
+            .inventory(&support::user(), "job", &|_, _| {})
             .await
             .unwrap();
         assert_eq!(inventory.issues[0].status, "In review");

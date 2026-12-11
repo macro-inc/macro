@@ -19,6 +19,7 @@ pub mod allocator;
 pub mod arch;
 pub mod build;
 pub mod capsolver_emulator;
+pub mod catalog;
 pub mod cf_tunnel;
 pub mod cli;
 pub mod computers;
@@ -546,11 +547,7 @@ pub(crate) fn bring_up(
     // flagPig before the services, which read flags as they start. A host
     // process, so it follows the bring-up rather than Compose.
     if flagpig::runs(mode, &env.merged) {
-        flagpig::start(
-            stage,
-            instance,
-            connector::checkout(mode, &env.merged).is_some(),
-        )?;
+        flagpig::start(stage, instance)?;
     }
     // Containers on a fresh start are new, so they start on the binaries built
     // above. (Reloading binaries into a running stack is `reload_services`' job.)
@@ -576,6 +573,13 @@ pub(crate) fn bring_up(
     }
     if mode.spec().runs_local_infra && !stage.is_dry_run() {
         passwords_vault::provision_teams(stage, instance)?;
+        // After the backend answers: the catalog routes are the harness's.
+        catalog::bootstrap(
+            stage,
+            instance,
+            connector::checkout(mode, &env.merged).is_some(),
+            &env.merged,
+        )?;
     }
     if let Some(handle) = computers_lane {
         stage.run_step("Building the computer images (background)", move || {

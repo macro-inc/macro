@@ -3,8 +3,8 @@
 
 use crate::service::ImportMcpTools;
 use agent_session_core::model::AgentSessionId;
-use connectors_core::service::McpConnectionsService;
 use import_notion_core::{model::ImportScope, ports::NotionConnections};
+use integrations_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::time::Duration;
 use uuid::Uuid;

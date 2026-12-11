@@ -3,7 +3,7 @@
 use super::actor::{Reach, UNKNOWN_OUTCOME, traced_exchange};
 use super::*;
 use crate::model::{McpCaller, calls_connect_tool, tool_error_result};
-use connectors_core::models::Selection;
+use integrations_core::models::Selection;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 
@@ -66,6 +66,7 @@ where
             .ok_or(EgressError::Unauthenticated("actor transport unavailable"))?;
         match traced_exchange(
             transport.as_ref(),
+            self.audit.as_ref(),
             McpCaller::Account,
             user.clone(),
             upstream,

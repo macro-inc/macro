@@ -1,0 +1,404 @@
+use super::*;
+use crate::test_support::{INTERNAL_KEY, NameIsToken, authorization};
+use axum::body::{Body, to_bytes};
+use axum::http::Request;
+use integrations_core::catalog_admin::CatalogAdmin;
+use integrations_core::models::{ConnectStep, ConnectorKey};
+use integrations_core::ports::{CatalogChange, CatalogWriter};
+use integrations_core::serving::SourceApp;
+use integrations_core::source::{
+    ApiTraits, ConnectRequest, ConnectionChange, Finish, Finished, Provider, Registered, Removal,
+    RemoveMode, Source, SourceConnection, SourceInfo, SourceSet, UserId,
+};
+use rootcause::{Report, report};
+use serde_json::{Value, json};
+use std::sync::Mutex;
+use tower::ServiceExt as _;
+
+const HOSTED: SourceId = SourceId::new("hosted");
+const BROKER: SourceId = SourceId::new("broker");
+const DEPRECATED: SourceId = SourceId::new("old_broker");
+
+/// Linear served by the hosted source, with a deprecated row on an old one.
+fn table() -> CatalogTable {
+    let row = |source| {
+        IntegrationRow::healthy(
+            ConnectorId::parse("linear").unwrap(),
+            source,
+            SourceAppId::parse("linear").unwrap(),
+        )
+    };
+    CatalogTable::new(
+        [HOSTED, BROKER, DEPRECATED]
+            .into_iter()
+            .map(SourceState::healthy),
+        [
+            row(HOSTED),
+            row(DEPRECATED).with_status(ServingStatus::Deprecated),
+        ],
+    )
+    .unwrap()
+}
+
+/// A source listing Linear with fixed endpoints; nothing else is asked.
+struct Listing(SourceId, &'static [&'static str]);
+
+#[async_trait::async_trait]
+impl Source<()> for Listing {
+    fn info(&self) -> SourceInfo {
+        SourceInfo {
+            id: self.0,
+            provider: Provider {
+                key: "test",
+                name: "Test",
+                third_party: false,
+            },
+            api: ApiTraits::default(),
+        }
+    }
+
+    async fn apps(&self) -> Result<Vec<SourceApp>, Report> {
+        Ok(vec![SourceApp::new(
+            SourceAppId::parse("linear").unwrap(),
+            self.1.iter().map(|name| EndpointName::parse(name).unwrap()),
+            integrations_core::serving::Icon::parse("https://icons.example.com/linear.png")
+                .unwrap(),
+        )])
+    }
+
+    async fn connections(&self, _user: &UserId) -> Result<Vec<SourceConnection<()>>, Report> {
+        Err(report!("not used by the write path"))
+    }
+
+    async fn connect(&self, _request: ConnectRequest<'_>) -> Result<ConnectStep, Report> {
+        Err(report!("not used by the write path"))
+    }
+
+    async fn finish(&self, _finish: Finish<'_>) -> Result<Option<Finished>, Report> {
+        Err(report!("not used by the write path"))
+    }
+
+    async fn update(
+        &self,
+        _user: &UserId,
+        _key: &ConnectorKey,
+        _change: &ConnectionChange,
+    ) -> Result<(), Report> {
+        Err(report!("not used by the write path"))
+    }
+
+    async fn remove(
+        &self,
+        _user: &UserId,
+        _key: &ConnectorKey,
+        _mode: RemoveMode,
+    ) -> Result<Removal, Report> {
+        Err(report!("not used by the write path"))
+    }
+}
+
+#[derive(Default)]
+struct Recorder(Mutex<Vec<(CatalogChange, String, String)>>);
+
+#[async_trait::async_trait]
+impl CatalogWriter for Recorder {
+    async fn write(
+        &self,
+        change: CatalogChange,
+        _checked: Option<&CatalogTable>,
+        set_by: &str,
+        reason: &str,
+    ) -> Result<(), rootcause::Report> {
+        self.0
+            .lock()
+            .unwrap()
+            .push((change, set_by.to_owned(), reason.to_owned()));
+        Ok(())
+    }
+}
+
+struct Harness {
+    router: Router,
+    written: Arc<Recorder>,
+}
+
+fn harness() -> Harness {
+    let written = Arc::new(Recorder::default());
+    let sources = SourceSet::new(vec![
+        Registered::new(Arc::new(Listing(HOSTED, &["api", "mcp"])) as Arc<dyn Source<()>>),
+        Registered::new(Arc::new(Listing(BROKER, &["api"]))),
+        Registered::new(Arc::new(Listing(DEPRECATED, &["api", "mcp"]))),
+    ])
+    .unwrap();
+    let admin = CatalogAdmin::new(
+        Arc::new(sources),
+        Arc::clone(&written) as Arc<dyn CatalogWriter>,
+        Arc::new(table()),
+    );
+    let state: CatalogAdminRouterState<NameIsToken> =
+        CatalogAdminRouterState::new(Arc::new(admin), authorization());
+    Harness {
+        router: catalog_admin_router(state),
+        written,
+    }
+}
+
+impl Harness {
+    async fn send(
+        &self,
+        method: &str,
+        uri: &str,
+        key: Option<&str>,
+        body: Option<Value>,
+    ) -> (StatusCode, Value) {
+        let mut request = Request::builder().method(method).uri(uri);
+        if let Some(key) = key {
+            request = request.header(macro_authorization_inbound::INTERNAL_API_KEY_HEADER, key);
+        }
+        let body = match body {
+            Some(body) => {
+                request = request.header("content-type", "application/json");
+                Body::from(body.to_string())
+            }
+            None => Body::empty(),
+        };
+        let response = self
+            .router
+            .clone()
+            .oneshot(request.body(body).unwrap())
+            .await
+            .unwrap();
+        let status = response.status();
+        let bytes = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        (
+            status,
+            serde_json::from_slice(&bytes).unwrap_or(Value::Null),
+        )
+    }
+
+    fn changes(&self) -> Vec<(CatalogChange, String, String)> {
+        self.written.0.lock().unwrap().clone()
+    }
+}
+
+#[tokio::test]
+async fn only_internal_callers_reach_the_catalog() {
+    let harness = harness();
+
+    for key in [None, Some("wrong")] {
+        let (status, _) = harness
+            .send("GET", "/internal/connectors/catalog", key, None)
+            .await;
+        assert!(status.is_client_error(), "{key:?}: {status}");
+    }
+    let (status, _) = harness
+        .send(
+            "PUT",
+            "/internal/connectors/catalog/sources/broker",
+            Some("wrong"),
+            Some(json!({"status": "degraded", "setBy": "x", "reason": "y"})),
+        )
+        .await;
+    assert!(status.is_client_error());
+    assert!(harness.changes().is_empty());
+}
+
+#[tokio::test]
+async fn the_tables_are_read_whole() {
+    let harness = harness();
+
+    let (status, body) = harness
+        .send(
+            "GET",
+            "/internal/connectors/catalog",
+            Some(INTERNAL_KEY),
+            None,
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["sources"].as_array().unwrap().len(), 3);
+    let rows = body["integrations"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["integration"], "linear");
+    assert_eq!(rows[0]["source"], "hosted");
+    assert_eq!(rows[0]["sourceApp"], "linear");
+    assert_eq!(rows[0]["status"], "healthy");
+    assert_eq!(rows[0]["partOf"], Value::Null);
+    assert_eq!(rows[1]["source"], "old_broker");
+    assert_eq!(rows[1]["status"], "deprecated");
+}
+
+#[tokio::test]
+async fn a_source_outage_is_written_with_who_and_why() {
+    let harness = harness();
+
+    let (status, _) = harness
+        .send(
+            "PUT",
+            "/internal/connectors/catalog/sources/broker",
+            Some(INTERNAL_KEY),
+            Some(json!({
+                "status": "degraded",
+                "userCopy": "Some apps are having trouble.",
+                "setBy": "oncall",
+                "reason": "vendor incident",
+            })),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(
+        harness.changes(),
+        vec![(
+            CatalogChange::SourceStatus {
+                source: BROKER,
+                status: ServingStatus::Degraded,
+                user_copy: Some("Some apps are having trouble.".to_owned()),
+            },
+            "oncall".to_owned(),
+            "vendor incident".to_owned(),
+        )]
+    );
+}
+
+#[tokio::test]
+async fn unknown_values_are_bad_requests() {
+    let harness = harness();
+    let note = |body: Value| {
+        let mut body = body;
+        body["setBy"] = json!("oncall");
+        body["reason"] = json!("test");
+        Some(body)
+    };
+
+    for (method, uri, body) in [
+        (
+            "PUT",
+            "/internal/connectors/catalog/sources/broker",
+            note(json!({"status": "down"})),
+        ),
+        (
+            "PUT",
+            "/internal/connectors/catalog/integrations",
+            note(json!({"rows": [{
+                "integration": "Linear", "source": "hosted", "sourceApp": "linear",
+                "status": "healthy",
+            }]})),
+        ),
+        (
+            "PUT",
+            "/internal/connectors/catalog/integrations",
+            note(json!({"rows": [{
+                "integration": "linear", "source": "hosted", "sourceApp": "linear",
+                "status": "healthy", "partOf": "Google",
+            }]})),
+        ),
+        (
+            "POST",
+            "/internal/connectors/catalog/integrations/linear/move",
+            note(json!({"source": "broker", "sourceApp": " linear"})),
+        ),
+        (
+            "POST",
+            "/internal/connectors/catalog/integrations/linear/move",
+            Some(json!({"source": "broker", "sourceApp": "linear", "setBy": "", "reason": "x"})),
+        ),
+    ] {
+        let (status, _) = harness.send(method, uri, Some(INTERNAL_KEY), body).await;
+        assert_eq!(status, StatusCode::BAD_REQUEST, "{method} {uri}");
+    }
+    assert!(harness.changes().is_empty());
+}
+
+#[tokio::test]
+async fn a_move_that_drops_an_endpoint_conflicts() {
+    let harness = harness();
+
+    // The broker lists Linear's API only; the hosted source serves its MCP
+    // too.
+    let (status, body) = harness
+        .send(
+            "POST",
+            "/internal/connectors/catalog/integrations/linear/move",
+            Some(INTERNAL_KEY),
+            Some(json!({
+                "source": "broker", "sourceApp": "linear",
+                "setBy": "oncall", "reason": "move",
+            })),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert!(body["message"].as_str().unwrap().contains("mcp"));
+    assert!(harness.changes().is_empty());
+}
+
+#[tokio::test]
+async fn rows_a_source_does_not_list_and_unknown_sources_are_unprocessable() {
+    let harness = harness();
+
+    let (status, _) = harness
+        .send(
+            "PUT",
+            "/internal/connectors/catalog/integrations",
+            Some(INTERNAL_KEY),
+            Some(json!({
+                "rows": [{
+                    "integration": "notion", "source": "hosted", "sourceApp": "notion",
+                    "status": "healthy",
+                }],
+                "setBy": "oncall",
+                "reason": "add",
+            })),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+
+    let (status, _) = harness
+        .send(
+            "PUT",
+            "/internal/connectors/catalog/sources/merge",
+            Some(INTERNAL_KEY),
+            Some(json!({"status": "degraded", "setBy": "oncall", "reason": "test"})),
+        )
+        .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(harness.changes().is_empty());
+}
+
+#[tokio::test]
+async fn an_integration_outage_is_written_as_its_row() {
+    let harness = harness();
+
+    let (status, _) = harness
+        .send(
+            "PUT",
+            "/internal/connectors/catalog/integrations",
+            Some(INTERNAL_KEY),
+            Some(json!({
+                "rows": [{
+                    "integration": "linear", "source": "hosted", "sourceApp": "linear",
+                    "status": "degraded",
+                    "userCopy": "Linear is having trouble.",
+                    "endpoints": {"tools": "mcp"},
+                }],
+                "setBy": "oncall",
+                "reason": "vendor incident",
+            })),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let changes = harness.changes();
+    let [(CatalogChange::Rows(rows), set_by, _)] = changes.as_slice() else {
+        panic!("one change of rows: {changes:?}");
+    };
+    assert_eq!(set_by, "oncall");
+    assert_eq!(rows[0].status, ServingStatus::Degraded);
+    assert_eq!(rows[0].part_of, None);
+    assert_eq!(
+        rows[0].endpoints[&EndpointName::parse("tools").unwrap()],
+        "mcp"
+    );
+}

@@ -6247,7 +6247,7 @@
           },
           "appSlug": {
             "type": "string",
-            "description": "The Pipedream app slug the owner connected, e.g. `notion`."
+            "description": "The app the owner connected, by its catalog id, e.g. `notion`."
           }
         }
       },

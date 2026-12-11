@@ -9,6 +9,7 @@ import {
   type CatalogApp,
   createConnectorCatalogSearch,
 } from '@queries/connectors';
+import { catalogAppConnectable } from '@queries/connectors/availability';
 import type { AgentMcpServer } from '@service-storage/generated/schemas/agentMcpServer';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -19,6 +20,7 @@ import {
   mcpServerConnectionState,
   removeMcpServer,
 } from './agentMcpServers';
+import { catalogStatusLabel } from './connections/notices';
 import { ConnectAction, StatusDot } from './integration-ui';
 import { IntegrationRow } from './primitives';
 
@@ -49,6 +51,7 @@ export function ConnectorAppPicker(props: {
   const searching = () => catalog.searchInput().trim().length > 0;
 
   const pick = (entry: CatalogApp) => {
+    if (!catalogAppConnectable(entry)) return;
     props.onChange(
       addMcpServer(props.selected, catalogEntryToMcpServer(entry))
     );
@@ -162,23 +165,30 @@ export function ConnectorAppPicker(props: {
   );
 }
 
+/**
+ * One search result. An app that can't be connected now is listed greyed
+ * and can't be picked: an agent or routine could never use it.
+ */
 function CatalogResult(props: {
   entry: CatalogApp;
   connected: boolean;
   onPick: () => void;
 }) {
+  const unavailable = () => catalogStatusLabel(props.entry);
   return (
     <button
       type="button"
       role="option"
       aria-selected={false}
-      class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-hover focus-visible:bg-active outline-none"
+      aria-disabled={unavailable() !== undefined}
+      disabled={unavailable() !== undefined}
+      class="flex w-full items-center gap-3 px-3 py-2 text-left hover:bg-hover focus-visible:bg-active outline-none disabled:cursor-default disabled:opacity-60 disabled:hover:bg-transparent"
       onClick={() => props.onPick()}
     >
       <ConnectorIcon
         appSlug={props.entry.slug}
         iconUrl={props.entry.iconUrl}
-        class="size-4"
+        class={unavailable() ? 'size-4 grayscale' : 'size-4'}
       />
       <span class="min-w-0 flex-1">
         <span class="block truncate text-sm text-ink">{props.entry.name}</span>
@@ -192,7 +202,12 @@ function CatalogResult(props: {
           )}
         </Show>
       </span>
-      <Show when={props.connected}>
+      <Show when={unavailable()}>
+        {(label) => (
+          <span class="shrink-0 text-xs text-ink-muted">{label()}</span>
+        )}
+      </Show>
+      <Show when={props.connected && !unavailable()}>
         <span class="flex items-center gap-1.5 text-xs text-ink-muted">
           <StatusDot state="connected" label="Connected" />
           Connected

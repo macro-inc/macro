@@ -2,10 +2,10 @@
 //! in turn through the real connectors services over `FakeConnectors`.
 
 use super::*;
-use connectors_core::models::{ApiBytesResponse, ApiResponse};
-use connectors_outbound::composition::Connectors;
-use connectors_outbound::fake::{FakeConnection, FakeConnectors};
 use http::{HeaderMap, StatusCode};
+use integration_catalog::fake::{FakeConnection, FakeConnectors};
+use integrations_core::mcp_runtime::Connectors;
+use integrations_core::models::{ApiBytesResponse, ApiResponse};
 use std::sync::Mutex;
 
 fn user() -> MacroUserIdStr<'static> {
@@ -74,7 +74,7 @@ async fn inventory_keeps_my_drive_parents_first_and_counts_the_rest() {
     let seen = Mutex::new(Vec::new());
 
     let inventory = connections(service)
-        .inventory(&user(), &|progress| {
+        .inventory(&user(), "job", &|progress| {
             seen.lock().unwrap().push(progress.items)
         })
         .await
@@ -144,7 +144,9 @@ async fn a_repeated_page_token_fails_the_read() {
     let page = answer(StatusCode::OK, r#"{"nextPageToken":"same","files":[]}"#);
     let (_, service) = connected(vec![fixture("root"), page.clone(), page]);
 
-    let read = connections(service).inventory(&user(), &|_| {}).await;
+    let read = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
 
     assert!(matches!(read, Err(DriveError::Decode(_))));
 }
@@ -161,7 +163,7 @@ async fn an_unreadable_item_is_skipped_with_a_warning_that_names_nothing() {
     let (_, service) = connected(vec![fixture("root"), page]);
 
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap();
 
@@ -186,6 +188,7 @@ async fn export_checks_the_doc_can_be_downloaded_then_keeps_the_bytes() {
     let markdown = connections(service)
         .export(
             &user(),
+            "job",
             &id("1DocPlan00000000001"),
             ExportFormat::Markdown,
             1024,
@@ -212,7 +215,7 @@ async fn download_keeps_a_binary_byte_for_byte() {
     let (fake, service) = connected(vec![now(Some(pdf.len() as u64), true), bytes(&pdf)]);
 
     let downloaded = connections(service)
-        .download(&user(), &id("1PdfBrief0000000001"), 1024)
+        .download(&user(), "job", &id("1PdfBrief0000000001"), 1024)
         .await
         .unwrap();
 
@@ -228,7 +231,7 @@ async fn a_file_that_grew_past_the_limit_since_planning_is_not_downloaded() {
     let (fake, service) = connected(vec![now(Some(11), true)]);
 
     let downloaded = connections(service)
-        .download(&user(), &id("1PdfBrief0000000001"), 10)
+        .download(&user(), "job", &id("1PdfBrief0000000001"), 10)
         .await;
 
     assert!(matches!(
@@ -244,7 +247,7 @@ async fn a_file_without_a_size_is_not_downloaded() {
     let (fake, service) = connected(vec![now(None, true)]);
 
     let downloaded = connections(service)
-        .download(&user(), &id("1PdfBrief0000000001"), 10)
+        .download(&user(), "job", &id("1PdfBrief0000000001"), 10)
         .await;
 
     assert!(matches!(downloaded, Err(DriveError::SizeUnknown)));
@@ -257,7 +260,7 @@ async fn a_body_longer_than_the_size_drive_listed_is_dropped_at_the_limit() {
     let (_, service) = connected(vec![now(Some(10), true), bytes(&[0_u8; 11])]);
 
     let downloaded = connections(service)
-        .download(&user(), &id("1PdfBrief0000000001"), 10)
+        .download(&user(), "job", &id("1PdfBrief0000000001"), 10)
         .await;
 
     assert!(matches!(
@@ -272,11 +275,12 @@ async fn an_item_whose_owner_turned_off_downloads_is_never_read() {
     let drive = connections(service);
 
     let file = drive
-        .download(&user(), &id("1PdfBrief0000000001"), 10)
+        .download(&user(), "job", &id("1PdfBrief0000000001"), 10)
         .await;
     let doc = drive
         .export(
             &user(),
+            "job",
             &id("1DocPlan00000000001"),
             ExportFormat::Markdown,
             10,
@@ -319,18 +323,18 @@ async fn refusals_map_to_typed_drive_errors_that_carry_no_google_text() {
     let drive = connections(service);
     let doc = id("1DocPlan00000000001");
 
-    let scope = drive.inventory(&user(), &|_| {}).await;
+    let scope = drive.inventory(&user(), "job", &|_| {}).await;
     let too_large = drive
-        .export(&user(), &doc, ExportFormat::Markdown, 1024)
+        .export(&user(), "job", &doc, ExportFormat::Markdown, 1024)
         .await;
     let item_denied = drive
-        .export(&user(), &doc, ExportFormat::Markdown, 1024)
+        .export(&user(), "job", &doc, ExportFormat::Markdown, 1024)
         .await;
     let expired = drive
-        .export(&user(), &doc, ExportFormat::Markdown, 1024)
+        .export(&user(), "job", &doc, ExportFormat::Markdown, 1024)
         .await;
     let gone = drive
-        .export(&user(), &doc, ExportFormat::Markdown, 1024)
+        .export(&user(), "job", &doc, ExportFormat::Markdown, 1024)
         .await;
 
     assert!(matches!(scope, Err(DriveError::MissingScope)));
@@ -363,7 +367,7 @@ async fn quota_and_outages_that_outlast_every_retry_keep_their_kind() {
     let drive = connections(service);
 
     for expected in ["quota", "busy", "down"] {
-        let read = drive.inventory(&user(), &|_| {}).await;
+        let read = drive.inventory(&user(), "job", &|_| {}).await;
         match expected {
             "quota" | "busy" => assert!(matches!(read, Err(DriveError::RateLimited)), "{read:?}"),
             _ => assert!(matches!(read, Err(DriveError::Unavailable)), "{read:?}"),
@@ -386,7 +390,7 @@ async fn a_rejected_page_token_starts_the_listing_over() {
     ]);
 
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap();
 
@@ -406,7 +410,7 @@ async fn an_empty_page_in_the_middle_is_followed_to_the_next() {
     let (_, service) = connected(vec![fixture("root"), empty, fixture("files_page2")]);
 
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap();
 
@@ -425,7 +429,9 @@ async fn a_listing_google_keeps_marking_incomplete_fails_as_incomplete() {
         partial,
     ]);
 
-    let read = connections(service).inventory(&user(), &|_| {}).await;
+    let read = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
 
     assert!(
         matches!(read, Err(DriveError::ListingIncomplete)),
@@ -445,7 +451,7 @@ async fn an_item_without_download_capability_is_listed_as_such() {
     );
 
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap();
 
@@ -472,7 +478,7 @@ async fn a_user_without_drive_is_not_connected() {
 
     assert!(!drive.connected(&user()).await.unwrap());
     assert!(matches!(
-        drive.inventory(&user(), &|_| {}).await,
+        drive.inventory(&user(), "job", &|_| {}).await,
         Err(DriveError::NotConnected)
     ));
 }
@@ -494,7 +500,7 @@ async fn a_drive_connection_that_cannot_download_files_is_not_connected() {
 
     assert!(!drive.connected(&user()).await.unwrap());
     assert!(matches!(
-        drive.inventory(&user(), &|_| {}).await,
+        drive.inventory(&user(), "job", &|_| {}).await,
         Err(DriveError::NotConnected)
     ));
 }
@@ -520,9 +526,9 @@ async fn googles_structured_reasons_decide_not_the_text_around_them() {
     let (fake, service) = connected(vec![daily, denied, scope]);
     let drive = connections(service);
 
-    let daily = drive.inventory(&user(), &|_| {}).await;
-    let denied = drive.inventory(&user(), &|_| {}).await;
-    let scope = drive.inventory(&user(), &|_| {}).await;
+    let daily = drive.inventory(&user(), "job", &|_| {}).await;
+    let denied = drive.inventory(&user(), "job", &|_| {}).await;
+    let scope = drive.inventory(&user(), "job", &|_| {}).await;
 
     assert!(matches!(daily, Err(DriveError::ProjectQuota)), "{daily:?}");
     assert!(
@@ -542,7 +548,9 @@ async fn a_paging_error_that_is_not_about_the_token_is_not_restarted() {
     );
     let (fake, service) = connected(vec![fixture("root"), fixture("files_page1"), bad]);
 
-    let read = connections(service).inventory(&user(), &|_| {}).await;
+    let read = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
 
     assert!(
         matches!(
@@ -569,7 +577,9 @@ async fn a_token_google_keeps_rejecting_fails_the_listing_as_incomplete() {
     }
     let (_, service) = connected(answers);
 
-    let read = connections(service).inventory(&user(), &|_| {}).await;
+    let read = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
 
     assert!(
         matches!(read, Err(DriveError::ListingIncomplete)),
@@ -597,7 +607,7 @@ async fn an_invalid_value_without_a_location_on_a_continuation_restarts_the_list
     ]);
 
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap();
 
@@ -609,7 +619,9 @@ async fn an_invalid_value_without_a_location_on_a_continuation_restarts_the_list
 async fn the_same_answer_on_the_first_page_is_not_a_paging_token_and_fails() {
     let (fake, service) = connected(vec![fixture("root"), stale_token()]);
 
-    let read = connections(service).inventory(&user(), &|_| {}).await;
+    let read = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
 
     assert!(
         matches!(read, Err(DriveError::InvalidValue { page_token: None })),
@@ -629,11 +641,12 @@ async fn an_item_moved_to_the_trash_since_planning_is_never_read() {
     let drive = connections(service);
 
     let file = drive
-        .download(&user(), &id("1PdfBrief0000000001"), 10)
+        .download(&user(), "job", &id("1PdfBrief0000000001"), 10)
         .await;
     let doc = drive
         .export(
             &user(),
+            "job",
             &id("1DocPlan00000000001"),
             ExportFormat::Markdown,
             10,
@@ -653,6 +666,7 @@ async fn an_export_longer_than_its_limit_is_too_large() {
     let exported = connections(service)
         .export(
             &user(),
+            "job",
             &id("1DocPlan00000000001"),
             ExportFormat::Markdown,
             10,
@@ -669,11 +683,10 @@ async fn an_export_longer_than_its_limit_is_too_large() {
 /// Google's products, Drive among them.
 fn google_on_the_connector(fake: FakeConnectors) -> FakeConnectors {
     fake.with_connector_provider("google", true, &["drive", "docs", "sheets"])
-        .with_connect_v2_enabled(&user())
 }
 
 #[tokio::test]
-async fn on_connect_v2_drive_is_read_through_the_connectors_google() {
+async fn drive_is_read_through_the_connectors_google() {
     let pdf = b"%PDF-1.7 fake".to_vec();
     let fake = google_on_the_connector(FakeConnectors::new()).with_connection(
         &user(),
@@ -688,10 +701,10 @@ async fn on_connect_v2_drive_is_read_through_the_connectors_google() {
     let drive = connections(Arc::new(fake.build()));
 
     assert!(drive.connected(&user()).await.unwrap());
-    let inventory = drive.inventory(&user(), &|_| {}).await.unwrap();
+    let inventory = drive.inventory(&user(), "job", &|_| {}).await.unwrap();
     assert_eq!(inventory.root, id("0AFakeRootFolder01Uk9PVA"));
     let downloaded = drive
-        .download(&user(), &id("1PdfBrief0000000001"), 1024)
+        .download(&user(), "job", &id("1PdfBrief0000000001"), 1024)
         .await
         .unwrap();
 
@@ -707,14 +720,14 @@ async fn on_connect_v2_drive_is_read_through_the_connectors_google() {
 }
 
 #[tokio::test]
-async fn on_connect_v2_a_pipedream_drive_connection_is_not_connected() {
+async fn a_drive_connection_beside_the_connectors_google_is_not_connected() {
     let fake = google_on_the_connector(FakeConnectors::new())
         .with_connection(&user(), FakeConnection::app(DRIVE_APP));
     let drive = connections(Arc::new(fake.build()));
 
     assert!(!drive.connected(&user()).await.unwrap());
     assert!(matches!(
-        drive.inventory(&user(), &|_| {}).await,
+        drive.inventory(&user(), "job", &|_| {}).await,
         Err(DriveError::NotConnected)
     ));
 }

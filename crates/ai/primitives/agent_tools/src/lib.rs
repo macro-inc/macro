@@ -13,7 +13,6 @@ use ai_toolset::schema::{FrontendSchemas, ToolSchemaGenerator, frontend_schemas_
 mod test;
 
 mod build_context;
-pub mod connectors_config;
 pub mod crm_csv_files;
 mod crm_import;
 mod deferred;
@@ -330,7 +329,8 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
     // Only Macro's own agents connect servers for the user.
     let toolset = match host {
         AiHost::Chat | AiHost::AgentSession => toolset
-            .add_tool::<connectors_inbound::toolset::ConnectMcpServer, ToolConnectorToolContext>(),
+            .add_tool::<integrations_inbound::toolset::ConnectMcpServer, ToolConnectorToolContext>(
+        ),
         AiHost::ChannelBot | AiHost::Mcp => toolset,
     };
     let toolset = match host {
@@ -358,7 +358,7 @@ fn tools_for_inner(host: AiHost, code_mode_direct: bool) -> ToolSetWithPrompt {
     // the permitted connector list before the next turn after authorization.
     let toolset = match host {
         AiHost::AgentSession => toolset
-            .add_tool::<connectors_inbound::toolset::DiscoverConnectors, ToolConnectorToolContext>(
+            .add_tool::<integrations_inbound::toolset::DiscoverConnectors, ToolConnectorToolContext>(
             ),
         AiHost::Chat | AiHost::ChannelBot | AiHost::Mcp => toolset,
     };

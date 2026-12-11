@@ -1,0 +1,35 @@
+id: rust-integrations-plumbing-in-catalog-only
+language: rust
+severity: error
+message: Only the source crates and `integration_catalog` use `integrations_outbound`; depend on `integrations_core`'s services, ports and types (or `integration_catalog`'s fake in tests).
+note: |-
+  `integrations_outbound` is the plumbing the sources share (the
+  `mcp_servers` table, OAuth sign-ins, guarded HTTP, the audit sink, app
+  metadata). Consumers of integrations depend only on `integrations_core`:
+  the services as composed (`integrations_core::mcp_runtime::Connectors`),
+  their ports and types. A composition root gets the rest from
+  `integration_catalog`. `cargo x deps` refuses a normal dependency on it
+  from anywhere else (layer `integration_plumbing`); this rule also covers
+  tests and dev-dependencies.
+ignores:
+  - crates/integrations/integration_catalog/**
+  - crates/integrations/sources/**
+  - crates/integrations/integrations/outbound/**
+rule:
+  any:
+    - kind: use_declaration
+      regex: '^use\s+(::)?(integrations_outbound\b|\{[^}]*\bintegrations_outbound\b)'
+    - kind: scoped_identifier
+      regex: '^(::)?integrations_outbound::'
+      not:
+        any:
+          - inside:
+              kind: scoped_identifier
+          - inside:
+              kind: use_declaration
+              stopBy: end
+    - kind: scoped_type_identifier
+      has:
+        field: path
+        kind: identifier
+        regex: ^integrations_outbound$

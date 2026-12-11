@@ -1,8 +1,8 @@
 use super::*;
-use connectors_core::models::ApiResponse;
 use http::StatusCode;
+use integrations_core::models::ApiResponse;
 use serde_json::json;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 #[path = "../../../import_tracker/test_support.rs"]
 mod support;
 
@@ -24,7 +24,7 @@ async fn inventory(
 ) -> (FakeConnectors, Result<Inventory, TrackerError>) {
     let (fake, service) = support::connected("clickup", responses);
     let found = ClickupConnections::new(service)
-        .inventory(&support::user(), &|_, _| {})
+        .inventory(&support::user(), "job", &|_, _| {})
         .await;
     (fake, found)
 }
@@ -598,7 +598,7 @@ async fn an_inventory_needs_a_connection_with_api_access() {
         FakeConnectors::new().with_connection(&user, FakeConnection::app("clickup").disabled());
     assert!(matches!(
         ClickupConnections::new(Arc::new(disabled.build()))
-            .inventory(&user, &|_, _| {})
+            .inventory(&user, "job", &|_, _| {})
             .await,
         Err(TrackerError::NotConnected)
     ));
@@ -609,7 +609,7 @@ async fn an_inventory_needs_a_connection_with_api_access() {
         .with_connection(&user, FakeConnection::app("clickup"));
     assert!(matches!(
         ClickupConnections::new(Arc::new(overlaid.build()))
-            .inventory(&user, &|_, _| {})
+            .inventory(&user, "job", &|_, _| {})
             .await,
         Err(TrackerError::NotConnected)
     ));

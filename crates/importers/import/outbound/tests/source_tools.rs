@@ -1,5 +1,5 @@
-use connectors_outbound::fake::{FakeConnection, FakeConnectors};
 use import_core::{models::ImportSource, service::source_tools};
+use integration_catalog::fake::{FakeConnection, FakeConnectors};
 use macro_user_id::user_id::MacroUserIdStr;
 
 /// A source's tools come from the one connection the connectors services
@@ -10,7 +10,7 @@ async fn source_tools_load_only_the_counted_connection() {
     let tools = |fake: FakeConnectors| {
         let user = user.clone();
         async move {
-            source_tools(&fake.build(), &user, ImportSource::Notion)
+            source_tools(&fake.build(), &user, ImportSource::Notion, "job")
                 .await
                 .unwrap()
                 .map(|tools| {

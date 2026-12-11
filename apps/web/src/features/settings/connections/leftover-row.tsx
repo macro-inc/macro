@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectedAppIcon } from '@core/connectors/ConnectedAppIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
@@ -11,7 +12,6 @@ import { Button, Dialog, Panel } from '@ui';
 import { createSignal, type JSX } from 'solid-js';
 import { match } from 'ts-pattern';
 import { ConnectAction } from '../integration-ui';
-import { TEMPORARILY_UNAVAILABLE } from './catalog-rows';
 import {
   type ConnectionMenuItem,
   ConnectionRowActions,
@@ -28,25 +28,35 @@ import {
   surfaceKinds,
 } from './integrations-list';
 import type { Leftover } from './model';
+import { mustReconnect, reconnectAsked } from './notices';
+import { RowNotices } from './row-notices';
 
 const AGENT_APP_DESCRIPTION =
   'Agents can use this app when you ask them to. Nothing is copied into Macro.';
 
+/** The badges for a connected app: what its connection provides. */
+export function leftoverAppKinds(surfaces: {
+  mcp: boolean;
+  api: boolean;
+}): IntegrationKind[] {
+  return surfaceKinds(surfaces);
+}
+
 /**
- * The badges for a connected app: on the connector service (`connectV2`),
- * what its provider offers; otherwise `mcp`, as before.
+ * A connection that no longer works and can't be made again: the server
+ * asks for a reconnect but nothing takes new connections to the app. Only
+ * removing it is left.
  */
-export function leftoverAppKinds(
-  surfaces: { mcp: boolean; api: boolean },
-  connectV2: boolean
-): IntegrationKind[] {
-  return connectV2 ? surfaceKinds(surfaces) : ['mcp'];
+export function leftoverUnusable(leftover: Leftover): boolean {
+  return (
+    leftover.kind === 'app' &&
+    !leftover.connectable &&
+    mustReconnect(leftover.notices)
+  );
 }
 
 export function LeftoverRow(props: {
   leftover: Leftover;
-  /** Whether the user is on the connector service (`connect-v2`). */
-  connectV2?: boolean;
   /**
    * What a connected app's grant reaches (`Drive, Docs, Sheets`), when the
    * catalog lists several products for it.
@@ -150,6 +160,14 @@ export function LeftoverRow(props: {
     icon: 'rename',
   });
 
+  // The server says whether connecting the app again goes anywhere; a
+  // server added by URL can always be signed in to again.
+  const reconnectable = () =>
+    props.leftover.kind === 'app' ? props.leftover.connectable : true;
+
+  const reconnectItems = (): ConnectionMenuItem[] =>
+    reconnectable() ? [reconnectItem()] : [];
+
   const reconnectItem = (): ConnectionMenuItem => ({
     label: 'Reconnect',
     icon: 'reconnect',
@@ -222,45 +240,71 @@ export function LeftoverRow(props: {
       .exhaustive();
 
   const appActions = (): JSX.Element =>
-    props.leftover.kind === 'app' && props.leftover.temporarilyUnavailable
+    leftoverUnusable(props.leftover)
       ? unavailableAppActions()
       : availableAppActions();
 
-  // While the app's only source is down, nothing on it works except
-  // letting it go.
+  // Nothing on a connection that can't be made again works except letting
+  // it go.
   const unavailableAppActions = (): JSX.Element => (
     <ConnectionRowActions items={[disconnectItem()]} />
   );
+
+  // The catalog asks this connection to be made again: connecting runs the
+  // normal flow, which the server sends to how the app is served now.
+  const reconnectAction = (): JSX.Element => (
+    <ConnectAction
+      label={t('settingsIntegrations.reconnect')}
+      ariaLabel={t('settingsIntegrations.reconnectNamed', {
+        app: props.leftover.title,
+      })}
+      onClick={startConnect}
+      loading={connectBusy()}
+      disabled={busy()}
+    />
+  );
+
+  const connectedAppPrimary = (): JSX.Element | undefined => {
+    if (reconnectAsked(props.leftover.notices))
+      return reconnectable() ? reconnectAction() : undefined;
+    if (props.leftover.kind === 'app' && props.leftover.needsMoreAccess)
+      return (
+        <ConnectAction
+          label="Grant access"
+          onClick={startConnect}
+          disabled={busy()}
+        />
+      );
+    return undefined;
+  };
 
   const availableAppActions = (): JSX.Element =>
     match(props.leftover.status)
       .with('not-connected', 'action-required', () => (
         <ConnectionRowActions
           primary={
-            <ConnectAction
-              label="Connect"
-              onClick={
-                props.leftover.status === 'not-connected'
-                  ? startFirstConnect
-                  : startConnect
-              }
-              disabled={busy()}
-            />
+            mustReconnect(props.leftover.notices) ? (
+              reconnectable() ? (
+                reconnectAction()
+              ) : undefined
+            ) : (
+              <ConnectAction
+                label="Connect"
+                onClick={
+                  props.leftover.status === 'not-connected'
+                    ? startFirstConnect
+                    : startConnect
+                }
+                disabled={busy()}
+              />
+            )
           }
           items={[disconnectItem()]}
         />
       ))
       .with('connected', () => (
         <ConnectionRowActions
-          primary={
-            props.leftover.kind === 'app' && props.leftover.needsMoreAccess ? (
-              <ConnectAction
-                label="Grant access"
-                onClick={startConnect}
-                disabled={busy()}
-              />
-            ) : undefined
-          }
+          primary={connectedAppPrimary()}
           items={[
             {
               label: 'Disable',
@@ -268,7 +312,7 @@ export function LeftoverRow(props: {
               disabled: busy(),
               icon: 'disable',
             },
-            reconnectItem(),
+            ...reconnectItems(),
             disconnectItem(),
           ]}
         />
@@ -283,7 +327,7 @@ export function LeftoverRow(props: {
               disabled={busy()}
             />
           }
-          items={[reconnectItem(), disconnectItem()]}
+          items={[...reconnectItems(), disconnectItem()]}
         />
       ))
       .exhaustive();
@@ -323,6 +367,7 @@ export function LeftoverRow(props: {
           description={item.subtitle}
           status={status()}
           statusLabel={statusLabel()}
+          notices={<RowNotices notices={item.notices} app={item.title} />}
           provider={provider()}
           muted={status() === 'disconnected'}
         >
@@ -333,16 +378,27 @@ export function LeftoverRow(props: {
         <IntegrationListRow
           icon={<ConnectedAppIcon appSlug={item.appSlug} class="size-5" />}
           name={item.title}
-          kind={leftoverAppKinds(item.surfaces, props.connectV2 ?? false)}
+          kind={leftoverAppKinds(item.surfaces)}
           description={props.products ?? AGENT_APP_DESCRIPTION}
-          status={item.temporarilyUnavailable ? 'available' : status()}
+          status={leftoverUnusable(item) ? 'available' : status()}
           statusLabel={
-            item.temporarilyUnavailable
-              ? TEMPORARILY_UNAVAILABLE
+            leftoverUnusable(item)
+              ? t('settingsIntegrations.statusUnavailable')
               : statusLabel()
           }
+          notices={
+            <RowNotices
+              notices={
+                // It can't be connected again, so say that, not "reconnect".
+                leftoverUnusable(item)
+                  ? [{ kind: 'unavailable' }]
+                  : item.notices
+              }
+              app={item.title}
+            />
+          }
           provider={provider()}
-          muted={item.temporarilyUnavailable || status() === 'disconnected'}
+          muted={leftoverUnusable(item) || status() === 'disconnected'}
         >
           {actions()}
         </IntegrationListRow>

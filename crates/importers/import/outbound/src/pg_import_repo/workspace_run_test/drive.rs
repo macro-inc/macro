@@ -229,6 +229,7 @@ impl DriveConnections for Reader {
     async fn inventory(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> std::result::Result<Inventory, DriveError> {
         *self.listings.lock().unwrap() += 1;
@@ -254,6 +255,7 @@ impl DriveConnections for Reader {
     async fn export(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
         file: &FileId,
         format: ExportFormat,
         limit: u64,
@@ -278,6 +280,7 @@ impl DriveConnections for Reader {
     async fn download(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
         file: &FileId,
         limit: u64,
     ) -> std::result::Result<Vec<u8>, DriveError> {

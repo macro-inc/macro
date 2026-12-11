@@ -7,7 +7,7 @@ use std::time::Duration;
 
 use import_attio_outbound::client::AttioApi;
 use import_attio_outbound::standin::AttioStandin;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 use super::hubspot::{Crm, crm_for};
 use super::*;
@@ -397,8 +397,8 @@ async fn an_adopted_run_after_the_flag_went_off_makes_no_attio_request(pool: PgP
 /// read has finished and passed its own check: in the window where planning
 /// looks up teammates' copies before staging.
 struct SwitchesAfterReading {
-    reader: AttioApi<connectors_outbound::composition::Connectors>,
-    accounts: connectors_outbound::fake::FakeAccounts,
+    reader: AttioApi<integrations_core::mcp_runtime::Connectors>,
+    accounts: integration_catalog::fake::FakeAccounts,
     owner: MacroUserIdStr<'static>,
 }
 
@@ -414,9 +414,10 @@ impl import_attio_core::AttioConnections for SwitchesAfterReading {
     async fn read(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         progress: &(dyn Fn(import_attio_core::ReadProgress) + Send + Sync),
     ) -> std::result::Result<import_attio_core::Read, import_attio_core::AttioError> {
-        let read = self.reader.read(user, progress).await?;
+        let read = self.reader.read(user, job, progress).await?;
         self.accounts.switch(&self.owner, "attio", "second");
         Ok(read)
     }

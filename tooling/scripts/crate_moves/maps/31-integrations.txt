@@ -1,0 +1,2 @@
+# Connector catalog: the connectors family becomes integrations
+crates/integrations/connectors crates/integrations/integrations

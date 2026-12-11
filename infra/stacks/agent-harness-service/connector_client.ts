@@ -45,7 +45,7 @@ export type ConnectorClientArgs = {
 
 /** `macro_kms`'s encryption context key for a ciphertext's purpose. */
 const PURPOSE_CONTEXT_KEY = 'kms:EncryptionContext:macro:purpose';
-/** `connectors_outbound::connector::grants`'s purpose. */
+/** `source_macro_connect::grants`'s purpose. */
 const GRANT_PURPOSE = 'connector-grant';
 /** ES256, the only algorithm the connector accepts for client assertions. */
 const SIGNING_ALGORITHM = 'ECDSA_SHA_256';

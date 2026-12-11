@@ -8,6 +8,9 @@
 use macro_env::Environment;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
+/// A reqwest client guarded by an [`AddressPolicy`].
+pub mod guarded;
+
 #[cfg(test)]
 mod test;
 

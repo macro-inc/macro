@@ -11,8 +11,8 @@ use axum::{
 use granola_sync_core::{models::*, service::SyncService};
 use std::sync::Arc;
 use tracing::Instrument as _;
-use {connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey};
-use {connectors_inbound::ConnectorChange, connectors_inbound::ConnectorHook};
+use {integrations_core::models::ConnectorId, integrations_core::models::ConnectorKey};
+use {integrations_inbound::ConnectorChange, integrations_inbound::ConnectorHook};
 
 #[cfg(test)]
 mod test;

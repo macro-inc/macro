@@ -42,6 +42,7 @@ impl HubspotConnections for Counting {
     async fn inventory(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
         _: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> std::result::Result<Inventory, HubspotError> {
         self.reads.fetch_add(1, Ordering::SeqCst);
@@ -114,6 +115,7 @@ impl import_tracker_core::model::TrackerConnections for CountingTracker {
     async fn inventory(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
         _: &(dyn Fn(usize, usize) + Send + Sync),
     ) -> std::result::Result<
         import_tracker_core::model::Inventory,

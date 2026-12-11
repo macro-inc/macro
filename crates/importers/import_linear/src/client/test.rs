@@ -1,13 +1,18 @@
 use super::*;
-use connectors_outbound::composition::Connectors;
+use integrations_core::mcp_runtime::Connectors;
 use strum::IntoEnumIterator;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 #[path = "../../../import_tracker/test_support.rs"]
 mod support;
 
 async fn client(service: Arc<Connectors>) -> Client<Connectors> {
     let connections = Connections::new(service, LINEAR_APP, Duration::ZERO);
-    Client::new(connections.open(&support::user()).await.unwrap())
+    Client::new(
+        connections
+            .open(&support::user(), import_job("job"))
+            .await
+            .unwrap(),
+    )
 }
 
 #[test]
@@ -99,7 +104,7 @@ async fn an_inventory_needs_a_connection_with_api_access() {
         .with_connection(&user, FakeConnection::app("linear"));
     let connections = LinearConnections::new(Arc::new(tools_only.build()));
     assert!(matches!(
-        connections.inventory(&user, &|_, _| {}).await,
+        connections.inventory(&user, "job", &|_, _| {}).await,
         Err(TrackerError::NotConnected)
     ));
 
@@ -110,7 +115,7 @@ async fn an_inventory_needs_a_connection_with_api_access() {
     let connections = LinearConnections::new(service);
     // The fake answers `{}` after the first read, which is not a page.
     assert!(matches!(
-        connections.inventory(&user, &|_, _| {}).await,
+        connections.inventory(&user, "job", &|_, _| {}).await,
         Err(TrackerError::Decode(_))
     ));
     let calls = fake.api_calls();
@@ -152,7 +157,7 @@ async fn an_unavailable_initiatives_field_is_optional_on_any_status() {
             ],
         );
         let inventory = LinearConnections::new(service)
-            .inventory(&support::user(), &|_, _| {})
+            .inventory(&support::user(), "job", &|_, _| {})
             .await
             .unwrap();
         assert_eq!(
@@ -171,7 +176,7 @@ async fn an_unavailable_initiatives_field_is_optional_on_any_status() {
     );
     assert!(matches!(
         LinearConnections::new(service)
-            .inventory(&support::user(), &|_, _| {})
+            .inventory(&support::user(), "job", &|_, _| {})
             .await,
         Err(TrackerError::Upstream { status: 400, .. })
     ));

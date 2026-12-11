@@ -9,7 +9,8 @@ use crate::model::{
 };
 use agent_session_core::model::TurnPrompter;
 use ai_toolset::actor::{ToolActor, add_actor_schema};
-use connectors_core::models::Selection;
+use integrations_core::models::Selection;
+use integrations_core::served::CallStatus;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::{Value, json};
 use tracing::Instrument as _;
@@ -171,6 +172,7 @@ where
         }
         exchange_result(
             transport.as_ref(),
+            self.audit.as_ref(),
             caller,
             acting_user,
             upstream,
@@ -336,6 +338,7 @@ where
             .ok_or(EgressError::Unauthenticated("actor transport unavailable"))?;
         match traced_exchange(
             transport.as_ref(),
+            self.audit.as_ref(),
             McpCaller::of(grant),
             user.clone(),
             upstream,
@@ -424,6 +427,7 @@ const RATE_LIMITED: &str = "The app is rate limiting the selected account; this 
 /// went, how big it was and how it ended. Never its arguments or result.
 pub(super) async fn traced_exchange(
     transport: &dyn crate::ports::ActorMcpTransport,
+    audit: Option<&std::sync::Arc<dyn integrations_core::served::AuditSink>>,
     caller: McpCaller,
     actor: macro_user_id::user_id::MacroUserIdStr<'static>,
     upstream: UpstreamCall,
@@ -465,6 +469,16 @@ pub(super) async fn traced_exchange(
         span.record("mcp.request_bytes", json_bytes(&request));
     }
     let reported = upstream.clone();
+    let (method, tool) = super::audit::rpc_of_value(&request).unwrap_or_default();
+    let audited = super::audit::AuditedExchange::start(
+        audit,
+        &upstream,
+        caller,
+        &actor,
+        destination,
+        &method,
+        &tool,
+    );
     let result = transport
         .exchange(caller, actor, upstream, request)
         .instrument(span.clone())
@@ -485,6 +499,13 @@ pub(super) async fn traced_exchange(
                 "ok"
             };
             span.record("mcp.outcome", outcome);
+            if let Some(audited) = audited {
+                audited.finish(if outcome == "ok" {
+                    CallStatus::Ok
+                } else {
+                    CallStatus::ToolError
+                });
+            }
         }
         Err(error) => {
             // The limiter's own `mcp.call_budget` span, inside this one,
@@ -496,6 +517,13 @@ pub(super) async fn traced_exchange(
             };
             span.record("mcp.outcome", outcome);
             span.record("otel.status_code", "ERROR");
+            if let Some(audited) = audited {
+                audited.finish(if matches!(error, EgressError::RateLimited { .. }) {
+                    CallStatus::RateLimited
+                } else {
+                    CallStatus::Failed
+                });
+            }
         }
     }
     result
@@ -521,8 +549,13 @@ fn json_bytes(value: &Value) -> i64 {
 /// What a failed call says: it may have run upstream before failing.
 pub(super) const UNKNOWN_OUTCOME: &str = "The selected account's tool could not complete. Its outcome may be unknown; check state before retrying writes.";
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "one exchange's parts, passed through"
+)]
 async fn exchange_result(
     transport: &dyn crate::ports::ActorMcpTransport,
+    audit: Option<&std::sync::Arc<dyn integrations_core::served::AuditSink>>,
     caller: McpCaller,
     actor: macro_user_id::user_id::MacroUserIdStr<'static>,
     upstream: UpstreamCall,
@@ -531,18 +564,27 @@ async fn exchange_result(
     listing: bool,
 ) -> Result<ProxyResponse, EgressError> {
     let id = request["id"].clone();
-    let result =
-        match traced_exchange(transport, caller, actor, upstream, destination, request).await {
-            Ok(result) => result,
-            Err(EgressError::RateLimited { .. }) if !listing => {
-                return Ok(tool_result_response(id, RATE_LIMITED.into()));
-            }
-            Err(error) if !listing => {
-                tracing::warn!(?error, "actor MCP exchange failed");
-                return Ok(tool_result_response(id, UNKNOWN_OUTCOME.into()));
-            }
-            Err(error) => return Err(error),
-        };
+    let result = match traced_exchange(
+        transport,
+        audit,
+        caller,
+        actor,
+        upstream,
+        destination,
+        request,
+    )
+    .await
+    {
+        Ok(result) => result,
+        Err(EgressError::RateLimited { .. }) if !listing => {
+            return Ok(tool_result_response(id, RATE_LIMITED.into()));
+        }
+        Err(error) if !listing => {
+            tracing::warn!(?error, "actor MCP exchange failed");
+            return Ok(tool_result_response(id, UNKNOWN_OUTCOME.into()));
+        }
+        Err(error) => return Err(error),
+    };
     if listing {
         return listing_response(id, result, destination);
     }

@@ -34,8 +34,7 @@ instead of PostHog. Design and user guide: the Feature flags section of
 - flagPig serves exactly the flags in `feature-flags.json`: an undeclared
   key is a 404 (and a CLI error); there is no way to add one but the file.
 - `FLAGPIG_ON` / `FLAGPIG_OFF` (comma-separated declared keys) set flags as
-  local values on every start; xtask uses them for the connector's rollout
-  flags. An undeclared key there stops flagPig.
+  local values on every start. An undeclared key there stops flagPig.
 - The CLI's commands, exit codes and `--json` shapes are a contract with
   agents and the docs: change them with the skill and running-locally.
 - A local edit (dashboard/CLI) beats the declared default; only edits are

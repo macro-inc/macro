@@ -1,4 +1,4 @@
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 use super::*;
 
@@ -13,9 +13,7 @@ fn app(slug: &str) -> AgentMcpServer {
     }
 }
 
-fn apps(
-    fake: &FakeConnectors,
-) -> RoutineConnectedApps<connectors_outbound::composition::Connectors> {
+fn apps(fake: &FakeConnectors) -> RoutineConnectedApps<integrations_core::mcp_runtime::Connectors> {
     RoutineConnectedApps::new(Arc::new(fake.build()))
 }
 
@@ -24,7 +22,7 @@ fn held(slug: &str) -> FakeConnection {
 }
 
 async fn sorted_slugs(
-    apps: &RoutineConnectedApps<connectors_outbound::composition::Connectors>,
+    apps: &RoutineConnectedApps<integrations_core::mcp_runtime::Connectors>,
 ) -> Vec<String> {
     let mut slugs = apps.connected_app_slugs(&owner()).await.unwrap();
     slugs.sort();

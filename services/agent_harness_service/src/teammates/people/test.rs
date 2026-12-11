@@ -390,6 +390,13 @@ impl TeamAgentManagers for ManagedByOwner {
             TeamAgentManager::NotATeammate
         })
     }
+
+    async fn managed_by(
+        &self,
+        _manager: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, NeverFails> {
+        Ok(Vec::new())
+    }
 }
 
 /// Nobody else is on the team.

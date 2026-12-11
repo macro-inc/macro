@@ -1,60 +1,44 @@
 # Nango Cloud connectors
 
 Setting up and running the Nango source of the connectors
-(`crates/integrations/connectors/outbound/src/nango`). Users on the
-`connect-v2` and `nango` flags connect an app the Nango environment has an
-integration for, through Nango's own pre-approved OAuth apps
+(`crates/integrations/sources/source_nango`). Users connect an
+app the Nango environment has an integration for, where the catalog has
+Nango serve it, through Nango's own pre-approved OAuth apps
 ("Nango-managed" credentials). Nango keeps the grant; Macro keeps a row in
 `nango_connections`. API calls go through Nango's proxy, MCP through a Nango
 agent session pinned to the connection.
 
-Nango is off until a process has `NANGO_SECRET_KEY`. Its apps are not
-configured in Macro: they are the providers of the environment's
-integrations, read from Nango (`GET /integrations`, each provider's
-`proxy.base_url` from `GET /providers/{provider}`) and cached for a minute
-per process. Creating an integration in the Nango dashboard turns its app on;
-deleting it turns the app off within a minute. The app id is Macro's id for
-the provider: its entry in `PROVIDER_APPS` (`outbound/src/nango/models.rs`;
+Nango is off until a process has `NANGO_SECRET_KEY`. Which apps Nango
+serves is the catalog's `sources` row `nango` and its `integrations` rows
+([connector catalog runbook](connector-catalog.md)), the same for every
+user: a row's `source_app` is a Nango integration key. Nango's own
+list only checks the rows: a row is offered only while the environment has
+that integration. The list is the environment's integrations, read from
+Nango (`GET /integrations`, each provider's `proxy.base_url` from
+`GET /providers/{provider}`) and cached for a minute per process
+(`sources/source_nango/src/apps.rs`). Each integration is named by a Macro app
+id, for its name and icon (`native_apps.json`) and its pinned tools: its
+provider's entry in `PROVIDER_APPS` (`sources/source_nango/src/models.rs`;
 `google-mail` is `gmail`, `google-sheet` is `google_sheets`), else its name
 with `-` as `_` (`microsoft-teams` is `microsoft_teams`), else the one
-shipped Macro app id that is the same without `_` and `-`; Nango is still
-called by the integration's key and the provider's name. A provider that is
-not an app id, or has no usable proxy base (none, not https, or one that
-depends on the connection, like a subdomain), is skipped and logged. Each
-read (the integrations, each provider) is cut off after 3 seconds
+shipped Macro app id that is the same without `_` and `-`
+(`MacroAppIds`, `outbound/src/hosted_apps.rs`). A provider that is not an app
+id, or has no usable proxy base (none, not https, or one that depends on the
+connection, like a subdomain), is skipped and logged. Each read (the
+integrations, each provider) is cut off after 3 seconds
 (`APPS_READ_TIMEOUT`), providers read together. If Nango can't be read in
-time, Nango serves no apps for 15 seconds (`APPS_RETRY_AFTER`), then is
-asked again (logged: `could not read a hosted source's apps` or `reading a
+time, it lists no apps for 15 seconds (`APPS_RETRY_AFTER`), then is asked
+again (logged: `could not read a hosted source's apps` or `reading a
 hosted source's apps timed out`, `what = nango.integrations`).
 
-No app is served by two sources: Nango follows the shared order
-`SOURCE_PRECEDENCE` (`crates/integrations/connectors/core/src/catalog.rs`):
-Macro's own (the GitHub link), then the connector service (Macro Connect),
-then Nango, then Composio. An integration for an app the connector serves
-(Slack, for example) is skipped and logged (`an app two sources serve:
-keeping the higher one`, with the app and both sources). Nango has its own
-flag, so Composio keeps an app Nango serves too (logged once per read);
-per user, Nango counts for it when the user is on `nango`, Composio
-otherwise.
+An integration has at most one serving row. The seed made the `nango`
+source `deprecating` (it serves nothing new) and a `nango` row
+`deprecating` wherever Connect served the app as a provider (Slack, for
+example), so Connect keeps serving there until an operator moves the
+integration.
 
-With the key set, Nango acts for a user only when both PostHog flags are on for them: `connect-v2`
-and `nango`. With either off, the flags unreadable (counted as off), or
-without the connector configured (`CONNECTOR_CLIENT_ID`), Nango is not read
-for that user: its apps are not in their catalog, connecting goes to the
-connector (or is refused for an app only Nango serves), and their Nango rows
-stay as they are, counting again when the flag comes back on.
-
-## The `nango` flag
-
-A boolean PostHog flag, key `nango`, read per user in
-`crates/integrations/connectors/outbound/src/connect_v2_flag.rs` (the only
-reader, one 60-second cache beside `connect-v2`); the web follows the
-server. Missing or unreachable is off. Roll it out like `connect-v2`: first
-to internal users by email or a cohort, then a percentage of users who
-already have `connect-v2`. Turning it off for a user takes effect within a
-minute and gives their apps back to the connector.
-
-Local stacks read it from their flagPig like every other flag
+Local stacks: `cargo x local` makes the `nango` source healthy after boot
+when your `local/lcl_personal` has a `NANGO_SECRET_KEY`
 ([running locally](../development/running-locally.md)).
 
 ## One-time setup, per Nango environment
@@ -75,7 +59,7 @@ Nango has a `dev` and a `prod` environment; Macro's dev uses `dev`, prd uses
 
 2. Turn on each integration's catalog tools (its tools page in the
    dashboard). Check the names against
-   `outbound/src/nango/tools.json`: a pinned name Nango doesn't know makes
+   `sources/source_nango/src/tools.json`: a pinned name Nango doesn't know makes
    every session fall back to Nango's meta tools (the harness logs
    `pinned tools refused; degraded to meta tools`). Fix the file, not the
    environment.
@@ -92,38 +76,60 @@ Nango has a `dev` and a `prod` environment; Macro's dev uses `dev`, prd uses
 Before turning an app on in `prd`, connect it in `dev` and check the managed
 app's scopes cover what Macro uses (Slack message search needs a user token;
 Teams Graph scopes can need tenant admin consent; the HubSpot import reads
-contacts, companies and deals). An app that falls short is turned off by
-deleting its integration, with no code change.
+contacts, companies and deals). An app that falls short is turned off with
+its row (below), with no code change.
 
 ## Turning it on
 
-- Turn the `nango` flag on for the users who should get Nango (above).
+- Make the source healthy (`PUT .../sources/nango`, [catalog
+  runbook](connector-catalog.md#per-environment-data-operations)), and move
+  each integration Nango should serve
+  (`POST .../integrations/<id>/move` to `nango`).
 - Set `NANGO_SECRET_KEY` in both Doppler projects (`agent-harness-service`
   and `cloud-storage-service`) in the same change: with it in one only, the
-  harness and the document storage service disagree on which source counts.
-- An app the connector serves stays the connector's even with an
-  integration for it in Nango: the integration is skipped. Existing Nango
-  rows for such an app stay stored and count again if the connector stops
-  serving it.
+  harness and the document storage service disagree on what Nango lists,
+  so on which rows are offered.
+- Which apps Nango serves is the rows', not Nango's: an integration with no
+  healthy `nango` row is never offered, and one whose row is
+  `deprecating` (Slack, where Connect serves it) leaves its users on
+  Connect's row.
 - Connections are tagged `macro_env` (`local`, `dev`, `prod`), so a local
   stack sharing Nango's `dev` environment with hosted dev never lists, or
   deletes, hosted dev's connections.
 
 ## Turning an app on or off
 
-- On: create its integration in the Nango environment (above). Within a
-  minute it lists for users on the flags, unless the connector serves it.
-  Add its pinned tools to `outbound/src/nango/tools.json` and its metadata
-  to `native_apps.json` for its name and icon.
-- Off: delete the integration. Within a minute the app stops counting;
-  existing connections stay stored and count again if it comes back.
-- Several integrations for one provider: the first by key is used (logged).
+An app is served by Nango when both hold: the Nango environment has its
+integration, and the catalog has a healthy (or degraded) `nango` row for it
+whose `source_app` is that integration key. Read the row first: the seed
+already wrote rows for the apps Nango served then
+([catalog runbook](connector-catalog.md#calling-the-routes-dev)).
+
+- On: create its integration in the Nango environment (above). Then, if its
+  row is missing or not healthy, put it through the catalog admin route
+  (`PUT .../integrations`, `"source": "nango"`, `"sourceApp"` the
+  integration key, `"status": "healthy"`), or move the integration to it
+  when another source serves it. The route refuses a key Nango doesn't list
+  yet: wait out the minute Nango's list is cached. Add its pinned tools to `sources/source_nango/src/tools.json`
+  and its metadata to `native_apps.json` for its name and icon.
+- Off: put its row `deprecating` (connections keep working, nudged to
+  reconnect through the serving row) or `deprecated` (they must
+  reconnect), through the same route. New connections stop at once; nothing
+  is deleted. Deleting the integration in Nango instead stops offering it
+  within a minute, and its connections then provide nothing.
+- Existing connections always resolve through their own `nango` row, whatever
+  its status. One with no row at all (an integration created after the seed)
+  is not counted and is logged as `catalog drift` until the row is added
+  ([catalog runbook](connector-catalog.md#calling-the-routes-dev)).
+- Several integrations for one provider: only the first by key is listed
+  (logged), so a row naming another key is not offered.
 
 ## What to look at
 
 | What | Where |
 | --- | --- |
-| Which apps Nango serves | Span `nango.apps` (`cached`, `read_failed`, `apps`), `nango.integrations` (`listed`) and `nango.provider`; logs for skipped duplicates, unusable providers and an unreadable list |
+| Which apps Nango serves | Span `nango.apps` (`cached`, `read_failed`, `apps`), `nango.integrations` (`listed`) and `nango.provider`; logs: `skipping a Nango provider that is not an app id`, `skipping a Nango app whose provider has no usable API base`, `Nango has several integrations for one app; using the first by key`, and an unreadable list |
+| Which rows serve | The catalog tables ([catalog runbook](connector-catalog.md)); drift logs `catalog drift: a held connection's source app has no integrations row` with `source=nango` |
 | Connect, list, delete, sessions, proxy | Spans `nango.connect_session`, `nango.list_connections`, `nango.delete_connection`, `nango.agent_session`, `nango.proxy`, by `app` / `integration` and `status` |
 | Sessions degraded to meta tools | Logs: `pinned tools refused; degraded to meta tools` |
 | Agent sessions dropped after a failure | Logs: `a Nango agent session failed to open; dropped it` (5xx, transport), `Nango refused a cached agent session; minting another` (401/403), or, for a sandbox call through the egress proxy, `a call through a cached upstream failed; telling its source`; the next request mints a fresh session |

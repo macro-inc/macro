@@ -6,6 +6,7 @@ impl NotionConnections for RowLinkedConnected {
     async fn for_user(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
     ) -> std::result::Result<Option<Inline>, NotionError> {
         Ok(Some(Inline {
             external_rows: 3,
@@ -112,6 +113,7 @@ impl NotionConnections for TransientConnected {
     async fn for_user(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
     ) -> std::result::Result<Option<Inline>, NotionError> {
         Ok(Some(Inline {
             transient_query: Some(self.0.clone()),
@@ -195,6 +197,7 @@ impl NotionConnections for LongLinkedConnected {
     async fn for_user(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
     ) -> std::result::Result<Option<Inline>, NotionError> {
         let title: String = (0..1800)
             .map(|n| char::from_u32(0x4e00 + (n * 1949) % 20992).unwrap())

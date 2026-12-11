@@ -1,0 +1,30 @@
+[package]
+name = "source_custom"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+integrations_core = { workspace = true, default-features = false }
+integrations_outbound = { workspace = true }
+psl = { workspace = true }
+rootcause = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+unfurl_core = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true }
+http = { workspace = true }
+integrations_core = { workspace = true, default-features = false, features = ["test-fakes"] }
+integrations_outbound = { workspace = true, features = ["test-fakes"] }
+macro_db_migrator = { workspace = true }
+macro_user_id = { workspace = true }
+oauth2 = { workspace = true }
+rmcp = { workspace = true, features = ["auth", "client", "server", "transport-streamable-http-client-reqwest", "transport-streamable-http-server"] }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net", "sync", "test-util"] }

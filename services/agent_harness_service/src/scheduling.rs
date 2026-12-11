@@ -14,8 +14,8 @@ use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use macro_user_id::user_id::MacroUserIdStr;
 use service_urls::{ConnectionGatewayUrl, LexicalServiceUrl};
 use {
-    connectors_core::service::ConnectionManagementService,
-    connectors_core::service::McpConnectionsService,
+    integrations_core::service::ConnectionManagementService,
+    integrations_core::service::McpConnectionsService,
 };
 use {
     macro_authorization_core::models::InternalAuthConfig,

@@ -1,0 +1,27 @@
+id: rust-catalog-rollout-flag-keys
+language: rust
+severity: error
+message: The connector catalog is not behind a flag; the catalog tables decide what serves. Don't read `connect-v2`, `pipedream-outage-banner`, `nango` or `composio` as flags.
+note: |-
+  Which source serves an integration, and whether a source is in an outage,
+  is a row in the catalog tables (`integrations`, `sources`), the same for
+  every user and changed through the catalog admin routes
+  (`docs/runbooks/connector-catalog.md`). These four PostHog flags drove the
+  cohorts the catalog replaced; a reader of one is a second answer to "what
+  serves this app". The rule matches the two flag-only keys anywhere as a
+  string, and `nango`/`composio` only where a flag is read (they are also
+  source ids).
+rule:
+  any:
+    - kind: string_literal
+      regex: ^"(connect-v2|pipedream-outage-banner)"$
+    - kind: raw_string_literal
+      regex: ^r#*"(connect-v2|pipedream-outage-banner)"#*$
+    - kind: string_literal
+      regex: ^"(nango|composio)"$
+      inside:
+        kind: arguments
+        inside:
+          kind: call_expression
+          regex: (is_enabled|is_feature_enabled|variant|DefaultOffFlag::new|\.get)\s*\(
+          stopBy: neighbor

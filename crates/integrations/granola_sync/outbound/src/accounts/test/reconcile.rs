@@ -24,7 +24,7 @@ use {
     call_core::imports::ImportedCallPreview, call_core::imports::ImportedCallRecord,
 };
 use {call_core::records::CallEntityRecord, call_core::records::CallProvider};
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 /// Sync rows in memory, recording which syncs were stopped.
 #[derive(Default)]
@@ -338,7 +338,7 @@ impl CallImportService for NoCalls {
 type FakeService = Service<
     FakeRepo,
     FakeGranola,
-    ConnectedAccounts<connectors_outbound::composition::Connectors>,
+    ConnectedAccounts<integrations_core::mcp_runtime::Connectors>,
     AcceptAll,
 >;
 
@@ -422,8 +422,8 @@ async fn connecting_granola_without_api_access_starts_nothing() {
 // the connectors fake, answering each request in turn.
 
 use crate::api::GranolaApi;
-use connectors_core::models::ApiResponse;
-use connectors_outbound::composition::Connectors;
+use integrations_core::mcp_runtime::Connectors;
+use integrations_core::models::ApiResponse;
 use serde_json::{Value, json};
 
 /// Records every imported call instead of storing it.

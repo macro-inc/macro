@@ -5,8 +5,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use connectors_core::service::ApiConnectionsService;
 use http::Method;
+use integrations_core::service::ApiConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use serde_json::{Value, json};
@@ -20,6 +20,7 @@ use {
 use {
     import_tracker_outbound::connection::Connections, import_tracker_outbound::connection::Session,
     import_tracker_outbound::connection::graphql_reason,
+    import_tracker_outbound::connection::import_job,
 };
 
 mod wire;
@@ -112,9 +113,10 @@ impl<S: ApiConnectionsService> TrackerConnections for LinearConnections<S> {
     async fn inventory(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         progress: &(dyn Fn(usize, usize) + Send + Sync),
     ) -> Result<Inventory, TrackerError> {
-        let client = Client::new(self.0.open(user).await?);
+        let client = Client::new(self.0.open(user, import_job(job)).await?);
         let mut inventory = Inventory::default();
         for (read, kind) in [
             (LinearRead::Teams, GroupKind::Team),

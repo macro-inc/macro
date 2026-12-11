@@ -31,18 +31,19 @@ use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::N
 use {agent_session_core::model::AgentSessionId, agent_session_core::model::TurnPrompter};
 
 use async_trait::async_trait;
-use connectors_core::service::McpConnectionsService;
+use integrations_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use rmcp::model::CallToolResult;
 use serde_json::{Value, json};
 use std::sync::Arc;
 use {
-    connectors_inbound::toolset::ConnectMcpServer,
-    connectors_inbound::toolset::ConnectMcpServerResponse,
-    connectors_inbound::toolset::ConnectorToolError,
-    connectors_inbound::toolset::DiscoverConnectors,
-    connectors_inbound::toolset::DiscoverConnectorsResponse,
-    connectors_inbound::toolset::DiscoveryRequest, connectors_inbound::toolset::connect_mcp_server,
+    integrations_inbound::toolset::ConnectMcpServer,
+    integrations_inbound::toolset::ConnectMcpServerResponse,
+    integrations_inbound::toolset::ConnectorToolError,
+    integrations_inbound::toolset::DiscoverConnectors,
+    integrations_inbound::toolset::DiscoverConnectorsResponse,
+    integrations_inbound::toolset::DiscoveryRequest,
+    integrations_inbound::toolset::connect_mcp_server,
 };
 
 /// Most `tools/list` pages read for one app.
@@ -91,7 +92,7 @@ where
             .map_err(|_| CodeModeError::Forbidden)?;
         let (slugs, custom) = self
             .provisioner
-            .advertised_all(&grant.owner, &session.mcp_servers)
+            .advertised_all(usage.session, &grant.owner, &session.mcp_servers)
             .await
             .map_err(|error| {
                 tracing::error!(?error, "could not list a session's connected apps");

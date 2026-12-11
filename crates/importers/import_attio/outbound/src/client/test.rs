@@ -5,17 +5,20 @@
 
 use super::*;
 use crate::standin::AttioStandin;
-use connectors_core::models::ApiResponse;
-use connectors_outbound::composition::Connectors;
 use http::{HeaderMap, HeaderValue, StatusCode};
 use import_attio_core::{AttioCode, DealOwner, MemberId, Money, StageId};
+use integrations_core::mcp_runtime::Connectors;
+use integrations_core::models::ApiResponse;
 use std::sync::Mutex;
 use strum::IntoEnumIterator;
 use uuid::{Uuid, uuid};
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 mod connection;
 mod paging;
+
+/// The import job every read is audited as.
+const JOB: &str = "job-1";
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@example.com").unwrap()
@@ -171,7 +174,9 @@ async fn reads_a_whole_workspace() {
     let (fake, service) = connected(whole_workspace());
     let seen = Mutex::new(Vec::new());
     let inventory = connections(service)
-        .inventory(&user(), &|progress| seen.lock().unwrap().push(progress))
+        .inventory(&user(), "job", &|progress| {
+            seen.lock().unwrap().push(progress)
+        })
         .await
         .unwrap();
 
@@ -378,7 +383,7 @@ async fn without_deals_companies_and_people_still_read_and_deals_are_never_asked
         .collect(),
     );
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap();
 
@@ -406,7 +411,7 @@ async fn deal_stages_not_found_while_deals_are_still_listed_fails_the_read() {
         ok(OBJECTS),
     ]);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap_err();
 
@@ -427,7 +432,7 @@ async fn deal_stages_not_found_and_deals_gone_from_a_fresh_listing_read_as_deals
         ok(RECORDS_PEOPLE),
     ]);
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap();
 
@@ -449,7 +454,7 @@ async fn a_member_without_the_required_email_fails_the_read() {
         answer(StatusCode::OK, &members.to_string()),
     ]);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap_err();
 
@@ -472,7 +477,7 @@ async fn a_record_without_values_fails_the_read() {
         answer(StatusCode::OK, &companies.to_string()),
     ]);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap_err();
 
@@ -496,7 +501,7 @@ async fn an_unreadable_value_warns_by_id_and_slug_only() {
         ok(RECORDS_PEOPLE),
     ]);
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap();
 
@@ -533,7 +538,9 @@ async fn read_companies(
         answer(StatusCode::OK, &companies.to_string()),
         ok(RECORDS_PEOPLE),
     ]);
-    connections(service).inventory(&user(), &|_| {}).await
+    connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await
 }
 
 const NAME_LEFT_EMPTY: &str =
@@ -608,7 +615,7 @@ async fn an_object_listing_entry_without_api_slug_fails_the_read() {
     responses[1] = answer(StatusCode::OK, &objects.to_string());
     let (_, service) = connected(responses);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap_err();
 
@@ -623,7 +630,7 @@ async fn a_deal_owned_by_an_api_token_has_an_owner_who_is_not_a_member() {
     responses[9] = answer(StatusCode::OK, &deals.to_string());
     let (_, service) = connected(responses);
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap();
 
@@ -658,7 +665,7 @@ async fn read_with_owner(
     responses[9] = answer(StatusCode::OK, &deals.to_string());
     let (_, service) = connected(responses);
     connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap()
 }

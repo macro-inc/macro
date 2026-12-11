@@ -15,6 +15,8 @@ import type { TeamAgent } from '@service-auth/team-agents';
 import { Button, ToggleSwitch } from '@ui';
 import { type Accessor, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
+import { catalogNotices, catalogStatusLabel } from '../connections/notices';
+import { RowNotices } from '../connections/row-notices';
 import {
   ConnectAction,
   type ConnectionState,
@@ -157,13 +159,17 @@ export function AgentConnectorRow(props: {
   );
 }
 
-/** A catalog app the teammate doesn't hold yet; Connect signs in for it. */
+/**
+ * A catalog app the teammate doesn't hold yet; Connect signs in for it. One
+ * that can't be connected now is greyed, with why instead of Connect.
+ */
 export function AgentCatalogRow(props: {
   agent: TeamAgent;
   entry: CatalogApp;
   container: Accessor<HTMLElement | undefined>;
 }) {
   const name = () => props.entry.name;
+  const unavailable = () => catalogStatusLabel(props.entry);
   const { connect, busy } = createConnectAction({
     key: () => props.entry.key,
     name,
@@ -187,13 +193,24 @@ export function AgentCatalogRow(props: {
       }
       title={name()}
       description={props.entry.description ?? undefined}
+      notices={
+        <RowNotices notices={catalogNotices(props.entry)} app={name()} />
+      }
+      muted={unavailable() !== undefined}
     >
-      <ConnectAction
-        label={t('teamAgents.connectApp')}
-        ariaLabel={t('teamAgents.connectAppNamed', { name: name() })}
-        loading={busy()}
-        onClick={() => fireAndForget(connect(), 'team-agent.connections')}
-      />
+      <Show
+        when={unavailable()}
+        fallback={
+          <ConnectAction
+            label={t('teamAgents.connectApp')}
+            ariaLabel={t('teamAgents.connectAppNamed', { name: name() })}
+            loading={busy()}
+            onClick={() => fireAndForget(connect(), 'team-agent.connections')}
+          />
+        }
+      >
+        {(label) => <span class="text-xs text-ink-muted">{label()}</span>}
+      </Show>
     </IntegrationRow>
   );
 }

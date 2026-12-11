@@ -5,10 +5,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use connectors_core::service::ApiConnectionsService;
 use http::{Method, StatusCode};
 use import_tracker_core::model::{ForbiddenReason, TrackerError};
-use import_tracker_outbound::connection::{Connections, Session};
+use import_tracker_outbound::connection::{Connections, Session, import_job};
+use integrations_core::served::Actor;
+use integrations_core::service::ApiConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use tracing::Instrument;
@@ -23,7 +24,7 @@ use wire::*;
 #[cfg(test)]
 mod test;
 
-/// Google Drive's catalog app. On `connect-v2` the connectors resolve it to
+/// Google Drive's catalog app. Where the connector serves it, it is part of
 /// the connector's `google` provider, whose MCP servers include `drive`.
 const DRIVE_APP: &str = "google_drive";
 /// Drive's API host. Only this host is ever called.
@@ -165,8 +166,12 @@ impl<S: ApiConnectionsService> DriveApi<S> {
     /// The user's Drive session. A connection that cannot download file
     /// contents is not connected: a plan through it could
     /// be approved but never copy a file.
-    async fn session(&self, user: &MacroUserIdStr<'static>) -> Result<Session<S>, DriveError> {
-        let session = self.0.open(user).await.map_err(map_error)?;
+    async fn session(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        actor: Actor,
+    ) -> Result<Session<S>, DriveError> {
+        let session = self.0.open(user, actor).await.map_err(map_error)?;
         if !session.downloads_bytes() {
             return Err(DriveError::NotConnected);
         }
@@ -178,7 +183,7 @@ impl<S: ApiConnectionsService> DriveApi<S> {
 impl<S: ApiConnectionsService> DriveConnections for DriveApi<S> {
     #[tracing::instrument(name = "import.drive.connected", skip_all, err)]
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool, DriveError> {
-        match self.session(user).await {
+        match self.session(user, Actor::User).await {
             Ok(_) => Ok(true),
             Err(DriveError::NotConnected) => Ok(false),
             Err(error) => Err(error),
@@ -194,9 +199,10 @@ impl<S: ApiConnectionsService> DriveConnections for DriveApi<S> {
     async fn inventory(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> Result<Inventory, DriveError> {
-        let session = self.session(user).await?;
+        let session = self.session(user, import_job(job)).await?;
         let root: WireRoot = get(&session, &DriveRead::Root, None)
             .instrument(tracing::info_span!("import.drive.read.root"))
             .await?;
@@ -234,11 +240,12 @@ impl<S: ApiConnectionsService> DriveConnections for DriveApi<S> {
     async fn export(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         file: &FileId,
         format: ExportFormat,
         limit: u64,
     ) -> Result<Vec<u8>, DriveError> {
-        let session = self.session(user).await?;
+        let session = self.session(user, import_job(job)).await?;
         let now = current(&session, file).await?;
         if now.trashed {
             return Err(DriveError::Trashed);
@@ -261,10 +268,11 @@ impl<S: ApiConnectionsService> DriveConnections for DriveApi<S> {
     async fn download(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         file: &FileId,
         limit: u64,
     ) -> Result<Vec<u8>, DriveError> {
-        let session = self.session(user).await?;
+        let session = self.session(user, import_job(job)).await?;
         let now = current(&session, file).await?;
         if now.trashed {
             return Err(DriveError::Trashed);

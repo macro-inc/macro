@@ -57,12 +57,14 @@ describe('connection sources', () => {
     ).toContain('You added this server yourself');
   });
 
-  it('render a built-in directory app as the server reports it: Macro, no notice', () => {
-    // The server reports `macro` for apps from Macro's built-in directory
-    // (Linear, Notion), whatever server they are reached at.
-    expect(sourceName('macro')).toBe('Macro');
+  // Built-in vendor servers are Macro's own (`macro`); `custom` is only ever
+  // a server the user added, on its row (with its host) or its detail page.
+  it('says a custom server was added by the user, with or without its address', () => {
+    const notice = sourceNotice('custom', { app: 'Wiki' });
+    expect(notice?.body).toContain('You added this server yourself');
+    expect(notice?.body).toContain('Wiki');
     expect(sourceNotice('macro', { app: 'Notion' })).toBeUndefined();
-    expect(sourceHint('macro', { app: 'Notion' })).not.toContain('yourself');
+    expect(sourceHint('macro', { app: 'Notion' })).toBe('Served by Macro');
   });
 
   it('hint who serves Macro’s own, and the notice for the rest', () => {

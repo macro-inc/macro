@@ -2,10 +2,10 @@
 //! leases, approval, cancellation, adoption and session notifications.
 
 use crate::service::ImportMcpTools;
-use connectors_core::service::McpConnectionsService;
 use futures::StreamExt;
 use import_notion_core::ports::NotionConnections;
 use import_tracker_core::model::{Group, Inventory, Issue, TrackerError};
+use integrations_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use std::collections::{HashMap, HashSet};
@@ -94,9 +94,10 @@ where
             .get(&self.workspace_source)
             .ok_or(TrackerError::NotConnected)?;
         let (counts, scanned) = tokio::sync::watch::channel(ScanCounts::default());
+        let job = control.job_id();
         let walk = async {
             let found = connection
-                .inventory(user, &|issues, groups| {
+                .inventory(user, &job, &|issues, groups| {
                     counts.send_replace(ScanCounts {
                         pages: u32::try_from(issues).unwrap_or(u32::MAX),
                         data_sources: u32::try_from(groups).unwrap_or(u32::MAX),

@@ -54,8 +54,12 @@ export type IntegrationItem = {
   status: IntegrationStatus;
   /** Overrides the status word, e.g. "Reconnect required". */
   statusLabel?: string;
+  /** Lines under the description (an outage, a nudge to reconnect). */
+  notices?: JSX.Element;
   /** Who serves it, when it is a connection; a third party gets a badge. */
   source?: ConnectorSource;
+  /** Greyed, as an app that can't be connected now. Off rows are always. */
+  muted?: boolean;
   /** Rendered in the row's trailing cell; reads its own reactive state. */
   Actions: Component;
 };
@@ -166,6 +170,11 @@ export function IntegrationListRow(props: {
   provider?: { source: ConnectionSource | undefined; subject: SourceSubject };
   /** Soften the row when the integration is paused. */
   muted?: boolean;
+  /**
+   * Lines under the description (an outage, a nudge to reconnect). They wrap
+   * within the name cell, leaving the other cells as they are.
+   */
+  notices?: JSX.Element;
   children?: JSX.Element;
 }) {
   const word = () => statusWord(props.status, props.statusLabel);
@@ -239,6 +248,7 @@ export function IntegrationListRow(props: {
           >
             {props.description}
           </span>
+          {props.notices}
         </div>
       </div>
       <div role="cell" class="hidden min-w-0 @[640px]/integrations:flex">
@@ -281,11 +291,12 @@ export function IntegrationItemRow(props: { item: IntegrationItem }) {
       description={props.item.description}
       status={props.item.status}
       statusLabel={props.item.statusLabel}
+      notices={props.item.notices}
       provider={{
         source: props.item.source,
         subject: { app: props.item.name },
       }}
-      muted={props.item.status === 'disconnected'}
+      muted={props.item.muted || props.item.status === 'disconnected'}
     >
       <props.item.Actions />
     </IntegrationListRow>

@@ -49,7 +49,7 @@ async fn a_full_page_reads_its_last_moment_whole_then_moves_past_it() {
         answer(StatusCode::OK, r#"{"data": []}"#),
     ]));
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap();
 
@@ -86,7 +86,7 @@ async fn a_moment_holding_more_records_than_one_query_reads_fails_the_read() {
         company_page(1, 2000),
     ]));
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -110,7 +110,7 @@ async fn a_page_that_ignores_the_created_at_filter_fails_the_read() {
         company_page(1, 500),
     ]));
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -148,7 +148,7 @@ async fn read_changing(
             }),
         );
     connections(Arc::new(fake.build()))
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap()
 }
@@ -244,7 +244,7 @@ async fn an_attributes_page_repeated_by_an_ignored_offset_fails_the_read() {
         ok(RECORDS_PEOPLE),
     ]);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 

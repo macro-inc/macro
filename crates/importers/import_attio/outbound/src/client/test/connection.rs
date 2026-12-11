@@ -8,7 +8,7 @@ use import_tracker_core::model::UpstreamReason;
 async fn an_inactive_token_must_be_reconnected() {
     let (_, service) = connected(vec![ok(SELF_INACTIVE)]);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -42,7 +42,7 @@ async fn a_rate_limit_waits_for_its_retry_after_date_and_retries() {
     let (fake, service) = connected(responses);
     let started = tokio::time::Instant::now();
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap();
 
@@ -62,14 +62,14 @@ async fn a_rate_limit_that_never_lifts_is_rate_limited_and_its_last_hold_is_kept
     responses.push(ok(SELF));
     let (fake, service) = connected(responses);
     let attio = connections(service);
-    let error = attio.inventory(&user(), &|_| {}).await.unwrap_err();
+    let error = attio.inventory(&user(), JOB, &|_| {}).await.unwrap_err();
 
     assert!(matches!(error, AttioError::RateLimited), "{error:?}");
     assert_eq!(fake.api_calls().len(), 5);
 
     // The next read on this connection waits out the last answer's date.
     let started = tokio::time::Instant::now();
-    let _ = attio.inventory(&user(), &|_| {}).await;
+    let _ = attio.inventory(&user(), JOB, &|_| {}).await;
     assert!(
         started.elapsed() >= Duration::from_secs(58),
         "{:?}",
@@ -82,7 +82,7 @@ async fn server_errors_that_never_stop_are_an_outage_not_a_rate_limit() {
     let failing = answer(StatusCode::SERVICE_UNAVAILABLE, "{}");
     let (_, service) = connected(vec![failing; 5]);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -100,7 +100,7 @@ async fn a_refusal_with_every_scope_granted_is_forbidden() {
         answer(StatusCode::FORBIDDEN, FORBIDDEN),
     ]);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -118,7 +118,7 @@ async fn a_refusal_for_a_scope_the_token_lacks_names_that_scope() {
         answer(StatusCode::FORBIDDEN, FORBIDDEN),
     ]);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -146,7 +146,7 @@ async fn a_records_refusal_names_whichever_records_scope_is_missing() {
     responses.push(answer(StatusCode::FORBIDDEN, FORBIDDEN));
     let (_, service) = connected(responses);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -184,7 +184,7 @@ async fn a_read_write_grant_counts_as_its_read_scope() {
     responses.push(answer(StatusCode::FORBIDDEN, FORBIDDEN));
     let (_, service) = connected(responses);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -271,7 +271,7 @@ fn an_error_keeps_no_provider_text_or_proxy_url() {
 async fn an_unauthorized_token_must_be_reconnected() {
     let (_, service) = connected(vec![answer(StatusCode::UNAUTHORIZED, "{}")]);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -292,7 +292,7 @@ async fn a_user_without_attio_is_not_connected() {
 /// Read the stand-in while `change` alters the user's Attio connection once
 /// the last records query (deals) has been answered.
 async fn read_while_connection_changes(
-    change: impl Fn(&connectors_outbound::fake::FakeAccounts) + Send + Sync + 'static,
+    change: impl Fn(&integration_catalog::fake::FakeAccounts) + Send + Sync + 'static,
 ) -> Result<Inventory, AttioError> {
     let standin = AttioStandin::new();
     let fake = FakeConnectors::new().with_catalog_app(ATTIO_APP);
@@ -310,7 +310,7 @@ async fn read_while_connection_changes(
             }),
     );
     connections(Arc::new(fake.build()))
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
 }
 
@@ -356,7 +356,7 @@ async fn a_billing_refusal_is_not_read_as_a_missing_scope() {
         answer(StatusCode::FORBIDDEN, &billing),
     ]);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -389,7 +389,7 @@ async fn a_records_refusal_without_object_configuration_names_that_scope() {
     responses.push(answer(StatusCode::FORBIDDEN, FORBIDDEN));
     let (_, service) = connected(responses);
     let error = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), JOB, &|_| {})
         .await
         .unwrap_err();
 
@@ -420,7 +420,7 @@ async fn a_connection_naming_no_account_is_refused_before_anything_is_read() {
         }
 
         let connected = attio.connected(&user()).await.unwrap_err();
-        let read = attio.read(&user(), &|_| {}).await.err().unwrap();
+        let read = attio.read(&user(), JOB, &|_| {}).await.err().unwrap();
 
         assert!(
             matches!(connected, AttioError::UnverifiableConnection),
@@ -449,7 +449,7 @@ async fn a_reads_connection_check_fails_once_the_account_changes_or_goes() {
         );
     let attio = connections(Arc::new(fake.build()));
 
-    let read = attio.read(&user(), &|_| {}).await.unwrap();
+    let read = attio.read(&user(), JOB, &|_| {}).await.unwrap();
     read.connection.still_current().await.unwrap();
 
     fake.accounts().switch(&user(), ATTIO_APP, "second");

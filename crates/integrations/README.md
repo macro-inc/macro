@@ -12,10 +12,17 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`connector_client`](connector_client/AGENTS.md) | Macro's OAuth client for the connector service (Macro Connect): discovery, PAR, PKCE, DPoP, `private_key_jwt`, Grant Management, the proxy and SET verification. |
-| [`connectors`](connectors/AGENTS.md) | Owns connected apps and MCP servers, connection policy and the shared API/MCP services. |
-| [`connectors/core`](connectors/core/AGENTS.md) (package `connectors_core`) | Part of `connectors`: the domain: models, ports and services. No I/O. |
-| [`connectors/inbound`](connectors/inbound/AGENTS.md) (package `connectors_inbound`) | Part of `connectors`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
-| [`connectors/outbound`](connectors/outbound/AGENTS.md) (package `connectors_outbound`) | Part of `connectors`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+| [`integration_catalog`](integration_catalog/AGENTS.md) | The connector catalog's composition: builds the `integrations` services over every source, keeps the catalog tables in Postgres, and has the services' fake. The only crate that names a source. |
+| [`integrations`](integrations/AGENTS.md) | Owns connected apps and MCP servers, connection policy and the shared API/MCP services. |
+| [`integrations/core`](integrations/core/AGENTS.md) (package `integrations_core`) | Part of `integrations`: the domain: models, ports and services. No I/O. |
+| [`integrations/inbound`](integrations/inbound/AGENTS.md) (package `integrations_inbound`) | Part of `integrations`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+| [`integrations/outbound`](integrations/outbound/AGENTS.md) (package `integrations_outbound`) | Part of `integrations`: the outbound plumbing the sources share (`mcp_servers`, guarded HTTP, audit), for the sources and `integration_catalog` only. |
+| [`sources/source_composio`](sources/source_composio/AGENTS.md) | Composio as a source of connections. |
+| [`sources/source_custom`](sources/source_custom/AGENTS.md) | Servers users add by URL, as a source of connections. |
+| [`sources/source_macro_connect`](sources/source_macro_connect/AGENTS.md) | The connector service (Macro Connect) as a source of connections. |
+| [`sources/source_nango`](sources/source_nango/AGENTS.md) | Nango Cloud as a source of connections. |
+| [`sources/source_native`](sources/source_native/AGENTS.md) | Macro's own integrations (the GitHub account link and the built-in vendor MCP servers) as a source of connections. |
+| [`sources/source_pipedream`](sources/source_pipedream/AGENTS.md) | Pipedream as a source of connections: its stored rows, listed and never called. |
 | [`git_patch`](git_patch/AGENTS.md) | Shared infrastructure for the agent sessions and GitHub integration features: parses git-style unified diffs into per-file facts, cuts them to a size budget, and builds … |
 | [`github`](github/AGENTS.md) | Backs the GitHub integration used by agent sessions and document storage: GitHub account linking, the GitHub App install/webhook sync, and the OAuth link flow, following … |
 | [`github/core`](github/core/AGENTS.md) (package `github_core`) | Part of `github`: the domain: models, ports and services. No I/O. |

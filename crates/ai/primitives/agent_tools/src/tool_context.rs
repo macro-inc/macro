@@ -194,7 +194,7 @@ pub type ToolBotService = BotServiceImpl<
         harnesses_outbound::pg_harness_repo::PgHarnessRepo,
         hosted_runtimes_outbound::pg::PgComputerAgents,
     >,
-    crate::mcp_app_catalog::ConnectorsAppCatalog<connectors_outbound::composition::Connectors>,
+    crate::mcp_app_catalog::ConnectorsAppCatalog<integrations_core::mcp_runtime::Connectors>,
 >;
 
 /// Bot-management AI tool context.
@@ -208,7 +208,7 @@ pub fn build_bot_tool_context(
     event_broker: MaybeToolEventBroker,
     entity_access_service: Arc<ToolEntityAccessService>,
     document_storage_service_url: String,
-    connectors: Option<connectors_outbound::composition::Connectors>,
+    connectors: Option<integrations_core::mcp_runtime::Connectors>,
 ) -> ToolBotToolContext {
     BotToolContext {
         service: Arc::new(
@@ -2369,12 +2369,10 @@ impl import_core::ports::EntityCreator for ToolEntityCreator {
 /// Type alias for the import service implementation used by AI tools.
 pub type ToolImportService = import_core::service::ImportServiceImpl<
     import_outbound::pg_import_repo::PgImportRepo,
-    connectors_outbound::composition::Connectors,
+    integrations_core::mcp_runtime::Connectors,
     ToolEntityCreator,
-    import_outbound::mcp_slack_source::McpSlackSource<connectors_outbound::composition::Connectors>,
-    import_notion_outbound::connected::ConnectedNotion<
-        connectors_outbound::composition::Connectors,
-    >,
+    import_outbound::mcp_slack_source::McpSlackSource<integrations_core::mcp_runtime::Connectors>,
+    import_notion_outbound::connected::ConnectedNotion<integrations_core::mcp_runtime::Connectors>,
 >;
 
 /// Type alias for the import tool context, wired by hosts with connector access.
@@ -2513,20 +2511,19 @@ pub struct ToolServiceContext {
 
 /// The connector tools (`DiscoverConnectors`, `ConnectMcpServer`) over the
 /// host's one connectors composition.
-pub type ToolConnectorToolContext = connectors_inbound::toolset::ConnectorToolContext<
-    connectors_outbound::composition::Connectors,
-    connectors_outbound::composition::ConnectorCatalog,
+pub type ToolConnectorToolContext = integrations_inbound::toolset::ConnectorToolContext<
+    integrations_core::mcp_runtime::Connectors,
+    integrations_core::mcp_runtime::Connectors,
 >;
 
-/// The connector tools over `composed`, or unwired (every call fails with a
-/// clear error) on a host without connectors.
+/// The connector tools over the host's `connectors` (which are also the
+/// catalog they browse), or unwired (every call fails with a clear error) on
+/// a host without connectors.
 pub fn build_connector_tool_context(
-    composed: Option<&connectors_outbound::composition::Composed>,
+    connectors: Option<&integrations_core::mcp_runtime::Connectors>,
 ) -> ToolConnectorToolContext {
-    match composed {
-        Some(composed) => {
-            ToolConnectorToolContext::wired(composed.connectors.clone(), composed.catalog.clone())
-        }
+    match connectors {
+        Some(connectors) => ToolConnectorToolContext::wired(connectors.clone(), connectors.clone()),
         None => ToolConnectorToolContext::unwired(),
     }
 }

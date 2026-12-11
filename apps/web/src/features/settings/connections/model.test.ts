@@ -16,7 +16,6 @@ function app(
     mcp: true,
     api: false,
     importAvailable: false,
-    temporarilyUnavailable: false,
     source: 'macro',
     ...overrides,
   };
@@ -36,7 +35,6 @@ function server(
     mcp: true,
     api: false,
     importAvailable: false,
-    temporarilyUnavailable: false,
     source: 'custom',
   };
 }
@@ -96,7 +94,8 @@ describe('toConnectionsModel', () => {
         importAvailable: false,
         needsMoreAccess: false,
         surfaces: { mcp: true, api: false },
-        temporarilyUnavailable: false,
+        connectable: true,
+        notices: [],
         source: 'macro',
       },
       {
@@ -106,22 +105,27 @@ describe('toConnectionsModel', () => {
         title: 'Example',
         subtitle: 'mcp.example.com/mcp',
         status: 'not-connected',
+        notices: [],
         source: 'custom',
         host: 'mcp.example.com',
       },
     ]);
   });
 
-  it('keeps a connection whose only source is down, marked unavailable', () => {
+  it('keeps a connection that can no longer be made, with what the server says', () => {
     const model = toConnectionsModel([
-      app('gmail', 'connected', { temporarilyUnavailable: true }),
+      app('gmail', 'connected', {
+        connectable: false,
+        notices: [{ kind: 'mustReconnect' }],
+      }),
     ]);
     expect(model.leftovers).toEqual([
       expect.objectContaining({
         kind: 'app',
         appSlug: 'gmail',
-        status: 'connected',
-        temporarilyUnavailable: true,
+        status: 'action-required',
+        connectable: false,
+        notices: [{ kind: 'mustReconnect', message: undefined }],
       }),
     ]);
   });
@@ -136,5 +140,57 @@ describe('toConnectionsModel', () => {
     expect(model.leftovers).toEqual([
       expect.objectContaining({ kind: 'server', title: 'Linear' }),
     ]);
+  });
+
+  it('carries the catalog’s notices on each connection', () => {
+    const model = toConnectionsModel([
+      app('notion', 'connected', {
+        notices: [
+          { kind: 'outage', message: null },
+          { kind: 'upgradeAvailable' },
+        ],
+      }),
+      app('stripe', 'connected', {
+        notices: [{ kind: 'outage', message: 'Stripe is slow.' }],
+      }),
+    ]);
+    expect(capabilityFor(model, 'notion')?.notices).toEqual([
+      { kind: 'outage', message: undefined },
+      { kind: 'upgradeAvailable', message: undefined },
+    ]);
+    // An outage or a nudge leaves the status as the server gave it.
+    expect(capabilityFor(model, 'notion')?.status).toBe('connected');
+    expect(model.leftovers).toEqual([
+      expect.objectContaining({
+        appSlug: 'stripe',
+        status: 'connected',
+        notices: [{ kind: 'outage', message: 'Stripe is slow.' }],
+      }),
+    ]);
+  });
+
+  it.each(['connected', 'disabled', 'needsReauth'] as const)(
+    'shows a %s connection that must reconnect as needing action',
+    (status) => {
+      const mustReconnect = { notices: [{ kind: 'mustReconnect' as const }] };
+      const model = toConnectionsModel([
+        app('linear', status, mustReconnect),
+        app('stripe', status, mustReconnect),
+      ]);
+      expect(capabilityFor(model, 'linear')?.status).toBe('action-required');
+      expect(model.leftovers[0]?.status).toBe('action-required');
+    }
+  );
+
+  it('leaves a connection with no notices exactly as before', () => {
+    const model = toConnectionsModel([
+      app('linear'),
+      app('stripe', 'disabled'),
+    ]);
+    expect(capabilityFor(model, 'linear')?.notices).toEqual([]);
+    expect(capabilityFor(model, 'linear')?.status).toBe('connected');
+    expect(model.leftovers[0]).toEqual(
+      expect.objectContaining({ status: 'off', notices: [] })
+    );
   });
 });

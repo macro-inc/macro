@@ -125,7 +125,7 @@ fn chat_user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("chat@example.com").unwrap()
 }
 
-fn tool_names(tools: &connectors_outbound::mcp_runtime::UserMcpTools) -> Vec<String> {
+fn tool_names(tools: &integrations_core::mcp_runtime::UserMcpTools) -> Vec<String> {
     let mut names: Vec<String> = tools.catalog().into_iter().map(|tool| tool.name).collect();
     names.sort();
     names
@@ -136,7 +136,7 @@ fn tool_names(tools: &connectors_outbound::mcp_runtime::UserMcpTools) -> Vec<Str
 /// or one whose grant needs authorizing again.
 #[tokio::test]
 async fn chat_loads_the_tools_of_usable_connections_only() {
-    use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+    use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
     let connectors = FakeConnectors::new()
         .with_connection(
             &chat_user(),
@@ -183,7 +183,7 @@ async fn chat_loads_the_tools_of_usable_connections_only() {
 /// and nothing else.
 #[tokio::test]
 async fn chat_loads_the_connection_that_counts_for_the_user() {
-    use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+    use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
     let connectors = FakeConnectors::new()
         .with_connection(
             &chat_user(),
@@ -199,7 +199,7 @@ async fn chat_loads_the_connection_that_counts_for_the_user() {
 
 #[tokio::test]
 async fn a_user_with_no_connections_gets_no_mcp_tools() {
-    let connectors = connectors_outbound::fake::FakeConnectors::new().build();
+    let connectors = integration_catalog::fake::FakeConnectors::new().build();
 
     assert!(user_mcp_tools(&connectors, &chat_user()).await.is_empty());
 }

@@ -1,0 +1,52 @@
+[package]
+name = "integration_catalog"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+test-fakes = ["rmcp/server", "tokio/io-util", "integrations_core/test-fakes", "integrations_outbound/test-fakes", "source_macro_connect/test-fakes"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+ai_toolset = { workspace = true }
+async-trait = { workspace = true }
+aws-sdk-secretsmanager = { workspace = true }
+axum = { workspace = true }
+authentication_service_rpc = { workspace = true }
+chrono = { workspace = true }
+connector_client = { workspace = true }
+http = { workspace = true }
+integrations_core = { workspace = true, default-features = false }
+integrations_outbound = { workspace = true, features = ["providers", "macro_env_var"] }
+macro_aws_config = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+macro_user_id = { workspace = true }
+mcp_toolset = { workspace = true }
+redis = { workspace = true, features = ["aio", "tokio-comp"] }
+rmcp = { workspace = true, features = ["auth", "client", "transport-streamable-http-client-reqwest"] }
+rootcause = { workspace = true }
+secretsmanager_client = { workspace = true }
+serde_json = { workspace = true }
+service_urls = { workspace = true }
+source_composio = { workspace = true }
+source_custom = { workspace = true }
+source_macro_connect = { workspace = true }
+source_nango = { workspace = true }
+source_native = { workspace = true }
+source_pipedream = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["net", "sync"] }
+tracing = { workspace = true }
+upstream_error = { workspace = true, features = ["reqwest"] }
+url = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+integrations_core = { workspace = true, default-features = false, features = ["test-fakes"] }
+integrations_outbound = { workspace = true, features = ["test-fakes"] }
+source_macro_connect = { workspace = true, features = ["test-fakes"] }
+macro_db_migrator = { workspace = true }
+rmcp = { workspace = true, features = ["server"] }
+tokio = { workspace = true, features = ["io-util", "test-util"] }

@@ -1,4 +1,4 @@
-use connectors_outbound::composition::Connectors;
+use integrations_core::mcp_runtime::Connectors;
 use macro_user_id::user_id::MacroUserIdStr;
 use onboarding_core::{
     models::{ConnectedServer, OnboardingRow, OnboardingStatus, PromptId},
@@ -7,7 +7,7 @@ use onboarding_core::{
 };
 use std::sync::Arc;
 use std::sync::Mutex;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|tester@macro.com".to_string()).expect("valid test user id")

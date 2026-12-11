@@ -15,7 +15,7 @@ use crate::model::{
     AgentSessionId, McpCaller, McpDestination, McpResolution, ProxyRequest, ProxyResponse,
     RepoSlug, SessionGrant, SessionToken, UpstreamCall,
 };
-use connectors_core::models::Selection;
+use integrations_core::models::Selection;
 use macro_user_id::user_id::MacroUserIdStr;
 
 /// Turn a sandbox's session token into what it is allowed to spend.

@@ -469,7 +469,7 @@ where
         if let Some(session_token) = self.containers.session_token(session_id).await? {
             return Ok(self
                 .egress
-                .restore(owner, session_token, selection)
+                .restore(session_id, owner, session_token, selection)
                 .await?
                 .acp_servers());
         }

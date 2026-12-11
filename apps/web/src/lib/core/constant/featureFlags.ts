@@ -1112,26 +1112,6 @@ export const enableWholeDayDates = defineFlag({
 });
 
 /**
- * The third-party integrations outage notice, on Agents and at the top of
- * Settings → Integrations, while our main connector provider (Pipedream) is
- * down. PostHog alone turns it on and off without a deploy.
- */
-export const pipedreamOutageBanner = defineFlag({
-  key: 'pipedream-outage-banner',
-});
-
-/**
- * ConnectV2: a user's third-party apps come from the connector service and
- * Macro's own integrations only (no Pipedream catalog, no native overlays).
- * The server applies it to what a user has and what the catalog lists; the
- * web reads it only through `useConnectV2Enabled` in lib/queries/connectors
- * to lay out Settings → Integrations.
- */
-export const connectV2 = defineFlag({
-  key: 'connect-v2',
-});
-
-/**
  * Devtools for Macro staff: flag overrides, logs, the cache, engines, native
  * calls and captures. Read it through `useDevtoolsAllowed`: when PostHog
  * turns the flag on, the user also needs the admin panel permission.

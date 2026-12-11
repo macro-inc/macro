@@ -1,0 +1,439 @@
+//! The `sources` and `integrations` tables: read through a short
+//! process-wide cache ([`PgCatalogStore`]), written only through
+//! [`PgCatalogWriter`] behind the catalog admin service, with history in
+//! `integration_catalog_history`.
+
+use chrono::{DateTime, Utc};
+use integrations_core::models::ConnectorId;
+use integrations_core::ports::{CatalogChange, CatalogChanged, CatalogStore, CatalogWriter};
+use integrations_core::serving::{
+    CatalogTable, EndpointName, IntegrationRow, ServingStatus, SourceAppId, SourceState,
+};
+use integrations_core::source::SourceId;
+use rootcause::{Report, report};
+use sqlx::PgPool;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+#[cfg(test)]
+mod test;
+
+/// How long a read of the tables is reused. Operators change them rarely,
+/// and every catalog read and resolution reads them.
+const CATALOG_TTL: Duration = Duration::from_secs(60);
+
+/// [`CatalogStore`] over the tables. A failed read is not cached, and fails
+/// the caller: the catalog is never guessed.
+pub struct PgCatalogStore {
+    pool: PgPool,
+    sources: KnownSources,
+    ttl: Duration,
+    cached: tokio::sync::Mutex<Option<(Instant, Arc<CatalogTable>)>>,
+}
+
+impl PgCatalogStore {
+    /// The tables in `pool`, each read reused for a minute. `sources` are
+    /// the ids this process registered: a row naming any other fails the
+    /// read.
+    pub fn new(pool: PgPool, sources: impl IntoIterator<Item = SourceId>) -> Self {
+        Self::with_ttl(pool, sources, CATALOG_TTL)
+    }
+
+    /// The tables in `pool`, read afresh every time: for the write path,
+    /// whose checks must see the tables as they stand.
+    pub fn uncached(pool: PgPool, sources: impl IntoIterator<Item = SourceId>) -> Self {
+        Self::with_ttl(pool, sources, Duration::ZERO)
+    }
+
+    fn with_ttl(pool: PgPool, sources: impl IntoIterator<Item = SourceId>, ttl: Duration) -> Self {
+        Self {
+            pool,
+            sources: KnownSources::new(sources),
+            ttl,
+            cached: tokio::sync::Mutex::new(None),
+        }
+    }
+
+    /// Both tables, in one snapshot.
+    #[tracing::instrument(
+        name = "connectors.catalog.read",
+        skip_all,
+        fields(sources = tracing::field::Empty, rows = tracing::field::Empty),
+        err
+    )]
+    async fn read_tables(&self) -> Result<CatalogTable, Report> {
+        let mut transaction = self.pool.begin().await.map_err(Report::new)?;
+        sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .execute(&mut *transaction)
+            .await
+            .map_err(Report::new)?;
+        // Callers wait on this read behind the cache's lock: a hung one
+        // fails rather than holding them all.
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *transaction)
+            .await
+            .map_err(Report::new)?;
+        let table = load_tables(&mut transaction, &self.sources).await?;
+        transaction.commit().await.map_err(Report::new)?;
+
+        let span = tracing::Span::current();
+        span.record("sources", table.sources().count());
+        span.record("rows", table.rows().len());
+        Ok(table)
+    }
+}
+
+/// The source ids a process registered: a stored id is read as one of them.
+#[derive(Clone, Debug)]
+struct KnownSources(Vec<SourceId>);
+
+impl KnownSources {
+    fn new(sources: impl IntoIterator<Item = SourceId>) -> Self {
+        Self(sources.into_iter().collect())
+    }
+
+    /// `id` as a registered source; an id no source here declares fails,
+    /// loudly: the catalog names a source this process can't serve.
+    fn parse(&self, id: &str) -> Result<SourceId, Report> {
+        self.0
+            .iter()
+            .copied()
+            .find(|source| source.as_str() == id)
+            .ok_or_else(|| {
+                tracing::error!(source = %id, "the catalog names a source this process does not register");
+                report!("the catalog names source `{id}`, which this process does not register")
+            })
+    }
+}
+
+/// Both tables as `connection` sees them now, checked.
+async fn load_tables(
+    connection: &mut sqlx::PgConnection,
+    known: &KnownSources,
+) -> Result<CatalogTable, Report> {
+    let sources = sqlx::query!(
+        r#"SELECT id, status::text AS "status!", user_copy, status_since, status_set_by
+           FROM sources ORDER BY id"#
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(Report::new)?;
+    let rows = sqlx::query!(
+        r#"SELECT integration_id, source, source_app, status::text AS "status!", user_copy,
+                  part_of, endpoints, status_since, status_set_by
+           FROM integrations ORDER BY integration_id, source"#
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(Report::new)?;
+
+    let sources = sources
+        .into_iter()
+        .map(|row| {
+            Ok(SourceState {
+                source: known.parse(&row.id)?,
+                status: row.status.parse().map_err(Report::new)?,
+                user_copy: row.user_copy,
+                status_since: row.status_since,
+                status_set_by: row.status_set_by,
+            })
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
+    let rows = rows
+        .into_iter()
+        .map(|row| {
+            integration_row(
+                DbRow {
+                    integration_id: row.integration_id,
+                    source: row.source,
+                    source_app: row.source_app,
+                    status: row.status,
+                    user_copy: row.user_copy,
+                    part_of: row.part_of,
+                    endpoints: row.endpoints,
+                    status_since: row.status_since,
+                    status_set_by: row.status_set_by,
+                },
+                known,
+            )
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
+
+    let table = CatalogTable::new(sources, rows)
+        .inspect_err(|error| {
+            tracing::error!(error = %error, "the catalog tables break the catalog's rules; fix them through the write path");
+        })
+        .map_err(Report::new)?;
+    Ok(table)
+}
+
+impl CatalogStore for PgCatalogStore {
+    async fn read(&self) -> Result<Arc<CatalogTable>, Report> {
+        // Held across the read so concurrent misses make one query.
+        let mut cached = self.cached.lock().await;
+        if let Some((read_at, table)) = cached.as_ref()
+            && read_at.elapsed() < self.ttl
+        {
+            return Ok(Arc::clone(table));
+        }
+
+        let table = Arc::new(self.read_tables().await?);
+        if !self.ttl.is_zero() {
+            *cached = Some((Instant::now(), Arc::clone(&table)));
+        }
+        Ok(table)
+    }
+}
+
+/// An `integrations` row as stored.
+struct DbRow {
+    integration_id: String,
+    source: String,
+    source_app: String,
+    status: String,
+    user_copy: Option<String>,
+    part_of: Option<String>,
+    endpoints: serde_json::Value,
+    status_since: DateTime<Utc>,
+    status_set_by: String,
+}
+
+/// A stored row as the domain reads it. The table's checks admit only
+/// valid values; a row that still fails fails the read, loudly.
+fn integration_row(row: DbRow, known: &KnownSources) -> Result<IntegrationRow, Report> {
+    let endpoints: BTreeMap<String, String> =
+        serde_json::from_value(row.endpoints).map_err(Report::new)?;
+    let endpoints = endpoints
+        .into_iter()
+        .map(|(macro_name, source_name)| {
+            Ok((
+                EndpointName::parse(&macro_name).map_err(Report::new)?,
+                source_name,
+            ))
+        })
+        .collect::<Result<BTreeMap<_, _>, Report>>()?;
+    Ok(IntegrationRow {
+        integration: ConnectorId::parse(&row.integration_id).map_err(Report::new)?,
+        source: known.parse(&row.source)?,
+        source_app: SourceAppId::parse(&row.source_app).map_err(Report::new)?,
+        status: row.status.parse().map_err(Report::new)?,
+        user_copy: row.user_copy,
+        part_of: row
+            .part_of
+            .as_deref()
+            .map(ConnectorId::parse)
+            .transpose()
+            .map_err(Report::new)?,
+        endpoints,
+        status_since: row.status_since,
+        status_set_by: row.status_set_by,
+    })
+}
+
+/// The one writer of the tables: each change, and one history row per row
+/// it touches, in one transaction, serialized with every other write on
+/// one advisory lock; a checked change is refused ([`CatalogChanged`]) when
+/// the tables differ from the ones it was checked against.
+pub struct PgCatalogWriter {
+    pool: PgPool,
+    sources: KnownSources,
+}
+
+impl PgCatalogWriter {
+    /// The tables in `pool`, for a process that registered `sources`.
+    pub fn new(pool: PgPool, sources: impl IntoIterator<Item = SourceId>) -> Self {
+        Self {
+            pool,
+            sources: KnownSources::new(sources),
+        }
+    }
+}
+
+#[async_trait::async_trait]
+impl CatalogWriter for PgCatalogWriter {
+    #[tracing::instrument(name = "connectors.catalog.write", skip_all, fields(kind = tracing::field::Empty, rows = tracing::field::Empty), err)]
+    async fn write(
+        &self,
+        change: CatalogChange,
+        checked: Option<&CatalogTable>,
+        set_by: &str,
+        reason: &str,
+    ) -> Result<(), Report> {
+        let mut transaction = self.pool.begin().await.map_err(Report::new)?;
+        // One writer at a time, whatever it changes: catalog writes are
+        // rare and admin-only. Each statement after the lock sees every
+        // write committed before it, so the tables read here are the ones
+        // this change lands on.
+        sqlx::query!("SELECT pg_advisory_xact_lock(hashtextextended('connectors.catalog', 0))")
+            .execute(&mut *transaction)
+            .await
+            .map_err(Report::new)?;
+        if let Some(checked) = checked
+            && load_tables(&mut transaction, &self.sources).await? != *checked
+        {
+            tracing::warn!("the catalog changed while a change was checked; refusing it");
+            return Err(Report::new(CatalogChanged).into_dynamic());
+        }
+        match change {
+            CatalogChange::SourceStatus {
+                source,
+                status,
+                user_copy,
+            } => {
+                tracing::Span::current().record("kind", "source");
+                write_source(&mut transaction, source, status, user_copy, set_by, reason).await?;
+            }
+            CatalogChange::Rows(rows) => {
+                let span = tracing::Span::current();
+                span.record("kind", "integration");
+                span.record("rows", rows.len());
+                write_rows(&mut transaction, rows, set_by, reason).await?;
+            }
+        }
+        transaction.commit().await.map_err(Report::new)?;
+        Ok(())
+    }
+}
+
+async fn write_source(
+    transaction: &mut sqlx::PgConnection,
+    source: SourceId,
+    status: ServingStatus,
+    user_copy: Option<String>,
+    set_by: &str,
+    reason: &str,
+) -> Result<(), Report> {
+    let before = sqlx::query_scalar!(
+        r#"SELECT to_jsonb(sources) AS "row!" FROM sources WHERE id = $1 FOR UPDATE"#,
+        source.as_str()
+    )
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(Report::new)?;
+
+    let after = sqlx::query_scalar!(
+        r#"INSERT INTO sources (id, status, user_copy, status_set_by)
+           VALUES ($1, $2::text::serving_status, $3, $4)
+           ON CONFLICT (id) DO UPDATE SET
+               status = EXCLUDED.status,
+               user_copy = EXCLUDED.user_copy,
+               status_since = CASE WHEN sources.status = EXCLUDED.status
+                                   THEN sources.status_since ELSE now() END,
+               status_set_by = CASE WHEN sources.status = EXCLUDED.status
+                                    THEN sources.status_set_by ELSE EXCLUDED.status_set_by END
+           RETURNING to_jsonb(sources) AS "row!""#,
+        source.as_str(),
+        status.as_str(),
+        user_copy,
+        set_by,
+    )
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(Report::new)?;
+
+    sqlx::query!(
+        "INSERT INTO integration_catalog_history (set_by, reason, kind, source, before, after)
+         VALUES ($1, $2, 'source', $3, $4, $5)",
+        set_by,
+        reason,
+        source.as_str(),
+        before,
+        after,
+    )
+    .execute(&mut *transaction)
+    .await
+    .map_err(Report::new)?;
+    Ok(())
+}
+
+async fn write_rows(
+    transaction: &mut sqlx::PgConnection,
+    rows: Vec<IntegrationRow>,
+    set_by: &str,
+    reason: &str,
+) -> Result<(), Report> {
+    // Lock every row of the integrations the change touches, in one order,
+    // so two changes to one integration never interleave.
+    let integrations: Vec<String> = rows
+        .iter()
+        .map(|row| row.integration.as_str().to_owned())
+        .collect::<BTreeSet<_>>()
+        .into_iter()
+        .collect();
+    sqlx::query!(
+        "SELECT integration_id FROM integrations
+         WHERE integration_id = ANY($1)
+         ORDER BY integration_id, source
+         FOR UPDATE",
+        &integrations,
+    )
+    .fetch_all(&mut *transaction)
+    .await
+    .map_err(Report::new)?;
+
+    // In the order given: a move deprecates the old row before the new one
+    // serves, which the one-serving-row index requires.
+    for row in rows {
+        let endpoints = serde_json::to_value(
+            row.endpoints
+                .iter()
+                .map(|(name, source_name)| (name.as_str(), source_name.as_str()))
+                .collect::<BTreeMap<_, _>>(),
+        )
+        .map_err(Report::new)?;
+        let before = sqlx::query_scalar!(
+            r#"SELECT to_jsonb(integrations) AS "row!" FROM integrations
+               WHERE integration_id = $1 AND source = $2"#,
+            row.integration.as_str(),
+            row.source.as_str(),
+        )
+        .fetch_optional(&mut *transaction)
+        .await
+        .map_err(Report::new)?;
+
+        let after = sqlx::query_scalar!(
+            r#"INSERT INTO integrations
+                   (integration_id, source, source_app, status, user_copy, part_of, endpoints, status_set_by)
+               VALUES ($1, $2, $3, $4::text::serving_status, $5, $6, $7, $8)
+               ON CONFLICT (integration_id, source) DO UPDATE SET
+                   source_app = EXCLUDED.source_app,
+                   status = EXCLUDED.status,
+                   user_copy = EXCLUDED.user_copy,
+                   part_of = EXCLUDED.part_of,
+                   endpoints = EXCLUDED.endpoints,
+                   status_since = CASE WHEN integrations.status = EXCLUDED.status
+                                       THEN integrations.status_since ELSE now() END,
+                   status_set_by = CASE WHEN integrations.status = EXCLUDED.status
+                                        THEN integrations.status_set_by ELSE EXCLUDED.status_set_by END
+               RETURNING to_jsonb(integrations) AS "row!""#,
+            row.integration.as_str(),
+            row.source.as_str(),
+            row.source_app.as_str(),
+            row.status.as_str(),
+            row.user_copy,
+            row.part_of.as_ref().map(ConnectorId::as_str),
+            endpoints,
+            set_by,
+        )
+        .fetch_one(&mut *transaction)
+        .await
+        .map_err(Report::new)?;
+
+        sqlx::query!(
+            "INSERT INTO integration_catalog_history
+                 (set_by, reason, kind, integration_id, source, before, after)
+             VALUES ($1, $2, 'integration', $3, $4, $5, $6)",
+            set_by,
+            reason,
+            row.integration.as_str(),
+            row.source.as_str(),
+            before,
+            after,
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(Report::new)?;
+    }
+    Ok(())
+}

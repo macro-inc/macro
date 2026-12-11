@@ -1,0 +1,16 @@
+id: rust-connectors-composed-in-catalog-only
+snapshots:
+  ? |
+    fn f() -> Connectors { Connectors::new(sources, store, audit) }
+  : labels:
+    - source: Connectors::new
+      style: primary
+      start: 23
+      end: 38
+  ? |
+    fn f() { let set = SourceSet::new(entries); }
+  : labels:
+    - source: SourceSet::new
+      style: primary
+      start: 19
+      end: 33

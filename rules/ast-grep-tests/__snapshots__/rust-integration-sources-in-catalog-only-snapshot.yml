@@ -1,0 +1,16 @@
+id: rust-integration-sources-in-catalog-only
+snapshots:
+  ? |
+    fn f() -> SourceId { source_nango::ID }
+  : labels:
+    - source: source_nango::ID
+      style: primary
+      start: 21
+      end: 37
+  ? |
+    use source_macro_connect::ConnectorSource;
+  : labels:
+    - source: use source_macro_connect::ConnectorSource;
+      style: primary
+      start: 0
+      end: 42

@@ -1,11 +1,11 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use connectors_core::models::ApiResponse;
 use http::{HeaderMap, Method, StatusCode};
+use integrations_core::models::ApiResponse;
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::Instant;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 use super::ConnectedNotion;
 use import_notion_core::model::NotionId;
@@ -19,7 +19,7 @@ fn user() -> MacroUserIdStr<'static> {
 
 fn connections(
     fake: &FakeConnectors,
-) -> ConnectedNotion<connectors_outbound::composition::Connectors> {
+) -> ConnectedNotion<integrations_core::mcp_runtime::Connectors> {
     ConnectedNotion::new(Arc::new(fake.build()))
 }
 
@@ -32,8 +32,8 @@ async fn a_connected_user_reaches_notion_through_their_connection_with_one_pacer
     let connections = connections(&fake);
     let started = Instant::now();
 
-    let first = connections.for_user(&user()).await.unwrap().unwrap();
-    let second = connections.for_user(&user()).await.unwrap().unwrap();
+    let first = connections.for_user(&user(), "job").await.unwrap().unwrap();
+    let second = connections.for_user(&user(), "job").await.unwrap().unwrap();
     let database = NotionId::parse("d9824bdc84454327be8b5b47500af6ce").unwrap();
     let (a, b) = tokio::join!(
         first.database_sources(&database),
@@ -82,7 +82,11 @@ async fn a_rate_limit_is_retried_after_notion_says() {
             .answering(StatusCode::OK, EMPTY_DATABASE)
             .answering_in_turn([limited]),
     );
-    let api = connections(&fake).for_user(&user()).await.unwrap().unwrap();
+    let api = connections(&fake)
+        .for_user(&user(), "job")
+        .await
+        .unwrap()
+        .unwrap();
     let started = Instant::now();
 
     let database = NotionId::parse("d9824bdc84454327be8b5b47500af6ce").unwrap();
@@ -117,14 +121,20 @@ async fn without_a_usable_connection_with_api_access_there_is_no_notion() {
         native_server,
         tools_only,
     ] {
-        assert!(connections(&fake).for_user(&user).await.unwrap().is_none());
+        assert!(
+            connections(&fake)
+                .for_user(&user, "job")
+                .await
+                .unwrap()
+                .is_none()
+        );
     }
 
     // A connection with API access reaches Notion.
     let connected = FakeConnectors::new().with_connection(&user, FakeConnection::app("notion"));
     assert!(
         connections(&connected)
-            .for_user(&user)
+            .for_user(&user, "job")
             .await
             .unwrap()
             .is_some()
@@ -133,11 +143,11 @@ async fn without_a_usable_connection_with_api_access_there_is_no_notion() {
 
 /// A request through the Pipedream proxy client fails the way that client
 /// reports it: a reqwest error under anyhow context, inside a report.
-fn through_the_proxy(error: reqwest::Error) -> connectors_core::models::ConnectorsError {
+fn through_the_proxy(error: reqwest::Error) -> integrations_core::models::ConnectorsError {
     use anyhow::Context as _;
     use rootcause::prelude::IntoRootcause as _;
     let failed: anyhow::Result<()> = Err(error).context("calling the Pipedream Connect proxy");
-    connectors_core::models::ConnectorsError::Internal(failed.into_rootcause().unwrap_err())
+    integrations_core::models::ConnectorsError::Internal(failed.into_rootcause().unwrap_err())
 }
 
 #[tokio::test]
@@ -174,15 +184,15 @@ async fn a_timeout_and_a_refused_connection_are_told_apart_from_other_failures()
         TransportClass::Connect
     );
     assert_eq!(
-        super::transport_class(&connectors_core::models::ConnectorsError::Internal(
+        super::transport_class(&integrations_core::models::ConnectorsError::Internal(
             rootcause::report!("the proxy answered something else").into_dynamic()
         )),
         TransportClass::Other
     );
     assert_eq!(
-        super::transport_class(&connectors_core::models::ConnectorsError::NeedsReauth(
-            connectors_core::models::ConnectorKey::App(
-                connectors_core::models::ConnectorId::parse("notion").unwrap()
+        super::transport_class(&integrations_core::models::ConnectorsError::NeedsReauth(
+            integrations_core::models::ConnectorKey::App(
+                integrations_core::models::ConnectorId::parse("notion").unwrap()
             )
         )),
         TransportClass::NeedsReauth

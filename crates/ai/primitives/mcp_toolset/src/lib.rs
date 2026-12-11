@@ -13,6 +13,8 @@
 mod call_tool_result;
 mod combined;
 mod mangle;
+/// MCP over an HTTP client whose every request is signed.
+pub mod signed;
 mod toolset;
 
 pub use call_tool_result::CallToolResultExt;

@@ -20,16 +20,17 @@ use crate::toolset::{ImportToolContext, notion_import_toolset};
 use agent_loop::types::{ChatMessage, ChatMessageContent, Role};
 use agent_loop::{AgentLoop, PredefinedModel};
 use ai_toolset::{RequestContext, ToolResult, ToolSet, ToolSetError};
-use connectors_core::ports::UserToolset;
-use connectors_core::{models::ConnectorKey, service::McpConnectionsService};
 use futures::StreamExt;
 use import_notion_core::ports::NotionConnections;
+use integrations_core::ports::UserToolset;
+use integrations_core::{models::ConnectorKey, service::McpConnectionsService};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashSet;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::LazyLock;
 use std::time::Duration;
+use tracing::Instrument;
 use uuid::Uuid;
 
 mod admission;
@@ -682,10 +683,14 @@ where
     /// client.
     fn spawn_slack_discovery(&self, user: MacroUserIdStr<'static>) {
         let service = self.clone();
-        tokio::spawn(async move {
+        // A discovery run has no id of its own: its job id names it in its
+        // span and in the audit of its Slack reads.
+        let job = Uuid::now_v7().to_string();
+        let span = tracing::info_span!("import.slack_discovery", job = %job);
+        let discovery = async move {
             let outcome = tokio::time::timeout(
                 SLACK_DISCOVERY_TIMEOUT,
-                slack_discovery::discover_slack(&service, &user),
+                slack_discovery::discover_slack(&service, &user, &job),
             )
             .await
             .unwrap_or_else(|_| Err(anyhow::anyhow!("Slack discovery timed out").into()));
@@ -714,7 +719,8 @@ where
                 tracing::error!(error = ?e, "failed to persist Slack discovery outcome");
             });
             service.notify(&user).await;
-        });
+        };
+        tokio::spawn(discovery.instrument(span));
     }
 
     /// Copy one accepted Notion page in WITHOUT a model: call the
@@ -801,14 +807,16 @@ where
         .await
     }
 
-    /// Load the user's MCP tools for `source`'s connector. Shared (behind an
-    /// Arc) across the concurrent per-page work of one batch.
+    /// Load the user's MCP tools for `source`'s connector, their calls
+    /// audited as made by import job `job`. Shared (behind an Arc) across the
+    /// concurrent per-page work of one batch.
     async fn connector_tools(
         &self,
         user: &MacroUserIdStr<'static>,
         source: ImportSource,
+        job: &str,
     ) -> anyhow::Result<Arc<S::Tools>> {
-        let mcp_tools = source_tools(self.mcp_tools.as_ref(), user, source)
+        let mcp_tools = source_tools(self.mcp_tools.as_ref(), user, source, job)
             .await?
             .ok_or_else(|| anyhow::anyhow!("no {} connection", source.as_ref()))?;
         anyhow::ensure!(
@@ -1004,7 +1012,11 @@ where
     /// Run a claimed import batch in the background.
     fn spawn_import_batch(&self, user: MacroUserIdStr<'static>, rows: Vec<ImportEntity>) {
         let service = self.clone();
-        tokio::spawn(async move {
+        // A batch has no id of its own: its job id names it in its span and
+        // in the audit of its connector calls.
+        let job = Uuid::now_v7().to_string();
+        let span = tracing::info_span!("import.batch", job = %job, rows = rows.len());
+        let batch = async move {
             let batch_ids: Vec<Uuid> = rows.iter().map(|row| row.id).collect();
             let (notion_rows, direct_rows): (Vec<ImportEntity>, Vec<ImportEntity>) = rows
                 .into_iter()
@@ -1031,7 +1043,7 @@ where
                 }
             }));
 
-            let mut slack_batch = SlackBatch::default();
+            let mut slack_batch = SlackBatch::new(job.clone());
             for row in &direct_rows {
                 service
                     .import_deterministic(&user, row, &mut slack_batch)
@@ -1042,7 +1054,10 @@ where
                 // One connector connection per batch, pages a few at a time.
                 // Each page first tries direct fetch → markdown → finalize;
                 // the agent session is the fallback.
-                let mcp_tools = match service.connector_tools(&user, ImportSource::Notion).await {
+                let mcp_tools = match service
+                    .connector_tools(&user, ImportSource::Notion, &job)
+                    .await
+                {
                     Ok(tools) => tools,
                     Err(e) => {
                         tracing::warn!(error = ?e, "notion connector unavailable");
@@ -1067,7 +1082,8 @@ where
                     .await;
                 service.notify(&user).await;
             }
-        });
+        };
+        tokio::spawn(batch.instrument(span));
     }
 }
 
@@ -1440,7 +1456,9 @@ where
         };
         self.notify(user).await;
 
-        let mcp_tools = match self.connector_tools(user, ImportSource::Notion).await {
+        // The page's import row is the job.
+        let job = importing_row.id.to_string();
+        let mcp_tools = match self.connector_tools(user, ImportSource::Notion, &job).await {
             Ok(tools) => tools,
             Err(error) => {
                 self.fail_unfinished(
@@ -1609,17 +1627,22 @@ where
 /// The mangled name of the connector's Notion fetch tool. Notion exposes this
 /// as `notion-fetch` generally and as `fetch` on OpenAI-compatible surfaces.
 /// The tools of the user's connection to `source`'s app, when the connectors
-/// services count one as usable; `None` otherwise.
+/// services count one as usable; `None` otherwise. Their calls are audited as
+/// made by import job `job`.
 pub async fn source_tools<S>(
     service: &S,
     user: &MacroUserIdStr<'static>,
     source: ImportSource,
+    job: &str,
 ) -> anyhow::Result<Option<S::Tools>>
 where
     S: McpConnectionsService,
 {
     let app = ConnectorKey::App(source.connector()?);
-    let connections = service.connections(user).await?;
+    let actor = integrations_core::served::Actor::Import {
+        job: job.to_owned(),
+    };
+    let connections = service.connections(user, actor).await?;
     let Some(handle) = connections.handles().find(|handle| *handle.key() == app) else {
         return Ok(None);
     };

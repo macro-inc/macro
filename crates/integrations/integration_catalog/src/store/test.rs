@@ -1,0 +1,551 @@
+use super::*;
+use integrations_core::catalog_admin::{CatalogAdmin, ChangeNote, MoveTarget};
+use integrations_core::models::{ConnectStep, ConnectorKey};
+use integrations_core::serving::SourceApp;
+use integrations_core::source::{
+    ApiTraits, ConnectRequest, ConnectionChange, Finish, Finished, Provider, Registered, Removal,
+    RemoveMode, Source, SourceConnection, SourceInfo, SourceSet, UserId,
+};
+use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use std::collections::HashMap;
+
+const SEED: &str = "migration:create_integration_catalog";
+
+// The ids the seed's sources declare (each source crate's `ID`).
+const NATIVE: SourceId = SourceId::new("native");
+const CUSTOM: SourceId = SourceId::new("custom");
+const MACRO_CONNECT: SourceId = SourceId::new("macro_connect");
+const NANGO: SourceId = SourceId::new("nango");
+const COMPOSIO: SourceId = SourceId::new("composio");
+const PIPEDREAM: SourceId = SourceId::new("pipedream");
+const ALL: [SourceId; 6] = [NATIVE, CUSTOM, MACRO_CONNECT, NANGO, COMPOSIO, PIPEDREAM];
+
+fn app(slug: &str) -> ConnectorId {
+    ConnectorId::parse(slug).unwrap()
+}
+
+fn source_app(id: &str) -> SourceAppId {
+    SourceAppId::parse(id).unwrap()
+}
+
+fn store(pool: &PgPool) -> PgCatalogStore {
+    PgCatalogStore::uncached(pool.clone(), ALL)
+}
+
+fn writer(pool: &PgPool) -> PgCatalogWriter {
+    PgCatalogWriter::new(pool.clone(), ALL)
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_seed_is_the_target_state(pool: PgPool) {
+    // Reading checks the rules: no two serving rows of one integration, no
+    // shared source app, every parent present.
+    let table = PgCatalogStore::new(pool.clone(), ALL).read().await.unwrap();
+
+    let statuses: BTreeMap<SourceId, ServingStatus> = table
+        .sources()
+        .map(|source| (source.source, source.status))
+        .collect();
+    assert_eq!(
+        statuses,
+        BTreeMap::from([
+            (NATIVE, ServingStatus::Healthy),
+            (CUSTOM, ServingStatus::Healthy),
+            (MACRO_CONNECT, ServingStatus::Healthy),
+            (NANGO, ServingStatus::Deprecating),
+            (COMPOSIO, ServingStatus::Deprecating),
+            (PIPEDREAM, ServingStatus::Degraded),
+        ])
+    );
+    assert!(table.source_copy(PIPEDREAM).is_some());
+    assert!(table.sources().all(|source| source.status_set_by == SEED));
+
+    let mut counts: BTreeMap<(SourceId, ServingStatus), usize> = BTreeMap::new();
+    for row in table.rows() {
+        *counts.entry((row.source, row.status)).or_default() += 1;
+        assert_eq!(row.status_set_by, SEED);
+        assert!(row.endpoints.is_empty());
+    }
+    let count = |source, status| counts.get(&(source, status)).copied().unwrap_or(0);
+    let overlays: i64 = sqlx::query_scalar!(r#"SELECT count(*) AS "n!" FROM mcp_overlays"#)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+
+    // Native is GitHub and every vendor server of the built-in directory
+    // (GitHub's among them); custom, servers added by URL, has no rows.
+    assert_eq!(
+        count(NATIVE, ServingStatus::Healthy) + count(NATIVE, ServingStatus::Deprecating),
+        usize::try_from(overlays).unwrap()
+    );
+    assert!(table.rows().iter().all(|row| row.source != CUSTOM));
+    assert!(count(PIPEDREAM, ServingStatus::Deprecated) > 1_500);
+    assert_eq!(
+        count(PIPEDREAM, ServingStatus::Deprecated),
+        table
+            .rows()
+            .iter()
+            .filter(|row| row.source == PIPEDREAM)
+            .count()
+    );
+    assert!(count(MACRO_CONNECT, ServingStatus::Healthy) > 30);
+
+    // GitHub is the native link's alone, and serves.
+    let github = table.serving(&app("github")).unwrap();
+    assert_eq!(github.source, NATIVE);
+
+    // Every insert is in the history.
+    let history: i64 = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM integration_catalog_history WHERE set_by = $1"#,
+        SEED
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        usize::try_from(history).unwrap(),
+        table.rows().len() + ALL.len()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn every_app_the_repository_knows_has_its_row(pool: PgPool) {
+    // The migration's literal lists were generated from these files
+    // (integration_catalog/tooling/catalog_seed.py); an app added to them
+    // since needs its row through the catalog write path.
+    let table = store(&pool).read().await.unwrap();
+
+    let snapshot: HashMap<String, serde_json::Value> = serde_json::from_str(include_str!(
+        "../../../integrations/outbound/src/app_metadata/pipedream_apps.json"
+    ))
+    .unwrap();
+    let mut missing: Vec<&str> = snapshot
+        .keys()
+        .filter(|slug| {
+            table
+                .row_of_source_app(PIPEDREAM, &source_app(slug))
+                .is_none()
+        })
+        .map(String::as_str)
+        .collect();
+    missing.sort_unstable();
+    assert!(
+        missing.is_empty(),
+        "Pipedream apps with no row: {missing:?}"
+    );
+
+    // `slack_v2` is Slack, at the slug Pipedream lists.
+    let slack = table.row(&app("slack"), PIPEDREAM).unwrap();
+    assert_eq!(slack.source_app.as_str(), "slack_v2");
+
+    let nango: BTreeMap<String, serde_json::Value> =
+        serde_json::from_str(include_str!("../../../sources/source_nango/src/tools.json")).unwrap();
+    for app_id in nango.keys() {
+        assert!(
+            table.row(&app(app_id), NANGO).is_some(),
+            "{app_id} has no Nango row"
+        );
+    }
+
+    // Vendor servers are the built-in directory, the native source's, under
+    // their own slug; the custom source has no rows.
+    let overlaid: BTreeSet<String> = sqlx::query_scalar!("SELECT app_slug FROM mcp_overlays")
+        .fetch_all(&pool)
+        .await
+        .unwrap()
+        .into_iter()
+        .collect();
+    for slug in overlaid.iter().filter(|slug| *slug != "github") {
+        let row = table.row_of_source_app(NATIVE, &source_app(slug)).unwrap();
+        assert_eq!(row.integration.as_str(), slug);
+    }
+
+    // Products are explicit rows on their provider's server, part of it.
+    let drive = table.row(&app("google_drive"), MACRO_CONNECT).unwrap();
+    assert_eq!(drive.source_app.as_str(), "google/drive");
+    assert_eq!(drive.part_of, Some(app("google")));
+    assert_eq!(table.serving(&app("google_drive")), Some(drive));
+}
+
+/// A source whose own catalog lists fixed apps; the write path asks it
+/// nothing else.
+struct Listing(SourceId, Vec<(&'static str, &'static [&'static str])>);
+
+#[async_trait::async_trait]
+impl Source<()> for Listing {
+    fn info(&self) -> SourceInfo {
+        SourceInfo {
+            id: self.0,
+            provider: Provider {
+                key: "test",
+                name: "Test",
+                third_party: false,
+            },
+            api: ApiTraits::default(),
+        }
+    }
+
+    async fn apps(&self) -> Result<Vec<SourceApp>, Report> {
+        Ok(self
+            .1
+            .iter()
+            .map(|(id, endpoints)| {
+                SourceApp::new(
+                    source_app(id),
+                    endpoints
+                        .iter()
+                        .map(|name| EndpointName::parse(name).unwrap()),
+                    integrations_core::serving::fixture::icon(id),
+                )
+            })
+            .collect())
+    }
+
+    async fn connections(&self, _user: &UserId) -> Result<Vec<SourceConnection<()>>, Report> {
+        Err(report!("not used by the write path"))
+    }
+
+    async fn connect(&self, _request: ConnectRequest<'_>) -> Result<ConnectStep, Report> {
+        Err(report!("not used by the write path"))
+    }
+
+    async fn finish(&self, _finish: Finish<'_>) -> Result<Option<Finished>, Report> {
+        Err(report!("not used by the write path"))
+    }
+
+    async fn update(
+        &self,
+        _user: &UserId,
+        _key: &ConnectorKey,
+        _change: &ConnectionChange,
+    ) -> Result<(), Report> {
+        Err(report!("not used by the write path"))
+    }
+
+    async fn remove(
+        &self,
+        _user: &UserId,
+        _key: &ConnectorKey,
+        _mode: RemoveMode,
+    ) -> Result<Removal, Report> {
+        Err(report!("not used by the write path"))
+    }
+}
+
+fn admin(pool: &PgPool) -> CatalogAdmin<(), PgCatalogStore> {
+    let listing = |id, apps| Registered::new(Arc::new(Listing(id, apps)) as Arc<dyn Source<()>>);
+    let sources = SourceSet::new(vec![
+        listing(PIPEDREAM, vec![("linear", &["api", "mcp"])]),
+        listing(NATIVE, vec![("linear", &["mcp"])]),
+        listing(MACRO_CONNECT, vec![("linear", &["api", "mcp"])]),
+        listing(NANGO, vec![("linear", &["api", "mcp"])]),
+    ])
+    .unwrap();
+    CatalogAdmin::new(Arc::new(sources), Arc::new(writer(pool)), store(pool))
+}
+
+fn note(reason: &str) -> ChangeNote {
+    ChangeNote {
+        set_by: "operator@test".to_owned(),
+        reason: reason.to_owned(),
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_move_is_one_change_with_its_history(pool: PgPool) {
+    let admin = admin(&pool);
+    let linear = app("linear");
+    let before = store(&pool).read().await.unwrap();
+    let connect = before.row(&linear, MACRO_CONNECT).unwrap().clone();
+    assert_eq!(connect.status, ServingStatus::Healthy);
+
+    admin
+        .move_integration(
+            &linear,
+            MoveTarget {
+                source: NANGO,
+                source_app: source_app("linear"),
+                part_of: None,
+                endpoints: BTreeMap::new(),
+                user_copy: Some("Reconnect Linear to keep it working.".to_owned()),
+            },
+            &note("Linear moves"),
+        )
+        .await
+        .unwrap();
+
+    let after = store(&pool).read().await.unwrap();
+    let moved_from = after.row(&linear, MACRO_CONNECT).unwrap();
+    assert_eq!(moved_from.status, ServingStatus::Deprecating);
+    assert_eq!(moved_from.status_set_by, "operator@test");
+    assert!(moved_from.status_since > connect.status_since);
+    assert_eq!(
+        moved_from.user_copy.as_deref(),
+        Some("Reconnect Linear to keep it working.")
+    );
+    assert_eq!(
+        after.row(&linear, NANGO).unwrap().status,
+        ServingStatus::Healthy
+    );
+    // The vendor server's row was not serving and stays as it was.
+    assert_eq!(after.row(&linear, NATIVE), before.row(&linear, NATIVE));
+
+    let history = sqlx::query!(
+        r#"SELECT source, before IS NULL AS "inserted!", after->>'status' AS status, reason
+           FROM integration_catalog_history
+           WHERE integration_id = 'linear' AND set_by = 'operator@test'
+           ORDER BY id"#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    let history: Vec<(String, bool, Option<String>, String)> = history
+        .into_iter()
+        .map(|row| (row.source, row.inserted, row.status, row.reason))
+        .collect();
+    assert_eq!(
+        history,
+        vec![
+            (
+                "macro_connect".to_owned(),
+                false,
+                Some("deprecating".to_owned()),
+                "Linear moves".to_owned()
+            ),
+            (
+                "nango".to_owned(),
+                true,
+                Some("healthy".to_owned()),
+                "Linear moves".to_owned()
+            ),
+        ]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_index_refuses_a_second_serving_row(pool: PgPool) {
+    // Bypassing the write path's checks, the database still refuses a
+    // second serving row beside Connect's.
+    let error = writer(&pool)
+        .write(
+            CatalogChange::Rows(vec![IntegrationRow::healthy(
+                app("linear"),
+                NANGO,
+                source_app("linear"),
+            )]),
+            None,
+            "operator@test",
+            "two serving rows",
+        )
+        .await;
+    assert!(error.is_err());
+
+    // Nothing of the change stays.
+    let rows: i64 = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM integrations WHERE source = 'nango' AND integration_id = 'linear'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    let history: i64 = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM integration_catalog_history WHERE set_by = 'operator@test'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((rows, history), (0, 0));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_product_and_its_parent_are_written_in_one_change(pool: PgPool) {
+    // The parent is inserted in the same change as the row part of it: the
+    // database checks `part_of` at commit.
+    writer(&pool)
+        .write(
+            CatalogChange::Rows(vec![
+                IntegrationRow::healthy(app("acme_drive"), NANGO, source_app("acme/drive"))
+                    .with_status(ServingStatus::Deprecating)
+                    .part_of(app("acme")),
+                IntegrationRow::healthy(app("acme"), NANGO, source_app("acme"))
+                    .with_status(ServingStatus::Deprecating),
+            ]),
+            None,
+            "operator@test",
+            "a product",
+        )
+        .await
+        .unwrap();
+
+    let table = store(&pool).read().await.unwrap();
+    assert_eq!(
+        table.row(&app("acme_drive"), NANGO).unwrap().part_of,
+        Some(app("acme"))
+    );
+
+    // A parent with no row on the source is refused, whole.
+    let refused = writer(&pool)
+        .write(
+            CatalogChange::Rows(vec![
+                IntegrationRow::healthy(app("other_drive"), NANGO, source_app("other/drive"))
+                    .with_status(ServingStatus::Deprecating)
+                    .part_of(app("other")),
+            ]),
+            None,
+            "operator@test",
+            "an orphan",
+        )
+        .await;
+    assert!(refused.is_err());
+    assert!(
+        store(&pool)
+            .read()
+            .await
+            .unwrap()
+            .row(&app("other_drive"), NANGO)
+            .is_none()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_source_outage_is_one_row_with_its_history(pool: PgPool) {
+    let admin = admin(&pool);
+    admin
+        .set_source(
+            NANGO,
+            ServingStatus::Degraded,
+            Some("Some apps are having trouble.".to_owned()),
+            &note("vendor outage"),
+        )
+        .await
+        .unwrap();
+    // Copy alone changes; the status's time stays.
+    admin
+        .set_source(
+            NANGO,
+            ServingStatus::Degraded,
+            Some("Some apps are still having trouble.".to_owned()),
+            &note("update"),
+        )
+        .await
+        .unwrap();
+
+    let table = store(&pool).read().await.unwrap();
+    assert_eq!(table.source_status(NANGO), ServingStatus::Degraded);
+    assert_eq!(
+        table.source_copy(NANGO),
+        Some("Some apps are still having trouble.")
+    );
+
+    let history = sqlx::query!(
+        r#"SELECT before->>'status' AS before_status, after->>'status' AS after_status,
+                  (before->>'status_since') = (after->>'status_since') AS "same_since"
+           FROM integration_catalog_history
+           WHERE kind = 'source' AND source = 'nango' AND set_by = 'operator@test'
+           ORDER BY id"#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history.len(), 2);
+    assert_eq!(history[0].before_status.as_deref(), Some("deprecating"));
+    assert_eq!(history[0].after_status.as_deref(), Some("degraded"));
+    assert_eq!(history[1].same_since, Some(true));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_read_is_reused_for_a_minute(pool: PgPool) {
+    let cached = PgCatalogStore::new(pool.clone(), ALL);
+    let first = cached.read().await.unwrap();
+
+    writer(&pool)
+        .write(
+            CatalogChange::SourceStatus {
+                source: NANGO,
+                status: ServingStatus::Degraded,
+                user_copy: None,
+            },
+            None,
+            "operator@test",
+            "cache",
+        )
+        .await
+        .unwrap();
+
+    let second = cached.read().await.unwrap();
+    assert!(Arc::ptr_eq(&first, &second));
+    let fresh = store(&pool).read().await.unwrap();
+    assert_eq!(fresh.source_status(NANGO), ServingStatus::Degraded);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_source_this_process_does_not_register_fails_the_read(pool: PgPool) {
+    let without_composio = [NATIVE, CUSTOM, MACRO_CONNECT, NANGO, PIPEDREAM];
+
+    assert!(
+        PgCatalogStore::new(pool, without_composio)
+            .read()
+            .await
+            .is_err()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_change_checked_against_stale_tables_is_refused(pool: PgPool) {
+    let checked = store(&pool).read().await.unwrap();
+    let writer = writer(&pool);
+    // Another change lands after the check.
+    writer
+        .write(
+            CatalogChange::SourceStatus {
+                source: NANGO,
+                status: ServingStatus::Degraded,
+                user_copy: None,
+            },
+            None,
+            "operator@test",
+            "first",
+        )
+        .await
+        .unwrap();
+    let degraded = |table: &CatalogTable| {
+        table
+            .row(&app("linear"), MACRO_CONNECT)
+            .cloned()
+            .unwrap()
+            .with_status(ServingStatus::Degraded)
+    };
+
+    let refused = writer
+        .write(
+            CatalogChange::Rows(vec![degraded(&checked)]),
+            Some(&checked),
+            "operator@test",
+            "second",
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        refused
+            .downcast_current_context::<CatalogChanged>()
+            .is_some()
+    );
+    let history: i64 = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM integration_catalog_history WHERE reason = 'second'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history, 0);
+
+    // Checked again against the tables as they stand, it is written.
+    let current = store(&pool).read().await.unwrap();
+    writer
+        .write(
+            CatalogChange::Rows(vec![degraded(&current)]),
+            Some(&current),
+            "operator@test",
+            "second",
+        )
+        .await
+        .unwrap();
+}

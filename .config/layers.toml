@@ -94,6 +94,44 @@ paths = [
 overrides = ["platform"]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound"]
 
+# Consumers of integrations depend only on `integrations_core`: its service
+# traits, ports and types. The three layers below keep everything else to
+# the catalog's side; ast-grep `rust-integrations-plumbing-stays-in-catalog`
+# covers what this check exempts (dev-dependencies and re-exports).
+#
+# The plumbing the sources share (`integrations_outbound`: the mcp_servers
+# table, OAuth sign-ins, guarded HTTP, the audit sink, app metadata). Only
+# the sources and `integration_catalog` list this layer.
+[[layer]]
+name = "integration_plumbing"
+paths = [
+  "crates/integrations/integrations/outbound",
+]
+overrides = ["domain", "outbound"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "outbound"]
+
+# The connector catalog's sources: one crate per source of connections.
+# Only `integration_catalog` names them; nothing else lists this layer, so a
+# consumer naming a source fails the check.
+[[layer]]
+name = "integration_sources"
+paths = [
+  "crates/integrations/sources/**",
+]
+overrides = ["domain"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "domain", "core", "outbound", "integration_plumbing"]
+
+# The connector catalog's composition: the one crate that depends on the
+# sources. Only the composition roots below list it (tests reach its fakes
+# through dev-dependencies).
+[[layer]]
+name = "integration_catalog"
+paths = [
+  "crates/integrations/integration_catalog",
+]
+overrides = ["domain"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "domain", "core", "outbound", "integration_plumbing", "integration_sources"]
+
 # Split crate families use core, inbound, outbound and cli subdirectories.
 # These globs also match the
 # group globs of `domain` or `platform`; `overrides` makes these layers win.
@@ -179,6 +217,17 @@ paths = [
   "services/**",
 ]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql"]
+
+# The two deployables that compose the connector catalog: the only crates
+# with a normal dependency on `integration_catalog`.
+[[layer]]
+name = "integration_composition_roots"
+paths = [
+  "services/agent_harness_service",
+  "services/document_storage_service",
+]
+overrides = ["services"]
+may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql", "integration_catalog"]
 
 # Developer tools and xtask.
 [[layer]]

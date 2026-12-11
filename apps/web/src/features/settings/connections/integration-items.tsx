@@ -18,8 +18,6 @@ import {
 } from '@queries/auth/outlook-link';
 import {
   GITHUB_CONNECTOR_KEY,
-  useConnectorCatalogAppsQuery,
-  useConnectV2Enabled,
   useRemoveConnectorMutation,
 } from '@queries/connectors';
 import { useUserTeamsQuery } from '@queries/team/teams';
@@ -39,6 +37,7 @@ import { ConnectAction } from '../integration-ui';
 import { useTeamViewer } from '../Team';
 import { ConnectionRowActions } from './connection-more';
 import { confirmThirdPartyConnect } from './connection-source';
+import { useFeaturedOffer } from './featured-offer';
 import { ImportAction } from './import-action';
 import {
   type IntegrationItem,
@@ -55,6 +54,7 @@ import {
   capabilityFor,
 } from './model';
 import { providerIcon } from './provider-meta';
+import { RowNotices } from './row-notices';
 import { useConnectionsView } from './view-state';
 
 export type IntegrationItemHosts = {
@@ -221,6 +221,10 @@ export function useGithubItem(
   const remove = useRemoveConnectorMutation();
   const capability = () => capabilityFor(model(), 'github');
   const status = () => agentToolStatus(model, 'github');
+  const offer = useFeaturedOffer('github');
+  // Before connecting, the catalog decides whether GitHub can be connected.
+  const notHeld = () => status() === 'available';
+  const connectable = () => !notHeld() || offer().connectable;
   const { connect, busy } = createConnectAction({
     key: () => GITHUB_CONNECTOR_KEY,
     name: () => 'GitHub',
@@ -236,12 +240,14 @@ export function useGithubItem(
     return (
       <Switch
         fallback={
-          <ConnectAction
-            label="Connect"
-            ariaLabel="Connect GitHub"
-            onClick={startConnect}
-            loading={busy()}
-          />
+          <Show when={connectable()}>
+            <ConnectAction
+              label="Connect"
+              ariaLabel="Connect GitHub"
+              onClick={startConnect}
+              loading={busy()}
+            />
+          </Show>
         }
       >
         <Match
@@ -307,9 +313,10 @@ export function useGithubItem(
     id: 'github',
     name: 'GitHub',
     kind: 'native',
-    // The account link is Macro's own; the server says so once it's held.
+    // The held connection's source, else the catalog's; the account link
+    // is Macro's own where the catalog has no word on it.
     get source() {
-      return capability()?.source ?? 'macro';
+      return capability()?.source ?? offer().source ?? 'macro';
     },
     icon: providerIcon('github'),
     get description() {
@@ -322,10 +329,20 @@ export function useGithubItem(
       return status();
     },
     get statusLabel() {
+      if (notHeld()) return offer().statusLabel;
       return capability()?.status === 'action-required'
         ? 'Reconnect required'
         : undefined;
     },
+    get muted() {
+      return !connectable();
+    },
+    notices: (
+      <RowNotices
+        notices={notHeld() ? offer().notices : (capability()?.notices ?? [])}
+        app="GitHub"
+      />
+    ),
     Actions,
   };
 }
@@ -384,21 +401,20 @@ function TeamSlackImport(props: { team: TeamSummary; offered: boolean }) {
 
 /** Slack, Linear and Notion: agent tools with Macro's importer beside them. */
 /**
- * A featured app's row name and badges. On the connector service
- * (`connectV2`) a held connection is that provider's own: its name (a
- * provider such as "Notion API" is not the "Notion" Macro features) and what
- * it offers. Otherwise Macro's featured row, as before.
+ * A featured app's row name and badges. A held connection is that
+ * provider's own: its name (a provider such as "Notion API" is not the
+ * "Notion" Macro features) and what it offers. Otherwise Macro's featured
+ * row.
  */
 export function agentProviderDisplay(
   provider: Exclude<CuratedAiProvider, 'github'>,
-  held: Capability | undefined,
-  connectV2: boolean
+  held: Capability | undefined
 ): { name: string; kind: IntegrationKind[] } {
   const featured: { name: string; kind: IntegrationKind[] } = {
     name: CURATED_AI[provider].title,
     kind: ['mcp'],
   };
-  if (!connectV2 || !held) return featured;
+  if (!held) return featured;
   return {
     name: held.account || featured.name,
     kind: surfaceKinds(held.surfaces),
@@ -410,16 +426,14 @@ export function useAgentProviderItem(
   provider: Exclude<CuratedAiProvider, 'github'>
 ): IntegrationItem {
   const view = useConnectionsView();
-  const connectV2 = useConnectV2Enabled();
-  const catalogApps = useConnectorCatalogAppsQuery();
   const display = () =>
-    agentProviderDisplay(
-      provider,
-      capabilityFor(model(), provider),
-      connectV2()
-    );
+    agentProviderDisplay(provider, capabilityFor(model(), provider));
   const name = () => display().name;
   const status = () => agentToolStatus(model, provider);
+  const offer = useFeaturedOffer(provider);
+  // Before connecting, the catalog decides whether the app can be connected.
+  const notHeld = () => status() === 'available';
+  const connectable = () => !notHeld() || offer().connectable;
   // Before connecting, Import connects first; after, the connection must
   // provide what the import reads.
   const importOffered = () =>
@@ -428,7 +442,7 @@ export function useAgentProviderItem(
 
   function Actions() {
     return (
-      <>
+      <Show when={connectable()}>
         <Show
           when={provider === 'slack'}
           fallback={
@@ -445,7 +459,7 @@ export function useAgentProviderItem(
           ariaLabel={`${status() === 'available' ? 'Connect' : 'Manage'} ${name()}`}
           onClick={() => view.openProvider(provider)}
         />
-      </>
+      </Show>
     );
   }
 
@@ -462,16 +476,26 @@ export function useAgentProviderItem(
     get status() {
       return status();
     },
+    get statusLabel() {
+      return notHeld() ? offer().statusLabel : undefined;
+    },
+    get muted() {
+      return !connectable();
+    },
+    notices: (
+      <RowNotices
+        notices={
+          notHeld()
+            ? offer().notices
+            : (capabilityFor(model(), provider)?.notices ?? [])
+        }
+        app={name()}
+      />
+    ),
     // The held connection's source; before connecting, the catalog's word
     // on who connecting it would go through.
     get source() {
-      return (
-        capabilityFor(model(), provider)?.source ??
-        (catalogApps.isSuccess
-          ? catalogApps.data.get(provider)?.source
-          : undefined) ??
-        undefined
-      );
+      return capabilityFor(model(), provider)?.source ?? offer().source;
     },
     Actions,
   };
@@ -479,13 +503,11 @@ export function useAgentProviderItem(
 
 export function useGranolaItem(): IntegrationItem {
   const granola = createGranolaConnection();
-  const catalogApps = useConnectorCatalogAppsQuery();
-  const source = () =>
-    granola.source() ??
-    (catalogApps.isSuccess
-      ? catalogApps.data.get(GRANOLA_APP_SLUG)?.source
-      : undefined) ??
-    undefined;
+  const offer = useFeaturedOffer(GRANOLA_APP_SLUG);
+  const source = () => granola.source() ?? offer().source;
+  // Before connecting, the catalog decides whether Granola can be connected.
+  const notHeld = () => granola.status() === 'available';
+  const connectable = () => !notHeld() || offer().connectable;
   async function connectAfterNotice() {
     const goOn = await confirmThirdPartyConnect(source(), { app: 'Granola' });
     if (goOn) await granola.connect();
@@ -513,7 +535,7 @@ export function useGranolaItem(): IntegrationItem {
         </Match>
         <Match
           when={
-            granola.status() === 'available' ||
+            (granola.status() === 'available' && connectable()) ||
             granola.status() === 'needs-reauth'
           }
         >
@@ -558,8 +580,15 @@ export function useGranolaItem(): IntegrationItem {
       if (status === 'needs-reauth') return 'attention';
       return 'available';
     },
+    get muted() {
+      return !connectable();
+    },
+    notices: (
+      <RowNotices notices={notHeld() ? offer().notices : []} app="Granola" />
+    ),
     get statusLabel() {
       return match(granola.status())
+        .with('available', () => offer().statusLabel)
         .with('disabled', () => 'Paused')
         .with('needs-reauth', () => 'Reconnect required')
         .with('connected', () =>

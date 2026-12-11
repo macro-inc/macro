@@ -21,11 +21,10 @@ strum = { workspace = true }
 tokio = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
 urlencoding = { workspace = true }
-connectors_core = {workspace = true, default-features = false}
-connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+integrations_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
-connectors_outbound = { workspace = true, features = ["test-fakes"] }
+integration_catalog = { workspace = true, features = ["test-fakes"] }
 tokio = { workspace = true, features = ["test-util"] }
 tracing-subscriber = { workspace = true }
 futures = { workspace = true }

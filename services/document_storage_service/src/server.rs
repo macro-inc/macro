@@ -448,30 +448,25 @@ async fn run_server() -> anyhow::Result<()> {
     // This process's one connectors composition: the agent API and the
     // Macro agent's tools read connections only through it. `None` where the
     // MCP credentials key is not configured.
-    let connectors =
-        match agent_tools::connectors_config::connectors_config_from_env(env, &flag_settings)
-            .await?
-        {
-            Some(connectors_config) => Some(
-                connectors_outbound::composition::compose(
-                    connectors_config,
-                    db.clone(),
-                    Arc::new(redis_client.clone()),
-                    auth_rpc_client.as_ref().clone(),
-                )
-                .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?,
-            ),
-            None => None,
-        };
+    let connectors = match integration_catalog::config::CatalogConfig::from_reader_env(env)
+        .await
+        .map_err(|report| anyhow::anyhow!("failed to read the catalog configuration: {report:?}"))?
+    {
+        Some(catalog_config) => Some(
+            integration_catalog::composition::compose(
+                catalog_config,
+                db.clone(),
+                Arc::new(redis_client.clone()),
+                auth_rpc_client.as_ref().clone(),
+            )
+            .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?,
+        ),
+        None => None,
+    };
     // One real signed login to the connector with this service's own client
     // key, so a key or JWKS mistake shows at deploy. Never fails startup.
-    if let Some(check) = connectors
-        .as_ref()
-        .and_then(|composed| composed.connector_login_check.clone())
-    {
-        tokio::spawn(async move {
-            check.run().await;
-        });
+    if let Some(composed) = &connectors {
+        composed.start();
     }
     // The agent API checks a newly selected MCP app against the connectors
     // catalog, the same check the ConfigureAgent tool makes.
@@ -1969,7 +1964,7 @@ async fn run_server() -> anyhow::Result<()> {
             db.clone(),
             config.enable_ai_usage_enforcement,
         ),
-        connectors.as_ref(),
+        connectors.as_ref().map(|composed| &composed.connectors),
         email_outbound::GmailSenderProvider::new(
             gmail_client::GmailClient::without_watch(),
             email_outbound::GmailTokenProviderImpl::lazy(redis_client.clone(), send_as_auth_client),

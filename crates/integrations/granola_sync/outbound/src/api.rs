@@ -1,5 +1,5 @@
 //! The REST adapter translates Granola meeting-note objects into call resources.
-use crate::accounts::granola;
+use crate::accounts::{granola, sync};
 use async_trait::async_trait;
 use chrono::{DateTime, Utc};
 use granola_sync_core::{
@@ -17,8 +17,8 @@ use std::{
 use strum::VariantArray;
 use {call_core::imports::ImportedCall, call_core::records::*};
 use {
-    connectors_core::models::ApiHandle, connectors_core::models::ApiRequest,
-    connectors_core::service::ApiConnectionsService,
+    integrations_core::models::ApiHandle, integrations_core::models::ApiRequest,
+    integrations_core::service::ApiConnectionsService,
 };
 
 /// Granola's REST API through the user's Granola connection.
@@ -46,7 +46,7 @@ impl<S: ApiConnectionsService> GranolaApi<S> {
     /// The user's API access to Granola, resolved once per operation.
     async fn handle(&self, connection: &Connection) -> Result<ApiHandle> {
         self.0
-            .connection(&connection.user_id, &granola()?)
+            .connection(&connection.user_id, &granola()?, sync()?)
             .await
             .map_err(|_| rootcause::report!(ProviderError::Transport))?
             .ok_or_else(|| rootcause::report!(ProviderError::CredentialChanged).into())

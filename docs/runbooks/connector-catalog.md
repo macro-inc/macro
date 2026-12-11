@@ -1,0 +1,235 @@
+# Connector catalog
+
+Which source serves each connector integration, and how each is doing, is
+two MacroDB tables Macro owns: `sources` and `integrations`. They are the
+same for every user: no rollout flag decides serving. Operators change them
+only through the internal catalog routes below, which check every change and
+record it in `integration_catalog_history`. Code:
+`crates/integrations/integrations/core/src/{serving,catalog_admin}.rs`,
+`inbound/src/catalog_admin.rs`, `crates/integrations/integration_catalog/src/store.rs`; migration
+`20261210231201_create_integration_catalog.sql`.
+
+## What the tables mean
+
+- **Integration** (`integrations.integration_id`): Macro's own id for an app
+  (`linear`, `google_drive`), stable forever. Users and importers only ever
+  name integrations.
+- **Source** (`sources.id`): who runs sign-in, holds the vendor's token and
+  serves calls: `native` (Macro's own apps: the GitHub account link and the
+  built-in directory of vendors' MCP servers, `mcp_overlays`, dialed with
+  Macro's OAuth client), `custom` (servers users add by URL, which need no
+  row), `macro_connect` (Macro Connect), `nango`, `composio` and
+  `pipedream`.
+- **Row** (`integrations`): one per integration × source. `source_app` is
+  the source's own id for the app (a Connect provider, `google/drive` for
+  one of a provider's MCP servers, a Nango integration key, a Composio
+  toolkit, a Pipedream slug, a vendor server's slug). `endpoints` renames
+  Macro's endpoint names (`api`, `mcp`, a named server) to the source's,
+  where they differ. A row is offered only where its source currently lists
+  `source_app`, so the tables hold the superset of every environment.
+- **`part_of`**: the integration on the same source whose connection a row is
+  reached through (Connect's products: `google_drive` is part of `google`).
+  Such a row is never listed alone, serves only while its parent's row
+  does, and is never the parent of another.
+- **Serving row**: a row in `healthy` or `degraded`, on a source that is
+  `healthy` or `degraded`. New connections go there. An integration has at
+  most one row in `healthy` or `degraded` (`integrations_one_serving`, and
+  the write path). Rows are never deleted.
+
+An existing connection always resolves through its own source's row,
+whatever that row's status: changing the catalog never makes a connection
+disappear. The catalog decides only where new connections go. A connection
+whose source app has no row is not counted and is logged (`catalog drift`);
+the seed gave every connection held when it ran a row, so that log is a bug
+signal: add the row (below).
+
+## Statuses and what users see
+
+A source's status applies to every row on it. A connection's state comes
+from the pair (its row's status, its source's status): a degraded source
+under a deprecating row shows both the outage and the nudge.
+
+| Status | New connections | Existing connections show |
+| --- | --- | --- |
+| `healthy` | go here | active |
+| `degraded` | go here, with the outage message | an outage notice: calls may fail; the connection is untouched |
+| `deprecating` | never | still works, with a nudge to reconnect through the serving row |
+| `deprecated` | never | must reconnect |
+
+A row `healthy` on a `deprecating` source serves nothing until the source is
+turned on: that is how Nango and Composio start. An integration with no
+serving row stays listed, unavailable. `user_copy` (on the row or the
+source) is what users are told; the web has defaults. It must never name a
+source.
+
+## Scenarios
+
+| Scenario | What you change | What users see |
+| --- | --- | --- |
+| A source is down | `PUT .../sources/<source>` `degraded` | an outage on every connection there; connections intact |
+| One integration is down (Linear) | Linear's serving row → `degraded` (`PUT .../integrations`) | an outage on Linear connections |
+| Use another source while one is down | `POST .../integrations/linear/move` | a nudge to reconnect; new connections go to the new row |
+| Force users off a source | its rows (or the source) → `deprecated` | must reconnect |
+| Move an integration for good | `POST .../move`: old serving row → `deprecating`, new row `healthy`, one change | new connections go to the new source; old ones are nudged |
+
+`deprecating` keeps working and nudges; say in `user_copy` if it will stop.
+Going to `deprecated` is always a separate, deliberate change.
+
+## The seed (the cutover)
+
+`create_integration_catalog` seeds the target state, the same in every
+environment; deploying it is the cutover for everyone. Its header lists the
+rules; in short:
+
+- Sources: `native`, `custom`, `macro_connect` healthy; `nango`, `composio`
+  deprecating (they serve nothing until turned on); `pipedream` degraded with
+  outage copy, and every Pipedream row `deprecated` (its connections list as
+  must-reconnect; nothing calls Pipedream).
+- Rows: GitHub and every vendor MCP server (`mcp_overlays`) on `native`;
+  none on `custom`; every Connect provider at the pinned registry revision,
+  folded onto Macro's ids (`coda-mcp` is `coda`, Connect's API-only `notion` is
+  `notion_api`), with its products; Nango's and Composio's known apps; every
+  Pipedream app; and a row for every (integration, source) a connection held.
+- Serving, once per integration: GitHub, then Connect's providers enabled in
+  prod at the pinned revision (and their products), then the vendor server,
+  then Nango, then Composio.
+- Agents pinned to a re-keyed Connect id (`coda-mcp`) were re-pinned to the
+  integration (`coda`). Session snapshots kept the old id.
+
+The literal lists are generated by
+`crates/integrations/integration_catalog/tooling/catalog_seed.py` from the
+repo (`mcp_overlays` migrations, `native_apps.json`, `pipedream_apps.json`,
+Nango's `tools.json` and keys, Composio's toolkits) and Connect's registry at
+`CONNECT_REV`, read from git objects (`git -C ~/connect fetch origin` first;
+origin is Forgejo). It fails on two serving integrations with one display
+name. `macro_db_migrator`'s `integration_catalog` tests check the backfill,
+the rules and Connect's prod set (`integration_catalog_connect_prod.txt`,
+written by the generator); `integration_catalog/src/store/test.rs` checks the
+repo's lists against the rows.
+
+## Per-environment data operations
+
+Each is a write-path change (curl examples below), never a flag or SQL.
+
+- **Dev, after deploy.** A Connect provider enabled in dev but not prod
+  (`enabled = { dev = true, prod = false }`; none at the pinned revision;
+  Slack is off in both) serves in dev only after a move:
+  `POST .../integrations/<id>/move` with `"source": "macro_connect"`,
+  `"sourceApp": "<provider>"`.
+- **Turning Nango or Composio on.** `PUT .../sources/nango` `healthy`. Its
+  `healthy` rows (the apps nothing above it serves: HubSpot, Microsoft
+  Teams, Slack) then serve. For an app another source serves, also
+  `POST .../integrations/<id>/move` to `nango`. Turning it off again:
+  `PUT .../sources/nango` `deprecating` (its connections keep working).
+- **A local stack.** `cargo x local` bootstraps the catalog after boot
+  through the same routes: it moves `fake-mcp` onto `macro_connect` when the
+  local connector runs, and turns Nango and Composio on when their keys are
+  present.
+- **Pipedream recovering or leaving.** Recovering: `PUT .../sources/pipedream`
+  `healthy` and put the rows you want back `deprecating` or `healthy`.
+  Leaving for good: the rows stay `deprecated` until the code that reads
+  Pipedream's connections is gone; then delete the source with its code.
+
+## What the write path refuses
+
+- A row whose source this process does not register (422), or a serving row
+  whose source does not list `source_app` (422). A row that no longer serves
+  may name an app its source dropped.
+- A change that gives an integration a different serving row that doesn't
+  provide every endpoint the one it had provided (409): moving an
+  integration whose imports read its API to a vendor MCP server that has
+  none is refused.
+- A row part of an integration that is itself part of another, or a row
+  part of another serving while its parent's row does not (409): deprecate
+  the products before their parent, and serve the parent first.
+- Tables that break the rules (409): two serving rows of one integration,
+  two integrations on one source app, a `part_of` with no row on its source.
+- A move to where the integration already serves (400).
+- A change raced by another (409, "the catalog changed while this change
+  was checked"): writes take one lock, and a change is written only if the
+  tables still equal the ones it was checked against. Nothing was written;
+  send it again (re-read the rows first for a `PUT`).
+- A change with no `setBy` or `reason` (400).
+
+## Calling the routes (dev)
+
+Internal callers only, on the agent harness (`DocumentCognitionServiceUrl`,
+`https://dev-gateway.macro.com/cognition` on dev), with the
+`x-internal-auth-key` header: the `INTERNAL_API_KEY` of the environment's
+Doppler config. Never point these at prod without the change agreed first.
+
+```sh
+base=https://dev-gateway.macro.com/cognition/internal/connectors/catalog
+key=(-H "x-internal-auth-key: $INTERNAL_API_KEY" -H 'content-type: application/json')
+
+# Both tables.
+curl -sS "${key[@]}" "$base" | jq '.integrations[] | select(.integration == "linear")'
+
+# A source is down, or turned on.
+curl -sS -X PUT "${key[@]}" "$base/sources/nango" -d '{
+  "status": "healthy", "setBy": "<you>", "reason": "<why>"}'
+
+# One integration is down, or back (rows are applied in order).
+curl -sS -X PUT "${key[@]}" "$base/integrations" -d '{
+  "rows": [{"integration": "linear", "source": "macro_connect", "sourceApp": "linear",
+            "status": "degraded", "userCopy": "Linear is having trouble."}],
+  "setBy": "<you>", "reason": "<why>"}'
+
+# A connection's source app had no row (the drift log names it).
+curl -sS -X PUT "${key[@]}" "$base/integrations" -d '{
+  "rows": [{"integration": "hubspot", "source": "nango", "sourceApp": "hubspot-v2",
+            "status": "deprecating"}],
+  "setBy": "<you>", "reason": "catalog drift: nango hubspot-v2 had no row"}'
+
+# Move an integration: its serving row goes deprecating and the new row
+# serves. "partOf" when the new row is a product of another integration there.
+curl -sS -X POST "${key[@]}" "$base/integrations/linear/move" -d '{
+  "source": "nango", "sourceApp": "linear",
+  "userCopy": "Reconnect Linear to keep it working.",
+  "setBy": "<you>", "reason": "<why>"}'
+```
+
+A `PUT .../integrations` row replaces every field of that (integration,
+source) row: send the current `endpoints`, `partOf` and `userCopy` too (read
+them first). The status's `statusSince` and `statusSetBy` change only when
+the status does. History:
+
+```sql
+SELECT changed_at, set_by, reason, source, before->>'status', after->>'status'
+FROM integration_catalog_history
+WHERE integration_id = 'linear' ORDER BY changed_at DESC LIMIT 20;
+```
+
+## Why hand-edited SQL is a bug
+
+An `UPDATE integrations` skips every check above and writes no history:
+nothing then says who changed what, when or why, and nothing stops a row
+that drops an endpoint importers read (the overlay migration that moved
+Notion's and Linear's imports off their API went in this way). The services
+read the tables through a one-minute cache, and a table that breaks the
+rules fails every read, loudly (`the catalog tables break the catalog's
+rules`), rather than being guessed at. A migration that seeds rows writes
+their history too, with `set_by` `migration:<name>`, as
+`create_integration_catalog` does.
+
+## Who served a call
+
+Every call through a connection leaves one `info` event with target
+`connectors::audit` ("connector call served"): API calls from the
+connectors service, tool calls through the in-process toolset, and each MCP
+exchange the sandbox egress proxy forwards. Its fields: `source`,
+`source_app`, `connection` (the source's own id: Connect grant, Nango
+connection, Composio or Pipedream account; a hash for direct servers and the
+GitHub link), `upstream_request_id`, `owner` (SHA-256 of the user id, as
+`agent_credentials::telemetry_id` writes it), `actor` and `actor_id`,
+`integration`, `endpoint` (`api`, `mcp`, `mcp:<server>`), `method`, `path`
+(the tool's name, or the API path as a template: its first segment and `{}`
+for each later one, so `/repos/<owner>/<repo>/pulls?state=open` is
+`/repos/{}/{}/{}`, because later segments and the query can name a user or a
+file), `status`, `duration_ms` and `trace_id`. No bodies, credentials,
+emails or server URLs.
+
+In the log search: `@target:connectors::audit @source:nango` lists what
+Nango served; add `@integration:<id>` for one app, `@status:failed` for calls
+that got no answer, `@owner:<hash>` for one user (hash the user id the same
+way). `trace_id` opens the call's trace.

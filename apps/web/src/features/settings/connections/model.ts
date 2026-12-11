@@ -5,6 +5,11 @@ import type {
 } from '@queries/connectors';
 import { Result } from 'neverthrow';
 import { match } from 'ts-pattern';
+import {
+  type ConnectionNotice,
+  connectionNotices,
+  mustReconnect,
+} from './notices';
 
 export type CapabilityStatus =
   | 'connected'
@@ -36,6 +41,8 @@ export type Capability = {
    * again grants it (a step-up into the same grant). It stays usable.
    */
   needsMoreAccess: boolean;
+  /** What the catalog says about the connection; empty when nothing. */
+  notices: ConnectionNotice[];
   /** Who serves the connection, as the server says. */
   source: ConnectorSource;
 };
@@ -51,6 +58,8 @@ export type Leftover =
       /** Its address, shortened for display. */
       subtitle: string;
       status: CapabilityStatus;
+      /** As on a {@link Capability}. */
+      notices: ConnectionNotice[];
       /** Who serves the connection, as the server says. */
       source: ConnectorSource;
       /** The server's host, which handles a direct connection. */
@@ -69,8 +78,10 @@ export type Leftover =
       needsMoreAccess: boolean;
       /** What the connection provides: MCP tools, the app's REST API. */
       surfaces: { mcp: boolean; api: boolean };
-      /** Its only source is down: kept, but not usable or reconnectable. */
-      temporarilyUnavailable: boolean;
+      /** Whether connecting the app again goes anywhere, as the server says. */
+      connectable: boolean;
+      /** As on a {@link Capability}. */
+      notices: ConnectionNotice[];
       /** Who serves the connection, as the server says. */
       source: ConnectorSource;
     };
@@ -118,6 +129,20 @@ function capabilityStatus(status: ConnectorStatus): CapabilityStatus {
     .exhaustive(() => 'not-connected' as const);
 }
 
+/**
+ * A held connection the catalog says must be connected again needs action,
+ * whatever the server's status; otherwise the server's status.
+ */
+function heldStatus(
+  status: ConnectorStatus,
+  notices: readonly ConnectionNotice[]
+): CapabilityStatus {
+  const shown = capabilityStatus(status);
+  return shown !== 'not-connected' && mustReconnect(notices)
+    ? 'action-required'
+    : shown;
+}
+
 const parseUrl = Result.fromThrowable(
   (url: string) => new URL(url),
   () => ({ kind: 'invalid-url' as const })
@@ -146,7 +171,8 @@ export function toConnectionsModel(
   const capabilities: Capability[] = [];
   const leftovers: Leftover[] = [];
   for (const connector of connectors) {
-    const status = capabilityStatus(connector.status);
+    const notices = connectionNotices(connector);
+    const status = heldStatus(connector.status, notices);
     match(connector.target)
       .with({ type: 'server' }, (target) =>
         leftovers.push({
@@ -156,6 +182,7 @@ export function toConnectionsModel(
           title: connector.name,
           subtitle: urlPreview(target.url),
           status,
+          notices,
           source: connector.source,
           host: urlHost(target.url),
         })
@@ -173,6 +200,7 @@ export function toConnectionsModel(
             importAvailable: connector.importAvailable,
             needsMoreAccess: connector.needsMoreAccess ?? false,
             surfaces: { mcp: connector.mcp, api: connector.api },
+            notices,
             source: connector.source,
           });
           return;
@@ -187,7 +215,8 @@ export function toConnectionsModel(
           importAvailable: connector.importAvailable,
           needsMoreAccess: connector.needsMoreAccess ?? false,
           surfaces: { mcp: connector.mcp, api: connector.api },
-          temporarilyUnavailable: connector.temporarilyUnavailable,
+          connectable: connector.connectable,
+          notices,
           source: connector.source,
         });
       })

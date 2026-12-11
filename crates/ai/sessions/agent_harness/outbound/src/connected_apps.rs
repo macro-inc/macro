@@ -5,9 +5,9 @@ use std::sync::Arc;
 
 use macro_user_id::user_id::MacroUserIdStr;
 use {
-    connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey,
-    connectors_core::models::ConnectorsError, connectors_core::models::Status,
-    connectors_core::service::McpConnectionsService,
+    integrations_core::models::ConnectorId, integrations_core::models::ConnectorKey,
+    integrations_core::models::ConnectorsError, integrations_core::models::Status,
+    integrations_core::served::Actor, integrations_core::service::McpConnectionsService,
 };
 
 use agent_harness_core::app_connections::ConnectedApps;
@@ -49,7 +49,7 @@ where
             return Ok(None);
         };
         let key = ConnectorKey::App(app);
-        let connections = self.connections.connections(user).await?;
+        let connections = self.connections.connections(user, Actor::User).await?;
         if connections.status(&key) != Status::Connected {
             return Ok(None);
         }

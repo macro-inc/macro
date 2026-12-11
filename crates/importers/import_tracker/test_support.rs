@@ -1,10 +1,10 @@
 //! Tests drive the real connectors services over `FakeConnectors`: a user
 //! holds an app the way the rules count it, and its API answers in turn.
 
-use connectors_core::models::ApiResponse;
-use connectors_outbound::composition::Connectors;
-use connectors_outbound::fake::{FakeConnection, FakeConnectors};
 use http::{HeaderMap, StatusCode};
+use integration_catalog::fake::{FakeConnection, FakeConnectors};
+use integrations_core::mcp_runtime::Connectors;
+use integrations_core::models::ApiResponse;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 use std::sync::Arc;

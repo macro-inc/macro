@@ -29,7 +29,7 @@
 //! its head is in; its body then streams, bounded only by
 //! [`ClientOptions::idle_timeout`] between reads. Redirects are never
 //! followed (a vendor's redirect the connector passes through comes back as
-//! the answer; `connectors_outbound` follows it, credentials dropped, for
+//! the answer; `integrations_outbound` follows it, credentials dropped, for
 //! Macro's own calls) and bodies never decompressed: the provider's answer comes
 //! back as it sent it, minus hop-by-hop headers. A path the URL type would
 //! rewrite (dot segments, raw or percent-encoded, a backslash, characters

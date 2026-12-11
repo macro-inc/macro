@@ -36,3 +36,18 @@ alwaysApply: false
 - **CS-53** Inbound adapters run no database queries — handlers, tools, and
   listeners call a domain service backed by an outbound repository, never sqlx
   directly. Enforced by ast-grep `rust-no-sqlx-in-inbound`, warning.
+- **CS-75** Consumers of integrations depend only on `integrations_core`
+  (its services, ports, types, and `integrations_core::mcp_runtime` for the
+  services as composed), with `integration_catalog` as a dev-dependency for
+  its fake. Each source of connections is a crate under
+  `crates/integrations/sources`; only `integration_catalog` names one or
+  builds the connectors services; only the sources and `integration_catalog`
+  use `integrations_outbound`, and nothing re-exports it; only
+  `agent_harness_service` and `document_storage_service` (the composition
+  roots) have a normal dependency on `integration_catalog`. Enforced by
+  `cargo x deps` (layers `integration_plumbing`, `integration_sources`,
+  `integration_catalog`, `integration_composition_roots`) and ast-grep
+  `rust-integration-sources-in-catalog-only`,
+  `rust-connectors-composed-in-catalog-only`,
+  `rust-integrations-plumbing-in-catalog-only` and
+  `rust-integrations-plumbing-not-reexported`, error.

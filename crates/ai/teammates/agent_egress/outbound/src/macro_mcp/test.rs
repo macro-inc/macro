@@ -1,6 +1,6 @@
 use super::*;
 use agent_egress_core::model::{AgentSessionId, McpServerSlug};
-use connectors_core::models::Selection;
+use integrations_core::models::Selection;
 use macro_auth::macro_api_token::encode_macro_api_token;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -159,7 +159,7 @@ async fn each_agent_of_one_owner_gets_its_own_token() {
             .resolve(
                 &owner(),
                 McpCaller::Session {
-                    agent: agent,
+                    agent,
                     session: AgentSessionId::new_from_uuid(uuid::Uuid::nil()),
                 },
                 &Selection::All,

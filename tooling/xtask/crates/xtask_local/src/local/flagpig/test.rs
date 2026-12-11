@@ -54,25 +54,6 @@ fn services_reach_flagpig_on_the_host_gateway_and_refresh_every_two_seconds() {
 }
 
 #[test]
-fn the_connector_rollout_flags_follow_the_connector_sidecar() {
-    let instance = Instance::derive(Some("agent-a"), Some(20_000)).unwrap();
-    let flags = "connect-v2,nango,composio".to_string();
-
-    let with_connector = process_env(&instance, true);
-    assert!(with_connector.contains(&("FLAGPIG_ON", flags.clone())));
-    assert!(
-        !with_connector
-            .iter()
-            .any(|(name, _)| *name == "FLAGPIG_OFF")
-    );
-
-    // Off on every start without it, even if an earlier run turned them on.
-    let without = process_env(&instance, false);
-    assert!(without.contains(&("FLAGPIG_OFF", flags)));
-    assert!(!without.iter().any(|(name, _)| *name == "FLAGPIG_ON"));
-}
-
-#[test]
 fn posthog_flags_on_a_local_stack_need_dopplers_key() {
     let stubs = env(&[("POSTHOG_API_KEY", "local-posthog-project-key")]);
     assert!(check_posthog_keys(Mode::Local, FlagsSource::Posthog, &stubs).is_err());
@@ -106,7 +87,7 @@ fn flagpig_runs_on_the_instance_port_and_is_proxied_per_instance() {
     );
     assert!(state_path(&instance).ends_with("infra/local/generated/agent-a/flagpig.json"));
     assert!(log_path(&instance).ends_with("infra/local/generated/agent-a/run/flagpig.log"));
-    let vars = process_env(&instance, false);
+    let vars = process_env(&instance);
     assert!(vars.contains(&("PORT", instance.port(Port::FlagPig).to_string())));
     assert!(vars.contains(&("FLAGPIG_STATE", state_path(&instance).display().to_string())));
     assert!(

@@ -1,0 +1,23 @@
+id: rust-integrations-plumbing-not-reexported
+snapshots:
+  ? |
+    pub use integrations_outbound::redirects::VendorRedirects;
+  : labels:
+    - source: pub use integrations_outbound::redirects::VendorRedirects;
+      style: primary
+      start: 0
+      end: 58
+  ? |
+    pub use {integrations_outbound::guarded_http::McpHttp, std::sync::Arc};
+  : labels:
+    - source: pub use {integrations_outbound::guarded_http::McpHttp, std::sync::Arc};
+      style: primary
+      start: 0
+      end: 71
+  ? |
+    pub(crate) use integrations_outbound::mcp_servers::models::AesKey;
+  : labels:
+    - source: pub(crate) use integrations_outbound::mcp_servers::models::AesKey;
+      style: primary
+      start: 0
+      end: 66

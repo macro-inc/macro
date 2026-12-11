@@ -14,5 +14,5 @@ export type CatalogAvailability =
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const CatalogAvailability = {
   available: 'available',
-  temporarilyUnavailable: 'temporarilyUnavailable',
+  unavailable: 'unavailable',
 } as const;

@@ -12,9 +12,9 @@ use crate::service::ImportMcpTools;
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
 
-use connectors_core::service::McpConnectionsService;
 use futures::FutureExt;
 use import_notion_core::ports::NotionConnections;
+use integrations_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
@@ -85,6 +85,13 @@ impl JobControl {
     /// The job's lease on its run.
     pub fn lease(&self) -> RunLease {
         self.lease
+    }
+
+    /// The id the job's connector calls are audited under: the attempt it
+    /// holds the run with (`import_run.attempt_id`), new on every take,
+    /// adoption and admitted retry.
+    pub fn job_id(&self) -> String {
+        self.lease.attempt.to_string()
     }
 
     /// A fenced write found the lease gone: stop and leave the run, its rows

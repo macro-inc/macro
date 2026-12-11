@@ -26,7 +26,7 @@ ignores:
   # LocalStack key provisioning.
   - tooling/xtask/**
   # Static AES keys, no KMS: moving them re-encrypts rows, a separate project.
-  - crates/integrations/connectors/outbound/src/native/pg_server_repo.rs
+  - crates/integrations/integrations/outbound/src/mcp_servers/pg_server_repo.rs
   - crates/integrations/granola_sync/outbound/src/pg_repo.rs
 rule:
   any:

@@ -1,0 +1,50 @@
+[package]
+name = "integrations_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["providers"]
+providers = ["macro_env_var"]
+test-fakes = ["rmcp/server", "tokio/io-util", "integrations_core/test-fakes"]
+macro_env_var = ["dep:macro_env_var"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+aes-gcm = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+base64 = { workspace = true }
+bytes = { workspace = true }
+connector_client = { workspace = true }
+integrations_core = { workspace = true, default-features = false }
+futures = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+macro_tower_layers = { workspace = true }
+public_address = { workspace = true }
+macro_env_var = { workspace = true, optional = true }
+macro_user_id = { workspace = true }
+mcp_toolset = { workspace = true }
+oauth2 = { workspace = true }
+redis = { workspace = true, features = ["aio", "tokio-comp"] }
+reqwest = { workspace = true }
+rmcp = { workspace = true, features = ["auth", "client", "transport-streamable-http-client-reqwest"] }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["net", "sync"] }
+tracing = { workspace = true }
+url = { workspace = true }
+
+[dev-dependencies]
+integrations_core = { workspace = true, default-features = false, features = ["test-fakes"] }
+axum = { workspace = true }
+macro_db_migrator = { workspace = true }
+rmcp = { workspace = true, features = ["server"] }
+tokio = { workspace = true, features = ["io-util", "test-util"] }
+tracing-subscriber = { workspace = true }
+wiremock = { workspace = true }

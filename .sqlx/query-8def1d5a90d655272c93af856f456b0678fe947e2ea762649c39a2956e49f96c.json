@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO integration_catalog_history (set_by, reason, kind, source, before, after)\n         VALUES ($1, $2, 'source', $3, $4, $5)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Jsonb",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8def1d5a90d655272c93af856f456b0678fe947e2ea762649c39a2956e49f96c"
+}

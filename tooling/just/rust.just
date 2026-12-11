@@ -171,7 +171,7 @@ setup_test_envs:
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/access/entity_access_db_utils/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/registry/entity_registry/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/entities/registry/entity_registry_db_utils/.env
-    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/integrations/connectors/.env
+    echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/integrations/integrations/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./services/document_storage_service/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/projects/tasks/task_dedup/.env
     echo "DATABASE_URL={{ DATABASE_URL }}" >> ./crates/databases/crm/.env

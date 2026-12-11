@@ -15,6 +15,7 @@ impl import_tracker_core::model::TrackerConnections for CountedReads {
     async fn inventory(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
         _: &(dyn Fn(usize, usize) + Send + Sync),
     ) -> std::result::Result<Inventory, TrackerError> {
         self.0.fetch_add(1, Ordering::SeqCst);

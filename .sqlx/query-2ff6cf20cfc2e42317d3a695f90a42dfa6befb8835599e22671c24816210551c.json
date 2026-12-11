@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO \"User\" (id, email, macro_user_id)\n           VALUES ($1, 'other@example.com', '019a0000-0000-7000-8000-000000000012')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2ff6cf20cfc2e42317d3a695f90a42dfa6befb8835599e22671c24816210551c"
+}

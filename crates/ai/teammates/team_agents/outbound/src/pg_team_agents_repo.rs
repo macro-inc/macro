@@ -84,6 +84,26 @@ impl TeamAgentManagers for PgTeamAgentsRepo {
             },
         })
     }
+
+    #[tracing::instrument(skip_all, err)]
+    async fn managed_by(
+        &self,
+        manager: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, PgTeamAgentsError> {
+        sqlx::query_scalar!(
+            r#"SELECT agent.user_id
+               FROM team_agents agent
+               JOIN team_user member
+                 ON member.team_id = agent.team_id AND member.user_id = agent.created_by
+               WHERE agent.created_by = $1"#,
+            manager.as_ref(),
+        )
+        .fetch_all(&self.pool)
+        .await?
+        .into_iter()
+        .map(user_id)
+        .collect()
+    }
 }
 
 fn user_id(raw: String) -> Result<MacroUserIdStr<'static>, PgTeamAgentsError> {

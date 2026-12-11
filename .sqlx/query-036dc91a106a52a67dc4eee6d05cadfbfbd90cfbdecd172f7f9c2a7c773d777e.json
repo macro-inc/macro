@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO connector_connections (user_id, provider_id, server_name, grant_id) VALUES ($1, 'google', 'Google', 'g-google')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "036dc91a106a52a67dc4eee6d05cadfbfbd90cfbdecd172f7f9c2a7c773d777e"
+}

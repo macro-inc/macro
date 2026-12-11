@@ -2,65 +2,103 @@
  * @vitest-environment jsdom
  */
 
-import type { ConnectV2State, ReplacedApp } from '@queries/connectors';
+import type { Connector } from '@queries/connectors';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ConnectorsOutageBanner,
+  connectionsOutage,
+  connectionsToReconnect,
   REPLACED_DISMISSAL_KEY,
 } from './outage-banner';
 
-const [connectV2, setConnectV2] = createSignal<ConnectV2State>('off');
-const [replaced, setReplaced] = createSignal<readonly ReplacedApp[]>([]);
-const [replacedLoading, setReplacedLoading] = createSignal(false);
-const [outage, setOutage] = createSignal(false);
+const [list, setList] = createSignal<readonly Connector[]>([]);
+const [ready, setReady] = createSignal(true);
 
-vi.mock('@app/lib/analytics/posthog', () => ({
-  useFeatureFlag: () => () => ({
-    enabled: outage(),
-    loading: false,
-    payload: undefined,
-  }),
-}));
 vi.mock('@queries/connectors', () => ({
-  useConnectV2State: () => connectV2,
-  useReplacedConnectors: () => ({ apps: replaced, loading: replacedLoading }),
+  useConnectors: () => ({ list, ready }),
 }));
 
-const APPS: ReplacedApp[] = [
-  { slug: 'notion', name: 'Notion' },
-  { slug: 'google_drive', name: 'Google Drive' },
-  { slug: 'slack', name: 'Slack' },
+function connector(
+  slug: string,
+  name: string,
+  extra: Partial<Connector> = {}
+): Connector {
+  return {
+    key: `app/${slug}`,
+    target: { type: 'app', slug },
+    name,
+    status: 'connected',
+    connectable: true,
+    mcp: true,
+    api: false,
+    importAvailable: false,
+    source: 'macro',
+    ...extra,
+  };
+}
+
+const MUST = [{ kind: 'mustReconnect' }] as const;
+const TO_RECONNECT = [
+  connector('notion', 'Notion', { notices: [...MUST] }),
+  connector('google_drive', 'Google Drive', { notices: [...MUST] }),
+  connector('slack', 'Slack', { notices: [...MUST] }),
 ];
 const RECONNECT =
-  'We replaced the service behind these connections after a long outage: Notion, Google Drive, Slack. Reconnect them.';
-const OUTAGE = /upstream issue with third party AI connections/;
+  'Reconnect these apps to keep using them: Google Drive, Notion, Slack.';
+const DEFAULT_OUTAGE = /upstream issue with third party AI connections/;
 
 beforeEach(() => {
   localStorage.clear();
-  setConnectV2('off');
-  setReplaced([]);
-  setReplacedLoading(false);
-  setOutage(false);
+  setList([]);
+  setReady(true);
 });
 afterEach(cleanup);
 
-describe('ConnectorsOutageBanner on connect-v2', () => {
-  it("names the user's apps to reconnect, never the outage", () => {
-    setConnectV2('on');
-    setReplaced(APPS);
-    setOutage(true);
+describe('what the banners read off the list', () => {
+  it('finds the first outage copy, keyed by it', () => {
+    expect(connectionsOutage([connector('linear', 'Linear')])).toBeUndefined();
+    expect(
+      connectionsOutage([
+        connector('linear', 'Linear', { notices: [{ kind: 'outage' }] }),
+        connector('jira', 'Jira', {
+          notices: [{ kind: 'outage', message: 'Down for a bit.' }],
+        }),
+      ])
+    ).toEqual({
+      id: 'connections-outage:Down for a bit.',
+      message: 'Down for a bit.',
+    });
+  });
+
+  it('lists only connections that must and can be made again, by name', () => {
+    const cannot = connector('asana', 'Asana', {
+      notices: [...MUST],
+      connectable: false,
+    });
+    const nudged = connector('figma', 'Figma', {
+      notices: [{ kind: 'upgradeAvailable' }],
+    });
+    expect(
+      connectionsToReconnect([...TO_RECONNECT, cannot, nudged]).map(
+        (entry) => entry.name
+      )
+    ).toEqual(['Google Drive', 'Notion', 'Slack']);
+  });
+});
+
+describe('ConnectorsOutageBanner', () => {
+  it('names the apps to reconnect', () => {
+    setList(TO_RECONNECT);
 
     render(() => <ConnectorsOutageBanner dismissible />);
 
     expect(screen.getByRole('status').textContent).toBe(RECONNECT);
-    expect(screen.queryByText(OUTAGE)).toBeNull();
   });
 
-  it('stays dismissed everywhere and after a reload', () => {
-    setConnectV2('on');
-    setReplaced(APPS);
+  it('keeps the reconnect notice dismissed everywhere and after a reload', () => {
+    setList(TO_RECONNECT);
 
     render(() => (
       <>
@@ -79,54 +117,49 @@ describe('ConnectorsOutageBanner on connect-v2', () => {
     expect(screen.queryByRole('status')).toBeNull();
   });
 
-  it('keeps a dismissal while the list loads', () => {
-    localStorage.setItem(REPLACED_DISMISSAL_KEY, 'connect-v2-reconnect');
-    setConnectV2('on');
-    setReplacedLoading(true);
-
+  it('shows the reconnect notice again when another app needs it', () => {
+    setList(TO_RECONNECT.slice(0, 1));
     render(() => <ConnectorsOutageBanner dismissible />);
-    setReplaced(APPS);
-    setReplacedLoading(false);
-
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('status')).toBeNull();
+
+    setList(TO_RECONNECT);
+
+    expect(screen.getByRole('status').textContent).toBe(RECONNECT);
   });
 
-  it('shows nothing to a user with nothing to reconnect, even in an outage', () => {
-    setConnectV2('on');
-    setOutage(true);
+  it("shows the server's outage copy, or the default copy", () => {
+    setList([
+      connector('jira', 'Jira', {
+        notices: [{ kind: 'outage', message: 'Jira is slow today.' }],
+      }),
+    ]);
+    render(() => <ConnectorsOutageBanner />);
+    expect(screen.getByRole('status').textContent).toBe('Jira is slow today.');
+    cleanup();
 
-    render(() => <ConnectorsOutageBanner dismissible />);
-
-    expect(screen.queryByRole('status')).toBeNull();
+    setList([connector('jira', 'Jira', { notices: [{ kind: 'outage' }] })]);
+    render(() => <ConnectorsOutageBanner />);
+    expect(screen.getByRole('status').textContent).toMatch(DEFAULT_OUTAGE);
   });
 
-  it('shows nothing while the flag loads', () => {
-    setConnectV2('loading');
-    setReplaced(APPS);
-    setOutage(true);
-
-    render(() => <ConnectorsOutageBanner dismissible />);
-
-    expect(screen.queryByRole('status')).toBeNull();
-  });
-});
-
-describe('ConnectorsOutageBanner off connect-v2', () => {
-  it('shows the outage notice as before, and no reconnect notice', () => {
-    setReplaced(APPS);
-    setOutage(true);
+  it('lets only a dismissible outage notice be dismissed', () => {
+    setList([connector('jira', 'Jira', { notices: [{ kind: 'outage' }] })]);
 
     render(() => <ConnectorsOutageBanner />);
 
-    expect(screen.getByRole('status').textContent).toMatch(OUTAGE);
-    expect(screen.queryByText(/Reconnect them/)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
   });
 
-  it('shows nothing without an outage', () => {
-    setReplaced(APPS);
-
+  it('shows nothing without notices, or before the list loads', () => {
+    setList([connector('linear', 'Linear')]);
     render(() => <ConnectorsOutageBanner dismissible />);
+    expect(screen.queryByRole('status')).toBeNull();
+    cleanup();
 
+    setReady(false);
+    setList(TO_RECONNECT);
+    render(() => <ConnectorsOutageBanner dismissible />);
     expect(screen.queryByRole('status')).toBeNull();
   });
 });

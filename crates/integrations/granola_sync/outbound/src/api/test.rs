@@ -1,10 +1,10 @@
 use super::*;
-use connectors_core::models::ApiResponse;
-use connectors_outbound::composition::Connectors;
+use integrations_core::mcp_runtime::Connectors;
+use integrations_core::models::ApiResponse;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use {
-    connectors_outbound::fake::ApiCall, connectors_outbound::fake::FakeConnection,
-    connectors_outbound::fake::FakeConnectors,
+    integration_catalog::fake::ApiCall, integration_catalog::fake::FakeConnection,
+    integration_catalog::fake::FakeConnectors,
 };
 
 fn connection() -> Connection {

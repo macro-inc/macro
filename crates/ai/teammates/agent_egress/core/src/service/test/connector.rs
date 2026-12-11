@@ -2,7 +2,7 @@
 //! it is sent, and a DPoP nonce demand is answered once.
 
 use super::*;
-use connectors_core::models::RequestSigner;
+use integrations_core::models::RequestSigner;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 const CONNECTOR: &str = "http://connector:8080";

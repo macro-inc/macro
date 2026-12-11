@@ -28,7 +28,7 @@ use url::Url;
 
 use crate::error::EgressError;
 use agent_session_core::model::AgentMcpServers;
-use connectors_core::models::{ConnectorId, RequestSigner, Selection, UpstreamFailed};
+use integrations_core::models::{ConnectorId, RequestSigner, Selection, UpstreamFailed};
 
 pub use agent_fold_core::log::AgentSessionId;
 pub use agent_session_core::model::TurnPrompter;
@@ -991,6 +991,7 @@ pub struct UpstreamCall {
     authorization: UpstreamCredential,
     scope: Vec<(HeaderName, HeaderValue)>,
     on_failure: Option<UpstreamFailed>,
+    served_by: Option<integrations_core::served::ServedBy>,
 }
 
 impl UpstreamCall {
@@ -1016,6 +1017,7 @@ impl UpstreamCall {
             authorization: UpstreamCredential::Bearer(token),
             scope: Vec::new(),
             on_failure: None,
+            served_by: None,
         }
     }
 
@@ -1058,6 +1060,7 @@ impl UpstreamCall {
             authorization: UpstreamCredential::Signed(signer),
             scope: Vec::new(),
             on_failure: None,
+            served_by: None,
         })
     }
 
@@ -1089,6 +1092,7 @@ impl UpstreamCall {
             authorization,
             scope: Vec::new(),
             on_failure: None,
+            served_by: None,
         })
     }
 
@@ -1117,6 +1121,20 @@ impl UpstreamCall {
     pub fn reporting_failures_to(mut self, on_failure: Option<UpstreamFailed>) -> Self {
         self.on_failure = on_failure;
         self
+    }
+
+    /// The same call, served by `by`: each exchange through it is audited
+    /// with who served it. A call no connection backs (Macro's own server,
+    /// a preview, git) has none.
+    #[must_use]
+    pub fn served_by(mut self, by: integrations_core::served::ServedBy) -> Self {
+        self.served_by = Some(by);
+        self
+    }
+
+    /// Who serves the call, where a connection backs it.
+    pub fn server(&self) -> Option<&integrations_core::served::ServedBy> {
+        self.served_by.as_ref()
     }
 
     /// Tell the call's source, if it asked, that a request through it
@@ -1157,9 +1175,11 @@ impl UpstreamCall {
     pub fn redirected_to(self, url: Url) -> Result<Self, EgressError> {
         let scope = self.scope;
         let on_failure = self.on_failure;
+        let served_by = self.served_by;
         let mut call = Self::new(url, self.authorization)?;
         call.scope = scope;
         call.on_failure = on_failure;
+        call.served_by = served_by;
         Ok(call)
     }
 }

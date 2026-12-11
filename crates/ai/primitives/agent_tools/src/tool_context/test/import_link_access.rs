@@ -216,8 +216,8 @@ async fn team_folder_link_does_not_open_an_owner_only_child(pool: PgPool) -> any
 }
 
 /// No user holds any connection.
-fn no_connections() -> Arc<connectors_outbound::composition::Connectors> {
-    Arc::new(connectors_outbound::fake::FakeConnectors::new().build())
+fn no_connections() -> Arc<integrations_core::mcp_runtime::Connectors> {
+    Arc::new(integration_catalog::fake::FakeConnectors::new().build())
 }
 
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]

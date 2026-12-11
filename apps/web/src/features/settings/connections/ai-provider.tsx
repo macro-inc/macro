@@ -4,7 +4,6 @@ import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   appConnectorKey,
-  useConnectorCatalogAppsQuery,
   useRemoveConnectorMutation,
   useUpdateConnectorMutation,
 } from '@queries/connectors';
@@ -28,6 +27,7 @@ import {
   type DisconnectConfirm,
   DisconnectConfirmDialog,
 } from './disconnect-confirm';
+import { useFeaturedOffer } from './featured-offer';
 import {
   type CapabilityStatus,
   type ConnectionsModel,
@@ -35,7 +35,9 @@ import {
   type CuratedAiProvider,
   capabilityFor,
 } from './model';
+import { reconnectAsked } from './notices';
 import { providerIcon } from './provider-meta';
+import { RowNotices } from './row-notices';
 import { SlackChannelImportCard } from './slack-channel-import/SlackChannelImportCard';
 import { useConnectionsView } from './view-state';
 
@@ -71,15 +73,15 @@ export function AiProviderPage(props: {
   const row = () => capabilityFor(props.model, props.provider);
   const status = () => row()?.status ?? 'not-connected';
   const indicator = () => statusIndicator(status());
-  const catalogApps = useConnectorCatalogAppsQuery();
+  const offer = useFeaturedOffer(props.provider);
+  // Before connecting, the catalog decides whether the app can be connected
+  // and what it says about it.
+  const notHeld = () => status() === 'not-connected';
+  const connectable = () => !notHeld() || offer().connectable;
+  const notices = () => (notHeld() ? offer().notices : (row()?.notices ?? []));
   // Who serves the held connection; before connecting, who connecting it
   // would go through, as the catalog says.
-  const source = () =>
-    row()?.source ??
-    (catalogApps.isSuccess
-      ? catalogApps.data.get(props.provider)?.source
-      : undefined) ??
-    undefined;
+  const source = () => row()?.source ?? offer().source;
   // The connection's own name, when it says more than the app's, and who
   // serves it.
   const facts = () => {
@@ -151,14 +153,19 @@ export function AiProviderPage(props: {
             status={
               <StatusDot state={indicator().state} label={indicator().label} />
             }
-            description={indicator().label}
+            description={
+              (notHeld() ? offer().statusLabel : undefined) ?? indicator().label
+            }
             facts={facts()}
-            muted={status() === 'off'}
+            notices={<RowNotices notices={notices()} app={copy.title} />}
+            muted={status() === 'off' || !connectable()}
           >
             <AiGrantActions
               status={status()}
               held={row() !== undefined}
+              connectable={connectable()}
               needsMoreAccess={row()?.needsMoreAccess ?? false}
+              reconnectOffered={reconnectAsked(row()?.notices ?? [])}
               onConnect={startFirstConnect}
               onReconnect={startConnect}
               onEnable={() => setEnabled(true)}

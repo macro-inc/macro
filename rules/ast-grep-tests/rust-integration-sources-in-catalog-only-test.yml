@@ -1,0 +1,13 @@
+id: rust-integration-sources-in-catalog-only
+valid:
+  - |
+    use integrations_core::service::McpConnectionsService;
+  - |
+    fn f() -> Composed { integration_catalog::composition::compose(config) }
+  - |
+    use crate::source_list::Entry;
+invalid:
+  - |
+    use source_macro_connect::ConnectorSource;
+  - |
+    fn f() -> SourceId { source_nango::ID }

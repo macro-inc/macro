@@ -190,6 +190,9 @@ vi.mock('@app/features/settings/AgentSettings', () => ({
     </>
   ),
 }));
+vi.mock('@app/features/settings/connections/outage-banner', () => ({
+  ConnectorsOutageBanner: () => null,
+}));
 vi.mock('@app/features/settings/IntegrationsPage', () => ({
   IntegrationsPage: () => null,
 }));

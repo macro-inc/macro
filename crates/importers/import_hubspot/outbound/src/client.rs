@@ -5,14 +5,16 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use connectors_core::service::ApiConnectionsService;
 use http::{Method, StatusCode};
+use integrations_core::served::Actor;
+use integrations_core::service::ApiConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use tracing::Instrument;
 use {import_tracker_core::model::ForbiddenReason, import_tracker_core::model::TrackerError};
 use {
     import_tracker_outbound::connection::Connections, import_tracker_outbound::connection::Session,
+    import_tracker_outbound::connection::import_job,
 };
 
 use import_hubspot_core::{
@@ -198,7 +200,7 @@ impl<S: ApiConnectionsService> HubspotApi<S> {
 impl<S: ApiConnectionsService> HubspotConnections for HubspotApi<S> {
     #[tracing::instrument(name = "import.hubspot.connected", skip_all, err)]
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool, HubspotError> {
-        match self.0.open(user).await {
+        match self.0.open(user, Actor::User).await {
             Ok(_) => Ok(true),
             Err(TrackerError::NotConnected) => Ok(false),
             Err(error) => Err(map_error(HubspotRead::AccountDetails, error)),
@@ -214,11 +216,12 @@ impl<S: ApiConnectionsService> HubspotConnections for HubspotApi<S> {
     async fn inventory(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> Result<Inventory, HubspotError> {
         let session = self
             .0
-            .open(user)
+            .open(user, import_job(job))
             .await
             .map_err(|error| map_error(HubspotRead::AccountDetails, error))?;
         let client = Client {

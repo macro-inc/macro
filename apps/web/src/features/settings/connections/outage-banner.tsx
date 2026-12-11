@@ -1,77 +1,128 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { formatLocale, t } from '@app/lib/i18n';
-import { pipedreamOutageBanner } from '@core/constant/featureFlags';
 import WarningIcon from '@icon/system/regular/warning-circle.svg';
 import XIcon from '@phosphor/x.svg';
-import {
-  type ReplacedApp,
-  useConnectV2State,
-  useReplacedConnectors,
-} from '@queries/connectors';
+import { type Connector, useConnectors } from '@queries/connectors';
 import { Button } from '@ui/components/Button';
 import { cn } from '@ui/utils/classname';
-import { type Accessor, Match, Show, Switch } from 'solid-js';
-import { type OutageFlag, useOutageDismissal } from './outage-dismissal';
+import { Show } from 'solid-js';
+import { useOutageDismissal } from './outage-dismissal';
 
 /** Where a dismissal of the reconnect notice is remembered. */
-export const REPLACED_DISMISSAL_KEY = 'macro:connect-v2-reconnect:dismissed';
-const REPLACED_NOTICE_ID = 'connect-v2-reconnect';
+export const REPLACED_DISMISSAL_KEY = 'macro:connections-reconnect:dismissed';
+const OUTAGE_NOTICE_ID = 'connections-outage';
+const REPLACED_NOTICE_ID = 'connections-reconnect';
+
+/**
+ * The outage the server reports on the user's connections: the first
+ * `outage` notice's copy, if any, and an id that changes when the copy does,
+ * so a dismissed outage stays dismissed and a new one shows.
+ */
+export function connectionsOutage(
+  connectors: readonly Pick<Connector, 'notices'>[]
+): { id: string; message: string | undefined } | undefined {
+  const messages = connectors.flatMap((connector) =>
+    (connector.notices ?? []).flatMap((notice) =>
+      notice.kind === 'outage' ? [notice.message ?? ''] : []
+    )
+  );
+  if (messages.length === 0) return undefined;
+  const message = messages.find((text) => text !== '');
+  return { id: `${OUTAGE_NOTICE_ID}:${message ?? ''}`, message };
+}
+
+/**
+ * The connections the user must connect again and can: a `mustReconnect`
+ * notice on a connector the server says is connectable. Sorted by name.
+ */
+export function connectionsToReconnect<
+  C extends Pick<Connector, 'notices' | 'connectable' | 'name'>,
+>(connectors: readonly C[]): C[] {
+  return connectors
+    .filter(
+      (connector) =>
+        connector.connectable &&
+        (connector.notices ?? []).some(
+          (notice) => notice.kind === 'mustReconnect'
+        )
+    )
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
 
 /**
  * A calm notice on Agents, agent sessions, Home and at the top of Integrations
- * about the user's third-party connections.
+ * about the user's connections, from what the server says about them.
  *
- * Off `connect-v2`, it is the outage notice while third-party integrations
- * are down; it goes away when the PostHog flag is switched off. Integrations
- * keeps it while the outage lasts; with `dismissible` it has a close button,
- * and dismissing any dismissible notice hides all of them until the next
- * outage.
+ * An outage on a source the user holds a connection through shows the
+ * server's copy while it lasts; with `dismissible` it has a close button, and
+ * dismissing any dismissible notice hides all of them until the copy changes.
  *
- * On `connect-v2` the outage never applies: instead, a user whose old
- * connections no longer count is told which apps to reconnect, until they
- * dismiss it (anywhere, which hides it everywhere). Nothing shows while the
- * flag loads.
+ * Connections that no longer work and can be made again are named in a
+ * reconnect notice until the user dismisses it (anywhere, which hides it
+ * everywhere, until the list changes). Nothing shows until the list loads.
  */
 export function ConnectorsOutageBanner(props: {
   class?: string;
   dismissible?: boolean;
 }) {
-  const connectV2 = useConnectV2State();
+  const connectors = useConnectors({ background: true });
+  const outage = () =>
+    connectors.ready() ? connectionsOutage(connectors.list()) : undefined;
+  const reconnect = () =>
+    connectors.ready() ? connectionsToReconnect(connectors.list()) : [];
   return (
-    <Switch>
-      <Match when={connectV2() === 'on'}>
-        <ReplacedNotice class={props.class} />
-      </Match>
-      <Match when={connectV2() === 'off'}>
-        <OutageBanner class={props.class} dismissible={props.dismissible} />
-      </Match>
-    </Switch>
+    <>
+      <OutageBanner
+        class={props.class}
+        dismissible={props.dismissible}
+        loading={!connectors.ready()}
+        outage={outage()}
+      />
+      <ReplacedNotice
+        class={props.class}
+        loading={!connectors.ready()}
+        apps={reconnect()}
+      />
+    </>
   );
 }
 
-function OutageBanner(props: { class?: string; dismissible?: boolean }) {
-  const flag = useFeatureFlag(pipedreamOutageBanner);
+function OutageBanner(props: {
+  class?: string;
+  dismissible?: boolean;
+  loading: boolean;
+  outage: { id: string; message: string | undefined } | undefined;
+}) {
+  const dismissal = useOutageDismissal(
+    () => ({
+      enabled: props.outage !== undefined,
+      loading: props.loading,
+      payload: props.outage?.id,
+    }),
+    OUTAGE_NOTICE_ID
+  );
+  const visible = () =>
+    props.outage !== undefined && (!props.dismissible || dismissal.visible());
   return (
-    <Show
-      when={props.dismissible}
-      fallback={
-        <Show when={flag().enabled}>
-          <ConnectorsOutageNotice class={props.class} />
-        </Show>
-      }
-    >
-      <DismissibleNotice flag={flag} class={props.class} />
+    <Show when={visible()}>
+      <ConnectorsOutageNotice
+        class={props.class}
+        message={props.outage?.message}
+        onDismiss={props.dismissible ? dismissal.dismiss : undefined}
+      />
     </Show>
   );
 }
 
-function ReplacedNotice(props: { class?: string }) {
-  const replaced = useReplacedConnectors(() => true);
+function ReplacedNotice(props: {
+  class?: string;
+  loading: boolean;
+  apps: readonly Pick<Connector, 'name' | 'key'>[];
+}) {
   const dismissal = useOutageDismissal(
     () => ({
-      enabled: replaced.apps().length > 0,
-      loading: replaced.loading(),
-      payload: undefined,
+      enabled: props.apps.length > 0,
+      loading: props.loading,
+      payload: `${REPLACED_NOTICE_ID}:${props.apps.map((app) => app.key).join(',')}`,
     }),
     REPLACED_NOTICE_ID,
     REPLACED_DISMISSAL_KEY
@@ -79,25 +130,7 @@ function ReplacedNotice(props: { class?: string }) {
   return (
     <Show when={dismissal.visible()}>
       <ReplacedConnectionsNotice
-        apps={replaced.apps()}
-        class={props.class}
-        onDismiss={dismissal.dismiss}
-      />
-    </Show>
-  );
-}
-
-function DismissibleNotice(props: {
-  flag: Accessor<OutageFlag>;
-  class?: string;
-}) {
-  const dismissal = useOutageDismissal(
-    () => props.flag(),
-    pipedreamOutageBanner.key
-  );
-  return (
-    <Show when={dismissal.visible()}>
-      <ConnectorsOutageNotice
+        apps={props.apps}
         class={props.class}
         onDismiss={dismissal.dismiss}
       />
@@ -111,21 +144,25 @@ function DismissibleNotice(props: {
  */
 const keepKeyboard = (event: MouseEvent) => event.preventDefault();
 
-/** The outage notice itself, ungated. With `onDismiss`, it has a close button. */
+/**
+ * The outage notice itself, ungated: the server's `message`, or the default
+ * copy. With `onDismiss`, it has a close button.
+ */
 export function ConnectorsOutageNotice(props: {
   class?: string;
+  message?: string;
   onDismiss?: () => void;
 }) {
   return (
     <ConnectorsNotice class={props.class} onDismiss={props.onDismiss}>
-      {t('settingsIntegrations.pipedreamOutage')}
+      {props.message || t('settingsIntegrations.connectionsOutage')}
     </ConnectorsNotice>
   );
 }
 
 /** The reconnect notice itself, ungated, naming `apps`. */
 export function ReplacedConnectionsNotice(props: {
-  apps: readonly ReplacedApp[];
+  apps: readonly Pick<Connector, 'name'>[];
   class?: string;
   onDismiss?: () => void;
 }) {

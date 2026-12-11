@@ -70,7 +70,7 @@ use {
     agent_session_core::testing::test_agent_session,
 };
 use {bots_core::models::AgentMcpServer, bots_core::models::AgentMcpServers};
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 fn owner() -> MacroUserIdStr<'static> {
     // `test_agent_session`'s owner.
@@ -120,7 +120,7 @@ fn code_mode(
 ) -> (
     SessionConnectedApps<
         Egress,
-        connectors_outbound::composition::Connectors,
+        integrations_core::mcp_runtime::Connectors,
         InMemoryAgentSessionRepo,
     >,
     ConnectedAppUse,

@@ -271,9 +271,11 @@ pub trait NotionConnections: Send + Sync + 'static {
     type Api: NotionApi;
 
     /// The user's Notion workspace, or `None` when they have not connected
-    /// Notion (or turned it off).
+    /// Notion (or turned it off). Its calls are audited as made by import
+    /// job `job`.
     fn for_user(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
     ) -> impl Future<Output = Result<Option<Self::Api>, NotionError>> + Send;
 }

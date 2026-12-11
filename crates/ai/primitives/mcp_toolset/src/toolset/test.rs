@@ -134,7 +134,7 @@ async fn holding_session() -> Arc<McpServer> {
 /// A tool's server is the one it was registered under, whatever its mangled
 /// name's server segment says: a server named to mangle like another
 /// (`macro_internal_` like `macro_internal`) is still told apart, in either
-/// order.
+/// order, and two servers of one name by their positions.
 #[tokio::test]
 async fn a_tools_server_is_the_one_it_was_registered_under() {
     let listed = |name: &str, client: Arc<McpServer>, tool: &str| ListedServer {
@@ -170,6 +170,19 @@ async fn a_tools_server_is_the_one_it_was_registered_under() {
     );
     assert_eq!(
         impostor_first.server_of("mcp__macro_internal__missing"),
+        None
+    );
+    // Two servers registered under one name are told apart by position.
+    assert_eq!(
+        impostor_first.server_position_of("mcp__macro_internal__echo"),
+        Some(1)
+    );
+    assert_eq!(
+        impostor_first.server_position_of("mcp__macro_internal__send"),
+        Some(3)
+    );
+    assert_eq!(
+        impostor_first.server_position_of("mcp__macro_internal__missing"),
         None
     );
 

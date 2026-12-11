@@ -183,6 +183,7 @@ impl NotionConnections for QueryFailures {
     async fn for_user(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
     ) -> std::result::Result<Option<Inline>, NotionError> {
         Ok(Some(Inline {
             query_failures: self.failures.clone(),
@@ -323,6 +324,7 @@ impl NotionConnections for ToggleViews {
     async fn for_user(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
     ) -> std::result::Result<Option<Inline>, NotionError> {
         Ok(Some(Inline {
             incomplete_views: self.0.load(std::sync::atomic::Ordering::SeqCst),

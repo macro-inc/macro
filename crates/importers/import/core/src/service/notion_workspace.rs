@@ -37,7 +37,7 @@ use crate::ports::{
     NotionPlanRepo, NotionRunRepo, Result, RunLease, SlackWorkspaceSource, WorkspaceWriter,
     WrittenObjects,
 };
-use connectors_core::service::McpConnectionsService;
+use integrations_core::service::McpConnectionsService;
 use object::{Outcome, Target};
 use run::{IMPORT_STOPPED, JobControl, Stop, WriteSet};
 
@@ -91,6 +91,7 @@ impl NotionConnections for NoNotionConnections {
     async fn for_user(
         &self,
         _user: &MacroUserIdStr<'static>,
+        _job: &str,
     ) -> std::result::Result<Option<Self::Api>, NotionError> {
         Ok(None)
     }
@@ -476,7 +477,7 @@ where
     ) -> Result<()> {
         let api = self
             .notion
-            .for_user(user)
+            .for_user(user, &control.job_id())
             .await?
             .ok_or(ImportError::NotionNotConnected)?;
         let api = databases::CachedNotion::new(api);
@@ -728,7 +729,7 @@ where
     ) -> Result<usize> {
         let api = self
             .notion
-            .for_user(user)
+            .for_user(user, &control.job_id())
             .await?
             .ok_or(ImportError::NotionNotConnected)?;
         let api = databases::CachedNotion::new(api);

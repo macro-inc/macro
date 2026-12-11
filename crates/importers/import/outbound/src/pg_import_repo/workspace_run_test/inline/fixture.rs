@@ -210,6 +210,7 @@ impl NotionConnections for InlineConnected {
     async fn for_user(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
     ) -> std::result::Result<Option<Inline>, NotionError> {
         Ok(Some(Inline::default()))
     }

@@ -9,6 +9,7 @@ import type { CatalogAppDescription } from './catalogAppDescription';
 import type { CatalogAppIconUrl } from './catalogAppIconUrl';
 import type { CatalogAppSurfaces } from './catalogAppSurfaces';
 import type { CatalogAvailability } from './catalogAvailability';
+import type { CatalogNotice } from './catalogNotice';
 import type { ConnectorSource } from './connectorSource';
 
 /**
@@ -27,6 +28,9 @@ export interface CatalogApp {
   key: string;
   /** The display name. */
   name: string;
+  /** What the catalog tells users about it: an outage (still connectable)
+or why it can't be connected. Absent when there is none. */
+  notices?: CatalogNotice[];
   /** The products a grant through it reaches, by display name, when it
 is several: the connector's Google is Drive, Docs and Sheets. Empty
 for an app that is one product. */

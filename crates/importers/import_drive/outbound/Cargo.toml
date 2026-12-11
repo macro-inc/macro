@@ -7,7 +7,7 @@ publish = false
 [dependencies]
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 async-trait = { workspace = true }
-connectors_core = { workspace = true, default-features = false }
+integrations_core = { workspace = true, default-features = false }
 http = { workspace = true }
 import_drive_core = { workspace = true }
 import_tracker_core = { workspace = true, default-features = false }
@@ -19,5 +19,5 @@ tracing = { workspace = true }
 url = { workspace = true }
 
 [dev-dependencies]
-connectors_outbound = { workspace = true, features = ["test-fakes"] }
+integration_catalog = { workspace = true, features = ["test-fakes"] }
 tokio = { workspace = true, features = ["test-util", "macros"] }

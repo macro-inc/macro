@@ -1,0 +1,68 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT integration_id, source, source_app, status::text AS \"status!\", user_copy,\n                  part_of, endpoints, status_since, status_set_by\n           FROM integrations ORDER BY integration_id, source",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "integration_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "source",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "source_app",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "status!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "user_copy",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "part_of",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "endpoints",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 7,
+        "name": "status_since",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "status_set_by",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      true,
+      true,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "a6098b2799c4b0577c9cac1a9de4cd1c4f07ca98c022bced5f9c3d7c1a1e1a7a"
+}

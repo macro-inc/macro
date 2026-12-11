@@ -268,6 +268,11 @@ export type CatalogApp = {
      */
     name: string;
     /**
+     * What the catalog tells users about it: an outage (still connectable)
+     * or why it can't be connected. Absent when there is none.
+     */
+    notices?: Array<CatalogNotice>;
+    /**
      * The products a grant through it reaches, by display name, when it
      * is several: the connector's Google is Drive, Docs and Sheets. Empty
      * for an app that is one product.
@@ -287,7 +292,27 @@ export type CatalogApp = {
 /**
  * Whether a catalog app can be connected now.
  */
-export type CatalogAvailability = 'available' | 'temporarilyUnavailable';
+export type CatalogAvailability = 'available' | 'unavailable';
+
+/**
+ * A notice on a catalog app. Its text never names a source.
+ */
+export type CatalogNotice = {
+    /**
+     * What it says.
+     */
+    kind: CatalogNoticeKind;
+    /**
+     * The catalog's text for it; absent means the client's default text for
+     * the kind.
+     */
+    message?: string | null;
+};
+
+/**
+ * What a notice on a catalog app says.
+ */
+export type CatalogNoticeKind = 'outage' | 'unavailable';
 
 /**
  * A page of the catalog, most popular first.
@@ -703,6 +728,11 @@ export type Connector = {
      */
     connectable: boolean;
     /**
+     * Its icon, an absolute `https:` or `data:image/` URL; absent for a
+     * server added by URL or an app whose source has none.
+     */
+    iconUrl?: string | null;
+    /**
      * Whether Macro can import from it through its connection.
      */
     importAvailable: boolean;
@@ -725,6 +755,11 @@ export type Connector = {
      */
     needsMoreAccess?: boolean;
     /**
+     * What the catalog tells the user about this connection: an outage, a
+     * nudge to reconnect, or a forced reconnect. Absent when there is none.
+     */
+    notices?: Array<ConnectorNotice>;
+    /**
      * Who serves the connection: who keeps its credentials and handles its
      * calls. For one not connected, who connecting it would go through.
      */
@@ -737,17 +772,32 @@ export type Connector = {
      * What the key names.
      */
     target: ConnectorTarget;
-    /**
-     * Whether the app's only source is down: the connection is kept, but
-     * cannot be used or made again until it is back.
-     */
-    temporarilyUnavailable: boolean;
 };
 
 /**
  * Which kind of connector a key names.
  */
 export type ConnectorKind = 'app' | 'server';
+
+/**
+ * A notice on a connection. Its text never names a source.
+ */
+export type ConnectorNotice = {
+    /**
+     * What it says.
+     */
+    kind: ConnectorNoticeKind;
+    /**
+     * The catalog's text for it; absent means the client's default text for
+     * the kind.
+     */
+    message?: string | null;
+};
+
+/**
+ * What a notice on a connection says.
+ */
+export type ConnectorNoticeKind = 'outage' | 'upgradeAvailable' | 'mustReconnect';
 
 /**
  * Who provides a connection, for display: Macro (anything Macro runs the
@@ -2312,31 +2362,6 @@ export type RejectToolCallRequest = {
  */
 export type RemovedConnector = {
     vendorRevoke?: null | VendorRevoke;
-};
-
-/**
- * One app to connect again.
- */
-export type ReplacedApp = {
-    /**
-     * The display name the user had for it.
-     */
-    name: string;
-    /**
-     * The app's catalog slug.
-     */
-    slug: string;
-};
-
-/**
- * The apps the user should connect again: they were connected through a
- * service Macro replaced, and those connections no longer count.
- */
-export type ReplacedConnections = {
-    /**
-     * The apps, in name order; empty when there is nothing to reconnect.
-     */
-    apps: Array<ReplacedApp>;
 };
 
 /**
@@ -4190,26 +4215,6 @@ export type BrowseConnectorCatalogResponses = {
 };
 
 export type BrowseConnectorCatalogResponse = BrowseConnectorCatalogResponses[keyof BrowseConnectorCatalogResponses];
-
-export type ListReplacedConnectorsData = {
-    body?: never;
-    path?: never;
-    query?: never;
-    url: '/connectors/replaced';
-};
-
-export type ListReplacedConnectorsErrors = {
-    401: string;
-    500: ErrorResponse;
-};
-
-export type ListReplacedConnectorsError = ListReplacedConnectorsErrors[keyof ListReplacedConnectorsErrors];
-
-export type ListReplacedConnectorsResponses = {
-    200: ReplacedConnections;
-};
-
-export type ListReplacedConnectorsResponse = ListReplacedConnectorsResponses[keyof ListReplacedConnectorsResponses];
 
 export type RemoveConnectorData = {
     body?: never;

@@ -7,14 +7,20 @@ publish = false
 [dependencies]
 ai_toolset = { workspace = true }
 anyhow.workspace = true
+async-trait = { workspace = true }
 futures.workspace = true
 genai_telemetry = { workspace = true }
-rmcp = { workspace = true, features = ["client"] }
+http = { workspace = true }
+macro_tower_layers = { workspace = true }
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
+rootcause = { workspace = true }
 schemars.workspace = true
 serde_json.workspace = true
+sse-stream = { workspace = true }
 thiserror.workspace = true
-tokio = { workspace = true, features = ["macros"] }
+tokio = { workspace = true, features = ["macros", "rt"] }
 tracing.workspace = true
+url = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
 [dev-dependencies]

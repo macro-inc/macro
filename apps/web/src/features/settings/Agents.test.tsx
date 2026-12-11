@@ -291,6 +291,7 @@ const connectorMocks = vi.hoisted(() => ({
       iconUrl: null,
       categories: [],
       products: [],
+      availability: 'available',
     },
     {
       key: 'app/notion',
@@ -300,6 +301,28 @@ const connectorMocks = vi.hoisted(() => ({
       iconUrl: null,
       categories: [],
       products: [],
+      availability: 'available',
+    },
+    {
+      key: 'app/gmail',
+      slug: 'gmail',
+      name: 'Gmail',
+      description: 'Email',
+      iconUrl: null,
+      categories: [],
+      products: [],
+      availability: 'unavailable',
+    },
+    {
+      key: 'app/stripe',
+      slug: 'stripe',
+      name: 'Stripe',
+      description: 'Payments',
+      iconUrl: null,
+      categories: [],
+      products: [],
+      availability: 'unavailable',
+      notices: [{ kind: 'outage' }],
     },
   ],
 }));
@@ -2110,6 +2133,42 @@ describe('Agents', () => {
         })
       );
     });
+  });
+
+  it('lists a catalog app that cannot be connected greyed, and never picks it', async () => {
+    render(() => <Agents {...agentsPageProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
+    const dialog = screen.getByRole('region', { name: /^(New|Edit) agent$/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show' }));
+    fireEvent.click(within(dialog).getByLabelText('Specific apps'));
+
+    fireEvent.input(within(dialog).getByLabelText('Search connectors'), {
+      target: { value: 'gm' },
+    });
+    const gmail = await screen.findByRole('option', { name: /Gmail/ });
+    expect(gmail).toHaveProperty('disabled', true);
+    expect(gmail.textContent).toContain('Unavailable');
+    fireEvent.click(gmail);
+
+    expect(
+      within(dialog).getByText('No apps selected yet. Search above to add one.')
+    ).toBeTruthy();
+  });
+
+  it('lists an app an outage stops greyed, as temporarily unavailable', async () => {
+    connectorMocks.connected = ['stripe'];
+    render(() => <Agents {...agentsPageProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add agent' }));
+    const dialog = screen.getByRole('region', { name: /^(New|Edit) agent$/ });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Show' }));
+    fireEvent.click(within(dialog).getByLabelText('Specific apps'));
+
+    fireEvent.input(within(dialog).getByLabelText('Search connectors'), {
+      target: { value: 'str' },
+    });
+    const stripe = await screen.findByRole('option', { name: /Stripe/ });
+    expect(stripe).toHaveProperty('disabled', true);
+    expect(stripe.textContent).toContain('Temporarily unavailable');
   });
 
   it('connects a picked app in place and flips its indicator without saving', async () => {

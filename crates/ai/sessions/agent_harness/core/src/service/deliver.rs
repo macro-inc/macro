@@ -196,7 +196,12 @@ where
                 span.record("agent.session.credential", "restored");
                 return self
                     .egress
-                    .restore(owner, token.as_str().to_owned(), &session.mcp_servers)
+                    .restore(
+                        session.id,
+                        owner,
+                        token.as_str().to_owned(),
+                        &session.mcp_servers,
+                    )
                     .await;
             }
             tracing::warn!(

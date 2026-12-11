@@ -31,8 +31,8 @@ use {
 
 /// Connectors for a user with no connections: deterministic Slack imports
 /// never invoke MCP.
-fn no_connections() -> Arc<connectors_outbound::composition::Connectors> {
-    Arc::new(connectors_outbound::fake::FakeConnectors::new().build())
+fn no_connections() -> Arc<integrations_core::mcp_runtime::Connectors> {
+    Arc::new(integration_catalog::fake::FakeConnectors::new().build())
 }
 
 struct ReservedCreator {

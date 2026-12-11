@@ -26,8 +26,7 @@ serde_json = { workspace = true }
 sqlx = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
-connectors_core = {workspace = true, default-features = false}
-connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+integrations_core = {workspace = true, default-features = false}
 feature_flags_core = {workspace = true, default-features = false}
 import_attio_core = {workspace = true, default-features = false}
 import_attio_outbound = {workspace = true, default-features = false}
@@ -36,7 +35,7 @@ properties_core = {workspace = true, default-features = false}
 agent_session_core = {workspace = true, default-features = false}
 
 [dev-dependencies]
-connectors_outbound = { workspace = true, features = ["test-fakes"] }
+integration_catalog = { workspace = true, features = ["test-fakes"] }
 documents_outbound = { workspace = true, default-features = false, features = ["import_copies_test_support"] }
 import_drive_core = { workspace = true }
 tracing-subscriber = { workspace = true }

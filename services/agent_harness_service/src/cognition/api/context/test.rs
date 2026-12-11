@@ -602,7 +602,9 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             recorder.clone(),
         ),
         cognition_tool_context: Default::default(),
-        connector_tool_context: agent_tools::build_connector_tool_context(Some(&composed)),
+        connector_tool_context: agent_tools::build_connector_tool_context(Some(
+            &composed.connectors,
+        )),
         search_service_client: search_service_client.clone(),
         soup_service: soup_service.clone(),
         email_service: email_service_for_tools.clone(),
@@ -904,16 +906,20 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             },
         },
         granola_sync: None,
-        connectors_state: connectors_inbound::axum_router::ConnectorsRouterState::new(
+        connectors_state: integrations_inbound::axum_router::ConnectorsRouterState::new(
             composed.connectors.clone(),
             composed.catalog.clone(),
+            authorization_state.clone(),
+        ),
+        catalog_admin_state: integrations_inbound::catalog_admin::CatalogAdminRouterState::new(
+            composed.catalog_admin.clone(),
             authorization_state,
         ),
-        callbacks_state: connectors_inbound::callbacks::CallbacksState::new(
-            composed.sign_ins.clone(),
+        callbacks_state: integrations_inbound::callbacks::CallbacksState::new(
+            Arc::new(composed.connectors.clone()),
+            composed.client_metadata.clone(),
         ),
-        connector_events: None,
-        client_jwks: None,
+        vendor_routes: composed.vendor_routes(),
         connectors: composed.connectors.clone(),
         import_service: import_service.clone(),
         onboarding_service,
@@ -922,28 +928,18 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
     Arc::new(api_context)
 }
 
-/// The real connectors composition over the test database, with no hosted
-/// source and no flag provider: every user holds only native servers.
-fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Composed {
-    connectors_outbound::composition::compose(
-        connectors_outbound::composition::ConnectorsConfig {
-            environment: macro_env::Environment::Local,
-            app_origin: url::Url::parse("http://localhost:3000").expect("valid test origin"),
-            mcp_credentials_key: connectors_outbound::composition::AesKey::try_from(vec![0u8; 32])
+/// The real catalog composition over the test database, with no hosted
+/// source: every user holds only Macro's own and their own servers.
+fn test_connectors(pool: sqlx::PgPool) -> integration_catalog::composition::Composed {
+    integration_catalog::composition::compose(
+        integration_catalog::config::CatalogConfig::without_sources(
+            macro_env::Environment::Local,
+            url::Url::parse("http://localhost:3000").expect("valid test origin"),
+            integration_catalog::config::CredentialsKey::from_bytes(vec![0u8; 32])
                 .expect("valid test key"),
-            mcp_oauth_client: connectors_outbound::composition::OAuthClientMetadata::new(
-                "http://localhost/mcp/servers/auth/client-metadata".to_string(),
-                "http://localhost/mcp/servers/auth/callback".to_string(),
-            ),
-            mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::empty(),
-            pipedream: None,
-            nango: None,
-            composio: None,
-            connector: None,
-            feature_flags: None,
-            flag_refresh: feature_flags_core::FlagRefresh::default(),
-            client_jwks: None,
-        },
+            "http://localhost/mcp/servers/auth/client-metadata".to_string(),
+            "http://localhost/mcp/servers/auth/callback".to_string(),
+        ),
         pool,
         Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url")),
         crate::config::test::auth_rpc_client(),

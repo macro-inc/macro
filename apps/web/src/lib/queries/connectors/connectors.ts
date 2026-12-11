@@ -10,7 +10,7 @@ import type {
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import { unwrap } from 'solid-js/store';
-import { connectorKeys, connectorListKey } from './keys';
+import { connectorListKey } from './keys';
 
 export type {
   CatalogApp,
@@ -86,12 +86,19 @@ export function useConnectors(options?: {
   refetchInterval?: number;
   /** Defer fetching until the surface needs the list. */
   enabled?: () => boolean;
+  /**
+   * A surface that only reads notices off the list (a banner): it reuses a
+   * list read in the last minute instead of reading again on every mount.
+   */
+  background?: boolean;
 }): ConnectorsSource {
+  const background = options?.background ?? false;
   const query = useQuery(() => ({
     ...connectorsQueryOptions(options?.account?.()),
     enabled: options?.enabled?.() ?? true,
-    refetchOnMount: 'always' as const,
-    refetchOnWindowFocus: 'always' as const,
+    staleTime: background ? 60 * 1000 : 0,
+    refetchOnMount: background ? true : ('always' as const),
+    refetchOnWindowFocus: background ? true : ('always' as const),
     refetchInterval: options?.refetchInterval,
     placeholderData: noConnectors,
     reconcile: 'key',
@@ -192,19 +199,8 @@ export function restoreConnectors(
   queryClient.setQueryData(connectorListKey(account), previous);
 }
 
-/**
- * Read the list again for every reader, and for the viewer's own list the
- * apps they still have to reconnect.
- */
+/** Read the list again for every reader. */
 export function invalidateConnectors(account?: string) {
-  if (account === undefined) {
-    fireAndForget(
-      queryClient.invalidateQueries({
-        queryKey: connectorKeys.replaced.queryKey,
-      }),
-      'connectors'
-    );
-  }
   return queryClient.invalidateQueries({
     queryKey: connectorListKey(account),
   });

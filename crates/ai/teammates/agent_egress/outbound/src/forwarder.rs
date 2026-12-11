@@ -6,7 +6,8 @@
 //! like a decision.
 
 use http_body_util::{BodyDataStream, BodyExt};
-use {connectors_outbound::guarded_http, connectors_outbound::guarded_http::AddressPolicy};
+use public_address::AddressPolicy;
+use public_address::guarded as guarded_http;
 
 use agent_egress_core::error::EgressError;
 use agent_egress_core::model::{BoxError, ConnectorCall, ProxyRequest, ProxyResponse};
@@ -38,7 +39,7 @@ impl ReqwestForwarder {
     ///   vendor's pre-signed download comes back inside a tool result
     ///   (`download_url`) for the agent to GET itself, not as a 3xx. Only
     ///   Macro's own API calls follow a vendor redirect, credentials
-    ///   stripped (`connectors_outbound`'s `connector::redirects`).
+    ///   stripped (the sources' vendor redirects).
     /// - no timeout. `Client::timeout` bounds the *whole* request including the
     ///   response body, and both bodies here are long-lived by design: an MCP
     ///   event stream stays open for a tool call, a packfile takes as long as

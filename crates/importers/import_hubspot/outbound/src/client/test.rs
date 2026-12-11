@@ -1,10 +1,10 @@
 use super::*;
-use connectors_core::models::ApiResponse;
-use connectors_outbound::composition::Connectors;
 use http::{HeaderMap, StatusCode};
+use integrations_core::mcp_runtime::Connectors;
+use integrations_core::models::ApiResponse;
 use std::sync::Mutex;
 use strum::IntoEnumIterator;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 fn user() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("owner@example.com").unwrap()
@@ -112,7 +112,9 @@ async fn reads_a_whole_portal() {
     let (fake, service) = connected(full_portal());
     let seen = Mutex::new(Vec::new());
     let inventory = connections(service)
-        .inventory(&user(), &|progress| seen.lock().unwrap().push(progress))
+        .inventory(&user(), "job", &|progress| {
+            seen.lock().unwrap().push(progress)
+        })
         .await
         .unwrap();
 
@@ -335,7 +337,9 @@ async fn a_repeated_cursor_fails_instead_of_truncating() {
         answer(StatusCode::OK, page),
         answer(StatusCode::OK, page),
     ]);
-    let result = connections(service).inventory(&user(), &|_| {}).await;
+    let result = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
     assert!(matches!(result, Err(HubspotError::Decode(_))), "{result:?}");
 }
 
@@ -348,7 +352,9 @@ async fn a_denied_required_read_names_its_scope() {
         r#"{"status":"error","category":"MISSING_SCOPES","message":"This app hasn't been granted all required scopes"}"#,
     );
     let (_, service) = connected(responses);
-    let result = connections(service).inventory(&user(), &|_| {}).await;
+    let result = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
     assert!(
         matches!(result, Err(HubspotError::MissingScope(Scope::Deals))),
         "{result:?}"
@@ -364,7 +370,9 @@ async fn a_refusal_without_missing_scopes_is_not_called_a_scope() {
         r#"{"status":"error","category":"FORBIDDEN","message":"Portal locked"}"#,
     );
     let (_, service) = connected(responses);
-    let result = connections(service).inventory(&user(), &|_| {}).await;
+    let result = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
     assert!(
         matches!(result, Err(HubspotError::Upstream { status: 403, .. })),
         "{result:?}"
@@ -379,7 +387,7 @@ async fn denied_property_schemas_only_warn() {
     }
     let (_, service) = connected(responses);
     let inventory = connections(service)
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap();
     assert!(inventory.custom_properties.is_empty());
@@ -398,7 +406,9 @@ async fn denied_property_schemas_only_warn() {
 #[tokio::test(start_paused = true)]
 async fn an_unauthorized_grant_is_not_connected() {
     let (_, service) = connected(vec![answer(StatusCode::UNAUTHORIZED, "{}")]);
-    let result = connections(service).inventory(&user(), &|_| {}).await;
+    let result = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
     assert!(
         matches!(result, Err(HubspotError::NotConnected)),
         "{result:?}"
@@ -417,7 +427,9 @@ async fn persistent_rate_limits_are_unavailable() {
             })
             .collect(),
     );
-    let result = connections(service).inventory(&user(), &|_| {}).await;
+    let result = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
     assert!(
         matches!(result, Err(HubspotError::Unavailable)),
         "{result:?}"
@@ -429,7 +441,9 @@ async fn persistent_rate_limits_are_unavailable() {
 async fn no_connection_is_not_connected() {
     let fake = FakeConnectors::new().with_catalog_app(HUBSPOT_APP);
     let service = Arc::new(fake.build());
-    let result = connections(service).inventory(&user(), &|_| {}).await;
+    let result = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
     assert!(
         matches!(result, Err(HubspotError::NotConnected)),
         "{result:?}"
@@ -468,6 +482,8 @@ async fn whether_hubspot_is_connected_is_known_without_reading_it() {
 #[tokio::test(start_paused = true)]
 async fn a_page_without_results_fails_instead_of_reading_as_empty() {
     let (_, service) = connected(vec![fixture("account"), answer(StatusCode::OK, "{}")]);
-    let result = connections(service).inventory(&user(), &|_| {}).await;
+    let result = connections(service)
+        .inventory(&user(), "job", &|_| {})
+        .await;
     assert!(matches!(result, Err(HubspotError::Decode(_))), "{result:?}");
 }

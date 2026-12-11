@@ -276,10 +276,12 @@ pub trait SlackWorkspaceSource: Send + Sync + 'static {
     /// Open a session scoped to one discovery or one import batch.
     /// Returns [`SlackSourceError::NotConnected`] when the user has no Slack
     /// connector, or [`SlackSourceError::ToolsUnavailable`] when the connector
-    /// lacks a needed capability.
+    /// lacks a needed capability. Its calls are audited as made by import
+    /// job `job`.
     fn open(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
     ) -> impl Future<Output = std::result::Result<Self::Session, SlackSourceError>> + Send;
 }
 

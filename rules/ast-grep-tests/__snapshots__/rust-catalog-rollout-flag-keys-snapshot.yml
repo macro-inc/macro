@@ -1,0 +1,48 @@
+id: rust-catalog-rollout-flag-keys
+snapshots:
+  "async fn on(flags: &Flags) -> bool { flags.is_enabled(\"pipedream-outage-banner\") }\n":
+    labels:
+    - source: "\"pipedream-outage-banner\""
+      style: primary
+      start: 54
+      end: 79
+  "const FLAG: &str = r#\"connect-v2\"#;\n":
+    labels:
+    - source: r#"connect-v2"#
+      style: primary
+      start: 19
+      end: 34
+  "fn on(snapshot: &FlagSnapshot) -> bool { snapshot.get(\"composio\").is_some() }\n":
+    labels:
+    - source: "\"composio\""
+      style: primary
+      start: 54
+      end: 64
+    - source: snapshot.get("composio")
+      style: secondary
+      start: 41
+      end: 65
+    - source: ("composio")
+      style: secondary
+      start: 53
+      end: 65
+  "fn on(snapshot: &FlagSnapshot) -> bool { snapshot.is_enabled(\"nango\") }\n":
+    labels:
+    - source: "\"nango\""
+      style: primary
+      start: 61
+      end: 68
+    - source: snapshot.is_enabled("nango")
+      style: secondary
+      start: 41
+      end: 69
+    - source: ("nango")
+      style: secondary
+      start: 60
+      end: 69
+  "pub const CONNECT_V2_FLAG: &str = \"connect-v2\";\n":
+    labels:
+    - source: "\"connect-v2\""
+      style: primary
+      start: 34
+      end: 46

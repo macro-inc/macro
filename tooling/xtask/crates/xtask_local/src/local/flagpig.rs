@@ -45,10 +45,6 @@ const STARTUP_TIMEOUT: Duration = Duration::from_secs(20);
 pub const PROXY_PREFIX: &str = "/flagpig";
 /// How often a local service or the web app re-reads flags, in seconds.
 const REFRESH_SECS: &str = "2";
-/// The connector's rollout flags. Declared off; the stack turns
-/// them on at every start when it runs the connector and off when it doesn't,
-/// so the web and the services agree on who is on ConnectV2.
-const CONNECTOR_FLAGS: &str = "connect-v2,nango,composio";
 
 /// Which flag source a stack's services and frontend use.
 #[derive(clap::ValueEnum, Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -161,15 +157,8 @@ fn main_script() -> PathBuf {
     repo_root().join("tooling/flagpig/src/main.ts")
 }
 
-/// flagPig's env. The connector's rollout flags follow `connector`: on with
-/// the connector sidecar, off without it, whatever an earlier run left in the
-/// state.
-pub fn process_env(instance: &Instance, connector: bool) -> Vec<(&'static str, String)> {
-    let connector_flags = if connector {
-        "FLAGPIG_ON"
-    } else {
-        "FLAGPIG_OFF"
-    };
+/// flagPig's env.
+pub fn process_env(instance: &Instance) -> Vec<(&'static str, String)> {
     vec![
         ("PORT", instance.port(Port::FlagPig).to_string()),
         ("FLAGPIG_STATE", state_path(instance).display().to_string()),
@@ -177,14 +166,13 @@ pub fn process_env(instance: &Instance, connector: bool) -> Vec<(&'static str, S
             "FLAGPIG_DECLARED",
             repo_root().join("feature-flags.json").display().to_string(),
         ),
-        (connector_flags, CONNECTOR_FLAGS.to_string()),
     ]
 }
 
 /// Start the instance's flagPig, replacing one an earlier run left, and wait
 /// until it answers. It reads `feature-flags.json` and its env once, so every
 /// bring-up restarts it.
-pub fn start(stage: &Stage, instance: &Instance, connector: bool) -> Result<()> {
+pub fn start(stage: &Stage, instance: &Instance) -> Result<()> {
     let port = instance.port(Port::FlagPig);
     if stage.is_dry_run() {
         stage.note(&format!("Dry run: would start flagPig on :{port}"));
@@ -207,7 +195,7 @@ pub fn start(stage: &Stage, instance: &Instance, connector: bool) -> Result<()> 
         std::fs::File::create(&log).with_context(|| format!("creating {}", log.display()))?;
     let mut cmd = Command::new("bun");
     cmd.arg(main_script())
-        .envs(process_env(instance, connector))
+        .envs(process_env(instance))
         .stdin(Stdio::null())
         .stdout(output.try_clone()?)
         .stderr(output);
@@ -363,10 +351,7 @@ pub fn restart_if_down(stage: &Stage, instance: &Instance) -> Result<()> {
     stage.note(&format!(
         "flagPig is not answering on :{port}; starting it again"
     ));
-    let connector = env
-        .get(super::connector::CHECKOUT_VAR)
-        .is_some_and(|checkout| !checkout.trim().is_empty());
-    start(stage, instance, connector)
+    start(stage, instance)
 }
 
 /// Move `--instance <n>` and `--port-base <p>` out of the CLI's arguments,

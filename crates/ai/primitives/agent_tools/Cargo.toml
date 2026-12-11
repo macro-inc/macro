@@ -41,7 +41,6 @@ macro_aws_config = { workspace = true }
 macro_env_var = { workspace = true }
 macro_queues = { workspace = true }
 macro_user_id = { workspace = true }
-url = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 model_owner = { workspace = true }
@@ -81,9 +80,8 @@ project_id = { workspace = true }
 properties_inbound = { workspace = true, features = ["ai_tools"] }
 import_clickup = { workspace = true }
 import_asana = { workspace = true }
-connectors_core = {workspace = true, default-features = false}
-connectors_inbound = {workspace = true, default-features = false}
-connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+integrations_core = {workspace = true, default-features = false}
+integrations_inbound = {workspace = true, default-features = false}
 feature_flags_core = { workspace = true, default-features = false }
 feature_flags_outbound = {workspace = true, default-features = false}
 import_attio_outbound = {workspace = true, default-features = false}
@@ -203,7 +201,7 @@ documents_inbound = {workspace = true, features = ["ai_tools", "attachment", "sc
 documents_outbound = {workspace = true, features = ["ai_tools", "attachment", "schema", "document_create", "document_create_adapters", "markdown_init", "purge", "service"], default-features = true}
 
 [dev-dependencies]
-connectors_outbound = { workspace = true, features = ["test-fakes"] }
+integration_catalog = { workspace = true, features = ["test-fakes"] }
 harnesses_core = { workspace = true, features = ["test-utils"] }
 wiremock = { workspace = true }
 aws-sdk-s3 = { workspace = true }

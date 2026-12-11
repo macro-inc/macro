@@ -1,12 +1,14 @@
 // The web's connector types are generated from the server's OpenAPI document,
 // which utoipa derives from the Rust types; serde decides what the server
 // actually sends. These tests pin the two together: the JSON below is what
-// `crates/integrations/connectors/inbound/src/dto/test.rs` asserts the Rust types
+// `crates/integrations/integrations/inbound/src/dto/test.rs` asserts the Rust types
 // serialize to. Each literal must satisfy the generated type (checked by the
 // type checker), and each schema in openapi.json must name exactly its keys.
 import type {
+  CatalogNotice,
   CatalogPage,
   Connector,
+  ConnectorNotice,
   ConnectStep,
 } from '@service-cognition/generated/schemas';
 import openapi from '@service-cognition/openapi.json' with { type: 'json' };
@@ -22,9 +24,17 @@ const APP_CONNECTOR = {
   api: true,
   importAvailable: true,
   needsMoreAccess: true,
-  temporarilyUnavailable: false,
+  notices: [
+    { kind: 'outage', message: 'Linear is slow today.' },
+    { kind: 'upgradeAvailable' },
+  ],
   source: 'nango',
+  iconUrl: 'https://linear.app/icon.png',
 } as const satisfies Connector;
+
+const MUST_RECONNECT = {
+  kind: 'mustReconnect',
+} as const satisfies ConnectorNotice;
 
 const SERVER_TARGET = {
   type: 'server',
@@ -62,6 +72,7 @@ const CATALOG_PAGE = {
       products: [],
       surfaces: { mcp: true, api: true },
       availability: 'available',
+      notices: [{ kind: 'outage', message: 'Down for a bit.' }],
       source: 'nango',
     },
   ],
@@ -69,7 +80,18 @@ const CATALOG_PAGE = {
   incomplete: false,
 } as const satisfies CatalogPage;
 
+const UNAVAILABLE_NOTICE = {
+  kind: 'unavailable',
+} as const satisfies CatalogNotice;
+
+const UNAVAILABLE_APP = {
+  ...CATALOG_PAGE.apps[0],
+  availability: 'unavailable',
+  notices: [UNAVAILABLE_NOTICE],
+} as const satisfies CatalogPage['apps'][number];
+
 type Schema = {
+  enum?: string[];
   properties?: Record<string, unknown>;
   oneOf?: Schema[];
 };
@@ -113,6 +135,27 @@ describe('the generated connector types match what the server sends', () => {
         keys(NANGO_CONNECT),
       ])
     );
+  });
+
+  it('notices, and the kinds each carries', () => {
+    expect(propertyKeys(schema('ConnectorNotice'))).toEqual(
+      keys(APP_CONNECTOR.notices[0])
+    );
+    expect(propertyKeys(schema('CatalogNotice'))).toEqual(
+      keys(CATALOG_PAGE.apps[0].notices[0])
+    );
+    expect(schema('ConnectorNoticeKind').enum?.sort()).toEqual(
+      ['mustReconnect', 'outage', 'upgradeAvailable'].sort()
+    );
+    expect(MUST_RECONNECT.kind).toBe('mustReconnect');
+    expect(schema('CatalogNoticeKind').enum?.sort()).toEqual([
+      'outage',
+      'unavailable',
+    ]);
+    expect(schema('CatalogAvailability').enum?.sort()).toEqual([
+      'available',
+      UNAVAILABLE_APP.availability,
+    ]);
   });
 
   it('CatalogPage and CatalogApp', () => {

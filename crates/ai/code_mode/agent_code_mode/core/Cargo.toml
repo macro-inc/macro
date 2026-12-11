@@ -22,7 +22,7 @@ chrono = { workspace = true }
 code_execution_core = { workspace = true }
 code_mode_assets = { workspace = true }
 cognition_core = { workspace = true }
-connectors_core = { workspace = true }
+integrations_core = { workspace = true }
 dynamic_ui = { workspace = true }
 email_validator = { workspace = true }
 entity_access_core = { workspace = true  }

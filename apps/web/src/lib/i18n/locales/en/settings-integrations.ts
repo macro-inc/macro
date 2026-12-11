@@ -1,17 +1,12 @@
 export default {
   // Shown on Agents, agent sessions, Home and at the top of Settings →
-  // Integrations while our connector provider for third-party AI connections
-  // (MCPs) is down
-  pipedreamOutage:
+  // Integrations while a service the user's connections go through has an
+  // outage and the server sent no text of its own
+  connectionsOutage:
     'We are currently experiencing an upstream issue with third party AI connections (MCPs).',
-  // Shown in place of the outage notice to a user moved onto the new
-  // connection service, listing the apps (comma-separated names) whose old
-  // connections no longer count and must be connected again
-  replacedConnections:
-    'We replaced the service behind these connections after a long outage: {{apps}}. Reconnect them.',
-  // The failure toast for connecting a catalog app while that provider is down
-  pipedreamConnectFailed:
-    'This connector is unavailable while we resolve an issue with a third party connections provider',
+  // Shown on the same surfaces, listing the apps (comma-separated names)
+  // whose connections no longer work and must be connected again
+  replacedConnections: 'Reconnect these apps to keep using them: {{apps}}.',
   // The failure toast for connecting an app when the server reports that the
   // provider it goes through is down or throttling
   connectUnavailable:
@@ -23,6 +18,25 @@ export default {
   // The failure toast for connecting an app when the user's consent was
   // declined or expired, so connecting again can work
   connectAgain: '{{name}} wasn’t connected. Try connecting it again.',
+  // A line on a connection or catalog app whose app is having problems; it
+  // stays usable (and connectable). {{app}} is the app's name
+  noticeOutage: '{{app}} is having problems right now. Calls may fail.',
+  // A line on a connection that still works but should be connected again to
+  // move to how Macro now connects the app
+  noticeUpgradeAvailable:
+    'A new {{app}} connection is available. Reconnect to keep everything working.',
+  // A line on a connection that no longer works until it is connected again
+  noticeMustReconnect: 'Reconnect {{app}} to keep using it.',
+  // A line on a catalog app that is listed but can't be connected
+  noticeUnavailable: '{{app}} can’t be connected right now.',
+  // The status of a catalog app that is listed but can't be connected
+  statusUnavailable: 'Unavailable',
+  // The status of a catalog app whose only way of connecting is down for now
+  statusTemporarilyUnavailable: 'Temporarily unavailable',
+  // The action that connects an app again, on a connection with a notice
+  reconnect: 'Reconnect',
+  // The accessible name of that action
+  reconnectNamed: 'Reconnect {{app}}',
   // Who serves a connection, shown on its detail page and when hovering a
   // row's provider: Macro, a third party, or Custom ({{source}} is its name)
   servedBy: 'Served by {{source}}',
@@ -35,7 +49,7 @@ export default {
   // The notice's text for a connection kept by a third-party service
   thirdPartyStoredBody:
     'Your {{app}} connection and its access are stored and handled by {{party}}, not by Macro.',
-  // The heading of the notice on a server the user added themselves
+  // The heading of the notice on a server the user added themselves (by URL)
   customTitle: 'Custom server',
   // The notice's text for a server the user added themselves ({{party}} is
   // its address)

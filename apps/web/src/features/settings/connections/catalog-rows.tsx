@@ -6,6 +6,7 @@ import { catalogProductsLine } from '@core/connectors/catalog-products';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { CatalogApp, ConnectorCatalogSearch } from '@queries/connectors';
+import { catalogAppConnectable } from '@queries/connectors/availability';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createSignal, For, Show } from 'solid-js';
@@ -17,9 +18,8 @@ import {
   IntegrationListRow,
   surfaceKinds,
 } from './integrations-list';
-
-/** Status word of an app whose only source is down. */
-export const TEMPORARILY_UNAVAILABLE = 'Temporarily unavailable';
+import { catalogNotices, catalogStatusLabel } from './notices';
+import { RowNotices } from './row-notices';
 
 /**
  * The badges for a catalog app: what its provider offers where the catalog
@@ -105,16 +105,19 @@ export function CatalogRows(props: {
 function CatalogRow(props: { entry: CatalogApp }) {
   return (
     <Show
-      when={props.entry.availability === 'temporarilyUnavailable'}
-      fallback={<AvailableCatalogRow entry={props.entry} />}
+      when={catalogAppConnectable(props.entry)}
+      fallback={<NotConnectableCatalogRow entry={props.entry} />}
     >
-      <UnavailableCatalogRow entry={props.entry} />
+      <AvailableCatalogRow entry={props.entry} />
     </Show>
   );
 }
 
-/** An app listed while its only source is down: greyed, with no actions. */
-function UnavailableCatalogRow(props: { entry: CatalogApp }) {
+/**
+ * An app listed that can't be connected now: greyed, no actions, with the
+ * server's notices saying why.
+ */
+export function NotConnectableCatalogRow(props: { entry: CatalogApp }) {
   return (
     <IntegrationListRow
       icon={
@@ -125,14 +128,18 @@ function UnavailableCatalogRow(props: { entry: CatalogApp }) {
         />
       }
       name={props.entry.name}
-      kind="mcp"
+      kind={catalogKinds(props.entry)}
       description={
-        catalogProductsLine(props.entry) ??
-        props.entry.description ??
-        TEMPORARILY_UNAVAILABLE
+        catalogProductsLine(props.entry) ?? props.entry.description ?? ''
       }
       status="available"
-      statusLabel={TEMPORARILY_UNAVAILABLE}
+      statusLabel={catalogStatusLabel(props.entry)}
+      notices={
+        <RowNotices
+          notices={catalogNotices(props.entry)}
+          app={props.entry.name}
+        />
+      }
       provider={{
         source: props.entry.source,
         subject: { app: props.entry.name },
@@ -174,6 +181,9 @@ function AvailableCatalogRow(props: { entry: CatalogApp }) {
         connectorDescription(props.entry.slug, name(), flagOn)
       }
       status="available"
+      notices={
+        <RowNotices notices={catalogNotices(props.entry)} app={name()} />
+      }
       provider={{ source: props.entry.source, subject: { app: name() } }}
     >
       <ImportAction appSlug={props.entry.slug} name={name()} />

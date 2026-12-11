@@ -1533,45 +1533,6 @@
         }
       }
     },
-    "/connectors/replaced": {
-      "get": {
-        "tags": ["connectors"],
-        "summary": "The apps the user connected through a service Macro has since replaced,\nwhich they have not connected again: the web asks them to reconnect.\nEmpty for a user whose old connections still count.",
-        "operationId": "list_replaced_connectors",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ReplacedConnections"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ErrorResponse"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/connectors/{kind}/{id}": {
       "delete": {
         "tags": ["connectors"],
@@ -4937,6 +4898,13 @@
             "type": "string",
             "description": "The display name."
           },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CatalogNotice"
+            },
+            "description": "What the catalog tells users about it: an outage (still connectable)\nor why it can't be connected. Absent when there is none."
+          },
           "products": {
             "type": "array",
             "items": {
@@ -4959,7 +4927,7 @@
               },
               {
                 "$ref": "#/components/schemas/CatalogSurfaces",
-                "description": "What connecting it provides, where its source says: set for the\nconnector service's providers, absent for the other directories and\nMacro's own apps."
+                "description": "What connecting it provides, where its source's catalog says; absent\nwhen it doesn't."
               }
             ]
           }
@@ -4968,7 +4936,27 @@
       "CatalogAvailability": {
         "type": "string",
         "description": "Whether a catalog app can be connected now.",
-        "enum": ["available", "temporarilyUnavailable"]
+        "enum": ["available", "unavailable"]
+      },
+      "CatalogNotice": {
+        "type": "object",
+        "description": "A notice on a catalog app. Its text never names a source.",
+        "required": ["kind"],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/CatalogNoticeKind",
+            "description": "What it says."
+          },
+          "message": {
+            "type": ["string", "null"],
+            "description": "The catalog's text for it; absent means the client's default text for\nthe kind."
+          }
+        }
+      },
+      "CatalogNoticeKind": {
+        "type": "string",
+        "description": "What a notice on a catalog app says.",
+        "enum": ["outage", "unavailable"]
       },
       "CatalogPage": {
         "type": "object",
@@ -5634,7 +5622,6 @@
           "mcp",
           "api",
           "importAvailable",
-          "temporarilyUnavailable",
           "source"
         ],
         "properties": {
@@ -5645,6 +5632,10 @@
           "connectable": {
             "type": "boolean",
             "description": "Whether the user can connect it from here."
+          },
+          "iconUrl": {
+            "type": ["string", "null"],
+            "description": "Its icon, an absolute `https:` or `data:image/` URL; absent for a\nserver added by URL or an app whose source has none."
           },
           "importAvailable": {
             "type": "boolean",
@@ -5666,6 +5657,13 @@
             "type": "boolean",
             "description": "Set when a call was refused for a scope the connection's grant lacks:\nconnecting it again grants that access (a step-up merged into the\nsame grant). It stays usable meanwhile. Absent when false."
           },
+          "notices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ConnectorNotice"
+            },
+            "description": "What the catalog tells the user about this connection: an outage, a\nnudge to reconnect, or a forced reconnect. Absent when there is none."
+          },
           "source": {
             "$ref": "#/components/schemas/ConnectorSource",
             "description": "Who serves the connection: who keeps its credentials and handles its\ncalls. For one not connected, who connecting it would go through."
@@ -5677,10 +5675,6 @@
           "target": {
             "$ref": "#/components/schemas/ConnectorTarget",
             "description": "What the key names."
-          },
-          "temporarilyUnavailable": {
-            "type": "boolean",
-            "description": "Whether the app's only source is down: the connection is kept, but\ncannot be used or made again until it is back."
           }
         }
       },
@@ -5688,6 +5682,26 @@
         "type": "string",
         "description": "Which kind of connector a key names.",
         "enum": ["app", "server"]
+      },
+      "ConnectorNotice": {
+        "type": "object",
+        "description": "A notice on a connection. Its text never names a source.",
+        "required": ["kind"],
+        "properties": {
+          "kind": {
+            "$ref": "#/components/schemas/ConnectorNoticeKind",
+            "description": "What it says."
+          },
+          "message": {
+            "type": ["string", "null"],
+            "description": "The catalog's text for it; absent means the client's default text for\nthe kind."
+          }
+        }
+      },
+      "ConnectorNoticeKind": {
+        "type": "string",
+        "description": "What a notice on a connection says.",
+        "enum": ["outage", "upgradeAvailable", "mustReconnect"]
       },
       "ConnectorSource": {
         "type": "string",
@@ -8491,35 +8505,6 @@
                 "description": "What happened at the vendor, where its source can tell."
               }
             ]
-          }
-        }
-      },
-      "ReplacedApp": {
-        "type": "object",
-        "description": "One app to connect again.",
-        "required": ["slug", "name"],
-        "properties": {
-          "name": {
-            "type": "string",
-            "description": "The display name the user had for it."
-          },
-          "slug": {
-            "type": "string",
-            "description": "The app's catalog slug."
-          }
-        }
-      },
-      "ReplacedConnections": {
-        "type": "object",
-        "description": "The apps the user should connect again: they were connected through a\nservice Macro replaced, and those connections no longer count.",
-        "required": ["apps"],
-        "properties": {
-          "apps": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ReplacedApp"
-            },
-            "description": "The apps, in name order; empty when there is nothing to reconnect."
           }
         }
       },

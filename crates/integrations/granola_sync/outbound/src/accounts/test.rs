@@ -1,6 +1,6 @@
 use super::*;
 use macro_user_id::cowlike::CowLike;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 fn user(name: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::parse_from_str(&format!("macro|{name}@test.com"))
@@ -10,7 +10,7 @@ fn user(name: &str) -> MacroUserIdStr<'static> {
 
 fn accounts(
     fake: &FakeConnectors,
-) -> ConnectedAccounts<connectors_outbound::composition::Connectors> {
+) -> ConnectedAccounts<integrations_core::mcp_runtime::Connectors> {
     ConnectedAccounts(Arc::new(fake.build()))
 }
 

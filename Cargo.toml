@@ -402,9 +402,6 @@ members = [
   "crates/importers/import_tracker/core",
   "crates/importers/import_tracker/outbound",
   "crates/integrations/connector_client",
-  "crates/integrations/connectors/core",
-  "crates/integrations/connectors/inbound",
-  "crates/integrations/connectors/outbound",
   "crates/integrations/git_patch",
   "crates/integrations/github/core",
   "crates/integrations/github/inbound",
@@ -415,6 +412,16 @@ members = [
   "crates/integrations/granola_sync/core",
   "crates/integrations/granola_sync/inbound",
   "crates/integrations/granola_sync/outbound",
+  "crates/integrations/integration_catalog",
+  "crates/integrations/integrations/core",
+  "crates/integrations/integrations/inbound",
+  "crates/integrations/integrations/outbound",
+  "crates/integrations/sources/source_composio",
+  "crates/integrations/sources/source_custom",
+  "crates/integrations/sources/source_macro_connect",
+  "crates/integrations/sources/source_nango",
+  "crates/integrations/sources/source_native",
+  "crates/integrations/sources/source_pipedream",
   "crates/integrations/unfurl/core",
   "crates/integrations/unfurl/inbound",
   "crates/integrations/unfurl/outbound",
@@ -1183,9 +1190,6 @@ connection_gateway_client = { path = "crates/clients/services/connection_gateway
 connection_gateway_models = { path = "crates/types/models/connection_gateway_models" }
 connection_outbound = { path = "crates/comms/connection/outbound", default-features = false }
 connector_client = { path = "crates/integrations/connector_client" }
-connectors_core = { path = "crates/integrations/connectors/core", default-features = false }
-connectors_inbound = { path = "crates/integrations/connectors/inbound", default-features = false }
-connectors_outbound = { path = "crates/integrations/connectors/outbound", default-features = false }
 contacts_core = { path = "crates/comms/contacts/core" }
 contacts_inbound = { path = "crates/comms/contacts/inbound", default-features = false }
 contacts_outbound = { path = "crates/comms/contacts/outbound" }
@@ -1372,6 +1376,10 @@ import_outbound = { path = "crates/importers/import/outbound", default-features 
 import_tracker_core = { path = "crates/importers/import_tracker/core", default-features = false }
 import_tracker_outbound = { path = "crates/importers/import_tracker/outbound", default-features = false }
 initiative_description = { path = "crates/projects/initiative_description" }
+integration_catalog = { path = "crates/integrations/integration_catalog" }
+integrations_core = { path = "crates/integrations/integrations/core", default-features = false }
+integrations_inbound = { path = "crates/integrations/integrations/inbound", default-features = false }
+integrations_outbound = { path = "crates/integrations/integrations/outbound", default-features = false }
 invite_email = { path = "crates/email/invite_email" }
 ip_extractor = { path = "crates/platform/http/ip_extractor" }
 item-filter-index = { path = "crates/local_cache/item_filter_index" }
@@ -1547,7 +1555,13 @@ soup_realtime_inbound = { path = "crates/search/soup/soup_realtime/inbound" }
 soup_realtime_outbound = { path = "crates/search/soup/soup_realtime/outbound" }
 soup_sync_stream = { path = "crates/graphql/soup_sync_stream" }
 soup_types = { path = "crates/search/soup/soup_types" }
+source_composio = { path = "crates/integrations/sources/source_composio" }
+source_custom = { path = "crates/integrations/sources/source_custom" }
 source_items = { path = "crates/search/source_items" }
+source_macro_connect = { path = "crates/integrations/sources/source_macro_connect" }
+source_nango = { path = "crates/integrations/sources/source_nango" }
+source_native = { path = "crates/integrations/sources/source_native" }
+source_pipedream = { path = "crates/integrations/sources/source_pipedream" }
 sqs_client = { path = "crates/aws/sqs_client", default-features = false }
 sqs_worker = { path = "crates/aws/sqs_worker" }
 static_file_core = { path = "crates/documents/static_file/core", default-features = false }

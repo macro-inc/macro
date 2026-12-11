@@ -27,7 +27,10 @@ use {
     agent_egress_core::model::CustomMcpServerKey, agent_egress_core::model::McpDestination,
     agent_egress_core::model::McpServerSlug,
 };
-use {connectors_core::models::ConnectorKey, connectors_core::service::McpConnectionsService};
+use {
+    integrations_core::models::ConnectorKey, integrations_core::served::Actor,
+    integrations_core::service::McpConnectionsService,
+};
 
 use super::connected_apps::{MAX_TOOL_PAGES, called_tool_result, egress_error, listed_tools};
 
@@ -84,10 +87,14 @@ where
         &self,
         user: &MacroUserIdStr<'static>,
     ) -> Result<Vec<ConnectedApp>, CodeModeError> {
-        let connections = self.connections.connections(user).await.map_err(|error| {
-            tracing::error!(?error, "could not read an account's connections");
-            CodeModeError::Unavailable
-        })?;
+        let connections = self
+            .connections
+            .connections(user, Actor::User)
+            .await
+            .map_err(|error| {
+                tracing::error!(?error, "could not read an account's connections");
+                CodeModeError::Unavailable
+            })?;
         let name = |key: &ConnectorKey| {
             connections
                 .handles()

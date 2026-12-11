@@ -19,8 +19,8 @@ use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::Usage
 
 use crate::routine_sessions::RoutineConnectedApps;
 use {
-    connectors_core::service::ConnectionManagementService,
-    connectors_core::service::McpConnectionsService,
+    integrations_core::service::ConnectionManagementService,
+    integrations_core::service::McpConnectionsService,
 };
 
 /// Snippet length suggestions read: past the provider's preview, from the

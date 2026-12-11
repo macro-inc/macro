@@ -1,7 +1,7 @@
 //! Who manages an agent teammate's connections: the person who invited it,
 //! while they are on its team. Nobody else, the teammate included.
 
-use connectors_inbound::managed::ManagedAccounts;
+use integrations_inbound::managed::ManagedAccounts;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::future::Future;
 use std::pin::Pin;
@@ -24,6 +24,23 @@ impl<Managers: TeamAgentManagers> ManagedAccounts for TeammateOwners<Managers> {
                 .await
                 .map_err(|error| rootcause::report!("could not read a teammate: {error}"))?;
             Ok(matches!(current, TeamAgentManager::ManagedBy(owner) if owner == *manager))
+        })
+    }
+
+    fn managed_by<'a>(
+        &'a self,
+        manager: &'a MacroUserIdStr<'static>,
+    ) -> Pin<
+        Box<
+            dyn Future<Output = Result<Vec<MacroUserIdStr<'static>>, rootcause::Report>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            self.0.managed_by(manager).await.map_err(|error| {
+                rootcause::report!("could not list a manager's teammates: {error}")
+            })
         })
     }
 

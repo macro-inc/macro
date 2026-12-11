@@ -6,4 +6,9 @@ publish = false
 
 [dependencies]
 macro_env = { workspace = true }
+reqwest = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["net"] }
+tracing = { workspace = true }
+url = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

@@ -1,0 +1,13 @@
+id: rust-integrations-plumbing-not-reexported
+language: rust
+severity: error
+message: Never re-export `integrations_outbound`'s items; serve what a consumer needs through `integrations_core` (a service, port or type) or `integration_catalog`'s own API.
+note: |-
+  A `pub use` of `integrations_outbound` in `integrations_core`, its inbound
+  routes, a source or `integration_catalog` hands the sources' plumbing to
+  every crate that depends on the re-exporter, past the
+  `integration_plumbing` layer. Import it privately (`use`), or wrap it in a
+  type the re-exporting crate owns.
+rule:
+  kind: use_declaration
+  regex: '^pub(\s*\([^)]*\))?\s+use\s+(::)?(integrations_outbound\b|\{[^}]*\bintegrations_outbound\b)'

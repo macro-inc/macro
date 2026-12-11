@@ -226,7 +226,7 @@ pub async fn build_tool_service_context_from_env(
     enforcement: ai_usage_core::AiUsageEnforcement,
     pricing: ai_billing_core::AiPricing,
     recorder: Arc<dyn ai_usage_core::UsageRecorder>,
-    connectors: Option<&connectors_outbound::composition::Composed>,
+    connectors: Option<&integrations_core::mcp_runtime::Connectors>,
     sender_provider: impl email_core::senders::EmailSenderProvider,
     flags: &feature_flags_outbound::FlagSettings,
     search_client: Arc<dyn document_storage_rpc::DynSearch>,
@@ -736,8 +736,8 @@ pub async fn build_tool_service_context_from_env(
         enforcement,
         pricing,
     );
-    let import_tool_context = if let Some(composed) = connectors {
-        let connections = Arc::new(composed.connectors.clone());
+    let import_tool_context = if let Some(connectors) = connectors {
+        let connections = Arc::new(connectors.clone());
         let entity_creator = Arc::new(crate::ToolEntityCreator {
             notion_link_editor: Some(crate::NotionLinkEditor::new(
                 document_tool_context.lexical_client.clone(),
@@ -877,7 +877,7 @@ pub async fn build_tool_service_context_from_env(
             crate::tool_context::MaybeToolEventBroker::Real(macro_event_broker.clone()),
             entity_access_service.clone(),
             document_storage_service_url,
-            connectors.map(|composed| composed.connectors.clone()),
+            connectors.cloned(),
         ),
         read_agent_session_context: crate::build_read_agent_session_context(
             pool.clone(),

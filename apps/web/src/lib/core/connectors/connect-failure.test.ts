@@ -4,22 +4,8 @@ import {
   CONNECTOR_UPSTREAM_UNAVAILABLE,
   connectorErrorResponse,
 } from '@service-cognition/connector-errors';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { connectFailureMessage } from './connect-failure';
-
-// PostHog's answer per flag key; a missing key is a flag PostHog doesn't know.
-const posthogAnswers = vi.hoisted(() => new Map<string, boolean>());
-vi.mock('@app/lib/analytics', () => ({
-  analytics: {
-    posthog: {
-      __loaded: true,
-      isFeatureEnabled: (key: string) => posthogAnswers.get(key),
-      onFeatureFlags: () => () => {},
-    },
-  },
-}));
-
-afterEach(() => posthogAnswers.clear());
 
 const OUTAGE_BODY = {
   message:
@@ -77,24 +63,11 @@ describe('connectFailureMessage', () => {
     for (const error of failures) expect(linear(error)).toBe(FALLBACK);
   });
 
-  it('explains any app failure while the outage flag is on, but not a server', () => {
-    posthogAnswers.set('pipedream-outage-banner', true);
-    const error = new Error('failed');
-
-    expect(linear(error)).toMatch(/third party connections provider/);
-    expect(
-      connectFailureMessage(
-        { error, key: 'server/aHR0cHM6Ly94', name: 'x' },
-        'Failed to connect x'
-      )
-    ).toBe('Failed to connect x');
-  });
-
-  it("prefers the server's outage answer to the flag", async () => {
-    posthogAnswers.set('pipedream-outage-banner', true);
-    const error = await rejectionFor(json(503, OUTAGE_BODY));
-
-    expect(linear(error)).toBe(UNAVAILABLE);
+  it("says an app can't be connected only when the server reports an outage", async () => {
+    expect(linear(await rejectionFor(json(503, OUTAGE_BODY)))).toBe(
+      UNAVAILABLE
+    );
+    expect(linear(new Error('failed'))).toBe(FALLBACK);
   });
 
   it("says a connect the connection service refused is Macro's to fix", async () => {

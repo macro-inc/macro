@@ -844,7 +844,7 @@ async fn an_in_process_call_that_fails_upstream_tells_its_source() {
         let reported = Arc::new(std::sync::atomic::AtomicUsize::new(0));
         let counter = Arc::clone(&reported);
         let credentials = SpyCredentials {
-            on_failure: Some(connectors_core::models::UpstreamFailed::new(move || {
+            on_failure: Some(integrations_core::models::UpstreamFailed::new(move || {
                 counter.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
             })),
             ..SpyCredentials::knowing()

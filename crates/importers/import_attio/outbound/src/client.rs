@@ -7,8 +7,9 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use chrono::{DateTime, SecondsFormat, Utc};
-use connectors_core::service::ApiConnectionsService;
 use http::{Method, StatusCode};
+use integrations_core::served::Actor;
+use integrations_core::service::ApiConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::de::DeserializeOwned;
 use tracing::Instrument;
@@ -16,6 +17,7 @@ use uuid::Uuid;
 use {import_tracker_core::model::ForbiddenReason, import_tracker_core::model::TrackerError};
 use {
     import_tracker_outbound::connection::Connections, import_tracker_outbound::connection::Session,
+    import_tracker_outbound::connection::import_job,
 };
 
 use import_attio_core::{
@@ -296,7 +298,7 @@ impl<S: ApiConnectionsService> AttioApi<S> {
 impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
     #[tracing::instrument(name = "import.attio.connected", skip_all, err)]
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool, AttioError> {
-        match self.0.open(user).await {
+        match self.0.open(user, Actor::User).await {
             Ok(session) if !session.can_revalidate() => Err(AttioError::UnverifiableConnection),
             Ok(_) => Ok(true),
             Err(TrackerError::NotConnected) => Ok(false),
@@ -322,11 +324,12 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
     async fn read(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> Result<WorkspaceRead, AttioError> {
         let session = self
             .0
-            .open(user)
+            .open(user, import_job(job))
             .await
             .map_err(|error| map_error(AttioRead::Identify, error, None))?;
         // A connection that names no credential could never be checked
@@ -435,7 +438,7 @@ impl<S: ApiConnectionsService> AttioConnections for AttioApi<S> {
         // still reads Attio through the same account.
         let current = self
             .0
-            .open(user)
+            .open(user, import_job(job))
             .await
             .map_err(|error| map_error(AttioRead::Identify, error, None))?;
         if !read.session.uses_same_credential(&current) {

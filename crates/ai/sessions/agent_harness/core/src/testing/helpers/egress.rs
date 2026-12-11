@@ -82,6 +82,7 @@ impl SandboxEgressProvisioner for EgressProvisionerMock {
 
     async fn restore(
         &self,
+        _session: AgentSessionId,
         _owner: &MacroUserIdStr<'static>,
         session_token: String,
         _selection: &AgentMcpServers,

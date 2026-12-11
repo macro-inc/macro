@@ -243,13 +243,15 @@ pub enum DriveError {
 #[async_trait]
 pub trait DriveConnections: Send + Sync + 'static {
     /// Whether the user has a Google Drive connection to read through. Reads
-    /// nothing from Drive.
+    /// nothing from Drive; checked for the user before a job starts.
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool, DriveError>;
 
-    /// List every item in the user's My Drive, reporting counts as pages arrive.
+    /// List every item in the user's My Drive, reporting counts as pages
+    /// arrive. Here and below, calls are audited as made by import job `job`.
     async fn inventory(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> Result<Inventory, DriveError>;
 
@@ -260,6 +262,7 @@ pub trait DriveConnections: Send + Sync + 'static {
     async fn export(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         file: &FileId,
         format: ExportFormat,
         limit: u64,
@@ -272,6 +275,7 @@ pub trait DriveConnections: Send + Sync + 'static {
     async fn download(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         file: &FileId,
         limit: u64,
     ) -> Result<Vec<u8>, DriveError>;

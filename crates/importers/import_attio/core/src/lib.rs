@@ -357,21 +357,25 @@ pub struct Read {
 pub trait AttioConnections: Send + Sync + 'static {
     /// Whether the user has an Attio connection to read through. Calls
     /// nothing on Attio. A connection the read could not check against an
-    /// account switch is `UnverifiableConnection`.
+    /// account switch is `UnverifiableConnection`. Checked for the user
+    /// before a job starts.
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool, AttioError>;
     /// Read every company, person and deal, with members and deal stages,
     /// reporting counts as pages arrive, with the check to run before staging.
+    /// Its calls are audited as made by import job `job`.
     async fn read(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> Result<Read, AttioError>;
     /// [`Self::read`]'s inventory alone, for a caller that stages nothing.
     async fn inventory(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> Result<Inventory, AttioError> {
-        Ok(self.read(user, progress).await?.inventory)
+        Ok(self.read(user, job, progress).await?.inventory)
     }
 }

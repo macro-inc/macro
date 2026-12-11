@@ -404,6 +404,8 @@ export function IntegrationRow(props: {
   description?: JSX.Element;
   /** Proven facts under the description (e.g. connected accounts). Wraps. */
   facts?: JSX.Element;
+  /** Lines under the facts (an outage, a nudge to reconnect). Wraps. */
+  notices?: JSX.Element;
   /** Optional indicator shown right after the title (e.g. a connection dot). */
   status?: JSX.Element;
   /** Soften title and icon when the row is paused / disabled. */
@@ -453,6 +455,7 @@ export function IntegrationRow(props: {
             {props.facts}
           </div>
         </Show>
+        {props.notices}
       </div>
       <Show when={props.children}>
         <div class="shrink-0 max-w-full flex flex-wrap items-center gap-2">

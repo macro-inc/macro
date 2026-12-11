@@ -996,22 +996,24 @@ but unconnected app gets a tool result saying so, and the agent's reply renders 
 `Connect <app>` chip that opens Agents → Connections for that app. The same page
 is also available as Settings → Integrations.
 
-With the `connect-v2` flag on, the app catalog is the connector service's apps
-plus GitHub (no Pipedream apps, no native MCP overlays); servers added by URL
-stay, and so does a connection made straight to an app's own MCP server, listed
-as a server added by URL. Settings → Integrations then shows the Slack, Linear, Notion and Granola
-rows only once connected, and lists the rest from that catalog. Each catalog
+The app catalog is the server's: one entry per integration, the same for
+every user, each with the server's `availability` (`available` or
+`unavailable`) and `notices`; the web decides nothing about sources or flags.
+Servers added by URL stay. Settings → Integrations shows the Slack, Linear,
+Notion and Granola rows only once connected, and lists the rest from that
+catalog. Each catalog
 and connected connector row carries the provider's own name and logo, and a
 provider of several products (Google: Drive, Docs, Sheets; Microsoft: its
 Microsoft 365 servers) lists them, from the connector's MCP servers, as the row's second
 line and in the agent connections picker (connecting changes none of them, nor
-the importer's name), and badges
+the importer's name); catalog search finds an app by a product too ("drive",
+"google drive", "gdrive"), and badges
 for what it offers (`mcp`, `api`, or both, so "Notion API" reads `api`); GitHub and
 servers added by URL keep `mcp`. Connecting opens
 the connector's consent page in a tab, which returns to
 `/app/connectors/callback`: the page finishes the connection, says
 **Connected** (or that it wasn't made, with **Back to Integrations**), and the
-waiting app picks it up. With the flag off nothing changes.
+waiting app picks it up.
 
 Reference captures from an isolated browser fixture: [native waiting dialog](media/pipedream/native-waiting.png)
 and [browser return page](media/pipedream/browser-return.png). The fixture uses
@@ -1040,18 +1042,22 @@ Status hide, and their pill and dot move beside the name. A name's badges
 wrap under it whenever the name would otherwise show less than 6rem, or less
 than its whole width when it is shorter.
 
-While the PostHog flag `pipedream-outage-banner` is on (off by default
-everywhere; locally, turn it on in the stack's flagPig dashboard), the page
-opens with a warning notice above the search, `role="status"`, that cannot be
-dismissed: "We're experiencing an outage with our third party integrations".
+When a connection the user holds carries an `outage` notice (its source is
+degraded), the page opens with a warning notice above the search,
+`role="status"`, showing the server's copy (or a default line about an
+upstream issue with third party AI connections); it can't be dismissed there.
 The same notice tops the Agents workspace's main pane (new conversation, agent
 roster, routines), every agent session (in Agents, a split, or a Home preview)
-and Home's new-chat pane, each with a **Dismiss** button; dismissing any of them
-hides all of them, in every open tab. The dismissal is kept in
-localStorage (`macro:integrations-outage:dismissed`) under the outage id: the
-flag's payload when it is a non-empty string, else the flag key. It is cleared
-once the flag loads off or with another id, so the next outage shows again.
-Turning the flag off in PostHog removes both without a deploy.
+and Home's new-chat pane, each with a **Dismiss** button. Dismissing hides every
+dismissible copy in every open tab until the copy changes (localStorage
+`macro:integrations-outage:dismissed`, keyed by the copy).
+
+Connections with a `mustReconnect` notice that the server says can be made
+again (`connectable`) are named in a second notice on the same surfaces
+("Reconnect these apps to keep using them: …"), dismissible everywhere until
+the set of apps changes (`macro:connections-reconnect:dismissed`). One that
+can't be made again (nothing serves its app) is listed greyed as
+**Unavailable**, with only **Disconnect**.
 
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that
@@ -1092,7 +1098,7 @@ connection and catalog entry carries one). The list shows it in a **Provider**
 column (beside the name on narrow screens) as a plain pill: **Macro** for
 everything Macro runs (its own integrations and Macro Connect), the third
 party's name (**Nango**, **Pipedream**, **Composio**), or **Custom** for a
-server the user added. Hovering it explains it; a first **Connect** to a
+server the user added by URL (Macro's built-in vendor servers read **Macro**). Hovering it explains it; a first **Connect** to a
 third-party app first shows a **Connect <app>** dialog ("Managed by a third
 party (…)") with **Continue**, and a featured app's page reads **Served by
 <provider>** with that notice inline (a custom server's says the user added
@@ -1111,6 +1117,13 @@ otherwise. An app with a row of its own
 (Granola) is listed once, in that row. A held connection that no longer
 counts (for example one through a provider the user is not on) reads
 **Not connected** with **Connect**.
+A featured row (GitHub, Slack, Linear, Notion, Granola) the user does not
+hold follows its catalog entry like a catalog row: its Provider is the
+entry's, an outage notice shows under it with Connect kept, and an
+unavailable entry greys it with **Unavailable** (or **Temporarily
+unavailable** when an outage notice says why) and no Connect. A featured app
+the catalog has no entry for also reads **Unavailable**, with no provider and
+no Connect.
 Connecting GitHub anywhere (its row, the chat connect card, the import
 dialog, the GitHub AI provider page) asks the server like any app. When
 GitHub's connection is the GitHub account link (the same GitHub App), the

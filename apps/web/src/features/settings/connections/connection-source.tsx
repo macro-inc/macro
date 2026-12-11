@@ -22,8 +22,9 @@ export type SourceSubject = {
 };
 
 /**
- * The provider as the page names it: "Macro", a third party by its name,
- * or "Custom" for a server the user added by URL. An unknown
+ * The provider as the page names it: "Macro" (Macro's own integrations, its
+ * built-in vendor servers included), a third party by its name, or "Custom"
+ * for a server the user added by URL. An unknown
  * value (a source newer than this build) is shown as the server spells it.
  */
 export function sourceName(source: ConnectionSource): string {
@@ -39,7 +40,7 @@ export function sourceName(source: ConnectionSource): string {
 /**
  * Whether a third-party service, not Macro, keeps and handles the
  * connection. A source newer than this build counts as one, so it is never
- * hidden. A server the user added is not: it gets its own notice.
+ * hidden. A custom server is not: it gets its own notice.
  */
 export function isThirdParty(
   source: ConnectionSource | undefined
@@ -53,20 +54,23 @@ export function isThirdParty(
 
 /**
  * What the page tells the user about who handles a connection: for a third
- * party, that it, not Macro, stores and handles it; for a custom server,
- * that the user added it themselves. Nothing for Macro's own.
+ * party, that it, not Macro, stores and handles it; for a server added by
+ * URL (`custom`, the only thing that source holds), that the user added it
+ * themselves and it goes straight to its address (`host`, else the app's
+ * name). Nothing for Macro's own.
  */
 export function sourceNotice(
   source: ConnectionSource,
   subject: SourceSubject
 ): { title: string; body: string } | undefined {
-  if (source === 'custom') {
-    const party = subject.host ?? subject.app;
+  if (source === 'custom')
     return {
       title: t('settingsIntegrations.customTitle'),
-      body: t('settingsIntegrations.customBody', { app: subject.app, party }),
+      body: t('settingsIntegrations.customBody', {
+        app: subject.app,
+        party: subject.host ?? subject.app,
+      }),
     };
-  }
   if (!isThirdParty(source)) return undefined;
   const party = sourceName(source);
   return {

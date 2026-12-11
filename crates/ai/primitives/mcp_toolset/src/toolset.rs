@@ -76,6 +76,8 @@ struct RegisteredTool {
     tool: Tool,
     /// The name the server was registered under, before mangling.
     server: Arc<str>,
+    /// The server's position in the list the toolset was built from.
+    position: usize,
     trace_context: TraceContext,
 }
 
@@ -109,39 +111,39 @@ impl RemoteMcpToolSet {
     /// not take the others' tools with it.
     #[tracing::instrument(skip_all, fields(servers = servers.len(), subject = ?subject))]
     pub async fn from_connected(servers: Vec<ConnectedServer>, subject: Option<String>) -> Self {
-        let listings = futures::future::join_all(servers.into_iter().map(|server| async move {
-            match server
-                .client
-                .list_all_tools()
-                .instrument(tracing::info_span!("agent.mcp.list_tools", server = %server.name))
-                .await
-            {
-                Ok(tools) => Some((server.name, server.client, tools)),
-                Err(error) => {
-                    tracing::warn!(
-                        server = %server.name,
-                        error = ?error,
-                        "failed to list tools; skipping the server"
-                    );
-                    let _ = server.client.cancel().await;
-                    None
+        let listings = futures::future::join_all(servers.into_iter().enumerate().map(
+            |(position, server)| async move {
+                match server
+                    .client
+                    .list_all_tools()
+                    .instrument(tracing::info_span!("agent.mcp.list_tools", server = %server.name))
+                    .await
+                {
+                    Ok(tools) => Some((position, server.name, server.client, tools)),
+                    Err(error) => {
+                        tracing::warn!(
+                            server = %server.name,
+                            error = ?error,
+                            "failed to list tools; skipping the server"
+                        );
+                        let _ = server.client.cancel().await;
+                        None
+                    }
                 }
-            }
-        }))
+            },
+        ))
         .await;
 
         let mut tools = BTreeMap::new();
         let mut connections = Vec::new();
-        for (server_name, client, server_tools) in listings.into_iter().flatten() {
-            register_server(
-                &mut tools,
-                &mut connections,
-                &server_name,
-                Arc::new(client),
-                server_tools,
-                TraceContext::Withhold,
-                &subject,
-            );
+        for (position, server_name, client, server_tools) in listings.into_iter().flatten() {
+            let server = ListedServer {
+                name: server_name,
+                client: Arc::new(client),
+                tools: server_tools,
+                trace_context: TraceContext::Withhold,
+            };
+            register_server(&mut tools, &mut connections, position, server, &subject);
         }
 
         Self(Arc::new(Registered {
@@ -159,16 +161,8 @@ impl RemoteMcpToolSet {
     pub fn from_listed(servers: Vec<ListedServer>, subject: Option<String>) -> Self {
         let mut tools = BTreeMap::new();
         let mut connections = Vec::new();
-        for server in servers {
-            register_server(
-                &mut tools,
-                &mut connections,
-                &server.name,
-                server.client,
-                server.tools,
-                server.trace_context,
-                &subject,
-            );
+        for (position, server) in servers.into_iter().enumerate() {
+            register_server(&mut tools, &mut connections, position, server, &subject);
         }
 
         Self(Arc::new(Registered {
@@ -186,6 +180,16 @@ impl RemoteMcpToolSet {
             .tools
             .get(&MangledName(mangled.to_owned()))
             .map(|entry| &*entry.server)
+    }
+
+    /// The position, in the list this toolset was built from, of the server
+    /// a mangled tool name reaches. Unlike [`Self::server_of`], it tells
+    /// apart two servers registered under one name.
+    pub fn server_position_of(&self, mangled: &str) -> Option<usize> {
+        self.0
+            .tools
+            .get(&MangledName(mangled.to_owned()))
+            .map(|entry| entry.position)
     }
 
     /// Returns `true` when no tools were discovered.
@@ -299,12 +303,17 @@ fn call_error(error: &rmcp::ServiceError) -> String {
 fn register_server(
     tools: &mut BTreeMap<MangledName, RegisteredTool>,
     connections: &mut Vec<Arc<McpServer>>,
-    server_name: &str,
-    client: Arc<McpServer>,
-    server_tools: Vec<Tool>,
-    trace_context: TraceContext,
+    position: usize,
+    listed: ListedServer,
     subject: &Option<String>,
 ) {
+    let ListedServer {
+        name: server_name,
+        client,
+        tools: server_tools,
+        trace_context,
+    } = listed;
+    let server_name = server_name.as_str();
     let server: Arc<str> = server_name.into();
     for tool in server_tools {
         let Mangled {
@@ -339,6 +348,7 @@ fn register_server(
                 peer: client.peer().clone(),
                 tool,
                 server: Arc::clone(&server),
+                position,
                 trace_context,
             },
         );

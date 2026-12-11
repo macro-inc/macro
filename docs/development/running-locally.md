@@ -302,12 +302,14 @@ MACRO_LOCAL_CONNECTOR=~/connect just run_local --instance <name>
   copy and the `fake-vendor` feature (nothing in the checkout changes), and
   runs it as `connector` with its own Postgres and LocalStack KMS. The
   services get `CONNECTOR_CLIENT_ID`, the key, `CONNECTOR_GRANT_KMS_KEY_ID`
-  and the connector's URLs. The stack turns the `connect-v2`, `nango` and
-  `composio` flags on in its flagPig at every start (`FLAGPIG_ON`), and off
-  in a stack without the connector; turn one off in flagPig to see the
-  flag-off behaviour. Nango comes on only with a `NANGO_SECRET_KEY` in your
-  `local/lcl_personal` ([Nango runbook](../runbooks/nango.md)), Composio only
-  with a `COMPOSIO_API_KEY` ([Composio runbook](../runbooks/composio.md)).
+  and the connector's URLs. After boot `cargo x local` sets the connector
+  catalog up through its internal routes, as an operator would
+  ([catalog runbook](../runbooks/connector-catalog.md)): the connector
+  serves its fake app (`fake-mcp`), and Nango and Composio are turned on
+  when your `local/lcl_personal` has a `NANGO_SECRET_KEY`
+  ([Nango runbook](../runbooks/nango.md)) or a `COMPOSIO_API_KEY`
+  ([Composio runbook](../runbooks/composio.md)). A resumed stack makes no
+  change already made.
 - The connector's pages are `http://localhost:<connector port>` (the run's
   summary prints it), so consent from a browser on this machine.
 - By default it serves its fake vendor: connect **Fake App** in Settings →
@@ -402,10 +404,6 @@ cohorts, per-user targeting or variants.
   local edits, nothing else; it never reads or writes PostHog. Drift between
   PostHog and the file is caught by the `posthog_feature_flags.py` check (in
   `just check` and CI).
-- **Flags the stack sets**: on every start the stack sets the connector's
-  rollout flags on when it runs the connector (`MACRO_LOCAL_CONNECTOR`) and
-  off when it doesn't, as your own values (`FLAGPIG_ON` / `FLAGPIG_OFF` in
-  flagPig's env). A flip in the dashboard holds until the next start.
 - State lives in `infra/local/generated/<instance>/flagpig.json` and survives
   restarts; delete it to start over. An edit to `feature-flags.json` reaches
   a running stack's flagPig on the next start.

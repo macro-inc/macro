@@ -1,0 +1,17 @@
+id: rust-connectors-composed-in-catalog-only
+language: rust
+severity: error
+message: Only `integration_catalog` builds the connectors services; depend on `integrations_core`'s services (or `integration_catalog`'s fake in tests).
+note: |-
+  `integration_catalog`'s `compose()` registers each source in a `SourceSet`
+  and builds `Connectors` once per process; a second composition
+  (`Connectors::new`, `SourceSet::new`) would have its own caches and
+  sources. The integrations family's own tests (`integrations_core`, its
+  inbound routes) build their own sets of neutral fake sources.
+ignores:
+  - crates/integrations/integration_catalog/**
+  - crates/integrations/sources/**
+  - crates/integrations/integrations/**
+rule:
+  kind: scoped_identifier
+  regex: ^(Connectors|SourceSet)::new$

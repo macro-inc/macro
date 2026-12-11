@@ -239,7 +239,7 @@ deny = [
     "connection_gateway",        # stale_connections CLI filters dependency logs and writes diagnostics to stderr
     "connection_gateway_client", # HTTP trace propagation wire tests only (dev-dependency)
     "connector_client",          # Refusal-log field and secret-leak tests only (dev-dependency)
-    "connectors_outbound",       # Pipedream proxy span redaction tests only (dev-dependency)
+    "integrations_outbound",       # Pipedream proxy span redaction tests only (dev-dependency)
     "macrod",                    # Standalone daemon logging setup
     "contacts_inbound",          # Worker-round trace and no-email span tests only (dev-dependency)
     "contacts_outbound",         # Queue trace tests only (dev-dependency)

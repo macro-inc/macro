@@ -337,13 +337,15 @@ pub enum HubspotError {
 #[async_trait]
 pub trait HubspotConnections: Send + Sync + 'static {
     /// Whether the user has a HubSpot connection to read through. Reads
-    /// nothing from HubSpot.
+    /// nothing from HubSpot; checked for the user before a job starts.
     async fn connected(&self, user: &MacroUserIdStr<'static>) -> Result<bool, HubspotError>;
     /// Read every non-archived company, contact and deal, with owners and
-    /// pipelines, reporting counts as pages arrive.
+    /// pipelines, reporting counts as pages arrive. Its calls are audited as
+    /// made by import job `job`.
     async fn inventory(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> Result<Inventory, HubspotError>;
 }

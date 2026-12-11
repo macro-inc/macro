@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO connector_connections (user_id, provider_id, server_name, grant_id) VALUES ($1, 'linear', 'Linear', 'g-stuck')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9f890e25f81214ded24b77874d4f7333fd998cbf6ecdf649b074f42dda96b4b1"
+}

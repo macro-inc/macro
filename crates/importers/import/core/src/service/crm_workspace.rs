@@ -8,8 +8,8 @@
 use crate::service::ImportMcpTools;
 use std::collections::{HashMap, HashSet};
 
-use connectors_core::service::McpConnectionsService;
 use import_notion_core::ports::NotionConnections;
+use integrations_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use strum::IntoEnumIterator;

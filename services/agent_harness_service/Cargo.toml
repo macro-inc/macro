@@ -287,9 +287,10 @@ macro_authorization_outbound = {workspace = true, features = ["postgres"], defau
 macro_event_broker_core = {workspace = true, default-features = false}
 macro_event_broker_inbound = { workspace = true }
 macro_event_broker_outbound = {workspace = true,  default-features = true}
-connectors_core = {workspace = true, default-features = false}
-connectors_inbound = {workspace = true, default-features = false}
-connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+public_address = { workspace = true }
+integrations_core = {workspace = true, default-features = false}
+integrations_inbound = {workspace = true, default-features = false}
+integration_catalog = { workspace = true }
 memory_core = {workspace = true, default-features = false}
 memory_inbound = {workspace = true, default-features = false}
 memory_outbound = {workspace = true, default-features = false}
@@ -379,7 +380,7 @@ async-trait = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 # The hosts the SDK can reach, which the code-mode scope test checks.
 code_mode_assets = { workspace = true }
-connectors_outbound = { workspace = true, features = ["test-fakes"] }
+integration_catalog = { workspace = true, features = ["test-fakes"] }
 harness_id = { workspace = true, features = ["test-utils"] }
 harnesses_core = { workspace = true, features = ["test-utils"] }
 macro_auth = { workspace = true, features = ["testing"] }

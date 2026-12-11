@@ -2,7 +2,10 @@ import { dismissedIdStorage } from '@app/lib/persistence';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { type Accessor, createEffect, createSignal, on } from 'solid-js';
 
-/** The outage notice's PostHog flag, as `useFeatureFlag` reads it. */
+/**
+ * Whether a notice applies now: `payload` is its id when a non-empty string
+ * (it changes when the notice does).
+ */
 export type OutageFlag = {
   enabled: boolean;
   loading: boolean;
@@ -14,13 +17,13 @@ const DEFAULT_STORAGE_KEY = 'macro:integrations-outage:dismissed';
 const SAVED_EVENT = 'macro:integrations-outage-dismissed';
 
 /**
- * Dismissal of the integrations outage notice, remembered in localStorage by
- * outage id (the same store the system status banner uses). The id is the
- * flag's payload when PostHog gives it a non-empty string, else `fallbackId`.
- * Every notice reads the one stored id and follows saves in this tab and in
- * others, so dismissing any notice dismisses all of them. Once the flag loads
- * off, or with a different id, the stored id has expired and is cleared, so
- * the next outage shows again.
+ * Dismissal of a connections notice, remembered in localStorage by notice id
+ * (the same store the system status banner uses). The id is the payload when
+ * it is a non-empty string, else `fallbackId`. Every notice reads the one
+ * stored id and follows saves in this tab and in others, so dismissing any
+ * notice dismisses all of them. Once the notice loads gone, or with a
+ * different id, the stored id has expired and is cleared, so the next one
+ * shows again.
  */
 export function useOutageDismissal(
   flag: Accessor<OutageFlag>,

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO sources (id, status, user_copy, status_set_by)\n           VALUES ($1, $2::text::serving_status, $3, $4)\n           ON CONFLICT (id) DO UPDATE SET\n               status = EXCLUDED.status,\n               user_copy = EXCLUDED.user_copy,\n               status_since = CASE WHEN sources.status = EXCLUDED.status\n                                   THEN sources.status_since ELSE now() END,\n               status_set_by = CASE WHEN sources.status = EXCLUDED.status\n                                    THEN sources.status_set_by ELSE EXCLUDED.status_set_by END\n           RETURNING to_jsonb(sources) AS \"row!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row!",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "04817be77f9f7f7e038b24955b8a9a2e4dc33bcb0b490f8ad0c89d740a156296"
+}

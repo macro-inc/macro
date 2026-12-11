@@ -298,10 +298,12 @@ pub enum ForbiddenReason {
 /// without adding a type parameter for every connected app.
 #[async_trait]
 pub trait TrackerConnections: Send + Sync + 'static {
-    /// Inventory through the user's enabled grant, reporting discovered counts.
+    /// Inventory through the user's enabled grant, reporting discovered
+    /// counts. Its calls are audited as made by import job `job`.
     async fn inventory(
         &self,
         user: &MacroUserIdStr<'static>,
+        job: &str,
         progress: &(dyn Fn(usize, usize) + Send + Sync),
     ) -> Result<Inventory, TrackerError>;
 }

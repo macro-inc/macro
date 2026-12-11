@@ -1,0 +1,15 @@
+id: rust-integrations-plumbing-not-reexported
+valid:
+  - |
+    use integrations_outbound::redirects::VendorRedirects;
+  - |
+    pub use integrations_core::tools::ConnectorStatus;
+  - |
+    pub(crate) use crate::source::ConnectorSource;
+invalid:
+  - |
+    pub use integrations_outbound::redirects::VendorRedirects;
+  - |
+    pub(crate) use integrations_outbound::mcp_servers::models::AesKey;
+  - |
+    pub use {integrations_outbound::guarded_http::McpHttp, std::sync::Arc};

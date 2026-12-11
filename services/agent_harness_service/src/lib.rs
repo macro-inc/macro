@@ -706,8 +706,8 @@ pub async fn run() -> anyhow::Result<()> {
     // agent app pins, the connector tools and the `/connectors` routes all
     // read users' connections through it. Native OAuth state shares the
     // Redis cognition's other state lives in.
-    let connectors = connectors_outbound::composition::compose(
-        cognition_config.connectors_config().await?,
+    let connectors = integration_catalog::composition::compose(
+        cognition_config.catalog_config().await?,
         pool.clone(),
         Arc::new(
             redis::Client::open(cognition_config.redis_host.as_ref())
@@ -720,22 +720,14 @@ pub async fn run() -> anyhow::Result<()> {
     // One real signed login to the connector, so a key or JWKS mistake
     // shows at deploy (an error naming the key), not on a user's first
     // connect. Never fails startup and turns nothing on.
-    if let Some(check) = connectors.connector_login_check.clone() {
-        tokio::spawn(
-            async move {
-                check.run().await;
-            }
-            .in_current_span(),
-        );
-    }
+    connectors.start();
 
     // The connection services every consumer below binds on.
     let connectors_service = Arc::new(connectors.connectors.clone());
 
     // Session egress reaches only public addresses, except on a local stack
     // whose MCP and preview services sit on the compose network.
-    let mcp_address_policy =
-        connectors_outbound::guarded_http::AddressPolicy::for_environment(config.environment);
+    let mcp_address_policy = public_address::AddressPolicy::for_environment(config.environment);
 
     // Every session's MCP servers: Macro's own under the reserved `macro`
     // slug, then the owner's connections as the connectors decide them. The
@@ -806,6 +798,9 @@ pub async fn run() -> anyhow::Result<()> {
             matches!(config.environment, Environment::Local),
         )?
         .with_owner_approvals(Arc::clone(&tool_approvals))
+        // Each exchange through an owner's connection is recorded with who
+        // served it, in the same sink as the connectors' own calls.
+        .with_audit(Arc::clone(&connectors.audit))
         // Each account's MCP exchanges are paced per upstream, after
         // approvals, and a 429 is retried after its Retry-After.
         .with_actor_mcp(Arc::new(
@@ -835,7 +830,7 @@ pub async fn run() -> anyhow::Result<()> {
         config.enable_ai_usage_enforcement,
         config.ai_pricing(),
         recorder.clone(),
-        Some(&connectors),
+        Some(&connectors.connectors),
         // Lets agent sessions' `SendEmail` name a verified send-as alias in `from`.
         email_outbound::GmailSenderProvider::new(
             gmail_client::GmailClient::without_watch(),

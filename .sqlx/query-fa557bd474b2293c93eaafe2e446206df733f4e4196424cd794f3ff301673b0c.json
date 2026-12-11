@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE mcp_servers\n            SET icon_url = $3, updated_at = NOW()\n            WHERE user_id = $1 AND url = $2\n              AND icon_url IS DISTINCT FROM $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "fa557bd474b2293c93eaafe2e446206df733f4e4196424cd794f3ff301673b0c"
+}

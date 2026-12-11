@@ -8,6 +8,7 @@ impl import_tracker_core::model::TrackerConnections for IssuesOnly {
     async fn inventory(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
         progress: &(dyn Fn(usize, usize) + Send + Sync),
     ) -> std::result::Result<Inventory, import_tracker_core::model::TrackerError> {
         let mut found = snapshot();

@@ -17,7 +17,7 @@
 
 use bot_id::BotId;
 use chrono::{DateTime, Duration as ChronoDuration, TimeZone, Utc};
-use connectors_core::models::Selection;
+use integrations_core::models::Selection;
 use lru::LruCache;
 use macro_auth::macro_api_token::{
     EncodeMacroApiTokenArgs, ExtraMacroApiTokenClaims, RoutineRun, encode_macro_api_token_with,

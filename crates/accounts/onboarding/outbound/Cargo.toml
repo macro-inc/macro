@@ -15,6 +15,7 @@ sqlx = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
-connectors_outbound = { workspace = true, features = ["macro_env_var", "providers", "test-fakes"], default-features = true }
+integration_catalog = { workspace = true, features = ["test-fakes"] }
+integrations_core = { workspace = true }
 tokio = { workspace = true }
 macro_db_migrator = { workspace = true }

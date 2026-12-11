@@ -414,8 +414,8 @@ pub async fn call_connected_app_tool<
 
 #[utoipa::path(post, path = "/agent-sessions/{session_id}/code-executions/{execution_id}/connected-apps/discover", tag = "agent-sessions", operation_id = "discover_connected_apps",
     params(("session_id" = Uuid, Path), ("execution_id" = Uuid, Path)),
-    request_body = connectors_inbound::toolset::DiscoveryRequest,
-    responses((status = 200, body = connectors_inbound::toolset::DiscoverConnectorsResponse), (status = 400), (status = 403), (status = 404)))]
+    request_body = integrations_inbound::toolset::DiscoveryRequest,
+    responses((status = 200, body = integrations_inbound::toolset::DiscoverConnectorsResponse), (status = 400), (status = 403), (status = 404)))]
 /// Search the connectable app catalog, or inspect one app's tools and connection status.
 pub async fn discover_connected_apps<
     Access: EntityAccessService,
@@ -426,7 +426,8 @@ pub async fn discover_connected_apps<
     State(state): State<CodeExecutionRouterState<Access, Auth>>,
     Path((_session, execution)): Path<(Uuid, Uuid)>,
     body: Bytes,
-) -> Result<Json<connectors_inbound::toolset::DiscoverConnectorsResponse>, CodeExecutionApiError> {
+) -> Result<Json<integrations_inbound::toolset::DiscoverConnectorsResponse>, CodeExecutionApiError>
+{
     let request = decode(&body).map_err(CodeExecutionApiError)?;
     state
         .connected_apps
@@ -443,8 +444,8 @@ pub async fn discover_connected_apps<
 
 #[utoipa::path(post, path = "/agent-sessions/{session_id}/code-executions/{execution_id}/connected-apps/servers", tag = "agent-sessions", operation_id = "add_connected_mcp_server",
     params(("session_id" = Uuid, Path), ("execution_id" = Uuid, Path)),
-    request_body = connectors_inbound::toolset::ConnectMcpServer,
-    responses((status = 200, body = connectors_inbound::toolset::ConnectMcpServerResponse), (status = 400), (status = 403), (status = 404)))]
+    request_body = integrations_inbound::toolset::ConnectMcpServer,
+    responses((status = 200, body = integrations_inbound::toolset::ConnectMcpServerResponse), (status = 400), (status = 403), (status = 404)))]
 /// Add a custom MCP server to the execution account's connections.
 pub async fn add_connected_mcp_server<
     Access: EntityAccessService,
@@ -455,7 +456,7 @@ pub async fn add_connected_mcp_server<
     State(state): State<CodeExecutionRouterState<Access, Auth>>,
     Path((_session, execution)): Path<(Uuid, Uuid)>,
     body: Bytes,
-) -> Result<Json<connectors_inbound::toolset::ConnectMcpServerResponse>, CodeExecutionApiError> {
+) -> Result<Json<integrations_inbound::toolset::ConnectMcpServerResponse>, CodeExecutionApiError> {
     let server = decode(&body).map_err(CodeExecutionApiError)?;
     state
         .connected_apps

@@ -17,7 +17,10 @@ use {
     agent_egress_core::model::McpServerSlug, agent_egress_core::model::SessionToken,
     agent_egress_core::model::agent_selection,
 };
-use {connectors_core::models::ConnectorKey, connectors_core::service::McpConnectionsService};
+use {
+    integrations_core::models::ConnectorKey, integrations_core::served::Actor,
+    integrations_core::service::McpConnectionsService,
+};
 
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::{ProvisionedEgress, SandboxEgress};
@@ -62,12 +65,13 @@ where
     /// The egress proxy enforces the same selection on every request.
     pub async fn advertised_all(
         &self,
+        session: AgentSessionId,
         owner: &MacroUserIdStr<'static>,
         selection: &AgentMcpServers,
     ) -> Result<(Vec<McpServerSlug>, Vec<CustomMcpServerListing>)> {
         let connections = self
             .connections
-            .connections(owner)
+            .connections(owner, Actor::AgentSession(session.to_string()))
             .await
             .map_err(|error| {
                 HarnessError::Egress(rootcause::report!(
@@ -118,7 +122,7 @@ where
         selection: &AgentMcpServers,
     ) -> Result<ProvisionedEgress> {
         let token = SessionToken::mint();
-        let (mcp_servers, custom_servers) = self.advertised_all(owner, selection).await?;
+        let (mcp_servers, custom_servers) = self.advertised_all(session, owner, selection).await?;
 
         Ok(ProvisionedEgress {
             session_token_hash: token.hash(),
@@ -131,14 +135,15 @@ where
         })
     }
 
-    #[tracing::instrument(err, skip(self, session_token), fields(%owner))]
+    #[tracing::instrument(err, skip(self, session_token), fields(%session, %owner))]
     async fn restore(
         &self,
+        session: AgentSessionId,
         owner: &MacroUserIdStr<'static>,
         session_token: String,
         selection: &AgentMcpServers,
     ) -> Result<SandboxEgress> {
-        let (mcp_servers, custom_servers) = self.advertised_all(owner, selection).await?;
+        let (mcp_servers, custom_servers) = self.advertised_all(session, owner, selection).await?;
         Ok(SandboxEgress {
             base_url: self.base_url.clone(),
             session_token,

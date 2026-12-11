@@ -46,6 +46,13 @@ impl TeamAgentManagers for Managers {
             Ok(TeamAgentManager::NotATeammate)
         }
     }
+
+    async fn managed_by(
+        &self,
+        _manager: &MacroUserIdStr<'_>,
+    ) -> Result<Vec<MacroUserIdStr<'static>>, StorageFailed> {
+        Ok(Vec::new())
+    }
 }
 
 /// The agent's team: its owner, an admin and a member.

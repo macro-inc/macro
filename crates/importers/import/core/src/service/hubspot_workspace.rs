@@ -2,8 +2,8 @@
 //! inventory, and plan and write it through `crm_workspace`.
 
 use crate::service::ImportMcpTools;
-use connectors_core::service::McpConnectionsService;
 use import_notion_core::ports::NotionConnections;
+use integrations_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 
 use super::ImportServiceImpl;
@@ -59,9 +59,10 @@ where
         control: &JobControl,
     ) -> Result<()> {
         let reader = self.hubspot.clone().ok_or(NOT_AVAILABLE)?;
+        let job = control.job_id();
         self.plan_crm(user, control, CrmKinds::HUBSPOT, |counts| async move {
             let found = reader
-                .inventory(user, &|read| {
+                .inventory(user, &job, &|read| {
                     let records = read.companies + read.contacts + read.deals;
                     counts.send_replace(ScanCounts {
                         pages: u32::try_from(records).unwrap_or(u32::MAX),

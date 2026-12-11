@@ -1,76 +1,45 @@
 # Composio connectors
 
 Setting up and running the Composio source of the connectors
-(`crates/integrations/connectors/outbound/src/composio`). Users on the
-`connect-v2` and `composio` flags connect an app through one of the Composio
-project's auth configs (Composio-managed OAuth apps). Composio keeps the
+(`crates/integrations/sources/source_composio`). Users connect an
+app the catalog has Composio serve through one of the Composio project's
+auth configs (Composio-managed OAuth apps). Composio keeps the
 grant; Macro keeps a row in `composio_connections`. API calls go through
 Composio's proxy, MCP through a Composio tool router session pinned to the
 connected account and its toolkit. The code is typed HTTP against Composio's
 v3 API (`/api/v3.1`, `x-api-key`); there is no Rust SDK.
 
-Composio is off until a process has `COMPOSIO_API_KEY`. Its apps are not
-configured in Macro: they are the toolkits of the project's enabled auth
-configs, read from Composio (`GET /api/v3.1/auth_configs`) and cached for a
-minute per process. Creating an auth config in the Composio dashboard turns
-its app on; deleting or disabling it turns the app off within a minute. The
-read is cut off after 3 seconds (`APPS_READ_TIMEOUT`); if Composio can't be
-read in time, Composio serves no apps for 15 seconds (`APPS_RETRY_AFTER`),
-then is asked again (logged: `could not read a hosted source's apps` or
-`reading a hosted source's apps timed out`, `what =
-composio.auth_configs`).
+Composio is off until a process has `COMPOSIO_API_KEY`. Which apps Composio
+serves is the catalog's `sources` row `composio` and its `integrations`
+rows ([connector catalog runbook](connector-catalog.md)), the same for
+every user: a row's `source_app` is a Composio toolkit slug.
+Composio's own list only checks the rows: a row is offered only while the
+project has an enabled auth config on that toolkit. The list is the
+toolkits of the project's enabled auth configs, read from Composio
+(`GET /api/v3.1/auth_configs`) and cached for a minute per process
+(`sources/source_composio/src/apps.rs`). The read is cut off after 3 seconds
+(`APPS_READ_TIMEOUT`); if Composio can't be read in time, it lists no apps
+for 15 seconds (`APPS_RETRY_AFTER`), then is asked again (logged: `could
+not read a hosted source's apps` or `reading a hosted source's apps timed
+out`, `what = composio.auth_configs`).
 
-With the key set, Composio acts for a user only when both PostHog flags are
-on for them: `connect-v2` and `composio`. With either off, the flags
-unreadable (counted as off), or without the connector configured
-(`CONNECTOR_CLIENT_ID`), Composio is not read for that user: its apps are
-not in their catalog, connecting goes to the connector (or is refused for an
-app only Composio serves), and their Composio rows stay as they are,
-counting again when the flag comes back on. Nango keeps its own flag,
-`nango`; either can be on without the other.
+## Which row serves
 
-## Which source counts: one source per app
+An integration has at most one serving row
+([catalog runbook](connector-catalog.md#what-the-tables-mean)). The seed
+made the `composio` source `deprecating` (it serves nothing new) and a
+`composio` row `deprecating` wherever Connect served the app as a provider,
+so Connect keeps serving there until an operator moves the integration.
+Turning Composio on: `PUT .../sources/composio` `healthy`, then
+`POST .../integrations/<id>/move` to `composio` for each app it should serve
+([catalog runbook](connector-catalog.md#per-environment-data-operations)).
+GitHub is Macro's own row. Tests: `core/src/serving/test.rs`,
+`integration_catalog/src/fake/service_test.rs` and
+`sources/source_composio/src/apps/test.rs`.
 
-No app is served by two sources. The order is `SOURCE_PRECEDENCE` in
-`crates/integrations/connectors/core/src/catalog.rs`, the one place the rule
-lives; Nango follows it too ([Nango runbook](nango.md)):
-
-1. Macro's own (the GitHub link; Gmail, Calendar and Outlook sync outside
-   the connectors);
-2. the connector service (Macro Connect);
-3. Nango;
-4. Composio.
-
-An auth config for an app a flag-independent source above Composio serves
-(Macro's own, the connector) is skipped when Composio's apps are read, and
-logged (`an app two sources serve: keeping the higher one`, with the app and
-both sources). Nango has its own flag, so an app Nango serves too stays in
-Composio's list (logged once per read: `Nango serves these Composio apps
-too`): the rules (`resolve::counted_source`) pick per user, Nango for a user
-on `nango`, Composio for a user on `composio` alone. The rules apply the
-whole order per user, so a duplicate the read could not see (the
-connector's catalog unreadable then) still never counts. Tests:
-`outbound/src/composio/apps/test.rs`, `core/src/resolve/test/composio.rs`
-and `outbound/src/fake/service_test/composio.rs`.
-
-## The `composio` flag
-
-A boolean PostHog flag, key `composio`, read per user in
-`crates/integrations/connectors/outbound/src/connect_v2_flag.rs` (the only
-reader, one 60-second cache beside `connect-v2` and `nango`); the web
-follows the server. Missing or unreachable is off. It does nothing without
-`connect-v2`. Roll it out like `nango`: first to internal users by email or a
-cohort, then a percentage of users who already have `connect-v2`. Turning it
-off for a user takes effect within a minute and gives their apps back to the
-connector (or Nango).
-
-Create the flag in PostHog (boolean, off) before rolling out, if it is not
-there yet: a missing flag reads as off for everyone.
-
-Local stacks read it from flagPig like every flag. It starts off there; a
-stack running the connector (`MACRO_LOCAL_CONNECTOR`) turns it on beside
-`connect-v2` at every start. Composio still needs a developer's
-`COMPOSIO_API_KEY` to come on.
+Local stacks: `cargo x local` makes the `composio` source healthy after
+boot when your `local/lcl_personal` has a `COMPOSIO_API_KEY`
+([running locally](../development/running-locally.md)).
 
 ## Doppler keys
 
@@ -78,10 +47,11 @@ stack running the connector (`MACRO_LOCAL_CONNECTOR`) turns it on beside
 | --- | --- | --- |
 | `COMPOSIO_API_KEY` | The Composio project's API key (secret) | `dev` and `prd` of `agent-harness-service` and `cloud-storage-service`; a developer's own `local/lcl_personal` |
 
-There is no app config: the apps are the project's auth configs. The key is
+There is no app config: the rows say which apps Composio serves, the
+project's auth configs where it can. The key is
 not in Doppler yet: it is added after Eric's OK. Set it in both projects in
 the same change: with it in one only, the harness and the document storage
-service disagree on which source counts. Local stacks have no placeholder
+service disagree on what Composio lists, so on which rows are offered. Local stacks have no placeholder
 (`xtask_local` leaves it unset, as it does Nango's key), so Composio stays
 off locally unless a developer sets it.
 
@@ -96,21 +66,38 @@ dev's: connected accounts are made for the Composio user id
 `<env>:<macro user id>` (`local`, `dev`, `prod`), so a local stack never
 lists, or deletes, hosted dev's accounts.
 
+An app is served by Composio when both hold: the project has an enabled
+auth config on its toolkit, and the catalog has a healthy (or degraded)
+`composio` row for it whose `source_app` is that toolkit slug. Read the row
+first: the seed already wrote rows for the toolkits Composio served then
+([catalog runbook](connector-catalog.md#calling-the-routes-dev)).
+
 - On: create an auth config on the app's toolkit with Composio-managed auth
-  (dashboard, Auth Configs), enabled. The app is Macro's id for the toolkit:
-  its entry in `TOOLKIT_APPS` (`outbound/src/composio/models.rs`), else the
-  slug when Macro knows it, else the one shipped Macro app id that is the
-  same without `_` and `-` (`googledrive` is `google_drive`), else the slug
-  itself, as an app Macro ships no name or icon for (add one to
-  `TOOLKIT_APPS` if it should be an existing app). A slug that can't be an
-  app id is skipped and logged. Composio is still called by the toolkit's
-  own slug. Within a minute it lists for users on the flags, unless the
-  connector serves it.
-- Off: delete or disable the auth config. Within a minute the app stops
-  counting; existing connections stay stored and count again if it comes
-  back.
+  (dashboard, Auth Configs), enabled. Then, if its row is missing or not
+  healthy, put it through the catalog admin route (`PUT .../integrations`,
+  `"source": "composio"`, `"sourceApp"` the toolkit slug, `"status":
+  "healthy"`), or move the integration to it when another source serves it; the integration is Macro's app id
+  (`googledrive` is `google_drive`, `TOOLKIT_APPS` in
+  `sources/source_composio/src/models.rs`). The route refuses a toolkit Composio
+  doesn't list yet: wait out the minute Composio's list is cached. Composio
+  is still called by the toolkit's own slug. Composio's list names each
+  toolkit by a Macro app id only for its name and icon: its entry in
+  `TOOLKIT_APPS`, else the slug when Macro knows it, else the one shipped
+  Macro app id that is the same without `_` and `-` (`MacroAppIds`,
+  `outbound/src/hosted_apps.rs`), else the slug itself (add a
+  `TOOLKIT_APPS` entry if it should be an existing app). A slug that can't
+  be an app id is skipped and logged.
+- Off: put its row `deprecating` (connections keep working, nudged to
+  reconnect through the serving row) or `deprecated` (they must reconnect),
+  through the same route. New connections stop at once; nothing is deleted.
+  Deleting or disabling the auth config instead stops offering it within a
+  minute, and its connections then provide nothing.
+- Existing connections always resolve through their own `composio` row,
+  whatever its status. One with no row at all (a toolkit enabled after the
+  seed) is not counted and is logged as `catalog drift` until the row is
+  added ([catalog runbook](connector-catalog.md#calling-the-routes-dev)).
 - Several enabled auth configs for one toolkit: the first by id is used
-  (logged).
+  (logged). Two toolkits naming one app: only the first is listed (logged).
 
 Before turning an app on in `prd`, connect it in `dev` and check the managed
 app's scopes cover what Macro uses.
@@ -156,7 +143,8 @@ app's scopes cover what Macro uses.
 
 | What | Where |
 | --- | --- |
-| Which apps Composio serves | Span `composio.apps` (`cached`, `read_failed`, `apps`) and `composio.auth_configs` (`pages`, `enabled`); logs for skipped duplicates and an unreadable list |
+| Which apps Composio serves | Span `composio.apps` (`cached`, `read_failed`, `apps`) and `composio.auth_configs` (`pages`, `enabled`); logs: `skipping a Composio toolkit that is not an app id`, `Composio has several enabled auth configs for one toolkit; using the first by id`, `two Composio toolkits name one app; using the first`, and an unreadable list |
+| Which rows serve | The catalog tables ([catalog runbook](connector-catalog.md)); drift logs `catalog drift: a held connection's source app has no integrations row` with `source=composio` |
 | Connect, list, statuses, delete, sessions, proxy | Spans `composio.connect_link`, `composio.list_accounts`, `composio.account_statuses`, `composio.delete_account`, `composio.tool_session`, `composio.proxy`, by `app` / `toolkit` and `status` |
 | A user's connections | Span `composio.connections`: `rows`, `statuses_read` |
 | Sessions dropped after a failure | Logs: `a Composio tool router session failed to open; dropped it`, `Composio refused a cached tool router session; minting another` |

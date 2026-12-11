@@ -4,6 +4,8 @@
  * Document Cognition Service
  * OpenAPI spec version: 1.0.0
  */
+import type { ConnectorIconUrl } from './connectorIconUrl';
+import type { ConnectorNotice } from './connectorNotice';
 import type { ConnectorSource } from './connectorSource';
 import type { ConnectorStatus } from './connectorStatus';
 import type { ConnectorTarget } from './connectorTarget';
@@ -16,6 +18,9 @@ export interface Connector {
   api: boolean;
   /** Whether the user can connect it from here. */
   connectable: boolean;
+  /** Its icon, an absolute `https:` or `data:image/` URL; absent for a
+server added by URL or an app whose source has none. */
+  iconUrl?: ConnectorIconUrl;
   /** Whether Macro can import from it through its connection. */
   importAvailable: boolean;
   /** The stable key, also its path under `/connectors/`. */
@@ -28,6 +33,9 @@ export interface Connector {
 connecting it again grants that access (a step-up merged into the
 same grant). It stays usable meanwhile. Absent when false. */
   needsMoreAccess?: boolean;
+  /** What the catalog tells the user about this connection: an outage, a
+nudge to reconnect, or a forced reconnect. Absent when there is none. */
+  notices?: ConnectorNotice[];
   /** Who serves the connection: who keeps its credentials and handles its
 calls. For one not connected, who connecting it would go through. */
   source: ConnectorSource;
@@ -35,7 +43,4 @@ calls. For one not connected, who connecting it would go through. */
   status: ConnectorStatus;
   /** What the key names. */
   target: ConnectorTarget;
-  /** Whether the app's only source is down: the connection is kept, but
-cannot be used or made again until it is back. */
-  temporarilyUnavailable: boolean;
 }

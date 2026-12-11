@@ -2,7 +2,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use macro_user_id::user_id::MacroUserIdStr;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 use super::*;
 use crate::client::AttioApi;
@@ -22,7 +22,7 @@ async fn read(standin: AttioStandin) -> import_attio_core::Inventory {
             }),
         );
     AttioApi::new(Arc::new(fake.build()))
-        .inventory(&user(), &|_| {})
+        .inventory(&user(), "job", &|_| {})
         .await
         .unwrap()
 }

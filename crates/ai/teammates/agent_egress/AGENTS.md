@@ -15,7 +15,7 @@ socket. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outb
   `core/src/service.rs`, and `core/src/approval.rs` if the owner approves.
 - Connected apps and custom servers resolve only through
   `connectors::McpConnectionsService`; never read a connection store, flag or
-  overlay table here.
+  catalog table (`integrations`, `mcp_overlays`) here.
 - The session's selected app list is a permission: anything outside it is
   `EgressError::OutOfScope` (403). An in-scope app the owner hasn't connected
   is answered locally (`how_to_connect`) or forwarded unconnected, never with
@@ -28,12 +28,14 @@ socket. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outb
   an error, never an `isError` result.
 - Every path that sends an `UpstreamCall` calls `settle` with the outcome
   (a 401/403, 5xx or no answer tells a source that caches the upstream, like
-  Nango's agent sessions, to drop it); a new send path must too.
+  Nango's agent sessions, to drop it); a new send path must too, and must
+  record the exchange once through `service/audit.rs` (`with_audit`, the
+  connectors' sink; `served_by` says who served it).
 - Macro API tokens minted for a session sign the session's bound agent
   (`agent_session.bot_id`), never one from the request; cache credentials by
   owner, agent and session.
-- Outbound clients come from `connectors::guarded_http::client_builder` and
-  check IP-literal URLs: a custom server's URL is user input.
+- Outbound clients come from `public_address::guarded` (`client_builder`,
+  `check_url`): a custom server's URL is user input.
 - Refusals (`EgressError::is_refusal`) log at `info` and never mark spans as
   errors; never put `err` on a route's or resolver's `#[tracing::instrument]`.
   Spans record sizes and outcomes, never MCP arguments or results.

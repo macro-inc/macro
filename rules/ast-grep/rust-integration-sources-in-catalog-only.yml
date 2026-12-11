@@ -1,0 +1,23 @@
+id: rust-integration-sources-in-catalog-only
+language: rust
+severity: error
+message: Only `integration_catalog` names a source crate; depend on `integrations_core`'s services (or `integration_catalog`'s fake in tests).
+note: |-
+  Each source of connections is a crate under `crates/integrations/sources`,
+  and `integration_catalog` composes them (`compose()` registers each in a
+  `SourceSet` and builds `Connectors` once per process). `cargo x deps`
+  refuses a normal dependency on a source crate from anywhere else (layer
+  `integration_sources`); this rule also covers tests and dev-dependencies.
+  A second composition is `rust-connectors-composed-in-catalog-only`'s.
+ignores:
+  - crates/integrations/integration_catalog/**
+  - crates/integrations/sources/**
+rule:
+  any:
+    - kind: use_declaration
+      regex: ^use\s+(::)?source_(native|custom|macro_connect|nango|composio|pipedream)\b
+    - kind: scoped_identifier
+      regex: '^(::)?source_(native|custom|macro_connect|nango|composio|pipedream)::'
+      not:
+        inside:
+          kind: scoped_identifier

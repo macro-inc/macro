@@ -1,0 +1,21 @@
+[package]
+name = "source_pipedream"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+async-trait = { workspace = true }
+integrations_core = { workspace = true, default-features = false }
+integrations_outbound = { workspace = true }
+macro_user_id = { workspace = true }
+mcp_toolset = { workspace = true }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+upstream_error = { workspace = true }
+
+[dev-dependencies]
+http = { workspace = true }
+macro_db_migrator = { workspace = true }

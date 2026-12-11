@@ -4,22 +4,32 @@ import { ONBOARDING_PRIORITY_TOOLS } from '../core/tools';
 import { orderOnboardingTools } from '../primitives/tools';
 import { createOnboardingToolCatalog } from './tool-catalog';
 
-const mocks = vi.hoisted(() => ({ catalog: vi.fn(), query: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  catalog: vi.fn(),
+  query: vi.fn(),
+}));
 vi.mock('@queries/connectors', () => ({
   createConnectorCatalogSearch: mocks.catalog,
   useConnectorCatalogQuery: mocks.query,
 }));
 
-const entry = (slug: string, name = slug) => ({
+const entry = (
+  slug: string,
+  name = slug,
+  availability: 'available' | 'unavailable' = 'available'
+) => ({
   key: `app/${slug}`,
   slug,
   name,
   iconUrl: `https://example.com/${slug}.png`,
   categories: [],
+  availability,
   products: [],
 });
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+});
 
 describe('onboarding directory adapter', () => {
   it('shows stable featured apps without extra requests and keeps live search and pagination', () => {
@@ -81,5 +91,42 @@ describe('onboarding directory adapter', () => {
       ).toBe(false);
       dispose();
     });
+  });
+
+  const listed = () =>
+    createRoot((dispose) => {
+      const [search, setSearch] = createSignal('');
+      mocks.catalog.mockReturnValue({
+        search,
+        searchInput: search,
+        onSearchInput: setSearch,
+        entries: () => [
+          entry('mysql'),
+          entry('stripe', 'Stripe', 'unavailable'),
+          entry('posthog', 'PostHog', 'unavailable'),
+          entry('obscure_app', 'Obscure', 'unavailable'),
+          entry('slack', 'Slack', 'unavailable'),
+        ],
+        query: {
+          isFetching: false,
+          isError: false,
+          hasNextPage: false,
+          fetchNextPage: vi.fn(),
+        },
+      });
+      const slugs = createOnboardingToolCatalog()
+        .entries()
+        .map((tool) => tool.slug);
+      dispose();
+      return slugs;
+    });
+
+  it('leaves out apps that cannot be connected now, featured or not', () => {
+    const slugs = listed();
+    expect(slugs).toContain('mysql');
+    expect(slugs).not.toContain('stripe');
+    expect(slugs).not.toContain('posthog');
+    expect(slugs).not.toContain('obscure_app');
+    expect(slugs).not.toContain('slack');
   });
 });

@@ -53,6 +53,7 @@ function held(account: string, surfaces: Capability['surfaces']): Capability {
     importAvailable: false,
     needsMoreAccess: false,
     surfaces,
+    notices: [],
     source: 'macro',
   };
 }
@@ -73,18 +74,14 @@ describe('integration badges', () => {
     ]);
   });
 
-  it('keep mcp for an app whose catalog says nothing (flag off, Macro’s own)', () => {
+  it('keep mcp for an app whose catalog says nothing (Macro’s own)', () => {
     expect(catalogKinds(entry('github'))).toEqual(['mcp']);
   });
 
-  it('badge a connected app by its surfaces only on the connector service', () => {
+  it('badge a connected app by its surfaces', () => {
     const apiOnly = { mcp: false, api: true };
-    expect(leftoverAppKinds(apiOnly, true)).toEqual(['api']);
-    expect(leftoverAppKinds({ mcp: true, api: true }, true)).toEqual([
-      'mcp',
-      'api',
-    ]);
-    expect(leftoverAppKinds(apiOnly, false)).toEqual(['mcp']);
+    expect(leftoverAppKinds(apiOnly)).toEqual(['api']);
+    expect(leftoverAppKinds({ mcp: true, api: true })).toEqual(['mcp', 'api']);
   });
 
   it('render one badge per kind', () => {
@@ -95,14 +92,15 @@ describe('integration badges', () => {
 
   it('name and badge a held featured app as its connector provider', () => {
     const notionApi = held('Notion API', { mcp: false, api: true });
-    expect(agentProviderDisplay('notion', notionApi, true)).toEqual({
+    expect(agentProviderDisplay('notion', notionApi)).toEqual({
       name: 'Notion API',
       kind: ['api'],
     });
-    // Off the connector service, Macro's featured row stays.
-    const featured = { name: 'Notion', kind: ['mcp'] };
-    expect(agentProviderDisplay('notion', notionApi, false)).toEqual(featured);
-    expect(agentProviderDisplay('notion', undefined, true)).toEqual(featured);
+    // Not held, Macro's featured row stays.
+    expect(agentProviderDisplay('notion', undefined)).toEqual({
+      name: 'Notion',
+      kind: ['mcp'],
+    });
   });
 
   it('give a connector provider for one surface of an app that app’s logo', () => {

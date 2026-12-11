@@ -1,5 +1,5 @@
 use super::*;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 #[path = "../../../import_tracker/test_support.rs"]
 mod support;
 
@@ -63,7 +63,12 @@ async fn enhanced_search_uses_next_page_token_and_site_namespace() {
         .collect(),
     );
     let connections = Connections::new(service, JIRA_APP, Duration::ZERO);
-    let client = Client(connections.open(&support::user()).await.unwrap());
+    let client = Client(
+        connections
+            .open(&support::user(), import_job("job"))
+            .await
+            .unwrap(),
+    );
     let site = Site {
         id: ObjectId::parse("site-1").unwrap(),
         name: "Site".into(),
@@ -99,7 +104,7 @@ async fn an_inventory_reads_sites_through_a_connection_with_api_access() {
         FakeConnectors::new().with_connection(&user, FakeConnection::app("jira").disabled());
     let connections = JiraConnections::new(Arc::new(disabled.build()));
     assert!(matches!(
-        connections.inventory(&user, &|_, _| {}).await,
+        connections.inventory(&user, "job", &|_, _| {}).await,
         Err(TrackerError::NotConnected)
     ));
 
@@ -111,7 +116,7 @@ async fn an_inventory_reads_sites_through_a_connection_with_api_access() {
         )],
     );
     let inventory = JiraConnections::new(service)
-        .inventory(&user, &|_, _| {})
+        .inventory(&user, "job", &|_, _| {})
         .await
         .unwrap();
     assert!(inventory.groups.is_empty());

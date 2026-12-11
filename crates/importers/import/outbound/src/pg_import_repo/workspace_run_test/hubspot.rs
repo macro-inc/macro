@@ -182,6 +182,7 @@ impl HubspotConnections for Reader {
     async fn inventory(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
         progress: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> std::result::Result<Inventory, HubspotError> {
         progress(ReadProgress {
@@ -207,6 +208,7 @@ impl HubspotConnections for Disconnected {
     async fn inventory(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
         _: &(dyn Fn(ReadProgress) + Send + Sync),
     ) -> std::result::Result<Inventory, HubspotError> {
         Err(HubspotError::NotConnected)

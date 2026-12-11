@@ -1,0 +1,22 @@
+id: rust-catalog-rollout-flag-keys
+valid:
+  - |
+    // A comment may name the `connect-v2` rollout.
+    fn f() -> bool { connections.status(&app).is_connected() }
+  - |
+    fn f() -> String { format!("connect-v2-{}", id) }
+  - |
+    pub const ID: SourceId = SourceId::new("nango");
+  - |
+    fn f() -> bool { sources.contains("composio") }
+invalid:
+  - |
+    pub const CONNECT_V2_FLAG: &str = "connect-v2";
+  - |
+    async fn on(flags: &Flags) -> bool { flags.is_enabled("pipedream-outage-banner") }
+  - |
+    const FLAG: &str = r#"connect-v2"#;
+  - |
+    fn on(snapshot: &FlagSnapshot) -> bool { snapshot.is_enabled("nango") }
+  - |
+    fn on(snapshot: &FlagSnapshot) -> bool { snapshot.get("composio").is_some() }

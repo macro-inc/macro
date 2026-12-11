@@ -1,0 +1,41 @@
+id: rust-integrations-plumbing-in-catalog-only
+snapshots:
+  ? |
+    fn f() -> Arc<integrations_outbound::mcp_runtime::Connectors> { todo!() }
+  : labels:
+    - source: integrations_outbound::mcp_runtime
+      style: primary
+      start: 14
+      end: 48
+  ? |
+    fn f() -> integrations_outbound::Connectors { todo!() }
+  : labels:
+    - source: integrations_outbound::Connectors
+      style: primary
+      start: 10
+      end: 43
+    - source: integrations_outbound
+      style: secondary
+      start: 10
+      end: 31
+  ? |
+    fn f() { integrations_outbound::guarded_http::check_url(policy, &url); }
+  : labels:
+    - source: integrations_outbound::guarded_http::check_url
+      style: primary
+      start: 9
+      end: 55
+  ? |
+    use integrations_outbound::mcp_runtime::Connectors;
+  : labels:
+    - source: use integrations_outbound::mcp_runtime::Connectors;
+      style: primary
+      start: 0
+      end: 51
+  ? |
+    use {integrations_outbound::guarded_http, std::sync::Arc};
+  : labels:
+    - source: use {integrations_outbound::guarded_http, std::sync::Arc};
+      style: primary
+      start: 0
+      end: 58

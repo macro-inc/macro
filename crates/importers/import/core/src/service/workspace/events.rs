@@ -13,8 +13,8 @@ use agent_runtime_protocol_core::notification::{
     NotificationEvent, ReviewSettlement,
 };
 use agent_session_core::notifications::{PendingNotification, ProduceNotification};
-use connectors_core::service::McpConnectionsService;
 use import_notion_core::ports::NotionConnections;
+use integrations_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

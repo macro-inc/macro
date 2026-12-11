@@ -1,0 +1,11 @@
+id: rust-connectors-composed-in-catalog-only
+valid:
+  - |
+    fn f() -> Composed { integration_catalog::composition::compose(config) }
+  - |
+    fn f() -> Connectors { FakeConnectors::new().build() }
+invalid:
+  - |
+    fn f() -> Connectors { Connectors::new(sources, store, audit) }
+  - |
+    fn f() { let set = SourceSet::new(entries); }

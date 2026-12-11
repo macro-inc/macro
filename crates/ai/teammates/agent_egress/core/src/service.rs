@@ -20,7 +20,7 @@ use crate::model::{
 };
 use crate::observed_body::{ObservedBody, StreamIdentity};
 use crate::ports::{Forwarder, GithubTokens, McpCredentials, SessionAuthority};
-use connectors_core::models::RequestSigner;
+use integrations_core::models::RequestSigner;
 
 #[cfg(test)]
 mod test;
@@ -90,6 +90,7 @@ pub struct EgressServiceImpl<Sessions, Credentials, Tokens, Forward, Approvals =
     preview_mcp: Option<(url::Url, bool)>,
     approvals: Approvals,
     actor_mcp: Option<Arc<dyn crate::ports::ActorMcpTransport>>,
+    audit: Option<Arc<dyn integrations_core::served::AuditSink>>,
 }
 
 impl<Sessions, Credentials, Tokens, Forward>
@@ -131,6 +132,7 @@ where
             preview_mcp: None,
             approvals: RefuseHeldCalls,
             actor_mcp: None,
+            audit: None,
         }
     }
 }
@@ -141,6 +143,15 @@ impl<Sessions, Credentials, Tokens, Forward, Approvals>
     /// Enable explicit actor selection for model-facing MCP tools.
     pub fn with_actor_mcp(mut self, transport: Arc<dyn crate::ports::ActorMcpTransport>) -> Self {
         self.actor_mcp = Some(transport);
+        self
+    }
+
+    /// Record each MCP exchange forwarded through a connection to `audit`,
+    /// with who served it: the connectors' sink, so one sink sees every
+    /// call.
+    #[must_use]
+    pub fn with_audit(mut self, audit: Arc<dyn integrations_core::served::AuditSink>) -> Self {
+        self.audit = Some(audit);
         self
     }
 
@@ -158,6 +169,7 @@ impl<Sessions, Credentials, Tokens, Forward, Approvals>
             preview_mcp: self.preview_mcp,
             approvals,
             actor_mcp: self.actor_mcp,
+            audit: self.audit,
         }
     }
 }
@@ -212,6 +224,9 @@ where
         let grant = self.sessions.authorize(token).await?;
         let span = tracing::Span::current();
         span.record("session", tracing::field::display(&grant.session));
+        // The MCP method and tool, where the body is read on the way: what
+        // the audit records of the exchange.
+        let mut exchanged: Option<(String, String)> = None;
 
         if self.actor_mcp.is_some()
             && matches!(&target, EgressTarget::McpServer(destination) if !matches!(destination, McpDestination::Preview))
@@ -260,6 +275,7 @@ where
                         }
                     }
                 }
+                exchanged = audit::rpc_of_value(&value);
                 body = serde_json::to_vec(&value)
                     .map_err(|error| EgressError::Internal(rootcause::report!(error).into()))?
                     .into();
@@ -431,6 +447,9 @@ where
             && *request.method() == Method::POST
         {
             let (parts, bytes) = read_mcp_body(request).await?;
+            if exchanged.is_none() {
+                exchanged = audit::rpc_of(&bytes);
+            }
             let (server_slug, server_name) = match destination {
                 // Session-scoped previews spend nobody's access; exempt above.
                 McpDestination::Macro | McpDestination::Preview => {
@@ -456,6 +475,15 @@ where
                 let token = SessionToken::new(token.as_str());
                 let original_turn = grant.prompter.clone();
                 let request_id = call.id.clone();
+                let audited = audit::AuditedExchange::start(
+                    self.audit.as_ref(),
+                    &upstream,
+                    McpCaller::of(&grant),
+                    &grant.owner,
+                    destination,
+                    crate::model::TOOLS_CALL_METHOD,
+                    &call.name,
+                );
                 return self
                     .approvals
                     .hold(HeldCall {
@@ -478,6 +506,9 @@ where
                                 let sent =
                                     sign_and_send(forward.as_ref(), signer.as_ref(), request).await;
                                 settle(&upstream, &sent);
+                                if let Some(audited) = audited {
+                                    audited.finish(audit::exchange_status(&sent));
+                                }
                                 let mut response = sent?;
                                 sanitize_response_headers(response.headers_mut());
                                 Ok(response)
@@ -501,8 +532,27 @@ where
         let event_stream =
             matches!(target, EgressTarget::McpServer(_)) && *request.method() == Method::GET;
 
+        let audited = match &target {
+            EgressTarget::McpServer(destination) => {
+                let (method, tool) =
+                    exchanged.unwrap_or_else(|| (request.method().to_string(), String::new()));
+                audit::AuditedExchange::start(
+                    self.audit.as_ref(),
+                    &upstream,
+                    McpCaller::of(&grant),
+                    &grant.owner,
+                    destination,
+                    &method,
+                    &tool,
+                )
+            }
+            EgressTarget::GitHubGit { .. } => None,
+        };
         let sent = sign_and_send(self.forward.as_ref(), call_signer.as_ref(), request).await;
         settle(&upstream, &sent);
+        if let Some(audited) = audited {
+            audited.finish(audit::exchange_status(&sent));
+        }
         let mut response = sent?;
         sanitize_response_headers(response.headers_mut());
 
@@ -828,3 +878,4 @@ fn cancelled_request_id(body: &[u8]) -> Option<serde_json::Value> {
 
 mod account;
 mod actor;
+mod audit;

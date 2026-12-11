@@ -65,7 +65,6 @@ import type {
   ReadMyActivityParams,
   RejectToolCallRequest,
   RemovedConnector,
-  ReplacedConnections,
   RunImportOutcome,
   RunImportRequest,
   SendChatMessageResponse,
@@ -1688,65 +1687,6 @@ export const browseConnectorCatalog = async (
     status: res.status,
     headers: res.headers,
   } as browseConnectorCatalogResponse;
-};
-
-/**
- * @summary The apps the user connected through a service Macro has since replaced,
-which they have not connected again: the web asks them to reconnect.
-Empty for a user whose old connections still count.
- */
-export type listReplacedConnectorsResponse200 = {
-  data: ReplacedConnections;
-  status: 200;
-};
-
-export type listReplacedConnectorsResponse401 = {
-  data: string;
-  status: 401;
-};
-
-export type listReplacedConnectorsResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type listReplacedConnectorsResponseSuccess =
-  listReplacedConnectorsResponse200 & {
-    headers: Headers;
-  };
-export type listReplacedConnectorsResponseError = (
-  | listReplacedConnectorsResponse401
-  | listReplacedConnectorsResponse500
-) & {
-  headers: Headers;
-};
-
-export type listReplacedConnectorsResponse =
-  | listReplacedConnectorsResponseSuccess
-  | listReplacedConnectorsResponseError;
-
-export const getListReplacedConnectorsUrl = () => {
-  return `/connectors/replaced`;
-};
-
-export const listReplacedConnectors = async (
-  options?: RequestInit
-): Promise<listReplacedConnectorsResponse> => {
-  const res = await fetch(getListReplacedConnectorsUrl(), {
-    ...options,
-    method: 'GET',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listReplacedConnectorsResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as listReplacedConnectorsResponse;
 };
 
 /**

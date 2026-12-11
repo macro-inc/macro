@@ -113,7 +113,7 @@ pub struct CognitionDeps<'a> {
     /// Harness import jobs shared with Notion imports and the stalled-import sweeper.
     pub import_jobs: agent_tools::ImportJobs,
     /// The process's connectors composition for chat, imports, sync, onboarding, and `/connectors`.
-    pub composed: &'a connectors_outbound::composition::Composed,
+    pub composed: &'a integration_catalog::composition::Composed,
     /// In-process coding-agent and session-action adapter.
     pub coding_agent_tool_context: agent_tools::ToolCodingAgentToolContext,
     /// In-process routine CRUD adapter.
@@ -659,10 +659,10 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
     // and the Notion page import job. Built before the tool service context
     // so the chat toolset gets a wired import context. Granola's webhook
     // secrets are sealed with a key derived from the MCP credentials key.
-    let mcp_encryption_key = connectors_outbound::composition::AesKey::try_from(
+    let mcp_encryption_key = integration_catalog::config::CredentialsKey::from_base64(
         config.mcp_credentials_key_secret_name.as_ref(),
     )
-    .context("invalid MCP credentials encryption key")?;
+    .map_err(|report| anyhow::anyhow!("invalid MCP credentials encryption key: {report:?}"))?;
     let granola_signing_key = *mcp_encryption_key.as_bytes();
     let connections = Arc::new(composed.connectors.clone());
 
@@ -902,7 +902,9 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         cognition_tool_context: agent_tools::ToolCognitionToolContext {
             service: Some(Arc::clone(&cognition_service)),
         },
-        connector_tool_context: agent_tools::build_connector_tool_context(Some(composed)),
+        connector_tool_context: agent_tools::build_connector_tool_context(Some(
+            &composed.connectors,
+        )),
         search_service_client: search_service_client.clone(),
         soup_service: soup_service.clone(),
         email_service: email_service_for_tools.clone(),
@@ -1017,7 +1019,11 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
     // connectors, recording connects and disconnects for product analytics.
     let integration_analytics =
         IntegrationAnalytics::from_config(&config, service_urls::PosthogUrl::new()?, &db);
-    let connectors_state = connectors_inbound::axum_router::ConnectorsRouterState::new(
+    let catalog_admin_state = integrations_inbound::catalog_admin::CatalogAdminRouterState::new(
+        composed.catalog_admin.clone(),
+        authorization_state.clone(),
+    );
+    let connectors_state = integrations_inbound::axum_router::ConnectorsRouterState::new(
         composed.connectors.clone(),
         composed.catalog.clone(),
         authorization_state.clone(),
@@ -1029,7 +1035,7 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         Some(flags) => connectors_state.with_import_flags(Arc::new(flags)),
         None => connectors_state,
     }
-    .with_connected_hook(connectors_inbound::each_of(
+    .with_connected_hook(integrations_inbound::each_of(
         std::iter::once(integration_analytics.hook(IntegrationChange::Connected))
             .chain(
                 granola_sync
@@ -1043,9 +1049,11 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
     .with_managed_accounts(Arc::new(super::teammate_owners::TeammateOwners(
         team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
     )));
-    let callbacks_state =
-        connectors_inbound::callbacks::CallbacksState::new(composed.sign_ins.clone())
-            .with_connected_hook(integration_analytics.hook(IntegrationChange::Connected));
+    let callbacks_state = integrations_inbound::callbacks::CallbacksState::new(
+        Arc::new(composed.connectors.clone()),
+        composed.client_metadata.clone(),
+    )
+    .with_connected_hook(integration_analytics.hook(IntegrationChange::Connected));
 
     let cancellation = tokio_util::sync::CancellationToken::new();
     if !matches!(config.environment, Environment::Local) {
@@ -1122,9 +1130,9 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
             },
         },
         connectors_state,
+        catalog_admin_state,
         callbacks_state,
-        connector_events: composed.connector_events.clone(),
-        client_jwks: composed.client_jwks.clone(),
+        vendor_routes: composed.vendor_routes(),
         connectors: composed.connectors.clone(),
         granola_sync,
         import_service,
@@ -1151,9 +1159,9 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
 /// Google Drive's reviewed import reads its REST API, through a connection
 /// that downloads file contents, where its rollout flag is on; elsewhere it
 /// stays an agent-led import.
-fn importable_apps() -> anyhow::Result<connectors_inbound::dto::Importable> {
-    use connectors_core::models::ConnectorId;
-    use {connectors_inbound::dto::ImportSurface, connectors_inbound::dto::Importable};
+fn importable_apps() -> anyhow::Result<integrations_inbound::dto::Importable> {
+    use integrations_core::models::ConnectorId;
+    use {integrations_inbound::dto::ImportSurface, integrations_inbound::dto::Importable};
 
     let mut importable = Importable::new();
     for (slug, surface) in [

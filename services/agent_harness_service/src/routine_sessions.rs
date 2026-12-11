@@ -21,9 +21,9 @@ use {
     agent_session_core::routines::ValidatedRoutineSession,
 };
 use {
-    connectors_core::models::ConnectorId, connectors_core::models::ConnectorKey,
-    connectors_core::service::ConnectionManagementService,
-    connectors_core::service::McpConnectionsService,
+    integrations_core::models::ConnectorId, integrations_core::models::ConnectorKey,
+    integrations_core::served::Actor, integrations_core::service::ConnectionManagementService,
+    integrations_core::service::McpConnectionsService,
 };
 
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(30);
@@ -247,7 +247,7 @@ where
     async fn usable(&self, user: &MacroUserIdStr<'static>) -> anyhow::Result<Vec<AgentMcpServer>> {
         let connections = self
             .connectors
-            .connections(user)
+            .connections(user, Actor::User)
             .await
             .map_err(|error| anyhow::anyhow!("could not list connections: {error:?}"))?;
         Ok(connections

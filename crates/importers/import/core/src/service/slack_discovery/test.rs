@@ -6,6 +6,9 @@ use crate::service::{ImportService, ImportStager, SLACK_DISCOVERY_TIMEOUT};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+/// The import job the tests' Slack reads run as.
+const JOB: &str = "job";
+
 type Service<W = FakeSlackSource> = ImportServiceImpl<Repo, NoConnector, Creator, W>;
 
 #[derive(Default)]
@@ -36,7 +39,11 @@ struct FakeSlackSource(FakeSession);
 impl SlackWorkspaceSource for FakeSlackSource {
     type Session = FakeSession;
 
-    async fn open(&self, _: &MacroUserIdStr<'static>) -> Result<FakeSession, SlackSourceError> {
+    async fn open(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &str,
+    ) -> Result<FakeSession, SlackSourceError> {
         self.0.0.open_calls.fetch_add(1, Ordering::SeqCst);
         if self.0.0.not_connected {
             return Err(SlackSourceError::NotConnected);
@@ -219,7 +226,7 @@ async fn pagination_follows_cursors_and_stops_at_each_bound() {
     };
     let service = service(Repo::default(), workspace);
     assert_eq!(
-        discover_slack(&service, &user()).await.unwrap(),
+        discover_slack(&service, &user(), JOB).await.unwrap(),
         MAX_CONVERSATION_PAGES
     );
     let calls = &service.slack_source.0.0;
@@ -256,7 +263,7 @@ async fn manual_stages_all_public_channels_including_archived_but_bounds_enrichm
         channels.push(unsupported);
     }
     let service = service(Repo::default(), workspace(channels));
-    assert_eq!(discover_slack(&service, &user()).await.unwrap(), 102);
+    assert_eq!(discover_slack(&service, &user(), JOB).await.unwrap(), 102);
     let rows = service.repo.list(&user(), None, None).await.unwrap();
     assert_eq!(rows.len(), 102);
     assert!(rows.iter().all(|row| row.initiator == Initiator::Manual));
@@ -300,7 +307,7 @@ async fn resolves_only_roster_matches_and_counts_all_known_humans() {
             ..workspace(vec![channel(0)])
         },
     );
-    discover_slack(&service, &user()).await.unwrap();
+    discover_slack(&service, &user(), JOB).await.unwrap();
     let rows = service.repo.list(&user(), None, None).await.unwrap();
     let metadata: SlackChannelMeta = serde_json::from_value(rows[0].metadata.clone()).unwrap();
     assert_eq!(metadata.member_count, Some(3));
@@ -326,7 +333,7 @@ async fn rate_limited_channels_retry_once_and_persistent_errors_do_not_fail_disc
             ..workspace(vec![channel(0), channel(1), channel(2)])
         },
     );
-    assert_eq!(discover_slack(&service, &user()).await.unwrap(), 3);
+    assert_eq!(discover_slack(&service, &user(), JOB).await.unwrap(), 3);
     let rows = service.repo.list(&user(), None, None).await.unwrap();
     assert_eq!(rows[0].metadata["members_resolved"], true);
     assert_eq!(rows[1].metadata["members_resolved"], false);
@@ -352,7 +359,7 @@ async fn directory_failure_preserves_unresolved_candidates() {
             ..workspace(vec![channel(0)])
         },
     );
-    assert_eq!(discover_slack(&service, &user()).await.unwrap(), 1);
+    assert_eq!(discover_slack(&service, &user(), JOB).await.unwrap(), 1);
     let rows = service.repo.list(&user(), None, None).await.unwrap();
     assert_eq!(rows[0].metadata["members_resolved"], false);
     assert!(
@@ -382,7 +389,7 @@ async fn slow_directory_retains_staged_rows_before_the_outer_timeout() {
     );
     let start = Instant::now();
     assert_eq!(
-        tokio::time::timeout(outer_timeout, discover_slack(&service, &user()))
+        tokio::time::timeout(outer_timeout, discover_slack(&service, &user(), JOB))
             .await
             .expect("best-effort directory must not hit the outer timeout")
             .unwrap(),
@@ -414,7 +421,7 @@ async fn listing_and_directory_share_member_deadline_and_preserve_completed_enri
     );
     let start = Instant::now();
     assert_eq!(
-        tokio::time::timeout(outer_timeout, discover_slack(&service, &user()))
+        tokio::time::timeout(outer_timeout, discover_slack(&service, &user(), JOB))
             .await
             .expect("best-effort membership must not hit the outer timeout")
             .unwrap(),
@@ -446,7 +453,7 @@ async fn exhausted_listing_budget_skips_enrichment_without_failing_staged_rows()
             ..workspace(vec![channel(0)])
         },
     );
-    assert_eq!(discover_slack(&service, &user()).await.unwrap(), 1);
+    assert_eq!(discover_slack(&service, &user(), JOB).await.unwrap(), 1);
     let calls = &service.slack_source.0.0;
     assert!(calls.user_calls.lock().unwrap().is_empty());
     assert!(calls.member_calls.lock().unwrap().is_empty());
@@ -474,7 +481,7 @@ async fn enrichment_notifications_cannot_extend_the_deadline() {
             }));
         let start = Instant::now();
         assert_eq!(
-            tokio::time::timeout(outer_timeout, discover_slack(&service, &user()))
+            tokio::time::timeout(outer_timeout, discover_slack(&service, &user(), JOB))
                 .await
                 .expect("notifications must not hit the outer timeout")
                 .unwrap(),
@@ -497,7 +504,7 @@ async fn listing_errors_still_propagate_before_staging() {
         },
     );
     assert!(matches!(
-        discover_slack(&service, &user()).await,
+        discover_slack(&service, &user(), JOB).await,
         Err(SlackSourceError::MissingScope(scope)) if scope == "channels:read"
     ));
     assert!(
@@ -530,7 +537,7 @@ async fn enrichment_does_not_overwrite_a_concurrent_import() {
             ..workspace(vec![channel(0)])
         },
     );
-    assert_eq!(discover_slack(&service, &user()).await.unwrap(), 1);
+    assert_eq!(discover_slack(&service, &user(), JOB).await.unwrap(), 1);
     let rows = service.repo.list(&user(), None, None).await.unwrap();
     assert_eq!(rows[0].status, ImportStatus::Importing);
     assert_eq!(rows[0].metadata["members_resolved"], false);
@@ -570,7 +577,7 @@ async fn silent_staging_and_discovery_notifications_are_batched() {
         .await
         .unwrap();
     assert_eq!(calls.swap(0, Ordering::SeqCst), 1);
-    discover_slack(&service, &user()).await.unwrap();
+    discover_slack(&service, &user(), JOB).await.unwrap();
     // Two batches and a final notification for each of staging and enrichment.
     assert_eq!(calls.load(Ordering::SeqCst), 6);
 }
@@ -644,7 +651,11 @@ async fn manual_without_connection_fails_readably_without_loading_connector_tool
 struct MissingTools;
 impl SlackWorkspaceSource for MissingTools {
     type Session = NoSlackSession;
-    async fn open(&self, _: &MacroUserIdStr<'static>) -> Result<NoSlackSession, SlackSourceError> {
+    async fn open(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: &str,
+    ) -> Result<NoSlackSession, SlackSourceError> {
         Err(SlackSourceError::ToolsUnavailable("members"))
     }
 }
@@ -774,7 +785,7 @@ fn live_membership_workspace() -> Workspace {
 async fn batch_lazily_opens_one_session_and_loads_directory_once_for_three_rows() {
     let service = service(Repo::with_roster(vec![user()]), live_membership_workspace());
     let team_id = service.repo.user_team_id(&user()).await.unwrap().unwrap();
-    let mut batch = SlackBatch::default();
+    let mut batch = SlackBatch::new(JOB.into());
     let calls = &service.slack_source.0.0;
     assert_eq!(calls.open_calls.load(Ordering::SeqCst), 0);
     assert!(calls.user_calls.lock().unwrap().is_empty());
@@ -806,7 +817,7 @@ async fn batch_live_emails_replace_staged_participants_even_when_no_members_matc
             .collect();
         let service = service(Repo::with_roster(roster), live_membership_workspace());
         let team_id = service.repo.user_team_id(&user()).await.unwrap().unwrap();
-        let emails = SlackBatch::default()
+        let emails = SlackBatch::new(JOB.into())
             .resolve_emails(&service, &user(), team_id, &staged_metadata(0))
             .await;
         assert_eq!(emails, expected);
@@ -823,7 +834,7 @@ async fn batch_not_connected_falls_back_without_reopening_for_later_rows() {
         },
     );
     let team_id = service.repo.user_team_id(&user()).await.unwrap().unwrap();
-    let mut batch = SlackBatch::default();
+    let mut batch = SlackBatch::new(JOB.into());
     for index in 0..3 {
         assert_eq!(
             batch
@@ -848,7 +859,7 @@ async fn batch_directory_failure_is_cached_for_later_rows() {
         },
     );
     let team_id = service.repo.user_team_id(&user()).await.unwrap().unwrap();
-    let mut batch = SlackBatch::default();
+    let mut batch = SlackBatch::new(JOB.into());
     for index in 0..2 {
         assert_eq!(
             batch
@@ -873,7 +884,7 @@ async fn batch_member_error_falls_back_but_next_row_uses_live_session() {
         },
     );
     let team_id = service.repo.user_team_id(&user()).await.unwrap().unwrap();
-    let mut batch = SlackBatch::default();
+    let mut batch = SlackBatch::new(JOB.into());
     assert_eq!(
         batch
             .resolve_emails(&service, &user(), team_id, &staged_metadata(0))
@@ -896,7 +907,7 @@ async fn batch_member_error_falls_back_but_next_row_uses_live_session() {
 async fn batch_missing_or_invalid_channel_id_falls_back_without_poisoning_session() {
     let service = service(Repo::with_roster(vec![user()]), live_membership_workspace());
     let team_id = service.repo.user_team_id(&user()).await.unwrap().unwrap();
-    let mut batch = SlackBatch::default();
+    let mut batch = SlackBatch::new(JOB.into());
     for channel_id in [None, Some("#general".into())] {
         let mut metadata = staged_metadata(0);
         metadata.channel_id = channel_id;

@@ -211,6 +211,7 @@ impl NotionConnections for Connected {
     async fn for_user(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
     ) -> std::result::Result<Option<Pages>, NotionError> {
         Ok(Some(Pages::default()))
     }
@@ -225,6 +226,7 @@ impl NotionConnections for Upstream {
     async fn for_user(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
     ) -> std::result::Result<Option<Pages>, NotionError> {
         Err(NotionError::Upstream {
             status: 400,
@@ -242,6 +244,7 @@ impl NotionConnections for Revoked {
     async fn for_user(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
     ) -> std::result::Result<Option<Pages>, NotionError> {
         Err(NotionError::AccessLost)
     }
@@ -255,6 +258,7 @@ impl NotionConnections for AfterReplacement {
     async fn for_user(
         &self,
         _: &MacroUserIdStr<'static>,
+        _: &str,
     ) -> std::result::Result<Option<Pages>, NotionError> {
         Ok(Some(Pages {
             after_replacement: Some(Arc::clone(&self.0)),
@@ -1471,8 +1475,8 @@ async fn a_legacy_notion_write_stopped_after_its_fence_writes_nothing(pool: PgPo
 }
 
 /// Connectors for a user with no connections: these paths never read one.
-type NoConnector = connectors_outbound::composition::Connectors;
+type NoConnector = integrations_core::mcp_runtime::Connectors;
 
 fn no_connections() -> Arc<NoConnector> {
-    Arc::new(connectors_outbound::fake::FakeConnectors::new().build())
+    Arc::new(integration_catalog::fake::FakeConnectors::new().build())
 }

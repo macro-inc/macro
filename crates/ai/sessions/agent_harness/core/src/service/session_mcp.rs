@@ -73,7 +73,12 @@ where
         };
         let current = self
             .egress
-            .restore(session.owner_user()?, token, &session.mcp_servers)
+            .restore(
+                session_id,
+                session.owner_user()?,
+                token,
+                &session.mcp_servers,
+            )
             .await?
             .acp_servers();
         if current == attached {

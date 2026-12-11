@@ -15,8 +15,8 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 
 use chrono::{DateTime, SecondsFormat, Utc};
-use connectors_core::models::ApiResponse;
 use http::{Method, StatusCode};
+use integrations_core::models::ApiResponse;
 use serde_json::{Value, json};
 use uuid::Uuid;
 

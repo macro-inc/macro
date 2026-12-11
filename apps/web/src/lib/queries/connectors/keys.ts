@@ -7,7 +7,6 @@ export const connectorKeys = createQueryKeys('connectors', {
   catalog: (search: string) => [search],
   /** Every catalog app by slug, for connected apps' logos and products. */
   catalogApps: null,
-  replaced: null,
 });
 
 /** The viewer's own list, or the list of an account they manage. */

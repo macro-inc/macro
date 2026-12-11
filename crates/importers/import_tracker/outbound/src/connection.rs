@@ -9,9 +9,9 @@ use http::{HeaderMap, Method, StatusCode};
 use macro_user_id::user_id::MacroUserIdStr;
 use tokio::time::Instant;
 use {
-    connectors_core::models::ApiHandle, connectors_core::models::ApiRequest,
-    connectors_core::models::ConnectorId, connectors_core::models::ConnectorsError,
-    connectors_core::service::ApiConnectionsService,
+    integrations_core::models::ApiHandle, integrations_core::models::ApiRequest,
+    integrations_core::models::ConnectorId, integrations_core::models::ConnectorsError,
+    integrations_core::served::Actor, integrations_core::service::ApiConnectionsService,
 };
 
 use import_tracker_core::model::{ForbiddenReason, TrackerError, UpstreamReason};
@@ -212,15 +212,21 @@ impl<S: ApiConnectionsService> Connections<S> {
         self
     }
 
-    /// Open the user's API access to the app. A user whose connection gives
-    /// no API access (or who has none) is not connected.
-    pub async fn open(&self, user: &MacroUserIdStr<'static>) -> Result<Session<S>, TrackerError> {
+    /// Open the user's API access to the app, its calls audited as made by
+    /// `actor` (the import job reading, or the user checking a connection
+    /// before a job starts). A user whose connection gives no API access (or
+    /// who has none) is not connected.
+    pub async fn open(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        actor: Actor,
+    ) -> Result<Session<S>, TrackerError> {
         let app = ConnectorId::parse(self.app).map_err(|error| {
             TrackerError::Transport(rootcause::Report::new(error).into_dynamic())
         })?;
         let handle = self
             .service
-            .connection(user, &app)
+            .connection(user, &app, actor)
             .await
             .map_err(|error| TrackerError::Transport(rootcause::Report::new(error).into_dynamic()))?
             .ok_or(TrackerError::NotConnected)?;
@@ -239,6 +245,13 @@ impl<S: ApiConnectionsService> Connections<S> {
             forbidden: self.forbidden,
             provider: self.provider,
         })
+    }
+}
+
+/// What import job `job`'s calls are audited as made by.
+pub fn import_job(job: &str) -> Actor {
+    Actor::Import {
+        job: job.to_owned(),
     }
 }
 
@@ -281,7 +294,11 @@ impl<S: ApiConnectionsService> Session<S> {
     pub async fn still_current(&self) -> Result<bool, TrackerError> {
         let current = self
             .service
-            .connection(self.handle.user(), self.handle.app())
+            .connection(
+                self.handle.user(),
+                self.handle.app(),
+                self.handle.actor().clone(),
+            )
             .await
             .map_err(|error| TrackerError::Transport(rootcause::Report::new(error).into_dynamic()))?
             .ok_or(TrackerError::NotConnected)?;

@@ -8,11 +8,11 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde_json::Value;
 use std::sync::Arc;
 use tower::ServiceExt as _;
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 use {
-    connectors_inbound::axum_router::ConnectorsRouterState,
-    connectors_inbound::axum_router::connectors_router,
+    integrations_inbound::axum_router::ConnectorsRouterState,
+    integrations_inbound::axum_router::connectors_router,
 };
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 use {
     macro_authorization_core::models::InternalAuthConfig,
     macro_authorization_core::ports::NoBotAuthorizer,

@@ -494,6 +494,7 @@ pub trait SandboxEgressProvisioner: Send + Sync + 'static {
     /// connected since the spawn is advertised on the next attach.
     fn restore(
         &self,
+        session: AgentSessionId,
         owner: &MacroUserIdStr<'static>,
         session_token: String,
         selection: &AgentMcpServers,

@@ -8,8 +8,8 @@ use crate::ports::{
     NotionRunRepo, Result, SlackWorkspaceSource, WorkspaceWriter, WrittenObjects,
 };
 use crate::service::ImportMcpTools;
-use connectors_core::service::McpConnectionsService;
 use import_notion_core::ports::NotionConnections;
+use integrations_core::service::McpConnectionsService;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 

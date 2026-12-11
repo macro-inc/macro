@@ -1,8 +1,8 @@
 use super::*;
-use connectors_core::models::ApiResponse;
 use import_tracker_core::model::ForbiddenReason;
+use integrations_core::models::ApiResponse;
 use serde_json::json;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 #[path = "../../../test_support.rs"]
 mod support;
 
@@ -26,8 +26,8 @@ async fn rate_limit_holds_the_shared_account_and_retries() {
     );
     let connections = Connections::new(service, linear(), Duration::from_secs(1));
     let user = support::user();
-    let a = connections.open(&user).await.unwrap();
-    let b = connections.open(&user).await.unwrap();
+    let a = connections.open(&user, import_job("job")).await.unwrap();
+    let b = connections.open(&user, import_job("job")).await.unwrap();
     assert!(Arc::ptr_eq(&a.pacer, &b.pacer));
     let started = Instant::now();
     assert_eq!(
@@ -47,7 +47,10 @@ async fn rate_limit_holds_the_shared_account_and_retries() {
 async fn reads_go_through_the_users_connection_to_the_fixed_url() {
     let (fake, service) = support::connected("linear", vec![support::ok(json!({"ok":true}))]);
     let connections = Connections::new(service, linear(), Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     session
         .read(
             Method::POST,
@@ -74,7 +77,10 @@ async fn forbidden_answers_are_not_retried() {
         vec![support::answer(StatusCode::FORBIDDEN, json!({}))],
     );
     let connections = Connections::new(service, linear(), Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     assert!(matches!(
         session
             .read(Method::POST, "https://api.linear.app/graphql", None)
@@ -87,7 +93,7 @@ async fn forbidden_answers_are_not_retried() {
 async fn not_connected(fake: FakeConnectors) -> bool {
     let connections = Connections::new(Arc::new(fake.build()), linear(), Duration::ZERO);
     matches!(
-        connections.open(&support::user()).await,
+        connections.open(&support::user(), import_job("job")).await,
         Err(TrackerError::NotConnected)
     )
 }
@@ -125,7 +131,7 @@ async fn only_a_usable_connection_with_api_access_opens() {
     // A connection with API access opens.
     let connected = FakeConnectors::new().with_connection(&user, FakeConnection::app("linear"));
     let connections = Connections::new(Arc::new(connected.build()), linear(), Duration::ZERO);
-    assert!(connections.open(&user).await.is_ok());
+    assert!(connections.open(&user, import_job("job")).await.is_ok());
 }
 
 #[tokio::test]
@@ -144,7 +150,10 @@ async fn a_refusal_keeps_only_a_typed_reason_never_the_body() {
         ],
     );
     let connections = Connections::new(service, linear(), Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let first = session
         .read(Method::POST, "https://api.linear.app/graphql", None)
         .await;
@@ -185,7 +194,10 @@ async fn a_failed_answer_keeps_only_its_status() {
         )],
     );
     let connections = Connections::new(service, "asana", Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let error = session
         .read(
             Method::GET,
@@ -224,7 +236,10 @@ async fn an_exhausted_window_holds_the_account_until_its_reset() {
     let (_, service) = support::connected("clickup", vec![last, support::ok(json!({"ok":true}))]);
     let connections = Connections::new(service, "clickup", Duration::ZERO)
         .with_rate_limit_headers(RateLimitHeaders::UnixSeconds);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let started = Instant::now();
     session
         .read(Method::GET, "https://api.clickup.com/api/v2/team", None)
@@ -248,7 +263,10 @@ async fn linear_pacing_ignores_a_unix_seconds_reset() {
         .insert("x-ratelimit-reset", "99999999999".parse().unwrap());
     let (_, service) = support::connected("linear", vec![last, support::ok(json!({"ok":true}))]);
     let connections = Connections::new(service, linear(), Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let started = Instant::now();
     for _ in 0..2 {
         session
@@ -306,7 +324,10 @@ async fn a_linear_reset_an_hour_out_is_honoured() {
     );
     let (_, service) = support::connected("linear", vec![limited, support::ok(json!({"ok":true}))]);
     let connections = Connections::new(service, linear(), Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let started = Instant::now();
     session
         .read(Method::POST, "https://api.linear.app/graphql", None)
@@ -343,7 +364,10 @@ async fn a_final_rate_limit_still_holds_the_account() {
     );
     let connections = Connections::new(service, "clickup", Duration::ZERO)
         .with_rate_limit_headers(RateLimitHeaders::UnixSeconds);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let url = "https://api.clickup.com/api/v2/team";
     assert!(matches!(
         session.read(Method::GET, url, None).await,
@@ -373,7 +397,10 @@ async fn errors_carry_no_provider_text() {
         ],
     );
     let connections = Connections::new(service, "clickup", Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let url = "https://api.clickup.com/api/v2/team";
     for _ in 0..2 {
         let error = session.read(Method::GET, url, None).await.unwrap_err();
@@ -402,7 +429,10 @@ async fn a_final_rate_limit_without_a_reset_holds_its_backoff() {
     );
     let connections = Connections::new(service, "clickup", Duration::ZERO)
         .with_rate_limit_headers(RateLimitHeaders::UnixSeconds);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let url = "https://api.clickup.com/api/v2/team";
     assert!(session.read(Method::GET, url, None).await.is_err());
     let gave_up = Instant::now();
@@ -414,10 +444,10 @@ fn bytes(
     status: StatusCode,
     body: &[u8],
     content_type: &str,
-) -> connectors_core::models::ApiBytesResponse {
+) -> integrations_core::models::ApiBytesResponse {
     let mut headers = HeaderMap::new();
     headers.insert(http::header::CONTENT_TYPE, content_type.parse().unwrap());
-    connectors_core::models::ApiBytesResponse {
+    integrations_core::models::ApiBytesResponse {
         status,
         headers,
         body: body.to_vec(),
@@ -439,7 +469,10 @@ async fn a_download_keeps_the_body_byte_for_byte() {
             )]),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
 
     let download = session
         .read_bytes(
@@ -469,7 +502,10 @@ async fn a_download_longer_than_its_limit_is_dropped_unread() {
             )]),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
 
     let download = session
         .read_bytes(
@@ -504,7 +540,10 @@ async fn a_google_403_rate_limit_is_held_and_retried() {
             ]),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let started = Instant::now();
 
     let download = session
@@ -536,7 +575,10 @@ async fn a_google_scope_refusal_is_typed_as_missing_scopes() {
         )],
     );
     let connections = Connections::google(service, "google_drive", Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
 
     let refused = session
         .read(
@@ -568,7 +610,10 @@ async fn a_google_export_size_refusal_is_typed_as_too_large() {
             )]),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
 
     let refused = session
         .read_bytes(
@@ -601,7 +646,10 @@ async fn google_quota_still_exhausted_after_every_retry_is_typed_rate_limited() 
             FakeConnection::app("google_drive").answering_in_turn(std::iter::repeat_n(limited, 5)),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let started = Instant::now();
 
     let refused = session
@@ -663,7 +711,10 @@ async fn a_final_quota_answer_on_a_download_still_holds_the_account() {
             );
         let connections =
             Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
-        let session = connections.open(&support::user()).await.unwrap();
+        let session = connections
+            .open(&support::user(), import_job("job"))
+            .await
+            .unwrap();
 
         assert!(
             session
@@ -717,7 +768,10 @@ async fn a_final_google_403_rate_limit_on_a_read_still_holds_the_account() {
             ),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let url = "https://www.googleapis.com/drive/v3/files";
 
     assert!(session.read(Method::GET, url, None).await.is_err());
@@ -747,7 +801,10 @@ async fn a_google_failure_keeps_none_of_googles_text() {
             ]),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
 
     let not_found = session
         .read_bytes(
@@ -790,7 +847,10 @@ async fn retry_after_only_ignores_linear_reset_headers() {
     let (_, service) = support::connected("asana", vec![limited, support::ok(json!({"ok":true}))]);
     let connections = Connections::new(service, "asana", Duration::ZERO)
         .with_rate_limit_headers(RateLimitHeaders::RetryAfterOnly);
-    let session = connections.open(&support::user()).await.unwrap();
+    let session = connections
+        .open(&support::user(), import_job("job"))
+        .await
+        .unwrap();
     let started = Instant::now();
     session
         .read(

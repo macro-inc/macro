@@ -1,7 +1,7 @@
 use super::*;
 use agent_egress_core::error::EgressError;
 use std::sync::Mutex;
-use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
+use {integration_catalog::fake::FakeConnection, integration_catalog::fake::FakeConnectors};
 
 fn teammate() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from_email("teammate@agents.macro.invalid").unwrap()
@@ -35,7 +35,7 @@ impl AccountMcpExchange for Egress {
 /// The teammate holds Linear, a server added by URL, and a disabled Asana.
 fn apps(
     egress: Arc<Egress>,
-) -> AccountConnectedApps<Egress, connectors_outbound::composition::Connectors> {
+) -> AccountConnectedApps<Egress, integrations_core::mcp_runtime::Connectors> {
     let connections = FakeConnectors::new()
         .with_connection(&teammate(), FakeConnection::app("linear"))
         .with_connection(&teammate(), FakeConnection::app("asana").disabled())

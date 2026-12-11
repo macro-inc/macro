@@ -18,21 +18,25 @@ use crate::cognition::model::{
     stream::{ChatStream, SendChatMessagePayload, StreamError, ToolSet},
 };
 use ai_usage_inbound::axum_router as ai_usage_api;
-use connectors_inbound::axum_router as connectors_api;
-use connectors_inbound::callbacks as connectors_callbacks;
 use image_generation_inbound::axum_router as image_generation_api;
-use {
-    connectors_inbound::dto::AddServerRequest, connectors_inbound::dto::CatalogAppResponse,
-    connectors_inbound::dto::CatalogAvailability, connectors_inbound::dto::CatalogPageResponse,
-    connectors_inbound::dto::CatalogSurfacesResponse, connectors_inbound::dto::ConnectStepResponse,
-    connectors_inbound::dto::ConnectorKind, connectors_inbound::dto::ConnectorResponse,
-    connectors_inbound::dto::ConnectorSource, connectors_inbound::dto::ConnectorStatus,
-    connectors_inbound::dto::ConnectorTarget, connectors_inbound::dto::FinishConnectRequest,
-    connectors_inbound::dto::RemovedResponse, connectors_inbound::dto::ReplacedAppResponse,
-    connectors_inbound::dto::ReplacedConnectionsResponse,
-    connectors_inbound::dto::UpdateConnectorRequest, connectors_inbound::dto::VendorRevokeResponse,
-};
+use integrations_inbound::axum_router as connectors_api;
+use integrations_inbound::callbacks as connectors_callbacks;
 use {import_inbound::axum_router as import_api, import_inbound::axum_router::RunImportRequest};
+use {
+    integrations_inbound::dto::AddServerRequest, integrations_inbound::dto::CatalogAppResponse,
+    integrations_inbound::dto::CatalogAvailability, integrations_inbound::dto::CatalogNoticeKind,
+    integrations_inbound::dto::CatalogNoticeResponse,
+    integrations_inbound::dto::CatalogPageResponse,
+    integrations_inbound::dto::CatalogSurfacesResponse,
+    integrations_inbound::dto::ConnectStepResponse, integrations_inbound::dto::ConnectorKind,
+    integrations_inbound::dto::ConnectorNoticeKind,
+    integrations_inbound::dto::ConnectorNoticeResponse,
+    integrations_inbound::dto::ConnectorResponse, integrations_inbound::dto::ConnectorSource,
+    integrations_inbound::dto::ConnectorStatus, integrations_inbound::dto::ConnectorTarget,
+    integrations_inbound::dto::FinishConnectRequest, integrations_inbound::dto::RemovedResponse,
+    integrations_inbound::dto::UpdateConnectorRequest,
+    integrations_inbound::dto::VendorRevokeResponse,
+};
 use {
     memory_inbound::axum_router as memory_api, memory_inbound::axum_router::MemoryErrorBody,
     memory_inbound::axum_router::MemoryResponse,
@@ -145,18 +149,17 @@ use utoipa::OpenApi;
             connectors_api::list_connectors,
             connectors_api::add_server,
             connectors_api::browse_catalog,
-            connectors_api::list_replaced,
             connectors_api::start_connect,
             connectors_api::complete_connect,
             connectors_api::finish_connector_callback,
             connectors_api::update_connector,
             connectors_api::remove_connector,
-            connectors_inbound::managed::list_managed_connectors,
-            connectors_inbound::managed::add_managed_server,
-            connectors_inbound::managed::start_managed_connect,
-            connectors_inbound::managed::complete_managed_connect,
-            connectors_inbound::managed::update_managed_connector,
-            connectors_inbound::managed::remove_managed_connector,
+            integrations_inbound::managed::list_managed_connectors,
+            integrations_inbound::managed::add_managed_server,
+            integrations_inbound::managed::start_managed_connect,
+            integrations_inbound::managed::complete_managed_connect,
+            integrations_inbound::managed::update_managed_connector,
+            integrations_inbound::managed::remove_managed_connector,
             connectors_callbacks::oauth_callback,
             connectors_callbacks::client_metadata
         ),
@@ -329,6 +332,8 @@ use utoipa::OpenApi;
 
                 // Connectors
                 ConnectorResponse,
+                ConnectorNoticeResponse,
+                ConnectorNoticeKind,
                 ConnectorTarget,
                 ConnectorStatus,
                 ConnectorKind,
@@ -339,12 +344,12 @@ use utoipa::OpenApi;
                 AddServerRequest,
                 UpdateConnectorRequest,
                 CatalogPageResponse,
-                ReplacedConnectionsResponse,
-                ReplacedAppResponse,
                 CatalogAppResponse,
                 CatalogSurfacesResponse,
                 CatalogAvailability,
                 ConnectorSource,
+                CatalogNoticeResponse,
+                CatalogNoticeKind,
                 model_error_response::ErrorResponse,
             ),
         ),

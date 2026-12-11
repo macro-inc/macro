@@ -1,0 +1,26 @@
+[package]
+name = "source_native"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+authentication_service_rpc = { workspace = true }
+futures = { workspace = true }
+http = { workspace = true }
+integrations_core = { workspace = true, default-features = false }
+integrations_outbound = { workspace = true }
+rootcause = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+axum = { workspace = true }
+integrations_core = { workspace = true, default-features = false, features = ["test-fakes"] }
+integrations_outbound = { workspace = true, features = ["test-fakes"] }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "net", "sync", "test-util"] }

@@ -668,6 +668,7 @@ where
     ) -> Result<Option<Uuid>> {
         let meta: DriveMeta = serde_json::from_value(row.metadata.clone())?;
         let file = import_drive_core::FileId::try_from(row.foreign_id.clone())?;
+        let job = state.control.job_id();
         let dates = match (meta.created, meta.modified) {
             (Some(created), Some(modified)) => Some(SourceDates {
                 created,
@@ -700,7 +701,7 @@ where
             DriveObject::Document => {
                 let exported = drive
                     .reader
-                    .export(user, &file, ExportFormat::Markdown, EXPORT_LIMIT)
+                    .export(user, &job, &file, ExportFormat::Markdown, EXPORT_LIMIT)
                     .await?;
                 let exported = String::from_utf8(exported)
                     .map_err(|_| DriveError::Decode("a Doc's markdown export is not UTF-8"))?;
@@ -733,10 +734,10 @@ where
                     Some(format) => {
                         drive
                             .reader
-                            .export(user, &file, *format, EXPORT_LIMIT)
+                            .export(user, &job, &file, *format, EXPORT_LIMIT)
                             .await?
                     }
-                    None => drive.reader.download(user, &file, FILE_LIMIT).await?,
+                    None => drive.reader.download(user, &job, &file, FILE_LIMIT).await?,
                 };
                 let fingerprint = CopyFingerprint {
                     name: drive.writer.copy_name(&meta.title, Some(*file_type)),
