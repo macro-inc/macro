@@ -23,4 +23,4 @@ tracing-subscriber = "0.3"
 
 [dev-dependencies]
 tokio = { version = "1", features = ["time"] }
-tokio-tungstenite = "0.28"
+tokio-tungstenite = "0.29"
