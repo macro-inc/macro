@@ -139,7 +139,7 @@ included, uses the email message card's surface (`ComposerSurface`). Calendar's
 card sits above **Settings**, outside the scrolling list.
 
 - **Home** (desktop): "Make Macro your home base". **Connect tools** opens
-  Settings → Connections; **Invite team** opens Settings → Team. **Invite
+  Settings → Integrations; **Invite team** opens Settings → Team. **Invite
   team** is hidden for members of a team that limits invites to admins
   (Settings → Team would offer nothing to do).
 - **Calendar**: "Connect more calendars", shown only with multi-inbox enabled.

@@ -215,7 +215,7 @@ async fn removing_a_hosted_connection_disconnects_it() -> Result<(), Report> {
         let again = account.remove_raw(&key).await?;
         assert_eq!(again.status, 404, "removing {key} twice: {}", again.body);
         eprintln!(
-            "{:?}: removed {key}; reconnect it in Settings → Connections",
+            "{:?}: removed {key}; reconnect it in Settings → Integrations",
             account.kind()
         );
     }

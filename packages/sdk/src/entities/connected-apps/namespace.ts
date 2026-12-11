@@ -23,7 +23,7 @@ export type { ConnectMcpServerResponse };
  *
  * Each account's calls to one app share a budget across its running programs on the same Macro server: a few run at once, paced, and the rest queue. Narrow first with the app's search or list tools and their own limits and filters (e.g. open PRs updated this week), then call per item only for the few items you need, in small batches; never `Promise.all` a call per item over a whole list. A call the app keeps refusing with HTTP 429 is retried after its `Retry-After`; one still refused throws a rate-limit error and did not run, so stop and report partial results rather than retrying in a loop.
  *
- * When an app the work needs is missing, find it with `macro.connectedApps.discover(execution, appName)` and `connector.inspect()` its advertised actions and connection status. Recommend connecting only when an advertised action supports the task; an app's name is not evidence. For a suitable unconnected app, put the inspection's `connectMarkup` in your reply verbatim and say what connecting enables. To add a remote MCP server the user gives you the URL of, use `macro.connectedApps.addServer(execution, {url, serverName})`; never guess a URL, and tell the user to sign in under Settings → Connections when its summary says so.
+ * When an app the work needs is missing, find it with `macro.connectedApps.discover(execution, appName)` and `connector.inspect()` its advertised actions and connection status. Recommend connecting only when an advertised action supports the task; an app's name is not evidence. For a suitable unconnected app, put the inspection's `connectMarkup` in your reply verbatim and say what connecting enables. To add a remote MCP server the user gives you the URL of, use `macro.connectedApps.addServer(execution, {url, serverName})`; never guess a URL, and tell the user to sign in under Settings → Integrations when its summary says so.
  *
  * ```typescript
  * export async function main({macro, execution}: CodeContext) {
@@ -91,7 +91,7 @@ export class ConnectedAppNamespace {
    * Add a remote MCP server to the execution account's connections by its
    * URL: only one the user gave you, or an official URL you are sure of;
    * never guess. Most servers then need the user to sign in under
-   * Settings → Connections, which the result's `summary` says. A URL the
+   * Settings → Integrations, which the result's `summary` says. A URL the
    * user already has is left as it is.
    *
    * @write

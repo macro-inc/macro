@@ -209,7 +209,7 @@ gates, not successful observations:
 
 1. Connect Slack through Pipedream development; verify the live slug, tool
    schemas, email availability, and pagination using the procedure above.
-2. Settings → Connections → Slack → Import channels → Find channels: compare
+2. Settings → Integrations → Slack → Import channels → Find channels: compare
    displayed match counts with the team roster, select two channels, import,
    then open both links and verify names, Team kind, and matched participants.
 3. Find channels again: verify no duplicate rows, refreshed counts on staged

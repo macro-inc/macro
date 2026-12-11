@@ -160,7 +160,7 @@ impl From<DiscoveryResult> for DiscoverConnectorsResponse {
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "ConnectMcpServer",
-    description = "Add a remote MCP server to the current user's connections by its URL, so their agents and chats can use its tools. Use when the user asks to connect, add, or install an MCP server they give you the URL of, or one whose official remote MCP URL you are sure of; never guess a URL. Most servers need the user to sign in afterwards: when the result says so, tell them to open Settings → Connections and click Connect next to the server. Its tools are available in new conversations once connected. A URL the user already has is left as it is."
+    description = "Add a remote MCP server to the current user's connections by its URL, so their agents and chats can use its tools. Use when the user asks to connect, add, or install an MCP server they give you the URL of, or one whose official remote MCP URL you are sure of; never guess a URL. Most servers need the user to sign in afterwards: when the result says so, tell them to open Settings → Integrations and click Connect next to the server. Its tools are available in new conversations once connected. A URL the user already has is left as it is."
 )]
 pub struct ConnectMcpServer {
     /// The server's URL.
@@ -201,13 +201,13 @@ impl ConnectMcpServerResponse {
         let name = connector.name();
         let summary = match connector.status() {
             Status::Connected => format!(
-                "{name} is in the user's connections, and its tools are available in new conversations. If it needs a sign-in, the user must open Settings → Connections and click Connect next to {name}."
+                "{name} is in the user's connections, and its tools are available in new conversations. If it needs a sign-in, the user must open Settings → Integrations and click Connect next to {name}."
             ),
             Status::Disabled => format!(
-                "{name} is in the user's connections but turned off. The user can enable it in Settings → Connections."
+                "{name} is in the user's connections but turned off. The user can enable it in Settings → Integrations."
             ),
             Status::NeedsReauth | Status::NotConnected => format!(
-                "{name} is added but not signed in. The user must open Settings → Connections and click Connect next to {name}."
+                "{name} is added but not signed in. The user must open Settings → Integrations and click Connect next to {name}."
             ),
         };
 

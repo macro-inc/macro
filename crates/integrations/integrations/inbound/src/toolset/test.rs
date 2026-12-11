@@ -224,7 +224,7 @@ async fn connecting_a_server_adds_it_for_the_caller() {
     assert_eq!(response.url, "https://mcp.example.com/mcp");
     assert_eq!(response.server_name, "Example");
     assert!(response.enabled);
-    assert!(response.summary.contains("Settings → Connections"));
+    assert!(response.summary.contains("Settings → Integrations"));
     let listed = connectors.list(&user("owner")).await.unwrap();
     assert_eq!(listed.len(), 1);
     assert!(connectors.list(&user("stranger")).await.unwrap().is_empty());
