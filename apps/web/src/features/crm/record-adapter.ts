@@ -17,11 +17,7 @@ import { isCrmContactEntity } from '@entity/types/entity';
 import { Telemetry } from '@macro-inc/observability';
 import { createContactAliasWindow } from '@queries/contacts/alias-window';
 import { queryReadyGate } from '@queries/gate';
-import {
-  useCurrentTeamQuery,
-  useIsTeamAdmin,
-  useIsTeamOwner,
-} from '@queries/team/teams';
+import { useCurrentTeamQuery } from '@queries/team/teams';
 import { storageServiceClient } from '@service-storage/client';
 import {
   crmAccessAllowed,
@@ -33,6 +29,7 @@ import { useQuery, useQueryClient } from '@tanstack/solid-query';
 import { errAsync, type ResultAsync } from 'neverthrow';
 import { type Accessor, createMemo, onCleanup } from 'solid-js';
 import { match } from 'ts-pattern';
+import { useCanUseCrm } from './can-use-crm';
 import type { CrmRecordTarget } from './core/record';
 import {
   type CrmContactMention,
@@ -56,7 +53,7 @@ import {
   crmMentionLookup,
 } from './queries/mention-lookup';
 import { holdRemoteCrmEdits } from './queries/remote-edits';
-import { teamCrmSettingsQueryOptions } from './queries/team-config';
+import { createRecordDeletionPermission } from './queries/team-config';
 
 /** CRM record capabilities used by app-wide entity actions and user cards. */
 export function useSetCompanyHiddenMutation() {
@@ -78,35 +75,30 @@ export function useContactArchivedWithCompany() {
 /**
  * Delete for app-wide CRM row menus: whether it shows, whether the caller's
  * role may delete, and its source. The role comes from the team's CRM
- * settings once CRM has read them, which Customers lists do; this never
- * fetches them. Until then admins and owners see it, and the server refuses
- * a narrower setting.
+ * settings, read while Delete shows for an admin or owner who can use CRM;
+ * until they are read nobody sees Delete.
  */
 export function useCrmRecordDeletion() {
   const flag = useFeatureFlag(enableCrmRecordDeletion);
   const team = useCurrentTeamQuery();
   const client = useQueryClient();
-  const isAdmin = useIsTeamAdmin();
-  const isOwner = useIsTeamOwner();
-  const settings = useQuery(
-    () => ({
-      ...teamCrmSettingsQueryOptions({ storage: storageServiceClient }),
-      enabled: false,
-    }),
-    () => client
+  const userId = useUserId();
+  const canUseCrm = useCanUseCrm();
+  const teamId = () => (team.isSuccess ? team.data?.team.id : undefined);
+  const canDelete = createRecordDeletionPermission(
+    { storage: storageServiceClient, client },
+    userId,
+    team,
+    () => flag().enabled && canUseCrm()
   );
-  const canDelete = () =>
-    settings.isSuccess && settings.data.delete_records_role === 'owner'
-      ? isOwner()
-      : isAdmin();
   const source = createMailboxRemovalSource(
     {
       client,
       hasLiveCache: hasGraphqlCacheHost,
       removals: crmMailboxRemovalClient,
     },
-    () => (team.isSuccess ? team.data?.team.id : undefined),
-    useUserId()
+    teamId,
+    userId
   );
   return { shown: () => flag().enabled, canDelete, source };
 }

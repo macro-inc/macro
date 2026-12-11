@@ -1514,8 +1514,10 @@ The web offers **Delete** behind `enable-crm-record-deletion`: after **Archive**
 under a record's name on Overview (an icon alone on a phone; disabled with a
 tooltip for a role `delete_records_role` leaves out), and in a CRM row's menu and
 the selection toolbar for any companies and people, archived or not, shown to
-the role `delete_records_role` allows once Customers has read the team's CRM
-settings (admins and owners before that; the server refuses the rest with
+the role `delete_records_role` allows (`createRecordDeletionPermission`, which
+reads the team's CRM settings for an admin or owner who can use CRM wherever
+those menus mount, and offers Delete to no one until they are read; a failed
+later read keeps the last answer; the server refuses the rest with
 `deletion_permission_required`, and the refusal reads those settings again so
 Delete turns off). It previews, then confirms with the counts
 (`createDeletionPrompt`, `DeletionSummary`); **Block mail from** starts checked

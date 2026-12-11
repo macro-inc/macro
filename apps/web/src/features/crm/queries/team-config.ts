@@ -5,9 +5,13 @@ import {
 } from '@app/lib/queries/auth/account-scope';
 import { useQueryAccount } from '@app/lib/queries/auth/use-query-account';
 import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
+import type { TeamSource } from '../context/crm-sources';
 import type { Pipeline } from '../core/pipeline';
 import {
+  type CrmPermissions,
+  type CrmTeamRole,
   DEFAULT_CRM_CURRENCY,
+  roleSatisfies,
   type TeamCrmConfig,
   type TeamCrmConfigPatch,
   type TeamCrmSavedView,
@@ -41,20 +45,63 @@ export {
  */
 
 import { throwOnErr } from '@core/util/result';
+import { queryReadyGate } from '@queries/gate';
+import type { CrmTeamSettingsResponse } from '@service-storage/generated/schemas/crmTeamSettingsResponse';
 import type { UpdateCrmTeamSettingsRequest } from '@service-storage/generated/schemas/updateCrmTeamSettingsRequest';
-import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
-import { createMemo } from 'solid-js';
+import {
+  type QueryClient,
+  queryOptions,
+  useMutation,
+  useQuery,
+} from '@tanstack/solid-query';
+import { type Accessor, createMemo } from 'solid-js';
 
 export const CRM_TEAM_SETTINGS_QUERY_KEY = ['crm', 'team-settings'] as const;
 
-export function teamCrmSettingsQueryOptions(
-  deps: Pick<CrmQueryDependencies, 'storage'>
-) {
+type TeamSettingsReader = {
+  storage: Pick<CrmQueryDependencies['storage'], 'getCrmTeamSettings'>;
+};
+
+export function teamCrmSettingsQueryOptions(deps: TeamSettingsReader) {
   return queryOptions({
     queryKey: CRM_TEAM_SETTINGS_QUERY_KEY,
     queryFn: async () =>
       await throwOnErr(() => deps.storage.getCrmTeamSettings()),
   });
+}
+
+const permissionsOf = (data: CrmTeamSettingsResponse): CrmPermissions => ({
+  editStages: data.edit_stages_role,
+  moveClosedDeals: data.move_closed_deals_role,
+  deleteRecords: data.delete_records_role,
+});
+
+/**
+ * Whether the caller's team role may delete CRM records, for menus outside
+ * CRM's own views, by the rule a record's page uses. The team's CRM settings
+ * are read only for an admin or owner while `available`, since a member never
+ * may; nobody may until they are read, and a refusal's re-read reaches it.
+ */
+export function createRecordDeletionPermission(
+  deps: TeamSettingsReader & { client: QueryClient },
+  userId: Accessor<string | undefined>,
+  team: TeamSource,
+  available: Accessor<boolean>
+): Accessor<boolean> {
+  const role = (): CrmTeamRole | undefined => {
+    const uid = userId();
+    if (!uid || !queryReadyGate(team)) return undefined;
+    return team.data?.members.find((member) => member.user_id === uid)?.role;
+  };
+  const mayRead = () => available() && roleSatisfies(role(), 'admin');
+  const settings = useQuery(
+    () => ({ ...teamCrmSettingsQueryOptions(deps), enabled: mayRead() }),
+    () => deps.client
+  );
+  return () =>
+    mayRead() &&
+    queryReadyGate(settings) &&
+    roleSatisfies(role(), permissionsOf(settings.data).deleteRecords);
 }
 
 export function useTeamCrmConfig(deps: CrmQueryDependencies) {
@@ -70,11 +117,7 @@ export function useTeamCrmConfig(deps: CrmQueryDependencies) {
     const data = settingsQuery.isSuccess ? settingsQuery.data : undefined;
     if (!data) return {};
     return {
-      permissions: {
-        editStages: data.edit_stages_role,
-        moveClosedDeals: data.move_closed_deals_role,
-        deleteRecords: data.delete_records_role,
-      },
+      permissions: permissionsOf(data),
       teamViews: parseTeamViews(data.team_views),
       defaultTeamViewId: data.default_team_view_id ?? undefined,
       excludePersonalEmails: data.exclude_personal_emails,
