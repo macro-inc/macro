@@ -83,7 +83,6 @@ async fn initialization_preserves_catalog_contacts_count_and_outbox_order() {
             "provider_labels",
             "catalog",
             "sync_contacts",
-            "colleague_dms",
             "thread_count",
             "update_total",
             "init_progress",
@@ -168,7 +167,7 @@ async fn init_catalog_deletion_and_upsert_failures_release_the_claim() {
 }
 
 #[tokio::test]
-async fn contacts_failure_remains_best_effort_and_skips_colleague_dms() {
+async fn contacts_failure_remains_best_effort() {
     let (svc, f) = setup();
     f.0.lock().unwrap().lifecycle.claim = InitLeaseClaim::Claimed(Uuid::from_u128(80));
     f.fail("sync_contacts");
@@ -176,7 +175,6 @@ async fn contacts_failure_remains_best_effort_and_skips_colleague_dms() {
         svc.process(&init()).await,
         BackfillDisposition::DoneDelete
     ));
-    assert!(!f.calls().contains(&"colleague_dms"));
     assert_eq!(f.calls().last(), Some(&"finalize_init"));
 }
 
@@ -315,7 +313,6 @@ async fn completed_job_uses_its_canonical_link_and_orders_effects_before_retirem
             "job_attachments",
             "contact_emails",
             "connect_contacts",
-            "top_contact_dms",
             "refresh_progress",
             "retire_completion"
         ]
@@ -447,7 +444,6 @@ async fn feature_switches_skip_only_their_own_effects() {
             "finalize",
             "job",
             "link",
-            "top_contact_dms",
             "refresh_progress",
             "retire_completion"
         ]

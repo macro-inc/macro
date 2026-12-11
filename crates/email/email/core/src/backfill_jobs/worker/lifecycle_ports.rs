@@ -148,10 +148,6 @@ pub trait BackfillFollowupRepository: Send + Sync {
 pub trait BackfillLifecycleEffects: Send + Sync {
     /// Run the shared contact sync implementation without changing its leaves.
     fn sync_contacts(&self, link: &Link) -> impl Future<Output = anyhow::Result<()>> + Send;
-    /// Best-effort creation of colleague conversations.
-    fn colleague_dms(&self, link: &Link) -> impl Future<Output = ()> + Send;
-    /// Best-effort creation of conversations with frequent contacts.
-    fn top_contact_dms(&self, link: &Link) -> impl Future<Output = ()> + Send;
     /// Initialize the existing progress keys.
     fn init_progress(
         &self,

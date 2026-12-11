@@ -306,12 +306,6 @@ impl BackfillLifecycleEffects for BackfillWorkerEffects {
         ))
         .await
     }
-    async fn colleague_dms(&self, link: &Link) {
-        crate::util::contact_dms::ensure_colleague_dms(&self.db, link).await;
-    }
-    async fn top_contact_dms(&self, link: &Link) {
-        crate::util::contact_dms::ensure_top_contact_dms(&self.db, link).await;
-    }
     async fn init_progress(&self, job: Uuid, total: i32) -> anyhow::Result<()> {
         self.redis_client
             .init_backfill_job_progress(job, total)

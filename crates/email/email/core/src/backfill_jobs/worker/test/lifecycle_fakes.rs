@@ -206,12 +206,6 @@ impl BackfillLifecycleEffects for Fake {
         }
         Ok(())
     }
-    async fn colleague_dms(&self, _: &Link) {
-        self.lifecycle_call("colleague_dms").unwrap();
-    }
-    async fn top_contact_dms(&self, _: &Link) {
-        self.lifecycle_call("top_contact_dms").unwrap();
-    }
     async fn init_progress(&self, job: Uuid, _: i32) -> anyhow::Result<()> {
         assert_eq!(job, JOB);
         self.lifecycle_call("init_progress")

@@ -272,9 +272,6 @@ where
         handle_contacts_sync(ctx, &link)
             .await
             .map_err(completion_effect_retry)?;
-        // Best effort: the mailbox now has sent mail to rank, so open direct
-        // messages with the people the user emails most.
-        ctx.effects.top_contact_dms(&link).await;
         ctx.effects
             .refresh_progress(
                 &link.macro_id,

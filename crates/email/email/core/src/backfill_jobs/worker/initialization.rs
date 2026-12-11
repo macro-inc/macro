@@ -104,9 +104,8 @@ where
         })
     })?;
 
-    match ctx.effects.sync_contacts(link).await {
-        Ok(()) => ctx.effects.colleague_dms(link).await,
-        Err(e) => tracing::error!(error = ?e, "Failed to sync contacts"),
+    if let Err(e) = ctx.effects.sync_contacts(link).await {
+        tracing::error!(error = ?e, "Failed to sync contacts");
     }
 
     let threads_requested_limit = backfill_job.threads_requested_limit;

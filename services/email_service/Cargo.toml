@@ -159,14 +159,12 @@ macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 mime_guess = "2.0.5"
 nom = { workspace = true }
-generic_email_domains = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 entity_kind = { workspace = true }
 model_file_type = { workspace = true }
 model_notifications = { workspace = true }
 email_types = { workspace = true }
 properties_types = { workspace = true }
-channels_outbound = { workspace = true, default-features = true }
 rand = { workspace = true }
 redis = { workspace = true, features = [
   "cluster-async",
@@ -241,7 +239,6 @@ macro_authorization_outbound = {workspace = true, features = ["postgres"], defau
 macro_event_broker_core = {workspace = true, default-features = false}
 macro_event_broker_outbound = {workspace = true,  default-features = true}
 notification_core = {workspace = true, default-features = false}
-channels_core = {workspace = true, default-features = false}
 contacts_core = {workspace = true}
 contacts_outbound = {workspace = true}
 system_properties_core = {workspace = true, default-features = false}
