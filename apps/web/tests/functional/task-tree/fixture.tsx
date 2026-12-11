@@ -1,4 +1,4 @@
-// The real layout switcher and task list over five synthetic tasks, and the
+// The real layout switcher and task list over synthetic tasks, and the
 // Status board over two. The tasks data source, the split shell around the
 // list and HTTP are replaced.
 import '../../../src/index.css';
@@ -57,11 +57,15 @@ import { createMemo, createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
 import { ABSENT_PARENT } from './data';
 
-// `?layout=tree` is a stored Tree layout, as a saved view or a link gives
-// it; `?more=8` adds eight top-level tasks, `more-1` to `more-8`, for a drag
-// over many rows. `?layout=board` is the Status board, for a signed-in viewer
-// who can edit its cards.
+// The spec serves the flags a URL stands for (`routeFixtureFlags` in
+// `flags.ts`): `?columns` is a person with the columns flag. `?layout=tree`
+// is a stored Tree layout, as a saved view or a link gives it; `?more=8` adds
+// eight top-level tasks, `more-1` to `more-8`, for a drag over many rows.
+// `?layout=board` is the Status board, for a signed-in viewer who can edit
+// its cards. `?tasks=500` lists that many flat tasks instead, `task-1` to
+// `task-500`.
 const search = new URLSearchParams(location.search);
+const taskCount = Number(search.get('tasks'));
 
 // In the order the list layout shows them. The tree layout nests them:
 // parent > (child-two, child-one > grandchild), then orphan.
@@ -75,7 +79,11 @@ const TASKS = [
     task(`more-${index + 1}`)
   ),
 ];
-const [tasks, setTasks] = createSignal(TASKS);
+const [tasks, setTasks] = createSignal(
+  taskCount > 0
+    ? Array.from({ length: taskCount }, (_, index) => task(`task-${index + 1}`))
+    : TASKS
+);
 
 // The real list shows a saved Parent task at once, from its cache, while the
 // save is on its way. Here the list's source does, when the save is sent.
@@ -160,6 +168,16 @@ function boardSource(): TasksDataSource {
   };
 }
 
+// `?columns=0` is a signed-in person with no stored layout, for the columns
+// flag: the device keeps a column layout, and the property definitions are
+// read, only for a signed-in person.
+if (search.has('columns')) {
+  queryClient.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'macro|viewer@example.com',
+    authenticated: true,
+  });
+}
+
 // The list and board read only these parts of the split shell and the
 // notification feed.
 const manager: Partial<SplitManager> = {
@@ -170,6 +188,8 @@ const manager: Partial<SplitManager> = {
   getSplitByContent: () => undefined,
   canAppendSplit: () => false,
   createPopoverSplit: () => undefined,
+  // A touch sheet asks which pane it opened over.
+  activeSplitId: () => undefined,
 };
 const handle: Partial<SplitHandle> = {
   content: () => ({ type: 'component', id: 'tasks' }),

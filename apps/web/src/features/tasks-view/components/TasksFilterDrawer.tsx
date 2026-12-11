@@ -37,8 +37,14 @@ type PendingSavedViewAction = {
 
 export function TasksFilterDrawer(props: { inline?: boolean }) {
   const startDates = useStartDateEnabled();
-  const { state, setPrimarySort, setState, savedViews, savedViewScope } =
-    useTasksView();
+  const {
+    state,
+    setPrimarySort,
+    setState,
+    savedViews,
+    savedViewScope,
+    columns,
+  } = useTasksView();
   const filters = useTaskFilters();
   const [open, setDrawerOpen] = createSignal(false);
   const [assigneeSearch, setAssigneeSearch] = createSignal('');
@@ -100,6 +106,7 @@ export function TasksFilterDrawer(props: { inline?: boolean }) {
         onOpenChange={setOpen}
         onContentPresentChange={afterClose}
         triggerLabel="Open task filters"
+        triggerIcon={columns.flag() ? 'filter' : 'controls'}
         inline={props.inline}
         label="Task list controls"
         activeCount={filters.activeCount()}
@@ -113,7 +120,8 @@ export function TasksFilterDrawer(props: { inline?: boolean }) {
           )
         }
       >
-        <Show when={!state.search.trim()}>
+        {/* With `enable-task-columns` the Display menu beside this drawer has Sort and Group. */}
+        <Show when={!columns.flag() && !state.search.trim()}>
           <MobileDrawer.Label id="task-sort-label" class="pt-4">
             Sort
           </MobileDrawer.Label>
@@ -139,29 +147,31 @@ export function TasksFilterDrawer(props: { inline?: boolean }) {
           </MobileDrawer.Section>
         </Show>
 
-        <MobileDrawer.Label id="task-group-label" class="pt-4">
-          Group
-        </MobileDrawer.Label>
-        <MobileDrawer.Section
-          role="radiogroup"
-          aria-labelledby="task-group-label"
-        >
-          <For each={taskGroupOptions(startDates())}>
-            {(option) => {
-              const selected = () => state.groupBy === option.id;
+        <Show when={!columns.flag()}>
+          <MobileDrawer.Label id="task-group-label" class="pt-4">
+            Group
+          </MobileDrawer.Label>
+          <MobileDrawer.Section
+            role="radiogroup"
+            aria-labelledby="task-group-label"
+          >
+            <For each={taskGroupOptions(startDates())}>
+              {(option) => {
+                const selected = () => state.groupBy === option.id;
 
-              return (
-                <MobileFilterDrawer.Option
-                  selectionMode="single"
-                  checked={selected()}
-                  onChange={() => setState('groupBy', option.id)}
-                >
-                  {option.label}
-                </MobileFilterDrawer.Option>
-              );
-            }}
-          </For>
-        </MobileDrawer.Section>
+                return (
+                  <MobileFilterDrawer.Option
+                    selectionMode="single"
+                    checked={selected()}
+                    onChange={() => setState('groupBy', option.id)}
+                  >
+                    {option.label}
+                  </MobileFilterDrawer.Option>
+                );
+              }}
+            </For>
+          </MobileDrawer.Section>
+        </Show>
 
         <MobileDrawer.Label class="pt-4">Filters</MobileDrawer.Label>
         <Accordion

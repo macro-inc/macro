@@ -3,8 +3,8 @@ import type {
   ItemPreviewsQuery,
   PropertyCatalogDefinitionsWithOptionsQuery,
 } from '../../src/lib/service-clients/service-storage/graphql/generated/graphql';
-import { routeFlagPig } from '../flagpig-fake';
 import { ABSENT_PARENT } from './task-tree/data';
+import { routeFixtureFlags } from './task-tree/flags';
 
 const fixture = '/tests/functional/task-tree/index.html';
 
@@ -123,7 +123,7 @@ async function openFixture(
         }[operationName as string] ?? {},
     });
   });
-  if (Object.keys(flags).length > 0) await routeFlagPig(page, flags);
+  await routeFixtureFlags(page, search, flags);
   await page.goto(`${fixture}${search}`);
 }
 

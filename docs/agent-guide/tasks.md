@@ -33,7 +33,9 @@ enabled `Gantt`,
 `Sort`, `Group`, `New`, and an expandable Search icon
 (`Ctrl+F` opens it). A pane too narrow for those actions hides the layout
 group, then Sort and Group, before New or Search would leave the pane; each
-comes back once there is room (`s` sorts only while Sort shows). The active-filter count sits beside the filter icon inside
+comes back once there is room (`s` sorts only while Sort shows). With
+`enable-task-columns`, one **Display** button stands in for the layout group,
+Sort and Group ([Display menu and columns](#display-menu-and-columns)). The active-filter count sits beside the filter icon inside
 its button, without overlapping the icon or the group border;
 the filter uses the legacy compact option rows and searchable Assignee, Created by,
 Project, and Tags submenus. They use the [shared multiselect dropdown pattern](ui-conventions.md#multiselect-dropdowns):
@@ -840,6 +842,44 @@ Also return a malformed definition from create or from another row's update: the
 Verify mixed supported and invalid entries, unsupported fields, conflicting tag bindings, and an unknown version. Supported conditions must immediately filter results while the danger banner stays visible. If none apply, verify unfiltered tasks, including closed tasks. Confirm the saved definition is unchanged on load, reset, and navigation, and permission failures still show an unavailable state without querying tasks.
 Verify banner cleanup on desktop and mobile, including an entirely unsupported definition. Confirm that only owners see the action, temporary filter edits stay unsaved, sharing stays unchanged, and failed or conflicting writes retain the original definition and warning.
 Verify layout-only, grouping-only, and sort-only save/reset, duplicate and reload, sort direction, mobile list fallback without overwriting a saved board/Tree/Gantt layout, and delayed saves while presentation changes. Older views without grouping default to Priority. A future filter, layout, grouping, sort, or version must warn and block ordinary Save changes without altering the original; explicit cleanup remains available.
+
+## Display menu and columns
+
+Behind the PostHog `enable-task-columns` flag (on by default on a local stack
+and in hosted dev; `just flagpig set enable-task-columns off` turns it off
+locally), one **Display**
+button replaces the **Task layout** group, **Sort** and **Group** in every task
+list header: main Tasks, a project's Tasks tab, the CRM task lists and the
+teammate pane. **Filter** stays its own button. With the flag off or still
+loading, every control is as the other sections describe it.
+
+- Desktop: **Display** opens a popover named **Display options**. Its layout
+  tabs are List, Board, enabled Tree and enabled Gantt; **Group by** and
+  **Sort** are selects with the options the old buttons had (a board offers
+  its own groupings). During a text search Sort is disabled and reads
+  **Search order**. `s` opens the menu, also during a search. A pane too
+  narrow for the header hides the Display button before New or Search.
+- **Columns** shows in the List and Tree layouts only: one switch per column,
+  the shown columns first in the list's order, then the hidden ones by name.
+  The built-in columns are Due date, Project, Assignees, Updated and Created
+  by; a host that hides Project or Assignees does not list it. Every custom
+  task property follows. More than 8 columns add a search field. A column
+  switched on goes last. **Reset to default** is enabled once the columns
+  differ from the default, and removes the stored layout.
+- The custom properties load when the menu first opens, not with the list.
+- The layout is stored on the device for the signed-in person
+  (`macro:tasks:columns:v1:<user id>` in local storage) and is shared by all
+  their task lists; a saved view stores its own. Two task lists open at once
+  do not sync until one is opened again.
+- Touch: **Display** sits beside **Filter** and opens a sheet with **Group by**
+  and **Sort** as option lists, and no layout tabs. Tapping the chosen sort
+  again reverses it, as in the drawer. The filter drawer then has
+  no Sort or Group section. A tablet's sheet also has **Columns**; a phone's
+  does not, because phone rows have no columns.
+
+The functional browser test mounts the real controls and task list over
+synthetic tasks, with the data source and HTTP replaced. Run from `apps/web`:
+`just test-functional task-columns.spec.ts`.
 
 ## Tree layout
 

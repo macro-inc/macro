@@ -1,4 +1,5 @@
 import { TasksFilterDrawer } from '@app/features/tasks-view/components/TasksFilterDrawer';
+import { TasksViewMenu } from '@app/features/tasks-view/components/TasksViewMenu';
 import { TasksContent } from '@app/features/tasks-view/tasks-content';
 import { ProjectTimeEntry } from '@app/features/time-tracking/project-time';
 import { t } from '@app/lib/i18n';
@@ -118,6 +119,7 @@ export function MobileProjectWorkspace(props: ProjectWorkspaceProps) {
                 <div class="ml-auto">
                   <TasksFilterDrawer />
                 </div>
+                <TasksViewMenu />
               </div>
               <Show
                 when={props.project.taskIds.length > 0}

@@ -36,15 +36,15 @@ only `TasksView` mounts saved-view sources, through the shared app GraphQL provi
   so stylesheet load order can't override them.
 - The AI filter planner rejects the whole plan on unknown or ambiguous people,
   and fences completions by account, navigation, and filter edits.
-- Mark row opens via `features/notifications/mark-row-seen.ts`. Close menus
-  before opening mobile action dialogs (`onCloseAutoFocus`).
+- Mark row opens via `features/notifications/mark-row-seen.ts`. Close menus before mobile action dialogs (`onCloseAutoFocus`).
 - Tree: branch on `state.layout`, not the flag; `source.items()` is pre-nested.
-- Columns (`enable-task-columns`): only `useTasksView().columns` reads it. Flag off or no layout: the list looks as
-  before. A layout is table mode: `TaskList` holds widths in root CSS variables and is no `u-list` container.
+- Columns (`enable-task-columns`): only `useTasksView().columns` reads it. `flag()` swaps layout, Sort and Group
+  for `TasksViewMenu`: it lists columns, not on phones, and reads the definitions once opened. No layout: the list
+  looks as before. A layout is table mode: `TaskList` holds widths in root CSS variables and is no `u-list` container.
   `state.columns` is the device's layout; a saved view has its own. Ids: `core/task-columns.ts`; cells: `task-column-cells.tsx`.
 
 ## Checks
 
 From `apps/web`:
 - `bun run test src/features/tasks-view`
-- `just test-functional task-tree.spec.ts` (Tree layout, Board status change)
+- `just test-functional task-tree.spec.ts task-columns.spec.ts` (Tree, Board status change, Display menu)

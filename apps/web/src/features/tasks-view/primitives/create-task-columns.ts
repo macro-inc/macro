@@ -34,6 +34,8 @@ import type { TasksViewState } from '../types';
 
 /** The columns of one task list: which a person can show, and which are shown. */
 export type TaskColumns = {
+  /** The flag is on, in any layout: the task header shows the Display menu. */
+  flag: Accessor<boolean>;
   /** The flag is on and the layout is list or tree. Every edit needs it. */
   enabled: Accessor<boolean>;
   /** The flag is on and a layout is set. An unmodified list looks as it always has. */
@@ -187,6 +189,7 @@ export function createTaskColumns(options: {
     });
 
   return {
+    flag,
     enabled,
     modified,
     available,

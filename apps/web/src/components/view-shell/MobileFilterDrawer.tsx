@@ -10,6 +10,7 @@ import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
+import FilterIcon from '@icon/system/regular/funnel-simple.svg';
 import SlidersHorizontalIcon from '@icon/system/regular/sliders-horizontal.svg?component-solid';
 import XIcon from '@icon/system/regular/x.svg';
 import { Accordion, useAccordionContext } from '@kobalte/core/accordion';
@@ -38,6 +39,11 @@ type MobileFilterDrawerProps = {
   onClear: () => void;
   clearLabel?: string;
   triggerLabel?: string;
+  /**
+   * `filter` when the drawer holds only filters and a Display button beside
+   * it has the view's other controls, which then owns the sliders glyph.
+   */
+  triggerIcon?: 'controls' | 'filter';
   label?: string;
   class?: string;
   /**
@@ -84,7 +90,12 @@ function Root(props: MobileFilterDrawerProps) {
         size={props.activeCount > 0 ? 'md' : 'icon-md'}
         class={cn('pointer-events-auto relative z-10 shrink-0', props.class)}
       >
-        <SlidersHorizontalIcon class="size-6 shrink-0" />
+        <Show
+          when={props.triggerIcon === 'filter'}
+          fallback={<SlidersHorizontalIcon class="size-6 shrink-0" />}
+        >
+          <FilterIcon class="size-6 shrink-0" />
+        </Show>
         <CountBadge count={props.activeCount} />
       </MobileDrawer.Trigger>
       <MobileDrawer.Portal>

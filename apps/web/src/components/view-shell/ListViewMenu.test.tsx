@@ -181,6 +181,34 @@ it('changes the grouping and the sort from their selects', async () => {
   );
 });
 
+// A view swaps its grouping options with its layout. The select then holds a
+// new option object for the same choice, which is not a change by the person.
+it('reports no change when its options are replaced and the chosen one stays', () => {
+  const [options, setOptions] = createSignal(GROUPS);
+  const changes: Group[] = [];
+  render(() => (
+    <ListViewMenu
+      open
+      group={{
+        value: 'status',
+        options: options(),
+        onChange: (group: Group) => changes.push(group),
+      }}
+    />
+  ));
+
+  setOptions(
+    GROUPS.filter((option) => option.id !== 'none').map((option) => ({
+      ...option,
+    }))
+  );
+
+  expect(changes).toEqual([]);
+  expect(
+    screen.getByRole('button', { name: /Group by/ }).textContent
+  ).toContain('Status');
+});
+
 it('shows why sorting is off in place of the sort and disables it', () => {
   const { panel } = setup({ sortDisabledReason: 'Search order' });
 
@@ -303,6 +331,27 @@ describe('on a touch device', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Display' }));
     return { group, sort, sheet: within(screen.getByRole('dialog')) };
   }
+
+  it('reports a press on the chosen sort apart from a change', () => {
+    const picks: string[] = [];
+    render(() => (
+      <ListViewMenu
+        open
+        sort={{
+          value: 'updated',
+          options: SORTS,
+          onChange: (sort: Sort) => picks.push(`change ${sort}`),
+          onPickAgain: (sort: Sort) => picks.push(`again ${sort}`),
+        }}
+      />
+    ));
+    const sheet = within(screen.getByRole('dialog'));
+
+    fireEvent.click(sheet.getByRole('radio', { name: 'Updated' }));
+    fireEvent.click(sheet.getByRole('radio', { name: 'Created' }));
+
+    expect(picks).toEqual(['again updated', 'change created']);
+  });
 
   it('opens a sheet with the grouping and the sort, and no layout', () => {
     const { sheet } = openSheet();

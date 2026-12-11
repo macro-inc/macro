@@ -27,6 +27,11 @@ export type ListViewSelection<TId extends string> = {
   value: TId;
   options: readonly ListControlOption<TId>[];
   onChange: (value: TId) => void;
+  /**
+   * A press on the chosen option of the touch sheet, which `onChange` does not
+   * report: a sort reverses its direction.
+   */
+  onPickAgain?: (value: TId) => void;
 };
 
 export type ListViewColumnItem<TId extends string> = {
@@ -64,6 +69,11 @@ export type ListViewMenuProps<
   onOpenChange?: (open: boolean) => void;
   /** Render the trigger as a segment of the surrounding `ButtonGroup`. */
   grouped?: boolean;
+  /**
+   * On touch, the trigger sits in an in-flow header row, framed like the
+   * row's other icon buttons, rather than floating as an island.
+   */
+  inline?: boolean;
   size?: ButtonSize;
   triggerRef?: (element: HTMLButtonElement) => void;
 };
@@ -136,7 +146,10 @@ function SelectionRow<TId extends string>(props: {
       options={options()}
       value={selected()}
       onChange={(option) => {
-        if (option) props.selection.onChange(option.id);
+        // The select also reports its choice again when the caller replaces
+        // the options and the chosen one stays. Only another choice is a change.
+        if (!option || option.id === props.selection.value) return;
+        props.selection.onChange(option.id);
       }}
       optionValue="id"
       optionTextValue="label"
@@ -422,6 +435,7 @@ function SheetSelection<TId extends string>(props: {
                   icon={option.icon?.()}
                   onChange={(checked) => {
                     if (checked) props.selection.onChange(option.id);
+                    else props.selection.onPickAgain?.(option.id);
                   }}
                 >
                   {option.content?.() ?? option.label}
@@ -514,8 +528,8 @@ function DisplaySheet<
           props.triggerRef?.(element);
         }}
         aria-label={t('viewMenus.display')}
-        variant="ghost"
-        finish={props.grouped ? undefined : 'island'}
+        variant={props.inline ? 'secondary' : 'ghost'}
+        finish={props.grouped || props.inline ? undefined : 'island'}
         size={props.size ?? (props.grouped ? 'icon-sm' : 'icon-md')}
       >
         <DisplayIcon class={props.grouped ? 'size-4' : 'size-6'} />
