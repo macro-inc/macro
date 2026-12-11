@@ -6,6 +6,7 @@ use axum::Json;
 use axum::http::{HeaderMap, StatusCode};
 use axum::routing::post;
 use email_types::gmail::inbox_sync::GmailInboxSyncPayload;
+use email_types::gmail::labels::GmailLabel;
 use tokio::sync::mpsc;
 
 use super::*;
@@ -142,4 +143,50 @@ async fn an_unacknowledged_notification_is_redelivered_and_a_stopped_watch_is_si
     let payload: GmailInboxSyncPayload = serde_json::from_value(body).unwrap();
     assert_eq!(payload.message.data.history_id, renewed.history_id);
     assert_eq!(emulator.wait_for_push_deliveries(2).await.len(), 2);
+}
+
+/// A label created, renamed or deleted notifies the watch, as Gmail does,
+/// though no message changed: history lists nothing since the watch began.
+#[tokio::test]
+async fn a_label_created_renamed_or_deleted_notifies_the_watch() {
+    let emulator = two_mailboxes().await;
+    let (endpoint, mut received) = webhook(0).await;
+    emulator.set_push(Some(PushConfig::new(endpoint)));
+    let client = client(&emulator);
+    let ada = emulator.access_token(ADA).unwrap();
+    let watch = client.register_watch(&ada).await.unwrap();
+    let mut last: u64 = watch.history_id.parse().unwrap();
+
+    let travel = GmailLabel {
+        id: None,
+        name: "Travel".to_string(),
+        message_list_visibility: None,
+        label_list_visibility: None,
+        type_: None,
+        color: None,
+    };
+    let id = client
+        .create_label(&ada, &travel)
+        .await
+        .unwrap()
+        .id
+        .unwrap();
+    client.rename_label(&ada, &id, "Trips").await.unwrap();
+    client.delete_label(&ada, &id).await.unwrap();
+    for change in ["created", "renamed", "deleted"] {
+        let (_, body) = received.recv().await.unwrap();
+        let payload: GmailInboxSyncPayload = serde_json::from_value(body).unwrap();
+        assert!(
+            payload.message.data.history_id > last,
+            "the label {change} sent no new notification"
+        );
+        last = payload.message.data.history_id;
+    }
+
+    let page = client
+        .get_history_page(&ada, &watch.history_id, None)
+        .await
+        .unwrap();
+    assert!(page.history.unwrap_or_default().is_empty());
+    assert_eq!(page.history_id, last.to_string());
 }

@@ -27,11 +27,11 @@ Each scenario owns its Postgres/Redis databases and SQS queues.
   short `Retry-After`; other Gmail fault scenarios take about a minute.
 - `stack.provider_labels(&inbox)` and `stack.make_provider_label(&inbox, name)`
   read and make labels through the provider's API (`tests/journey_parity.rs`).
-  A Gmail push reads labels for one Macro lacks, else once a five-minute
-  window, as a look does; `stack.end_label_catalog_window(&inbox)` ends it,
-  so the next push or look lands a rename or deletion and forgets unlisted
-  ids. `stack.gmail().unlist_label(email, id)` unlists a label but
-  leaves its id on messages, as Gmail does for some long-deleted labels.
+  The Gmail emulator pushes on each label change, as Gmail does. A push or a
+  look reads labels once a five-minute window (a push also for one Macro
+  lacks); `stack.end_label_catalog_window(&inbox)` ends the window.
+  `stack.gmail().unlist_label(email, id)` unlists a label but keeps its id on
+  messages, as Gmail does for some long-deleted labels.
 - Only add to the harness's public surface. Link inboxes with
   `src/sign_in.rs` and `in_progress_user_link`, not OAuth.
 - Evidence keeps shapes, never content: a `KIND_KEYS` key only if every value

@@ -54,7 +54,7 @@ function asRefreshEmailEvent(payload: unknown): RefreshEmailEvent | undefined {
  * `photo_url` lands once its self-contact photo finishes uploading.
  * `focus_updated` belongs to the mounted Focus list (see `useEmailFocusQuery`).
  * `label_catalog_updated` reads the label catalog again, for a label added,
- * renamed or removed in the mailbox itself.
+ * renamed or removed in the mailbox itself or from another Macro tab.
  */
 export function handleRefreshEmail(payload: unknown): void {
   const event = asRefreshEmailEvent(payload);

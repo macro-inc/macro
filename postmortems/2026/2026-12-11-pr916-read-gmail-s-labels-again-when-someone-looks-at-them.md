@@ -65,11 +65,11 @@ source: written
 
 ## Symptom
 
-A label renamed or added in Gmail itself kept its old name, or stayed missing, in Macro's label list, sidebar, Labels dialog and `label:` suggestions until new mail arrived in that inbox. In a quiet mailbox that could be days.
+A label renamed or added in Gmail itself within five minutes of Macro's last read of the inbox's labels kept its old name, or stayed missing, in Macro's label list, sidebar, Labels dialog and `label:` suggestions until new mail arrived in that inbox. In a quiet mailbox that could be days.
 
 ## Root cause
 
-Gmail sends no push for a label catalog change, and its history doesn't record one. Macro read Gmail's label list only inside a push's inbox sync (`refresh_if_due`, once its five-minute window had passed), when a message named a label Macro lacked, or during an import. A mailbox that got no mail was never read again, however often someone looked at its labels. The emulator confirms it: a rename records no history and sends no push.
+Gmail pushes a notification for a label created, renamed or deleted, though its history records no message change. But Macro read Gmail's label list only inside a push's inbox sync (`refresh_if_due`, once its five-minute window had passed), when a message named a label Macro lacked, or during an import. A change made within five minutes of the last read came with a push that read nothing, and a mailbox that got no more mail was never read again, however often someone looked at its labels. This first said Gmail sends no push for a label change, as the emulator then modelled; a dev walk on a real Gmail inbox showed it does, and the emulator now notifies too.
 
 ## Fix
 
@@ -80,11 +80,11 @@ Gmail sends no push for a label catalog change, and its history doesn't record o
 
 ## How it was found
 
-Code reading after the open-tabs fix for Gmail labels, confirmed in the Gmail emulator: a rename with no push never reached Macro.
+Code reading after the open-tabs fix for Gmail labels, confirmed in the Gmail emulator, which then sent no push for a rename. A dev walk on a real Gmail inbox later showed a change outside the window arriving within seconds, and one inside it waiting.
 
 ## Prevention
 
-- An email e2e scenario renames a label in the Gmail emulator with no push, looks once, and checks the new name is stored and the open app told, with exactly one more read of Gmail's labels; a second look within the window reads nothing. It failed with the worker's dispatch emptied.
+- An email e2e scenario renames a label in the Gmail emulator within the window of the last read: Gmail's notification and a look inside the window read nothing. A look after the window stores the new name and tells the open app, with exactly one more read of Gmail's labels; a second look within the new window reads nothing. It failed with the worker's dispatch emptied.
 - Unit tests pin the look's reservation per inbox, that one failing inbox leaves the others asked, and the delegate announcement. Web tests pin that a reader turning on, or the tab coming back with one on, looks once per five minutes across readers, waits for a pending login, and asks again after a failure. The Redis reservation has its own tests against Redis.
 - The new route and queue operation are in the e2e coverage ledger under F-019.
 

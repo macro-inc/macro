@@ -76,8 +76,9 @@ async fn upsert_label(
     label.created_at = row.created_at;
     Ok((label, row.inserted))
 }
-/// A label came or went outside Macro: the inbox's open tabs read its label
-/// catalog again.
+/// A label came, went or was renamed, outside Macro or from one of its tabs:
+/// every open tab of the inbox's owner and delegates reads its label catalog
+/// again.
 pub(super) async fn label_catalog_changed(
     tx: &mut sqlx::PgConnection,
     mailbox: MailboxKey,
@@ -143,6 +144,9 @@ impl MailboxSettingsRepository for PgMailboxSync {
         }
         let (label, _) = upsert_label(&mut tx, label).await?;
         changed(&mut tx, mailbox.key).await?;
+        // Even a label already stored may be renamed here: Gmail can hold the
+        // name on a label Macro still lists under an older one.
+        label_catalog_changed(&mut tx, mailbox.key).await?;
         tx.commit().await.map_err(db_error)?;
         Ok(label)
     }
@@ -183,6 +187,7 @@ impl MailboxSettingsRepository for PgMailboxSync {
                 DO UPDATE SET revision=email_mailbox_settings_work.revision+1,next_run_at=now(),failure=NULL"#,
                 macro_uuid::generate_uuid_v7(),mailbox.key.link_id,name).execute(&mut *tx).await.map_err(db_error)?;
             changed(&mut tx, mailbox.key).await?;
+            label_catalog_changed(&mut tx, mailbox.key).await?;
         }
         tx.commit().await.map_err(db_error)?;
         Ok(label)
@@ -242,6 +247,8 @@ impl MailboxSettingsRepository for PgMailboxSync {
             .await
             .map_err(db_error)?;
         changed(&mut tx, mailbox.key).await?;
+        // The catalog lists no label being deleted, so it is gone from now on.
+        label_catalog_changed(&mut tx, mailbox.key).await?;
         tx.commit().await.map_err(db_error)
     }
     async fn sender_block(

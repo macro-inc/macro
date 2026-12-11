@@ -316,9 +316,11 @@ a reload: the inbox sync that finds it (the next push that names a new label,
 or the first push or look after a five-minute catalog window) sends
 `refresh_email` (`label_catalog_updated`) to the inbox's owner and delegates,
 and the mounted label readers read the catalog again through the GraphQL cache,
-as they do after a gateway reconnect. Gmail pushes nothing for a rename or a
-new label, so a label reader turning on (opening Mail, the Labels dialog, a
-`label:` search suggestion), or the tab coming back with one on, is a look:
+as they do after a gateway reconnect. Gmail pushes a notification for a label
+created, renamed or deleted, but one that lands within five minutes of the last
+catalog read reads nothing, and no later push may come. So a label reader
+turning on (opening Mail, the Labels dialog, a `label:` search suggestion), or
+the tab coming back with one on, is a look:
 once the login is confirmed, the tab calls `POST /email/labels/refresh` at most
 once per five minutes (again at the next look if it failed), and the server
 queues a `label_catalog` inbox-sync read for each Gmail inbox the person owns
@@ -326,7 +328,9 @@ or manages whose window has passed, at most one per inbox per window
 (`label_catalog_look:{link}` in Redis, given back if the read can't be queued). An Outlook category added or removed in Outlook reaches the open tabs the same way,
 for the owner and delegates: the category sync (every five minutes) or the first
 message read carrying a new category queues a `label_catalog_changed`
-projection event, which sends `label_catalog_updated`.
+projection event, which sends `label_catalog_updated`. A label or category
+created, renamed or deleted from the Labels dialog commits the same event with
+its write, so the owner's other tabs and every delegate's tabs follow it too.
 
 Mail lists can be filtered by a Gmail label or Outlook category of the
 viewer's own or managed inboxes (the `Label` condition). A label in an inbox

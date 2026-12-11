@@ -170,6 +170,7 @@ async fn publish_label_refresh_in(
         return Err(MailboxError::Stale);
     }
     settings::changed(tx, lease.mailbox.key).await?;
+    settings::label_catalog_changed(tx, lease.mailbox.key).await?;
     sqlx::query!(r#"UPDATE email_label_refresh_work SET refresh_catalog=false,attempts=0,
         after_message_id='00000000-0000-0000-0000-000000000000',lease_id=NULL,lease_until=NULL,next_run_at=now()
         WHERE label_id=$1"#,lease.label_id).execute(&mut *tx).await.map_err(db_error)?;

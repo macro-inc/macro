@@ -1,7 +1,7 @@
 //! Labels, stars and sender rules, and how they travel to the provider.
 
 use email_e2e::gmail_emulator::{Fault, FaultError, Route, SeedLabel, SeedMailbox};
-use email_e2e::{DEFAULT_TIMEOUT, Inbox, Mail, Provider, Report, Stack, eventually};
+use email_e2e::{DEFAULT_TIMEOUT, Inbox, Mail, Provider, Report, Stack, User, eventually};
 use rootcause::prelude::bail;
 use serde_json::{Value, json};
 
@@ -767,19 +767,36 @@ async fn gmail_pushes_read_the_labels_only_for_a_label_macro_lacks() -> Result<(
     stack.finish().await
 }
 
-/// How many times the owner's open app was told the inbox's labels changed.
-fn catalog_pushes(stack: &Stack, inbox: &Inbox) -> usize {
+/// The gateway paths of every message telling an open app that the inbox's
+/// labels changed: one per person told.
+fn catalog_push_paths(stack: &Stack, inbox: &Inbox) -> Vec<String> {
     let link_id = inbox.link_id().to_string();
     stack
         .service_requests()
         .into_iter()
         .filter(|request| request.service == "connection-gateway")
-        .filter_map(|request| request.body)
-        .filter(|body| {
-            body["message_type"] == "refresh_email"
-                && body["message"]["event"] == "label_catalog_updated"
-                && body["message"]["link_id"] == link_id.as_str()
+        .filter(|request| {
+            request.body.as_ref().is_some_and(|body| {
+                body["message_type"] == "refresh_email"
+                    && body["message"]["event"] == "label_catalog_updated"
+                    && body["message"]["link_id"] == link_id.as_str()
+            })
         })
+        .map(|request| request.path)
+        .collect()
+}
+
+/// How many times the owner's open app was told the inbox's labels changed.
+fn catalog_pushes(stack: &Stack, inbox: &Inbox) -> usize {
+    catalog_push_paths(stack, inbox).len()
+}
+
+/// How many times `user`'s open app was told the inbox's labels changed.
+fn catalog_pushes_to(stack: &Stack, inbox: &Inbox, user: &User) -> usize {
+    let recipient = format!("/user/{}", urlencoding::encode(user.macro_id()));
+    catalog_push_paths(stack, inbox)
+        .iter()
+        .filter(|path| path.ends_with(&recipient))
         .count()
 }
 
@@ -829,6 +846,182 @@ async fn gmail_a_label_added_or_renamed_in_gmail_reaches_the_open_app() -> Resul
     stack.finish().await
 }
 
+/// Waits until each person's open app has been told of as many label
+/// changes in the inbox as `expected` says.
+async fn wait_for_catalog_pushes_to(
+    stack: &Stack,
+    inbox: &Inbox,
+    expected: &[(&User, usize)],
+    change: &str,
+) -> Result<(), Report> {
+    eventually(
+        &format!("every open app to be told of {change}"),
+        DEFAULT_TIMEOUT,
+        async || {
+            Ok(expected
+                .iter()
+                .all(|(user, count)| catalog_pushes_to(stack, inbox, user) >= *count)
+                .then_some(()))
+        },
+    )
+    .await
+}
+
+/// A label created, renamed or deleted in Macro tells the open apps of the
+/// inbox's owner and of everyone it is delegated to to read the labels again,
+/// once per change. The provider's own notification of the change, inside
+/// the inbox's window, tells nobody again. Creating in Macro the name Gmail
+/// gave a stored label inside the window is told as well.
+///
+/// When this fails: the owner's other tabs and the delegate's tabs keep the
+/// old label list (a new label missing, a renamed one under its old name, a
+/// deleted one still listed) until they reload.
+async fn a_label_changed_in_macro_reaches_every_open_app(provider: Provider) -> Result<(), Report> {
+    let stack = Stack::start().await?;
+    let ada = stack.user("ada").await?;
+    let bob = stack.user("bob").await?;
+    let inbox = ada.link(provider, ada.email()).await?;
+    // Ada's inbox is delegated to Bob, as a finished delegation leaves it.
+    sqlx::query(
+        "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id) \
+         VALUES ($1, $2, $3)",
+    )
+    .bind(bob.macro_id())
+    .bind(ada.macro_id())
+    .bind(inbox.link_id())
+    .execute(stack.db())
+    .await?;
+    if provider == Provider::Outlook {
+        run_category_sync(&stack, &inbox).await?;
+    }
+    let vendors = if provider == Provider::Gmail {
+        let notified = gmail_notifications(&stack, &inbox);
+        let label = stack.make_provider_label(&inbox, "Vendors").await?;
+        wait_for_gmail_notification(&stack, &inbox, notified).await?;
+        Some(label)
+    } else {
+        None
+    };
+    stack.end_label_catalog_window(&inbox).await?;
+    // This read of Gmail's labels starts the inbox's five-minute window.
+    sync_barrier(&inbox, "Before the changes").await?;
+    let (ada_told, bob_told) = (
+        catalog_pushes_to(&stack, &inbox, &ada),
+        catalog_pushes_to(&stack, &inbox, &bob),
+    );
+
+    let label_id = create_label(&inbox, "Clients").await?;
+    let mut changes = 1;
+    wait_for_catalog_pushes_to(
+        &stack,
+        &inbox,
+        &[(&ada, ada_told + changes), (&bob, bob_told + changes)],
+        "the new label",
+    )
+    .await?;
+    let at_provider = |name: &'static str, present: bool| {
+        let (stack, inbox) = (&stack, &inbox);
+        async move {
+            eventually(
+                "the provider to have the change with nothing waiting",
+                DEFAULT_TIMEOUT,
+                async || {
+                    let listed = stack
+                        .provider_labels(inbox)
+                        .await?
+                        .iter()
+                        .any(|n| n == name);
+                    let waiting = waiting_settings_changes(inbox).await?;
+                    Ok((listed == present && waiting.is_empty()).then_some(()))
+                },
+            )
+            .await
+        }
+    };
+    at_provider("Clients", true).await?;
+
+    if provider == Provider::Gmail {
+        inbox
+            .patch(
+                &format!("/email/labels/{label_id}"),
+                Some(&json!({ "label_name": "Customers" })),
+            )
+            .await?
+            .ok()?;
+        changes += 1;
+        wait_for_catalog_pushes_to(
+            &stack,
+            &inbox,
+            &[(&ada, ada_told + changes), (&bob, bob_told + changes)],
+            "the rename",
+        )
+        .await?;
+        at_provider("Customers", true).await?;
+    }
+
+    if let Some(vendors) = &vendors {
+        // Gmail renames a label inside the window, so Macro keeps its old
+        // name; creating the new name in Macro finds Gmail's label.
+        let notified = gmail_notifications(&stack, &inbox);
+        stack
+            .gmail()
+            .rename_label(inbox.email(), vendors, "Suppliers")?;
+        wait_for_gmail_notification(&stack, &inbox, notified).await?;
+        assert_eq!(stored_label_name(&inbox, vendors).await?, "Vendors");
+        create_label(&inbox, "Suppliers").await?;
+        changes += 1;
+        wait_for_catalog_pushes_to(
+            &stack,
+            &inbox,
+            &[(&ada, ada_told + changes), (&bob, bob_told + changes)],
+            "the label created under the name Gmail gave it",
+        )
+        .await?;
+        assert_eq!(stored_label_name(&inbox, vendors).await?, "Suppliers");
+    }
+
+    inbox
+        .delete(&format!("/email/labels/{label_id}"), None)
+        .await?
+        .ok()?;
+    changes += 1;
+    wait_for_catalog_pushes_to(
+        &stack,
+        &inbox,
+        &[(&ada, ada_told + changes), (&bob, bob_told + changes)],
+        "the deletion",
+    )
+    .await?;
+    let last_name = if provider == Provider::Gmail {
+        "Customers"
+    } else {
+        "Clients"
+    };
+    at_provider(last_name, false).await?;
+
+    sync_barrier(&inbox, "After the changes").await?;
+    wait_until_label_changes_are_told(&stack, &inbox).await?;
+    assert_eq!(
+        (
+            catalog_pushes_to(&stack, &inbox, &ada),
+            catalog_pushes_to(&stack, &inbox, &bob)
+        ),
+        (ada_told + changes, bob_told + changes),
+        "a change was told other than once"
+    );
+    stack.finish().await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn gmail_a_label_changed_in_macro_reaches_every_open_app() -> Result<(), Report> {
+    a_label_changed_in_macro_reaches_every_open_app(Provider::Gmail).await
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn outlook_a_category_changed_in_macro_reaches_every_open_app() -> Result<(), Report> {
+    a_label_changed_in_macro_reaches_every_open_app(Provider::Outlook).await
+}
+
 /// The name Macro has stored for the inbox's Gmail label `provider_label`.
 async fn stored_label_name(inbox: &Inbox, provider_label: &str) -> Result<String, Report> {
     let labels = inbox.get("/email/labels").await?.ok()?;
@@ -845,14 +1038,65 @@ async fn stored_label_name(inbox: &Inbox, provider_label: &str) -> Result<String
         .to_owned())
 }
 
-/// Looking at labels reads Gmail's labels again once the inbox's window has
-/// passed, so a label renamed in Gmail reaches Macro and the open app with no
-/// new mail; another look within the window reads Gmail nothing.
+/// Waits until Macro has handled Gmail's latest notification for the inbox:
+/// a notification has been delivered since `delivered` of them, and Macro's
+/// stored history cursor has reached the history id it carries.
+async fn wait_for_gmail_notification(
+    stack: &Stack,
+    inbox: &Inbox,
+    delivered: usize,
+) -> Result<(), Report> {
+    let history_id = eventually("Gmail to notify Macro", DEFAULT_TIMEOUT, async || {
+        let deliveries: Vec<_> = stack
+            .gmail()
+            .push_deliveries()
+            .into_iter()
+            .filter(|delivery| delivery.mailbox == inbox.email())
+            .collect();
+        Ok((deliveries.len() > delivered)
+            .then(|| deliveries.last().map(|delivery| delivery.history_id))
+            .flatten())
+    })
+    .await?;
+    eventually(
+        "Macro to handle Gmail's notification",
+        DEFAULT_TIMEOUT,
+        async || {
+            let stored: String = sqlx::query_scalar(
+                "SELECT history_id FROM email_gmail_histories WHERE link_id = $1",
+            )
+            .bind(inbox.link_id())
+            .fetch_one(stack.db())
+            .await?;
+            Ok((stored.parse::<u64>().unwrap_or_default() >= history_id).then_some(()))
+        },
+    )
+    .await
+}
+
+/// How many notifications Gmail has delivered for the inbox.
+fn gmail_notifications(stack: &Stack, inbox: &Inbox) -> usize {
+    stack
+        .gmail()
+        .push_deliveries()
+        .iter()
+        .filter(|delivery| delivery.mailbox == inbox.email())
+        .count()
+}
+
+/// A label renamed in Gmail within five minutes of Macro's last read of the
+/// labels waits for someone to look at them: Gmail's notification of the
+/// rename reads nothing inside the inbox's window, and neither does a look.
+/// The first look after the window reads the labels, so the new name reaches
+/// Macro and the open app with no new mail; another look within the new
+/// window reads Gmail nothing.
 ///
-/// When this fails: a label renamed or added in Gmail keeps its old name, or
-/// stays missing, in Macro until new mail arrives in that inbox.
+/// When this fails: a label renamed in Gmail soon after Macro last read the
+/// labels keeps its old name in Macro until new mail arrives in that inbox,
+/// or every look reads Gmail's labels again.
 #[tokio::test(flavor = "multi_thread")]
-async fn gmail_a_look_at_labels_finds_a_rename_no_mail_reports() -> Result<(), Report> {
+async fn gmail_a_look_after_the_window_finds_a_rename_its_notification_missed() -> Result<(), Report>
+{
     let stack = Stack::start().await?;
     let ada = stack.user("ada").await?;
     let inbox = ada.link_gmail().await?;
@@ -867,20 +1111,30 @@ async fn gmail_a_look_at_labels_finds_a_rename_no_mail_reports() -> Result<(), R
             })
             .count()
     };
+    let notified = gmail_notifications(&stack, &inbox);
     let label = stack.make_provider_label(&inbox, "Clients").await?;
+    wait_for_gmail_notification(&stack, &inbox, notified).await?;
     stack.end_label_catalog_window(&inbox).await?;
+    // This read of the labels starts the inbox's five-minute window.
     sync_barrier(&inbox, "Before the rename").await?;
     assert_eq!(stored_label_name(&inbox, &label).await?, "Clients");
     let (pushes, reads) = (catalog_pushes(&stack, &inbox), label_reads());
 
-    // Gmail sends no push for a rename, and no mail arrives.
+    // Gmail notifies Macro of the rename, inside the window: nothing reads it.
+    let notified = gmail_notifications(&stack, &inbox);
     gmail.rename_label(inbox.email(), &label, "Customers")?;
+    wait_for_gmail_notification(&stack, &inbox, notified).await?;
+    let look = ada.post("/email/labels/refresh", None).await?;
+    assert_eq!(look.status, 202, "{}", look.text);
+    assert_eq!(label_reads(), reads, "a read inside the window");
+    assert_eq!(stored_label_name(&inbox, &label).await?, "Clients");
+
+    // Five minutes on, with no new mail, a look reads the rename.
     stack.end_label_catalog_window(&inbox).await?;
     let look = ada.post("/email/labels/refresh", None).await?;
     assert_eq!(look.status, 202, "{}", look.text);
     wait_for_catalog_pushes(&stack, &inbox, pushes + 1).await?;
     assert_eq!(stored_label_name(&inbox, &label).await?, "Customers");
-    assert_eq!(label_reads(), reads + 1, "one look reads the labels once");
 
     let look = ada.post("/email/labels/refresh", None).await?;
     assert_eq!(look.status, 202, "{}", look.text);
@@ -888,7 +1142,7 @@ async fn gmail_a_look_at_labels_finds_a_rename_no_mail_reports() -> Result<(), R
     assert_eq!(
         label_reads(),
         reads + 1,
-        "a look within the window read the labels again"
+        "the looks read the labels other than once, after the window"
     );
     stack.finish().await
 }
@@ -922,14 +1176,14 @@ async fn run_category_sync(stack: &Stack, inbox: &Inbox) -> Result<(), Report> {
         },
     )
     .await?;
-    wait_until_category_changes_are_told(stack, inbox).await
+    wait_until_label_changes_are_told(stack, inbox).await
 }
 
-/// Waits until the open app has been told of every category change Macro
-/// stored for the inbox.
-async fn wait_until_category_changes_are_told(stack: &Stack, inbox: &Inbox) -> Result<(), Report> {
+/// Waits until the open apps have been told of every label or category change
+/// Macro stored for the inbox.
+async fn wait_until_label_changes_are_told(stack: &Stack, inbox: &Inbox) -> Result<(), Report> {
     eventually(
-        "the open app to be told of every category change",
+        "the open apps to be told of every label change",
         DEFAULT_TIMEOUT,
         async || {
             let untold: i64 = sqlx::query_scalar(
@@ -972,7 +1226,7 @@ async fn outlook_a_category_made_in_outlook_reaches_the_open_app() -> Result<(),
         &Mail::new("Grace <grace@example.com>", "Board pack", "Attached.").labeled("Board"),
     )?;
     inbox.wait_for_preview("inbox", "Board pack").await?;
-    wait_until_category_changes_are_told(&stack, &inbox).await?;
+    wait_until_label_changes_are_told(&stack, &inbox).await?;
     assert_eq!(
         catalog_pushes(&stack, &inbox),
         before + 2,

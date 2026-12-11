@@ -479,7 +479,7 @@ impl GmailEmulator {
     }
 
     /// Renames a user label, as the mailbox's owner would in Gmail. Gmail
-    /// records no change to any message for it.
+    /// records no change to any message for it, but notifies the watch.
     pub fn rename_label(
         &self,
         email: &str,

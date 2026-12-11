@@ -253,7 +253,9 @@ impl Mailbox {
             return Err(ApiError::conflict("Label name exists or conflicts"));
         }
 
-        Ok(self.add_label(None, name))
+        let label = self.add_label(None, name);
+        self.label_list_changed();
+        Ok(label)
     }
 
     pub(crate) fn rename_label(&mut self, id: &str, name: &str) -> Result<Label, ApiError> {
@@ -263,11 +265,20 @@ impl Mailbox {
             .find(|label| label.id == id && !label.system)
             .ok_or_else(ApiError::not_found)?;
         label.name = name.to_string();
-        Ok(label.clone())
+        let label = label.clone();
+        self.label_list_changed();
+        Ok(label)
+    }
+
+    /// Gmail pushes a notification to the watch when a user label is
+    /// created, renamed or deleted, though no message changed: the mailbox's
+    /// history id moves and `history.list` has no record for it.
+    fn label_list_changed(&mut self) {
+        self.history_id += 1;
     }
 
     /// Deletes a user label and takes it off every message. Gmail records no
-    /// history for the removal.
+    /// history for the removal, but notifies the watch.
     pub(crate) fn delete_label(&mut self, id: &str) -> Result<(), ApiError> {
         let index = self
             .labels
@@ -282,6 +293,7 @@ impl Mailbox {
         for message in self.messages.values_mut() {
             message.labels.remove(id);
         }
+        self.label_list_changed();
         Ok(())
     }
 
