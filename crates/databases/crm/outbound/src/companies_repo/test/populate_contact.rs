@@ -2,6 +2,7 @@ use super::helpers::*;
 use crate::companies_repo::*;
 use crate::no_op_resolver::NoOpCompanyMetadataResolver;
 use crm_core::companies_repo::*;
+use crm_core::email_privacy::EmailPrivacyRepository;
 use crm_core::service::{CrmService, CrmServiceImpl};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
@@ -219,6 +220,195 @@ async fn service_populate_contact_writes_when_domain_differs(pool: PgPool) -> an
     assert_eq!(
         count_companies_for_domain(&pool, team_id, "acme.example.com").await?,
         1
+    );
+    Ok(())
+}
+
+/// A selected mailbox shares whole matching threads, but only what it selected
+/// becomes a CRM record from its mail.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn selected_mailbox_creates_records_only_for_what_it_selected(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team_id = Uuid::now_v7();
+    let owner_id = "macro|owner@example.com";
+    seed_team(&pool, team_id, owner_id).await?;
+    enable_crm_for_team(&pool, team_id).await?;
+    let link_id = insert_email_link(&pool, owner_id, "owner@example.com").await?;
+    consent_to_mailbox(&pool, team_id, link_id).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+
+    let now = chrono::Utc::now();
+    let thread = insert_interaction(&pool, link_id, "alice@acme.example.com", now, true).await?;
+    let bystander = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_contacts(id,link_id,email_address) VALUES($1,$2,'carol@vendor.example.com')",
+        bystander,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_message_recipients(message_id,contact_id,recipient_type) SELECT id,$2,'CC' FROM email_messages WHERE thread_id=$1",
+        thread,
+        bystander
+    )
+    .execute(&pool)
+    .await?;
+
+    let picked = insert_company(&pool, team_id, true, &["picked.example.com"]).await?;
+    let known =
+        insert_contact_with_source(&pool, picked, "known@picked.example.com", link_id).await?;
+    sqlx::query!(
+        "INSERT INTO crm_contact_emails(contact_id,email) VALUES($1,'known@home.example.com')",
+        known
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO crm_email_rule_revisions(team_id,user_id,revision,link_id,schema_version,definition)
+           VALUES($1,$2,1,$3,1,'{"schema_version":1,"include":[]}'::jsonb)"#,
+        team_id,
+        owner_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_email_rule_domains(team_id,user_id,revision,domain) VALUES($1,$2,1,'acme.example.com')",
+        team_id,
+        owner_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_email_rule_addresses(team_id,user_id,revision,address) VALUES($1,$2,1,'dana@person.example.com')",
+        team_id,
+        owner_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_email_rule_contacts(team_id,user_id,revision,contact_id) VALUES($1,$2,1,$3)",
+        team_id,
+        owner_id,
+        known
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_email_rule_companies(team_id,user_id,revision,company_id) VALUES($1,$2,1,$3)",
+        team_id,
+        owner_id,
+        picked
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_email_rule_threads(team_id,user_id,revision,thread_id) VALUES($1,$2,1,$3)",
+        team_id,
+        owner_id,
+        thread
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_email_consent SET enabled=FALSE WHERE team_id=$1 AND link_id=$2",
+        team_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_email_consent SET mode='selected',selected_enabled=TRUE,active_rule_revision=1 WHERE team_id=$1 AND link_id=$2",
+        team_id,
+        link_id
+    )
+    .execute(&pool)
+    .await?;
+
+    for (address, admitted) in [
+        ("alice@acme.example.com", true),
+        ("bob@eu.acme.example.com", true),
+        ("dana@person.example.com", true),
+        ("known@home.example.com", true),
+        ("zed@picked.example.com", true),
+        ("carol@vendor.example.com", false),
+        ("eve@notacme.example.com", false),
+    ] {
+        assert_eq!(
+            repo.may_contribute_contact(team_id, link_id, address)
+                .await?,
+            admitted,
+            "{address}"
+        );
+    }
+
+    sqlx::query!("UPDATE crm_contacts SET hidden=TRUE WHERE id=$1", known)
+        .execute(&pool)
+        .await?;
+    assert!(
+        !repo
+            .may_contribute_contact(team_id, link_id, "known@home.example.com")
+            .await?,
+        "a hidden contact selects nothing for a member"
+    );
+    sqlx::query!(
+        "UPDATE team_user SET team_role='admin' WHERE team_id=$1 AND user_id=$2",
+        team_id,
+        owner_id
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        repo.may_contribute_contact(team_id, link_id, "known@home.example.com")
+            .await?
+    );
+    sqlx::query!(
+        "UPDATE team_user SET team_role='member' WHERE team_id=$1 AND user_id=$2",
+        team_id,
+        owner_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!("UPDATE crm_contacts SET hidden=FALSE WHERE id=$1", known)
+        .execute(&pool)
+        .await?;
+    sqlx::query!("UPDATE crm_companies SET hidden=TRUE WHERE id=$1", picked)
+        .execute(&pool)
+        .await?;
+    for address in ["zed@picked.example.com", "known@home.example.com"] {
+        assert!(
+            !repo
+                .may_contribute_contact(team_id, link_id, address)
+                .await?,
+            "a hidden company selects nothing for a member: {address}"
+        );
+    }
+
+    for address in ["carol@vendor.example.com", "alice@acme.example.com"] {
+        service
+            .populate_contact(
+                &team_id,
+                &link_id,
+                "owner@example.com",
+                address,
+                None,
+                now,
+                now,
+                true,
+            )
+            .await?;
+    }
+    assert_eq!(
+        count_companies_for_domain(&pool, team_id, "acme.example.com").await?,
+        1
+    );
+    assert_eq!(
+        count_companies_for_domain(&pool, team_id, "vendor.example.com").await?,
+        0,
+        "a participant the mailbox didn't select stays out of CRM though its thread is shared"
     );
     Ok(())
 }

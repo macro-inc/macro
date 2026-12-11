@@ -14,7 +14,7 @@ use entity_access_core::models::MemberTeamRole;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-pub(super) const POLICY_EFFECT: &str = "A matching participant shares the whole thread, including other participants and eligible past and future messages. Contact and company targets follow live records. Private threads and other exclusions always win. Other members may contribute their own copies. Narrowing or withdrawing keeps CRM records and interaction dates.";
+pub(super) const POLICY_EFFECT: &str = "A matching participant shares the whole thread, including other participants and eligible past and future messages. Only people matching a selected address, contact, domain or company (subdomains included) become or update CRM records from this mailbox; other participants, and thread selectors, create none. Contact and company targets follow live records. Private threads and other exclusions always win. Other members may contribute their own copies. Narrowing or withdrawing keeps CRM records and interaction dates.";
 
 pub(super) fn canonical_rules(mut rules: EmailRuleSet) -> Result<EmailRuleSet, CrmError> {
     rules

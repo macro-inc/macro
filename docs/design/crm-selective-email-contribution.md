@@ -241,7 +241,9 @@ Retain all-mail and add selected consent. Suggested effect copy:
 
 > Share full past and future email threads from this primary mailbox when a
 > selected thread, address, contact or company domain matches. A matching
-> participant shares the whole thread, including other participants. Contact and
+> participant shares the whole thread, including other participants, but only
+> people matching a selected address, contact, domain or company become or update
+> CRM records from this mailbox. Contact and
 > company selections follow their current addresses and domains. Exclusions still
 > apply. Other members may contribute their own copies. Narrowing hides your
 > ineligible contributions but keeps CRM records and prior interaction dates.

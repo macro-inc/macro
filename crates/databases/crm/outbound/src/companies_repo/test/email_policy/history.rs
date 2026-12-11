@@ -367,7 +367,7 @@ async fn sent_pass_creates_companies_before_received_only_contacts_and_view_deni
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn selected_history_shares_other_thread_participants_and_private_exceptions_veto_later_effects(
+async fn selected_history_records_only_selected_participants_and_private_exceptions_veto_later_effects(
     pool: PgPool,
 ) -> anyhow::Result<()> {
     let (repo, service, old) = scheduled(&pool).await?;
@@ -379,32 +379,53 @@ async fn selected_history_shares_other_thread_participants_and_private_exception
         true,
     )
     .await?;
-    let participant = Uuid::now_v7();
-    sqlx::query!("INSERT INTO email_contacts(id,link_id,email_address) VALUES($1,$2,'chosen@elsewhere.example.com')",participant,old.link_id).execute(&pool).await?;
-    sqlx::query!("INSERT INTO email_message_recipients(message_id,contact_id,recipient_type) SELECT id,$2,'CC' FROM email_messages WHERE thread_id=$1",thread,participant).execute(&pool).await?;
+    for address in [
+        "chosen@elsewhere.example.com",
+        "later@elsewhere.example.com",
+    ] {
+        let participant = Uuid::now_v7();
+        sqlx::query!(
+            "INSERT INTO email_contacts(id,link_id,email_address) VALUES($1,$2,$3)",
+            participant,
+            old.link_id,
+            address
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!("INSERT INTO email_message_recipients(message_id,contact_id,recipient_type) SELECT id,$2,'CC' FROM email_messages WHERE thread_id=$1",thread,participant).execute(&pool).await?;
+    }
     selected(&pool, &old, 1).await?;
-    sqlx::query!("INSERT INTO crm_email_rule_addresses(team_id,user_id,revision,address) VALUES($1,$2,1,'chosen@elsewhere.example.com')",old.team_id,old.user_id).execute(&pool).await?;
+    sqlx::query!("INSERT INTO crm_email_rule_addresses(team_id,user_id,revision,address) VALUES($1,$2,1,'chosen@elsewhere.example.com'),($1,$2,1,'later@elsewhere.example.com')",old.team_id,old.user_id).execute(&pool).await?;
     service.history_page(&old).await?;
     let request = stored(&repo, &old).await?.unwrap().request;
-    service
-        .populate_history_contact(
-            request.team_id,
-            request.link_id,
-            "owner@example.com",
-            "other@sample.example.com",
-            None,
-            EmailHistoryAuthority::Policy(request.generation),
-            false,
-        )
-        .await?;
+    let contacts = || {
+        let pool = pool.clone();
+        async move {
+            sqlx::query_scalar!(
+                r#"SELECT email AS "email!" FROM crm_contacts WHERE team_id=$1 ORDER BY email"#,
+                request.team_id
+            )
+            .fetch_all(&pool)
+            .await
+        }
+    };
+    for address in ["other@sample.example.com", "chosen@elsewhere.example.com"] {
+        service
+            .populate_history_contact(
+                request.team_id,
+                request.link_id,
+                "owner@example.com",
+                address,
+                None,
+                EmailHistoryAuthority::Policy(request.generation),
+                false,
+            )
+            .await?;
+    }
     assert_eq!(
-        sqlx::query_scalar!(
-            "SELECT count(*) FROM crm_contacts WHERE team_id=$1",
-            request.team_id
-        )
-        .fetch_one(&pool)
-        .await?,
-        Some(1)
+        contacts().await?,
+        ["chosen@elsewhere.example.com"],
+        "the matching thread is shared whole, but only the selected participant becomes a record"
     );
     sqlx::query!("INSERT INTO crm_email_thread_exclusions(team_id,user_id,link_id,thread_id) VALUES($1,$2,$3,$4)",request.team_id,request.user_id,request.link_id,thread).execute(&pool).await?;
     service
@@ -412,20 +433,15 @@ async fn selected_history_shares_other_thread_participants_and_private_exception
             request.team_id,
             request.link_id,
             "owner@example.com",
-            "chosen@elsewhere.example.com",
+            "later@elsewhere.example.com",
             None,
             EmailHistoryAuthority::Policy(request.generation),
             false,
         )
         .await?;
     assert_eq!(
-        sqlx::query_scalar!(
-            "SELECT count(*) FROM crm_contacts WHERE team_id=$1",
-            request.team_id
-        )
-        .fetch_one(&pool)
-        .await?,
-        Some(1),
+        contacts().await?,
+        ["chosen@elsewhere.example.com"],
         "veto keeps records but prevents new population"
     );
     Ok(())

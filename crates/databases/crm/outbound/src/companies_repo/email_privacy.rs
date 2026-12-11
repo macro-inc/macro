@@ -527,8 +527,8 @@ impl CompaniesRepositoryImpl {
     /// Whether the mailbox may contribute this address at all: a live consented
     /// mailbox (member primary/secondary or promoted shared inbox with a live team
     /// delegate), consent (in a queued worker's exact generation), an unblocked
-    /// domain, and not one of the owner's own addresses or internal domains.
-    /// It reads no message history.
+    /// domain, not one of the owner's own addresses or internal domains, and for
+    /// a selected mailbox an address its rules select. It reads no message history.
     async fn admitted(
         conn: &mut PgConnection,
         team: Uuid,

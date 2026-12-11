@@ -1316,7 +1316,9 @@ format** keep it. There is no separate Validate button or visual
 rule builder. Contact and company rules follow current records;
 company rules include current company domains only, so add people with contact
 rules. A matching rule shares the whole thread, including past and future
-messages, subject to exclusions.
+messages, subject to exclusions, but only people matching a selected address,
+contact, domain or company become or update CRM records from that mailbox;
+other participants, and thread rules, create none.
 
 After a conflict, the draft stays visible and saving is disabled. **View current
 rules** loads the current policy for comparison; explicitly acknowledge that

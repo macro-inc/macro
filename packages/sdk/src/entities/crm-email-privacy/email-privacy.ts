@@ -227,7 +227,9 @@ export class CrmEmailPrivacyNamespace {
 
   /**
    * Activate a complete replacement directly as the member; this shares eligible past and future whole threads.
-   * One matching participant includes the whole thread. Contacts and companies
+   * One matching participant includes the whole thread, but only people matching a
+   * selected address, contact, domain or company become or update CRM records from
+   * this mailbox; other participants, and thread selectors, create none. Contacts and companies
    * resolve live, while private threads and other exclusions always win. An empty
    * list selects nothing. Previously created CRM records remain after narrowing.
    * Ordinary member-authorized agents may activate without a separate human

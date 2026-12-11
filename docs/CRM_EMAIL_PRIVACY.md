@@ -350,6 +350,22 @@ The contributor's CRM viewing preference does not revoke contribution. Team and
 personal domain vetoes and private-thread exceptions still win, and another
 contributor's mailbox-local copy is evaluated independently.
 
+Selected mailboxes also scope records. Population creates or updates a company or
+contact from a selected mailbox only when the participant's address is a selected
+address, a current address of a selected contact, or at a selected domain or
+current company domain (dot-boundary subdomains included). A hidden contact,
+a contact of a hidden company, or a hidden company counts only when the
+mailbox's role sees hidden records, as in thread eligibility. Other participants
+of a shared thread, and every participant of a thread selected only by its ID,
+become no records from that mailbox; their mail is still shared on the records
+that exist. The check is one predicate in population admission
+(`companies_repo/email_privacy/admission.sql`), which live, history and personal
+population run before writing. The locked write-time recheck doesn't repeat it:
+population holds the team's shared email lock from admission to commit, and
+rule, contact-address, company-domain and hide changes take it exclusively. All-mail
+mailboxes are unchanged, and a teammate sharing all mail can still create those
+records.
+
 `EmailPrivacyService` in the CRM domain validates domains and authorizes typed team
 receipts. The Axum GET/PUT `/crm/email-privacy` adapters extract identity,
 forward a command, and map the response. Thread controls use

@@ -339,7 +339,8 @@ pub trait EmailPrivacyRepository: Clone + Send + Sync + 'static {
     }
 
     /// Admission check before metadata enrichment or contact ingestion:
-    /// mailbox, membership, consent and the contact's domain. It reads no
+    /// mailbox, membership, consent, the contact's domain and, for a selected
+    /// mailbox, whether the address matches its selection. It reads no
     /// message history; population checks eligible history in its own
     /// transaction.
     fn may_contribute_contact(
