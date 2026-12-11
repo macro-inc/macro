@@ -15,9 +15,6 @@ use tracing_subscriber::{
 };
 use url::Url;
 
-// The us-east-1 RDS bundle also pinned by the database collector.
-const RDS_CA: &[u8] =
-    include_bytes!("../backfill_markdown_content_location/rds-us-east-1-bundle.pem");
 // Both the queue and the drain notification use the selected PostgreSQL pool.
 pub(crate) const QUEUE: &str = "released_email_attachment_documents";
 const DATABASE: &str = "macrodb";
@@ -141,7 +138,7 @@ impl Target {
             .password(&password)
             .database(DATABASE)
             .ssl_mode(PgSslMode::VerifyFull)
-            .ssl_root_cert_from_pem(RDS_CA.to_vec())
+            .ssl_root_cert_from_pem(macro_db_operator::RDS_CA_BUNDLE.to_vec())
             .application_name("enqueue_orphaned_email_attachments");
         if !apply {
             options = options.options([("default_transaction_read_only", "on")]);

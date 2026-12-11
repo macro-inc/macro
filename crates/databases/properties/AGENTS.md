@@ -4,6 +4,7 @@ Entity property definitions, options, values and CRM stages. Publishes to
 `macro.properties`; read `README.md` before changing writes. Soup owns sort/group
 SQL; keep definition authorization consistent.
 Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+Operator binaries: [`cli`](cli/AGENTS.md).
 
 ## Checks
 

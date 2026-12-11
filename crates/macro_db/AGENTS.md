@@ -15,6 +15,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | --- | --- |
 | [`macro_db_client`](macro_db_client/AGENTS.md) | The database client crate for MacroDB, owning its migrations and most of the compile-time-checked queries used across Rust services. |
 | [`macro_db_migrator`](macro_db_migrator/AGENTS.md) | MacroDB's embedded SQLx migrator (`MACRO_DB_MIGRATIONS`), without the database client. |
+| [`macro_db_operator`](macro_db_operator/AGENTS.md) | Hosted MacroDB connections for operator CLIs: Secrets Manager URL, RDS target check, pinned CA, safe logging. |
 
 ## Gotchas
 

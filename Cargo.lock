@@ -10608,6 +10608,7 @@ dependencies = [
  "kafka_util",
  "lexical_client",
  "macro_aws_config",
+ "macro_db_operator",
  "macro_env",
  "macro_env_var",
  "macro_event_broker_core",
@@ -18767,6 +18768,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "macro_db_operator"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-sdk-secretsmanager",
+ "macro_aws_config",
+ "sqlx",
+ "tracing",
+ "tracing-subscriber",
+ "url",
+ "workspace-hack",
+]
+
+[[package]]
 name = "macro_entrypoint"
 version = "0.1.0"
 dependencies = [
@@ -22976,6 +22991,23 @@ dependencies = [
  "serde_json",
  "sqlx",
  "thiserror 2.0.18",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "properties_cli"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "aws-sdk-secretsmanager",
+ "clap",
+ "macro_db_migrator",
+ "macro_db_operator",
+ "sqlx",
+ "system_properties_core",
+ "tokio",
  "tracing",
  "uuid",
  "workspace-hack",

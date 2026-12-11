@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT DISTINCT user_id AS \"user_id!\" FROM task_catalog_bindings\n        WHERE scope_kind = 'personal' AND user_id > $1\n        ORDER BY user_id\n        LIMIT $2\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "5cc88ea30018ff1aee960902e9042da0f80d70830d2efc6cbea0d7dd5b6ca966"
+}

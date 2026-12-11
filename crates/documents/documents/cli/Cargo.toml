@@ -14,6 +14,7 @@ documents_outbound = {workspace = true, features = ["ai_tools", "schema", "backf
 lexical_client = {workspace = true}
 service_urls = { workspace = true }
 macro_aws_config = {workspace = true, features = ["s3"]}
+macro_db_operator = {workspace = true}
 macro_env = {workspace = true}
 serde_json = {workspace = true}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}

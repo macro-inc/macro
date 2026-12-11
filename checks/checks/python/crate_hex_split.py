@@ -217,6 +217,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/integrations/webhook_signature": "not_hexagonal",
     "crates/macro_db/macro_db_client": "platform",
     "crates/macro_db/macro_db_migrator": "platform",
+    "crates/macro_db/macro_db_operator": "platform",
     "crates/notifications/github_pr_notification_types": "types",
     "crates/notifications/model_notifications": "types",
     "crates/notifications/notification_inbox": "no_inbound",

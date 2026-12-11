@@ -1,0 +1,15 @@
+[package]
+edition = "2024"
+name = "macro_db_operator"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+anyhow = { workspace = true }
+aws-sdk-secretsmanager = { workspace = true }
+macro_aws_config = { workspace = true }
+sqlx = { workspace = true, features = ["postgres", "runtime-tokio-rustls"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+url = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }

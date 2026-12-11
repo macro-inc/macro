@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT id FROM property_options\n        WHERE property_definition_id = $1\n            AND owner_user_id IS NULL\n            AND owner_team_id IS NULL\n        ORDER BY display_order, id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "306e4be636dfcb1e8b487aa94be53c0c4cc74f24be70ec02db13f2d1607e3113"
+}

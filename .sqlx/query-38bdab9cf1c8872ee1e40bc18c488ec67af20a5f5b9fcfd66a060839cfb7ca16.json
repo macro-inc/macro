@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO property_options (\n                id, property_definition_id, display_order, string_value, color,\n                option_group, owner_user_id, owner_team_id, source_option_id\n            )\n            SELECT copy.id, system.property_definition_id, system.display_order,\n                system.string_value, system.color, system.option_group, $1, $2, system.id\n            FROM unnest($3::UUID[], $4::UUID[]) AS copy(id, system_id)\n            JOIN property_options system ON system.id = copy.system_id\n            ON CONFLICT DO NOTHING\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "38bdab9cf1c8872ee1e40bc18c488ec67af20a5f5b9fcfd66a060839cfb7ca16"
+}

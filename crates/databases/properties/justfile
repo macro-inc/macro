@@ -1,0 +1,4 @@
+# Run the Status catalog switch: `just status_catalog_switch dev` previews;
+# add --apply to write, --undo to move back. See docs/runbooks/status-catalog-switch.md.
+status_catalog_switch ENV *FLAGS:
+    cargo run -p properties_cli --bin status_catalog_switch -- --env {{ ENV }} {{ FLAGS }}

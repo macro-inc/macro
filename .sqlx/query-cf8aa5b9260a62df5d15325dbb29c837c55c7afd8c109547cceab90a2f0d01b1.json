@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH RECURSIVE teams (team_id, position) AS (\n            (\n                SELECT team_id, 1::BIGINT FROM task_catalog_bindings\n                WHERE scope_kind = 'team'\n                    AND team_id > COALESCE($1, '00000000-0000-0000-0000-000000000000'::UUID)\n                ORDER BY team_id\n                LIMIT 1\n            )\n            UNION ALL\n            SELECT (\n                SELECT next.team_id FROM task_catalog_bindings next\n                WHERE next.scope_kind = 'team' AND next.team_id > teams.team_id\n                ORDER BY next.team_id\n                LIMIT 1\n            ), teams.position + 1\n            FROM teams\n            WHERE teams.team_id IS NOT NULL AND teams.position < $2\n        )\n        SELECT team_id AS \"team_id!\" FROM teams WHERE team_id IS NOT NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "cf8aa5b9260a62df5d15325dbb29c837c55c7afd8c109547cceab90a2f0d01b1"
+}

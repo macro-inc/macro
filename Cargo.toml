@@ -280,6 +280,7 @@ members = [
   "crates/databases/forms/core",
   "crates/databases/forms/inbound",
   "crates/databases/forms/outbound",
+  "crates/databases/properties/cli",
   "crates/databases/properties/core",
   "crates/databases/properties/inbound",
   "crates/databases/properties/outbound",
@@ -1413,6 +1414,7 @@ macro_config_derive = { path = "crates/platform/config/macro_config_derive" }
 macro_cors = { path = "crates/platform/http/macro_cors" }
 macro_db_client = { path = "crates/macro_db/macro_db_client", default-features = false }
 macro_db_migrator = { path = "crates/macro_db/macro_db_migrator" }
+macro_db_operator = { path = "crates/macro_db/macro_db_operator" }
 macro_entrypoint = { path = "crates/platform/macro_entrypoint" }
 macro_env = { path = "crates/platform/config/macro_env" }
 macro_env_var = { path = "crates/platform/config/macro_env_var" }

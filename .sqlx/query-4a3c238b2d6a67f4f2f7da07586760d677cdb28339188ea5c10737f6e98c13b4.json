@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            CASE WHEN $3 THEN copy.id ELSE copy.source_option_id END AS \"from_id!\",\n            CASE WHEN $3 THEN copy.source_option_id ELSE copy.id END AS \"to_id!\"\n        FROM property_options copy\n        WHERE copy.property_definition_id = $5\n            AND copy.string_value IS NOT NULL\n            AND COALESCE(copy.owner_user_id, '') = COALESCE($1, '')\n            AND COALESCE(copy.owner_team_id, '00000000-0000-0000-0000-000000000000'::UUID)\n                = COALESCE($2, '00000000-0000-0000-0000-000000000000'::UUID)\n            AND copy.source_option_id = ANY($4)\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "from_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "to_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Bool",
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "4a3c238b2d6a67f4f2f7da07586760d677cdb28339188ea5c10737f6e98c13b4"
+}

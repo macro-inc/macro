@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE entity_properties status\n        SET values = jsonb_set(status.values, '{value}', jsonb_build_array(mapping.to_id)),\n            status_option_group = target.option_group,\n            status_source_option_id = target.source_option_id,\n            updated_at = now()\n        FROM unnest($1::UUID[], $2::UUID[]) AS mapping(from_id, to_id)\n        JOIN property_options target ON target.id = mapping.to_id\n        WHERE status.id = ANY($3)\n            AND status.values->'value'->>0 = mapping.from_id::TEXT\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "058d6e396db78688cf741365bfddfc4c09bb42bf47724580674e0aa22f3c7c44"
+}

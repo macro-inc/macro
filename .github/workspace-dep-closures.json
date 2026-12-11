@@ -12618,6 +12618,7 @@
       "crates/integrations/github_pull_requests",
       "crates/integrations/github_pull_requests/core",
       "crates/macro_db/macro_db_client",
+      "crates/macro_db/macro_db_operator",
       "crates/platform/auth/macro_authorization",
       "crates/platform/auth/macro_authorization/core",
       "crates/platform/config/feature_flags",
@@ -21014,6 +21015,12 @@
       "crates/macro_db/macro_db_migrator",
       "crates/workspace_hack"
     ],
+    "macro_db_operator": [
+      "crates/aws/macro_aws_config",
+      "crates/macro_db/macro_db_operator",
+      "crates/platform/config/macro_env_var",
+      "crates/workspace_hack"
+    ],
     "macro_entrypoint": [
       "crates/platform/config/macro_env",
       "crates/platform/config/macro_env_var",
@@ -22975,6 +22982,20 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/permissions_types",
+      "crates/types/models/properties_types",
+      "crates/types/primitives/cowlike",
+      "crates/workspace_hack"
+    ],
+    "properties_cli": [
+      "crates/aws/macro_aws_config",
+      "crates/databases/properties",
+      "crates/databases/properties/cli",
+      "crates/databases/system_properties",
+      "crates/databases/system_properties/core",
+      "crates/macro_db/macro_db_operator",
+      "crates/platform/config/macro_env_var",
+      "crates/types/ids/macro_user_id",
+      "crates/types/models/document_sub_type",
       "crates/types/models/properties_types",
       "crates/types/primitives/cowlike",
       "crates/workspace_hack"

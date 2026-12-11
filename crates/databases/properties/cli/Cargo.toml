@@ -1,0 +1,20 @@
+[package]
+name = "properties_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+anyhow = {workspace = true}
+aws-sdk-secretsmanager = {workspace = true}
+clap = {workspace = true, features = ["derive"]}
+macro_db_operator = {workspace = true}
+sqlx = {workspace = true, features = ["postgres", "runtime-tokio-rustls", "uuid"]}
+system_properties_core = {workspace = true}
+tokio = {workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"]}
+tracing = {workspace = true}
+uuid = {workspace = true, features = ["v7"]}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+macro_db_migrator = {workspace = true}
