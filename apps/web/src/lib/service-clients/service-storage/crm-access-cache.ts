@@ -1,4 +1,3 @@
-import { perfMark } from '@app/observability/perf-marks';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -7,14 +6,8 @@ import {
   registerResponseObserver,
 } from '@core/util/response-observers';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
-import {
-  initialCacheRetirement,
-  startupAuthorityHint,
-} from '@graphql-cache/generation-mirror';
-import type { CacheHost } from '@graphql-cache/host/types';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import { fetchUserInfo } from '@queries/auth/user-info';
 import { queryClient, queryPersistence } from '@queries/client';
 import {
   retiredByCrmDenialIn,
@@ -26,7 +19,6 @@ import { focusManager, onlineManager } from '@tanstack/solid-query';
 import { dssFetch } from './client';
 import {
   type CrmAccessProof,
-  type CrmRetirementScope,
   configureCrmAccessAuthority,
   crmAccessAuthority,
   isCrmPolicy,
@@ -38,7 +30,6 @@ type CrmSignalHint = {
   visibilityRevision?: number;
 };
 
-let host: CacheHost | undefined;
 let installed = false;
 const HINT_RETRY_MIN_MS = 1_000;
 const HINT_RETRY_MAX_MS = 5 * 60_000;
@@ -132,22 +123,16 @@ async function fetchProof(timeoutMs: number): Promise<CrmAccessProof> {
   };
 }
 
-function retireVisibleSnapshots(
-  scope: CrmRetirementScope | undefined,
-  generation: string
-) {
+/** What a denial or a team change retires. */
+export function retireCrmAccess(generation: string) {
   return Telemetry.span('crm.access.retire', async (span) => {
-    span.setAttr('crm.access.scope', scope ?? 'none');
+    span.setAttr('crm.access.scope', 'permission');
     span.setAttr('crm.access.generation', generation);
-    await retireUnder(span, scope, generation);
+    await retireUnder(span, generation);
   });
 }
 
-async function retireUnder(
-  span: Span,
-  scope: CrmRetirementScope | undefined,
-  generation: string
-) {
+async function retireUnder(span: Span, generation: string) {
   try {
     await cacheSessionGeneration.transition(async () => {
       // Cancel every pre-transition query; mutations retain their real server outcome.
@@ -158,12 +143,9 @@ async function retireUnder(
       // goes, as after an account change; a denial keeps only the owner's
       // privacy controls, the signed-in identity and, in the same team, the
       // team.
-      if (scope)
-        await span.span('crm.access.retire_persisted', () =>
-          queryPersistence.retire(
-            scope === 'session' ? () => true : permissionRetirement()
-          )
-        );
+      await span.span('crm.access.retire_persisted', () =>
+        queryPersistence.retire(permissionRetirement())
+      );
     }, generation);
   } finally {
     // Failed disk pruning remains quarantined, but fresh server reads can still
@@ -259,58 +241,10 @@ function refreshHint(hint: CrmSignalHint) {
   fireAndForget(work, 'crm.access.hint');
 }
 
-function install() {
+export function installCrmAccess() {
   if (installed) return;
   installed = true;
-  configureCrmAccessAuthority({
-    initialize(generation) {
-      cacheSessionGeneration.initialize(generation);
-      // urql keeps its observers and rereads only queries whose original
-      // startup write stamp was rejected by the shared owner.
-    },
-    restore: (authority) => {
-      const scope = initialCacheRetirement(startupAuthorityHint, authority);
-      if (scope)
-        perfMark('cache.generation-baseline', {
-          mirrorMatches: false,
-          retirement: scope,
-        });
-      else if (authority.policy?.endsWith(':denied'))
-        // This page restored nothing under the denial it began with. Another
-        // window may still have written after the prune: drop that from disk.
-        fireAndForget(queryPersistence.pruneExcluded(), 'crm.access.sweep');
-      return scope ?? 'none';
-    },
-    fetchProof,
-    retire: retireVisibleSnapshots,
-    async bindAccount(owner, generation, account) {
-      const context = Telemetry.captureContext();
-      const target = host;
-      if (
-        !target ||
-        target.authority !== owner ||
-        crmAccessAuthority.account() !== account
-      )
-        throw new StaleCacheAuthorityError();
-      // Only fresh authenticated identity may bind a restored anonymous profile.
-      const identity = await fetchUserInfo({ fresh: true });
-      if (
-        !identity.authenticated ||
-        identity.userId !== account ||
-        target !== host ||
-        crmAccessAuthority.account() !== account
-      )
-        throw new StaleCacheAuthorityError();
-      await context.run(() =>
-        target.writeQuery({
-          query: '{ user { id } }',
-          data: { user: { id: account } },
-          identity: account,
-          generation,
-        })
-      );
-    },
-  });
+  configureCrmAccessAuthority({ fetchProof });
   focusManager.subscribe((focused) => {
     if (focused) refresh();
   });
@@ -390,37 +324,12 @@ function install() {
   });
 }
 
-export function installCrmCacheHost(next: CacheHost | undefined) {
-  install();
-  const previous = crmAccessAuthority.snapshot();
-  // A lost transport is not a new account or permission policy. Keep the
-  // same-account baseline while the network owner verifies access again;
-  // otherwise its empty policy retires every cached view's data.
-  const detachedSameAccount =
-    next === undefined &&
-    previous?.account != null &&
-    previous.account === crmAccessAuthority.account();
-  host = next;
-  crmAccessAuthority.setHost(
-    next?.disabled ? undefined : next?.authority,
-    next?.paused || detachedSameAccount ? previous : undefined
-  );
-}
-
-/** Local owner initialization only; permission verification starts after login. */
-export function initializeCrmCacheOwner() {
-  install();
-  return crmAccessAuthority.initialize();
-}
-
-export function setCrmAccessSession(account: string | undefined, epoch = 0) {
-  install();
-  if (crmAccessAuthority.setSession(account, epoch)) {
-    hintSession += 1;
-    hintFailures = 0;
-    hintRefresh = undefined;
-    hintRerun = false;
-    lastMismatchedHint = undefined;
-    refresh();
-  }
+/** A new login or account proves access again from scratch. */
+export function restartCrmAccess() {
+  hintSession += 1;
+  hintFailures = 0;
+  hintRefresh = undefined;
+  hintRerun = false;
+  lastMismatchedHint = undefined;
+  refresh();
 }

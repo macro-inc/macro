@@ -6,6 +6,7 @@ import {
   type CacheAuthorityHost,
   StaleCacheAuthorityError,
 } from './authority';
+import { createCacheSession } from './cache-session';
 import { initialCacheRetirement } from './generation-mirror';
 import { createSessionGeneration } from './session-generation';
 
@@ -33,21 +34,21 @@ function startup(mirror: CacheAuthority | undefined, current: CacheAuthority) {
     transition: vi.fn(),
   };
   const initialize = vi.fn((next: string) => generation.initialize(next));
-  const authority = createCrmAccessAuthority({
+  const session = createCacheSession({
     initialize,
     restore: (next) => initialCacheRetirement(mirror, next),
     retire,
-    fetchProof,
   });
-  authority.setHost(owner);
-  authority.setSession('viewer');
+  createCrmAccessAuthority({ session, fetchProof });
+  session.setHost(owner);
+  session.setSession('viewer');
   const captured = generation.capture();
   const guard = (response: Response) =>
     guardResponseBody(response, () => {
       if (!generation.isCurrent(captured)) throw new StaleCacheAuthorityError();
     });
   return {
-    authority,
+    session,
     generation,
     cleanup,
     retire,
@@ -72,7 +73,7 @@ it('decodes REST, PDF and image bodies across a same-access stale hint without r
       headers: { 'Content-Type': 'image/png' },
     })
   );
-  await state.authority.initialize();
+  await state.session.initialize();
   await expect(json.json()).resolves.toEqual({ subject: 'Personal mail' });
   expect(new TextDecoder().decode(await pdf.arrayBuffer())).toBe('%PDF-1.7');
   await expect(image.blob()).resolves.toMatchObject({
@@ -135,7 +136,7 @@ it.each([
     const state = startup(mirror, owner);
     const json = state.guard(Response.json({ subject: 'Previous content' }));
     const binary = state.guard(new Response(new Uint8Array([137, 80, 78, 71])));
-    await state.authority.initialize();
+    await state.session.initialize();
     await Promise.all(state.retire.mock.results.map((result) => result.value));
     expect(state.retire).toHaveBeenCalledExactlyOnceWith(
       scope,
@@ -168,7 +169,7 @@ it.each([
     state.generation.onChanged(changed);
     const response = state.guard(Response.json({ subject: 'Personal mail' }));
 
-    await state.authority.initialize();
+    await state.session.initialize();
 
     await expect(response.json()).resolves.toEqual({
       subject: 'Personal mail',

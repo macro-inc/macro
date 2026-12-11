@@ -1,4 +1,8 @@
 import {
+  cacheSession,
+  configureCacheSession,
+} from '@graphql-cache/cache-session';
+import {
   configureCrmAccessAuthority,
   crmAccessAuthority,
 } from '@service-storage/crm-access-authority';
@@ -39,13 +43,13 @@ it('persists mail before the first proof and retires it only on proven denial', 
   const fetchProof = vi.fn(async (): Promise<string> => {
     throw new TypeError('offline');
   });
-  configureCrmAccessAuthority({
-    fetchProof,
+  configureCrmAccessAuthority({ fetchProof });
+  configureCacheSession({
     retire: async (scope) => {
       if (scope) await queryPersistence.retire(retiredByCrmDenial);
     },
   });
-  crmAccessAuthority.setSession('viewer');
+  cacheSession.setSession('viewer');
   const keys = [
     ['email', 'threadMessages', 'messages', 'owned-thread'],
     ['email', 'threadMessages', 'messages', 'crm-shared-thread'],

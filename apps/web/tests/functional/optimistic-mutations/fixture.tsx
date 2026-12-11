@@ -17,8 +17,8 @@ import { useInFlightEntityPropertyOptions } from '@queries/properties/in-flight-
 import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
 import { createGraphqlGroupedSoupItemsQuery } from '@queries/soup/graphql/grouped-items';
 import { createGraphqlSoupItemsQuery } from '@queries/soup/graphql/items';
+import { installCacheSessionHost } from '@service-storage/cache-session-host';
 import { crmAccessAuthority } from '@service-storage/crm-access-authority';
-import { installCrmCacheHost } from '@service-storage/crm-access-cache';
 import {
   EntityPropertiesDocument,
   RenameEntitiesDocument,
@@ -433,7 +433,7 @@ const api = {
     const host = getGraphqlCacheHost();
     // Match production fallback ordering: detach authority before disposing the
     // host, then let the real controller verify fresh network-only access.
-    installCrmCacheHost(undefined);
+    installCacheSessionHost(undefined);
     host?.dispose();
   },
   hasCache: () => !!getGraphqlCacheHost(),

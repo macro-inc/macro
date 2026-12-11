@@ -136,7 +136,7 @@ async function openWindow(
   const { crmAccessAuthority } = await import(
     '@service-storage/crm-access-authority'
   );
-  const access = await import('@service-storage/crm-access-cache');
+  const access = await import('@service-storage/cache-session-host');
   const { queryClient, queryPersistence } = await import('./client');
 
   const identity = getOrCreateCacheScope();
@@ -172,13 +172,13 @@ async function openWindow(
     },
   };
   await options.beforeOwner?.({ queryClient, queryPersistence });
-  access.installCrmCacheHost({
+  access.installCacheSessionHost({
     ...createNoopCacheHost(),
     disabled: false,
     authority,
   });
-  await access.initializeCrmCacheOwner();
-  access.setCrmAccessSession('viewer');
+  await access.initializeCacheSessionOwner();
+  access.setCacheSessionAccount('viewer');
   await crmAccessAuthority.refresh();
   await cacheSessionGeneration.settled();
   return {

@@ -963,7 +963,10 @@ native binaries still clear on it until a store update.
 The owner publishes the committed authority to every window. A window with a
 prior authority snapshot announces a storage reset that preserves the queue, restarting backfill and
 other reset listeners without interrupting claimed writes. Page-side session
-and response-generation fences remain. TanStack snapshots retire except for
+and response-generation fences remain. The page's cache session
+(`graphql-cache/cache-session.ts`) holds the signed-in account and the owner,
+and an account change retires everything; the CRM access check attaches to it
+and decides what a new generation for the same account retires. TanStack snapshots retire except for
 the owner's privacy controls and the signed-in identity, which is read again in
 place so signed-in routes stay mounted; unknown query families retire. A denial
 within the shown team also keeps the team, read again in place; a change of team

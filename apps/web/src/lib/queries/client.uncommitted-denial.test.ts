@@ -39,11 +39,11 @@ vi.mock('@core/constant/servers', () => ({
   SERVER_HOSTS: { 'document-storage-service': 'http://localhost/dss' },
 }));
 
-import { crmAccessAuthority } from '@service-storage/crm-access-authority';
 import {
-  installCrmCacheHost,
-  setCrmAccessSession,
-} from '@service-storage/crm-access-cache';
+  installCacheSessionHost,
+  setCacheSessionAccount,
+} from '@service-storage/cache-session-host';
+import { crmAccessAuthority } from '@service-storage/crm-access-authority';
 import { queryClient, queryPersistence } from './client';
 
 it('retires and keeps out protected snapshots after a proven denial the owner could not commit', async () => {
@@ -66,12 +66,12 @@ it('retires and keeps out protected snapshots after a proven denial the owner co
   };
   fixture.proof.mockResolvedValue(ok({ team_id: team, allowed: true }));
   // The production glue: its retirement clears and prunes the real persistence.
-  installCrmCacheHost({
+  installCacheSessionHost({
     ...createNoopCacheHost(),
     disabled: false,
     authority: owner,
   });
-  setCrmAccessSession('viewer');
+  setCacheSessionAccount('viewer');
   await crmAccessAuthority.refresh();
 
   const queryKey = ['email', 'threadMessages', 'messages', 'crm-shared-thread'];
@@ -101,8 +101,8 @@ it('retires and keeps out protected snapshots after a proven denial the owner co
   fixture.entries.set(queryHash, entry);
   await queryPersistence.restoreQuery(queryKey);
   expect(queryClient.getQueryData(queryKey)).toBeUndefined();
-  crmAccessAuthority.setSession(undefined);
-  installCrmCacheHost(undefined);
+  setCacheSessionAccount(undefined);
+  installCacheSessionHost(undefined);
   queryPersistence.dispose();
   queryClient.clear();
 });

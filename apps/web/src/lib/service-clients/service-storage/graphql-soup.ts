@@ -87,12 +87,12 @@ import {
   canReopenCache,
   createCacheRecovery,
 } from './cache-recovery';
+import {
+  initializeCacheSessionOwner,
+  installCacheSessionHost,
+} from './cache-session-host';
 import { channelListWitnessExchange } from './channel-list-witnesses';
 import { channelMembershipReceiptExchange } from './channel-membership';
-import {
-  initializeCrmCacheOwner,
-  installCrmCacheHost,
-} from './crm-access-cache';
 import { driveFoldersNetworkExchange } from './drive-folders-network';
 import { emailCacheDeletionKeys } from './email-cache-deletions';
 import {
@@ -499,7 +499,7 @@ function getUncachedRealtimeClient(): Client {
   });
   uncachedRealtimeClient = client;
   fireAndForget(
-    initializeCrmCacheOwner().then(() => {
+    initializeCacheSessionOwner().then(() => {
       if (uncachedRealtimeClient === client)
         subscriptionsLifecycle.replace(client);
     }),
@@ -740,7 +740,7 @@ function disposeSessionClients(): void {
   const cleanup = cachedCacheCleanup;
   cachedCacheCleanup = undefined;
   cachedCacheHost = undefined;
-  installCrmCacheHost(undefined);
+  installCacheSessionHost(undefined);
   cachedClient = undefined;
   browserCacheClientActivated = false;
   disposeUncachedRealtimeClient();
@@ -842,7 +842,7 @@ function fallbackAfterInitializationFailure(error: unknown): void {
   const cleanup = cachedCacheCleanup;
   cachedCacheCleanup = undefined;
   cachedCacheHost = undefined;
-  installCrmCacheHost(undefined);
+  installCacheSessionHost(undefined);
   cacheInitializationFailed = true;
   cachedClient = getUncachedRealtimeClient();
   browserCacheClientActivated = false;
@@ -889,7 +889,7 @@ export async function initializeGraphqlSoupCache(): Promise<void> {
     // Root never awaits this local handshake. Keep the host's phase deadlines:
     // an outer timer could interrupt valid asset retries or lose its proof that
     // storage stayed untouched, permanently blocking the preserved draft queue.
-    const result = await initializeCrmCacheOwner().then(
+    const result = await initializeCacheSessionOwner().then(
       () => ({ ready: true as const }),
       (error: unknown) => ({ ready: false as const, error })
     );
@@ -902,7 +902,7 @@ export async function initializeGraphqlSoupCache(): Promise<void> {
       fallbackAfterInitializationFailure(error);
     }
     // Fallback detaches the failed owner; memory initialization cannot do I/O.
-    await initializeCrmCacheOwner();
+    await initializeCacheSessionOwner();
   });
 }
 
@@ -997,7 +997,7 @@ export function getGraphqlSoupClient(): Client {
       const retired = () =>
         !cachedClient || cachedCacheHost !== target || isCacheHostGone(target);
       try {
-        await initializeCrmCacheOwner();
+        await initializeCacheSessionOwner();
       } catch (error) {
         // Signing out, or a page leaving, retires the host while its owner
         // read is pending, and that read rejects: nothing is left to start.
@@ -1053,7 +1053,7 @@ export function getGraphqlSoupClient(): Client {
     /** The client, its socket and its queue stay: the host serves again. */
     const onUnavailable = (error: Error) => {
       if (!host || cachedCacheHost !== host) return;
-      installCrmCacheHost(host);
+      installCacheSessionHost(host);
       cacheInitializationFailed = true;
       cacheRecovery.failed(error);
       logCacheUnavailable(error, 'turso-wasm-opfs');
@@ -1066,7 +1066,7 @@ export function getGraphqlSoupClient(): Client {
     const onAvailable = () => {
       const target = host;
       if (!target || cachedCacheHost !== target) return;
-      installCrmCacheHost(target);
+      installCacheSessionHost(target);
       // Lists the network answered meanwhile were not written to the cache,
       // and what changed was not heard: none may take its cached page.
       forgetSoupNetworkAnswers();
@@ -1280,14 +1280,14 @@ export function getGraphqlSoupClient(): Client {
       );
       cachedCacheCleanup = cleanup;
       browserCacheClientActivated = !native;
-      installCrmCacheHost(host);
+      installCacheSessionHost(host);
       fireAndForget(startSubscriptions(host), 'graphql-cache-subscriptions');
       return client;
     } catch (error) {
       reportCacheError(error, 'initialization');
       cleanup();
       cachedCacheHost = undefined;
-      installCrmCacheHost(undefined);
+      installCacheSessionHost(undefined);
       cachedCacheCleanup = undefined;
       cacheInitializationFailed = true;
       cacheRecovery.failed(error);

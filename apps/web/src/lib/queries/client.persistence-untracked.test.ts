@@ -1,4 +1,8 @@
 import {
+  cacheSession,
+  configureCacheSession,
+} from '@graphql-cache/cache-session';
+import {
   configureCrmAccessAuthority,
   crmAccessAuthority,
 } from '@service-storage/crm-access-authority';
@@ -29,9 +33,9 @@ it('does not subscribe a computation that writes a query to CRM access changes',
   const team = '00000000-0000-4000-8000-000000000001';
   configureCrmAccessAuthority({
     fetchProof: async () => `${team}:allowed`,
-    retire: async () => {},
   });
-  crmAccessAuthority.setSession('viewer');
+  configureCacheSession({ retire: async () => {} });
+  cacheSession.setSession('viewer');
   expect(crmAccessAuthority.state()).toBe('pending');
   let runs = 0;
   const dispose = createRoot((dispose) => {
@@ -51,7 +55,7 @@ it('does not subscribe a computation that writes a query to CRM access changes',
   expect(runs).toBe(1);
 
   dispose();
-  crmAccessAuthority.setSession(undefined);
+  cacheSession.setSession(undefined);
   queryPersistence.dispose();
   queryClient.clear();
 });

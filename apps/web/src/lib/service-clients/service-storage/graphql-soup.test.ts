@@ -147,7 +147,7 @@ const mocks = vi.hoisted(() => {
     resolveWebSocketUrl,
     websocketDisposals,
     notificationPatchHandlers,
-    initializeCrmCacheOwner: vi.fn(async () => {}),
+    initializeCacheSessionOwner: vi.fn(async () => {}),
     cachedQuery: vi.fn(),
     platformFetch,
     toastFailure,
@@ -227,9 +227,9 @@ vi.mock('@queries/email/local-drafts', () => ({
 vi.mock('@core/util/platformFetch', () => ({
   platformFetch: mocks.platformFetch,
 }));
-vi.mock('./crm-access-cache', () => ({
-  installCrmCacheHost: vi.fn(),
-  initializeCrmCacheOwner: mocks.initializeCrmCacheOwner,
+vi.mock('./cache-session-host', () => ({
+  installCacheSessionHost: vi.fn(),
+  initializeCacheSessionOwner: mocks.initializeCacheSessionOwner,
 }));
 vi.mock('@graphql-cache/rollout', () => ({
   getBrowserTursoCacheRolloutDecision: (): BrowserTursoCacheRolloutDecision => {
@@ -609,7 +609,7 @@ describe('GraphQL Soup browser cache session gate', () => {
     mocks.platformFetch.mockReset();
     mocks.telemetryError.mockReset();
     mocks.telemetryWarn.mockReset();
-    mocks.initializeCrmCacheOwner.mockReset().mockResolvedValue(undefined);
+    mocks.initializeCacheSessionOwner.mockReset().mockResolvedValue(undefined);
   });
 
   afterEach(async () => {
@@ -621,10 +621,10 @@ describe('GraphQL Soup browser cache session gate', () => {
 
   it('publishes the client and host before owner initialization can reenter client lookup', async () => {
     const soup = await import('./graphql-soup');
-    const { installCrmCacheHost } = await import('./crm-access-cache');
+    const { installCacheSessionHost } = await import('./cache-session-host');
     let reenteredClient: unknown;
     let reenteredHost: unknown;
-    vi.mocked(installCrmCacheHost).mockImplementationOnce(() => {
+    vi.mocked(installCacheSessionHost).mockImplementationOnce(() => {
       reenteredClient = soup.getGraphqlSoupClient();
       reenteredHost = soup.getGraphqlSoupCacheHost();
     });
@@ -639,7 +639,7 @@ describe('GraphQL Soup browser cache session gate', () => {
 
   it('starts subscriptions only after the local owner baseline is established', async () => {
     const owner = Promise.withResolvers<void>();
-    mocks.initializeCrmCacheOwner.mockReturnValue(owner.promise);
+    mocks.initializeCacheSessionOwner.mockReturnValue(owner.promise);
     const soup = await import('./graphql-soup');
     const initialized = soup.initializeGraphqlSoupCache();
     expect(mocks.replaceSubscriptions).not.toHaveBeenCalled();
@@ -656,7 +656,7 @@ describe('GraphQL Soup browser cache session gate', () => {
   it('keeps a slow local owner until its own startup deadline', async () => {
     vi.useFakeTimers();
     const owner = Promise.withResolvers<void>();
-    mocks.initializeCrmCacheOwner
+    mocks.initializeCacheSessionOwner
       .mockReturnValueOnce(owner.promise)
       .mockReturnValueOnce(owner.promise);
     const soup = await import('./graphql-soup');
@@ -684,7 +684,7 @@ describe('GraphQL Soup browser cache session gate', () => {
   it('retries after a delayed startup failure', async () => {
     vi.useFakeTimers();
     const owner = Promise.withResolvers<void>();
-    mocks.initializeCrmCacheOwner
+    mocks.initializeCacheSessionOwner
       .mockReturnValueOnce(owner.promise)
       .mockReturnValueOnce(owner.promise);
     const soup = await import('./graphql-soup');
@@ -703,7 +703,7 @@ describe('GraphQL Soup browser cache session gate', () => {
   it('rebuilds the cache after a coordinator restart cut its startup off', async () => {
     vi.useFakeTimers();
     const owner = Promise.withResolvers<void>();
-    mocks.initializeCrmCacheOwner
+    mocks.initializeCacheSessionOwner
       .mockReturnValueOnce(owner.promise)
       .mockReturnValueOnce(owner.promise);
     const soup = await import('./graphql-soup');
@@ -723,7 +723,7 @@ describe('GraphQL Soup browser cache session gate', () => {
 
   it('uses the existing fallback when local owner initialization rejects', async () => {
     const owner = Promise.withResolvers<void>();
-    mocks.initializeCrmCacheOwner
+    mocks.initializeCacheSessionOwner
       .mockReturnValueOnce(owner.promise)
       .mockReturnValueOnce(owner.promise);
     const soup = await import('./graphql-soup');
@@ -739,7 +739,7 @@ describe('GraphQL Soup browser cache session gate', () => {
     'reports nothing when sign-out retires the host its owner read waited on (signed in again=%s)',
     async (signedInAgain) => {
       const owner = Promise.withResolvers<void>();
-      mocks.initializeCrmCacheOwner
+      mocks.initializeCacheSessionOwner
         .mockReturnValueOnce(owner.promise)
         .mockReturnValue(new Promise(() => {}));
       const soup = await import('./graphql-soup');
@@ -747,7 +747,7 @@ describe('GraphQL Soup browser cache session gate', () => {
         '@graphql-cache/host/errors'
       );
       soup.getGraphqlSoupClient();
-      expect(mocks.initializeCrmCacheOwner).toHaveBeenCalledOnce();
+      expect(mocks.initializeCacheSessionOwner).toHaveBeenCalledOnce();
 
       // A stale login cookie built the cache; the session check then ended it.
       soup.setGraphqlSoupSessionActive(false);
@@ -755,7 +755,7 @@ describe('GraphQL Soup browser cache session gate', () => {
       if (signedInAgain) {
         soup.setGraphqlSoupSessionActive(true);
         soup.getGraphqlSoupClient();
-        expect(mocks.initializeCrmCacheOwner).toHaveBeenCalledTimes(2);
+        expect(mocks.initializeCacheSessionOwner).toHaveBeenCalledTimes(2);
       }
       vi.useFakeTimers();
       try {
@@ -773,7 +773,7 @@ describe('GraphQL Soup browser cache session gate', () => {
 
   it('reports a disposed owner read while its host still serves', async () => {
     const owner = Promise.withResolvers<void>();
-    mocks.initializeCrmCacheOwner.mockReturnValue(owner.promise);
+    mocks.initializeCacheSessionOwner.mockReturnValue(owner.promise);
     const soup = await import('./graphql-soup');
     const { CacheHostDisposedError } = await import(
       '@graphql-cache/host/errors'

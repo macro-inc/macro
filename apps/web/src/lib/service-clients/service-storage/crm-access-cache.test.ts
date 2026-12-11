@@ -39,12 +39,12 @@ vi.mock('@core/constant/servers', () => ({
   },
 }));
 
-import { crmAccessAuthority } from './crm-access-authority';
 import {
-  initializeCrmCacheOwner,
-  installCrmCacheHost,
-  setCrmAccessSession,
-} from './crm-access-cache';
+  initializeCacheSessionOwner,
+  installCacheSessionHost,
+  setCacheSessionAccount,
+} from './cache-session-host';
+import { crmAccessAuthority } from './crm-access-authority';
 import type { CrmMemberAccessResponse } from './generated/schemas/crmMemberAccessResponse';
 
 const TEAM = '00000000-0000-4000-8000-000000000001';
@@ -110,7 +110,7 @@ function owner(
     },
   };
   const host = { ...createNoopCacheHost(), disabled: false, authority };
-  installCrmCacheHost(host);
+  installCacheSessionHost(host);
   return host;
 }
 const allowed = (visibility_revision: number | null = 0) =>
@@ -131,8 +131,8 @@ beforeEach(() => {
   mocks.shownTeam.mockReset().mockReturnValue(undefined);
 });
 afterEach(async () => {
-  crmAccessAuthority.setSession(undefined);
-  installCrmCacheHost(undefined);
+  setCacheSessionAccount(undefined);
+  installCacheSessionHost(undefined);
   onlineManager.setOnline(true);
   await cacheSessionGeneration.transition(async () => {});
 });
@@ -149,7 +149,7 @@ function startsProof(respond: () => void): boolean {
 async function boot(policy: string | null = null) {
   const host = owner(policy);
   mocks.proof.mockResolvedValue(allowed());
-  setCrmAccessSession('viewer');
+  setCacheSessionAccount('viewer');
   await crmAccessAuthority.refresh();
   return host;
 }
@@ -157,7 +157,7 @@ async function boot(policy: string | null = null) {
 it('does not refetch or reset active reads for a safe first owner without a mirror', async () => {
   const host = owner();
   const generation = host.authority.snapshot()!.generation;
-  await initializeCrmCacheOwner();
+  await initializeCacheSessionOwner();
   expect(mocks.refetch).not.toHaveBeenCalled();
   expect(mocks.cancel).not.toHaveBeenCalled();
   // Main has a bound account but no authority policy or mirror. Its persisted
@@ -166,7 +166,7 @@ it('does not refetch or reset active reads for a safe first owner without a mirr
   mocks.cancel.mockClear();
   mocks.refetch.mockClear();
   mocks.proof.mockResolvedValue(allowed());
-  setCrmAccessSession('viewer');
+  setCacheSessionAccount('viewer');
   const read = prepareResponseObservers('http://localhost/email/threads', {
     method: 'GET',
   });
@@ -196,7 +196,7 @@ it('uses one proof for a scripted inbox, thread, draft and realtime session', as
     ['dss/soup', 'POST'],
   ];
   for (const [route, method] of requests) {
-    setCrmAccessSession('viewer');
+    setCacheSessionAccount('viewer');
     const guard = prepareResponseObservers(`http://localhost/${route}`, {
       method,
     });
@@ -222,12 +222,12 @@ it('keeps active read generations across repeated cache transport failures', asy
   mocks.cancel.mockClear();
 
   for (let restart = 0; restart < 3; restart++) {
-    installCrmCacheHost(undefined);
+    installCacheSessionHost(undefined);
     await crmAccessAuthority.refresh();
     expect(crmAccessAuthority.state()).toBe('allowed');
     expect(cacheSessionGeneration.isCurrent(generation)).toBe(true);
 
-    installCrmCacheHost(host);
+    installCacheSessionHost(host);
     await crmAccessAuthority.refresh();
     expect(cacheSessionGeneration.isCurrent(generation)).toBe(true);
   }
@@ -311,7 +311,7 @@ it('keeps the owner privacy controls through a denial, as an account change does
     authenticated: true,
     userId: 'another-viewer',
   });
-  setCrmAccessSession('another-viewer');
+  setCacheSessionAccount('another-viewer');
   await cacheSessionGeneration.settled();
   expect(mocks.retire.mock.calls[0][0](privacy)).toBe(true);
 });
@@ -356,7 +356,7 @@ it.each(['pending', 'failed'] as const)(
       started.resolve();
       return pending.promise;
     });
-    setCrmAccessSession('viewer');
+    setCacheSessionAccount('viewer');
     await started.promise;
     const failed =
       mode === 'failed'
@@ -559,7 +559,7 @@ it('counts the wait from the end of a slow check, not from its start', async () 
 it('keeps backing off while no policy was ever recorded and other responses carry no hint', async () => {
   owner();
   mocks.proof.mockResolvedValue(err([{ code: 'SERVER_ERROR' }]));
-  setCrmAccessSession('viewer');
+  setCacheSessionAccount('viewer');
   await expect(crmAccessAuthority.refresh()).rejects.toThrow();
   let now = Date.now();
   vi.spyOn(Date, 'now').mockImplementation(() => now);
@@ -643,7 +643,7 @@ it('fences a response immediately on logout without waiting for disk retirement'
   const response = read(Response.json({ body: 'previous account' }));
   const retirement = Promise.withResolvers<void>();
   mocks.retire.mockReturnValue(retirement.promise);
-  setCrmAccessSession(undefined);
+  setCacheSessionAccount(undefined);
   await expect(response.json()).rejects.toBeInstanceOf(
     StaleCacheAuthorityError
   );
@@ -655,7 +655,7 @@ it('fences a response immediately on logout without waiting for disk retirement'
 it('retries an initial failed proof on reconnect without holding mailbox responses', async () => {
   owner();
   mocks.proof.mockResolvedValue(err([{ code: 'SERVER_ERROR' }]));
-  setCrmAccessSession('viewer');
+  setCacheSessionAccount('viewer');
   await expect(crmAccessAuthority.refresh()).rejects.toThrow();
   expect(crmAccessAuthority.state()).toBe('error');
   const recovered = Promise.withResolvers<void>();
@@ -691,7 +691,7 @@ it('refreshes after a CRM 403 while keeping the last policy on a failed proof', 
 it('coalesces visibility-revision signal bursts past an older in-flight proof and ignores lagging hints', async () => {
   owner(`${TEAM}:allowed`, 0);
   mocks.proof.mockResolvedValue(allowed(0));
-  setCrmAccessSession('viewer');
+  setCacheSessionAccount('viewer');
   await crmAccessAuthority.refresh();
   mocks.proof.mockClear();
   mocks.retire.mockClear();
@@ -787,14 +787,14 @@ it('does not loop /crm/member-access on an older native host that strips visibil
       };
     },
   };
-  installCrmCacheHost({
+  installCacheSessionHost({
     ...createNoopCacheHost(),
     disabled: false,
     authority: strippingAuthority,
   });
 
   mocks.proof.mockResolvedValue(allowed(4));
-  setCrmAccessSession('viewer');
+  setCacheSessionAccount('viewer');
   await crmAccessAuthority.refresh();
   expect(mocks.proof).toHaveBeenCalledTimes(1);
   expect(crmAccessAuthority.snapshot()?.visibilityRevision).toBeUndefined();
@@ -840,7 +840,7 @@ it('refreshes denied or team-change hints immediately even while a same-policy v
   const OTHER_TEAM = '00000000-0000-4000-8000-000000000099';
   owner(`${TEAM}:allowed`, 0);
   mocks.proof.mockResolvedValue(allowed(0));
-  setCrmAccessSession('viewer');
+  setCacheSessionAccount('viewer');
   await crmAccessAuthority.refresh();
 
   let now = Date.now();

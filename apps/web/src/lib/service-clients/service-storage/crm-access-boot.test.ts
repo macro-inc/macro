@@ -69,8 +69,8 @@ async function start(
   meanwhile?: (profile: Profile) => void
 ) {
   vi.resetModules();
-  const { installCrmCacheHost, initializeCrmCacheOwner } = await import(
-    './crm-access-cache'
+  const { installCacheSessionHost, initializeCacheSessionOwner } = await import(
+    './cache-session-host'
   );
   const { cacheSessionGeneration } = await import(
     '@graphql-cache/session-generation'
@@ -93,12 +93,12 @@ async function start(
       throw new Error('A start must not commit a proof');
     },
   };
-  installCrmCacheHost({
+  installCacheSessionHost({
     ...createNoopCacheHost(),
     disabled: false,
     authority,
   });
-  await initializeCrmCacheOwner();
+  await initializeCacheSessionOwner();
   await cacheSessionGeneration.settled();
   // The host's authority observer mirrors every validated observation.
   rememberGeneration(state);

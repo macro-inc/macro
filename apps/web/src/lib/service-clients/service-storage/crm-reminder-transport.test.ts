@@ -1,11 +1,12 @@
+import {
+  cacheSession,
+  configureCacheSession,
+} from '@graphql-cache/cache-session';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { installCacheSessionHost } from './cache-session-host';
 import { storageServiceClient } from './client';
-import {
-  configureCrmAccessAuthority,
-  crmAccessAuthority,
-} from './crm-access-authority';
-import { installCrmCacheHost } from './crm-access-cache';
+import { configureCrmAccessAuthority } from './crm-access-authority';
 import type { EmailFollowup } from './generated/schemas/emailFollowup';
 
 vi.mock('@queries/client', () => ({
@@ -28,16 +29,16 @@ beforeEach(() => {
   transport.mockReset();
   proof.mockReset().mockRejectedValue(new Error('CRM proof unavailable'));
   vi.stubGlobal('fetch', transport);
-  installCrmCacheHost(undefined);
-  configureCrmAccessAuthority({
-    fetchProof: proof,
+  installCacheSessionHost(undefined);
+  configureCrmAccessAuthority({ fetchProof: proof });
+  configureCacheSession({
     retire: (_scope, generation) =>
       cacheSessionGeneration.transition(async () => {}, generation),
   });
-  crmAccessAuthority.setSession('viewer');
+  cacheSession.setSession('viewer');
 });
 afterEach(() => {
-  crmAccessAuthority.setSession(undefined);
+  cacheSession.setSession(undefined);
   vi.unstubAllGlobals();
 });
 
@@ -88,8 +89,8 @@ it('rejects a reminder body decoded after a replacement login', async () => {
     followup.threadId
   );
   await started.promise;
-  crmAccessAuthority.setSession(undefined);
-  crmAccessAuthority.setSession('viewer', 1);
+  cacheSession.setSession(undefined);
+  cacheSession.setSession('viewer', 1);
   decoding.resolve();
   expect((await read).isErr()).toBe(true);
   expect(proof).not.toHaveBeenCalled();

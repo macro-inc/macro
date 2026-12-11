@@ -38,6 +38,9 @@ it.each([
     const { crmAccessAuthority, configureCrmAccessAuthority } = await import(
       './crm-access-authority'
     );
+    const { cacheSession, configureCacheSession } = await import(
+      '@graphql-cache/cache-session'
+    );
     const local = Promise.withResolvers<CacheAuthority>();
     const owner: CacheAuthorityHost = {
       current: () => local.promise,
@@ -46,10 +49,11 @@ it.each([
       transition: vi.fn<CacheAuthorityHost['transition']>(),
     };
     const fetchProof = vi.fn(async () => policy);
-    configureCrmAccessAuthority({ fetchProof, retire: async () => {} });
-    crmAccessAuthority.setHost(owner);
-    crmAccessAuthority.setSession('viewer');
-    const initializing = crmAccessAuthority.initialize();
+    configureCrmAccessAuthority({ fetchProof });
+    configureCacheSession({ retire: async () => {} });
+    cacheSession.setHost(owner);
+    cacheSession.setSession('viewer');
+    const initializing = cacheSession.initialize();
 
     // Native company/contact email lists can restore their REST pages from
     // IDB before the shared owner finishes an interrupted denial retirement.
@@ -72,6 +76,7 @@ it.each([
 
 it('keeps immediate browser CRM startup from a matching allowed mirror', async () => {
   const { crmAccessAuthority } = await import('./crm-access-authority');
-  crmAccessAuthority.setSession('viewer');
+  const { cacheSession } = await import('@graphql-cache/cache-session');
+  cacheSession.setSession('viewer');
   expect(crmAccessAuthority.allowed()).toBe(true);
 });

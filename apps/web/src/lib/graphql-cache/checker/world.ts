@@ -425,7 +425,7 @@ export class Page {
     try {
       await authority?.current();
     } catch {
-      // `initializeCrmCacheOwner` has no fallback of its own.
+      // `initializeCacheSessionOwner` has no fallback of its own.
     }
   }
 

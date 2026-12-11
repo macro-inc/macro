@@ -3,6 +3,12 @@ import type {
   CacheAuthorityHost,
 } from '@graphql-cache/authority';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
+import {
+  type CacheSessionOptions,
+  cacheSession,
+  configureCacheSession,
+  createCacheSession,
+} from '@graphql-cache/cache-session';
 import { createComputed, createRoot } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
 import {
@@ -15,6 +21,20 @@ import {
 } from './crm-access-authority';
 
 const team = '00000000-0000-4000-8000-000000000001';
+/** A session with the CRM authority attached, driven as one. */
+function createAuthority(
+  options: CacheSessionOptions &
+    Omit<Parameters<typeof createCrmAccessAuthority>[0], 'session'>
+) {
+  const session = createCacheSession(options);
+  const authority = createCrmAccessAuthority({ ...options, session });
+  return {
+    ...authority,
+    initialize: session.initialize,
+    setHost: session.setHost,
+    setSession: session.setSession,
+  };
+}
 const otherTeam = '00000000-0000-4000-8000-000000000002';
 afterEach(() => vi.useRealTimers());
 function sharedOwner(
@@ -87,7 +107,7 @@ function client(
   )
 ) {
   const retire = vi.fn(async () => {});
-  const authority = createCrmAccessAuthority({ fetchProof, retire });
+  const authority = createAuthority({ fetchProof, retire });
   authority.setHost(owner);
   authority.setSession('viewer');
   return { authority, fetchProof, retire };
@@ -98,9 +118,10 @@ it('keeps entry points through a pending and a failed proof and closes them on a
   const fetchProof = vi.fn(async (_timeoutMs: number): Promise<string> => {
     throw new TypeError('offline');
   });
-  configureCrmAccessAuthority({ fetchProof, retire: async () => {} });
-  crmAccessAuthority.setHost(sharedOwner());
-  crmAccessAuthority.setSession('viewer');
+  configureCrmAccessAuthority({ fetchProof });
+  configureCacheSession({ retire: async () => {} });
+  cacheSession.setHost(sharedOwner());
+  cacheSession.setSession('viewer');
   try {
     expect(crmAccessState()).toBe('pending');
     expect(crmAccessAllowed()).toBe(true);
@@ -116,8 +137,8 @@ it('keeps entry points through a pending and a failed proof and closes them on a
     expect(crmAccessState()).toBe('denied');
     expect(crmAccessAllowed()).toBe(false);
   } finally {
-    crmAccessAuthority.setSession(undefined);
-    crmAccessAuthority.setHost(undefined);
+    cacheSession.setSession(undefined);
+    cacheSession.setHost(undefined);
   }
 });
 
@@ -325,7 +346,7 @@ it.each([null, `${team}:denied`, `${team}:allowed`])(
         postStarted.resolve();
         return postBaseline.promise;
       });
-    const authority = createCrmAccessAuthority({
+    const authority = createAuthority({
       earlyProof: true,
       fetchProof,
       retire: async () => {},
@@ -376,7 +397,7 @@ it.each(['login', 'host', 'mismatching-owner'])(
     const postBaseline = Promise.withResolvers<string>();
     vi.spyOn(owner, 'snapshot').mockReturnValue(undefined);
     vi.spyOn(owner, 'current').mockReturnValue(local.promise);
-    const authority = createCrmAccessAuthority({
+    const authority = createAuthority({
       earlyProof: true,
       retire: async () => {},
       fetchProof: vi
@@ -428,7 +449,7 @@ it('keeps native startup pending until the owner is known', async () => {
   vi.spyOn(owner, 'snapshot').mockReturnValue(undefined);
   vi.spyOn(owner, 'current').mockReturnValue(local.promise);
   const fetchProof = vi.fn(async () => `${team}:allowed`);
-  const authority = createCrmAccessAuthority({
+  const authority = createAuthority({
     earlyProof: false,
     fetchProof,
     retire: async () => {},
@@ -456,7 +477,7 @@ it.each(['denied-response', 'unfinished-owner'])(
     const postBaseline = Promise.withResolvers<string>();
     vi.spyOn(owner, 'snapshot').mockReturnValue(undefined);
     vi.spyOn(owner, 'current').mockReturnValue(local.promise);
-    const authority = createCrmAccessAuthority({
+    const authority = createAuthority({
       earlyProof: true,
       retire: async () => {},
       fetchProof: vi
@@ -500,7 +521,7 @@ it('opens CRM from a matching allowed startup hint without waiting for the store
   vi.spyOn(owner, 'current').mockReturnValue(local.promise);
   const retire = vi.fn(async () => {});
   const fetchProof = vi.fn(async () => `${team}:allowed`);
-  const authority = createCrmAccessAuthority({
+  const authority = createAuthority({
     hint: previous,
     retire,
     fetchProof,
@@ -531,7 +552,7 @@ it.each([null, `${team}:allowed`])(
       policy,
       ready: false,
     });
-    const authority = createCrmAccessAuthority({
+    const authority = createAuthority({
       hint,
       retire: async () => {},
       fetchProof: async () => `${team}:allowed`,
@@ -548,7 +569,7 @@ it.each(['missing', 'denied', 'different-account', 'unfinished'])(
   'keeps the %s startup hint closed until an owner or proof confirms access',
   (mode) => {
     const hint = sharedOwner(`${team}:allowed`).snapshot()!;
-    const authority = createCrmAccessAuthority({
+    const authority = createAuthority({
       hint:
         mode === 'missing'
           ? undefined
@@ -569,7 +590,7 @@ it.each(['missing', 'denied', 'different-account', 'unfinished'])(
 
 it('does not restore the allowed hint after login has already observed a denial', async () => {
   const hint = sharedOwner(`${team}:allowed`).snapshot()!;
-  const authority = createCrmAccessAuthority({
+  const authority = createAuthority({
     hint,
     retire: async () => {},
     fetchProof: async () => `${team}:allowed`,
@@ -612,7 +633,7 @@ it('initializes only the local owner before login without requesting proof', asy
   const initialize = vi.fn();
   const fetchProof = vi.fn(async () => `${team}:allowed`);
   const retire = vi.fn(async () => {});
-  const authority = createCrmAccessAuthority({
+  const authority = createAuthority({
     initialize,
     fetchProof,
     retire,
@@ -637,7 +658,7 @@ it('fences a restored owner belonging to another account on first login', async 
   const owner = sharedOwner(`${team}:allowed`);
   const fetchProof = vi.fn(async () => `${team}:allowed`);
   const retire = vi.fn(async () => {});
-  const authority = createCrmAccessAuthority({ fetchProof, retire });
+  const authority = createAuthority({ fetchProof, retire });
   authority.setHost(owner);
   await authority.initialize();
   authority.setSession('replacement');
@@ -702,7 +723,7 @@ it.each([false, true])(
         generation: crypto.randomUUID(),
       };
     });
-    const authority = createCrmAccessAuthority({
+    const authority = createAuthority({
       initialize,
       retire,
       bindAccount,
@@ -731,7 +752,7 @@ it('preserves the memory-only startup generation through first login', async () 
   const initialize = vi.fn();
   const fetchProof = vi.fn(async () => `${team}:allowed`);
   const retire = vi.fn(async () => {});
-  const authority = createCrmAccessAuthority({
+  const authority = createAuthority({
     initialize,
     fetchProof,
     retire,
@@ -995,7 +1016,7 @@ function revisionClient(
   fetchProof: (timeoutMs: number) => Promise<CrmAccessProof>
 ) {
   const retire = vi.fn(async () => {});
-  const authority = createCrmAccessAuthority({ fetchProof, retire });
+  const authority = createAuthority({ fetchProof, retire });
   authority.setHost(owner);
   authority.setSession('viewer');
   return { authority, retire };
@@ -1040,7 +1061,7 @@ it('records a visibilityRevision advance across windows and in network-only sess
     visibilityRevision: 1,
   }));
   const netRetire = vi.fn(async () => {});
-  const networkOnly = createCrmAccessAuthority({
+  const networkOnly = createAuthority({
     fetchProof: netFetch,
     retire: netRetire,
   });
