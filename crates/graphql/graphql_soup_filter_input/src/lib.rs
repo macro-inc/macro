@@ -1610,6 +1610,8 @@ pub enum GraphqlGithubPullRequestLiteral {
     ReviewStatus(GraphqlGithubPullRequestReviewStatus),
     /// The numeric GitHub user id of someone who submitted a review.
     ReviewedBy(String),
+    /// Text the title, `owner/repo`, number, or author login contains, case-insensitively.
+    Search(String),
 }
 
 impl IntoFilterExpr<GithubPullRequestLiteral> for GraphqlGithubPullRequestLiteral {
@@ -1634,6 +1636,7 @@ impl IntoFilterExpr<GithubPullRequestLiteral> for GraphqlGithubPullRequestLitera
                 GithubPullRequestLiteral::ReviewStatus(status.into_model())
             }
             Self::ReviewedBy(id) => GithubPullRequestLiteral::ReviewedBy(id),
+            Self::Search(text) => GithubPullRequestLiteral::Search(text.trim().to_owned()),
         };
         Ok(Expr::val(literal))
     }

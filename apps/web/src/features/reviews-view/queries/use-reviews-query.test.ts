@@ -34,6 +34,37 @@ it.each(Object.entries(reviewsInputCases()))(
   }
 );
 
+it('asks the server for the search alongside the scope and filters', () => {
+  const filter: ReviewsServerFilter = {
+    scope: 'authored',
+    filters: {
+      status: ['open'],
+      repository: [],
+      author: [],
+      assignee: [],
+      label: [],
+      review: [],
+      linked: [],
+      origin: [],
+      priority: [],
+    },
+    viewerGithubUserId: '9001',
+  };
+  const searched = reviewsSoupInput('newest', {
+    ...filter,
+    search: '  fix cache ',
+  }).filters?.githubPullRequestFilter;
+
+  expect(JSON.stringify(searched)).toContain(
+    '{"literal":{"search":"fix cache"}}'
+  );
+  expect(JSON.stringify(searched)).toContain('{"literal":{"status":"OPEN"}}');
+  expect(JSON.stringify(searched)).toContain('{"literal":{"author":"9001"}}');
+  expect(reviewsSoupInput('newest', { ...filter, search: '   ' })).toEqual(
+    reviewsSoupInput('newest', filter)
+  );
+});
+
 it('removes a closed PR before Soup replaces its previous page membership', () => {
   const row: GithubPullRequestEntity = {
     id: 'pr-record',

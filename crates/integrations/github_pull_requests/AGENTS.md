@@ -37,8 +37,8 @@ changeset/diff path (`changes`). GitHub App auth, webhooks and account linking â
 - Listing hydrates review and stack metadata only after pagination, in batches of at most
   100, caching member-id maps per stack and source across the page; stacks are hidden
   from viewers outside the source. Keep access and cursor behavior intact.
-- Exact id-only filters take the private id-driven query, not the general scan; measure
-  generic and stale-statistics plans before changing it.
+- Id-only filters use the id query; others walk each source's scope index to the page
+  size, or the trigram index. Check stale-statistics plans.
 - `linkedMacroUsers` comes from current GitHub links in one lookup scoped to the record's
   source (`linked_macro_users.sql`, fenced against stale statistics). Outsiders get no
   team identities, personal records only their owner; the viewer wins a shared GitHub

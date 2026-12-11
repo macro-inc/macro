@@ -36,6 +36,10 @@ pub enum GithubPullRequestLiteral {
     /// The GitHub user with this numeric id has submitted a review of the pull request.
     #[serde(rename = "rb")]
     ReviewedBy(String),
+    /// The pull request's title, `owner/repo`, number, or author login contains this text,
+    /// case-insensitively.
+    #[serde(rename = "search")]
+    Search(String),
 }
 
 /// The review state of a GitHub pull request, from each reviewer's latest review.

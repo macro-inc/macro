@@ -70,6 +70,11 @@ export type ReviewsListProps = {
   githubIdentityLoading: boolean;
   githubAccountStatus?: GithubLinkStatus | 'error';
   search: string;
+  /**
+   * Keep fetching pages until the viewport fills: client-side filters can
+   * leave fetched pages with few visible rows.
+   */
+  fillViewport: boolean;
   hasFilters: boolean;
   onClearSearch: () => void;
   onClearFilters: () => void;
@@ -290,10 +295,12 @@ export function ReviewsList(props: ReviewsListProps) {
     rootMargin: '320px',
   });
 
-  // The visible rows can be sparser than the fetched pages after a local search.
-  // Measure the scroll area after rendering each page and keep fetching until
-  // the viewport fills, a result is reachable, or pagination ends.
+  // Client-side filters can leave the visible rows sparser than the fetched
+  // pages. Measure the scroll area after rendering each page and keep fetching
+  // until the viewport fills, a result is reachable, or pagination ends.
+  // Server-filtered pages are already dense, so scrolling pages them.
   createEffect(() => {
+    if (!props.fillViewport) return;
     reviews().length;
     listSize.height;
     source.isLoadingMore();

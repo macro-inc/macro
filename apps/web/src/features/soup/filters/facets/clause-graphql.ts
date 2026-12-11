@@ -228,6 +228,7 @@ const LEAF_MAPPERS: LeafMappers = {
     rs: (value) =>
       literal({ reviewStatus: mapGithubPullRequestReviewStatus(value) }),
     rb: (value) => literal({ reviewedBy: mapString(value, 'reviewedBy') }),
+    search: (value) => literal({ search: mapString(value, 'search') }),
   },
   ccf: {
     id: (value) => literal({ id: mapString(value, 'id') }),

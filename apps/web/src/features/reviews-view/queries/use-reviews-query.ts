@@ -28,6 +28,8 @@ export type ReviewsServerFilter = {
   filters: ReviewsFilterSelection;
   /** The viewer's GitHub user id, which the "me" scopes and filters match. */
   viewerGithubUserId?: string;
+  /** Text a pull request's title, `owner/repo`, number, or author login contains. */
+  search?: string;
 };
 
 const REVIEWS_SORTS: Record<
@@ -99,6 +101,8 @@ export function reviewsSoupInput(
   if (reviews.length > 0) pullRequest.push(clause.or(...reviews));
   const scopeField = SCOPE_FIELDS[filter.scope];
   if (scopeField && viewer) pullRequest.push(clause.eq(scopeField, viewer));
+  const search = filter.search?.trim();
+  if (search) pullRequest.push(clause.eq('githubPullRequestSearch', search));
 
   return {
     limit: 100,

@@ -275,6 +275,7 @@ export const FILTER_TARGETS = {
     githubPullRequestLabel: { backend: 'lbl' },
     githubPullRequestReviewStatus: { backend: 'rs' },
     githubPullRequestReviewedBy: { backend: 'rb' },
+    githubPullRequestSearch: { backend: 'search' },
   },
 
   // ccf — crm companies
@@ -440,6 +441,8 @@ type FilterTargetsMeta = {
     )[];
     /** Numeric GitHub user id of someone who submitted a review. */
     githubPullRequestReviewedBy: string[];
+    /** Text the title, `owner/repo`, number, or author login contains. */
+    githubPullRequestSearch: string;
   };
 
   // ccf — crm companies
