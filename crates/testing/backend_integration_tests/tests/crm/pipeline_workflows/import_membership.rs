@@ -5,8 +5,8 @@
 //! cannot see.
 //!
 //! Each window is reached with table locks, never sleeps: a test holds the
-//! table the check reads next, waits until the import blocks on it, commits
-//! the membership change and lets the check read.
+//! table the check reads next, waits until the import blocks on it, and
+//! commits the membership change with the release, so the check reads it.
 
 use super::*;
 use crm_core::crm_transfer::TransferError;
@@ -24,17 +24,17 @@ enum Change {
 }
 
 impl Change {
-    async fn apply(self, pool: &PgPool, user: &str) {
+    async fn apply(self, conn: &mut sqlx::PgConnection, user: &str) {
         match self {
             Change::Leave => sqlx::query!("DELETE FROM team_user WHERE user_id = $1", user)
-                .execute(pool)
+                .execute(&mut *conn)
                 .await
                 .unwrap(),
             Change::LoseCrm => sqlx::query!(
                 "UPDATE team_user SET crm_access = false WHERE user_id = $1",
                 user
             )
-            .execute(pool)
+            .execute(&mut *conn)
             .await
             .unwrap(),
         };
@@ -103,7 +103,9 @@ async fn waited_on(pool: &PgPool, holder: i32, deadline: Instant) {
 
 /// Run `import`, stopping it at each of `tables` in turn: the next table is
 /// held before the current one is released, so the import runs on to the
-/// next read of it. At the last, `change` commits before the import reads.
+/// next read of it. At the last, `change` commits in the holding transaction:
+/// leaving the team runs a trigger that writes `crm_companies`, which another
+/// transaction could not do under the hold.
 async fn change_at<T>(
     pool: &PgPool,
     tables: &[&str],
@@ -122,7 +124,7 @@ async fn change_at<T>(
                 holder = pid;
             }
             waited_on(pool, holder, deadline).await;
-            change.apply(pool, user).await;
+            change.apply(&mut held, user).await;
             held.commit().await.unwrap();
         })
     })
