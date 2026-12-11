@@ -56,7 +56,7 @@ impl<Crm: CrmService, Access: EntityAccessService> CrmTransferRecords<Crm, Acces
 /// A refusal the user can fix by changing the row, as opposed to a failure.
 fn refusal(error: CrmError) -> Result<Created, TransferError> {
     match error {
-        CrmError::CompanyDomainPrivate => Ok(Created::Refused(error.to_string())),
+        CrmError::CompanyDomainTaken(_) => Ok(Created::Refused(error.to_string())),
         CrmError::Contended => Ok(Created::Contended(error.to_string())),
         CrmError::CompanyAlreadyExistsForTeam
         | CrmError::ContactAlreadyExistsForCompany
@@ -107,9 +107,6 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
         let team = self.team(viewer).await?;
         match self.crm.create_company(&team, name, Some(domain)).await {
             Ok(company) => Ok(Created::New(company.company.id)),
-            Err(CrmError::CompanyDomainPrivate) => Ok(Created::DomainRefused(
-                CrmError::CompanyDomainPrivate.to_string(),
-            )),
             Err(CrmError::CompanyHidden) => {
                 Ok(Created::DomainRefused("its company is hidden".into()))
             }
@@ -204,9 +201,6 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
                     company_id,
                 })
             }
-            Err(CrmError::CompanyDomainPrivate) => Ok(ContactWithCompanyCreated::DomainRefused(
-                CrmError::CompanyDomainPrivate.to_string(),
-            )),
             Err(CrmError::CompanyAlreadyExistsForTeam) => {
                 Ok(ContactWithCompanyCreated::DomainRefused(
                     "the team already tracks this domain on a hidden company".into(),

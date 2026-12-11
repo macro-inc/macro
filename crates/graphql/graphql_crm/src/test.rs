@@ -223,7 +223,7 @@ async fn one_read_per_record_type_answers_every_record_without_its_own_column() 
 }
 
 #[test]
-fn write_error_maps_archived_company_to_conflict_and_keeps_private_domain_distinct() {
+fn write_error_maps_archived_company_to_conflict() {
     use crate::mutations::write_error;
     use async_graphql::Value;
     use crm_core::model::CrmError;
@@ -236,12 +236,6 @@ fn write_error_maps_archived_company_to_conflict_and_keeps_private_domain_distin
     assert_eq!(
         hidden.extensions.as_ref().and_then(|ext| ext.get("code")),
         Some(&Value::from("CONFLICT"))
-    );
-
-    let private = write_error(CrmError::CompanyDomainPrivate);
-    assert_eq!(
-        private.extensions.as_ref().and_then(|ext| ext.get("code")),
-        Some(&Value::from("COMPANY_DOMAIN_PRIVATE"))
     );
 }
 

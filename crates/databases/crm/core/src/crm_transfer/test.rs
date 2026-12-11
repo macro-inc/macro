@@ -244,7 +244,7 @@ struct Records {
     ambiguous_contacts: HashSet<String>,
     unavailable_contacts: HashSet<String>,
     reserved_contacts: HashSet<String>,
-    private_domains: HashSet<String>,
+    refused_domains: HashSet<String>,
     contended_domains: Mutex<HashSet<String>>,
     persistent_contended_domains: HashSet<String>,
     company_attempts: Mutex<HashMap<String, usize>>,
@@ -303,9 +303,9 @@ impl TransferRecords for Records {
         if let Err(CrmError::InvalidRequest(reason)) = crate::service::validate_display_name(name) {
             return Ok(Created::Refused(reason));
         }
-        if self.private_domains.contains(domain) {
+        if self.refused_domains.contains(domain) {
             return Ok(Created::DomainRefused(
-                CrmError::CompanyDomainPrivate.to_string(),
+                "the team already tracks this domain on a hidden company".to_owned(),
             ));
         }
         if self.persistent_contended_domains.contains(domain)
@@ -396,9 +396,9 @@ impl TransferRecords for Records {
             .unwrap()
             .entry(domain.to_owned())
             .or_default() += 1;
-        if self.private_domains.contains(domain) {
+        if self.refused_domains.contains(domain) {
             return Ok(ContactWithCompanyCreated::DomainRefused(
-                CrmError::CompanyDomainPrivate.to_string(),
+                "the team already tracks this domain on a hidden company".to_owned(),
             ));
         }
         if self.persistent_contended_domains.contains(domain)
@@ -1110,12 +1110,12 @@ async fn csv_phone_columns_ask_for_a_retry_before_writing_when_the_rollout_is_un
 }
 
 #[tokio::test]
-async fn private_domain_refusal_keeps_other_csv_rows_importable() {
+async fn a_refused_domain_keeps_other_csv_rows_importable() {
     let overlong = format!("{}.example.com", "a".repeat(250));
     let service = CrmTransferServiceImpl::new(
         Arc::new(Workflows::new(overview(PipelineRecordType::Company))),
         Records {
-            private_domains: HashSet::from(["private.example.com".to_owned()]),
+            refused_domains: HashSet::from(["refused.example.com".to_owned()]),
             contended_domains: Mutex::new(HashSet::from(["busy.example.com".to_owned()])),
             ..Records::default()
         },
@@ -1124,7 +1124,7 @@ async fn private_domain_refusal_keeps_other_csv_rows_importable() {
                 name: "[dev-verify] companies".into(),
                 text: format!(
                     "Company,Domains,Stage\n\
-                     [dev-verify] withheld,private.example.com,Lead\n\
+                     [dev-verify] withheld,refused.example.com,Lead\n\
                      [dev-verify] overlong,{overlong},Lead\n\
                      [dev-verify] busy,busy.example.com,Lead\n\
                      [dev-verify] visible,team.example.com,Qualified\n"
@@ -1140,13 +1140,13 @@ async fn private_domain_refusal_keeps_other_csv_rows_importable() {
     assert_eq!((result.created, result.existing), (1, 0));
     assert_eq!(result.failed.len(), 3);
     let failed_keys: Vec<&str> = result.failed.iter().map(|r| r.key.as_str()).collect();
-    assert!(failed_keys.contains(&"private.example.com"));
+    assert!(failed_keys.contains(&"refused.example.com"));
     assert!(failed_keys.contains(&overlong.as_str()));
     assert!(failed_keys.contains(&"busy.example.com"));
     let attempts = service.records.company_attempts.lock().unwrap().clone();
     // Domain-level refusals are cached across passes; transient contention is
     // attempt-specific so the pipeline pass can succeed once contention clears.
-    assert_eq!(attempts.get("private.example.com").copied(), Some(1));
+    assert_eq!(attempts.get("refused.example.com").copied(), Some(1));
     assert_eq!(attempts.get(overlong.as_str()).copied(), Some(1));
     assert_eq!(attempts.get("busy.example.com").copied(), Some(2));
     assert_eq!(
@@ -1157,7 +1157,7 @@ async fn private_domain_refusal_keeps_other_csv_rows_importable() {
     let pipeline = result.pipeline.expect("valid row should fill pipeline");
     assert_eq!((pipeline.added, pipeline.created_records), (2, 1));
     let unresolved_keys: Vec<&str> = pipeline.unresolved.iter().map(|r| r.key.as_str()).collect();
-    assert_eq!(unresolved_keys, [overlong.as_str(), "private.example.com"]);
+    assert_eq!(unresolved_keys, [overlong.as_str(), "refused.example.com"]);
 }
 
 #[tokio::test]

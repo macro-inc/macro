@@ -574,6 +574,13 @@ pub enum CrmError {
     /// The thread-exclusion rollout is disabled or its flag could not be loaded.
     #[error("thread exclusions are not available")]
     ThreadExclusionsUnavailable,
+    /// Private records are off for the caller, or the credential is not their
+    /// own session.
+    #[error("private CRM records are not available")]
+    PrivateRecordsUnavailable,
+    /// The record can't change visibility; the reason names no one else.
+    #[error("{}", .0.refusal())]
+    PrivateRecordRefused(crate::record_visibility::PrivateRecordEligibility),
     /// Phone writes are disabled while older servers may still delete phone-bearing records.
     #[error("phone numbers are not available")]
     ContactPhonesUnavailable,
@@ -610,10 +617,6 @@ pub enum CrmError {
     /// The team already tracks a company for the requested domain.
     #[error("a crm company already exists for this domain")]
     CompanyAlreadyExistsForTeam,
-    /// A domain is reserved by a company private to another member. The
-    /// conflict never identifies the company or its owner.
-    #[error("a teammate keeps a company with this domain private")]
-    CompanyDomainPrivate,
     /// Another company of the team already tracks the domain being added.
     /// `None` when the caller cannot see it (an archived company, for a
     /// member).
@@ -661,7 +664,6 @@ impl CrmError {
             CrmError::ContactPhonesAvailabilityUnknown => "unavailable",
             CrmError::CompanyNotFoundForTeam | CrmError::ContactNotFoundForTeam => "not_found",
             CrmError::CompanyAlreadyExistsForTeam
-            | CrmError::CompanyDomainPrivate
             | CrmError::CompanyDomainTaken(_)
             | CrmError::ContactAlreadyExistsForCompany
             | CrmError::ContactAlreadyExistsForTeam => "conflict",

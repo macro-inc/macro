@@ -947,6 +947,8 @@ where
     /// Absent or failed evaluation refuses new policy grants.
     selective_email_gate: Option<std::sync::Arc<dyn super::email_policy_api::SelectiveEmailGate>>,
     phone_rollout: Option<std::sync::Arc<dyn super::contact_phones::ContactPhonesGate>>,
+    /// Absent means no move makes a Team person private.
+    private_records_gate: Option<std::sync::Arc<dyn super::record_visibility::PrivateRecordsGate>>,
     /// Absent means no one hears of a record's field edits until they read it again.
     pub(super) record_changes: Option<std::sync::Arc<dyn super::record_changes::RecordChanges>>,
 }
@@ -964,6 +966,7 @@ where
             thread_exclusion_gate: self.thread_exclusion_gate.clone(),
             selective_email_gate: self.selective_email_gate.clone(),
             phone_rollout: self.phone_rollout.clone(),
+            private_records_gate: self.private_records_gate.clone(),
             record_changes: self.record_changes.clone(),
         }
     }
@@ -1127,6 +1130,7 @@ where
             thread_exclusion_gate: None,
             selective_email_gate: None,
             phone_rollout: Default::default(),
+            private_records_gate: None,
             record_changes: None,
         }
     }
@@ -1180,6 +1184,16 @@ where
         gate: std::sync::Arc<dyn super::email_policy_api::SelectiveEmailGate>,
     ) -> Self {
         self.selective_email_gate = Some(gate);
+        self
+    }
+
+    /// Supply the private-records rollout gate; otherwise no move makes a
+    /// Team person private.
+    pub fn with_private_records_gate(
+        mut self,
+        gate: std::sync::Arc<dyn super::record_visibility::PrivateRecordsGate>,
+    ) -> Self {
+        self.private_records_gate = Some(gate);
         self
     }
 
@@ -1727,6 +1741,7 @@ where
                 &super::contact_update::ContactFieldUpdate::Email(email),
                 access.include_hidden(),
                 access.member_user(),
+                false,
             )
             .await
             .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
@@ -1738,6 +1753,16 @@ where
         access: &CrmContactReceipt<EditAccessLevel>,
         company_id: uuid::Uuid,
     ) -> Result<CrmContact, CrmError> {
+        // Moving a Team person under the caller's private company makes them
+        // private: the authorization of making them private directly.
+        let may_make_private = match &self.private_records_gate {
+            Some(gate) => {
+                super::record_visibility::authoring_actor(gate.as_ref(), access.receipt().auth())
+                    .await
+                    .is_ok()
+            }
+            None => false,
+        };
         self.companies_repository
             .update_contact_for_viewer(
                 &access.team_id(),
@@ -1745,6 +1770,7 @@ where
                 &super::contact_update::ContactFieldUpdate::Company(company_id),
                 access.include_hidden(),
                 access.member_user(),
+                may_make_private,
             )
             .await
             .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
@@ -1764,6 +1790,7 @@ where
                 &super::contact_update::ContactFieldUpdate::AddEmail(email),
                 access.include_hidden(),
                 access.member_user(),
+                false,
             )
             .await
             .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
@@ -1783,6 +1810,7 @@ where
                 &super::contact_update::ContactFieldUpdate::RemoveEmail(email),
                 access.include_hidden(),
                 access.member_user(),
+                false,
             )
             .await
             .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
@@ -1856,6 +1884,7 @@ where
                 &super::contact_update::ContactFieldUpdate::NoCompany,
                 access.include_hidden(),
                 access.member_user(),
+                false,
             )
             .await
             .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))

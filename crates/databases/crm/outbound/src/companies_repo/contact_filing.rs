@@ -54,15 +54,12 @@ impl CompaniesRepositoryImpl {
             None => None,
         };
         if let Some(company) = &company
-            && matches!(
-                crm_core::company_domains::reserved_company_conflict(
-                    company.private_owner.as_deref(),
-                    actor,
-                ),
-                CrmError::CompanyDomainPrivate
+            && crm_core::company_domains::reserved_by_teammate(
+                company.private_owner.as_deref(),
+                actor,
             )
         {
-            return Err(CrmError::CompanyDomainPrivate);
+            return Err(CrmError::CompanyDomainTaken(None));
         }
         // An authorized owner creating a person at their own private company's
         // domain must not fall through to an unfiled Team-visible contact when
@@ -185,8 +182,22 @@ impl CompaniesRepositoryImpl {
         // The lock order of a contact edit: privacy, every domain involved,
         // the team, the company row, then the contact row.
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
+        // A private person is filed as their owner would file them: under the
+        // owner's own private company or a Team one, never a teammate's.
+        let owner = sqlx::query_scalar!(
+            r#"SELECT ct.user_id AS "user_id!" FROM (
+                   SELECT team_id, visibility, user_id FROM crm_contacts WHERE id = $1 OFFSET 0
+               ) ct
+               WHERE ct.team_id = $2 AND ct.visibility = 'private'"#,
+            contact_id,
+            team_id,
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let owner = owner.as_deref();
         let Some(before) =
-            Self::read_contact(&mut *tx, team_id, contact_id, true, true, None).await?
+            Self::read_contact(&mut *tx, team_id, contact_id, true, true, owner).await?
         else {
             return Ok(ContactFiling::NotUnfiled);
         };
@@ -222,18 +233,24 @@ impl CompaniesRepositoryImpl {
         }
 
         let (company_id, company_created) =
-            match Self::company_for_manual_contact(&mut tx, team_id, company_domain, now, None)
+            match Self::company_for_manual_contact(&mut tx, team_id, company_domain, now, owner)
                 .await
             {
+                // Returning drops the transaction and the company it inserted.
+                Ok(ManualContactCompany::Company { created: true, .. }) if owner.is_some() => {
+                    return Ok(ContactFiling::PrivateWithoutCompany);
+                }
                 Ok(ManualContactCompany::Company { id, created }) => (id, created),
                 Ok(ManualContactCompany::BlockedDomain) => {
                     return Ok(ContactFiling::BlockedDomain);
                 }
-                Ok(ManualContactCompany::Hidden) => return Ok(ContactFiling::HiddenCompany),
-                Err(CrmError::CompanyDomainPrivate) => {
-                    // Actorless internal filing never joins a private company
-                    // and counts the permanent refusal as skipped rather than
-                    // retryable `failed`.
+                Ok(ManualContactCompany::Hidden) | Err(CrmError::CompanyHidden) => {
+                    return Ok(ContactFiling::HiddenCompany);
+                }
+                Err(CrmError::CompanyDomainTaken(None)) => {
+                    // Filing never joins a teammate's private company, and a
+                    // Team person never joins a private one; the permanent
+                    // refusal counts as skipped rather than retryable `failed`.
                     return Ok(
                         if Self::domain_blocked(&mut tx, team_id, company_domain).await? {
                             ContactFiling::BlockedDomain
@@ -249,16 +266,18 @@ impl CompaniesRepositoryImpl {
             r#"
             SELECT ct.manually_created
             FROM (
-                SELECT manually_created, team_id, visibility
+                SELECT manually_created, team_id, visibility, user_id
                 FROM crm_contacts
                 WHERE id = $1
                 OFFSET 0
                 FOR UPDATE
             ) ct
-            WHERE ct.team_id = $2 AND ct.visibility = 'team'
+            WHERE ct.team_id = $2
+              AND CASE WHEN ct.visibility = 'private' THEN ct.user_id END IS NOT DISTINCT FROM $3
             "#,
             contact_id,
             team_id,
+            owner,
         )
         .fetch_optional(&mut *tx)
         .await
@@ -268,7 +287,7 @@ impl CompaniesRepositoryImpl {
             return Ok(ContactFiling::NotUnfiled);
         }
         let Some(current) =
-            Self::read_contact(&mut *tx, team_id, contact_id, true, true, None).await?
+            Self::read_contact(&mut *tx, team_id, contact_id, true, true, owner).await?
         else {
             return Ok(ContactFiling::NotUnfiled);
         };

@@ -1,9 +1,11 @@
 //! Primary-backed record visibility facts and remote rollout.
 
+use crate::companies_repo::CompaniesRepositoryImpl;
 use crm_core::{
     model::CrmError,
     record_visibility::{
-        PRIVATE_RECORDS_FLAG, PrivateRecordsGate, RecordVisibilityFacts, RecordVisibilityRepository,
+        PRIVATE_RECORDS_FLAG, PrivateRecordsGate, RecordVisibility, RecordVisibilityFacts,
+        RecordVisibilityRepository,
     },
 };
 use feature_flags_core::FeatureFlags;
@@ -14,6 +16,15 @@ use uuid::Uuid;
 /// Internal rollout is configured in PostHog; there is no local allow override.
 pub struct FlaggedPrivateRecords<F>(pub F);
 
+impl<F> std::fmt::Debug for FlaggedPrivateRecords<F> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("FlaggedPrivateRecords")
+            .finish_non_exhaustive()
+    }
+}
+
+#[async_trait::async_trait]
 impl<F: FeatureFlags + Send + Sync> PrivateRecordsGate for FlaggedPrivateRecords<F> {
     #[tracing::instrument(name = "crm.private_records.availability", skip_all)]
     async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> bool {
@@ -126,5 +137,27 @@ impl RecordVisibilityRepository for PgRecordVisibility {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(facts)
+    }
+
+    #[tracing::instrument(name = "crm.company_visibility.write", skip_all, fields(company_id = %company), err)]
+    async fn set_company_visibility(
+        &self,
+        team: Uuid,
+        company: Uuid,
+        actor: &str,
+        to: RecordVisibility,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        CompaniesRepositoryImpl::set_company_visibility(&self.pool, team, company, actor, to).await
+    }
+
+    #[tracing::instrument(name = "crm.contact_visibility.write", skip_all, fields(contact_id = %contact), err)]
+    async fn set_contact_visibility(
+        &self,
+        team: Uuid,
+        contact: Uuid,
+        actor: &str,
+        to: RecordVisibility,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        CompaniesRepositoryImpl::set_contact_visibility(&self.pool, team, contact, actor, to).await
     }
 }

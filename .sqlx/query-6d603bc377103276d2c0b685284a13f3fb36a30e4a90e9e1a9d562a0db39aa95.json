@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ct.user_id AS \"user_id!\" FROM (\n                   SELECT team_id, visibility, user_id FROM crm_contacts WHERE id = $1 OFFSET 0\n               ) ct\n               WHERE ct.team_id = $2 AND ct.visibility = 'private'",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "6d603bc377103276d2c0b685284a13f3fb36a30e4a90e9e1a9d562a0db39aa95"
+}

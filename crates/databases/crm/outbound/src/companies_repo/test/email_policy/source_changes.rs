@@ -42,17 +42,17 @@ async fn matching_edits_record_only_referenced_sources_and_noop_or_failed_edits_
         "metadata does not affect matching"
     );
     let add = ContactFieldUpdate::AddEmail(additional_address.clone());
-    repo.update_contact_details(&team, &contact, &add, true, Some(OWNER))
+    repo.update_contact_details(&team, &contact, &add, true, Some(OWNER), false)
         .await?;
     assert_eq!(
         events(&pool, team).await?,
         vec![("contact".into(), contact)]
     );
-    repo.update_contact_details(&team, &contact, &add, true, Some(OWNER))
+    repo.update_contact_details(&team, &contact, &add, true, Some(OWNER), false)
         .await?;
     let invalid = ContactFieldUpdate::AddEmail("other@sample.example.com".into());
     assert!(
-        repo.update_contact_details(&team, &contact, &invalid, true, Some(OWNER))
+        repo.update_contact_details(&team, &contact, &invalid, true, Some(OWNER), false)
             .await
             .is_err()
     );
@@ -64,6 +64,7 @@ async fn matching_edits_record_only_referenced_sources_and_noop_or_failed_edits_
             &ContactFieldUpdate::Email(primary),
             true,
             Some(OWNER),
+            false,
         )
         .await?;
         assert_eq!(
@@ -78,6 +79,7 @@ async fn matching_edits_record_only_referenced_sources_and_noop_or_failed_edits_
         &ContactFieldUpdate::RemoveEmail(additional_address),
         true,
         Some(OWNER),
+        false,
     )
     .await?;
     let destination = insert_company(&pool, team, true, &["other.example.com"]).await?;
@@ -87,6 +89,7 @@ async fn matching_edits_record_only_referenced_sources_and_noop_or_failed_edits_
         &ContactFieldUpdate::Company(destination),
         true,
         Some(OWNER),
+        false,
     )
     .await?;
     repo.set_contact_hidden_for_viewer(&team, &contact, true, None)

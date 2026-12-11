@@ -222,8 +222,8 @@ impl CompaniesRepositoryImpl {
     /// introduce private records or mutate a private record's domain/address
     /// reservations take the exclusive lock before domain and row locks.
     ///
-    /// Every writer that introduces private records onto a team (Trash restore
-    /// today, and future private creation or Team-to-Private visibility flips)
+    /// Every writer that introduces private records onto a team (Trash restore,
+    /// Team-to-Private visibility changes, and future private creation)
     /// MUST acquire exclusive [`Self::lock_email_privacy`] (`crm-email:{team}`)
     /// first and then exclusive [`Self::lock_private_records`]
     /// (`crm-private-records:{team}`): callers that hold `crm-email:{team}`

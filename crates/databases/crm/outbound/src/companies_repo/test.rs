@@ -53,5 +53,6 @@ mod set_contact_name;
 mod set_email_sync;
 mod team_crm_enabled;
 mod team_settings;
+mod visibility_change;
 
 pub(super) use super::ContactWriteGate;

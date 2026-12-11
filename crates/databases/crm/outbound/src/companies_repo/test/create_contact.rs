@@ -3,6 +3,7 @@ use crate::companies_repo::CompaniesRepositoryImpl;
 use chrono::Utc;
 use crm_core::companies_repo::{CompaniesRepository, ContactCompanyTarget, ManualCreateOptions};
 use crm_core::model::CrmError;
+use crm_core::record_visibility::PrivateRecordEligibility;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -701,7 +702,7 @@ async fn owner_creating_contact_at_blocked_or_archived_private_domain_never_down
             },
         )
         .await,
-        Err(CrmError::CompanyDomainPrivate)
+        Err(CrmError::CompanyDomainTaken(None))
     ));
 
     // Owner keeps the private parent without lifting the mail block.
@@ -934,7 +935,7 @@ async fn private_contact_aliases_and_private_domains_stay_reserved_across_manual
                     },
                 )
                 .await,
-                Err(CrmError::CompanyDomainPrivate)
+                Err(CrmError::CompanyDomainTaken(None))
             ),
             "company-scoped create must refuse private domain (blocked={blocked})"
         );
@@ -1410,7 +1411,8 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
         .execute(&pool)
         .await?;
 
-    // Another member's private company domain is refused with CompanyDomainPrivate.
+    // Another member's private company domain is refused as an archived Team
+    // company's is, never naming the private holder.
     let private_co = insert_company(&pool, team, true, &["private.example.com"]).await?;
     sqlx::query!(
         "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
@@ -1432,7 +1434,7 @@ async fn atomic_domain_contact_creation_leaves_no_orphan_company_on_private_alia
             },
         )
         .await,
-        Err(CrmError::CompanyDomainPrivate)
+        Err(CrmError::CompanyAlreadyExistsForTeam)
     ));
 
     // Archived private company returns CompanyHidden for the owner; archived Team
@@ -1589,6 +1591,11 @@ async fn contact_updates_enforce_private_company_ownership_and_private_domain_an
     let teammate = "macro|teammate@example.com";
     seed_team(&pool, team, owner).await?;
     insert_user(&pool, teammate).await?;
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'owner')")
+        .bind(team)
+        .bind(owner)
+        .execute(&pool)
+        .await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let now = Utc::now();
 
@@ -1646,6 +1653,7 @@ async fn contact_updates_enforce_private_company_ownership_and_private_domain_an
                     &ContactFieldUpdate::Company(target),
                     include_hidden,
                     Some(teammate),
+                    false,
                 )
                 .await,
                 Err(CrmError::CompanyNotFoundForTeam)
@@ -1654,15 +1662,22 @@ async fn contact_updates_enforce_private_company_ownership_and_private_domain_an
     }
 
     // 2. Setting or adding an email at another member's private company domain
-    // is refused with CompanyDomainPrivate.
+    // is refused as an archived company's domain is, with no holder.
     for update in [
         ContactFieldUpdate::Email("new@priv-active.example.com".into()),
         ContactFieldUpdate::AddEmail("new@priv-archived.example.com".into()),
     ] {
         assert!(matches!(
-            repo.update_contact_for_viewer(&team, &editable.id, &update, false, Some(teammate))
-                .await,
-            Err(CrmError::CompanyDomainPrivate)
+            repo.update_contact_for_viewer(
+                &team,
+                &editable.id,
+                &update,
+                false,
+                Some(teammate),
+                false
+            )
+            .await,
+            Err(CrmError::CompanyDomainTaken(None))
         ));
     }
 
@@ -1681,41 +1696,77 @@ async fn contact_updates_enforce_private_company_ownership_and_private_domain_an
                 &ContactFieldUpdate::AddEmail(reserved.into()),
                 false,
                 Some(teammate),
+                false,
             )
             .await,
             Err(CrmError::ContactAlreadyExistsForTeam)
         ));
     }
 
-    // 4. The private owner can still link and unlink a contact on their own
-    // active private company, and gets CompanyHidden on their own archived one.
-    let linked = repo
+    // 4. The private owner can still link and unlink a person they added on
+    // their own active private company, and gets CompanyHidden on their own
+    // archived one. A person the teammate added stays Team.
+    let refused = repo
         .update_contact_for_viewer(
             &team,
             &editable.id,
             &ContactFieldUpdate::Company(private_active),
             false,
             Some(owner),
+            true,
+        )
+        .await;
+    assert!(
+        matches!(
+            refused,
+            Err(CrmError::PrivateRecordRefused(
+                PrivateRecordEligibility::NoOwnershipEvidence
+            ))
+        ),
+        "{refused:?}"
+    );
+    let own = repo
+        .create_contact_for_team_with_id(
+            &team,
+            Some("own@open.example.com"),
+            "Owner's Team Contact",
+            now,
+            ManualCreateOptions {
+                actor: Some(owner),
+                ..Default::default()
+            },
+        )
+        .await?;
+    let linked = repo
+        .update_contact_for_viewer(
+            &team,
+            &own.id,
+            &ContactFieldUpdate::Company(private_active),
+            false,
+            Some(owner),
+            true,
         )
         .await?;
     assert_eq!(linked.company_id, Some(private_active));
     let unlinked = repo
         .update_contact_for_viewer(
             &team,
-            &editable.id,
+            &own.id,
             &ContactFieldUpdate::NoCompany,
             false,
             Some(owner),
+            false,
         )
         .await?;
     assert_eq!(unlinked.company_id, None);
     assert!(matches!(
         repo.update_contact_for_viewer(
             &team,
-            &editable.id,
+            &own.id,
             &ContactFieldUpdate::Company(private_archived),
             true,
             Some(owner),
+            true,
         )
         .await,
         Err(CrmError::CompanyHidden)
@@ -1855,6 +1906,7 @@ async fn contact_updates_bound_lock_waits_to_contended_and_recheck_moved_private
                 &ContactFieldUpdate::Email("shared@noop-move.example.com".into()),
                 false,
                 Some(teammate),
+                false,
             )
             .await
     });
@@ -1890,6 +1942,7 @@ async fn contact_updates_bound_lock_waits_to_contended_and_recheck_moved_private
             &ContactFieldUpdate::Email("updated@noop-move.example.com".into()),
             false,
             Some(owner),
+            false,
         )
         .await;
     let elapsed = started.elapsed();
@@ -1946,6 +1999,7 @@ async fn contact_updates_bound_lock_waits_to_contended_and_recheck_moved_private
             &ContactFieldUpdate::Email("team-wait@noop-move.example.com".into()),
             false,
             Some(owner),
+            false,
         )
         .await;
     short_pool.close().await;

@@ -137,7 +137,7 @@ fn only_an_admin_removes_a_domain_from_a_company_whose_sync_is_off() {
 }
 
 #[test]
-fn a_private_domain_holder_is_named_only_to_its_owner() {
+fn a_private_domain_holder_answers_others_as_an_archived_company_does() {
     let owner = "macro|owner@example.com";
     let current = LockedCompanyDomains {
         holder: Some(CompanyDomainHolder {
@@ -155,20 +155,15 @@ fn a_private_domain_holder_is_named_only_to_its_owner() {
         for actor in [None, Some("macro|teammate@example.com")] {
             assert!(matches!(
                 add.resolve(&current, editor, actor),
-                Err(CrmError::CompanyDomainPrivate)
+                Err(CrmError::CompanyDomainTaken(None))
             ));
-            assert!(matches!(
-                super::reserved_company_conflict(Some(owner), actor),
-                CrmError::CompanyDomainPrivate
-            ));
+            assert!(super::reserved_by_teammate(Some(owner), actor));
         }
         assert!(matches!(
             add.resolve(&current, editor, Some(owner)),
             Err(CrmError::CompanyDomainTaken(Some(_)))
         ));
     }
-    assert!(matches!(
-        super::reserved_company_conflict(Some(owner), Some(owner)),
-        CrmError::CompanyAlreadyExistsForTeam
-    ));
+    assert!(!super::reserved_by_teammate(Some(owner), Some(owner)));
+    assert!(!super::reserved_by_teammate(None, None));
 }

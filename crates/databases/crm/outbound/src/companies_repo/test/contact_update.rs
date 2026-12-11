@@ -4,6 +4,7 @@ use crm_core::{
     companies_repo::CompaniesRepository,
     contact_update::ContactFieldUpdate,
     model::CrmError,
+    record_visibility::PrivateRecordEligibility,
     service::{CrmService, CrmServiceImpl},
 };
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -118,6 +119,7 @@ async fn edits_reject_duplicate_addresses_without_merging(pool: PgPool) -> anyho
             &ContactFieldUpdate::Email("second@example.com".into()),
             false,
             None,
+            false,
         )
         .await;
     assert!(matches!(error, Err(CrmError::ContactAlreadyExistsForTeam)));
@@ -137,7 +139,7 @@ async fn edits_reject_duplicate_addresses_without_merging(pool: PgPool) -> anyho
     repo.set_contact_hidden_for_viewer(&team, &duplicate, true, None)
         .await?;
     assert!(
-        matches!(repo.update_contact_for_viewer(&team, &id, &ContactFieldUpdate::Email("second@example.com".into()), false, None).await, Err(CrmError::InvalidRequest(message)) if message == "contact change unavailable")
+        matches!(repo.update_contact_for_viewer(&team, &id, &ContactFieldUpdate::Email("second@example.com".into()), false, None, false).await, Err(CrmError::InvalidRequest(message)) if message == "contact change unavailable")
     );
     Ok(())
 }
@@ -163,6 +165,7 @@ async fn edits_enforce_team_visibility_without_requiring_consent(
             &ContactFieldUpdate::Email("new@example.com".into()),
             true,
             None,
+            false,
         )
         .await;
     assert!(matches!(error, Err(CrmError::ContactNotFoundForTeam)));
@@ -173,6 +176,7 @@ async fn edits_enforce_team_visibility_without_requiring_consent(
             &ContactFieldUpdate::Company(foreign_company),
             true,
             None,
+            false,
         )
         .await;
     assert!(matches!(error, Err(CrmError::CompanyNotFoundForTeam)));
@@ -235,7 +239,8 @@ async fn moving_cannot_reveal_a_contact_below_an_archived_company(
             &id,
             &ContactFieldUpdate::Company(destination),
             true,
-            None
+            None,
+            false
         )
         .await,
         Err(CrmError::CompanyHidden)
@@ -250,7 +255,8 @@ async fn moving_cannot_reveal_a_contact_below_an_archived_company(
             &id,
             &ContactFieldUpdate::Company(destination),
             true,
-            None
+            None,
+            false
         )
         .await,
         Err(CrmError::CompanyHidden)
@@ -346,6 +352,7 @@ async fn any_contact_without_a_company_links_but_only_personal_ones_switch(
                 &ContactFieldUpdate::Company(company),
                 true,
                 None,
+                false,
             )
             .await?
             .company_id,
@@ -360,6 +367,7 @@ async fn any_contact_without_a_company_links_but_only_personal_ones_switch(
                     &ContactFieldUpdate::Company(other),
                     true,
                     None,
+                    false,
                 )
                 .await,
                 Err(CrmError::InvalidRequest(_))
@@ -380,6 +388,7 @@ async fn any_contact_without_a_company_links_but_only_personal_ones_switch(
                     &ContactFieldUpdate::Company(destination),
                     true,
                     None,
+                    false,
                 )
                 .await?
                 .company_id,
@@ -406,14 +415,14 @@ async fn concurrent_additions_reject_duplicates_and_apply_each_edit_whole(
         .await?;
     let edit = ContactFieldUpdate::Email("contact@example.com".into());
     let (a, b) = tokio::join!(
-        repo.update_contact_for_viewer(&team, &first.id, &edit, true, None),
-        repo.update_contact_for_viewer(&team, &second.id, &edit, true, None)
+        repo.update_contact_for_viewer(&team, &first.id, &edit, true, None, false),
+        repo.update_contact_for_viewer(&team, &second.id, &edit, true, None, false)
     );
     assert_ne!(a.is_ok(), b.is_ok());
     let winner = a.or(b)?;
     let (a, b) = tokio::join!(
-        repo.update_contact_for_viewer(&team, &winner.id, &edit, true, None),
-        repo.update_contact_for_viewer(&team, &winner.id, &edit, true, None)
+        repo.update_contact_for_viewer(&team, &winner.id, &edit, true, None, false),
+        repo.update_contact_for_viewer(&team, &winner.id, &edit, true, None, false)
     );
     assert!(a.is_ok() && b.is_ok());
     let loser = if winner.id == first.id {
@@ -424,8 +433,8 @@ async fn concurrent_additions_reject_duplicates_and_apply_each_edit_whole(
     let edit_a = ContactFieldUpdate::Email("a@example.com".into());
     let edit_b = ContactFieldUpdate::Email("b@example.com".into());
     let (a, b) = tokio::join!(
-        repo.update_contact_for_viewer(&team, &loser, &edit_a, true, None),
-        repo.update_contact_for_viewer(&team, &loser, &edit_b, true, None)
+        repo.update_contact_for_viewer(&team, &loser, &edit_a, true, None, false),
+        repo.update_contact_for_viewer(&team, &loser, &edit_b, true, None, false)
     );
     // Each edit is applied whole, one after the other: the contact holds
     // both addresses and the later edit chose the primary.
@@ -444,7 +453,7 @@ async fn concurrent_additions_reject_duplicates_and_apply_each_edit_whole(
         .create_contact_for_team(&foreign, None, "Other", chrono::Utc::now())
         .await?;
     assert!(
-        repo.update_contact_for_viewer(&foreign, &foreign_contact.id, &edit, true, None)
+        repo.update_contact_for_viewer(&foreign, &foreign_contact.id, &edit, true, None, false)
             .await
             .is_ok()
     );
@@ -515,6 +524,7 @@ async fn moving_a_team_contact_under_a_private_company_advances_team_visibility_
         &ContactFieldUpdate::Company(team_company_a),
         false,
         Some(owner),
+        false,
     )
     .await?;
     repo.update_contact_for_viewer(
@@ -523,6 +533,7 @@ async fn moving_a_team_contact_under_a_private_company_advances_team_visibility_
         &ContactFieldUpdate::Company(team_company_b),
         false,
         Some(owner),
+        false,
     )
     .await?;
     assert_eq!(
@@ -540,6 +551,7 @@ async fn moving_a_team_contact_under_a_private_company_advances_team_visibility_
             &ContactFieldUpdate::Company(private_company),
             false,
             Some(member),
+            false,
         )
         .await,
         Err(CrmError::CompanyNotFoundForTeam)
@@ -551,17 +563,91 @@ async fn moving_a_team_contact_under_a_private_company_advances_team_visibility_
         Some(0)
     );
 
-    // Owner moving a Team contact under their private company hides it from
-    // teammates and advances the team's visibility_revision in the same tx.
-    let moved = repo
-        .update_contact_for_viewer(
+    // Moving a Team person under the owner's private company makes them
+    // private, so it needs what making them private directly needs: the
+    // rollout and the owner's own session...
+    let under_private = ContactFieldUpdate::Company(private_company);
+    let move_under_private = |may_make_private| {
+        repo.update_contact_for_viewer(
             &team,
             &contact.id,
+            &under_private,
+            false,
+            Some(owner),
+            may_make_private,
+        )
+    };
+    assert!(matches!(
+        move_under_private(false).await,
+        Err(CrmError::PrivateRecordsUnavailable)
+    ));
+    // ...and a person the owner added or found in their own mail.
+    assert!(matches!(
+        move_under_private(true).await,
+        Err(CrmError::PrivateRecordRefused(
+            PrivateRecordEligibility::NoOwnershipEvidence
+        ))
+    ));
+    // A person a teammate's mail found stays Team.
+    let member_link = insert_email_link(&pool, member, "member@example.com").await?;
+    let shared = insert_contact_with_source(
+        &pool,
+        team_company_a,
+        &format!("shared@{}", "gmail.com"),
+        member_link,
+    )
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_contacts SET created_by = $2 WHERE id = $1",
+        shared,
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    let refused = repo
+        .update_contact_for_viewer(
+            &team,
+            &shared,
             &ContactFieldUpdate::Company(private_company),
             false,
             Some(owner),
+            true,
         )
-        .await?;
+        .await;
+    assert!(
+        matches!(
+            refused,
+            Err(CrmError::PrivateRecordRefused(
+                PrivateRecordEligibility::SharedWithOthers
+            ))
+        ),
+        "{refused:?}"
+    );
+    let unmoved = sqlx::query_scalar!(
+        "SELECT company_id FROM crm_contacts WHERE id = ANY($1) ORDER BY id",
+        &[contact.id, shared],
+    )
+    .fetch_all(&pool)
+    .await?;
+    assert!(!unmoved.contains(&Some(private_company)));
+    assert_eq!(
+        repo.current_member_authority(member)
+            .await?
+            .and_then(|authority| authority.visibility_revision()),
+        Some(0)
+    );
+
+    // Owner moving a Team contact they added under their private company
+    // hides it from teammates and advances the team's visibility_revision in
+    // the same tx.
+    sqlx::query!(
+        "UPDATE crm_contacts SET created_by = $2 WHERE id = $1",
+        contact.id,
+        owner
+    )
+    .execute(&pool)
+    .await?;
+    let moved = move_under_private(true).await?;
     assert_eq!(moved.company_id, Some(private_company));
     assert_eq!(
         repo.current_member_authority(member)
@@ -579,6 +665,7 @@ async fn moving_a_team_contact_under_a_private_company_advances_team_visibility_
         &ContactFieldUpdate::Email(updated_email),
         false,
         Some(owner),
+        false,
     )
     .await?;
     assert_eq!(

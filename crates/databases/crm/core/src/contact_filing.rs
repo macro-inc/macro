@@ -44,6 +44,9 @@ pub enum ContactFiling {
     Archived,
     /// Another contact of the team holds one of the contact's addresses.
     DuplicateAddress,
+    /// A private person whose domain has no company their owner may join: a
+    /// new Team company would show teammates the person's domain.
+    PrivateWithoutCompany,
     /// The contact is gone, has a company, has no primary address, or is
     /// not `manually_created`.
     NotUnfiled,
@@ -70,6 +73,9 @@ pub struct ContactFilingBatch {
     pub skipped_hidden_company: u32,
     /// Left alone: another contact of the team holds one of its addresses.
     pub skipped_duplicate_address: u32,
+    /// Left alone: a private person whose domain has no company their owner
+    /// may join.
+    pub skipped_private_without_company: u32,
     /// Left alone: it changed since the batch listed it.
     pub skipped_changed: u32,
     /// Contacts whose filing failed; a later run retries them.
@@ -196,6 +202,9 @@ where
                 }
                 Ok(Examined::Decided(ContactFiling::DuplicateAddress)) => {
                     batch.skipped_duplicate_address += 1
+                }
+                Ok(Examined::Decided(ContactFiling::PrivateWithoutCompany)) => {
+                    batch.skipped_private_without_company += 1
                 }
                 Ok(Examined::Decided(ContactFiling::NotUnfiled)) => batch.skipped_changed += 1,
                 Err(_) => batch.failed += 1,

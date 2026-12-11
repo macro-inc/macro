@@ -373,7 +373,8 @@ pub trait CompaniesRepository:
     /// [`CrmError::ContactAlreadyExistsForCompany`] when that company, or a
     /// contact without a company, already has the address. Records no mailbox
     /// source and reads no mail. A company privately reserved by another member
-    /// returns [`CrmError::CompanyDomainPrivate`], including when mail is blocked.
+    /// returns [`CrmError::CompanyDomainTaken`] with no holder, as an archived
+    /// company does, including when mail is blocked.
     /// The caller rules out personal and generic
     /// provider domains and ensures directory metadata for the domain.
     fn create_contact_for_email_domain(
@@ -925,7 +926,10 @@ pub trait CompaniesRepository:
     /// record. Preserve history, sources and visibility; protect manually
     /// edited records from sync orphan cleanup. Reject same-team email
     /// conflicts and inaccessible destination companies. Serialize with company
-    /// visibility and email sync.
+    /// visibility and email sync. Moving a Team person under `actor`'s private
+    /// company makes them private, so it needs `may_make_private` (see
+    /// [`crate::record_visibility::authoring_actor`]) and a person eligible
+    /// to be made private.
     fn update_contact_for_viewer(
         &self,
         team_id: &uuid::Uuid,
@@ -933,6 +937,7 @@ pub trait CompaniesRepository:
         update: &super::contact_update::ContactFieldUpdate,
         include_hidden: bool,
         actor: Option<&str>,
+        may_make_private: bool,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Add or remove one of a company's domains, as

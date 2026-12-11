@@ -588,6 +588,9 @@ async fn run_server() -> anyhow::Result<()> {
     .with_selective_email_gate(Arc::new(crm_outbound::email_policy::FlaggedSelectiveEmail(
         flags.clone(),
     )))
+    .with_private_records_gate(Arc::new(
+        crm_outbound::record_visibility::FlaggedPrivateRecords(flags.clone()),
+    ))
     .with_record_changes(Arc::new(
         soup_realtime_outbound::crm_records::SoupCrmRecordChanges::new(
             Arc::new(SoupRealtimeServiceImpl::new(

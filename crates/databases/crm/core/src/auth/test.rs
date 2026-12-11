@@ -1,6 +1,6 @@
 use super::*;
 use crate::record_visibility::{
-    PrivateRecordEligibility, PrivateRecordsGate, RecordVisibilityError, RecordVisibilityFacts,
+    PrivateRecordEligibility, PrivateRecordsGate, RecordVisibility, RecordVisibilityFacts,
     RecordVisibilityRepository, RecordVisibilityService,
 };
 use entity_access_core::models::{EntityAccessReceipt, EntityType, TeamRole, ViewAccessLevel};
@@ -45,15 +45,19 @@ fn private_record_requires_ownership_evidence_and_no_other_contributor() {
     assert_eq!(facts.eligibility(), PrivateRecordEligibility::Inherited);
 }
 
-struct NoVisibilityStorage;
-impl RecordVisibilityRepository for NoVisibilityStorage {
+/// Storage answering with fixed facts and recording each change it is asked for.
+struct VisibilityStorage {
+    facts: Option<RecordVisibilityFacts>,
+    writes: std::sync::Arc<std::sync::Mutex<Vec<(Uuid, String, RecordVisibility)>>>,
+}
+impl RecordVisibilityRepository for VisibilityStorage {
     async fn company_visibility(
         &self,
         _: Uuid,
         _: Uuid,
         _: &str,
     ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
-        panic!("staged authoring must not reach storage")
+        Ok(self.facts)
     }
     async fn contact_visibility(
         &self,
@@ -61,33 +65,175 @@ impl RecordVisibilityRepository for NoVisibilityStorage {
         _: Uuid,
         _: &str,
     ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
-        panic!("staged authoring must not reach storage")
+        Ok(self.facts)
+    }
+    async fn set_company_visibility(
+        &self,
+        _: Uuid,
+        company: Uuid,
+        actor: &str,
+        to: RecordVisibility,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        self.writes
+            .lock()
+            .unwrap()
+            .push((company, actor.to_string(), to));
+        Ok(self.facts)
+    }
+    async fn set_contact_visibility(
+        &self,
+        _: Uuid,
+        contact: Uuid,
+        actor: &str,
+        to: RecordVisibility,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        self.writes
+            .lock()
+            .unwrap()
+            .push((contact, actor.to_string(), to));
+        Ok(self.facts)
     }
 }
 
+#[async_trait::async_trait]
 impl PrivateRecordsGate for bool {
     async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> bool {
         *self
     }
 }
 
+const FACTS: RecordVisibilityFacts = RecordVisibilityFacts {
+    private: false,
+    is_owner: false,
+    is_creator: true,
+    own_mail: false,
+    other_mail: false,
+    inherited_private: false,
+    other_private_child: false,
+};
+
+#[test]
+fn a_record_turns_private_when_eligible_and_team_again_by_its_owner() {
+    use crate::record_visibility::VisibilityChange;
+    let refused = |facts: RecordVisibilityFacts, to| match facts.change_to(to) {
+        Err(CrmError::PrivateRecordRefused(why)) => Some(why),
+        _ => None,
+    };
+    assert_eq!(
+        FACTS.change_to(RecordVisibility::Private).unwrap(),
+        Some(VisibilityChange::TeamToPrivate)
+    );
+    assert_eq!(FACTS.change_to(RecordVisibility::Team).unwrap(), None);
+    for (facts, why) in [
+        (
+            RecordVisibilityFacts {
+                other_mail: true,
+                ..FACTS
+            },
+            PrivateRecordEligibility::SharedWithOthers,
+        ),
+        (
+            RecordVisibilityFacts {
+                other_private_child: true,
+                ..FACTS
+            },
+            PrivateRecordEligibility::SharedWithOthers,
+        ),
+        (
+            RecordVisibilityFacts {
+                is_creator: false,
+                ..FACTS
+            },
+            PrivateRecordEligibility::NoOwnershipEvidence,
+        ),
+    ] {
+        assert_eq!(refused(facts, RecordVisibility::Private), Some(why));
+    }
+    let private = RecordVisibilityFacts {
+        private: true,
+        is_owner: true,
+        is_creator: false,
+        other_mail: true,
+        ..FACTS
+    };
+    assert_eq!(private.change_to(RecordVisibility::Private).unwrap(), None);
+    assert_eq!(
+        private.change_to(RecordVisibility::Team).unwrap(),
+        Some(VisibilityChange::PrivateToTeam)
+    );
+    let inherited = RecordVisibilityFacts {
+        inherited_private: true,
+        ..FACTS
+    };
+    for to in [RecordVisibility::Private, RecordVisibility::Team] {
+        assert_eq!(
+            refused(inherited, to),
+            Some(PrivateRecordEligibility::Inherited)
+        );
+    }
+}
+
 #[tokio::test]
-async fn private_record_authoring_stays_closed_even_when_remote_flag_is_enabled()
+async fn only_a_persons_own_session_with_private_records_on_changes_visibility()
 -> anyhow::Result<()> {
-    let user = MacroUserIdStr::parse_from_str("macro|member@example.com")?;
-    for enabled in [false, true] {
-        let service = RecordVisibilityService::new(NoVisibilityStorage, enabled);
+    use entity_access_core::models::{BotId, BotReceiptScope, EditAccessLevel};
+    use macro_user_id::cowlike::CowLike;
+    let user = MacroUserIdStr::parse_from_str("macro|member@example.com")?.into_owned();
+    let company = company_uuid();
+    let receipt = |auth: &str| {
+        let receipt = match auth {
+            "user" => {
+                EntityAccessReceipt::<EditAccessLevel>::dangerously_assert_authenticated_user(
+                    user.clone(),
+                    &company.to_string(),
+                    EntityType::CrmCompany,
+                )
+            }
+            "agent" => EntityAccessReceipt::dangerously_assert_bot(
+                BotId::new_from_uuid(Uuid::from_u128(123)).into_storage_id(),
+                BotReceiptScope::User {
+                    acting_user: user.clone(),
+                },
+                &company.to_string(),
+                EntityType::CrmCompany,
+            ),
+            _ => EntityAccessReceipt::dangerously_assert_internal_user(
+                &company.to_string(),
+                EntityType::CrmCompany,
+            ),
+        };
+        CrmCompanyReceipt::new(receipt, team_uuid(), TeamRole::Member)
+    };
+    let writes = std::sync::Arc::default();
+    let storage = || VisibilityStorage {
+        facts: Some(FACTS),
+        writes: std::sync::Arc::clone(&writes),
+    };
+    let closed = RecordVisibilityService::new(storage(), false);
+    assert!(matches!(
+        closed
+            .set_company(&receipt("user"), RecordVisibility::Private)
+            .await,
+        Err(CrmError::PrivateRecordsUnavailable)
+    ));
+    let open = RecordVisibilityService::new(storage(), true);
+    for auth in ["agent", "internal"] {
         assert!(matches!(
-            service
-                .authorize_change(&EntityAccessAuth::Authenticated(user.clone()))
+            open.set_company(&receipt(auth), RecordVisibility::Private)
                 .await,
-            Err(RecordVisibilityError::Unavailable)
-        ));
-        assert!(matches!(
-            service.authorize_change(&EntityAccessAuth::Internal).await,
-            Err(RecordVisibilityError::Record(CrmError::AccessDenied))
+            Err(CrmError::AccessDenied)
         ));
     }
+    open.set_company(&receipt("user"), RecordVisibility::Private)
+        .await?;
+    assert_eq!(
+        *writes.lock().unwrap(),
+        [(
+            company,
+            user.as_ref().to_string(),
+            RecordVisibility::Private
+        )]
+    );
     Ok(())
 }
 

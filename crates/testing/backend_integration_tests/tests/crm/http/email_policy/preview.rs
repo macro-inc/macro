@@ -297,6 +297,7 @@ async fn all_mail_preview_matches_current_eligibility_and_live_target_edits_inva
         &ContactFieldUpdate::AddEmail("second@sample.example.com".into()),
         true,
         None,
+        false,
     )
     .await?;
     assert_eq!(

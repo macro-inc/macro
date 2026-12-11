@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ct.manually_created\n            FROM (\n                SELECT manually_created, team_id, visibility, user_id\n                FROM crm_contacts\n                WHERE id = $1\n                OFFSET 0\n                FOR UPDATE\n            ) ct\n            WHERE ct.team_id = $2\n              AND CASE WHEN ct.visibility = 'private' THEN ct.user_id END IS NOT DISTINCT FROM $3\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "manually_created",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "109572cb36a759506760f35e7882961fe38c94e4e1a5d5585f0bec324a744726"
+}

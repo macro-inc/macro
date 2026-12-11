@@ -42,6 +42,8 @@ struct StubRepo {
     archived_company_people: Vec<uuid::Uuid>,
     hidden_write_fails: Arc<std::sync::atomic::AtomicBool>,
     told: Arc<Mutex<Vec<Told>>>,
+    /// Whether each contact update could make the person private.
+    contact_updates_may_make_private: Arc<Mutex<Vec<bool>>>,
 }
 
 /// What reached the record-change port, and archive writes, in order.
@@ -565,7 +567,12 @@ impl CompaniesRepository for StubRepo {
         _update: &crate::contact_update::ContactFieldUpdate,
         _include_hidden: bool,
         _actor: Option<&str>,
+        may_make_private: bool,
     ) -> Result<CrmContact, CrmError> {
+        self.contact_updates_may_make_private
+            .lock()
+            .unwrap()
+            .push(may_make_private);
         Err(CrmError::ContactNotFoundForTeam)
     }
 
@@ -2488,5 +2495,64 @@ async fn automated_senders_do_not_populate_crm() {
             "person@mail.acme.example.com",
             "person@bouncer.acme.example.com",
         ]
+    );
+}
+
+#[derive(Debug)]
+struct PrivateRecordsOn;
+
+#[async_trait::async_trait]
+impl crate::record_visibility::PrivateRecordsGate for PrivateRecordsOn {
+    async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> bool {
+        true
+    }
+}
+
+#[tokio::test]
+async fn only_a_persons_own_session_may_move_a_team_person_under_their_private_company() {
+    use entity_access_core::models::EditAccessLevel;
+    let team_id = uuid::Uuid::from_u128(42);
+    let contact_id = uuid::Uuid::from_u128(7);
+    let user = MacroUserIdStr::parse_from_str("macro|user@example.com")
+        .unwrap()
+        .into_owned();
+    let person = EntityAccessReceipt::<EditAccessLevel>::dangerously_assert_authenticated_user(
+        user.clone(),
+        &contact_id.to_string(),
+        EntityType::CrmContact,
+    );
+    let agent = EntityAccessReceipt::<EditAccessLevel>::dangerously_assert_bot(
+        BotId::new_from_uuid(uuid::Uuid::from_u128(123)).into_storage_id(),
+        BotReceiptScope::User { acting_user: user },
+        &contact_id.to_string(),
+        EntityType::CrmContact,
+    );
+    let gated = service().with_private_records_gate(Arc::new(PrivateRecordsOn));
+    for receipt in [person.clone(), agent] {
+        let access = CrmContactReceipt::new(receipt, team_id, TeamRole::Member);
+        let _ = gated
+            .set_contact_company(&access, uuid::Uuid::from_u128(9))
+            .await;
+    }
+    assert_eq!(
+        *gated
+            .companies_repository
+            .contact_updates_may_make_private
+            .lock()
+            .unwrap(),
+        [true, false]
+    );
+    let ungated = service();
+    let access = CrmContactReceipt::new(person, team_id, TeamRole::Member);
+    let _ = ungated
+        .set_contact_company(&access, uuid::Uuid::from_u128(9))
+        .await;
+    assert_eq!(
+        *ungated
+            .companies_repository
+            .contact_updates_may_make_private
+            .lock()
+            .unwrap(),
+        [false]
     );
 }

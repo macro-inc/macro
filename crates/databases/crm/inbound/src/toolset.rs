@@ -248,7 +248,6 @@ pub(crate) fn crm_error_description(err: &CrmError) -> String {
         CrmError::CompanyDomainTaken(None) => {
             "the domain already belongs to an archived company of the team; only a team admin can restore it or remove the domain from it".to_string()
         }
-        CrmError::CompanyDomainPrivate => CrmError::CompanyDomainPrivate.to_string(),
         CrmError::CompanyDomainAdminRequired => {
             "the company's email sync is off, so only a team admin or owner can remove its domains".to_string()
         }
@@ -260,7 +259,9 @@ pub(crate) fn crm_error_description(err: &CrmError) -> String {
             role.as_db_str()
         ),
         CrmError::Upstream(error) => error.to_string(),
-        CrmError::ContactPhonesAvailabilityUnknown => err.to_string(),
+        CrmError::ContactPhonesAvailabilityUnknown
+        | CrmError::PrivateRecordsUnavailable
+        | CrmError::PrivateRecordRefused(_) => err.to_string(),
         _ => "CRM request failed".to_string(),
     }
 }

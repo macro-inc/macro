@@ -75,6 +75,7 @@ async fn linked_personal_parent_consent_and_domain_matrix(pool: PgPool) -> anyho
             &ContactFieldUpdate::Email(email.clone()),
             true,
             None,
+            false,
         )
         .await?;
         repo.update_contact_for_viewer(
@@ -83,6 +84,7 @@ async fn linked_personal_parent_consent_and_domain_matrix(pool: PgPool) -> anyho
             &ContactFieldUpdate::Company(company),
             true,
             None,
+            false,
         )
         .await?;
         assert_eq!(
@@ -261,6 +263,7 @@ async fn reassignment_waits_for_population_then_blocks_disabled_parent_writes(
         &ContactFieldUpdate::Company(first),
         true,
         None,
+        false,
     )
     .await?;
     let at = contact.last_interaction + Duration::days(1);
@@ -294,6 +297,7 @@ async fn reassignment_waits_for_population_then_blocks_disabled_parent_writes(
                 &ContactFieldUpdate::Company(disabled),
                 true,
                 None,
+                false,
             )
             .await
     });

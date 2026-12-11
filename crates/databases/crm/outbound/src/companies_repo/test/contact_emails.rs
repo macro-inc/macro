@@ -119,6 +119,7 @@ async fn add(
         &ContactFieldUpdate::AddEmail(email.to_owned()),
         true,
         None,
+        false,
     )
     .await
 }
@@ -216,7 +217,8 @@ async fn an_added_address_must_be_free_across_the_team(pool: PgPool) -> anyhow::
                 &id,
                 &ContactFieldUpdate::Email(taken.into()),
                 true,
-                None
+                None,
+                false
             )
             .await,
             Err(CrmError::ContactAlreadyExistsForTeam)
@@ -384,8 +386,15 @@ async fn unlinking_cannot_reveal_or_duplicate_a_contact(pool: PgPool) -> anyhow:
     // would leave two contacts that sync cannot tell apart.
     let duplicate = insert_contact(&pool, other, &email).await?;
     assert!(matches!(
-        repo.update_contact_for_viewer(&team, &id, &ContactFieldUpdate::NoCompany, true, None)
-            .await,
+        repo.update_contact_for_viewer(
+            &team,
+            &id,
+            &ContactFieldUpdate::NoCompany,
+            true,
+            None,
+            false
+        )
+        .await,
         Err(CrmError::ContactAlreadyExistsForTeam)
     ));
     sqlx::query!("DELETE FROM crm_contacts WHERE id = $1", duplicate)
@@ -398,13 +407,27 @@ async fn unlinking_cannot_reveal_or_duplicate_a_contact(pool: PgPool) -> anyhow:
     repo.set_contact_hidden_for_viewer(&team, &id, false, None)
         .await?;
     assert!(matches!(
-        repo.update_contact_for_viewer(&team, &id, &ContactFieldUpdate::NoCompany, true, None)
-            .await,
+        repo.update_contact_for_viewer(
+            &team,
+            &id,
+            &ContactFieldUpdate::NoCompany,
+            true,
+            None,
+            false
+        )
+        .await,
         Err(CrmError::CompanyHidden)
     ));
     assert!(matches!(
-        repo.update_contact_for_viewer(&team, &id, &ContactFieldUpdate::NoCompany, false, None)
-            .await,
+        repo.update_contact_for_viewer(
+            &team,
+            &id,
+            &ContactFieldUpdate::NoCompany,
+            false,
+            None,
+            false
+        )
+        .await,
         Err(CrmError::ContactNotFoundForTeam)
     ));
     assert_eq!(
@@ -456,6 +479,7 @@ async fn company_sync_refreshes_the_contact_that_holds_a_further_address(
         &ContactFieldUpdate::Email("j.doe@acme.example.com".into()),
         true,
         None,
+        false,
     )
     .await?;
     sync(&pool, &service, team, link, "jane@acme.example.com", true).await?;

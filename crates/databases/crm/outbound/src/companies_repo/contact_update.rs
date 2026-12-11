@@ -2,6 +2,7 @@ use super::{CompaniesRepositoryImpl, lock_timeout_as_contended};
 use crm_core::{
     contact_update::ContactFieldUpdate,
     model::{CrmContact, CrmError},
+    record_visibility::{RecordVisibility, RecordVisibilityFacts},
 };
 use uuid::Uuid;
 
@@ -33,6 +34,7 @@ impl CompaniesRepositoryImpl {
         update: &ContactFieldUpdate,
         include_hidden: bool,
         actor: Option<&str>,
+        may_make_private: bool,
     ) -> Result<CrmContact, CrmError> {
         async {
             let mut tx = self
@@ -206,6 +208,25 @@ impl CompaniesRepositoryImpl {
                 }
                 destination_private = company.visibility == "private";
             }
+        }
+        // Under a private company a Team person becomes private, so the move
+        // needs what making them private directly needs.
+        if locked_contact.visibility == "team" && !parent_private && destination_private {
+            let actor = actor
+                .filter(|_| may_make_private)
+                .ok_or(CrmError::PrivateRecordsUnavailable)?;
+            sqlx::query_file_as!(
+                RecordVisibilityFacts,
+                "src/record_visibility/contact.sql",
+                contact_id,
+                actor,
+                team_id
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .ok_or(CrmError::ContactNotFoundForTeam)?
+            .change_to(RecordVisibility::Private)?;
         }
 
         if let Some(added) = &change.added

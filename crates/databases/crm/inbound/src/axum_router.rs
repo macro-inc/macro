@@ -388,6 +388,18 @@ impl IntoResponse for CrmHttpError {
                     message: "thread exclusions are not available".into(),
                 }),
             ),
+            CrmError::PrivateRecordsUnavailable => (
+                StatusCode::FORBIDDEN,
+                Json(ErrorResponse {
+                    message: "private CRM records are not available".into(),
+                }),
+            ),
+            CrmError::PrivateRecordRefused(eligibility) => (
+                StatusCode::CONFLICT,
+                Json(ErrorResponse {
+                    message: eligibility.refusal().into(),
+                }),
+            ),
             CrmError::ContactPhonesUnavailable => (
                 StatusCode::FORBIDDEN,
                 Json(ErrorResponse {
@@ -458,17 +470,6 @@ impl IntoResponse for CrmHttpError {
                 return (
                     StatusCode::CONFLICT,
                     Json(company_domains::CompanyDomainTakenResponse::from(holder)),
-                )
-                    .into_response();
-            }
-            CrmError::CompanyDomainPrivate => {
-                return (
-                    StatusCode::CONFLICT,
-                    Json(company_domains::CompanyDomainTakenResponse {
-                        message: CrmError::CompanyDomainPrivate.to_string(),
-                        company_id: None,
-                        company_name: None,
-                    }),
                 )
                     .into_response();
             }

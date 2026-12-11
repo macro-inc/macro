@@ -136,7 +136,7 @@ URL, reload an already-open editor, or retry indefinitely through further change
 A proven denial, a change away from a known team, or an advance in an allowed
 team's `visibility_revision` (incremented atomically whenever a previously
 Team-visible CRM record loses team visibility, such as moving a Team contact
-under a private company or a future Team-to-Private transition) clears the
+under a private company or making a Team record private) clears the
 owner's normalized cache as an account change does, in the same transaction that
 records the new authority:
 every record, list, projection and Quick Access row goes, so independently
@@ -507,9 +507,10 @@ while the source rows remain on the record.
 
 Manual company/person creation and imports record the authenticated member as creator;
 shared-mail and unknown internal authors remain unattributed. Creation and domain
-edits disclose only that a domain is kept private when its holder belongs to
-another member, including to admins and team owners. The private owner retains
-the ordinary duplicate-domain response. Replaying a company creation by ID
+edits answer for another member's private company exactly as for an archived
+company the caller can't see: the same error and wording, with no holder and no
+mention of privacy, including to admins and team owners. The private owner
+retains the ordinary duplicate-domain response. Replaying a company creation by ID
 cannot retrieve another member's private record. Person creation also checks its
 private parent before replaying an ID. Both team-level and company-scoped person
 creation refuse another member's private company domain (even if the team blocks
@@ -518,8 +519,12 @@ by another member's private contact or private company's contact, never falling
 back to a Team-visible person. An authorized private owner adding a person at
 their own active private company's blocked domain keeps the private parent
 without changing mail blocking; an archived private company is refused
-explicitly. Actorless internal unfiled-contact filing skips private company
-domains rather than counting them as retryable failures. A company created
+explicitly. Unfiled-contact filing never puts a Team person under a private
+company, and files a private person as their owner would: under a Team company
+or the owner's own private company, never a teammate's. A private person whose
+domain has no company stays unfiled, since a new Team company would show
+teammates their domain. These refusals count as skipped, not retryable failures.
+A company created
 implicitly by a manual person receives that same creator attribution. Natural-key
 lookups and CRM email-scope prechecks apply contact and parent ownership before
 returning data, status flags, or ambiguous-match errors. Contact email and parent
@@ -532,7 +537,7 @@ restores, mailbox teardowns, merges, or policy edits when no private-record
 mutation is in flight) and return a retryable contention error rather than a
 server error if a private-record lock wait exceeds five seconds. Every writer
 that introduces private records onto a team (Trash restores containing private
-snapshots today, and future private creation or Team-to-Private transitions)
+snapshots, making a Team record private, and future private creation)
 must acquire exclusive `crm-email:{team}` before exclusive
 `crm-private-records:{team}` so readers and contact updates that hold
 `crm-email:{team}` across both the `team_has_private_records` probe and
@@ -562,11 +567,23 @@ contribute to the team CRM exposes essentially the same aggregate behavior, and
 neither the UI nor customer documentation displays any notice about private
 participant omissions.
 
-This is a staged foundation, not an available privacy control. The server's
-authoring boundary always refuses changes, even with `enable-crm-private-records`
-enabled; no transport mutation or storage mutation port is exposed. The remote
-flag has no local/dev default. Keep authoring closed until the authoring/UI
-stage is complete. The Team/Private UI ships with that completed flow.
+Private authoring is behind `enable-crm-private-records`, which has no
+local/dev default. Only a member's own signed-in session makes a company or
+person private or Team again; agents, bots and internal callers are refused, as
+is everyone the flag is off for. The change rereads its facts on the primary
+under exclusive `crm-email:{team}`, then exclusive `crm-private-records:{team}`,
+then the record's row. Team to Private needs an eligible record (above). A
+refusal says only why (the person's company decides, teammates' email or
+private people are part of the record, or nobody's ownership evidence) and never
+names a contributor. Only the owner makes a private record Team again, and a
+person under a private company follows the company. In one transaction, making
+a record private advances the team's `visibility_revision`, marks the Trash
+copies of a company's people with its new visibility, and records the
+email-policy source change; making it Team again does the same without
+advancing the revision. Moving a Team person under the mover's own private
+company makes them private too, so it needs the same session, rollout and
+eligibility. No endpoint or UI exposes authoring yet; the Team/Private UI ships
+with the completed flow.
 
 A member's private companies and people become Team when their membership ends.
 A `BEFORE DELETE` trigger on `team_user` (`team_user_release_private_crm_records`)

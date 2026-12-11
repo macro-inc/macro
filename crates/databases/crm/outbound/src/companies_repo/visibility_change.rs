@@ -1,0 +1,215 @@
+//! Making a company or person private, or Team again.
+
+use super::{
+    CompaniesRepositoryImpl, contact_update::lock_wait_as_contended, lock_timeout_as_contended,
+};
+use crate::record_visibility::advance_team_visibility_revision;
+use crm_core::{
+    model::CrmError,
+    record_visibility::{RecordVisibility, RecordVisibilityFacts, VisibilityChange},
+};
+use sqlx::{PgPool, Postgres, Transaction};
+use uuid::Uuid;
+
+fn db(error: sqlx::Error) -> CrmError {
+    CrmError::StorageLayerError(error.into())
+}
+
+fn stored(change: VisibilityChange, actor: &str) -> (&'static str, Option<&str>) {
+    match change {
+        VisibilityChange::TeamToPrivate => ("private", Some(actor)),
+        VisibilityChange::PrivateToTeam => ("team", None),
+    }
+}
+
+impl CompaniesRepositoryImpl {
+    /// A visibility change introduces or removes private records, so it takes
+    /// both team privacy locks exclusively, before the team and any row.
+    async fn begin_visibility_change(
+        pool: &PgPool,
+        team: Uuid,
+    ) -> Result<Transaction<'static, Postgres>, CrmError> {
+        let mut tx = pool.begin().await.map_err(db)?;
+        Self::set_default_statement_timeout(&mut tx).await?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+        Self::lock_email_privacy(&mut tx, team, true)
+            .await
+            .map_err(lock_wait_as_contended)?;
+        Self::lock_private_records(&mut tx, team, true)
+            .await
+            .map_err(lock_wait_as_contended)?;
+        if !Self::team_exists(&mut tx, &team)
+            .await
+            .map_err(lock_wait_as_contended)?
+        {
+            return Err(CrmError::CrmDisabledForTeam);
+        }
+        Ok(tx)
+    }
+
+    async fn company_visibility_facts(
+        tx: &mut Transaction<'_, Postgres>,
+        team: Uuid,
+        company: Uuid,
+        actor: &str,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        sqlx::query_file_as!(
+            RecordVisibilityFacts,
+            "src/record_visibility/company.sql",
+            company,
+            actor,
+            team
+        )
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db)
+    }
+
+    async fn contact_visibility_facts(
+        tx: &mut Transaction<'_, Postgres>,
+        team: Uuid,
+        contact: Uuid,
+        actor: &str,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        sqlx::query_file_as!(
+            RecordVisibilityFacts,
+            "src/record_visibility/contact.sql",
+            contact,
+            actor,
+            team
+        )
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(db)
+    }
+
+    /// The transaction behind `PgRecordVisibility::set_company_visibility`.
+    pub(crate) async fn set_company_visibility(
+        pool: &PgPool,
+        team: Uuid,
+        company: Uuid,
+        actor: &str,
+        to: RecordVisibility,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        async {
+            let mut tx = Self::begin_visibility_change(pool, team).await?;
+            let Some(hidden) = sqlx::query_scalar!(
+                "SELECT hidden FROM crm_companies WHERE id = $1 AND team_id = $2 FOR UPDATE",
+                company,
+                team,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| lock_wait_as_contended(db(e)))?
+            else {
+                return Ok(None);
+            };
+            let Some(facts) = Self::company_visibility_facts(&mut tx, team, company, actor).await?
+            else {
+                return Ok(None);
+            };
+            let Some(change) = facts.change_to(to)? else {
+                tx.commit().await.map_err(db)?;
+                return Ok(Some(facts));
+            };
+            let (visibility, owner) = stored(change, actor);
+            sqlx::query!(
+                "UPDATE crm_companies SET visibility = $3, user_id = $4 WHERE id = $1 AND team_id = $2",
+                company,
+                team,
+                visibility,
+                owner,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+            if change == VisibilityChange::TeamToPrivate {
+                advance_team_visibility_revision(&mut tx, team).await?;
+            }
+            // A person in the Trash keeps their company's visibility, which
+            // decides how they come back once that company is gone.
+            sqlx::query!(
+                r#"UPDATE crm_removed_records r
+                   SET snapshot = jsonb_set(r.snapshot, '{parent_visibility}', to_jsonb($3::text))
+                   FROM crm_record_removals m
+                   WHERE m.team_id = $1 AND r.removal_id = m.id AND r.record_type = 'contact'
+                     AND (r.snapshot->'contact'->>'company_id')::uuid IN (
+                         SELECT $2::uuid
+                         UNION ALL
+                         SELECT a.retired_id FROM crm_company_aliases a WHERE a.company_id = $2
+                     )
+                     AND r.snapshot->>'parent_visibility' IS DISTINCT FROM $3"#,
+                team,
+                company,
+                visibility,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+            Self::record_company_matching_change(&mut tx, team, company).await?;
+            Self::record_company_contacts_matching_change(&mut tx, team, company, true, hidden)
+                .await?;
+            let after = Self::company_visibility_facts(&mut tx, team, company, actor).await?;
+            tx.commit().await.map_err(db)?;
+            Ok(after)
+        }
+        .await
+        .map_err(lock_timeout_as_contended)
+    }
+
+    /// The transaction behind `PgRecordVisibility::set_contact_visibility`.
+    pub(crate) async fn set_contact_visibility(
+        pool: &PgPool,
+        team: Uuid,
+        contact: Uuid,
+        actor: &str,
+        to: RecordVisibility,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        async {
+            let mut tx = Self::begin_visibility_change(pool, team).await?;
+            if sqlx::query_scalar!(
+                "SELECT id FROM crm_contacts WHERE id = $1 AND team_id = $2 FOR UPDATE",
+                contact,
+                team,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| lock_wait_as_contended(db(e)))?
+            .is_none()
+            {
+                return Ok(None);
+            }
+            let Some(facts) = Self::contact_visibility_facts(&mut tx, team, contact, actor).await?
+            else {
+                return Ok(None);
+            };
+            let Some(change) = facts.change_to(to)? else {
+                tx.commit().await.map_err(db)?;
+                return Ok(Some(facts));
+            };
+            let (visibility, owner) = stored(change, actor);
+            sqlx::query!(
+                "UPDATE crm_contacts SET visibility = $3, user_id = $4 WHERE id = $1 AND team_id = $2",
+                contact,
+                team,
+                visibility,
+                owner,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+            if change == VisibilityChange::TeamToPrivate {
+                advance_team_visibility_revision(&mut tx, team).await?;
+            }
+            Self::record_contact_matching_change(&mut tx, team, contact).await?;
+            let after = Self::contact_visibility_facts(&mut tx, team, contact, actor).await?;
+            tx.commit().await.map_err(db)?;
+            Ok(after)
+        }
+        .await
+        .map_err(lock_timeout_as_contended)
+    }
+}

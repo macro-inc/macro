@@ -391,8 +391,10 @@ async fn page_route_refuses_outsiders_and_hides_archived_rows_from_members(
 )]
 async fn private_company_manual_people_respect_reservation_and_creator(pool: PgPool) {
     let app = super::previews::app(pool.clone());
+    // The answer a member gets for an archived company's domain: it never
+    // says that the holder is private, or whose it is.
     let expected = serde_json::json!({
-        "message": "a teammate keeps a company with this domain private",
+        "message": "an archived company in the team already tracks this domain; a team admin can restore it or remove the domain from it",
         "companyId": null,
         "companyName": null,
     });
@@ -583,4 +585,84 @@ async fn private_people_create_replays_require_both_owners(pool: PgPool) {
         )
         .await;
     assert!(matches!(result, Err(CrmError::ContactNotFoundForTeam)));
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/private_previews.sql")
+)]
+async fn a_team_person_takes_no_address_a_private_record_holds_and_learns_nothing_of_it(
+    pool: PgPool,
+) {
+    let app = super::previews::app(pool.clone());
+    let teammate = "macro|teammate@example.com";
+    let (status, created) = super::previews::send(
+        &app,
+        teammate,
+        "/contacts",
+        Some(serde_json::json!({"name": "[dev-verify] Address target"})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{created}");
+    let target = created["id"].as_str().unwrap().to_owned();
+    let add = |email: &'static str| {
+        let app = app.clone();
+        let target = target.clone();
+        async move {
+            let response = app
+                .oneshot(
+                    Request::put(format!("/contacts/{target}/emails"))
+                        .header("authorization", format!("Bearer {teammate}"))
+                        .header("content-type", "application/json")
+                        .body(Body::from(serde_json::json!({"email": email}).to_string()))
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            let status = response.status();
+            let bytes = to_bytes(response.into_body(), 1024 * 1024).await.unwrap();
+            (
+                status,
+                serde_json::from_slice::<Value>(&bytes).unwrap_or_default(),
+            )
+        }
+    };
+    // A Team person's address, then a private person's: the same refusal.
+    let team_address = add("person-1004@example.com").await;
+    assert_eq!(team_address.0, StatusCode::CONFLICT);
+    assert_eq!(add("person-1003@example.com").await, team_address);
+    // An address at a private company's domain answers as an archived
+    // company's domain does when it is added to a company.
+    let domain = add("someone@private.example.com").await;
+    assert_eq!(domain.0, StatusCode::CONFLICT);
+    assert_eq!(
+        domain.1,
+        serde_json::json!({
+            "message": "an archived company in the team already tracks this domain; a team admin can restore it or remove the domain from it",
+            "companyId": null,
+            "companyName": null,
+        })
+    );
+    // Nothing moved: the target holds none of them, the private person keeps theirs.
+    let held = sqlx::query_scalar!(
+        "SELECT COUNT(*) FROM crm_contact_emails WHERE contact_id = $1",
+        Uuid::parse_str(&target).unwrap(),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(held, Some(0));
+    let private = sqlx::query!(
+        "SELECT email, visibility, user_id FROM crm_contacts WHERE id = $1",
+        Uuid::from_u128(1003),
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(private.email.as_deref(), Some("person-1003@example.com"));
+    assert_eq!(private.visibility, "private");
+    assert_eq!(
+        private.user_id.as_deref(),
+        Some("macro|record-owner@example.com")
+    );
 }

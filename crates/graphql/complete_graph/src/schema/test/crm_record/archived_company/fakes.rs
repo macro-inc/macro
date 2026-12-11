@@ -597,6 +597,7 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
         _: &crm_core::contact_update::ContactFieldUpdate,
         _: bool,
         _: Option<&str>,
+        _: bool,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }

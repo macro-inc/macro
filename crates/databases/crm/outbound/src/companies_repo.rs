@@ -26,6 +26,7 @@ pub(crate) mod merge;
 #[cfg(feature = "merge")]
 pub(crate) use email_policy::merge_rules::MemberRules;
 mod previews;
+mod visibility_change;
 
 use chrono::{DateTime, Utc};
 use company_contacts::VisibleCompany;
@@ -1660,11 +1661,8 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?
         .flatten();
-        if matches!(
-            crm_core::company_domains::reserved_company_conflict(private_owner.as_deref(), actor,),
-            CrmError::CompanyDomainPrivate
-        ) {
-            return Err(CrmError::CompanyDomainPrivate);
+        if crm_core::company_domains::reserved_by_teammate(private_owner.as_deref(), actor) {
+            return Err(CrmError::CompanyDomainTaken(None));
         }
         Ok(())
     }
@@ -2095,16 +2093,14 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 None => None,
             };
 
+            // A teammate's private company refuses as an archived one does.
             if let Some(company) = &existing_company
-                && matches!(
-                    crm_core::company_domains::reserved_company_conflict(
-                        company.private_owner.as_deref(),
-                        new.actor,
-                    ),
-                    CrmError::CompanyDomainPrivate
+                && crm_core::company_domains::reserved_by_teammate(
+                    company.private_owner.as_deref(),
+                    new.actor,
                 )
             {
-                return Err(CrmError::CompanyDomainPrivate);
+                return Err(CrmError::CompanyAlreadyExistsForTeam);
             }
 
             // Check private-contact email reservations before inserting any
@@ -2356,22 +2352,13 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 }
             }
 
+            // Visible, archived or private to anyone: the same answer.
             if let Some(domain) = &normalized_domain
-                && let Some((holder_id, _)) =
-                    Self::find_company_by_domain(&mut tx, team_id, domain).await?
+                && Self::find_company_by_domain(&mut tx, team_id, domain)
+                    .await?
+                    .is_some()
             {
-                let private_owner = sqlx::query_scalar!(
-                    "SELECT user_id FROM crm_companies WHERE id = $1 AND visibility = 'private'",
-                    holder_id,
-                )
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(|e| CrmError::StorageLayerError(e.into()))?
-                .flatten();
-                return Err(crm_core::company_domains::reserved_company_conflict(
-                    private_owner.as_deref(),
-                    actor,
-                ));
+                return Err(CrmError::CompanyAlreadyExistsForTeam);
             }
 
             // No email history yet: seed both interaction endpoints from
@@ -3929,9 +3916,17 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         update: &crm_core::contact_update::ContactFieldUpdate,
         include_hidden: bool,
         actor: Option<&str>,
+        may_make_private: bool,
     ) -> Result<CrmContact, CrmError> {
-        self.update_contact_details(team_id, contact_id, update, include_hidden, actor)
-            .await
+        self.update_contact_details(
+            team_id,
+            contact_id,
+            update,
+            include_hidden,
+            actor,
+            may_make_private,
+        )
+        .await
     }
 
     async fn update_company_domains(

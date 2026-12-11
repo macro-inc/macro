@@ -43,6 +43,7 @@ async fn personal_sync_preserves_the_manually_selected_company(pool: PgPool) -> 
         &ContactFieldUpdate::Company(company),
         true,
         None,
+        false,
     )
     .await?;
     for sent in [true, false] {
@@ -446,6 +447,7 @@ async fn assigned_personal_sync_keeps_admission_archive_and_team_boundaries(
             &ContactFieldUpdate::Company(company),
             true,
             None,
+            false,
         )
         .await?;
         for sent in [false, true] {
@@ -666,6 +668,7 @@ async fn assigned_personal_population_locks_parent_before_bulk_cleanup(
         &ContactFieldUpdate::Company(company),
         true,
         None,
+        false,
     )
     .await?;
     let gate = std::sync::Arc::new(super::ContactWriteGate::default());
@@ -755,6 +758,7 @@ async fn personal_switch_survives_cleanup_after_admission_is_disabled(
         &ContactFieldUpdate::Company(first),
         true,
         None,
+        false,
     )
     .await?;
     let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
@@ -781,7 +785,14 @@ async fn personal_switch_survives_cleanup_after_admission_is_disabled(
     let id = contact.id;
     let switch = tokio::spawn(async move {
         switch_repo
-            .update_contact_for_viewer(&team, &id, &ContactFieldUpdate::Company(second), true, None)
+            .update_contact_for_viewer(
+                &team,
+                &id,
+                &ContactFieldUpdate::Company(second),
+                true,
+                None,
+                false,
+            )
             .await
     });
     gate.resume.notify_one();

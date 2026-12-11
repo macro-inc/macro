@@ -87,6 +87,8 @@ pub struct SkippedContacts {
     pub hidden_company: u32,
     /// Another contact of the team holds one of the contact's addresses.
     pub duplicate_address: u32,
+    /// A private person whose domain has no company their owner may join.
+    pub private_without_company: u32,
     /// The contact changed since the batch listed it.
     pub changed: u32,
 }
@@ -105,6 +107,7 @@ impl FileUnfiledContactsResponse {
                 blocked_domain: batch.skipped_blocked_domain,
                 hidden_company: batch.skipped_hidden_company,
                 duplicate_address: batch.skipped_duplicate_address,
+                private_without_company: batch.skipped_private_without_company,
                 changed: batch.skipped_changed,
             },
             failed: batch.failed,

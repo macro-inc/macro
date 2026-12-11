@@ -591,7 +591,6 @@ pub(crate) fn write_error(error: CrmError) -> async_graphql::Error {
                 "CONFLICT",
             );
         }
-        CrmError::CompanyDomainPrivate => "COMPANY_DOMAIN_PRIVATE",
         CrmError::CompanyDomainTaken(holder) => {
             return coded_error(error.to_string(), "CONFLICT").extend_with(|_, extensions| {
                 if let Some(holder) = holder {

@@ -141,7 +141,7 @@ async fn a_further_address_added_after_its_team_is_deleted_finds_no_team(pool: P
     let update = ContactFieldUpdate::AddEmail("pat.home@example.org".into());
 
     let (added, ()) = tokio::join!(
-        repo.update_contact_for_viewer(&team, &contact, &update, true, None),
+        repo.update_contact_for_viewer(&team, &contact, &update, true, None, false),
         delete_once_waited_on(&pool, deleting, deleter, team),
     );
 
