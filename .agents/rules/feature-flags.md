@@ -1,12 +1,13 @@
 ---
-description: "A feature flag is made in feature-flags.json and in PostHog (same key) in one change, and deleted from both; an undeclared read fails to compile (Rust) or type-check (web)."
+description: "A feature flag is made in feature-flags.json and in PostHog (same key) in one change, and deleted from both; every declared key exists in PostHog (PostHog may have more); an undeclared read fails to compile (Rust) or type-check (web)."
 alwaysApply: true
 ---
 
 # Make a feature flag in feature-flags.json and PostHog, together
 
-`feature-flags.json` at the repository root is the one list of flag keys,
-equal to PostHog's flags in project 299018 at all times. flagPig (local
+`feature-flags.json` at the repository root is the one list of flag keys
+code may read. Every key in it exists in PostHog (project 299018) at all
+times; PostHog may have more flags than the file. flagPig (local
 stacks) serves only those flags, and the clients refuse any other key.
 
 - **Make one** in one change: declare it in the file (`description`,
@@ -29,9 +30,9 @@ stacks) serves only those flags, and the clients refuse any other key.
   ast-grep `ts/tsx-feature-flag-keys-never-asserted`). Web code never calls
   posthog-js's flag API outside `apps/web/src/lib/feature-flags/` (ast-grep
   `ts/tsx-feature-flags-through-source`).
-- `posthog_feature_flags.py` compares the file's keys with PostHog's flags,
-  both ways, in every PR's CI gate and hourly on `main` (alerting Macro
-  Alerts). Every declared key has a reader in code, except the shrinking
+- `posthog_feature_flags.py` fails when a key in the file is missing in
+  PostHog, in every PR's CI gate and hourly on `main` (alerting Macro
+  Alerts); PostHog-only flags print as a note and pass. Every declared key has a reader in code, except the shrinking
   `UNREAD` list of PostHog flags awaiting deletion
   (`feature_flag_readers.py`). A `description` says what the flag controls,
   never whether code reads it.
@@ -45,4 +46,5 @@ stacks) serves only those flags, and the clients refuse any other key.
 Details: the `feature-flags` skill.
 
 Check: every new flag key in the diff is in `feature-flags.json` and in
-PostHog; every removed one is gone from both.
+PostHog; every removed one is gone from the file (and deleted in PostHog
+after merge).

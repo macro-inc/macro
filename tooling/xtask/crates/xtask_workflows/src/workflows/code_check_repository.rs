@@ -10,8 +10,8 @@
 //! token. The title reaches the script through an env var, never interpolated
 //! into shell code. Dependabot PRs get no title, so the PR checks pass for them.
 //!
-//! `posthog_feature_flags.py` compares PostHog's flags with
-//! `feature-flags.json` and fails in CI without a key: the job passes it
+//! `posthog_feature_flags.py` checks every key in
+//! `feature-flags.json` exists in PostHog and fails in CI without a key: the job passes it
 //! `DOPPLER_TOKEN`, and the script reads the PostHog key from Doppler with it.
 //! Dependabot PRs get no secrets, so that comparison is skipped for them.
 

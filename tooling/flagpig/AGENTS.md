@@ -28,9 +28,9 @@ instead of PostHog. Design and user guide: the Feature flags section of
 
 - The HTTP API is a contract with the Rust and web clients: change paths or
   response shapes in all three at once.
-- flagPig never talks to PostHog. Drift between PostHog and
-  `feature-flags.json` is caught by `checks/checks/python/posthog_feature_flags.py`
-  (CI and the hourly `PostHog flag drift` run), not here. A new flag is
+- flagPig never talks to PostHog. A declared key missing in PostHog is
+  caught by `checks/checks/python/posthog_feature_flags.py` (CI and the
+  hourly `PostHog flag drift` run), not here. A new flag is
   created in PostHog by hand or the API (the `feature-flags` skill).
 - It serves exactly `feature-flags.json`'s flags: an undeclared key is a 404.
 - `FLAGPIG_ON` / `FLAGPIG_OFF` (comma-separated declared keys) are unsaved

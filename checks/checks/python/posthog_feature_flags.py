@@ -1,9 +1,9 @@
-"""PostHog's feature flags are exactly the keys declared in feature-flags.json.
+"""Every key declared in feature-flags.json is a flag in PostHog.
 
-No flag may exist in only one place: a key declared in `feature-flags.json`
-that PostHog has no flag for, or a PostHog flag (active or not, but not
-deleted) that the file does not declare, fails the check. Declare the flag,
-create it (off) in PostHog, or delete it there.
+A declared key that PostHog has no flag for (active or not, but not deleted)
+fails the check: create it (off) in PostHog, or remove the declaration.
+PostHog may have more flags than the file declares; those are listed as a
+note and never fail the check.
 
 One read-only request: `GET /flags/definitions` with the feature flags secure
 API key (`phs_`). It lists every flag that is not deleted, whatever its
@@ -105,21 +105,26 @@ def fetch_definitions(key: str) -> list[dict]:
     return flags
 
 
-def report(missing: list[str], undeclared: list[str]) -> list[str]:
-    lines = []
-    if missing:
-        lines.append(
-            f"{DECLARATIONS}: {len(missing)} declared flag(s) missing in PostHog "
-            "(create each in PostHog, off, or remove the declaration):"
-        )
-        lines += [f"  {key}" for key in missing]
-    if undeclared:
-        lines.append(
-            f"{DECLARATIONS}: {len(undeclared)} PostHog flag(s) not declared "
-            "(declare each, or delete it in PostHog):"
-        )
-        lines += [f"  {key}" for key in undeclared]
-    return lines
+def report(missing: list[str]) -> list[str]:
+    """The failure lines: declared keys PostHog lacks."""
+    if not missing:
+        return []
+    return [
+        f"{DECLARATIONS}: {len(missing)} declared flag(s) missing in PostHog "
+        "(create each in PostHog, off, or remove the declaration):",
+        *(f"  {key}" for key in missing),
+    ]
+
+
+def note(undeclared: list[str]) -> list[str]:
+    """Informational lines: PostHog flags the file doesn't declare (allowed)."""
+    if not undeclared:
+        return []
+    return [
+        f"note: {len(undeclared)} PostHog flag(s) not in {DECLARATIONS} "
+        "(allowed; declare one when code reads it):",
+        *(f"  {key}" for key in undeclared),
+    ]
 
 
 def main(
@@ -153,10 +158,11 @@ def main(
     except (OSError, urllib.error.URLError, ValueError, KeyError, TypeError) as error:
         print(f"{DECLARATIONS}: could not read PostHog's flags: {error}")
         return 1
-    lines = report(*compare(declared, definitions))
-    for line in lines:
+    missing, undeclared = compare(declared, definitions)
+    failures = report(missing)
+    for line in failures + note(undeclared):
         print(line)
-    return 1 if lines else 0
+    return 1 if failures else 0
 
 
 if __name__ == "__main__":

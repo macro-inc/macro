@@ -1,10 +1,11 @@
 //! `PostHog flag drift` — hourly on `main`, `posthog_feature_flags.py`
-//! compares PostHog's flag names with `feature-flags.json`, both ways.
+//! checks that every key in `feature-flags.json` is a PostHog flag. PostHog
+//! may have more flags; those only print as a note and never fail the run.
 //! Generated into `posthog_flag_drift.yml`.
 //!
-//! The same check runs in every PR's repository checks, but a flag created or
-//! deleted only in PostHog's UI changes no file, so without this run it would
-//! first fail some unrelated PR. A failed run posts the drift to the Macro
+//! The same check runs in every PR's repository checks, but a flag deleted
+//! only in PostHog's UI changes no file, so without this run it would first
+//! fail some unrelated PR. A failed run posts the missing keys to the Macro
 //! Alerts channel.
 
 use gh_workflow::expr::typed::failure;
@@ -37,7 +38,7 @@ fn compare_job() -> Job {
         .runs_on(runners::Runner::TinyNoCache.to_string())
         .add_step(steps::checkout_action(false, false).step())
         .add_step(
-            Step::new("Compare flag names")
+            Step::new("Check declared flags exist in PostHog")
                 .run(format!(
                     "set -o pipefail\npython3 checks/checks/python/posthog_feature_flags.py | tee \"{REPORT}\"\n"
                 ))
@@ -49,15 +50,15 @@ fn compare_job() -> Job {
         .add_step(alert())
 }
 
-/// Post the drift to the Macro Alerts channel.
+/// Post the declared keys PostHog lacks to the Macro Alerts channel.
 fn alert() -> Step<Run> {
     steps::post_to_macro_alerts(
-        "Post the drift to Macro Alerts",
+        "Post the missing flags to Macro Alerts",
         &format!(
             "report=$(cat \"{REPORT}\" 2>/dev/null || true)\n{}",
             indoc::indoc! {r#"
                 run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-                message="🚨 PostHog's feature flags and feature-flags.json differ on $GITHUB_REF_NAME. Every flag is created in both in one change (the feature-flags skill): declare a PostHog-only flag in feature-flags.json with its reader, or delete it in PostHog.
+                message="🚨 feature-flags.json on $GITHUB_REF_NAME declares flags PostHog doesn't have. Every declared flag must exist in PostHog (the feature-flags skill): create each in PostHog, off, or remove its declaration.
                 $report
                 $run_url"
             "#}

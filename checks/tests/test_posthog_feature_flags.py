@@ -1,4 +1,4 @@
-"""posthog_feature_flags fails when PostHog's flags and the declared keys differ.
+"""posthog_feature_flags fails when a declared key is missing in PostHog.
 
 The two network reads (the key, PostHog's definitions) are replaced by fakes.
 """
@@ -74,13 +74,21 @@ class PostHogFeatureFlags(unittest.TestCase):
         self.assertEqual(code, 1)
         self.assertIn("  enable-bar\n", out)
 
-    def test_an_undeclared_posthog_flag_fails(self) -> None:
+    def test_an_undeclared_posthog_flag_passes_with_a_note(self) -> None:
         code, out = self.run_check(
             [flag("enable-bar"), flag("enable-foo"), flag("enable-browser-only", evaluation_runtime="client")]
         )
-        self.assertEqual(code, 1)
-        self.assertIn("1 PostHog flag(s) not declared", out)
+        self.assertEqual(code, 0)
+        self.assertTrue(out.startswith("note: 1 PostHog flag(s) not in"))
         self.assertIn("  enable-browser-only\n", out)
+
+    def test_a_missing_key_fails_and_still_notes_undeclared_flags(self) -> None:
+        code, out = self.run_check([flag("enable-foo"), flag("enable-extra")])
+        self.assertEqual(code, 1)
+        self.assertIn("1 declared flag(s) missing in PostHog", out)
+        self.assertIn("  enable-bar\n", out)
+        self.assertIn("note: 1 PostHog flag(s) not in", out)
+        self.assertIn("  enable-extra\n", out)
 
     def test_both_directions_are_listed(self) -> None:
         missing, undeclared = posthog_feature_flags.compare(

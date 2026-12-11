@@ -7,8 +7,9 @@ description: Add, read, or remove a feature flag in the web app (`defineFlag`, P
 
 **One way to make a flag: in `feature-flags.json` and in PostHog, with the
 same key, in the same change** (section 2); one way to delete it: from both
-(section 6). The file's keys and PostHog's flags (project 299018) are equal
-at all times: CI and an hourly run on `main` check it. An undeclared flag doesn't compile
+(section 6). Every key in the file exists in PostHog (project 299018) at all
+times; PostHog may have more flags than the file. CI and an hourly run on
+`main` check it. An undeclared flag doesn't compile
 in either runtime: Rust reads take a `Flag`, and the only flags are the consts
 generated from the file (`feature_flags_core::flags`); web reads take a
 `FlagKey` (`keyof` the file). There is no runtime check; production asks
@@ -104,9 +105,10 @@ The checks:
   (`ts/tsx-feature-flag-keys-never-asserted`).
 - `checks/checks/python/posthog_feature_flags.py` (in `just check`, every
   PR's CI gate, and the hourly `PostHog flag drift` workflow on `main`, which
-  posts to Macro Alerts) fails on a declared key PostHog lacks and on a
-  PostHog flag (active, inactive or archived, not deleted) the file doesn't
-  declare. Locally it needs the PostHog key (a logged-in Doppler CLI or
+  posts to Macro Alerts) fails on a declared key PostHog lacks (a flag
+  active, inactive or archived counts; a deleted one doesn't). PostHog flags
+  the file doesn't declare are allowed: it lists them as a `note:` and
+  passes. Locally it needs the PostHog key (a logged-in Doppler CLI or
   `DOPPLER_TOKEN` is enough), else it prints one `skipped:` line.
 - `feature_flag_readers.py` (same places as the PR check) fails on a declared
   key no code reads (a Rust `feature_flags_core::flags::<KEY>`, a web
@@ -224,8 +226,8 @@ stacks); a web build in any other mode sends `unknown`. Put the condition in
 the same release-condition set as the user IDs, as a person property: cohort
 and group conditions ignore this override. flagPig never reads
 PostHog: a local stack runs on the file's `local` values and its overrides.
-Drift between PostHog and the file fails `checks/checks/python/posthog_feature_flags.py`
-in CI and in the hourly drift run on `main`.
+A declared key missing in PostHog fails `checks/checks/python/posthog_feature_flags.py`
+in CI and in the hourly drift run on `main`; PostHog-only flags don't.
 
 ## 5. Backend
 
@@ -290,8 +292,9 @@ When a flag is fully rolled out, delete the `defineFlag`, every reader, any
 `checks/checks/python/sdk_experimental_flags.py`), the off path and its
 `feature-flags.json` entry (and its line in `feature_flag_readers.py`'s
 `UNREAD`, if it is there) in one change, and delete the PostHog flag with the
-same key when that change merges (before, every other PR's PostHog check fails;
-after, the drift run alerts until both are gone). An agent deletes it with the
+same key once that change merges (deleting it before fails every other PR's
+PostHog check, since the file still declares it; left in PostHog after, it
+only shows as a note). An agent deletes it with the
 admin key:
 
 ```sh

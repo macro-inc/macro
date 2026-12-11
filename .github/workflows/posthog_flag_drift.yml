@@ -21,7 +21,7 @@ jobs:
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
-      - name: Compare flag names
+      - name: Check declared flags exist in PostHog
         run: |
           set -o pipefail
           python3 checks/checks/python/posthog_feature_flags.py | tee "$RUNNER_TEMP/posthog-flag-drift.txt"
@@ -29,13 +29,13 @@ jobs:
         env:
           CI: 'true'
           DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
-      - name: Post the drift to Macro Alerts
+      - name: Post the missing flags to Macro Alerts
         if: failure()
         run: |
           set -euo pipefail
           report=$(cat "$RUNNER_TEMP/posthog-flag-drift.txt" 2>/dev/null || true)
           run_url="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"
-          message="🚨 PostHog's feature flags and feature-flags.json differ on $GITHUB_REF_NAME. Every flag is created in both in one change (the feature-flags skill): declare a PostHog-only flag in feature-flags.json with its reader, or delete it in PostHog.
+          message="🚨 feature-flags.json on $GITHUB_REF_NAME declares flags PostHog doesn't have. Every declared flag must exist in PostHog (the feature-flags skill): create each in PostHog, off, or remove its declaration.
           $report
           $run_url"
           if [[ -z "$MACRO_WEBHOOK_URL" || -z "$MACRO_BOT_TOKEN" ]]; then

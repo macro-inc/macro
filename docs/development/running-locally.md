@@ -389,15 +389,15 @@ cohorts, per-user targeting or variants.
   API is on the stack's flagPig port too, `http://localhost:8486` on the
   default instance.
 - **Declared flags only:** `feature-flags.json` at the repository root
-  declares every PostHog flag, with a description, its `local` value and,
+  declares every flag code reads (each must exist in PostHog), with a description, its `local` value and,
   for some, a `dev` value that hosted dev (web and services alike) reads
   instead of PostHog. flagPig serves exactly those flags, each at its `local`
   value until you set it, and reads the file on start. A new flag goes in
   this file and in PostHog in one change (the `feature-flags` skill): an
   undeclared flag doesn't compile in either runtime (Rust reads take a const
   generated from the file, web reads a declared key), and `just check`, CI
-  and an hourly run on `main` fail when PostHog's flags and the file's keys
-  differ.
+  and an hourly run on `main` fail when a key in the file is missing in
+  PostHog (PostHog may have more flags).
 - **CLI** (for agents too: non-interactive, `--json` on every command):
   `just flagpig list | get <key> | set <key> on|off | unset <key> | save |
   clear | revert | status | url`, plus `--instance <name>` for a named stack.
@@ -406,8 +406,8 @@ cohorts, per-user targeting or variants.
   `sdkExperimental` in `--json` output). Exit codes: 0 done, 1 refused (undeclared flag),
   2 usage, 3 flagPig not answering (stack down).
 - **No PostHog:** flagPig serves `feature-flags.json`'s `local` values and
-  your overrides, nothing else; it never reads or writes PostHog. Drift
-  between PostHog and the file is caught by the `posthog_feature_flags.py`
+  your overrides, nothing else; it never reads or writes PostHog. A
+  declared key missing in PostHog is caught by the `posthog_feature_flags.py`
   check (in `just check`, CI and the hourly `PostHog flag drift` run).
 - **Overrides:** a flip (the dashboard, `just flagpig set`, or devtools'
   Flags tab in the app: Settings → Debug → Open devtools) takes effect at
