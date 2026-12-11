@@ -334,25 +334,33 @@ let
   #   daemon's data root, so the job image and test images (Postgres,
   #   LocalStack) stay pulled; `cache/` is bind-mounted at `slotMount` and
   #   into jobs at `<CI_CACHE_DIR>/slot`, theirs alone (per-slot Cargo
-  #   target dirs). Two dockerds can't share a data root, hence slots.
+  #   target dirs); `nix/` is bind-mounted at `nixMount` and into jobs at
+  #   /nix, so a job's single-user Nix (cachix/install-nix-action) finds
+  #   its store, database and profile, and the flake fetcher and eval
+  #   caches (`NIX_CACHE_HOME`), from the slot's last job. Two dockerds
+  #   can't share a data root, hence slots; one job a slot keeps the
+  #   single-user store safe.
   # - `shared/`: every job on the node at `<CI_CACHE_DIR>/shared`, at the
   #   same time (Cargo's registry and git checkouts, which Cargo locks).
   #
   # With no free slot (a pod still terminating), the pod runs as before: an
-  # emptyDir data root and an empty cache. Disk bound: before dockerd
-  # starts, if the node disk is over `nc.maxDiskPercent` full, the claimed
-  # slot is wiped, then `shared/`; after it starts, stopped containers,
+  # emptyDir data root, an empty cache and an empty /nix. Disk bound: before
+  # dockerd starts, a slot's `nix/` over `nc.maxNixGiB` is wiped (nothing
+  # in it is a GC root a later job keeps, so wiping is what a GC would do);
+  # then, if the node disk is over `nc.maxDiskPercent` full, the claimed
+  # slot (Nix store included) is wiped, then `shared/`; after it starts, stopped containers,
   # unused volumes and networks, dangling images and build cache over 5 GB
   # are pruned (what a killed pod left), before the startup probe lets the
   # runner start.
   nc = cfg.nodeCache;
   nodeCacheMount = "/ci";
   slotMount = "/ci-slot";
+  nixMount = "/ci-nix";
   jobCacheDir = "/ci-cache";
   dindScript = ''
     set -eu
     root=/var/lib/docker
-    mkdir -p ${nodeCacheMount}/slots ${nodeCacheMount}/shared /tmp/no-slot
+    mkdir -p ${nodeCacheMount}/slots ${nodeCacheMount}/shared /tmp/no-slot/cache /tmp/no-slot/nix
     used() { df -P ${nodeCacheMount} | awk 'NR == 2 { sub("%", "", $5); print $5 }'; }
     slot=
     n=0
@@ -364,6 +372,10 @@ let
     done
     if [ -n "$slot" ]; then
       dir=${nodeCacheMount}/slots/$slot
+      if [ -d "$dir/nix" ] && [ "$(du -sm "$dir/nix" | cut -f1)" -gt ${toString (nc.maxNixGiB * 1024)} ]; then
+        echo "slot $slot's Nix store over ${toString nc.maxNixGiB} GiB: wiping it"
+        rm -rf "$dir/nix"
+      fi
       if [ "$(used)" -ge ${toString nc.maxDiskPercent} ]; then
         echo "node disk $(used)% full: wiping slot $slot"
         rm -rf "$dir"
@@ -372,13 +384,15 @@ let
         echo "node disk $(used)% full: wiping shared"
         rm -rf ${nodeCacheMount}/shared && mkdir -p ${nodeCacheMount}/shared
       fi
-      mkdir -p "$dir/docker" "$dir/cache"
+      mkdir -p "$dir/docker" "$dir/cache" "$dir/nix"
       root=$dir/docker
       mkdir -p ${slotMount} && mount --bind "$dir/cache" ${slotMount}
+      mkdir -p ${nixMount} && mount --bind "$dir/nix" ${nixMount}
       echo "slot $slot ($(du -sh "$dir" 2>/dev/null | cut -f1))"
     else
       echo "no free slot: cold daemon and cache"
-      mkdir -p ${slotMount} && mount --bind /tmp/no-slot ${slotMount}
+      mkdir -p ${slotMount} && mount --bind /tmp/no-slot/cache ${slotMount}
+      mkdir -p ${nixMount} && mount --bind /tmp/no-slot/nix ${nixMount}
     fi
     (
       until docker --host=${dockerHost} version >/dev/null 2>&1; do sleep 1; done
@@ -594,6 +608,9 @@ let
         DOCKER_HOST = dockerHost;
         # The node caches' contract (README "Node caches").
         CI_CACHE_DIR = jobCacheDir;
+        # Nix's fetcher and eval caches (flake inputs, evaluated dev
+        # shells) in the slot's /nix, not in the job container's home.
+        NIX_CACHE_HOME = "/nix/var/user-cache";
       };
       labels = map (name: "${name}:docker://${cfg.images.job}") cfg.labels;
     };
@@ -615,10 +632,11 @@ let
       force_pull = false;
       # The node caches, in every job container (README "Node caches").
       # Bind mounts in `options` must also be in `valid_volumes`.
-      options = "-v ${nodeCacheMount}/shared:${jobCacheDir}/shared -v ${slotMount}:${jobCacheDir}/slot";
+      options = "-v ${nodeCacheMount}/shared:${jobCacheDir}/shared -v ${slotMount}:${jobCacheDir}/slot -v ${nixMount}:/nix";
       valid_volumes = [
         "${nodeCacheMount}/shared"
         slotMount
+        nixMount
       ];
     };
     server.connections.forgejo = {
@@ -808,6 +826,12 @@ in
         type = types.ints.between 1 99;
         default = 70;
         description = "Node disk use above which a starting pod wipes its slot, then the shared cache.";
+      };
+      maxNixGiB = mkOption {
+        type = types.ints.positive;
+        # A dev shell is a few GiB; every flake.lock bump adds one.
+        default = 20;
+        description = "Size above which a starting pod wipes its slot's Nix store (/nix in its jobs).";
       };
     };
     pool = {

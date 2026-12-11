@@ -83,7 +83,7 @@ spec:
               - |
                 set -eu
                 root=/var/lib/docker
-                mkdir -p /ci/slots /ci/shared /tmp/no-slot
+                mkdir -p /ci/slots /ci/shared /tmp/no-slot/cache /tmp/no-slot/nix
                 used() { df -P /ci | awk 'NR == 2 { sub("%", "", $5); print $5 }'; }
                 slot=
                 n=0
@@ -95,6 +95,10 @@ spec:
                 done
                 if [ -n "$slot" ]; then
                   dir=/ci/slots/$slot
+                  if [ -d "$dir/nix" ] && [ "$(du -sm "$dir/nix" | cut -f1)" -gt 20480 ]; then
+                    echo "slot $slot's Nix store over 20 GiB: wiping it"
+                    rm -rf "$dir/nix"
+                  fi
                   if [ "$(used)" -ge 70 ]; then
                     echo "node disk $(used)% full: wiping slot $slot"
                     rm -rf "$dir"
@@ -103,13 +107,15 @@ spec:
                     echo "node disk $(used)% full: wiping shared"
                     rm -rf /ci/shared && mkdir -p /ci/shared
                   fi
-                  mkdir -p "$dir/docker" "$dir/cache"
+                  mkdir -p "$dir/docker" "$dir/cache" "$dir/nix"
                   root=$dir/docker
                   mkdir -p /ci-slot && mount --bind "$dir/cache" /ci-slot
+                  mkdir -p /ci-nix && mount --bind "$dir/nix" /ci-nix
                   echo "slot $slot ($(du -sh "$dir" 2>/dev/null | cut -f1))"
                 else
                   echo "no free slot: cold daemon and cache"
-                  mkdir -p /ci-slot && mount --bind /tmp/no-slot /ci-slot
+                  mkdir -p /ci-slot && mount --bind /tmp/no-slot/cache /ci-slot
+                  mkdir -p /ci-nix && mount --bind /tmp/no-slot/nix /ci-nix
                 fi
                 (
                   until docker --host=tcp://127.0.0.1:2375 version >/dev/null 2>&1; do sleep 1; done

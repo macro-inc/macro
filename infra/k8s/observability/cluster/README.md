@@ -422,9 +422,20 @@ setup:
   holds until the pod ends, and keeps its data root there: the job image and
   any image a job pulls (Postgres, LocalStack) stay pulled for the next pod in
   the slot. With no free slot a pod runs cold, as before.
-- **Disk bound**: before the daemon starts, if the node disk (200 GiB) is over
-  `nodeCache.maxDiskPercent` (70%) full, the pod wipes its slot, then the
-  shared cache. After it starts, and before the runner may take a job, it
+- **A Nix store per slot**: the slot's `nix/` is `/nix` in its jobs, and
+  `NIX_CACHE_HOME` is `/nix/var/user-cache`. `cachix/install-nix-action`
+  (single-user in a container) installs over it in a few seconds without
+  copying what is there, and a flake dev shell built by an earlier job in the
+  slot needs no downloads, no flake input fetch and (eval cache) no
+  evaluation. One job a slot, so the single-user store is never shared at
+  once. A job can write to it as root, so a later job in the slot trusts the
+  earlier one's store as it trusts its Docker images (same trust boundary as
+  "Isolation").
+- **Disk bound**: before the daemon starts, a slot's Nix store over
+  `nodeCache.maxNixGiB` (20) is wiped (it holds no GC roots a later job keeps,
+  so that is what a GC would do); then, if the node disk (200 GiB) is over
+  `nodeCache.maxDiskPercent` (70%) full, the pod wipes its slot (Nix store
+  included), then the shared cache. After it starts, and before the runner may take a job, it
   prunes stopped containers, unused volumes and networks, dangling images and
   build cache over 5 GB. A new node starts empty.
 
@@ -435,8 +446,9 @@ setup:
 | `CI_CACHE_DIR` | env var, `/ci-cache`; unset on any other runner (Namespace, GitHub) | |
 | `$CI_CACHE_DIR/shared` | a directory kept on the node | every job on the node, at once |
 | `$CI_CACHE_DIR/slot` | a directory kept in the pod's runner slot | no job at the same time: one job a slot |
+| `/nix`, `NIX_CACHE_HOME` | the slot's Nix store and Nix's user caches | no job at the same time: one job a slot |
 
-Both start empty on a new node or after a wipe, and may vanish between any two
+All start empty on a new node or after a wipe, and may vanish between any two
 jobs; a job must work without them. Uses:
 
 - Cargo's registry and git checkouts in `shared` (Cargo locks them, so
@@ -451,8 +463,10 @@ jobs; a job must work without them. Uses:
 - Skip a restore-from-cache-server step (`Swatinem/rust-cache`,
   `actions/cache`) when the directory already holds what it would restore.
 
-Not cached: the Nix store (`/nix` is in the job container, installed each
-job). A per-slot `/nix` is a follow-up.
+Nix: a job that runs `nix` from `/nix/var/nix/profiles/default/bin` when it
+is there (with `/etc/nix/nix.conf` written: flakes on, `build-users-group =`)
+can skip `install-nix-action` too; one that always runs the action still
+works, a few seconds slower.
 
 ### Bringing the runners up
 
