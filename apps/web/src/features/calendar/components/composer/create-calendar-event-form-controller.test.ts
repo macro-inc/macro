@@ -8,6 +8,10 @@ import {
 } from '../../core/composer-guests';
 import { createComposerOptionalFields } from '../../primitives/create-composer-optional-fields';
 import {
+  eventRecurrenceZone,
+  recurrenceZoneName,
+} from '../../utils/recurrence';
+import {
   type CreateCalendarEventFormControllerOptions,
   createCalendarEventFormController,
 } from './create-calendar-event-form-controller';
@@ -59,6 +63,7 @@ function controllerFor(
       | 'recurrenceTimeZone'
       | 'clockInRecurrenceTimeZone'
       | 'clockTimeZone'
+      | 'recurrenceZone'
       | 'conferenceIsDefault'
       | 'conferencePreference'
     >
@@ -1162,5 +1167,293 @@ describe('the guests the composer lists', () => {
     expect(
       emails(shownComposerGuests(removed, started, attendees, []))
     ).toEqual(['team@group.example.com', 'person@example.com']);
+  });
+});
+
+describe('a series whose zone puts it on another day than the device’s', () => {
+  const device = process.env.TZ;
+  afterEach(() => {
+    if (device === undefined) delete process.env.TZ;
+    else process.env.TZ = device;
+  });
+
+  /**
+   * The series' occurrence as the composer opens it, on the device's clock,
+   * with the zone its rule counts days in taken from the occurrence as event
+   * details take it.
+   */
+  function seriesFor(options: {
+    device: string;
+    clock?: string;
+    timeZone: string;
+    occurrenceKey: string;
+    start: string;
+    end: string;
+    rule: string;
+  }) {
+    process.env.TZ = options.device;
+    const event = {
+      allDay: false,
+      timeZone: options.timeZone,
+      occurrenceKey: options.occurrenceKey,
+    };
+    return controllerFor(
+      {
+        title: 'Series',
+        allDay: false,
+        start: options.start,
+        end: options.end,
+        recurrenceLines: [`RRULE:${options.rule}`],
+      },
+      {
+        isEdit: true,
+        clockTimeZone: () => options.clock,
+        recurrenceZone: (clock) => eventRecurrenceZone(event, clock),
+      }
+    );
+  }
+  const labels = (controller: ReturnType<typeof controllerFor>) =>
+    controller.recurrenceOptions().map((option) => option.label);
+  const saved = (
+    controller: ReturnType<typeof controllerFor>,
+    choice: string
+  ) => {
+    controller.changeRecurrenceChoice(choice);
+    return controller.submitValues()?.recurrenceLines;
+  };
+
+  // Thursdays at 22:00 in New York are Fridays at 03:00 in UTC.
+  const newYork = (rule: string) =>
+    seriesFor({
+      device: 'UTC',
+      timeZone: 'America/New_York',
+      occurrenceKey: '2026-12-18T03:00:00Z',
+      start: '2026-12-18T03:00',
+      end: '2026-12-18T03:15',
+      rule,
+    });
+  const eastern = () =>
+    recurrenceZoneName('America/New_York', new Date('2026-12-18T03:00:00Z'));
+
+  it('words the series in the device’s days and keeps its rule on an untouched save', () => {
+    const controller = newYork('FREQ=WEEKLY;BYDAY=TH');
+    expect(controller.recurrenceChoice()).toBe('weekly');
+    expect(controller.selectedRecurrenceOption().label).toBe(
+      'Weekly on Friday'
+    );
+    expect(labels(controller)).toEqual([
+      'Does not repeat',
+      'Daily',
+      'Weekly on Friday',
+      `Monthly on the third Thursday (${eastern()})`,
+      'Yearly on December 18',
+      'Every weekday',
+      'Custom',
+    ]);
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=TH',
+    ]);
+  });
+
+  it('saves each preset in the series’ own days', () => {
+    const controller = newYork('FREQ=DAILY');
+    expect(saved(controller, 'weekly')).toEqual(['RRULE:FREQ=WEEKLY;BYDAY=TH']);
+    expect(saved(controller, 'weekdays')).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH',
+    ]);
+    expect(saved(controller, 'monthly')).toEqual([
+      'RRULE:FREQ=MONTHLY;BYDAY=3TH',
+    ]);
+    expect(saved(controller, 'annually')).toEqual(['RRULE:FREQ=YEARLY']);
+    expect(saved(controller, 'daily')).toEqual(['RRULE:FREQ=DAILY']);
+  });
+
+  it('opens the custom day chips on the device’s days and saves them in the series’', () => {
+    const controller = newYork('FREQ=WEEKLY;BYDAY=TU,TH');
+    expect(controller.recurrenceChoice()).toBe('custom');
+    expect(controller.customConfig().byDay).toEqual(['WE', 'FR']);
+    expect(controller.describeRecurrence(controller.customConfig())).toBe(
+      'Weekly on Wednesday and Friday'
+    );
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=TU,TH',
+    ]);
+    controller.setCustomConfig((config) => ({
+      ...config,
+      byDay: ['MO', 'FR'],
+    }));
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=SU,TH',
+    ]);
+  });
+
+  it('reads a monthly nth weekday in the series’ zone and names it', () => {
+    const controller = newYork('FREQ=MONTHLY;BYDAY=3TH');
+    expect(controller.recurrenceChoice()).toBe('monthly');
+    expect(controller.selectedRecurrenceOption().label).toBe(
+      `Monthly on the third Thursday (${eastern()})`
+    );
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=MONTHLY;BYDAY=3TH',
+    ]);
+  });
+
+  // Moving its time moves the series into the composer's zone, the
+  // device's, whose days the form shows.
+  it('saves the rule in the device’s days once the series’ time moves', () => {
+    const controller = newYork('FREQ=WEEKLY;BYDAY=TH');
+    controller.setStart('2026-12-19T03:00');
+    controller.setField('end', '2026-12-19T03:15');
+    expect(controller.selectedRecurrenceOption().label).toBe(
+      'Weekly on Saturday'
+    );
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=SA',
+    ]);
+    expect(saved(controller, 'monthly')).toEqual([
+      'RRULE:FREQ=MONTHLY;BYDAY=3SA',
+    ]);
+    controller.changeRecurrenceChoice('weekly');
+    controller.setStart('2026-12-18T03:00');
+    controller.setField('end', '2026-12-18T03:15');
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=TH',
+    ]);
+  });
+
+  it('keeps the shown weekday when only the series’ end moves', () => {
+    const controller = newYork('FREQ=WEEKLY;BYDAY=TU,TH');
+    controller.setField('end', '2026-12-18T04:00');
+    expect(controller.customConfig().byDay).toEqual(['WE', 'FR']);
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=WE,FR',
+    ]);
+  });
+
+  it('keeps the custom day chips when the series turns all-day', () => {
+    const controller = newYork('FREQ=WEEKLY;BYDAY=TU,TH');
+    controller.setAllDay(true);
+    expect(controller.customConfig().byDay).toEqual(['WE', 'FR']);
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=WE,FR',
+    ]);
+  });
+
+  // The device moved on while the composer was being edited, so the
+  // composer kept its clock.
+  it('reads the days on the composer’s clock when the device is elsewhere', () => {
+    const controller = seriesFor({
+      device: 'America/Los_Angeles',
+      clock: 'UTC',
+      timeZone: 'America/New_York',
+      occurrenceKey: '2026-12-18T03:00:00Z',
+      start: '2026-12-18T03:00',
+      end: '2026-12-18T03:15',
+      rule: 'FREQ=WEEKLY;BYDAY=TH',
+    });
+    expect(controller.selectedRecurrenceOption().label).toBe(
+      'Weekly on Friday'
+    );
+    controller.setField('title', 'Renamed');
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=TH',
+    ]);
+    expect(saved(controller, 'weekdays')).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=SU,MO,TU,WE,TH',
+    ]);
+  });
+
+  it('words a month-day rule it can’t edit as event details do', () => {
+    const tenth = newYork('FREQ=MONTHLY;BYMONTHDAY=10');
+    expect(tenth.recurrenceChoice()).toBe('existing');
+    expect(tenth.selectedRecurrenceOption().label).toBe(
+      'Custom: Monthly on the 11th (unchanged)'
+    );
+    expect(tenth.submitValues()?.recurrenceLines).toBeUndefined();
+    const late = newYork('FREQ=MONTHLY;BYMONTHDAY=28');
+    expect(late.selectedRecurrenceOption().label).toBe(
+      `Custom: Monthly on the 28th (${eastern()}) (unchanged)`
+    );
+    // Moved, the series counts its days on the device's clock.
+    tenth.setField('end', '2026-12-18T04:00');
+    expect(tenth.selectedRecurrenceOption().label).toBe(
+      'Custom: Monthly on the 10th (unchanged)'
+    );
+  });
+
+  // Mondays at 08:00 in Tokyo are Sundays at 23:00 in UTC.
+  const tokyo = (rule: string) =>
+    seriesFor({
+      device: 'UTC',
+      timeZone: 'Asia/Tokyo',
+      occurrenceKey: '2026-12-13T23:00:00Z',
+      start: '2026-12-13T23:00',
+      end: '2026-12-13T23:30',
+      rule,
+    });
+
+  it('moves the days the other way for a device behind the series’ zone', () => {
+    const japan = recurrenceZoneName(
+      'Asia/Tokyo',
+      new Date('2026-12-13T23:00:00Z')
+    );
+    const controller = tokyo('FREQ=WEEKLY;BYDAY=MO');
+    expect(controller.recurrenceChoice()).toBe('weekly');
+    expect(labels(controller)).toEqual([
+      'Does not repeat',
+      'Daily',
+      'Weekly on Sunday',
+      `Monthly on the second Monday (${japan})`,
+      'Yearly on December 13',
+      'Every weekday',
+      'Custom',
+    ]);
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=MO',
+    ]);
+    expect(saved(controller, 'weekdays')).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=TU,WE,TH,FR,SA',
+    ]);
+    expect(saved(controller, 'monthly')).toEqual([
+      'RRULE:FREQ=MONTHLY;BYDAY=2MO',
+    ]);
+    expect(saved(controller, 'weekly')).toEqual(['RRULE:FREQ=WEEKLY;BYDAY=MO']);
+    controller.changeRecurrenceChoice('custom');
+    expect(controller.customConfig().byDay).toEqual(['SU']);
+    controller.setCustomConfig((config) => ({
+      ...config,
+      byDay: ['SU', 'SA'],
+    }));
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=SU,MO',
+    ]);
+  });
+
+  // 13:30 on Thursdays in Tokyo is 23:30 on Wednesday in New York's winter
+  // and 00:30 on Thursday in its summer.
+  it('keeps the series’ own days, with its zone named, where the device’s day changes over the year', () => {
+    const controller = seriesFor({
+      device: 'America/New_York',
+      timeZone: 'Asia/Tokyo',
+      occurrenceKey: '2027-01-07T04:30:00Z',
+      start: '2027-01-06T23:30',
+      end: '2027-01-07T00:00',
+      rule: 'FREQ=WEEKLY;BYDAY=TH',
+    });
+    const japan = recurrenceZoneName(
+      'Asia/Tokyo',
+      new Date('2027-01-07T04:30:00Z')
+    );
+    expect(controller.recurrenceChoice()).toBe('weekly');
+    expect(controller.selectedRecurrenceOption().label).toBe(
+      `Weekly on Thursday (${japan})`
+    );
+    expect(controller.startForRecurrence().getDay()).toBe(4);
+    expect(controller.submitValues()?.recurrenceLines).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=TH',
+    ]);
+    expect(saved(controller, 'weekdays')).toEqual([
+      'RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR',
+    ]);
   });
 });

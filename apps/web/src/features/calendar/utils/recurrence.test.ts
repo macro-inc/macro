@@ -10,13 +10,16 @@ import {
   defaultCustomConfig,
   eventRecurrenceDescription,
   eventRecurrenceDescriptionInEnglish,
+  eventRecurrenceZone,
   formatRecurrenceDescription,
   formatRecurrenceDescriptionInEnglish,
   monthlyOrdinalFor,
   parseRecurrenceConfig,
   parseRecurrenceLines,
   type RecurrenceConfig,
+  recurrenceConfigForForm,
   recurrenceConfigsEqual,
+  recurrenceConfigToStore,
   recurrencePresetsFor,
   rezoneRecurrenceUntil,
   zoneReadsReaderClock,
@@ -746,5 +749,109 @@ describe('zoneReadsReaderClock', () => {
     expect(zoneReadsReaderClock('America/New_York', new Date(Number.NaN))).toBe(
       false
     );
+  });
+});
+
+describe('eventRecurrenceZone', () => {
+  const systemTimeZone = process.env.TZ;
+  afterEach(() => {
+    restoreTimeZone(systemTimeZone);
+  });
+
+  // 22:00 on Thursday, December 17 in New York.
+  const newYork = {
+    allDay: false,
+    timeZone: 'America/New_York',
+    occurrenceKey: '2026-12-18T03:00:00Z',
+  };
+  // 08:00 on Monday, December 14 in Tokyo.
+  const tokyo = {
+    allDay: false,
+    timeZone: 'Asia/Tokyo',
+    occurrenceKey: '2026-12-13T23:00:00Z',
+  };
+
+  it('counts the days the reader’s calendar runs ahead of or behind the event’s', () => {
+    process.env.TZ = 'UTC';
+    expect(eventRecurrenceZone(newYork)).toEqual({
+      timeZone: 'America/New_York',
+      shift: 1,
+      slot: newYork.occurrenceKey,
+    });
+    expect(eventRecurrenceZone(tokyo)).toEqual({
+      timeZone: 'Asia/Tokyo',
+      shift: -1,
+      slot: tokyo.occurrenceKey,
+    });
+    process.env.TZ = 'America/Los_Angeles';
+    expect(eventRecurrenceZone(newYork)).toBeUndefined();
+    expect(eventRecurrenceZone({ ...newYork, allDay: true })).toBeUndefined();
+    // A clock left in UTC on a device that moved on.
+    expect(eventRecurrenceZone(newYork, 'UTC')?.shift).toBe(1);
+  });
+
+  it('has no shift where the reader’s day changes over the year', () => {
+    process.env.TZ = 'America/New_York';
+    // 13:30 in Tokyo is 23:30 the day before in New York's winter and 00:30
+    // the same day in its summer.
+    expect(
+      eventRecurrenceZone({
+        allDay: false,
+        timeZone: 'Asia/Tokyo',
+        occurrenceKey: '2027-01-07T04:30:00Z',
+      })
+    ).toEqual({
+      timeZone: 'Asia/Tokyo',
+      shift: null,
+      slot: '2027-01-07T04:30:00Z',
+    });
+  });
+});
+
+describe('recurrenceConfigForForm', () => {
+  const weekly = (byDay: RecurrenceConfig['byDay']): RecurrenceConfig => ({
+    frequency: 'WEEKLY',
+    interval: 1,
+    byDay,
+    ends: { kind: 'never' },
+  });
+  const slot = '2026-12-18T03:00:00Z';
+  const ahead = { timeZone: 'America/New_York', shift: 1, slot };
+
+  it('moves weekly days into the reader’s and back', () => {
+    expect(recurrenceConfigForForm(weekly(['TH', 'SA']), ahead).byDay).toEqual([
+      'FR',
+      'SU',
+    ]);
+    expect(recurrenceConfigToStore(weekly(['FR', 'SU']), ahead).byDay).toEqual([
+      'TH',
+      'SA',
+    ]);
+    const behind = { timeZone: 'Asia/Tokyo', shift: -1, slot };
+    expect(recurrenceConfigForForm(weekly(['SU']), behind).byDay).toEqual([
+      'SA',
+    ]);
+    expect(recurrenceConfigToStore(weekly(['SA']), behind).byDay).toEqual([
+      'SU',
+    ]);
+  });
+
+  it('keeps a monthly nth weekday, and every rule without a fixed shift, in the event’s days', () => {
+    const monthly: RecurrenceConfig = {
+      frequency: 'MONTHLY',
+      interval: 1,
+      byDay: [],
+      monthlyByDay: { ordinal: 3, weekday: 'TH' },
+      ends: { kind: 'never' },
+    };
+    expect(recurrenceConfigForForm(monthly, ahead)).toEqual(monthly);
+    expect(recurrenceConfigToStore(monthly, ahead)).toEqual(monthly);
+    const varies = { timeZone: 'Asia/Tokyo', shift: null, slot };
+    expect(recurrenceConfigForForm(weekly(['TH']), varies).byDay).toEqual([
+      'TH',
+    ]);
+    expect(recurrenceConfigToStore(weekly(['TH']), varies).byDay).toEqual([
+      'TH',
+    ]);
   });
 });

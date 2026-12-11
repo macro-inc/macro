@@ -4,7 +4,6 @@ import { createWritableMemo } from '@solid-primitives/memo';
 import { Dropdown } from '@ui';
 import { batch, For, on, Show } from 'solid-js';
 import { useCalendarComposer } from '../../../context/calendar-composer-context';
-import { recurrencePresetsFor } from '../../../utils/recurrence';
 import {
   ComposerMenuCheck,
   ComposerMenuContent,
@@ -21,9 +20,10 @@ export function ComposerRecurrence() {
     on(disabled, () => false)
   );
   const customSeed = () =>
-    recurrencePresetsFor(model.controller.startForRecurrence()).find(
-      (preset) => preset.id === model.controller.recurrenceChoice()
-    )?.config ?? model.controller.customConfig();
+    model.controller
+      .recurrencePresets()
+      .find((preset) => preset.id === model.controller.recurrenceChoice())
+      ?.config ?? model.controller.customConfig();
   return (
     <>
       <Dropdown
@@ -73,7 +73,11 @@ export function ComposerRecurrence() {
           </Dropdown.RadioGroup>
           <Dropdown.Item
             disabled={disabled()}
-            onSelect={() => setCustomOpen(true)}
+            onSelect={() => {
+              // The composer holds its clock while the dialog stages days in it.
+              when.open('custom-repeat');
+              setCustomOpen(true);
+            }}
           >
             {t('calendar.customRepeat')}
           </Dropdown.Item>
@@ -84,8 +88,12 @@ export function ComposerRecurrence() {
           value={customSeed()}
           start={model.controller.startForRecurrence()}
           allDay={model.state().allDay}
+          describe={model.controller.describeRecurrence}
           disabled={disabled()}
-          onClose={() => setCustomOpen(false)}
+          onClose={() => {
+            setCustomOpen(false);
+            when.close('custom-repeat');
+          }}
           onChange={(config) =>
             batch(() => {
               model.controller.changeRecurrenceChoice('custom');

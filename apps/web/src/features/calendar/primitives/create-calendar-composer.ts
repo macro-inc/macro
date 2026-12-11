@@ -343,6 +343,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     visibilityIsDisabled,
     timeZoneIsDisabled,
     timeZone: () => metadata.state.timeZone,
+    timeZoneChanged: metadata.timeZoneChanged,
     replaceTimeZone: metadata.replaceTimeZone,
     visibility: () => metadata.state.visibility,
     transparency: () =>

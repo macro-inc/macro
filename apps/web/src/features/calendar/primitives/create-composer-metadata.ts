@@ -42,6 +42,8 @@ export function createComposerMetadata(options: {
     state,
     isDirty: () =>
       timeZoneChanged() || visibilityChanged() || transparencyChanged(),
+    /** Whether a save moves the event to the zone picked here. */
+    timeZoneChanged,
     setTimeZone: (timeZone: string) => {
       if (!isValidComposerTimeZone(timeZone)) return false;
       setState('timeZone', timeZone);

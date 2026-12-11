@@ -977,6 +977,131 @@ export function defaultCustomConfig(start: Date): RecurrenceConfig {
   };
 }
 
+/**
+ * Where an edited event's rule counts its days while the form shows its
+ * times in the reader's zone: the event's own zone, and how many days the
+ * reader's calendar runs ahead of it at the event's time, null when that
+ * differs on some day of the year.
+ */
+export interface RecurrenceZone {
+  timeZone: string;
+  shift: number | null;
+  /** The occurrence's original start, which the shift is read at. */
+  slot: string;
+}
+
+/**
+ * Whether the form keeps `config` in the event zone's days: every rule when
+ * the shift varies over the year, and a monthly "nth weekday", which no
+ * shift says exactly (the day after the third Thursday is sometimes the
+ * fourth Friday).
+ */
+function recurrenceInEventDays(
+  config: RecurrenceConfig,
+  zone: RecurrenceZone
+): boolean {
+  return (
+    zone.shift === null ||
+    (config.frequency === 'MONTHLY' && config.monthlyByDay !== undefined)
+  );
+}
+
+function configShiftedBy(
+  config: RecurrenceConfig,
+  zone: RecurrenceZone | undefined,
+  direction: 1 | -1
+): RecurrenceConfig {
+  if (
+    !zone?.shift ||
+    config.frequency !== 'WEEKLY' ||
+    recurrenceInEventDays(config, zone)
+  ) {
+    return config;
+  }
+  const shift = zone.shift * direction;
+  return {
+    ...config,
+    byDay: config.byDay.map(
+      (day) =>
+        WEEKDAY_CODES[
+          (((WEEKDAY_CODES.indexOf(day) + shift) % 7) + 7) % 7
+        ] as WeekdayCode
+    ),
+  };
+}
+
+/** A stored rule's config as the form shows it, in the reader's days. */
+export function recurrenceConfigForForm(
+  config: RecurrenceConfig,
+  zone: RecurrenceZone | undefined
+): RecurrenceConfig {
+  return configShiftedBy(config, zone, 1);
+}
+
+/** The form's config as it is stored, back in the event zone's days. */
+export function recurrenceConfigToStore(
+  config: RecurrenceConfig,
+  zone: RecurrenceZone | undefined
+): RecurrenceConfig {
+  return configShiftedBy(config, zone, -1);
+}
+
+/**
+ * How the form words `config`: from `start`, the reader's, or for a config
+ * kept in the event zone's days from `eventStart`, with that zone named.
+ */
+export function describeRecurrenceConfig(
+  config: RecurrenceConfig,
+  options: {
+    allDay: boolean;
+    start: Date;
+    eventStart: Date;
+    zone: RecurrenceZone | undefined;
+    zoneName: string;
+  }
+): string | undefined {
+  const inEventDays =
+    options.zone !== undefined && recurrenceInEventDays(config, options.zone);
+  const rule = formatRecurrenceDescription(
+    buildRecurrenceLines(config, options.allDay),
+    { start: inEventDays ? options.eventStart : options.start }
+  );
+  return rule && inEventDays
+    ? t('calendar.recurrenceInZone', { rule, zone: options.zoneName })
+    : rule;
+}
+
+/**
+ * The preset list beside the reader's `start`: presets that shift exactly
+ * are worded in the reader's days, the rest in the event zone's, from
+ * `eventStart`, with that zone named.
+ */
+export function recurrencePresetsInZone(
+  start: Date,
+  eventStart: Date,
+  zone: RecurrenceZone | undefined,
+  zoneName: string
+): RecurrencePreset[] {
+  const presets = recurrencePresetsFor(start);
+  if (!zone) return presets;
+  const eventPresets = recurrencePresetsFor(eventStart);
+  return presets.map((preset, index) => {
+    const own = eventPresets[index];
+    if (!own || !recurrenceInEventDays(preset.config, zone)) return preset;
+    return {
+      ...own,
+      label:
+        describeRecurrenceConfig(own.config, {
+          allDay: false,
+          start,
+          eventStart,
+          zone,
+          zoneName,
+        }) ?? own.label,
+    };
+  });
+}
+
 type RecurringEvent = Pick<
   CalendarEvent,
   'recurrenceLines' | 'recurrenceId' | 'occurrenceKey' | 'allDay' | 'timeZone'
@@ -1050,25 +1175,35 @@ const readerDayShifts = new Map<string, number | null>();
  * when that differs on some day of the slot's year: New York and London
  * change their clocks on different dates, so a 19:30 New York start is the
  * next day in London for most of the year and the same day for a few weeks.
+ * The reader's clock is the device's unless `readerZone` names another.
  */
 function readerDayShift(
   event: Intl.DateTimeFormat,
   timeZone: string,
-  slot: Date
+  slot: Date,
+  readerZone?: string
 ) {
   const wall = wallClock(event, slot.getTime());
   const start = ((wall % DAY_MS) + DAY_MS) % DAY_MS;
   const year = new Date(wall).getUTCFullYear();
-  const readerZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
-  const key = [timeZone, readerZone, year, start].join('|');
+  const deviceZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
+  const zone = readerZone ?? deviceZone;
+  const key = [timeZone, zone, year, start].join('|');
   if (!readerDayShifts.has(key)) {
-    readerDayShifts.set(key, yearlyDayShift(event, slot, year, start));
+    const reader = zone === deviceZone ? undefined : zoneClockFormatter(zone);
+    readerDayShifts.set(
+      key,
+      reader === undefined && zone !== deviceZone
+        ? null
+        : yearlyDayShift(event, reader, slot, year, start)
+    );
   }
   return readerDayShifts.get(key) ?? undefined;
 }
 
 function yearlyDayShift(
   event: Intl.DateTimeFormat,
+  reader: Intl.DateTimeFormat | undefined,
   slot: Date,
   year: number,
   start: number
@@ -1086,17 +1221,20 @@ function yearlyDayShift(
       offset = actual;
       at = day + start - offset;
     }
-    const reader = new Date(at);
-    const readerDay = Date.UTC(
-      reader.getFullYear(),
-      reader.getMonth(),
-      reader.getDate()
-    );
+    const readerDay = reader
+      ? Math.floor(wallClock(reader, at) / DAY_MS) * DAY_MS
+      : localDay(at);
     const dayShift = (readerDay - day) / DAY_MS;
     if (shift === undefined) shift = dayShift;
     else if (dayShift !== shift) return null;
   }
   return shift ?? null;
+}
+
+/** The device's calendar day at `at`, as a UTC midnight. */
+function localDay(at: number) {
+  const local = new Date(at);
+  return Date.UTC(local.getFullYear(), local.getMonth(), local.getDate());
 }
 
 const WEEKDAY_ORDER = [
@@ -1208,6 +1346,50 @@ function describeEventRecurrence(
     locales,
     timeZoneName(event.timeZone, slot, locales.words)
   );
+}
+
+/**
+ * The zone an event's rule counts its days in, with the day shift event
+ * details word the rule with for a reader whose clock is in `readerZone`
+ * (the device's when omitted); undefined when the rule reads the same there
+ * (all-day, no zone, or the same day).
+ */
+export function eventRecurrenceZone(
+  event: Pick<RecurringEvent, 'allDay' | 'timeZone' | 'occurrenceKey'>,
+  readerZone?: string
+): RecurrenceZone | undefined {
+  if (event.allDay || !event.timeZone) return undefined;
+  const slot = new Date(event.occurrenceKey);
+  const clock = zoneClockFormatter(event.timeZone);
+  if (!clock || Number.isNaN(slot.getTime())) return undefined;
+  const shift = readerDayShift(clock, event.timeZone, slot, readerZone);
+  if (shift === 0) return undefined;
+  return {
+    timeZone: event.timeZone,
+    shift: shift ?? null,
+    slot: event.occurrenceKey,
+  };
+}
+
+/** Stored rule lines worded as event details word them in `zone`. */
+export function describeRecurrenceLinesInZone(
+  recurrenceLines: string[],
+  zone: RecurrenceZone
+): string | undefined {
+  return describeEventRecurrence(
+    {
+      recurrenceLines,
+      occurrenceKey: zone.slot,
+      allDay: false,
+      timeZone: zone.timeZone,
+    },
+    interfaceLocales()
+  );
+}
+
+/** The zone's name as event details name it beside a rule. */
+export function recurrenceZoneName(timeZone: string, at: Date): string {
+  return timeZoneName(timeZone, at, interfaceLocales().words);
 }
 
 function eventDescriptionOrFallback(

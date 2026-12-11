@@ -14,6 +14,8 @@ export interface CustomRecurrenceInput {
   start: Date;
   allDay: boolean;
   disabled?: boolean;
+  /** Words the rule where `start` alone can't: in an edited event's zone. */
+  describe?: (value: RecurrenceConfig) => string | undefined;
   onChange: (value: RecurrenceConfig) => void;
 }
 
@@ -40,10 +42,12 @@ export function createCustomRecurrence(input: CustomRecurrenceInput) {
     count,
     description: createMemo(
       () =>
-        formatRecurrenceDescription(
-          buildRecurrenceLines(input.value, input.allDay),
-          { start: input.start }
-        ) ?? t('calendar.recurringEvent')
+        (input.describe
+          ? input.describe(input.value)
+          : formatRecurrenceDescription(
+              buildRecurrenceLines(input.value, input.allDay),
+              { start: input.start }
+            )) ?? t('calendar.recurringEvent')
     ),
     interval: (value: number) => patch({ interval: value }),
     frequency: (value: string) => {

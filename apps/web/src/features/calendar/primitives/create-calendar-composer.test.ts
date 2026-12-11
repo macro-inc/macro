@@ -50,6 +50,17 @@ it("shows the calendar's color for a saved event without its own", () => {
   expect(model.eventColor()).toBe('#039be5');
 });
 
+// A save moves an edited series into a zone picked here, so its rule is
+// saved in that zone's days.
+it('counts a zone picked in the composer, not one it moves to with the device', () => {
+  const { model } = composer({ isEdit: true });
+  expect(model.timeZoneChanged()).toBe(false);
+  model.setTimeZone('Asia/Tokyo');
+  expect(model.timeZoneChanged()).toBe(true);
+  model.replaceTimeZone('Asia/Tokyo');
+  expect(model.timeZoneChanged()).toBe(false);
+});
+
 it('follows the calendar a new event is saved to', () => {
   const { controller, model } = composer({ isEdit: false });
   controller.setField('calendarId', 'home');

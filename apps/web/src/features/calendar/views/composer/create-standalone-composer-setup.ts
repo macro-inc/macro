@@ -35,6 +35,7 @@ import {
   useCalendarConferencePreference,
   useCalendarPreferences,
 } from '../../utils/preferences';
+import { eventRecurrenceZone } from '../../utils/recurrence';
 
 /** Construct one editor model for either layout; views retain DOM and placement ownership. */
 export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
@@ -94,6 +95,14 @@ export function createStandaloneComposerSetup(props: StandaloneComposerProps) {
         conferencePreference,
         macroCallsEnabled: () => true,
         guestOptions: editor.guestOptions,
+        // Before the composer gives the form its clock, the clock is the
+        // zone the composer opens in.
+        recurrenceZone: (clockTimeZone) =>
+          props.event &&
+          eventRecurrenceZone(
+            props.event,
+            clockTimeZone ?? props.initialMetadata?.timeZone
+          ),
       },
     },
     () => ({

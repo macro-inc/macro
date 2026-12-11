@@ -56,6 +56,7 @@ export function CustomRecurrencePanel(
         start={props.start}
         allDay={props.allDay}
         disabled={props.disabled}
+        describe={props.describe}
         onChange={setValue}
       />
       <div class="flex justify-end gap-2">

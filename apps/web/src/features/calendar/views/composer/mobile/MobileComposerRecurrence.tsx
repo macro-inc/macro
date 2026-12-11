@@ -18,7 +18,6 @@ import { createCustomRecurrence } from '../../../primitives/create-custom-recurr
 import { useCalendarPreferences } from '../../../utils/preferences';
 import {
   isValidRecurrenceConfig,
-  recurrencePresetsFor,
   weekdayChoices,
 } from '../../../utils/recurrence';
 
@@ -27,9 +26,10 @@ function CustomRepeatPage() {
   const composer = useCalendarComposer();
   const menus = usePhoneComposerMenu();
   const seed =
-    recurrencePresetsFor(composer.controller.startForRecurrence()).find(
-      (preset) => preset.id === composer.controller.recurrenceChoice()
-    )?.config ?? composer.controller.customConfig();
+    composer.controller
+      .recurrencePresets()
+      .find((preset) => preset.id === composer.controller.recurrenceChoice())
+      ?.config ?? composer.controller.customConfig();
   const [value, setValue] = createSignal(seed);
   const [dateOpen, setDateOpen] = createSignal(false);
   const weekdays = createMemo(() => weekdayChoices(formatLocale()));
@@ -43,6 +43,7 @@ function CustomRepeatPage() {
     get allDay() {
       return composer.state().allDay;
     },
+    describe: composer.controller.describeRecurrence,
     get disabled() {
       return composer.fieldIsDisabled('recurrence');
     },

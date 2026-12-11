@@ -1547,6 +1547,17 @@ selected, since the presets never end. Either is saved as written while untouche
 start to another weekday keeps a custom rule on the day the editor shows. Event details (desktop
 popover and phone drawer) and Forward by email's summary name the day too (`Weekly on Saturday ·
 3 occurrences`), read from the occurrence's original slot in the event's own time zone.
+The edit composer (desktop and phone) words a timed series in its clock's days the same way,
+from the same slot: a Thursday 22:00 New York series on a UTC device opens on `Weekly on
+Friday` and its custom day chips are Fridays. A save that keeps the series' time keeps its zone,
+so the weekdays go back into it (`Weekly on Friday` saves `BYDAY=TH`). A monthly nth weekday,
+every rule when the day shift changes over the year, and the unchanged month-day option stay in
+the event's days with its zone named (`Monthly on the third Thursday (Eastern Time)`, `Custom:
+Monthly on the 28th (Eastern Time) (unchanged)`). A save that moves the start or end, turns the
+series all-day, or follows a zone picked in the composer moves it into the composer's zone: the
+form drops the conversion and the zone names and saves the rule as it then reads (`Weekly on
+Friday` saves `BYDAY=FR`, timed in UTC). The desktop custom repeat dialog holds the composer's
+clock while it is open, as the phone page does.
 Each guest in event details (desktop popover and phone drawer) shows their name with their
 address on a muted line under it, as the user card shows a person, followed by `Organizer` or
 `Optional` and any comment; the viewer's own row (`(you)`) does too, which tells their inboxes

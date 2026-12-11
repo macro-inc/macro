@@ -20,11 +20,19 @@ export function createCalendarComposerSetup(
 ) {
   // The form reads its clock in the composer's zone, which the composer
   // built on the form owns.
-  const [composerTimeZone, setComposerTimeZone] =
-    createSignal<Accessor<string>>();
+  const [composerZone, setComposerZone] = createSignal<{
+    timeZone: Accessor<string>;
+    changed: Accessor<boolean>;
+  }>();
   const controller = createCalendarEventFormController(
     mergeProps(source.form, {
-      clockTimeZone: () => composerTimeZone()?.(),
+      clockTimeZone: () => composerZone()?.timeZone(),
+      // A zone picked here is the one a save moves the event to, with the
+      // days its clock shows.
+      recurrenceZone: (clockTimeZone: string | undefined) =>
+        composerZone()?.changed()
+          ? undefined
+          : source.form.recurrenceZone?.(clockTimeZone),
     })
   );
   const calendarFirstSync = useCalendarFirstSync(
@@ -41,6 +49,9 @@ export function createCalendarComposerSetup(
       options(controller)
     )
   );
-  setComposerTimeZone(() => model.timeZone);
+  setComposerZone({
+    timeZone: model.timeZone,
+    changed: model.timeZoneChanged,
+  });
   return { controller, model };
 }

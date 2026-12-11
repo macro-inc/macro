@@ -48,12 +48,18 @@ import {
 import {
   buildRecurrenceLines,
   defaultCustomConfig,
+  describeRecurrenceConfig,
+  describeRecurrenceLinesInZone,
   formatRecurrenceDescription,
   isValidRecurrenceConfig,
   parseRecurrenceConfig,
   type RecurrenceConfig,
+  type RecurrenceZone,
+  recurrenceConfigForForm,
   recurrenceConfigsEqual,
-  recurrencePresetsFor,
+  recurrenceConfigToStore,
+  recurrencePresetsInZone,
+  recurrenceZoneName,
   WEEKDAY_CODES,
   type WeekdayCode,
 } from '../../utils/recurrence';
@@ -554,6 +560,16 @@ export interface CreateEventEditorStateOptions {
    * names another.
    */
   clockTimeZone?: Accessor<string | undefined>;
+  /**
+   * An edited event's own zone, where its rule counts its days, with the day
+   * shift to the form's clock in `clockTimeZone`; undefined once a save would
+   * move the event to another zone. While a save keeps the event's time, and
+   * so its zone, the form words and edits the rule in its clock's days, as
+   * event details do, and stores it in the event's.
+   */
+  recurrenceZone?: (
+    clockTimeZone: string | undefined
+  ) => RecurrenceZone | undefined;
   isEdit?: boolean;
 }
 
@@ -570,42 +586,25 @@ function recurrenceStartOf(
 }
 
 /**
- * The editable form of the event's rule, read at `start`. A weekly rule
- * without BYDAY repeats on the start's weekday (RFC 5545), so that weekday
- * is spelled out, as the weekly preset and the custom editor's day chips
- * show it. `timeZone` is the rule's, for its end date; `startTimeZone` is
- * the one the start's clock is moved into, none when it is already there.
+ * The editable form of the event's rule, read at `startsAt`, a date in the
+ * zone the rule counts its days in. A weekly rule without BYDAY repeats on
+ * the start's weekday (RFC 5545), so that weekday is spelled out, as the
+ * weekly preset and the custom editor's day chips show it. `timeZone` is the
+ * rule's, for its end date.
  */
 function recurrenceConfigFor(
   values: EventEditorInitialValues,
   timeZone: string | undefined,
-  start: Pick<EventEditorInitialValues, 'allDay' | 'start'>,
-  startTimeZone: string | undefined
+  startsAt: Date | undefined
 ) {
   if (values.recurrenceLines.length === 0) return undefined;
   const config = parseRecurrenceConfig(values.recurrenceLines, timeZone);
   if (config?.frequency !== 'WEEKLY' || config.byDay.length > 0) return config;
-  const startsAt = recurrenceStartOf(start, startTimeZone);
   if (!startsAt) return config;
   return {
     ...config,
     byDay: [WEEKDAY_CODES[startsAt.getDay()] as WeekdayCode],
   };
-}
-
-function recurrenceChoiceFor(
-  values: EventEditorInitialValues,
-  timeZone: string | undefined,
-  startTimeZone: string | undefined
-) {
-  if (values.recurrenceLines.length === 0) return 'none';
-  const config = recurrenceConfigFor(values, timeZone, values, startTimeZone);
-  if (!config) return 'existing';
-  const start = recurrenceStartOf(values, startTimeZone) ?? new Date();
-  const preset = recurrencePresetsFor(start).find((candidate) =>
-    recurrenceConfigsEqual(candidate.config, config)
-  );
-  return preset?.id ?? 'custom';
 }
 
 /** Shared recurrence and validation state used by event editor layouts. */
@@ -614,32 +613,96 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
   const startTimeZone = options.clockInRecurrenceTimeZone
     ? undefined
     : options.recurrenceTimeZone;
-  const initialConfig = createMemo(() =>
+  // A save that moves the event's time writes it in the form's zone, and an
+  // all-day rule's days are dates, the same in every zone.
+  const keepsEventTime = (values: EventEditorInitialValues) => {
+    const initial = initialValues();
+    return (
+      !values.allDay &&
+      !initial.allDay &&
+      values.start === initial.start &&
+      values.end === initial.end
+    );
+  };
+  const zoneFor = (values: EventEditorInitialValues) =>
+    keepsEventTime(values)
+      ? options.recurrenceZone?.(options.clockTimeZone?.())
+      : undefined;
+  const zone = () => zoneFor(options.state());
+  /** The start the form's days are read from: the reader's. */
+  const readerStartOf = (values: EventEditorInitialValues) =>
+    recurrenceStartOf(values, startTimeZone) ?? new Date();
+  const startInstantOf = (values: EventEditorInitialValues) =>
+    clockInstant(values.start, options.clockTimeZone?.()) ??
+    readerStartOf(values);
+  /** The same start in the zone the stored rule counts its days in. */
+  const eventStartOf = (values: EventEditorInitialValues) => {
+    const timeZone = zoneFor(values)?.timeZone;
+    return timeZone
+      ? TZDateMini.tz(timeZone, startInstantOf(values))
+      : readerStartOf(values);
+  };
+  const zoneNameFor = (values: EventEditorInitialValues) => {
+    const timeZone = zoneFor(values)?.timeZone;
+    return timeZone ? recurrenceZoneName(timeZone, startInstantOf(values)) : '';
+  };
+  const presetsFor = (values: EventEditorInitialValues) =>
+    recurrencePresetsInZone(
+      readerStartOf(values),
+      eventStartOf(values),
+      zoneFor(values),
+      zoneNameFor(values)
+    );
+  /** The stored rule's config at `start`, in its own days. */
+  const storedConfigFor = (
+    values: EventEditorInitialValues,
+    start: EventEditorInitialValues
+  ) =>
     recurrenceConfigFor(
-      initialValues(),
+      values,
       options.recurrenceTimeZone,
-      initialValues(),
-      startTimeZone
-    )
+      recurrenceStartOf(start, startTimeZone) && eventStartOf(start)
+    );
+  /** The stored rule's config at `start`, in the form's days. */
+  const formConfigFor = (
+    values: EventEditorInitialValues,
+    start: EventEditorInitialValues
+  ) => {
+    const config = storedConfigFor(values, start);
+    return config && recurrenceConfigForForm(config, zoneFor(start));
+  };
+  const recurrenceChoiceFor = (values: EventEditorInitialValues) => {
+    if (values.recurrenceLines.length === 0) return 'none';
+    const config = formConfigFor(values, values);
+    if (!config) return 'existing';
+    const preset = presetsFor(values).find((candidate) =>
+      recurrenceConfigsEqual(candidate.config, config)
+    );
+    return preset?.id ?? 'custom';
+  };
+  const initialConfig = createMemo(() =>
+    formConfigFor(initialValues(), initialValues())
   );
   const hasUnrepresentableRule = () =>
     initialValues().recurrenceLines.length > 0 && !initialConfig();
 
-  const startForRecurrence = createMemo(() => {
-    const state = options.state();
-    const parsed = state.allDay ? parseISO(state.start) : new Date(state.start);
-    if (Number.isNaN(parsed.getTime())) return new Date();
-    return !state.allDay && startTimeZone
-      ? TZDateMini.tz(startTimeZone, parsed)
-      : parsed;
-  });
-  const presets = createMemo(() => recurrencePresetsFor(startForRecurrence()));
+  // A rule whose days can't follow the reader's is edited in its own zone's.
+  const startForRecurrence = createMemo(() =>
+    zone()?.shift === null
+      ? eventStartOf(options.state())
+      : readerStartOf(options.state())
+  );
+  const presets = createMemo(() => presetsFor(options.state()));
+  const describeRecurrence = (config: RecurrenceConfig) =>
+    describeRecurrenceConfig(config, {
+      allDay: options.state().allDay,
+      start: readerStartOf(options.state()),
+      eventStart: eventStartOf(options.state()),
+      zone: zone(),
+      zoneName: zoneNameFor(options.state()),
+    });
   const [recurrenceChoice, setRecurrenceChoice] = createSignal(
-    recurrenceChoiceFor(
-      options.initialValues,
-      options.recurrenceTimeZone,
-      startTimeZone
-    )
+    recurrenceChoiceFor(options.initialValues)
   );
   const recurrenceOptions = createMemo<EventEditorRecurrenceOption[]>(() => {
     const values = [
@@ -651,7 +714,10 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     ];
     if (hasUnrepresentableRule()) {
       const lines = initialValues().recurrenceLines;
-      const rule = formatRecurrenceDescription(lines);
+      const shown = zone();
+      const rule = shown
+        ? describeRecurrenceLinesInZone(lines, shown)
+        : formatRecurrenceDescription(lines);
       values.push({
         value: 'existing',
         label: rule
@@ -697,18 +763,14 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     if (choice === 'none') return [];
     const config = recurrenceConfig();
     if (!config) return undefined;
+    const stored = recurrenceConfigToStore(config, zone());
     // What the stored rule means at the current start: a weekly rule without
     // BYDAY follows the start to another weekday.
-    const originalConfig = recurrenceConfigFor(
-      initialValues(),
-      options.recurrenceTimeZone,
-      options.state(),
-      startTimeZone
-    );
+    const originalConfig = storedConfigFor(initialValues(), options.state());
     if (
       originalConfig &&
       options.state().allDay === initialValues().allDay &&
-      recurrenceConfigsEqual(config, originalConfig)
+      recurrenceConfigsEqual(stored, originalConfig)
     ) {
       // Rebuilding an untouched rule can reorder fields, drop provider details
       // like WKST, or change UNTIL precision. Preserve it so a private reminder
@@ -716,7 +778,7 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
       return initialValues().recurrenceLines;
     }
     return buildRecurrenceLines(
-      config,
+      stored,
       options.state().allDay,
       options.recurrenceTimeZone ?? options.clockTimeZone?.()
     );
@@ -766,22 +828,17 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
   const replaceInitialValues = (next: EventEditorInitialValues) => {
     batch(() => {
       setInitialValues(() => next);
-      setRecurrenceChoice(
-        recurrenceChoiceFor(next, options.recurrenceTimeZone, startTimeZone)
-      );
+      setRecurrenceChoice(recurrenceChoiceFor(next));
       setCustomConfig(
-        recurrenceConfigFor(
-          next,
-          options.recurrenceTimeZone,
-          next,
-          startTimeZone
-        ) ?? defaultCustomConfig(startForRecurrence())
+        formConfigFor(next, next) ?? defaultCustomConfig(startForRecurrence())
       );
     });
   };
 
   return {
     startForRecurrence,
+    presets,
+    describeRecurrence,
     recurrenceChoice,
     recurrenceOptions,
     selectedRecurrenceOption,

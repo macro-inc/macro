@@ -32,6 +32,7 @@ import {
   recurrenceConfigsEqual,
 } from '../../utils/recurrence';
 import {
+  type CreateEventEditorStateOptions,
   convertTimesForAllDay,
   createEventEditorState,
   type EventEditorCalendarOption,
@@ -148,6 +149,8 @@ export interface CreateCalendarEventFormControllerOptions {
   clockInRecurrenceTimeZone?: boolean;
   /** See `CreateEventEditorStateOptions.clockTimeZone`. */
   clockTimeZone?: Accessor<string | undefined>;
+  /** See `CreateEventEditorStateOptions.recurrenceZone`. */
+  recurrenceZone?: CreateEventEditorStateOptions['recurrenceZone'];
   onChange?: (value: EventEditorInitialValues) => void;
   /** Only automatically generated creation defaults can be reconciled with late capabilities. */
   conferenceIsDefault?: boolean;
@@ -230,6 +233,7 @@ export function createCalendarEventFormController(
     recurrenceTimeZone: options.recurrenceTimeZone,
     clockInRecurrenceTimeZone: options.clockInRecurrenceTimeZone,
     clockTimeZone: options.clockTimeZone,
+    recurrenceZone: options.recurrenceZone,
     isEdit: options.isEdit,
   });
 
@@ -790,6 +794,8 @@ export function createCalendarEventFormController(
     resetGuestPolicy: () => setField('guestPolicy', initialValue().guestPolicy),
     setSelectedGuests,
     startForRecurrence: recurrence.startForRecurrence,
+    recurrencePresets: recurrence.presets,
+    describeRecurrence: recurrence.describeRecurrence,
     recurrenceChoice: recurrence.recurrenceChoice,
     recurrenceOptions: recurrence.recurrenceOptions,
     selectedRecurrenceOption: recurrence.selectedRecurrenceOption,
