@@ -23,6 +23,8 @@ let
   dev = dashboard ./dashboards.nix;
   aws = import ./aws { inherit lib; };
   slo = dashboard ./slo/dashboards.nix;
+  connect = dashboard ./connect.nix;
+  connector = import ./connector.nix { inherit lib; };
   fromDatadog = import ./datadog-dashboards { inherit lib; };
   provider = name: files: {
     inherit name files;
@@ -123,12 +125,35 @@ in
         dashboard = dashboard ./apm/service.nix;
       }
     ])
-    (provider "macro-connector" [
-      {
-        name = "connector.json";
-        dashboard = (import ./connector.nix { inherit lib; }).dashboard;
+    # Macro Connect's connector service, in its own folder: Home routes to
+    # Metrics, Logs and Traces (connect.nix, connector.nix).
+    (
+      (provider "macro-connector" [
+        {
+          name = "connect-home.json";
+          dashboard = connect.home;
+        }
+        {
+          name = "connect-metrics.json";
+          dashboard = connector.dashboard;
+        }
+        {
+          name = "connect-logs.json";
+          dashboard = connect.logs;
+        }
+        {
+          name = "connect-traces.json";
+          dashboard = connect.traces;
+        }
+        {
+          name = "connector.json";
+          dashboard = connector.legacy;
+        }
+      ])
+      // {
+        folder = "Connect";
       }
-    ])
+    )
     (provider "macro-errors" [
       {
         name = "error-tracking.json";

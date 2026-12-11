@@ -864,9 +864,13 @@ Deploy Observability run; it ships with the cluster's rendered manifests (the
 cluster's README).
 
 The connector service (Macro Connect, in its own AWS account) has its own
-dashboard, "Connect / connector-service" (`/d/connector`), and rule group,
-"Connector", in `connector.nix`, which also lists how its OTel instruments are
-named in Mimir and which of Connect's Datadog monitors its `dd-` rules port.
+folder, `Connect`: "Connect / Home" (`/d/connect-home`) routes to "Connect /
+Metrics" (`/d/connect-metrics`; `/d/connector` stays a copy of it), "Connect /
+Logs" (`/d/connect-logs`) and "Connect / Traces" (`/d/connect-traces`). The
+metrics dashboard and the rule group, "Connector", are in `connector.nix`,
+which also lists how its OTel instruments are named in Mimir and which of
+Connect's Datadog monitors its `dd-` rules port; the others are in
+`connect.nix`.
 
 Nix provisions the `Macro` dashboard folder, a dev telemetry dashboard, and a
 CloudWatch database/Lambda dashboard. CloudWatch reads native metrics in Virginia;

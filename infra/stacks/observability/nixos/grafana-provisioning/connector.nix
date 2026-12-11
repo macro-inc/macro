@@ -1,6 +1,8 @@
 # The connector service (Macro Connect's OAuth server and proxy, in its own
-# AWS account): its "Connector" dashboard and its alert rules, which link to
-# the dashboard's panels.
+# AWS account): its metrics dashboard, "Connect / Metrics" (connect.nix has
+# the folder's home, logs and traces dashboards), and its alert rules, which
+# link to the dashboard's panels. `/d/connector`, the dashboard's first uid,
+# stays a copy of it so links already sent (alerts, docs) still open.
 #
 # It sends OTLP like a Macro ECS service: a per-task Alloy sidecar exports to
 # otlp.macro-internal.com (privately, through the PrivateLink endpoint service
@@ -61,8 +63,9 @@ let
     orZero
     ;
 
-  uid = "connector";
+  uid = "connect-metrics";
   service = "connector-service";
+  c = import ./connect-lib.nix { inherit lib; };
 
   # ---- Queries ----
 
@@ -125,7 +128,9 @@ let
   # Datadog's refresh failure rate per app: failures over refreshes plus 10.
   refreshFailureRate =
     env: window:
-    "${sumIncrease env window "app" refreshes '',outcome="error"''} / (${sumIncrease env window "app" refreshes ""} + 10)";
+    "${sumIncrease env window "app" refreshes '',outcome="error"''} / (${
+      sumIncrease env window "app" refreshes ""
+    } + 10)";
 
   # ECS tasks reporting the sidecar's task metrics.
   taskMetric = "ecs_task_cpu_utilized_None";
@@ -615,106 +620,17 @@ let
         ]
       ];
     }
-    {
-      id = 107;
-      title = "Traces and logs";
-      lines = [
-        [
-          (cell 12 9 (
-            withId 22 (
-              traces "Errors" "The latest traces with an error in the connector."
-                ''{resource.service.name="${service}" && .deployment.environment="$env" && status=error}''
-            )
-          ))
-          (cell 12 9 (
-            withId 23 (
-              traces "Slow requests" "The latest requests it served that took a second or more."
-                ''{resource.service.name="${service}" && .deployment.environment="$env" && kind=server && duration > 1s}''
-            )
-          ))
-        ]
-        [
-          (cell 24 6 (
-            withId 24 {
-              type = "timeseries";
-              datasource = l.loki;
-              title = "Logs by level";
-              targets = [
-                {
-                  refId = "A";
-                  datasource = l.loki;
-                  expr = ''sum by (detected_level) (count_over_time({service_name="${service}", deployment_environment="$env"} [$__auto]))'';
-                  legendFormat = "{{detected_level}}";
-                }
-              ];
-              fieldConfig.defaults.custom = {
-                drawStyle = "bars";
-                fillOpacity = 80;
-                stacking.mode = "normal";
-              };
-            }
-          ))
-        ]
-        [
-          (cell 24 10 (
-            withId 32 {
-              type = "logs";
-              datasource = l.loki;
-              title = "Errors and warnings";
-              description = "The service's error and warning lines, newest first.";
-              targets = [
-                {
-                  refId = "A";
-                  datasource = l.loki;
-                  expr = ''${logs "$env"} | detected_level=~"error|warn" |~ "$search"'';
-                }
-              ];
-              options = {
-                showTime = true;
-                wrapLogMessage = true;
-                sortOrder = "Descending";
-                enableLogDetails = true;
-                prettifyLogMessage = false;
-              };
-            }
-          ))
-        ]
-        [
-          (cell 24 12 (
-            withId 25 {
-              type = "logs";
-              datasource = l.loki;
-              title = "Logs";
-              description = "Newest first. Filter with the search box; a line's trace id opens its trace. `connector.oauth` lines are one per OAuth answer.";
-              targets = [
-                {
-                  refId = "A";
-                  datasource = l.loki;
-                  expr = ''{service_name="${service}", deployment_environment="$env"} |~ "$search"'';
-                }
-              ];
-              options = {
-                showTime = true;
-                wrapLogMessage = true;
-                sortOrder = "Descending";
-                enableLogDetails = true;
-                prettifyLogMessage = false;
-              };
-            }
-          ))
-        ]
-      ];
-    }
   ];
 
   dashboard = {
     inherit uid;
-    title = "Connect / connector-service";
+    title = "Connect / Metrics";
     schemaVersion = 39;
     version = 1;
     editable = false;
     tags = [
       "macro"
+      "connect"
       "connector"
     ];
     timezone = "browser";
@@ -723,64 +639,16 @@ let
       from = "now-6h";
       to = "now";
     };
-    description = "The connector service (Macro Connect): HTTP and the private API, OAuth answers, connects, the proxy, token refresh, security event delivery, vault and KMS, scheduled rounds, ECS tasks, traces and logs. Metric names: infra/stacks/observability/nixos/grafana-provisioning/connector.nix.";
-    links = [
+    description = "The connector service (Macro Connect): HTTP and the private API, OAuth answers, connects, the proxy, token refresh, security event delivery, vault and KMS, scheduled rounds and ECS tasks. Logs and traces have their own Connect dashboards. Metric names: infra/stacks/observability/nixos/grafana-provisioning/connector.nix.";
+    links = c.links ++ [
       {
         title = "Service (APM)";
         type = "link";
         url = "/d/apm-service?var-env=$env&var-service=${service}";
         keepTime = true;
       }
-      {
-        title = "Traces in Explore";
-        type = "link";
-        url = "/explore?left=${
-          lib.escapeURL (
-            builtins.toJSON {
-              datasource = "tempo";
-              queries = [
-                {
-                  refId = "A";
-                  datasource = l.tempo;
-                  queryType = "traceql";
-                  query = ''{resource.service.name="${service}" && .deployment.environment="$env"}'';
-                }
-              ];
-            }
-          )
-        }";
-        keepTime = true;
-      }
     ];
-    templating.list = [
-      {
-        name = "env";
-        label = "Environment";
-        type = "custom";
-        query = "prod,dev";
-        options =
-          map
-            (v: {
-              text = v;
-              value = v;
-              selected = v == "prod";
-            })
-            [
-              "prod"
-              "dev"
-            ];
-        current = {
-          text = "prod";
-          value = "prod";
-        };
-      }
-      {
-        name = "search";
-        label = "Log search";
-        type = "textbox";
-        query = "";
-      }
-    ];
+    templating.list = [ c.envVariable ];
     panels = map softShare (layout rows);
   };
 
@@ -856,7 +724,9 @@ let
           }
           // (
             if loki then
-              { queryType = if ranged then "range" else "instant"; }
+              {
+                queryType = if ranged then "range" else "instant";
+              }
               // lib.optionalAttrs ranged { inherit (alert) step; }
             else
               {
@@ -1068,8 +938,7 @@ let
       panelId = 18;
       window = 600;
       expr =
-        env:
-        "min_over_time((${sumIncrease env "2m" "" deliveries '',outcome=~"retry|gave_up"''})[5m:1m])";
+        env: "min_over_time((${sumIncrease env "2m" "" deliveries '',outcome=~"retry|gave_up"''})[5m:1m])";
       critical = 0;
       description = "Event deliveries failed in every minute for 5 minutes (non-2xx, timeout or connection refused). Events wait in the outbox and are retried; after the last attempt they are given up (connector-events-gave-up).";
     }
@@ -1113,6 +982,18 @@ let
 in
 {
   inherit dashboard;
+
+  # `/d/connector`: the same dashboard under its first uid, out of the
+  # Connect links (no `connect` tag).
+  legacy = dashboard // {
+    uid = "connector";
+    title = "Connect / Metrics (old link)";
+    tags = [
+      "macro"
+      "connector"
+    ];
+    description = "The old address of Connect / Metrics (/d/connect-metrics), kept so links already sent still open. Use Connect / Metrics.";
+  };
 
   group = {
     orgId = 1;
