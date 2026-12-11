@@ -584,7 +584,7 @@ export const enableCrmRecordDeletion = defineFlag({
   key: 'enable-crm-record-deletion',
 });
 
-// No dev override: the server requires this same remote flag before merging.
+// On for everyone, dev and prod, since 2026-12-11; the server requires this same remote flag before merging.
 export const enableCrmMerge = defineFlag({
   key: 'enable-crm-merge',
 });

@@ -75,7 +75,7 @@
   "enable-crm-activity": {"description": "CRM activity.", "local": true},
   "enable-crm-lists": {"description": "Company collections are paused until ready; preserve stored lists while off.", "local": false},
   "enable-crm-member-access-changes": {"description": "The server requires this same remote flag before accepting writes.", "local": true},
-  "enable-crm-merge": {"description": "The server requires this same remote flag before merging.", "local": true},
+  "enable-crm-merge": {"description": "On for everyone, dev and prod, since 2026-12-11; the server requires this same remote flag before merging.", "local": true},
   "enable-crm-multi-inbox": {"description": "Members can opt in secondary mailboxes and admins can enroll shared inboxes for CRM; mailboxes already enrolled stay readable and can be stopped when off.", "local": false},
   "enable-crm-phone-numbers": {"description": "On for everyone, dev and prod, since 2026-12-11; the server requires this same remote flag before phone writes.", "local": true},
   "enable-crm-pipelines": {"description": "CRM pipelines in the CRM tab.", "local": true},

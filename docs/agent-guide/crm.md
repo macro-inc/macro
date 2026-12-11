@@ -281,9 +281,9 @@ queue a create while offline. The dialog closes with a queued confirmation and
 the record appears in CRM after reconnection. Adding a new record directly to a
 pipeline waits for the server to assign its record ID.
 
-Team admins and owners merge duplicate companies while `enable-crm-merge` is
-on for them. Select two or more companies in a Companies list and press Merge
-in the selection toolbar, or choose Merge companies (several selected) or Merge
+Team admins and owners merge duplicate companies (`enable-crm-merge`, on for
+everyone since 2026-12-11). Select two or more companies in a Companies list
+and press Merge in the selection toolbar, or choose Merge companies (several selected) or Merge
 with… (one) from a row's menu; on a phone, long-press a row for Merge with….
 Merge with… first asks for the other companies of the current team (search by
 name or domain, which reaches past the recent companies; tick them). Then choose the company to keep and review: its domains, what moves to
