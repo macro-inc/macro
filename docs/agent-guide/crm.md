@@ -531,7 +531,8 @@ domain the organization also uses files its mail and new contacts under this
 company instead of a company of their own; the company keeps its name and
 primary domain, and contacts already filed elsewhere stay where they are.
 Personal email providers are refused, and so is a domain another company of the
-team has: the message names that company, or says an archived company has it.
+team has: the message names that company, or says a company the person can't
+see has it.
 A teammate's private company answers as an archived company does for a member,
 with no name and no mention of privacy, even to admins and team owners.
 Each domain row, in Record details and the domain editor, has **Remove**, then
