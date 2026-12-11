@@ -16,6 +16,7 @@ export function SearchMoreChats(props: {
   expanded: boolean;
   rowFamily: SoupRowFamily;
   onToggle: () => void;
+  ref?: (button: HTMLButtonElement) => void;
 }) {
   const listLayout = useListLayout();
   // Lines its caret up with the icons of the rows it sits among.
@@ -28,6 +29,7 @@ export function SearchMoreChats(props: {
 
   return (
     <button
+      ref={(button) => props.ref?.(button)}
       type="button"
       aria-expanded={props.expanded}
       data-owns-enter
@@ -36,7 +38,7 @@ export function SearchMoreChats(props: {
         geometryClass(),
         'mx-(--soup-row-gutter) w-[calc(100%-2*var(--soup-row-gutter))]',
         'pl-[calc(var(--soup-row-content-inset)-var(--soup-row-gutter))]',
-        'flex min-h-10 items-center gap-2 rounded-xl pr-2 text-left text-sm text-ink-muted not-touch:hover:bg-list-hover focus-visible:bg-list-hover touch:min-h-11'
+        'flex min-h-10 items-center gap-2 rounded-xl pr-2 text-left text-sm text-ink-muted not-touch:hover:bg-list-hover not-touch:focus:bg-list-highlighted touch:min-h-11'
       )}
       onClick={() => props.onToggle()}
     >

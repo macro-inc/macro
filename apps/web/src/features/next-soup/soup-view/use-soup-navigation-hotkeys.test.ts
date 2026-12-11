@@ -151,7 +151,8 @@ const handlerFor = (key: ValidHotkey) => {
 };
 
 const setupHotkeys = (
-  search?: Parameters<typeof useSoupNavigationHotkeys>[0]['search']
+  search?: Parameters<typeof useSoupNavigationHotkeys>[0]['search'],
+  bringKeyboardIn: () => void = () => {}
 ) =>
   createRoot((dispose) => {
     const soup = createSoupState();
@@ -161,7 +162,7 @@ const setupHotkeys = (
       soup,
       splitHandle: createSplitHandleStub(),
       virtualizerHandle: () => undefined,
-      bringKeyboardIn: () => {},
+      bringKeyboardIn,
       search,
     });
     return { soup, dispose };
@@ -192,6 +193,26 @@ const mountResultRow = (id: string, state: 'expanded' | 'collapsed') => {
   row.setAttribute(ENTITY_ID_DATA_ATTRIBUTE, id);
   const click = vi.spyOn(toggle, 'click');
   return { click, remove: () => split.remove() };
+};
+
+/** Search's chats fold row under a row, and the list that takes the
+ * keyboard back from it. */
+const mountChatsFold = (underId: string) => {
+  const list = document.createElement('div');
+  list.tabIndex = -1;
+  const button = document.createElement('button');
+  document.body.append(list, button);
+  const click = vi.spyOn(button, 'click');
+  return {
+    list,
+    button,
+    click,
+    chatsFold: () => ({ button, underId }),
+    remove: () => {
+      list.remove();
+      button.remove();
+    },
+  };
 };
 
 const pressH = () => new KeyboardEvent('keydown', { key: 'h' });
@@ -583,6 +604,128 @@ describe('useSoupNavigationHotkeys', () => {
       expect(collapsed.click).not.toHaveBeenCalled();
     } finally {
       collapsed.remove();
+      dispose();
+    }
+  });
+
+  it('stops the arrow keys and j and k on the Search row that lists the other chats', () => {
+    const fold = mountChatsFold('m2');
+    const { soup, dispose } = setupHotkeys(
+      {
+        active: () => true,
+        shownChatIds: () => [],
+        foldChats: vi.fn(),
+        chatsFold: fold.chatsFold,
+      },
+      () => fold.list.focus()
+    );
+    try {
+      setSearchRows(soup);
+      soup.focus.set('m2');
+      expect(handlerFor('arrowdown')()).toBe(true);
+      expect(document.activeElement).toBe(fold.button);
+      expect(soup.focus.id()).toBeUndefined();
+
+      handlerFor('arrowdown')();
+      expect(soup.focus.id()).toBe('c1');
+      expect(document.activeElement).toBe(fold.list);
+
+      handlerFor('k')();
+      expect(document.activeElement).toBe(fold.button);
+      expect(soup.focus.id()).toBeUndefined();
+
+      handlerFor('arrowup')();
+      expect(soup.focus.id()).toBe('m2');
+      expect(document.activeElement).toBe(fold.list);
+
+      handlerFor('j')();
+      expect(document.activeElement).toBe(fold.button);
+      handlerFor('j')();
+      expect(soup.focus.id()).toBe('c1');
+
+      // A row the pointer focuses takes the keyboard back from the fold row.
+      handlerFor('k')();
+      soup.focus.set('m1');
+      handlerFor('arrowdown')();
+      expect(soup.focus.id()).toBe('m2');
+
+      // Selecting from the fold row starts at the row it sits under.
+      handlerFor('arrowdown')();
+      handlerFor('shift+arrowdown')();
+      expect(soup.selection.selectedIds()).toEqual(new Set(['m2']));
+      expect(document.activeElement).toBe(fold.list);
+
+      // Rows elsewhere move as before.
+      soup.focus.set('m1');
+      handlerFor('arrowdown')();
+      expect(soup.focus.id()).toBe('m2');
+      soup.focus.set('c2');
+      handlerFor('arrowup')();
+      expect(soup.focus.id()).toBe('c1');
+    } finally {
+      fold.remove();
+      dispose();
+    }
+  });
+
+  it('lists the chats from their fold row with ArrowRight, leaving H no reminder there', () => {
+    const fold = mountChatsFold('m2');
+    const foldChats = vi.fn();
+    const { soup, dispose } = setupHotkeys(
+      {
+        active: () => true,
+        shownChatIds: () => [],
+        foldChats,
+        chatsFold: fold.chatsFold,
+      },
+      () => fold.list.focus()
+    );
+    try {
+      setSearchRows(soup);
+      soup.focus.set('m2');
+      handlerFor('arrowdown')();
+      expect(handlerFor('arrowleft')()).toBe(false);
+      expect(handlerFor('arrowleft')(pressH())).toBe(true);
+      expect(foldChats).not.toHaveBeenCalled();
+      expect(handlerFor('arrowright')()).toBe(true);
+      expect(fold.click).toHaveBeenCalledOnce();
+    } finally {
+      fold.remove();
+      dispose();
+    }
+  });
+
+  it('folds the listed chats from their fold row with ArrowLeft or H', () => {
+    const fold = mountChatsFold('c2');
+    const foldChats = vi.fn();
+    const { soup, dispose } = setupHotkeys(
+      {
+        active: () => true,
+        shownChatIds: () => ['c1', 'c2'],
+        foldChats,
+        chatsFold: fold.chatsFold,
+      },
+      () => fold.list.focus()
+    );
+    try {
+      setSearchRows(soup);
+      soup.focus.set('c2');
+      handlerFor('arrowdown')();
+      expect(document.activeElement).toBe(fold.button);
+
+      // Nothing follows it: Down stays, as on a last row.
+      expect(handlerFor('arrowdown')()).toBe(true);
+      expect(document.activeElement).toBe(fold.button);
+      expect(soup.focus.id()).toBeUndefined();
+
+      expect(handlerFor('arrowright')()).toBe(false);
+      expect(fold.click).not.toHaveBeenCalled();
+      expect(handlerFor('arrowleft')()).toBe(true);
+      expect(foldChats).toHaveBeenCalledOnce();
+      expect(handlerFor('arrowleft')(pressH())).toBe(true);
+      expect(foldChats).toHaveBeenCalledTimes(2);
+    } finally {
+      fold.remove();
       dispose();
     }
   });

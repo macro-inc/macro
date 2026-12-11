@@ -44,12 +44,20 @@ type UseSoupNavigationHotkeysOptions = {
     active: Accessor<boolean>;
     shownChatIds: Accessor<string[]>;
     foldChats: () => void;
+    /** The row that lists those chats or folds them again, while it shows,
+     * and the row it sits under. */
+    chatsFold?: Accessor<ChatsFold | undefined>;
   };
 };
+
+type ChatsFold = { button: HTMLButtonElement; underId: string };
 
 type MountedList = {
   virtualizer?: Accessor<VirtualizerHandle | undefined>;
   bringKeyboardIn?: () => void;
+  /** Moves the keyboard onto or off a row that sits between the list's rows;
+   * true when that was the whole move. */
+  stepBetweenRows?: (offset: 1 | -1) => boolean;
 };
 
 // These callbacks outlive SoupViewList. Keep their closure separate from the
@@ -146,6 +154,7 @@ function createPersistentNavigation(
   };
 
   const navigateDown = () => {
+    if (mounted.stepBetweenRows?.(1)) return true;
     mounted.bringKeyboardIn?.();
     const groupKey = pendingGroupPage();
     if (groupKey !== undefined) {
@@ -173,6 +182,7 @@ function createPersistentNavigation(
   };
 
   const navigateUp = () => {
+    if (mounted.stepBetweenRows?.(-1)) return true;
     mounted.bringKeyboardIn?.();
     const next = navigateToOpenableEntity(-1);
 
@@ -223,7 +233,7 @@ function createPersistentNavigation(
     disposeWithOwner: false,
   });
 
-  return { scrollTo, navigateDown, navigateUp };
+  return { scrollTo, navigateDown, navigateUp, fetchNextPageIfNeeded };
 }
 
 export const useSoupNavigationHotkeys = (
@@ -237,21 +247,89 @@ export const useSoupNavigationHotkeys = (
   onCleanup(() => {
     mounted.virtualizer = undefined;
     mounted.bringKeyboardIn = undefined;
+    mounted.stepBetweenRows = undefined;
   });
-  const { scrollTo, navigateDown, navigateUp } = createPersistentNavigation(
-    {
-      scopeId,
-      soup,
-      splitHandle,
-      hasNextPage: options.hasNextPage,
-      isFetching: options.isFetching,
-      isFetchingNextPage: options.isFetchingNextPage,
-      fetchNextPage: options.fetchNextPage,
-      error: options.error,
-      groupPaging: options.groupPaging,
-    },
-    mounted
-  );
+  const { scrollTo, navigateDown, navigateUp, fetchNextPageIfNeeded } =
+    createPersistentNavigation(
+      {
+        scopeId,
+        soup,
+        splitHandle,
+        hasNextPage: options.hasNextPage,
+        isFetching: options.isFetching,
+        isFetchingNextPage: options.isFetchingNextPage,
+        fetchNextPage: options.fetchNextPage,
+        error: options.error,
+        groupPaging: options.groupPaging,
+      },
+      mounted
+    );
+
+  // The keyboard is on Search's chats fold row while its button has focus and
+  // no row does: a row the pointer moves onto takes it back.
+  const chatsFoldWithKeyboard = () => {
+    if (soup.focus.id() !== undefined) return;
+    const fold = options.search?.chatsFold?.();
+    if (fold?.button !== document.activeElement) return;
+    return fold;
+  };
+
+  const chatsListed = () => (options.search?.shownChatIds().length ?? 0) > 0;
+
+  // Search's chats fold row sits between the row it is under and the next
+  // one, outside the list's rows: the keyboard stops on its button, with no
+  // row focused, so Enter presses it and row keys act on no row. Leaving it
+  // moves on from the row it is under.
+  const leaveChatsFold = () => {
+    const fold = chatsFoldWithKeyboard();
+    if (!fold) return;
+    const under = soup.navigate.toId(fold.underId);
+    options.bringKeyboardIn();
+    return under;
+  };
+
+  mounted.stepBetweenRows = (offset) => {
+    const fold = options.search?.chatsFold?.();
+    if (!fold) return false;
+
+    if (chatsFoldWithKeyboard()) {
+      // Down from the last thing in the list stays there, as on a last row.
+      if (offset === 1) {
+        const openableAfter = soup
+          .rows()
+          .slice(soup.items.indexOf(fold.underId) + 1)
+          .some((row) => !row.getIsGrouped() && !row.getIsLoadMore());
+        if (!openableAfter) {
+          fetchNextPageIfNeeded();
+          return true;
+        }
+      }
+
+      const under = leaveChatsFold();
+      if (offset === 1 || !under) return false;
+      scrollTo(under.index);
+      return true;
+    }
+
+    // Down from the row it is under, or up from the next row, lands on it.
+    const focusedId = soup.focus.id();
+    if (focusedId === undefined) return false;
+    let underIndex = soup.focus.index();
+    if (offset === -1) {
+      if (focusedId === fold.underId) return false;
+      const above = soup.navigate.peekOffset(-1, {
+        skipGroupHeaders: true,
+        skipLoadMore: true,
+      });
+      underIndex = above?.index ?? -1;
+    }
+    if (soup.rows()[underIndex]?.id !== fold.underId) return false;
+
+    soup.focus.clear();
+    fold.button.focus({ preventScroll: true });
+    scrollTo(underIndex);
+    return true;
+  };
 
   const navigateAndSelectEntity = (offset: number) => {
     const nextRow = soup.navigate.by(offset, {
@@ -265,6 +343,7 @@ export const useSoupNavigationHotkeys = (
   };
 
   const handleNavigationSelection = (offset: number) => {
+    leaveChatsFold();
     options.bringKeyboardIn();
     const focusedEntity = soup.focus.item();
     const next = soup.navigate.peekOffset(offset, {
@@ -423,6 +502,14 @@ export const useSoupNavigationHotkeys = (
     description: 'Collapse item',
     hotkeyToken: TOKENS.unifiedList.navigation.parent,
     keyDownHandler: (event) => {
+      const fold = chatsFoldWithKeyboard();
+      if (fold) {
+        // Like a group header, the row consumes H even with the chats folded.
+        if (!chatsListed()) return event?.key.toLowerCase() === 'h';
+        options.search?.foldChats();
+        return true;
+      }
+
       const toggle = expandedToggle();
       const foldChats = shownChatsFold();
       if (
@@ -465,6 +552,13 @@ export const useSoupNavigationHotkeys = (
     description: 'Expand item',
     hotkeyToken: TOKENS.unifiedList.navigation.child,
     keyDownHandler: () => {
+      const fold = chatsFoldWithKeyboard();
+      if (fold) {
+        if (chatsListed()) return false;
+        fold.button.click();
+        return true;
+      }
+
       const groupHandled = toggleFocusedGroupHeader(true);
       if (groupHandled !== undefined) return groupHandled;
 

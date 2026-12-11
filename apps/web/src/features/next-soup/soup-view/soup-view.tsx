@@ -683,6 +683,9 @@ export const SoupViewList = (props: SoupViewListProps) => (
   </SoupRowMetadataProvider>
 );
 
+/** Where the first row focus finds the keyboard on Search's chats fold row. */
+const CHATS_FOLD_FOCUS = 'search-chats-fold';
+
 /** The first row that is an item, past group headers and load-more rows. */
 const firstEntityRowId = (rows: readonly SoupRow[]) =>
   rows.find((row) => !row.getIsGrouped() && !row.getIsLoadMore())?.id;
@@ -747,6 +750,15 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       virtualizerHandle()?.scrollToIndex(target.index, { align: 'nearest' });
     panel.panelRef()?.focus({ preventScroll: true });
   };
+  // The row under the best matches that lists or folds the other chats sits
+  // under the last featured row.
+  let chatsFoldButton: HTMLButtonElement | undefined;
+  const chatsFold = () => {
+    const button = chatsFoldButton;
+    const underId = featuredIds().at(-1);
+    if (!button?.isConnected || underId === undefined) return;
+    return { button, underId };
+  };
 
   const narrowLayout = createMemo<NarrowLayoutVariant>(() => {
     const view = currentView();
@@ -770,7 +782,12 @@ const SoupViewListContent = (props: SoupViewListProps) => {
     }
   };
   const firstRowFocus = createFirstRowFocus({
-    focusedId: () => soup.focus.id(),
+    // The chats fold row has no row focus; the keyboard moved there.
+    focusedId: () =>
+      soup.focus.id() ??
+      (document.activeElement === chatsFoldButton
+        ? CHATS_FOLD_FOCUS
+        : undefined),
     focusFirst: placeFirstEntity,
     // In the pane but not in a field (the Search field is in the pane too).
     keyboardInList: () => {
@@ -893,6 +910,7 @@ const SoupViewListContent = (props: SoupViewListProps) => {
       active: () => currentView() === 'search',
       shownChatIds,
       foldChats,
+      chatsFold,
     },
   });
 
@@ -1657,6 +1675,13 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                                         onMouseMove={() => {
                                           if (isKeypressActive()) return;
                                           soup.focus.setIndex(row.index);
+                                          // The row takes the keyboard from
+                                          // the chats fold row, Enter too.
+                                          if (
+                                            document.activeElement ===
+                                            chatsFoldButton
+                                          )
+                                            bringKeyboardIn();
                                         }}
                                         showUnrollNotifications={
                                           row.original.type !== 'email' &&
@@ -1731,6 +1756,9 @@ const SoupViewListContent = (props: SoupViewListProps) => {
                                   }
                                 >
                                   <SearchMoreChats
+                                    ref={(button) => {
+                                      chatsFoldButton = button;
+                                    }}
                                     count={moreChatCount()}
                                     expanded={shownChatIds().length > 0}
                                     rowFamily={rowEntry().family}
