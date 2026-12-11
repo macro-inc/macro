@@ -628,11 +628,13 @@ impl PropertiesRepo for PropertiesPgRepo {
     async fn get_entity_properties_batch(
         &self,
         entity_refs: Vec<EntityReference>,
+        viewer: Option<&str>,
     ) -> Result<HashMap<EntityPropertiesKey, Vec<EntityPropertyWithDefinition>>, Self::Err> {
         let properties_by_entity_id =
             entity_properties_get_query::get_bulk_entity_properties_values(
                 &self.pool,
                 &entity_refs,
+                viewer,
             )
             .await?;
 
@@ -669,11 +671,13 @@ impl PropertiesRepo for PropertiesPgRepo {
         &self,
         entity_id: &str,
         entity_type: EntityType,
+        viewer: Option<&str>,
     ) -> Result<Vec<EntityPropertyWithDefinition>, Self::Err> {
         entity_properties_get_query::get_entity_properties_values(
             &self.pool,
             entity_id,
             entity_type,
+            viewer,
         )
         .await
     }

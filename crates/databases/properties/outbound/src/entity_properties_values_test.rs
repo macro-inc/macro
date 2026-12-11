@@ -103,6 +103,7 @@ async fn get_entity_properties_values_sorted(pool: Pool<Postgres>) -> anyhow::Re
         &pool,
         "doc1",
         EntityType::Document,
+        None,
     )
     .await?;
 
@@ -128,6 +129,7 @@ async fn get_entity_properties_values_value_kinds(pool: Pool<Postgres>) -> anyho
         &pool,
         "doc1",
         EntityType::Document,
+        None,
     )
     .await?;
 
@@ -184,6 +186,7 @@ async fn get_entity_properties_values_null_values(pool: Pool<Postgres>) -> anyho
         &pool,
         "doc3",
         EntityType::Document,
+        None,
     )
     .await?;
 
@@ -206,6 +209,7 @@ async fn get_entity_properties_values_empty(pool: Pool<Postgres>) -> anyhow::Res
         &pool,
         "nonexistent",
         EntityType::Document,
+        None,
     )
     .await?;
 
@@ -224,6 +228,7 @@ async fn get_entity_properties_entity_references(pool: Pool<Postgres>) -> anyhow
         &pool,
         "doc1",
         EntityType::Document,
+        None,
     )
     .await?;
     let assigned_prop = properties
@@ -248,6 +253,7 @@ async fn get_entity_properties_entity_references(pool: Pool<Postgres>) -> anyhow
         &pool,
         "doc2",
         EntityType::Document,
+        None,
     )
     .await?;
     let assigned_prop = properties
@@ -267,6 +273,7 @@ async fn get_entity_properties_entity_references(pool: Pool<Postgres>) -> anyhow
         &pool,
         "doc3",
         EntityType::Document,
+        None,
     )
     .await?;
     let assigned_prop = properties
@@ -288,6 +295,7 @@ async fn get_entity_properties_multi_select_string(pool: Pool<Postgres>) -> anyh
         &pool,
         "doc2",
         EntityType::Document,
+        None,
     )
     .await?;
 
@@ -323,6 +331,7 @@ async fn get_entity_properties_link_and_number_values(pool: Pool<Postgres>) -> a
         &pool,
         "proj1",
         EntityType::Project,
+        None,
     )
     .await?;
 
@@ -357,7 +366,8 @@ async fn get_bulk_entity_properties(pool: Pool<Postgres>) -> anyhow::Result<()> 
         EntityReference::new("proj1", EntityType::Project),
     ];
     let properties_map =
-        entity_properties_get_query::get_bulk_entity_properties_values(&pool, &entity_refs).await?;
+        entity_properties_get_query::get_bulk_entity_properties_values(&pool, &entity_refs, None)
+            .await?;
 
     assert_eq!(properties_map.len(), 3);
     assert_eq!(properties_map.get("doc1").unwrap().len(), 6);
@@ -379,7 +389,8 @@ async fn get_bulk_entity_properties_includes_empty_entities(
         EntityReference::new("nonexistent", EntityType::Document),
     ];
     let properties_map =
-        entity_properties_get_query::get_bulk_entity_properties_values(&pool, &entity_refs).await?;
+        entity_properties_get_query::get_bulk_entity_properties_values(&pool, &entity_refs, None)
+            .await?;
 
     // Both entities should be in the map
     assert_eq!(properties_map.len(), 2);
@@ -399,7 +410,8 @@ async fn get_bulk_entity_properties_includes_empty_entities(
 async fn get_bulk_entity_properties_empty_input(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let entity_refs: Vec<EntityReference> = vec![];
     let properties_map =
-        entity_properties_get_query::get_bulk_entity_properties_values(&pool, &entity_refs).await?;
+        entity_properties_get_query::get_bulk_entity_properties_values(&pool, &entity_refs, None)
+            .await?;
 
     assert_eq!(properties_map.len(), 0);
 
@@ -559,6 +571,7 @@ async fn delete_entity_property_removes_property(pool: Pool<Postgres>) -> anyhow
         &pool,
         "doc1",
         EntityType::Document,
+        None,
     )
     .await?;
     let initial_count = properties_before.len();
@@ -570,6 +583,7 @@ async fn delete_entity_property_removes_property(pool: Pool<Postgres>) -> anyhow
         &pool,
         "doc1",
         EntityType::Document,
+        None,
     )
     .await?;
     assert_eq!(properties_after.len(), initial_count - 1);
@@ -593,6 +607,7 @@ async fn delete_entity_properties_only_deletes_specific_entity(
         &pool,
         "doc1",
         EntityType::Document,
+        None,
     )
     .await?;
     assert!(!doc1_before.is_empty());
@@ -600,12 +615,14 @@ async fn delete_entity_properties_only_deletes_specific_entity(
         &pool,
         "doc2",
         EntityType::Document,
+        None,
     )
     .await?;
     let proj1_before = entity_properties_get_query::get_entity_properties_values(
         &pool,
         "proj1",
         EntityType::Project,
+        None,
     )
     .await?;
     assert!(!proj1_before.is_empty());
@@ -617,6 +634,7 @@ async fn delete_entity_properties_only_deletes_specific_entity(
         &pool,
         "doc1",
         EntityType::Document,
+        None,
     )
     .await?;
     assert_eq!(doc1_after.len(), 0);
@@ -624,6 +642,7 @@ async fn delete_entity_properties_only_deletes_specific_entity(
         &pool,
         "doc2",
         EntityType::Document,
+        None,
     )
     .await?;
     assert_eq!(doc2_after.len(), doc2_before.len());
@@ -631,6 +650,7 @@ async fn delete_entity_properties_only_deletes_specific_entity(
         &pool,
         "proj1",
         EntityType::Project,
+        None,
     )
     .await?;
     assert_eq!(proj1_after.len(), proj1_before.len());

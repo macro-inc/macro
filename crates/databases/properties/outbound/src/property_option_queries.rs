@@ -130,6 +130,72 @@ pub async fn get_property_options(
         .collect()
 }
 
+/// The options an entity read attaches, by definition: each definition's
+/// unowned options, the viewer's own and their teams' when the read has a
+/// viewer, and every option in `selected`, whoever owns it. Other users' and
+/// teams' options (their Status catalogs) are left out, so the read does not
+/// grow with the number of catalogs; the selected ones stay for value
+/// validation and the selected-option fields.
+#[tracing::instrument(skip(pool, selected, viewer), fields(selected = selected.len()), err)]
+pub async fn get_entity_read_options_batch(
+    pool: &Pool<Postgres>,
+    property_definition_ids: &[Uuid],
+    selected: &[Uuid],
+    viewer: Option<&str>,
+) -> anyhow::Result<HashMap<Uuid, Vec<PropertyOption>>> {
+    if property_definition_ids.is_empty() {
+        return Ok(HashMap::new());
+    }
+
+    // The owner arm matches idx_property_options_definition_owner, as the
+    // option picker's read does; a missing viewer stays a NULL element.
+    let rows = sqlx::query_as!(
+        db::PropertyOption,
+        r#"
+        SELECT
+            id,
+            property_definition_id,
+            display_order,
+            number_value,
+            string_value,
+            color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
+            created_at,
+            updated_at
+        FROM property_options
+        WHERE property_definition_id = ANY($1)
+            AND (
+                id = ANY($2)
+                OR (
+                    COALESCE(owner_user_id, '') = ANY(ARRAY['', $3])
+                    AND COALESCE(owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                        = ANY(ARRAY['00000000-0000-0000-0000-000000000000'::uuid]
+                            || ARRAY(SELECT team_id FROM team_user WHERE user_id = $3))
+                )
+            )
+        ORDER BY property_definition_id, display_order, number_value, LOWER(string_value)
+        "#,
+        property_definition_ids,
+        selected,
+        viewer,
+    )
+    .fetch_all(pool)
+    .await?;
+
+    let mut result: HashMap<Uuid, Vec<PropertyOption>> = HashMap::new();
+    for row in rows {
+        let option: PropertyOption = row.try_into()?;
+        result
+            .entry(option.property_definition_id)
+            .or_default()
+            .push(option);
+    }
+    Ok(result)
+}
+
 /// Gets property options for multiple properties in a single query.
 /// Returns a HashMap where the key is property_definition_id and value is the list of options.
 #[tracing::instrument(skip(pool))]

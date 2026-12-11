@@ -366,3 +366,78 @@ async fn another_catalogs_option_maps_to_the_task_catalog(pool: PgPool) -> anyho
     }
     Ok(())
 }
+
+/// The Status option ids an entity read attaches to `task`.
+fn attached(
+    properties: &std::collections::HashMap<
+        String,
+        Vec<properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition>,
+    >,
+    task: &str,
+) -> Vec<Uuid> {
+    properties[task]
+        .iter()
+        .find(|property| property.definition.id == SystemPropertyKey::STATUS_UUID)
+        .and_then(|property| property.options.as_ref())
+        .map(|options| options.iter().map(|option| option.id).collect())
+        .unwrap_or_default()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn entity_reads_attach_the_viewers_catalogs_and_the_selected_option(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use super::entity_properties_get_query::{
+        get_bulk_entity_properties_values, get_bulk_entity_properties_values_filtered,
+        get_entity_properties_values,
+    };
+    use macro_user_id::user_id::MacroUserIdStr;
+    use properties_types::service::property_value::PropertyValue;
+    use properties_types::{EntityReference, EntityType};
+
+    const OTHER: &str = "macro|other@example.com";
+    let task = personal_task(&pool, OTHER).await?;
+    let doing = copy_option(&pool, "Doing", "started", 2, None).await?;
+    let their_doing = owned_option(&pool, OTHER, "Working", "started", 1, None).await?;
+    let their_unused = owned_option(&pool, OTHER, "Dropped", "canceled", 3, None).await?;
+    set_status(&pool, &task, their_doing).await?;
+    let refs = [EntityReference {
+        entity_id: task.clone(),
+        entity_type: EntityType::Task,
+        specific_message_id: None,
+    }];
+
+    let unscoped = get_bulk_entity_properties_values(&pool, &refs, None).await?;
+    let options = attached(&unscoped, &task);
+    assert!(options.contains(&their_doing), "the selected option stays");
+    assert!(options.contains(&StatusOption::COMPLETED_UUID));
+    assert!(!options.contains(&their_unused) && !options.contains(&doing));
+    let status = unscoped[&task]
+        .iter()
+        .find(|property| property.definition.id == SystemPropertyKey::STATUS_UUID)
+        .expect("status property");
+    assert_eq!(
+        status.value,
+        Some(PropertyValue::SelectOption(vec![their_doing])),
+        "validation keeps a value from another catalog",
+    );
+
+    let owner = MacroUserIdStr::parse_from_str(OWNER).expect("user id");
+    let viewed = get_bulk_entity_properties_values_filtered(
+        &pool,
+        &refs,
+        &[SystemPropertyKey::STATUS_UUID],
+        Some(&owner),
+    )
+    .await?;
+    let options = attached(&viewed, &task);
+    assert!(options.contains(&doing), "the viewer's catalog is attached");
+    assert!(options.contains(&their_doing));
+    assert!(!options.contains(&their_unused));
+
+    let single = get_entity_properties_values(&pool, &task, EntityType::Task, Some(OWNER)).await?;
+    let options = attached(&[(task.clone(), single)].into(), &task);
+    assert!(options.contains(&doing) && options.contains(&their_doing));
+    assert!(!options.contains(&their_unused));
+    Ok(())
+}

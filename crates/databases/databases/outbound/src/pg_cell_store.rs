@@ -158,7 +158,7 @@ where
         }
         let fetched = self
             .properties
-            .get_entity_properties_batch(rows.iter().map(|row| row_entity(*row)).collect())
+            .get_entity_properties_batch(rows.iter().map(|row| row_entity(*row)).collect(), None)
             .await?;
         let mut cells: HashMap<RowId, HashMap<PropertyDefinitionId, PropertyValue>> =
             HashMap::new();

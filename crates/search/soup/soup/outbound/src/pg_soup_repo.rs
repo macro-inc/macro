@@ -529,7 +529,7 @@ pub(crate) async fn populate_properties(
         .map_err(|e| sqlx::Error::Decode(e.into()))?;
     properties_map.extend(
         properties_outbound::entity_properties_get_query::get_bulk_entity_properties_values(
-            db, &row_refs,
+            db, &row_refs, None,
         )
         .await
         .map_err(|e| sqlx::Error::Decode(e.into()))?,

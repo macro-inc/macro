@@ -57,6 +57,14 @@ pub(super) fn zone_of(zone: Option<&WholeDayZone>) -> Option<Tz> {
     zone.and_then(|zone| zone.as_str().parse().ok())
 }
 
+/// `text` as an option id, so the option is read by its key; NULL when the
+/// text is not a UUID, which a cast would reject.
+pub(super) fn option_id_sql(text: &str) -> String {
+    format!(
+        "CASE WHEN {text} ~* '^[0-9a-f]{{8}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{4}}-[0-9a-f]{{12}}$' THEN ({text})::uuid END"
+    )
+}
+
 /// Derive sorting and grouping from the same per-type rules.
 /// All arguments are trusted SQL aliases or expressions owned by this adapter.
 pub(super) fn property_value_sql(
@@ -68,10 +76,18 @@ pub(super) fn property_value_sql(
     whole_days_in: Option<Tz>,
 ) -> PropertyValueSql {
     let date = property_date_expression(alias, whole_days_in);
-    let option_order = format!("{option_alias}.display_order::double precision");
-    // Keep the map lookup independent of the item so PostgreSQL can build it once as an InitPlan.
+    // A catalog copy groups under the built-in it was copied from: one group
+    // per built-in across catalogs, ordered as the built-in is. Custom options
+    // (no source) group by themselves. `{option_alias}_source` is the
+    // built-in, joined by key next to `{option_alias}`.
+    let option_order = format!(
+        "COALESCE({option_alias}_source.display_order, {option_alias}.display_order)::double precision"
+    );
+    // Each selected option is read by its key: a map of the definition's
+    // options would hold every catalog's Status options.
     let selected_order = format!(
-        "(SELECT min(((SELECT jsonb_object_agg(po.id::text, po.display_order) FROM property_options po WHERE po.property_definition_id = {property_definition_id}) ->> chosen.id)::double precision) FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof({alias}.values->'value') = 'array' THEN {alias}.values->'value' ELSE '[]'::jsonb END) chosen(id))"
+        "(SELECT min(po.display_order)::double precision FROM jsonb_array_elements_text(CASE WHEN jsonb_typeof({alias}.values->'value') = 'array' THEN {alias}.values->'value' ELSE '[]'::jsonb END) chosen(id) JOIN property_options po ON po.id = {chosen} AND po.property_definition_id = {property_definition_id})",
+        chosen = option_id_sql("chosen.id"),
     );
     let number = format!(
         "CASE WHEN jsonb_typeof({alias}.values->'value') = 'number' THEN ({alias}.values->>'value')::double precision END"
@@ -79,8 +95,9 @@ pub(super) fn property_value_sql(
     let boolean = format!(
         "CASE WHEN jsonb_typeof({alias}.values->'value') = 'boolean' THEN CASE WHEN ({alias}.values->>'value')::boolean THEN 1::double precision ELSE 0::double precision END END"
     );
-    let option_group =
-        format!("CASE WHEN {option_alias}.id IS NOT NULL THEN {element}#>>'{{}}' END");
+    let option_group = format!(
+        "CASE WHEN {option_alias}.id IS NOT NULL THEN COALESCE({option_alias}.source_option_id::text, {element}#>>'{{}}') END"
+    );
     let branches = [
         PropertyTypeSql {
             data_types: "'DATE'",

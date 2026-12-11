@@ -240,10 +240,17 @@ fn property_queries_hoist_definition_and_option_lookups() {
         );
         let sql = query.sql();
         assert!(!sql.contains("JOIN property_definitions"));
-        assert_eq!(sql.matches("JOIN property_options po_group").count(), 1);
+        assert_eq!(sql.matches("JOIN property_options po_group ").count(), 1);
+        assert_eq!(
+            sql.matches("JOIN property_options po_group_source ON po_group_source.id = po_group.source_option_id").count(),
+            1
+        );
         assert!(!sql.contains("SELECT po.display_order"));
         assert!(sql.contains("CASE WHEN po_group.id IS NOT NULL"));
-        assert!(sql.contains("po_group.display_order::double precision"));
+        assert!(sql.contains(
+            "COALESCE(po_group_source.display_order, po_group.display_order)::double precision"
+        ));
+        assert!(sql.contains("COALESCE(po_group.source_option_id::text, ep_group.val#>>'{}')"));
         assert_eq!(
             sql.contains("TopItems AS MATERIALIZED ("),
             matches!(sort, DynamicSort::Property { .. }),
@@ -259,7 +266,7 @@ fn property_queries_hoist_definition_and_option_lookups() {
 }
 
 #[test]
-fn option_sorts_build_one_uncorrelated_option_map() {
+fn option_sorts_read_each_selected_option_by_key() {
     let filter = EntityFilterAst::mock_empty();
     let grouping = GroupingConfig {
         field: GroupByField::EntityType,
@@ -288,15 +295,12 @@ fn option_sorts_build_one_uncorrelated_option_map() {
         };
         let parameter = if grouped { 11 } else { 9 };
         let sql = query.sql();
-        assert_eq!(
-            sql.matches("jsonb_object_agg(po.id::text, po.display_order)")
-                .count(),
-            1
-        );
+        // A map of the definition's options would hold every Status catalog.
+        assert!(!sql.contains("jsonb_object_agg"));
+        assert!(sql.contains("JOIN property_options po ON po.id = CASE WHEN chosen.id ~* "));
         assert!(sql.contains(&format!(
-            "FROM property_options po WHERE po.property_definition_id = ${parameter}::uuid"
+            "THEN (chosen.id)::uuid END AND po.property_definition_id = ${parameter}::uuid"
         )));
-        assert!(!sql.contains("po.property_definition_id = ep_sort.property_definition_id"));
     }
 }
 

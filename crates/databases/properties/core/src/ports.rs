@@ -476,10 +476,14 @@ pub trait PropertiesRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Vec<PropertyDefinitionWithOptions>, Self::Err>> + Send;
 
     /// Get all properties attached to multiple entities, keyed by entity id and type.
-    /// Returns properties sorted by display name for each entity.
-    fn get_entity_properties_batch(
+    /// Returns properties sorted by display name for each entity. Options are
+    /// attached for `viewer` when set (see `get_entity_properties_with_definitions`).
+    // Explicit lifetime required by mockall's automock expansion.
+    #[allow(clippy::needless_lifetimes)]
+    fn get_entity_properties_batch<'a>(
         &self,
         entity_refs: Vec<EntityReference>,
+        viewer: Option<&'a str>,
     ) -> impl Future<
         Output = Result<HashMap<EntityPropertiesKey, Vec<EntityPropertyWithDefinition>>, Self::Err>,
     > + Send;
@@ -500,11 +504,15 @@ pub trait PropertiesRepo: Send + Sync + 'static {
     > + Send;
 
     /// Get an entity's properties with definitions, values, and options,
-    /// sorted by display name.
-    fn get_entity_properties_with_definitions(
+    /// sorted by display name. A select property carries its unowned options,
+    /// the selected ones, and `viewer`'s own and their teams' when set.
+    // Explicit lifetime required by mockall's automock expansion.
+    #[allow(clippy::needless_lifetimes)]
+    fn get_entity_properties_with_definitions<'a>(
         &self,
         entity_id: &str,
         entity_type: EntityType,
+        viewer: Option<&'a str>,
     ) -> impl Future<Output = Result<Vec<EntityPropertyWithDefinition>, Self::Err>> + Send;
 
     /// Look up an entity property by its ID.

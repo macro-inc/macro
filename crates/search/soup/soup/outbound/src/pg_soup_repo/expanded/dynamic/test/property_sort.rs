@@ -784,3 +784,98 @@ async fn mixed_task_and_document_filters_use_canonical_property_assignments(
 }
 
 mod whole_days;
+
+/// Grouping by Status puts a catalog copy under its built-in's group, ordered
+/// as the built-in is; a custom status (no source) is a group of its own.
+#[sqlx::test(
+    fixtures(
+        path = "../../../../../../../../../macro_db/macro_db_client/fixtures",
+        scripts("mixed_items_expanded")
+    ),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn status_groups_put_catalog_copies_under_their_built_in(pool: PgPool) -> anyhow::Result<()> {
+    const STATUS: Uuid = uuid::uuid!("00000001-0000-0000-0000-000000000002");
+    const COMPLETED: Uuid = uuid::uuid!("00000001-0000-0000-0002-000000000004");
+    let owner = sqlx::query_scalar!(
+        r#"SELECT owner FROM "Document" WHERE id = $1"#,
+        A.to_string()
+    )
+    .fetch_one(&pool)
+    .await?;
+    let shipped = Uuid::now_v7();
+    let waiting = Uuid::now_v7();
+    for (id, name, group, display_order, source) in [
+        (shipped, "Shipped", "completed", 0, Some(COMPLETED)),
+        (waiting, "Waiting", "started", 1, None),
+    ] {
+        sqlx::query!(
+            "INSERT INTO property_options
+                (id, property_definition_id, display_order, string_value, option_group,
+                 owner_user_id, source_option_id)
+             VALUES ($1, $2, $3, $4, $5, $6, $7)",
+            id,
+            STATUS,
+            display_order,
+            name,
+            group,
+            owner,
+            source,
+        )
+        .execute(&pool)
+        .await?;
+    }
+    for (document, option) in [(A, COMPLETED), (B, shipped), (C, waiting)] {
+        sqlx::query!(
+            "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+             VALUES ($1, $2, 'DOCUMENT', $3, $4)",
+            Uuid::now_v7(),
+            document.to_string(),
+            STATUS,
+            json!({"type": "SelectOption", "value": [option]}),
+        )
+        .execute(&pool)
+        .await?;
+    }
+    let field = GroupByField::Property {
+        property_definition_id: STATUS,
+        entity_type: Some("DOCUMENT".into()),
+        bucketing: None,
+    };
+    let selected_sort = sort(STATUS, SoupSortDirection::Asc);
+    let groups = grouped(
+        &pool,
+        Query::Sort(selected_sort, documents()),
+        field,
+        None,
+        10,
+    )
+    .await?;
+    let mut keys: Vec<&str> = Vec::new();
+    for item in &groups {
+        if keys.last() != Some(&item.key.as_str()) {
+            keys.push(item.key.as_str());
+        }
+    }
+    let completed = COMPLETED.to_string();
+    let waiting_key = waiting.to_string();
+    // The copy's built-in orders its group (Completed sits after the custom
+    // status's display order 1), and the unset documents come last.
+    assert_eq!(keys, [waiting_key.as_str(), completed.as_str(), ""]);
+    let mut in_completed: Vec<Uuid> = groups
+        .iter()
+        .filter(|item| item.key == completed)
+        .map(|item| item.item.id())
+        .collect();
+    in_completed.sort();
+    let mut expected = vec![A, B];
+    expected.sort();
+    assert_eq!(in_completed, expected);
+    assert!(
+        groups
+            .iter()
+            .filter(|item| item.key == completed)
+            .all(|item| item.total_group_count == 2)
+    );
+    Ok(())
+}

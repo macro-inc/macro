@@ -245,8 +245,15 @@ catalog without the status falls back to the system catalog's.
 Readers get the selected options' group, owner and `source_option_id` with the value
 (GraphQL `GraphqlSelectOptionPropertyValue.selectedOptions`), never from a global
 option list: reads take them from the options attached to the property, and a
-Status write returns the option row it stored. Scoping those attached options must
-keep each entity's selected ones.
+Status write returns the option row it stored.
+
+Entity reads attach each definition's unowned options, the viewer's own and their
+teams' when the read has a viewer, and every option the read entities select
+(`get_entity_read_options_batch`), never other catalogs' unselected options, so a
+read does not grow with the number of catalogs. Soup sorts and groups by a select
+property by reading each selected option by its key. Grouping puts a catalog copy
+under the built-in it was copied from, ordered as the built-in is; a custom status
+is a group of its own.
 
 A filter on a system Status option also matches its catalog copies: Soup and
 frecency match `values->'value' ?| ids OR status_source_option_id = ANY(ids)` on

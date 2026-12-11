@@ -75,7 +75,7 @@ use uuid::Uuid;
 
 use crate::pg_soup_repo::candidate_gates::PER_CANDIDATE;
 use crate::pg_soup_repo::grouping::{
-    GroupJoinClause, group_join_clause, group_order_expr, group_select_expr,
+    GroupJoinClause, group_join_clause, group_order_expr, group_select_expr, option_id_sql,
     property_date_expression, property_value_sql, zone_of,
 };
 use crate::pg_soup_repo::{parse_folder_id, type_err};
@@ -4409,8 +4409,11 @@ fn build_grouped_items_cte(
             _ => None,
         };
         if let Some(property_definition_id) = property_definition_id {
+            // By key: the definition's options hold every catalog's Status
+            // options. A copy's built-in names its group.
             builder.push(format!(
-                " LEFT JOIN property_options po_group ON po_group.property_definition_id = '{property_definition_id}' AND po_group.id::text = ep_group.val#>>'{{}}' "
+                " LEFT JOIN property_options po_group ON po_group.id = {option_id} AND po_group.property_definition_id = '{property_definition_id}' LEFT JOIN property_options po_group_source ON po_group_source.id = po_group.source_option_id ",
+                option_id = option_id_sql("ep_group.val#>>'{}'"),
             ));
         }
         entity_type_bind

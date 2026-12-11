@@ -674,7 +674,7 @@ async fn bulk_and_with_definitions_reads_hide_frozen_deal_fields_only_on_compani
     let company_rows_single = company_rows.clone();
     repo.expect_get_entity_properties_with_definitions()
         .times(1)
-        .return_once(move |_, _| Box::pin(async move { Ok(company_rows_single) }));
+        .return_once(move |_, _, _| Box::pin(async move { Ok(company_rows_single) }));
     let company_key = EntityPropertiesKey {
         entity_id: COMPANY.to_string(),
         entity_type: EntityType::Company,
@@ -685,7 +685,7 @@ async fn bulk_and_with_definitions_reads_hide_frozen_deal_fields_only_on_compani
     };
     repo.expect_get_entity_properties_batch()
         .times(1)
-        .return_once(move |_| {
+        .return_once(move |_, _| {
             let mut map = HashMap::new();
             map.insert(company_key, company_rows);
             map.insert(contact_key, contact_rows);

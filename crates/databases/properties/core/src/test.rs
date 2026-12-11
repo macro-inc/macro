@@ -3714,7 +3714,7 @@ async fn mixed_document_bulk_read_batches_subtypes_and_returns_canonical_keys() 
             })
         });
     repo.expect_get_entity_properties_batch()
-        .withf(move |references| {
+        .withf(move |references, _| {
             references.len() == 2
                 && references.iter().any(|reference| {
                     reference.entity_id == task_id.to_string()
@@ -3725,7 +3725,7 @@ async fn mixed_document_bulk_read_batches_subtypes_and_returns_canonical_keys() 
                         && reference.entity_type == EntityType::Document
                 })
         })
-        .returning(|references| {
+        .returning(|references, _| {
             Box::pin(async move {
                 Ok(references
                     .iter()

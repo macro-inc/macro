@@ -2692,7 +2692,11 @@ where
         let subject = self.resolve_subject(access).await?;
         let mut properties = self
             .repository
-            .get_entity_properties_with_definitions(access.entity_id(), subject.storage_entity_type)
+            .get_entity_properties_with_definitions(
+                access.entity_id(),
+                subject.storage_entity_type,
+                access.authenticated_user().map(|user| user.as_ref()),
+            )
             .await
             .map_err(anyhow::Error::from)?;
         let visible = self
@@ -2774,9 +2778,20 @@ where
 
         // An empty property_ids means "fetch all properties"; otherwise only
         // the requested definitions are returned.
+        // Options are attached for the viewer when every receipt is one
+        // signed-in user's, as a request's are.
+        let viewer = access
+            .first()
+            .and_then(|receipt| receipt.authenticated_user())
+            .map(|user| user.as_ref())
+            .filter(|viewer| {
+                access.iter().all(|receipt| {
+                    receipt.authenticated_user().map(|user| user.as_ref()) == Some(*viewer)
+                })
+            });
         let mut internal_result = if property_ids.is_empty() {
             self.repository
-                .get_entity_properties_batch(entity_refs)
+                .get_entity_properties_batch(entity_refs, viewer)
                 .await
                 .map_err(anyhow::Error::from)?
         } else {

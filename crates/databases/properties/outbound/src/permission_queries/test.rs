@@ -100,6 +100,7 @@ async fn database_row_cells_round_trip_through_entity_properties(
         &pool,
         &row_id,
         EntityType::DatabaseRow,
+        None,
     )
     .await?;
     assert_eq!(properties.len(), 1);
