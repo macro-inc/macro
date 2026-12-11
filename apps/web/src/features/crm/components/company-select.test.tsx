@@ -172,3 +172,49 @@ describe('CompanySelect search', () => {
     expect(screen.getByLabelText('Loading companies')).toBeTruthy();
   });
 });
+
+describe('CompanySelect keyboard', () => {
+  it('leaves Control+Enter to the form', async () => {
+    const onFormKey = vi.fn();
+    render(() => (
+      <div onKeyDown={(event) => onFormKey(event.key, event.ctrlKey)}>
+        <CompanySelect
+          companies={LISTED}
+          value={undefined}
+          onChange={vi.fn()}
+          loading={false}
+        />
+      </div>
+    ));
+    await userEvent.tab();
+    await userEvent.keyboard('{Control>}{Enter}{/Control}');
+    expect(onFormKey).toHaveBeenCalledWith('Enter', true);
+    expect(screen.queryByPlaceholderText('Search companies...')).toBeNull();
+  });
+
+  it('is reached with Tab and opens on Enter with its search focused', async () => {
+    const onChange = mount();
+    await userEvent.tab();
+    const trigger = screen.getByRole('button', { name: 'Choose a company' });
+    expect(document.activeElement).toBe(trigger);
+
+    await userEvent.keyboard('{Enter}');
+    const field = await screen.findByPlaceholderText('Search companies...');
+    await waitFor(() => expect(document.activeElement).toBe(field));
+
+    await userEvent.keyboard('glob{ArrowDown}{Enter}');
+    expect(onChange).toHaveBeenCalledExactlyOnceWith(LISTED[2]);
+  });
+
+  it.each([
+    ['Space', ' '],
+    ['ArrowDown', '{ArrowDown}'],
+    ['ArrowUp', '{ArrowUp}'],
+  ])('opens on %s too', async (_name, key) => {
+    mount();
+    await userEvent.tab();
+    await userEvent.keyboard(key);
+    const field = await screen.findByPlaceholderText('Search companies...');
+    await waitFor(() => expect(document.activeElement).toBe(field));
+  });
+});

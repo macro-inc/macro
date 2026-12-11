@@ -1066,8 +1066,10 @@ full email address and an explicit company choice, including a name-only company
 Its company chooser, shared with New contact, lists the Quick Access companies
 whose name or domain holds every typed word, in any order, then the server
 search's matches beyond them, as Merge with… finds them, each company once.
-An email-domain match offers **Use suggested company**; accept it or select a
-different company before submitting. Editing the email keeps that explicit choice.
+Tab reaches the chooser, and Enter, Space, ArrowDown or ArrowUp open it with
+its search focused; picking or Escape returns focus to it. An email-domain
+match offers **Use suggested company**; accept it or select a different company
+before submitting. Editing the email keeps that explicit choice.
 Focusing the suggestion reveals its full name; Enter accepts it without submitting
 the form, and closes the tooltip without a browser error.
 **Add deal** stays disabled until a record is chosen, and Command-Enter submits.

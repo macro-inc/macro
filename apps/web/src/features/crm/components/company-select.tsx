@@ -4,7 +4,7 @@ import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import type { CollectionNode } from '@kobalte/core';
-import { Combobox } from '@kobalte/core/combobox';
+import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
 import { Button, badgeTriggerClasses, Layer } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { type Accessor, createMemo, createSignal, Show } from 'solid-js';
@@ -29,6 +29,14 @@ export type CompanySearch = {
 };
 
 const NO_COMPANIES: readonly CompanyOption[] = [];
+
+type ComboboxState = ReturnType<typeof useComboboxContext>;
+
+/** Hands the surrounding combobox's state to code outside its tree. */
+function ComboboxStateRef(props: { ref: (state: ComboboxState) => void }) {
+  props.ref(useComboboxContext());
+  return null;
+}
 
 const ITEM_HEIGHT = 32;
 
@@ -96,7 +104,9 @@ export function CompanySelect(props: {
   mount?: HTMLElement;
 }) {
   const [search, setSearch] = createSignal('');
+  let combobox: ComboboxState | undefined;
   let trigger: HTMLButtonElement | undefined;
+  let input: HTMLInputElement | undefined;
   const changeSearch = (text: string) => {
     setSearch(text);
     props.search?.onSearch(text);
@@ -143,11 +153,26 @@ export function CompanySelect(props: {
       placement="bottom-start"
       gutter={4}
     >
+      <ComboboxStateRef ref={(state) => (combobox = state)} />
       <Combobox.Control>
         <Combobox.Trigger
           ref={trigger}
           id={props.id}
           type="button"
+          // Kobalte leaves the trigger out of the tab order and opens it only
+          // on a press; its search is inside the menu, so the keyboard opens
+          // it here, as the phone country picker does.
+          tabIndex={0}
+          onKeyDown={(event: KeyboardEvent) => {
+            if (props.disabled) return;
+            if (event.metaKey || event.ctrlKey || event.altKey) return;
+            if (!['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key))
+              return;
+            event.preventDefault();
+            event.stopPropagation();
+            combobox?.open(false);
+            queueMicrotask(() => input?.focus());
+          }}
           // Kobalte's default name is "Show suggestions".
           aria-label={
             props.value ? `Company: ${props.value.name}` : 'Choose a company'
@@ -207,6 +232,7 @@ export function CompanySelect(props: {
             <div class="flex items-center gap-2 border-b border-edge-muted px-3 py-2">
               <SearchIcon class="size-3.5 shrink-0 text-ink-muted" />
               <Combobox.Input
+                ref={input}
                 class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
                 placeholder="Search companies..."
               />
