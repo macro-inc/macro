@@ -245,7 +245,7 @@ export function MobileCallEditor(props: CallEditorProps) {
             start={props.join?.start}
             end={props.join?.end}
             accountEmail={props.join?.accountEmail}
-            trigger={(content, label) => (
+            trigger={(content, label, tabIndex) => (
               <Button
                 variant="row"
                 size="lg"
@@ -253,6 +253,7 @@ export function MobileCallEditor(props: CallEditorProps) {
                   'grid h-auto grid-cols-[18px_minmax(0,1fr)] items-start gap-x-3 whitespace-normal px-3 py-1.5 text-left'
                 )}
                 fullWidth
+                tabIndex={tabIndex()}
                 aria-label={label()}
                 onClick={() => {
                   const call = editor.call();

@@ -327,8 +327,9 @@ link. Pasted third-party URLs are not detected or offered as calls.
 
 Event details show the same provider summary with Copy and Join, including for
 guests. The row and Join open a new tab; Join uses primary emphasis only from ten
-minutes before start through the end. Copy uses the shared temporary check and
-Copied tooltip, not a toast.
+minutes before start through the end. The row is a pointer shortcut: Tab stops at
+Copy and Join only. Copy uses the shared temporary check and Copied tooltip, not
+a toast.
 
 Call preferences are scoped to both the signed-in user and connected calendar
 account, including No meeting link. A new account starts with no call selected.

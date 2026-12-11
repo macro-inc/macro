@@ -213,7 +213,11 @@ export function CalendarCallSummary(props: {
   triggerRef?: (button: HTMLButtonElement) => void;
   onOpen?: () => void;
   /** Renders the row as another control's trigger, such as a menu's. */
-  trigger?: (content: JSX.Element, label: () => string) => JSX.Element;
+  trigger?: (
+    content: JSX.Element,
+    label: () => string | undefined,
+    tabIndex: () => number | undefined
+  ) => JSX.Element;
 }) {
   const [now, setNow] = createSignal(Date.now());
   createEffect(() => {
@@ -233,10 +237,14 @@ export function CalendarCallSummary(props: {
       ? t('calendar.addCall', { name: callName(sole) })
       : t('calendar.addMeetingLink');
   };
-  const label = () =>
-    props.editable
-      ? `${t('calendar.conferencing')}: ${title()}`
-      : t('calendar.joinMeeting');
+  // With a call to join, the row is a pointer shortcut for its Join button:
+  // keyboards stop at the button only, and the row reads as the call itself.
+  const joinShortcut = () => !props.editable && !!actualCall();
+  const label = () => {
+    if (props.editable) return `${t('calendar.conferencing')}: ${title()}`;
+    return joinShortcut() ? undefined : t('calendar.joinMeeting');
+  };
+  const tabIndex = () => (joinShortcut() ? -1 : undefined);
   // The row's mark stays in its layout's icon column, beside the button. Its
   // first line sits over its detail line.
   useComposerRowTwoLines(() => true);
@@ -277,6 +285,7 @@ export function CalendarCallSummary(props: {
               )}
               fullWidth
               disabled={props.disabled}
+              tabIndex={tabIndex()}
               aria-label={label()}
               aria-expanded={props.editable ? props.expanded : undefined}
               onClick={() => {
@@ -291,7 +300,7 @@ export function CalendarCallSummary(props: {
             </Button>
           }
         >
-          {(trigger) => trigger()(content(), label)}
+          {(trigger) => trigger()(content(), label, tabIndex)}
         </Show>
         <Show when={actualCall()}>
           {(call) => (
