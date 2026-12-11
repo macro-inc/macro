@@ -7,9 +7,9 @@ export type ClientOptions = {
 export type AbGroup = 'A' | 'B';
 
 /**
- * Whether an account is active or deactivated.
+ * Whether an account is active or deactivated, or doesn't exist yet.
  */
-export type AccountStatus = 'active' | 'deactivated';
+export type AccountStatus = 'active' | 'deactivated' | 'no_account';
 
 /**
  * An agent's API key, and whether its turns can run on it.

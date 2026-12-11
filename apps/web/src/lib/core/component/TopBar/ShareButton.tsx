@@ -69,6 +69,7 @@ import IconEdit from '@icon/system/regular/pencil.svg';
 import UserCircle from '@icon/system/regular/user-circle.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import IconX from '@icon/system/regular/x.svg';
+import type { Span } from '@macro-inc/observability';
 import { updateAgentSessionSharePermissions } from '@queries/agent-session/share-permissions';
 import {
   isCallTeamShareable,
@@ -356,6 +357,8 @@ interface ShareModalProps extends ManagedDialogProps {
   /** Recipients the send form starts with, such as someone invited from a
    * picker. */
   initialRecipients?: WithCustomUserInput<'user' | 'contact' | 'channel'>[];
+  /** The people a send reached by direct message. */
+  onDelivered?: (userIds: readonly string[], span: Span) => void;
 }
 
 function DmRecipientIcon(props: { channelId: string }) {
@@ -738,6 +741,7 @@ interface MobileShareDrawerProps {
   setLinkShareAccessLevel: (accessLevel: AccessLevel | null) => void;
   copyLink: CopyLinkHandler;
   initialRecipients?: WithCustomUserInput<'user' | 'contact' | 'channel'>[];
+  onDelivered?: (userIds: readonly string[], span: Span) => void;
 }
 
 function MobileShareDrawer(props: MobileShareDrawerProps) {
@@ -873,6 +877,7 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                   refetch={props.refetch}
                   name={props.name}
                   initialRecipients={props.initialRecipients}
+                  onDelivered={props.onDelivered}
                   initialAccessLevel={
                     props.itemType === 'email' ? 'edit' : null
                   }
@@ -1624,6 +1629,7 @@ export function ShareModal(props: ShareModalProps) {
       fallback={
         <MobileShareDrawer
           initialRecipients={props.initialRecipients}
+          onDelivered={props.onDelivered}
           requests={requests}
           requestLevels={requestLevels()}
           directPeopleIds={props.directPeopleIds}
@@ -1713,6 +1719,7 @@ export function ShareModal(props: ShareModalProps) {
                   refetch={refetch}
                   name={props.name}
                   initialRecipients={props.initialRecipients}
+                  onDelivered={props.onDelivered}
                   initialAccessLevel={
                     props.itemType === 'email' ? 'edit' : null
                   }

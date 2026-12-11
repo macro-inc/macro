@@ -152,6 +152,7 @@ vi.mock('@core/user', () => {
     getDisplayName,
     idToDisplayName: getDisplayName,
     tryMacroId: (id: string) => id,
+    hasNoAccount: () => false,
     macroIdToEmail: (id: string) => id.slice('macro|'.length),
     idToEmail: (id: string) => id.slice('macro|'.length),
     getShownEmailFor: (id: string) => id.slice('macro|'.length),

@@ -2,7 +2,8 @@ import { BotMarkAvatar } from '@core/component/BotMarkAvatar';
 import { UserIcon, type UserIconProps } from '@core/component/UserIcon';
 import { ENABLE_PROFILE_PICTURES } from '@core/constant/featureFlags';
 import { staticFileSizedUrl } from '@core/constant/servers';
-import { Avatar, type AvatarSize } from '@ui';
+import { hasNoAccount, tryMacroId } from '@core/user';
+import { Avatar, type AvatarSize, cn } from '@ui';
 import { createMemo, Show } from 'solid-js';
 import { usePropertyUserDisplay } from '../hooks/usePropertyUserDisplay';
 import { isAgentAssigneeId } from './agent-assignee';
@@ -100,8 +101,18 @@ function AgentPortraitById(props: {
  * agent among the assignees shows its photo or initial, never a stock icon.
  */
 export function AssigneeAvatar(props: UserIconProps & { id: string }) {
+  // Someone invited by address shows dimmed until they sign up.
+  const invited = () => hasNoAccount(tryMacroId(props.id));
   return (
-    <Show when={isAgentAssigneeId(props.id)} fallback={<UserIcon {...props} />}>
+    <Show
+      when={isAgentAssigneeId(props.id)}
+      fallback={
+        <UserIcon
+          {...props}
+          class={cn(props.class, invited() && 'opacity-50')}
+        />
+      }
+    >
       <AgentPortraitById
         id={props.id}
         photoUrl={props.photoUrl}

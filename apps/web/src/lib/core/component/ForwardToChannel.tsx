@@ -32,6 +32,7 @@ import type { NewAttachment } from '@service-storage/generated/schemas/newAttach
 import type { SharePermissionV2ChannelSharePermissions } from '@service-storage/generated/schemas/sharePermissionV2ChannelSharePermissions';
 import type { SimpleMention } from '@service-storage/generated/schemas/simpleMention';
 import { Button, cn, Hotkey } from '@ui';
+import { Result } from 'neverthrow';
 import {
   type Accessor,
   createEffect,
@@ -183,6 +184,9 @@ interface ForwardToChannelProps {
   initialAccessLevel?: AccessLevel | null;
   /** Recipients the form starts with, such as someone invited from a picker. */
   initialRecipients?: WithCustomUserInput<'user' | 'contact' | 'channel'>[];
+  /** The people a send reached by direct message, even when others failed,
+   * with the send's span for work it starts. */
+  onDelivered?: (userIds: readonly string[], span: Span) => void;
   /** Levels the picker offers; all when absent. */
   allowedAccessLevels?: readonly AccessLevel[];
   /** Attach an entity that has no block, instead of `blockId`/`blockName`. */
@@ -507,6 +511,14 @@ export function ForwardToChannel(props: ForwardToChannelProps) {
         );
         if (deliveries.some((delivery) => !delivery))
           span.error('Share failed');
+        const delivered = targets.flatMap((target, index) =>
+          target.type === 'users' && deliveries[index] ? target.users : []
+        );
+        // The messages went out; a listener's failure can't undo that.
+        if (delivered.length > 0)
+          Result.fromThrowable(() =>
+            props.onDelivered?.(delivered, span)
+          )().mapErr((error) => span.error(error));
         return deliveries;
       });
       props.refetch?.();

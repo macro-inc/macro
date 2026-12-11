@@ -1,4 +1,6 @@
--- Profile names for the requested ids, falling back to the viewer's address book.
+-- Profile names for the requested ids, falling back to the viewer's address book
+-- for an id with no account yet. Every requested id gets a row, so an id with
+-- no account (someone invited by address) reads as such rather than missing.
 -- $1 viewer id, $2 requested ids.
 -- The viewer's mailboxes are read once, into an array, and contacts are probed
 -- by (link_id, email_address). Joined to email_links per requested id instead,
@@ -37,7 +39,8 @@ SELECT
         END
     END as "last_name",
     COALESCE(u."isAgent", FALSE) as "is_agent!",
-    COALESCE(u."deactivatedAt" IS NOT NULL, FALSE) as "deactivated!"
+    COALESCE(u."deactivatedAt" IS NOT NULL, FALSE) as "deactivated!",
+    u.id IS NOT NULL as "has_account!"
 FROM requested_ids req
 LEFT JOIN "User" u ON u.id = req.id
 LEFT JOIN macro_user_info mui ON mui.macro_user_id = u.macro_user_id
@@ -52,4 +55,3 @@ LEFT JOIN LATERAL (
       AND NULLIF(mui.last_name, 'N/A') IS NULL
     LIMIT 1
 ) contact ON TRUE
-WHERE u.id IS NOT NULL OR contact.name IS NOT NULL

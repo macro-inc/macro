@@ -11,6 +11,8 @@ import {
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
+import { catchToResult } from '@core/util/result';
+import type { Span } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { useMaybePropertiesContext } from '@property/context/PropertiesContext';
 import { copyEntityReferences } from '@property/utils/copy-entity-references';
@@ -19,6 +21,7 @@ import {
   updateEntityReferences,
 } from '@property/utils/entityConversion';
 import type { TaskStatusCategories } from '@property/utils/task-status';
+import { fetchEntityProperties } from '@queries/properties/entity';
 import { useTeamMembers } from '@queries/team/members';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
@@ -67,6 +70,7 @@ import type {
   EntityPickerOptions,
 } from '../selectors/types';
 import { EditorPopover } from './EditorPopover';
+import { withInvitee } from './invitee';
 
 const TaskShareInvite = lazyNamed(
   () => import('./task-share-invite'),
@@ -103,9 +107,63 @@ type EntityEditorBodyProps = EntityEditorProps & {
  * editor is on a task that exists. Its Share opens beside the picker once
  * the picker has closed (a popover saves first), and a hover card showing
  * the task stays open until Share opens, since the invite belongs to it.
+ * Once Share reaches the address it joins the task's assignees under the id
+ * its account will have, so signing up makes them a full assignee.
  */
 function createTaskInvite(selfFilter: () => EntityEditorProps['selfFilter']) {
   const ctx = useProperty();
+  let open = true;
+  onCleanup(() => {
+    open = false;
+  });
+  // Share reports its send after its messages go out, and a hover card's
+  // Share can do so after this editor is gone. Its property read then keeps
+  // the value it had, so the task's current one is read again; the
+  // picker's own save went out before Share opened. The save still reaches
+  // the server.
+  const currentProperty = async (taskId: string) => {
+    const last = ctx.property();
+    if (open || !last) return last;
+    const properties = await fetchEntityProperties('TASK', taskId);
+    return properties.find(
+      (property) => property.propertyDefinitionId === last.propertyDefinitionId
+    );
+  };
+  const assign = (taskId: string, email: string, parent: Span) =>
+    parent.span('tasks.assign_invitee', async (span) => {
+      span.setAttr('task.id', taskId);
+      span.setAttr('assign.editor_open', open);
+      const save = ctx.onSave;
+      const current = await catchToResult(() => currentProperty(taskId));
+      if (current.isErr()) {
+        span.setAttr('assign.outcome', 'failed');
+        span.error('Reading the task to assign the invitee failed');
+        return;
+      }
+      const property = current.value;
+      if (!property || !isEntityProperty(property) || !save) {
+        span.setAttr('assign.outcome', 'not_editable');
+        return;
+      }
+      const refs = withInvitee(
+        copyEntityReferences(property.value ?? []),
+        email
+      );
+      if (!refs) {
+        span.setAttr('assign.outcome', 'already_assigned');
+        return;
+      }
+      const saved = await catchToResult(() =>
+        save(property, { valueType: 'ENTITY', refs })
+      );
+      if (saved.isErr()) {
+        // Root and the normalized cache drop the failed pick; mutation onError owns feedback.
+        span.setAttr('assign.outcome', 'failed');
+        span.error('Assigning the invitee failed');
+        return;
+      }
+      span.setAttr('assign.outcome', 'assigned');
+    });
   const [invitee, setInvitee] = createSignal<string>();
   useHoldParentHoverCardOpen(() => invitee() !== undefined);
   const taskId = () => {
@@ -117,16 +175,23 @@ function createTaskInvite(selfFilter: () => EntityEditorProps['selfFilter']) {
     <Show when={taskId()}>
       {(id) => (
         <Show when={openInvitee()} keyed>
-          {(email) => (
-            <Suspense fallback={null}>
-              <TaskShareInvite
-                taskId={id()}
-                email={email}
-                onDone={() => setInvitee(undefined)}
-                returnFocus={ctx.restoreFocus}
-              />
-            </Suspense>
-          )}
+          {(email) => {
+            // Share can report its send after this editor is gone.
+            const task = id();
+            return (
+              <Suspense fallback={null}>
+                <TaskShareInvite
+                  taskId={task}
+                  email={email}
+                  onInvited={(span) =>
+                    fireAndForget(assign(task, email, span), 'property-editor')
+                  }
+                  onDone={() => setInvitee(undefined)}
+                  returnFocus={ctx.restoreFocus}
+                />
+              </Suspense>
+            );
+          }}
         </Show>
       )}
     </Show>

@@ -115,6 +115,16 @@ export function isAgentAccount(id: MacroId | undefined | null): boolean {
   return !!id && getUserNameItem(id).isAgent === true;
 }
 
+/** Whether no account has this id yet, as for someone invited by address who
+ * hasn't signed up. A reactive reader is told when they sign up. */
+export function hasNoAccount(id: MacroId | undefined | null): boolean {
+  return (
+    !!id &&
+    userNameCache().read(id, { awaitAccount: true }).name?.status ===
+      AccountStatus.no_account
+  );
+}
+
 /** Whether the account was deactivated, as a removed agent teammate's is. */
 export function isDeactivatedAccount(id: MacroId | undefined | null): boolean {
   return !!id && getUserNameItem(id).status === AccountStatus.deactivated;

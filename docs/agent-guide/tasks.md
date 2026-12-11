@@ -2199,16 +2199,29 @@ and desktop/mobile Assignee filters (the filters list recent outsiders after
 the team, without a heading). In every Assignees picker (not the filters)
 a whole address is an identity: it lists that exact person alone, a teammate or,
 once `/user/get_names` finds their Macro account, anyone else, who is then
-assigned like a teammate. An address with no account is never assigned: on an
-existing task the picker offers `Invite <address>`, which opens the task's Share
-with the address filled in once the picker has closed (Share sends the
-invitation); in the composer, on a project and in the command menu it says the
-person isn't on Macro yet. Existing **Me** and **Unassigned** choices
+assigned like a teammate. For an address with no account, an existing task's
+picker offers `Invite <address>`, which opens the task's Share with the address
+filled in once the picker has closed. When Share reaches the address, the
+picker's save adds `macro|<lowercased address>` to Assignees (a hover card's
+editor is gone by then, so it reads the task's current Assignees first): the edit grant and
+the assignment notification wait under that id (no email for the notification;
+the invitee gets only Share's invitation) and become theirs when they sign up,
+with no step at signup. Until then `/user/get_names_with_email` answers the id
+as `no_account` and assignee surfaces (property text, hover list, picker rows,
+avatars) show it dimmed as Invited; the name cache asks again every 30 s about
+the `no_account` ids an Invited label shows (`hasNoAccount`), while the tab is
+visible, so the name replaces Invited without a reload. Other ids with no
+account, such as email participants, are not asked about again.
+Removing them is an ordinary unassign. In the composer, on a project and in the
+command menu the picker says the person isn't on Macro yet; Share's own invites
+stay share-only. Existing **Me** and **Unassigned** choices
 keep their semantics; Created by and custom people fields keep their contact lists.
 Check that a teammate absent from contacts appears and can be selected, that
 a name or part of an address cannot select an unassigned outsider while their
 whole address can, that an address without an account offers Invite on an
-existing task and opens its Share, and that an existing outsider can be removed. Repeat with keyboard navigation and a touch picker
+existing task and opens its Share, that sending it lists them as Invited, that
+their name replaces Invited within a minute of their signup and they can edit
+the task, and that an existing outsider can be removed. Repeat with keyboard navigation and a touch picker
 sheet; Cancel still discards drafts and Done still applies them.
 
 On a task or project, and in the task composer, the Assignees menu lists

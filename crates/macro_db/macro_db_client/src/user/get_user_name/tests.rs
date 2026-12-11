@@ -113,16 +113,52 @@ async fn test_get_user_names_with_email_mixed(pool: Pool<Postgres>) -> anyhow::R
     Ok(())
 }
 
+const VIEWER: &str = "macro|user_profile_1@macro.com";
+
 #[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
-async fn test_get_user_names_with_email_not_found(pool: Pool<Postgres>) -> anyhow::Result<()> {
+async fn test_get_user_names_with_email_reads_an_unknown_id_as_no_account(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
     let user_profile_ids = parse_user_ids(vec!["macro|nonexistent@example.com"])?;
 
-    let names =
-        get_user_names_with_email(&pool, "macro|user_profile_1@macro.com", user_profile_ids)
-            .await?;
+    let names = get_user_names_with_email(&pool, VIEWER, user_profile_ids).await?;
 
-    // Should return empty list for users that don't exist
-    assert_eq!(names.len(), 0);
+    assert_eq!(names.len(), 1);
+    assert_eq!(names[0].id, "macro|nonexistent@example.com");
+    assert_eq!(names[0].first_name, None);
+    assert_eq!(names[0].last_name, None);
+    assert_eq!(
+        names[0].status,
+        shared_types::user::AccountStatus::NoAccount
+    );
+
+    Ok(())
+}
+
+#[sqlx::test(fixtures(path = "../../../fixtures", scripts("user_names_with_email")))]
+async fn an_id_with_no_account_takes_its_name_from_the_viewers_contacts(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    sqlx::raw_sql(
+        r#"
+        INSERT INTO email_contacts (id, link_id, email_address, name)
+        VALUES ('01234567-89ab-7cde-8f01-23456789abcd', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa',
+                'invitee@example.com', 'Ivy Invitee');
+        "#,
+    )
+    .execute(&pool)
+    .await?;
+    let user_profile_ids = parse_user_ids(vec!["macro|invitee@example.com"])?;
+
+    let names = get_user_names_with_email(&pool, VIEWER, user_profile_ids).await?;
+
+    assert_eq!(names.len(), 1);
+    assert_eq!(names[0].first_name, Some("Ivy".to_string()));
+    assert_eq!(names[0].last_name, Some("Invitee".to_string()));
+    assert_eq!(
+        names[0].status,
+        shared_types::user::AccountStatus::NoAccount
+    );
 
     Ok(())
 }

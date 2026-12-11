@@ -164,6 +164,8 @@ vi.mock('@core/user', () => ({
   getShownEmailFor: (id: string | undefined, email?: string) =>
     id?.startsWith('macro|') ? id.slice('macro|'.length) : email || undefined,
   useAugmentUserWithDmActivity: () => (user: unknown) => user,
+  hasNoAccount: () => false,
+  tryMacroId: (id: string) => (id.startsWith('macro|') ? id : undefined),
 }));
 vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => <span /> }));
 vi.mock('@queries/contacts/use-directory', () => ({

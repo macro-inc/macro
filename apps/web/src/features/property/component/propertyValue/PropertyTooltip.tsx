@@ -1,5 +1,7 @@
+import { t } from '@app/lib/i18n';
 import { ProxiedImage } from '@core/component/ProxiedImage';
 import { useUnfurl } from '@core/signal/unfurl';
+import { hasNoAccount, tryMacroId } from '@core/user';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import { usePropertyEntityDisplay } from '@property/hooks';
@@ -344,6 +346,9 @@ const UserEntityItem = (props: { entity: EntityReference }) => {
         />
       </div>
       <span class="min-w-0 truncate max-w-37.5">{name()}</span>
+      <Show when={hasNoAccount(tryMacroId(props.entity.entity_id))}>
+        <span class="shrink-0 text-ink-muted">{t('viewMenus.invited')}</span>
+      </Show>
     </ValueContainer>
   );
 };

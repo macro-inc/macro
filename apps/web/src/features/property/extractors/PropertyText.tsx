@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import { cn } from '@ui';
@@ -165,11 +166,19 @@ function UserPropertyText(props: {
   fallback?: JSX.Element;
   class?: string;
 }) {
-  const { shortName: text } = usePropertyUserDisplay(() => props.id);
+  const { shortName: text, invited } = usePropertyUserDisplay(() => props.id);
 
   return (
     <Show when={text()} fallback={props.fallback ?? null}>
-      <span class={cn('truncate', props.class)}>{text()}</span>
+      <Show
+        when={invited()}
+        fallback={<span class={cn('truncate', props.class)}>{text()}</span>}
+      >
+        <span class={cn('inline-flex min-w-0 gap-1', props.class)}>
+          <span class="truncate">{text()}</span>
+          <span class="shrink-0 text-ink-muted">{t('viewMenus.invited')}</span>
+        </span>
+      </Show>
     </Show>
   );
 }

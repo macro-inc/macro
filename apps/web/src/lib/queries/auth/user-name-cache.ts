@@ -34,6 +34,9 @@ export const USER_NAME_CACHE_LIMITS = {
   batch: 500,
   pending: 500,
   freshMs: 10 * 60_000,
+  /** How soon a watched id with no account is asked about again: someone
+   * invited by address shows their name soon after they sign up. */
+  noAccountMs: 30_000,
   idleMs: 10 * 60_000,
   retryMs: 30_000,
   batchWaitMs: 10,
@@ -72,6 +75,8 @@ type Entry = {
   unowned: boolean;
   running: boolean;
   released: boolean;
+  /** Shown by a reader waiting for the id to get an account. */
+  watched: boolean;
   revision: Accessor<number>;
   notify: () => void;
 };
@@ -175,6 +180,7 @@ export function createUserNameCache(options: {
   let flushTimer: ReturnType<typeof setTimeout> | undefined;
   let expiryTimer: ReturnType<typeof setTimeout> | undefined;
   let expiryDueAt = 0;
+  let recheckTimer: ReturnType<typeof setTimeout> | undefined;
 
   function state(entry: Entry): UserNameState {
     return entry.query.state.data ?? EMPTY;
@@ -237,6 +243,55 @@ export function createUserNameCache(options: {
       Math.max(1, dueAt - now)
     );
   }
+  /** When a shown, watched id that had no account is next asked about. */
+  function recheckDue(entry: Entry): number | undefined {
+    if (!entry.pins || !entry.watched || entry.running || entry.wanted)
+      return undefined;
+    const value = state(entry);
+    if (value.name?.status !== AccountStatus.no_account) return undefined;
+    return value.error
+      ? value.retryAt
+      : value.updatedAt + USER_NAME_CACHE_LIMITS.noAccountMs;
+  }
+  /** Asks again about the watched ids that had no account once each is due,
+   * so an invited person's name replaces "Invited" without a new render. One
+   * timer for the soonest; each answer arms the next. */
+  function armRecheck() {
+    if (recheckTimer !== undefined || disposed || blocked) return;
+    let dueAt = Infinity;
+    for (const entry of entries.values()) {
+      const due = recheckDue(entry);
+      if (due !== undefined) dueAt = Math.min(dueAt, due);
+    }
+    if (dueAt === Infinity) return;
+    recheckTimer = setTimeout(recheck, Math.max(1, dueAt - Date.now()));
+  }
+  function recheck() {
+    recheckTimer = undefined;
+    synchronize();
+    if (disposed || blocked || !account) return;
+    const now = Date.now();
+    const hidden = globalThis.document?.visibilityState === 'hidden';
+    let waiting = false;
+    for (const entry of entries.values()) {
+      const due = recheckDue(entry);
+      if (due === undefined || now < due) continue;
+      // A hidden tab waits: nobody is looking at the label.
+      if (hidden) {
+        waiting = true;
+        continue;
+      }
+      entry.queuedAt = now;
+      entry.wanted = true;
+      if (pending.size < USER_NAME_CACHE_LIMITS.pending) pending.add(entry);
+    }
+    if (waiting) {
+      recheckTimer = setTimeout(recheck, USER_NAME_CACHE_LIMITS.noAccountMs);
+      return;
+    }
+    fill();
+    armRecheck();
+  }
   function makeIdle(entry: Entry) {
     removeIdle(entry);
     idle.set(entry, entry.bytes);
@@ -272,6 +327,8 @@ export function createUserNameCache(options: {
       flushTimer = undefined;
       if (expiryTimer !== undefined) clearTimeout(expiryTimer);
       expiryTimer = undefined;
+      if (recheckTimer !== undefined) clearTimeout(recheckTimer);
+      recheckTimer = undefined;
       for (const entry of entries.values()) remove(entry);
       entries.clear();
       idle.clear();
@@ -404,6 +461,7 @@ export function createUserNameCache(options: {
       inFlightCount = 0;
       trim();
       fill();
+      armRecheck();
     }
   }
   function failed(entry: Entry) {
@@ -424,6 +482,7 @@ export function createUserNameCache(options: {
       for (const entry of entries.values()) {
         if (!entry.released || entry.pins) continue;
         entry.released = false;
+        entry.watched = false;
         entry.touched = Date.now();
         makeIdle(entry);
         if (!entry.unowned) {
@@ -495,6 +554,7 @@ export function createUserNameCache(options: {
         unowned: false,
         running: false,
         released: false,
+        watched: false,
         revision,
         notify: () => setRevision((value) => value + 1),
       };
@@ -503,7 +563,15 @@ export function createUserNameCache(options: {
     }
     return entry;
   }
-  function read(rawId: string): UserNameState {
+  function read(
+    rawId: string,
+    options?: {
+      /** The reader waits for the id to get an account, as a label showing
+       * someone invited by address does: while it is shown, it is asked
+       * about again every `noAccountMs`. */
+      awaitAccount?: boolean;
+    }
+  ): UserNameState {
     synchronize();
     scopeRevision();
     const id = normalizeUserNameQueryId(rawId);
@@ -522,6 +590,9 @@ export function createUserNameCache(options: {
     }
     entry.revision();
     trim();
+    if (options?.awaitAccount && entry.pins) entry.watched = true;
+    if (recheckTimer === undefined && recheckDue(entry) !== undefined)
+      armRecheck();
     const own = value.name === undefined && value.error ? ownName(id) : null;
     if (own) return { ...value, name: own, loading: false };
     return {
@@ -670,6 +741,7 @@ export function createUserNameCache(options: {
       stopScope();
       if (flushTimer !== undefined) clearTimeout(flushTimer);
       if (expiryTimer !== undefined) clearTimeout(expiryTimer);
+      if (recheckTimer !== undefined) clearTimeout(recheckTimer);
       for (const entry of entries.values()) remove(entry);
       entries.clear();
       idle.clear();

@@ -2,7 +2,12 @@ import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
-import { emailToId, getShownEmailFor } from '@core/user';
+import {
+  emailToId,
+  getShownEmailFor,
+  hasNoAccount,
+  tryMacroId,
+} from '@core/user';
 import { Entity, type EntityData } from '@entity';
 import CheckIcon from '@icon/system/regular/check.svg';
 import LockIcon from '@icon/system/regular/lock.svg';
@@ -305,9 +310,24 @@ export function PropertyEntityRow(props: {
           <Show
             when={props.agentRow}
             fallback={
-              <Show when={isBotPrincipalId(props.entity.id)}>
-                <span class="shrink-0 text-xs text-ink-muted">Agent</span>
-              </Show>
+              <>
+                <Show when={isBotPrincipalId(props.entity.id)}>
+                  <span class="shrink-0 text-xs text-ink-muted">Agent</span>
+                </Show>
+                {/* Only assigned rows: reading every listed person's account
+                    would look each one up. */}
+                <Show
+                  when={
+                    props.selected &&
+                    props.entity.kind === 'user' &&
+                    hasNoAccount(tryMacroId(props.entity.id))
+                  }
+                >
+                  <span class="shrink-0 text-xs text-ink-muted">
+                    {t('viewMenus.invited')}
+                  </span>
+                </Show>
+              </>
             }
           >
             {(agentRow) => (

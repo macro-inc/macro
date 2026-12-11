@@ -85,6 +85,7 @@ pub async fn get_user_names(
 }
 
 /// gets macro user names for passed user profile ids, falling back to the user's email contacts if they have any
+/// Every requested id gets a name; one with no account reads as [`AccountStatus::NoAccount`].
 #[tracing::instrument(skip_all, err)]
 pub async fn get_user_names_with_email(
     db: &sqlx::PgPool,
@@ -108,7 +109,11 @@ pub async fn get_user_names_with_email(
         first_name: row.first_name,
         last_name: row.last_name,
         is_agent: row.is_agent,
-        status: AccountStatus::from_deactivated(row.deactivated),
+        status: if row.has_account {
+            AccountStatus::from_deactivated(row.deactivated)
+        } else {
+            AccountStatus::NoAccount
+        },
         email: None,
     })
     .fetch_all(&mut *tx)

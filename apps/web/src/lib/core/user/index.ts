@@ -13,6 +13,7 @@ export {
   getInitialsFromName,
   getShownEmail,
   getShownEmailFor,
+  hasNoAccount,
   isAgentAccount,
   isDeactivatedAccount,
   isPlaceholderAddress,

@@ -1,3 +1,4 @@
+import { NOOP_SPAN, type Span } from '@macro-inc/observability';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import {
   cleanup,
@@ -62,6 +63,8 @@ const outsideTeamAnswers = vi.hoisted(
 const invites = vi.hoisted(() => [] as { taskId: string; email: string }[]);
 // What each invite calls to give the pill focus back as its Share closes.
 const inviteFocusReturns = vi.hoisted(() => [] as (() => void)[]);
+// What each invite calls once its Share has reached the address.
+const inviteDeliveries = vi.hoisted(() => [] as (() => void)[]);
 
 // jsdom has no layout, so the virtualized list would render no rows.
 vi.mock('virtua/solid', async () => {
@@ -82,6 +85,8 @@ vi.mock('@core/user', () => ({
   getShownEmailFor: (id: string | undefined, email?: string) =>
     id?.startsWith('macro|') ? id.slice('macro|'.length) : email || undefined,
   useAugmentUserWithDmActivity: () => (user: unknown) => user,
+  hasNoAccount: () => false,
+  tryMacroId: (id: string) => (id.startsWith('macro|') ? id : undefined),
 }));
 vi.mock('@core/user/util', () => ({
   idToEmail: (id: string) => id.replace('macro|', ''),
@@ -130,10 +135,12 @@ vi.mock('./task-share-invite', () => ({
   TaskShareInvite: (props: {
     taskId: string;
     email: string;
+    onInvited: (span: Span) => void;
     returnFocus: () => void;
   }) => {
     invites.push({ taskId: props.taskId, email: props.email });
     inviteFocusReturns.push(props.returnFocus);
+    inviteDeliveries.push(() => props.onInvited(NOOP_SPAN));
     return null;
   },
 }));
@@ -417,6 +424,7 @@ beforeEach(() => {
   failedLookups.clear();
   invites.length = 0;
   inviteFocusReturns.length = 0;
+  inviteDeliveries.length = 0;
   outsideTeam.clear();
   outsideTeamAnswers.clear();
   localStorage.clear();
@@ -1061,7 +1069,7 @@ describe('assigning by a whole address', () => {
   });
 
   it.each([EntityEditor, EntitySheetEditor])(
-    'invites an address without an account to an existing task instead of assigning it',
+    'invites an address without an account to an existing task and assigns it once Share reaches them',
     async (Editor) => {
       const onSave = setup(
         { entityType: 'TASK', blockId: 'task-id' },
@@ -1082,8 +1090,31 @@ describe('assigning by a whole address', () => {
       // Closing its Share gives the property's pill focus back.
       inviteFocusReturns[0]?.();
       expect(onSave.restoreFocus).toHaveBeenCalledOnce();
+
+      inviteDeliveries[0]?.();
+      await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
+      expect(savedIds(onSave)).toEqual([userId, 'macro|new@example.com']);
     }
   );
+
+  it('assigns an invited address once, under its lowercase id', async () => {
+    const onSave = setup({ entityType: 'TASK', blockId: 'task-id' });
+    fireEvent.input(screen.getByRole('combobox'), {
+      target: { value: 'New@Example.com' },
+    });
+    fireEvent.click(await screen.findByText('Invite new@example.com'));
+    await waitFor(() => expect(inviteDeliveries).toHaveLength(1));
+    onSave.setProperty({
+      ...property,
+      value: [
+        { entity_id: userId, entity_type: 'USER' },
+        { entity_id: 'macro|New@Example.com', entity_type: 'USER' },
+      ],
+    });
+    inviteDeliveries[0]?.();
+    await Promise.resolve();
+    expect(onSave).not.toHaveBeenCalled();
+  });
 
   it('invites from a sheet without applying the picks made before', async () => {
     const onSave = setup(

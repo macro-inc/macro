@@ -160,6 +160,7 @@ export default {
   outsideYourTeam: 'Outside your team',
   addAddress: 'Add {{email}}',
   inviteAddress: 'Invite {{email}}',
+  invited: 'Invited',
   addressWithoutAccountDescription:
     '{{email}} isn’t on Macro yet. Share with them to invite them.',
   addressLookupFailed: 'Couldn’t look up {{email}}.',

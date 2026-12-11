@@ -107,6 +107,7 @@ export function useDocumentShareModal(
         blockAlias: BlockName | BlockAlias;
         copyLink?: () => void;
         initialRecipients?: ShareModalInput['initialRecipients'];
+        onDelivered?: ShareModalInput['onDelivered'];
       }
     | undefined
   >,
@@ -134,6 +135,7 @@ export function useDocumentShareModal(
       userPermissions: getPermissions(accessLevelQuery.data),
       copyLink: current.copyLink,
       initialRecipients: current.initialRecipients,
+      onDelivered: current.onDelivered,
     };
   }, options);
 }

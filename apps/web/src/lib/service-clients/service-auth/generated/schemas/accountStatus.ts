@@ -6,7 +6,7 @@
  */
 
 /**
- * Whether an account is active or deactivated.
+ * Whether an account is active or deactivated, or doesn't exist yet.
  */
 export type AccountStatus = (typeof AccountStatus)[keyof typeof AccountStatus];
 
@@ -14,4 +14,5 @@ export type AccountStatus = (typeof AccountStatus)[keyof typeof AccountStatus];
 export const AccountStatus = {
   active: 'active',
   deactivated: 'deactivated',
+  no_account: 'no_account',
 } as const;

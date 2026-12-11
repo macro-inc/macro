@@ -504,3 +504,88 @@ it('lets the reader that created the cache go', async () => {
   expect(created?.read(PERSON).loading).toBe(true);
   expect(first.view.deref()).toBeUndefined();
 });
+
+const AWAIT_ACCOUNT = { awaitAccount: true } as const;
+const noAccount: UserNameBatchReader = async (_owner, ids) =>
+  ids.map((id) => ({ id, status: 'no_account' as const }));
+
+it('asks again about a watched id with no account until it has one', async () => {
+  fetch.mockImplementationOnce(noAccount);
+  let value: UserNameState | undefined;
+  const reader = mountReader(() => {
+    value = cache.read(PERSON, AWAIT_ACCOUNT);
+  });
+  await vi.advanceTimersByTimeAsync(10);
+  expect(value?.name?.status).toBe('no_account');
+
+  await vi.advanceTimersByTimeAsync(LIMITS.noAccountMs + 10);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(value?.name?.first_name).toBe('Resolved');
+
+  // An account is fresh for the usual time; no more asking.
+  await vi.advanceTimersByTimeAsync(LIMITS.noAccountMs * 4);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  reader.dispose();
+});
+
+it('never asks again about an id with no account that no reader waits on', async () => {
+  fetch.mockImplementation(noAccount);
+  const reader = mountReader(() => {
+    cache.read(PERSON);
+  });
+  await vi.advanceTimersByTimeAsync(10);
+  await vi.advanceTimersByTimeAsync(LIMITS.noAccountMs * 4);
+  expect(fetch).toHaveBeenCalledOnce();
+  reader.dispose();
+});
+
+it('stops asking about an id with no account once nothing shows it', async () => {
+  fetch.mockImplementation(noAccount);
+  const reader = mountReader(() => {
+    cache.read(PERSON, AWAIT_ACCOUNT);
+  });
+  await vi.advanceTimersByTimeAsync(10);
+  await vi.advanceTimersByTimeAsync(LIMITS.noAccountMs + 10);
+  expect(fetch).toHaveBeenCalledTimes(2);
+
+  reader.dispose();
+  await vi.advanceTimersByTimeAsync(LIMITS.noAccountMs * 4);
+  expect(fetch).toHaveBeenCalledTimes(2);
+});
+
+it('asks again after a failed recheck, at the retry pace', async () => {
+  fetch.mockImplementationOnce(noAccount);
+  fetch.mockRejectedValueOnce(new Error('unavailable'));
+  let value: UserNameState | undefined;
+  const reader = mountReader(() => {
+    value = cache.read(PERSON, AWAIT_ACCOUNT);
+  });
+  await vi.advanceTimersByTimeAsync(10);
+  await vi.advanceTimersByTimeAsync(LIMITS.noAccountMs + 10);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  expect(value?.name?.status).toBe('no_account');
+
+  await vi.advanceTimersByTimeAsync(LIMITS.retryMs + 10);
+  expect(fetch).toHaveBeenCalledTimes(3);
+  expect(value?.name?.first_name).toBe('Resolved');
+  reader.dispose();
+});
+
+it('waits to ask about an id with no account while the tab is hidden', async () => {
+  fetch.mockImplementation(noAccount);
+  const visibility = vi
+    .spyOn(document, 'visibilityState', 'get')
+    .mockReturnValue('hidden');
+  const reader = mountReader(() => {
+    cache.read(PERSON, AWAIT_ACCOUNT);
+  });
+  await vi.advanceTimersByTimeAsync(10);
+  await vi.advanceTimersByTimeAsync(LIMITS.noAccountMs * 3);
+  expect(fetch).toHaveBeenCalledOnce();
+
+  visibility.mockReturnValue('visible');
+  await vi.advanceTimersByTimeAsync(LIMITS.noAccountMs + 10);
+  expect(fetch).toHaveBeenCalledTimes(2);
+  visibility.mockRestore();
+  reader.dispose();
+});

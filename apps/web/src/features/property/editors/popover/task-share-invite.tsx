@@ -6,21 +6,28 @@ import {
 import { toast } from '@core/component/Toast/Toast';
 import { useDocumentShareModal } from '@core/component/TopBar/shareModal';
 import { emailToId, recipientEntityMapper } from '@core/user';
+import type { Span } from '@macro-inc/observability';
 import {
   useDocumentAccessLevelQuery,
   useDocumentMetadataQuery,
 } from '@queries/storage/document-metadata';
 import { createEffect, on, onMount } from 'solid-js';
+import { reachedInvitee } from './invitee';
 
 /**
  * Opens a task's Share with an address that has no Macro account as its
- * recipient, so sending invites them as Share does, and reports when the
- * invite is over: Share has closed (or opened, in a hover card), or can't
- * open. Rendered beside the picker, since the picker closes first.
+ * recipient, so sending invites them as Share does, and reports when Share
+ * reached them and when the invite is over: Share has closed (or opened, in
+ * a hover card), or can't open. Rendered beside the picker, since the picker
+ * closes first.
  */
 export function TaskShareInvite(props: {
   taskId: string;
   email: string;
+  /** Share's direct messages reached the address, which is then assigned
+   * under Share's span. Called even after a hover card's Share outlives this
+   * invite. */
+  onInvited: (span: Span) => void;
   onDone: () => void;
   /** Returns focus to the picker's pill once Share closes. */
   returnFocus: () => void;
@@ -42,6 +49,9 @@ export function TaskShareInvite(props: {
           invalid: false,
         }),
       ],
+      onDelivered: (userIds, span) => {
+        if (reachedInvitee(userIds, props.email)) props.onInvited(span);
+      },
     }),
     useIsInsideHoverCard()
       ? {
