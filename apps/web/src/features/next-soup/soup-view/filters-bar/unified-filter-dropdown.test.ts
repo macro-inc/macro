@@ -1,21 +1,34 @@
 import { useAssigneePicker } from '@app/features/soup/assignee-picker';
+import { t } from '@app/lib/i18n';
 import { useSelectedFirst } from '@core/util/useSelectedFirst';
-import { createRoot, createSignal } from 'solid-js';
-import { describe, expect, it, vi } from 'vitest';
+import { createRoot, createSignal, type JSX } from 'solid-js';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   type FilterCategory,
   filterInboxGithubPrOption,
 } from './filter-categories';
 
+// Ids whose address has no account yet, as someone invited by address.
+const accounts = vi.hoisted(() => ({
+  setNoAccount: undefined as ((ids: string[]) => void) | undefined,
+}));
+
 vi.mock('@core/context/user', () => ({
   useUserId: () => () => 'macro|alice@example.com',
 }));
 vi.mock('@core/component/UserIcon', () => ({ UserIcon: () => null }));
-vi.mock('@core/user', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@core/user')>()),
-  getDisplayName: (id: string | undefined) =>
-    id === 'macro|outside@example.com' ? 'Outside Person' : '',
-}));
+vi.mock('@core/user', async (importOriginal) => {
+  const { createSignal } = await import('solid-js');
+  const [noAccount, setNoAccount] = createSignal<string[]>([]);
+  accounts.setNoAccount = setNoAccount;
+  return {
+    ...(await importOriginal<typeof import('@core/user')>()),
+    getDisplayName: (id: string | undefined) =>
+      id === 'macro|outside@example.com' ? 'Outside Person' : '',
+    hasNoAccount: (id: string | undefined | null) =>
+      !!id && noAccount().includes(id),
+  };
+});
 vi.mock('@queries/team/members', () => ({
   useTeamMembers: () => ({
     users: () => [
@@ -170,5 +183,39 @@ describe('Assignee filter ordering', () => {
       ).toBe(false);
       dispose();
     });
+  });
+});
+
+describe('Assignee filter invitees', () => {
+  const text = (element: JSX.Element) =>
+    element instanceof Node ? element.textContent : null;
+
+  it('marks someone invited by address as Invited until they sign up', () => {
+    accounts.setNoAccount?.(['macro|outside@example.com']);
+    const { invitee, teammate } = createRoot((dispose) => {
+      onTestFinished(() => {
+        accounts.setNoAccount?.([]);
+        dispose();
+      });
+      const picker = useAssigneePicker(
+        () => ['macro|outside@example.com'],
+        () => true
+      );
+      const content = (id: string) =>
+        picker
+          .options()
+          .find((option) => option.id === id)
+          ?.content?.();
+      return {
+        invitee: content('macro|outside@example.com'),
+        teammate: content('macro|teammate@example.com'),
+      };
+    });
+
+    expect(text(invitee)).toContain(t('viewMenus.invited'));
+    expect(text(teammate)).not.toContain(t('viewMenus.invited'));
+
+    accounts.setNoAccount?.([]);
+    expect(text(invitee)).not.toContain(t('viewMenus.invited'));
   });
 });

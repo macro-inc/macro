@@ -2222,9 +2222,10 @@ the assignment notification wait under that id (no email for the notification;
 the invitee gets only Share's invitation) and become theirs when they sign up,
 with no step at signup. Until then `/user/get_names_with_email` answers the id
 as `no_account` and assignee surfaces (property text, hover list, picker rows,
-avatars) show it dimmed as Invited; the name cache asks again every 30 s about
-the `no_account` ids an Invited label shows (`hasNoAccount`), while the tab is
-visible, so the name replaces Invited without a reload. Other ids with no
+avatars, and the Assignee filter in list and board menus, phone filter drawers
+and search filters) show it dimmed as Invited; the name cache asks again every
+30 s about the `no_account` ids an Invited label shows (`hasNoAccount`), while
+the tab is visible, so the name replaces Invited without a reload. Other ids with no
 account, such as email participants, are not asked about again.
 Removing them is an ordinary unassign. In the composer, on a project and in the
 command menu the picker says the person isn't on Macro yet; Share's own invites
@@ -2233,7 +2234,8 @@ keep their semantics; Created by and custom people fields keep their contact lis
 Check that a teammate absent from contacts appears and can be selected, that
 a name or part of an address cannot select an unassigned outsider while their
 whole address can, that an address without an account offers Invite on an
-existing task and opens its Share, that sending it lists them as Invited, that
+existing task and opens its Share, that sending it lists them as Invited (also
+in the inviter's Assignee filter), that
 their name replaces Invited within a minute of their signup and they can edit
 the task, and that an existing outsider can be removed. Repeat with keyboard navigation and a touch picker
 sheet; Cancel still discards drafts and Done still applies them.

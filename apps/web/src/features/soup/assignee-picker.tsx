@@ -2,10 +2,11 @@ import { NO_ASSIGNEE } from '@app/features/next-soup/filters';
 import type { SearchableOption } from '@app/features/next-soup/soup-view/filters-bar/searchable-multi-select';
 import { t } from '@app/lib/i18n';
 import { useUserId } from '@core/context/user';
-import { getDisplayName, tryMacroId } from '@core/user';
+import { getDisplayName, hasNoAccount, tryMacroId } from '@core/user';
 import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
 import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
+import { isAgentAssigneeId } from '@property/agent-assignee/agent-assignee';
 import { createRecentOutsideAssignees } from '@property/editors/selectors/recent-outside-assignees';
 import { useAgentAssignees } from '@property/queries/agent-assignees';
 import { useTeamMembers } from '@queries/team/members';
@@ -21,6 +22,24 @@ export function buildContactLabel(
       : t('viewMenus.me');
   }
   return contact.name || contact.id;
+}
+
+/** Someone invited by address is marked Invited until they sign up. */
+function AssigneeOptionLabel(props: { id: string; label: string }) {
+  return (
+    <span class="flex min-w-0 items-center gap-1.5">
+      <span class="min-w-0 truncate">{props.label}</span>
+      <Show
+        when={
+          !isAgentAssigneeId(props.id) && hasNoAccount(tryMacroId(props.id))
+        }
+      >
+        <span class="shrink-0 text-xs text-ink-muted">
+          {t('viewMenus.invited')}
+        </span>
+      </Show>
+    </span>
+  );
 }
 
 /**
@@ -59,9 +78,11 @@ export function useAssigneePicker(
           id,
           name: getDisplayName(tryMacroId(id)),
         };
+        const label = buildContactLabel(person, uid);
         result.push({
           id,
-          label: buildContactLabel(person, uid),
+          label,
+          content: () => <AssigneeOptionLabel id={id} label={label} />,
           icon: () => (
             <AssigneeAvatar
               id={id}

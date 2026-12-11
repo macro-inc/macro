@@ -441,7 +441,7 @@ export const MobileFilterDrawer = (props: {
                         onChange={() => toggleAssignee(option.id)}
                         icon={option.icon?.()}
                       >
-                        {option.label}
+                        {option.content?.() ?? option.label}
                       </FilterDrawer.Option>
                     );
                   }}
