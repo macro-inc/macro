@@ -1,7 +1,18 @@
 //! Deterministic, timezone-aware slot generation and configuration validation.
 use super::models::*;
 use chrono::{DateTime, Datelike, Duration, NaiveDate, NaiveTime, Offset, TimeZone, Utc};
+use chrono_tz::{GapInfo, Tz};
 use std::collections::HashSet;
+
+/// When `date` begins in `zone`: its earliest midnight, or the first instant
+/// after a transition that skips midnight.
+pub fn day_start(date: NaiveDate, zone: Tz) -> Option<DateTime<Utc>> {
+    let midnight = date.and_time(NaiveTime::MIN);
+    zone.from_local_datetime(&midnight)
+        .earliest()
+        .or_else(|| GapInfo::new(&midnight, &zone).and_then(|gap| gap.end))
+        .map(|instant| instant.with_timezone(&Utc))
+}
 
 /// Validate all persisted scheduling rules before accepting configuration.
 pub fn validate_profile(profile: &Profile, team: bool) -> Result<(), Error> {

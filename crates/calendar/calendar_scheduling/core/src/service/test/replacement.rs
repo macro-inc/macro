@@ -1,4 +1,5 @@
 use super::*;
+use chrono::TimeZone;
 
 #[tokio::test]
 async fn replacements_use_the_visitor_date_and_keep_the_booking_snapshot() {
@@ -137,6 +138,39 @@ async fn replacements_combine_host_dates_and_check_conflicts_after_visitor_midni
             .iter()
             .any(|s| s.starts_at == conflict_start - Duration::minutes(30))
     );
+}
+
+#[test]
+fn visitor_day_bounds_start_after_a_skipped_midnight() {
+    let mut schedule = profile(None).schedules.remove(0);
+    for (zone, skipped, day_before, skipped_start, next_day) in [
+        (
+            chrono_tz::America::Santiago,
+            NaiveDate::from_ymd_opt(2026, 9, 6).unwrap(),
+            "2026-09-05T04:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+            "2026-09-06T04:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+            "2026-09-07T03:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+        ),
+        (
+            chrono_tz::Africa::Cairo,
+            NaiveDate::from_ymd_opt(2026, 4, 24).unwrap(),
+            "2026-04-22T22:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+            "2026-04-23T22:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+            "2026-04-24T21:00:00Z".parse::<DateTime<Utc>>().unwrap(),
+        ),
+    ] {
+        schedule.time_zone = zone;
+        assert_eq!(
+            day_bounds(&schedule, skipped.pred_opt().unwrap()).unwrap(),
+            (day_before, skipped_start),
+            "{zone} day before"
+        );
+        assert_eq!(
+            day_bounds(&schedule, skipped).unwrap(),
+            (skipped_start, next_day),
+            "{zone} transition day"
+        );
+    }
 }
 
 #[test]

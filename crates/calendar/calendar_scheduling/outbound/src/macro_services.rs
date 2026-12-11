@@ -2,12 +2,13 @@
 use calendar_events_core::ports::CalendarEventDetailsReader;
 use calendar_events_core::ports::CalendarUpdateScope;
 use calendar_scheduling_core::{
+    availability::day_start,
     booking_link_models::BookingAccount,
     models::*,
     ports::{BookingAccounts, Calendars, Directory},
 };
-use chrono::{DateTime, Duration, NaiveDate, NaiveTime, TimeZone, Utc};
-use chrono_tz::{GapInfo, Tz};
+use chrono::{DateTime, Duration, Utc};
+use chrono_tz::Tz;
 use manage_link::{manage_line, manage_url, relabel};
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -703,16 +704,6 @@ fn occupies_host(labels: &CalendarLabels, event: &CalendarEvent) -> bool {
             event.is_snapshot,
             |attendee| attendee.is_self,
         )
-}
-
-/// When `date` begins in `zone`: its earliest midnight, or the first instant
-/// after a transition that skips midnight.
-fn day_start(date: NaiveDate, zone: Tz) -> Option<DateTime<Utc>> {
-    let midnight = date.and_time(NaiveTime::MIN);
-    zone.from_local_datetime(&midnight)
-        .earliest()
-        .or_else(|| GapInfo::new(&midnight, &zone).and_then(|gap| gap.end))
-        .map(|instant| instant.with_timezone(&Utc))
 }
 
 fn carries_url(location: Option<&str>, description: Option<&str>, url: &str) -> bool {

@@ -1,10 +1,10 @@
 //! Scheduling use cases, authorization, and booking state transitions.
 use super::{
-    availability::{schedule_contains, slots_for_date, validate_profile},
+    availability::{day_start, schedule_contains, slots_for_date, validate_profile},
     models::*,
     ports::*,
 };
-use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
+use chrono::{DateTime, Duration, NaiveDate, Utc};
 use model_user::Language;
 use uuid::Uuid;
 
@@ -639,7 +639,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
                 Vec::new()
             }
             .into_iter();
-        let (day_start, day_end) = day_bounds(schedule, date)?;
+        let (limit_start, limit_end) = day_bounds(schedule, date)?;
         let mut record = BookingRecord {
             revision: 0,
             event: event.clone(),
@@ -688,7 +688,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
         let booked = loop {
             match self
                 .repository
-                .reserve(record.clone(), event.daily_limit, day_start, day_end)
+                .reserve(record.clone(), event.daily_limit, limit_start, limit_end)
                 .await
             {
                 Ok(reserved) if reserved.booking.id != reservation_id => break reserved,
@@ -1090,23 +1090,10 @@ fn day_bounds(
     schedule: &Schedule,
     date: NaiveDate,
 ) -> Result<(DateTime<Utc>, DateTime<Utc>), Error> {
-    let start = schedule
-        .time_zone
-        .from_local_datetime(&date.and_hms_opt(0, 0, 0).ok_or(Error::Conflict)?)
-        .earliest()
+    let start = day_start(date, schedule.time_zone).ok_or(Error::Conflict)?;
+    let end = day_start(date.succ_opt().ok_or(Error::Conflict)?, schedule.time_zone)
         .ok_or(Error::Conflict)?;
-    let end = schedule
-        .time_zone
-        .from_local_datetime(
-            &date
-                .succ_opt()
-                .ok_or(Error::Conflict)?
-                .and_hms_opt(0, 0, 0)
-                .ok_or(Error::Conflict)?,
-        )
-        .earliest()
-        .ok_or(Error::Conflict)?;
-    Ok((start.with_timezone(&Utc), end.with_timezone(&Utc)))
+    Ok((start, end))
 }
 
 #[cfg(test)]
