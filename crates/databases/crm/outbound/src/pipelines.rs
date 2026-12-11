@@ -5,9 +5,9 @@ use crm_core::import_requests::{ImportMark, ImportReceipt, ImportRecordKind, Imp
 use crm_core::pipeline_commercial::CommercialFields;
 use crm_core::pipelines::requirements::StageRequirement;
 use crm_core::pipelines::{
-    ImportRefusal, ImportWriteLock, LockedImportRequest, LockedMember, Pipeline, PipelineBlueprint,
-    PipelineCreated, PipelineLock, PipelineRecordType, PipelineReference, PipelineRepo,
-    PipelineRowMatch, PipelineSharing, Reservation,
+    ImportRefusal, ImportWriteLock, LockedImportRequest, LockedMember, NamedRecords, Pipeline,
+    PipelineBlueprint, PipelineCreated, PipelineLock, PipelineRecordType, PipelineReference,
+    PipelineRepo, PipelineRowMatch, PipelineSharing, Reservation,
     records::{PipelineRecord, RankedPipelineRecords},
 };
 use databases_core::provisioning::DatabaseStorageProvisioner;
@@ -18,7 +18,7 @@ use entity_access_db_utils::{AccessLevel, EntityAccessSourceType, EntityType};
 use permissions_types::share_permission::channel_share_permission::{
     ChannelSharePermission, UpdateChannelSharePermission,
 };
-use sqlx::{PgPool, Postgres, Transaction};
+use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
 /// Pipeline persistence errors.
@@ -780,6 +780,7 @@ where
         &self,
         id: Uuid,
         team: Uuid,
+        records: Option<NamedRecords<'_>>,
     ) -> Result<ImportWriteLock<Self::Guard>, Self::Error> {
         let mut tx = self.pool.begin().await?;
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
@@ -799,6 +800,12 @@ where
         if team.is_none() {
             return Ok(ImportWriteLock::TeamGone);
         }
+        match lock_named_records(&mut tx, records).await {
+            Ok(true) => {}
+            Ok(false) => return Ok(ImportWriteLock::RecordGone),
+            Err(error) if is_lock_contention(&error) => return Ok(ImportWriteLock::Contended),
+            Err(error) => return Err(error.into()),
+        }
         let row = match sqlx::query!("SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE", id).fetch_optional(&mut *tx).await {
             Ok(row) => row,
             Err(error) if is_lock_contention(&error) => return Ok(ImportWriteLock::Contended),
@@ -811,18 +818,29 @@ where
     }
 
     #[tracing::instrument(name = "crm.pipeline.lock_write", skip_all, fields(pipeline_id = %id, contended = tracing::field::Empty))]
-    async fn lock_write(&self, id: Uuid) -> Result<PipelineLock<Self::Guard>, Self::Error> {
+    async fn lock_write(
+        &self,
+        id: Uuid,
+        records: Option<NamedRecords<'_>>,
+    ) -> Result<PipelineLock<Self::Guard>, Self::Error> {
         let mut tx = self.pool.begin().await?;
         // Queued writers must release connections so the holder can use storage.
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
             .execute(&mut *tx)
             .await?;
-        // Allows foreign-key checks from the storage transaction while serializing
-        // all pipeline writers and holding the pipeline against trash/deletion.
-        let row = sqlx::query!("SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE", id).fetch_optional(&mut *tx).await;
-        let lock = match row {
-            Ok(Some(_)) => PipelineLock::Locked(tx),
-            Ok(None) => PipelineLock::Gone,
+        let lock = match lock_named_records(&mut tx, records).await {
+            Ok(true) => {
+                // Allows foreign-key checks from the storage transaction while serializing
+                // all pipeline writers and holding the pipeline against trash/deletion.
+                let row = sqlx::query!("SELECT id FROM crm_pipeline_entities WHERE id = $1 AND trashed_at IS NULL FOR NO KEY UPDATE", id).fetch_optional(&mut *tx).await;
+                match row {
+                    Ok(Some(_)) => PipelineLock::Locked(tx),
+                    Ok(None) => PipelineLock::Gone,
+                    Err(error) if is_lock_contention(&error) => PipelineLock::Contended,
+                    Err(error) => return Err(error.into()),
+                }
+            }
+            Ok(false) => PipelineLock::RecordGone,
             Err(error) if is_lock_contention(&error) => PipelineLock::Contended,
             Err(error) => return Err(error.into()),
         };
@@ -1046,6 +1064,42 @@ impl<Database: Send + Sync> crm_core::auth::CrmMemberAccess for PgPipelineRepo<D
 /// `lock_timeout` (SQLSTATE 55P03).
 fn is_lock_timeout(error: &sqlx::Error) -> bool {
     error.as_database_error().and_then(|e| e.code()).as_deref() == Some("55P03")
+}
+
+/// Lock `records` against deletion (key share, in id order), answering
+/// whether every one of them is still there.
+async fn lock_named_records(
+    conn: &mut PgConnection,
+    records: Option<NamedRecords<'_>>,
+) -> Result<bool, sqlx::Error> {
+    let Some(records) = records else {
+        return Ok(true);
+    };
+    let mut ids = records.ids.to_vec();
+    ids.sort_unstable();
+    ids.dedup();
+    if ids.is_empty() {
+        return Ok(true);
+    }
+    let locked = match records.record_type {
+        PipelineRecordType::Company => {
+            sqlx::query_scalar!(
+                "SELECT id FROM crm_companies WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
+                &ids,
+            )
+            .fetch_all(&mut *conn)
+            .await?
+        }
+        PipelineRecordType::Contact => {
+            sqlx::query_scalar!(
+                "SELECT id FROM crm_contacts WHERE id = ANY($1) ORDER BY id FOR KEY SHARE",
+                &ids,
+            )
+            .fetch_all(&mut *conn)
+            .await?
+        }
+    };
+    Ok(locked.len() == ids.len())
 }
 
 /// [`is_lock_timeout`], or a deadlock victim (40P01): a safety net behind

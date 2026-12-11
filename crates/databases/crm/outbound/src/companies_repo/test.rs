@@ -35,6 +35,8 @@ mod list_contacts_for_company;
 mod list_contacts_for_soup;
 mod mailbox_removal;
 mod member_departure;
+#[cfg(feature = "trash_purge")]
+mod orphaned_pipeline_entries;
 mod personal_emails;
 mod populate_contact;
 mod population_lifecycle;

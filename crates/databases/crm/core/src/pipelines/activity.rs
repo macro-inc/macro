@@ -420,7 +420,7 @@ where
     async fn add_activity_column(&self, pipeline: &Pipeline) -> Result<ColumnId, PipelineError> {
         let mut guard = self
             .repo
-            .lock_write(pipeline.id)
+            .lock_write(pipeline.id, None)
             .await
             .map_err(storage)?
             .into_guard()?;

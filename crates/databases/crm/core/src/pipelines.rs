@@ -36,8 +36,8 @@ use databases_core::{
 };
 use entity_access_core::{
     models::{
-        AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityType,
-        MemberTeamRole, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+        AccessError, AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt,
+        EntityType, MemberTeamRole, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
     },
     ports::{AccessiblePipelines, EntityAccessService},
     telemetry::span_count,
@@ -268,13 +268,26 @@ pub struct PipelineBlueprint {
     pub import: Option<ImportMark>,
 }
 
+/// The records a row write names in its pipeline's record column, held
+/// against deletion until the write commits: a record deleted while the
+/// write runs would otherwise leave an entry naming a record that is gone.
+#[derive(Debug, Clone, Copy)]
+pub struct NamedRecords<'a> {
+    /// The pipeline's record type.
+    pub record_type: PipelineRecordType,
+    /// The records' ids.
+    pub ids: &'a [Uuid],
+}
+
 /// The write lock of an import's deal write.
 #[derive(Debug)]
 pub enum ImportWriteLock<Guard> {
-    /// The team and the pipeline, locked.
+    /// The team, the records and the pipeline, locked.
     Locked(Guard),
     /// The pipeline is gone or trashed.
     PipelineGone,
+    /// A record the write names is gone.
+    RecordGone,
     /// The team is gone.
     TeamGone,
     /// A lock wait ran past the timeout, or lost a deadlock.
@@ -288,6 +301,8 @@ pub enum PipelineLock<Guard> {
     Locked(Guard),
     /// The pipeline is gone or trashed.
     Gone,
+    /// A record the write names is gone.
+    RecordGone,
     /// A lock wait ran past the timeout, or lost a deadlock.
     Contended,
 }
@@ -297,6 +312,7 @@ impl<Guard> PipelineLock<Guard> {
         match self {
             Self::Locked(guard) => Ok(guard),
             Self::Gone => Err(PipelineError::NotFound),
+            Self::RecordGone => Err(AccessError::Unauthorized.into()),
             Self::Contended => Err(super::model::CrmError::Contended.into()),
         }
     }
@@ -389,7 +405,7 @@ pub enum PipelineError {
     NotFound,
     /// Access-layer refusal.
     #[error(transparent)]
-    Access(#[from] entity_access_core::models::AccessError),
+    Access(#[from] AccessError),
     /// CRM policy failure.
     #[error(transparent)]
     Crm(#[from] super::model::CrmError),
@@ -448,6 +464,7 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         &self,
         id: Uuid,
         team: Uuid,
+        records: Option<NamedRecords<'_>>,
     ) -> impl Future<Output = Result<ImportWriteLock<Self::Guard>, Self::Error>> + Send;
     /// The table's version now, or `None` once the table is gone.
     fn table_version(
@@ -459,10 +476,15 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         &self,
         tables: &[TableId],
     ) -> impl Future<Output = Result<HashMap<TableId, TableVersion>, Self::Error>> + Send;
-    /// Serialize policy changes and row writes for one live pipeline.
+    /// Serialize policy changes and row writes for one live pipeline. The
+    /// `records` a row write names are locked first (key share, in id order,
+    /// as a merge locks records before their pipelines), so a deletion of one
+    /// waits for the write and then finds the entry, or finishes first and the
+    /// write is refused.
     fn lock_write(
         &self,
         id: Uuid,
+        records: Option<NamedRecords<'_>>,
     ) -> impl Future<Output = Result<PipelineLock<Self::Guard>, Self::Error>> + Send;
     /// Record a newly provisioned activity column under the pipeline write guard.
     fn set_activity_column(
@@ -1284,8 +1306,10 @@ where
         };
         // A pipeline grant does not grant access to the records it references.
         // The editor may reference records from any team they can access.
+        let mut references = Vec::new();
         if let Some(record_type) = pipeline.record_type {
-            for id in primary_references(&pipeline, record_type, batch)? {
+            references.extend(primary_references(&pipeline, record_type, batch)?);
+            for id in &references {
                 self.access
                     .generate_entity_access_receipt::<ViewAccessLevel>(
                         &viewer.user_id,
@@ -1299,21 +1323,26 @@ where
                     .await?;
             }
         }
+        let records = pipeline.record_type.map(|record_type| NamedRecords {
+            record_type,
+            ids: &references,
+        });
         let guard = match import_team {
             None => self
                 .repo
-                .lock_write(pipeline.id)
+                .lock_write(pipeline.id, records)
                 .await
                 .map_err(storage)?
                 .into_guard()?,
             Some(team) => match self
                 .repo
-                .lock_import_write(pipeline.id, team)
+                .lock_import_write(pipeline.id, team, records)
                 .await
                 .map_err(storage)?
             {
                 ImportWriteLock::Locked(guard) => guard,
                 ImportWriteLock::PipelineGone => return Err(PipelineError::NotFound),
+                ImportWriteLock::RecordGone => return Err(AccessError::Unauthorized.into()),
                 ImportWriteLock::TeamGone => {
                     return Err(super::model::CrmError::ImportTeamChanged.into());
                 }
@@ -2108,7 +2137,7 @@ where
         tracing::Span::current().record("pipeline_id", pipeline.id.to_string());
         let _guard = self
             .repo
-            .lock_write(pipeline.id)
+            .lock_write(pipeline.id, None)
             .await
             .map_err(storage)?
             .into_guard()?;

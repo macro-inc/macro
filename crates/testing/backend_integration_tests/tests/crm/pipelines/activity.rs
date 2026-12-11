@@ -608,12 +608,14 @@ impl<R: PipelineRepo> PipelineRepo for UpgradeBeforeLockRepo<R> {
         &self,
         id: Uuid,
         team: Uuid,
+        records: Option<crm_core::pipelines::NamedRecords<'_>>,
     ) -> Result<ImportWriteLock<Self::Guard>, Self::Error> {
-        self.inner.lock_import_write(id, team).await
+        self.inner.lock_import_write(id, team, records).await
     }
     async fn lock_write(
         &self,
         id: Uuid,
+        records: Option<crm_core::pipelines::NamedRecords<'_>>,
     ) -> Result<crm_core::pipelines::PipelineLock<Self::Guard>, Self::Error> {
         if id == self.pipeline_id {
             sqlx::query!(
@@ -625,7 +627,7 @@ impl<R: PipelineRepo> PipelineRepo for UpgradeBeforeLockRepo<R> {
             .await
             .unwrap();
         }
-        self.inner.lock_write(id).await
+        self.inner.lock_write(id, records).await
     }
     async fn set_activity_column(
         &self,

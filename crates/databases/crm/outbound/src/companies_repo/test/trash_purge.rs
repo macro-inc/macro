@@ -33,20 +33,20 @@ use crm_core::pipelines::{Pipeline, PipelineRecordType, PipelineServiceImpl, Pip
 use crm_core::service::CrmServiceImpl;
 use crm_core::stages::DefaultStageStore;
 
-const TEAM: Uuid = Uuid::from_u128(0x7e000000_0000_0000_0000_000000000001);
+pub(super) const TEAM: Uuid = Uuid::from_u128(0x7e000000_0000_0000_0000_000000000001);
 const ADMIN: &str = "macro|admin@removal.example";
 
 type Access = EntityAccessServiceImpl<PgAccessRepository>;
 type Databases = PgDatabasesService<NoOpTableEventPublisher, NoopMacroEventBroker, Access>;
 type Pipelines =
     PipelineServiceImpl<PgPipelineRepo<PgCellStore<PropertiesPgRepo>>, Databases, Access, Stages>;
-type Workflows = PipelineWorkflowServiceImpl<
+pub(super) type Workflows = PipelineWorkflowServiceImpl<
     Pipelines,
     CrmServiceImpl<CompaniesRepositoryImpl, NoOpCompanyMetadataResolver>,
     Access,
 >;
 
-struct Stages;
+pub(super) struct Stages;
 
 impl DefaultStageStore for Stages {
     async fn default_stages(
@@ -60,7 +60,7 @@ impl DefaultStageStore for Stages {
     }
 }
 
-fn company(n: u128) -> Uuid {
+pub(super) fn company(n: u128) -> Uuid {
     Uuid::from_u128(0xc0000000_0000_0000_0000_000000000000 | n)
 }
 
@@ -68,11 +68,11 @@ fn person(company: u128, m: u128) -> Uuid {
     Uuid::from_u128(((0xa0000000 | company) << 96) | m)
 }
 
-fn friend(n: u128) -> Uuid {
+pub(super) fn friend(n: u128) -> Uuid {
     Uuid::from_u128(0xf0000000_0000_0000_0000_000000000000 | n)
 }
 
-fn admin() -> Viewer {
+pub(super) fn admin() -> Viewer {
     Viewer {
         user_id: MacroUserIdStr::parse_from_str(ADMIN).unwrap().into_owned(),
         acting_bot: None,
@@ -87,7 +87,7 @@ fn scope() -> RemovalScope {
     }
 }
 
-async fn workflows(pool: &PgPool) -> Workflows {
+pub(super) async fn workflows(pool: &PgPool) -> Workflows {
     enable_crm_for_team(pool, TEAM).await.unwrap();
     let access = Arc::new(Access::new(PgAccessRepository::new(pool.clone())));
     let databases = Arc::new(build_service(
@@ -113,7 +113,7 @@ async fn workflows(pool: &PgPool) -> Workflows {
 }
 
 /// A team pipeline of `record_type` holding an entry for each of `records`.
-async fn pipeline(
+pub(super) async fn pipeline(
     workflows: &Workflows,
     record_type: PipelineRecordType,
     records: &[Uuid],
@@ -151,7 +151,7 @@ async fn pipeline(
 }
 
 /// The record each of the pipeline's rows names, in row order.
-async fn entries(pool: &PgPool, pipeline: &Pipeline) -> Vec<String> {
+pub(super) async fn entries(pool: &PgPool, pipeline: &Pipeline) -> Vec<String> {
     let cells: Vec<Value> = sqlx::query_scalar(
         "SELECT ep.values FROM entity_properties ep JOIN database_rows r ON r.id::text = ep.entity_id
          JOIN database_columns c ON c.table_id = r.table_id AND c.property_definition_id = ep.property_definition_id
@@ -218,7 +218,7 @@ async fn notify(pool: &PgPool, entity_type: &str, entity_id: Uuid) {
     .unwrap();
 }
 
-async fn delete(repo: &CompaniesRepositoryImpl, records: Vec<RemovedRecord>) -> Uuid {
+pub(super) async fn delete(repo: &CompaniesRepositoryImpl, records: Vec<RemovedRecord>) -> Uuid {
     let set = repo.deletion_set(&scope(), &records).await.unwrap();
     repo.delete_records(
         &scope(),

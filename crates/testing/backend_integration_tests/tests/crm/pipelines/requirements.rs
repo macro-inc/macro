@@ -812,7 +812,7 @@ async fn contended_pipeline_guards_release_pool_connections(pool: PgPool) {
         PgCellStore::new(bounded.clone(), PropertiesPgRepo::new(bounded.clone())),
     );
     let crm_core::pipelines::PipelineLock::Locked(holder) =
-        repo.lock_write(pipeline.id).await.unwrap()
+        repo.lock_write(pipeline.id, None).await.unwrap()
     else {
         panic!("uncontended pipeline must lock");
     };
@@ -834,7 +834,7 @@ async fn contended_pipeline_guards_release_pool_connections(pool: PgPool) {
         Some("55P03")
     );
     drop(bounded.acquire().await.unwrap());
-    let refusal = tokio::time::timeout(Duration::from_secs(10), repo.lock_write(pipeline.id))
+    let refusal = tokio::time::timeout(Duration::from_secs(10), repo.lock_write(pipeline.id, None))
         .await
         .expect("writer must time out")
         .unwrap();
@@ -845,7 +845,7 @@ async fn contended_pipeline_guards_release_pool_connections(pool: PgPool) {
     drop(bounded.acquire().await.unwrap());
     holder.rollback().await.unwrap();
     assert!(matches!(
-        repo.lock_write(pipeline.id).await.unwrap(),
+        repo.lock_write(pipeline.id, None).await.unwrap(),
         crm_core::pipelines::PipelineLock::Locked(_)
     ));
 }
