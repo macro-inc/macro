@@ -104,6 +104,9 @@ enum Knowledge {
     Connected,
     /// The agent may reach it, but the owner cannot use it yet.
     Unconnected,
+    /// The agent may reach it, the owner cannot use it, and nothing serves
+    /// it, so it cannot be connected either.
+    Unavailable,
     /// The owner cannot use it yet, but its upstream addresses them anyway.
     Addressable,
     /// Connected once; the grant has since died, with the owner's name for
@@ -153,6 +156,14 @@ impl SpyCredentials {
     fn unconnected() -> Self {
         Self {
             known: Knowledge::Unconnected,
+            ..Self::knowing()
+        }
+    }
+
+    /// An app the session may reach that nothing serves right now.
+    fn unavailable() -> Self {
+        Self {
+            known: Knowledge::Unavailable,
             ..Self::knowing()
         }
     }
@@ -254,6 +265,7 @@ impl McpCredentials for SpyCredentials {
             Knowledge::Unknown => return Err(EgressError::UnknownServer(slug.clone())),
             Knowledge::OutOfScope => return Err(EgressError::OutOfScope),
             Knowledge::Unconnected => return Ok(McpResolution::NotConnected),
+            Knowledge::Unavailable => return Ok(McpResolution::Unavailable),
             Knowledge::Disconnected => {
                 return Ok(McpResolution::Disconnected {
                     name: "Team wiki".to_owned(),
@@ -644,6 +656,43 @@ async fn a_tools_call_to_an_unconnected_app_is_answered_locally() {
     );
     assert!(!text.contains("do-not-echo"), "{text}");
     assert!(!text.contains("list_monitors"), "{text}");
+}
+
+/// A `tools/call` to an app nothing serves is answered locally too, but
+/// without a connect button: connecting would fail, so the model is told the
+/// app is not available in Macro right now.
+#[tokio::test]
+async fn a_tools_call_to_an_app_nothing_serves_says_it_is_not_available() {
+    let service = EgressServiceImpl::new(
+        StubSessions::granting_with(selected(&[("datadog", "Datadog")])),
+        SpyCredentials::unavailable(),
+        SpyGithubTokens::default(),
+        SpyForwarder::answering(&[]),
+    );
+
+    let response = service
+        .proxy(
+            &SessionToken::new("token"),
+            datadog(),
+            json_request(
+                r#"{"jsonrpc":"2.0","id":"call-8","method":"tools/call","params":{"name":"list_monitors","arguments":{}}}"#,
+            ),
+        )
+        .await
+        .expect("answered");
+
+    assert!(!service.forward.was_called());
+    let body = body_json(response).await;
+    assert_eq!(body["id"], "call-8");
+    assert_eq!(body["result"]["isError"], true);
+    let text = body["result"]["content"][0]["text"]
+        .as_str()
+        .expect("a text content block");
+    assert!(
+        text.contains("Datadog is not available in Macro right now"),
+        "{text}"
+    );
+    assert!(!text.contains("m-connect-app"), "{text}");
 }
 
 /// An app the owner cannot use has no upstream to reach, so the proxy

@@ -375,6 +375,52 @@ fn api_access_comes_from_the_counted_connection_or_the_parent() {
     assert_eq!(resolution.api.len(), 1);
 }
 
+/// Connecting a product connects its parent, so a product with no
+/// connection of its own stands where the parent's connection at its source
+/// does: connected with it, and named after it. A parent held at another
+/// source does not serve the product, and nothing else changes: the
+/// product gets no handle of its own.
+#[test]
+fn a_product_stands_with_its_parents_connection_at_its_source() {
+    let table = CatalogFixture::default()
+        .serving("suite", ALPHA, "suite")
+        .serving("suite_files", ALPHA, "suite/files")
+        .part_of("suite")
+        .serving("other", ALPHA, "other")
+        .deprecating("other", BETA, "other-b")
+        .serving("other_files", BETA, "other/files")
+        .part_of("other")
+        .build();
+    let resolution = run(
+        &table,
+        vec![
+            at(ALPHA, connection("Suite", app_key("suite"), &["suite"])),
+            at(ALPHA, connection("Other", app_key("other"), &["other"])),
+        ],
+    );
+    let files = ConnectorKey::App(app("suite_files"));
+
+    assert_eq!(resolution.mcp.status(&files), Status::Connected);
+    assert_eq!(resolution.mcp.connected_name(&files), Some("Suite"));
+    assert!(handle_name(&resolution, &files).is_none());
+    let other_files = ConnectorKey::App(app("other_files"));
+    assert_eq!(resolution.mcp.status(&other_files), Status::NotConnected);
+    assert_eq!(resolution.mcp.connected_name(&other_files), None);
+
+    let off = run(
+        &table,
+        vec![at(
+            ALPHA,
+            SourceConnection {
+                enabled: false,
+                ..connection("Suite", app_key("suite"), &["suite"])
+            },
+        )],
+    );
+    assert_eq!(off.mcp.status(&files), Status::Disabled);
+    assert_eq!(off.mcp.connected_name(&files), None);
+}
+
 /// Every handle records its calls as made by the actor resolution was
 /// asked for.
 #[test]

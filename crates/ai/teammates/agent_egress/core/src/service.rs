@@ -15,8 +15,8 @@ use crate::model::{
     ProxyRequest, ProxyResponse, SessionToken, TOOLS_CALL_METHOD, UpstreamCall,
     answered_initialize, calls_connect_tool, connect_prompt_listing, connected_since_listing_text,
     content_type, disconnected_text, ensure_method_allowed, is_event_stream,
-    json_rpc_method_not_found, json_rpc_result, not_connected_text, peek_json_rpc,
-    sanitize_request_headers, sanitize_response_headers, tool_result_response,
+    json_rpc_method_not_found, json_rpc_result, not_available_text, not_connected_text,
+    peek_json_rpc, sanitize_request_headers, sanitize_response_headers, tool_result_response,
 };
 use crate::observed_body::{ObservedBody, StreamIdentity};
 use crate::ports::{Forwarder, GithubTokens, McpCredentials, SessionAuthority};
@@ -365,6 +365,21 @@ where
                             upstream = %target.name(),
                             "answering for an app the owner cannot use yet"
                         );
+                        return Self::answer_unusable(&name, text, request).await;
+                    }
+                    // Nothing serves this app right now, so a connect
+                    // button would fail: answered the same way, saying it
+                    // is not available.
+                    McpResolution::Unavailable => {
+                        let name = match destination {
+                            McpDestination::Connected(slug) => grant.display_name(slug),
+                            _ => "MCP server".to_owned(),
+                        };
+                        tracing::info!(
+                            upstream = %target.name(),
+                            "answering for an app nothing serves"
+                        );
+                        let text = not_available_text(&name);
                         return Self::answer_unusable(&name, text, request).await;
                     }
                     // The owner connected this server once and the grant

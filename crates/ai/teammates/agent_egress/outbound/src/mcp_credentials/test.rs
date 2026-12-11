@@ -147,6 +147,20 @@ async fn a_listed_app_only_a_connection_reaches_resolves_as_not_connected() {
     }
 }
 
+/// A listed app nothing in the catalog serves cannot be connected, so it
+/// resolves as unavailable: a connect button for it would fail.
+#[tokio::test]
+async fn a_listed_app_nothing_serves_resolves_as_unavailable() {
+    let resolution = resolve(&connectors(), &apps(&["pagerduty"]), &app("pagerduty"))
+        .await
+        .expect("resolved");
+
+    assert!(
+        matches!(resolution, McpResolution::Unavailable),
+        "{resolution:?}"
+    );
+}
+
 /// An unconnected app outside the agent's list is refused, never addressed.
 #[tokio::test]
 async fn an_unconnected_app_outside_the_agents_list_is_refused() {
@@ -441,6 +455,22 @@ async fn an_app_only_a_connection_reaches_answers_with_a_connect_prompt() {
         take_forwarded(&forwarded).uri.host(),
         Some("upstream.fake.test")
     );
+}
+
+/// A call on an app nothing serves says it is not available, with no
+/// connect button, and nothing goes upstream.
+#[tokio::test]
+async fn an_app_nothing_serves_answers_that_it_is_not_available() {
+    let (proxy, forwarded) = proxy(apps(&["pagerduty"]));
+
+    let call = send(&proxy, app("pagerduty"), TOOLS_CALL)
+        .await
+        .expect("answered");
+    let call = body_json(call).await;
+    let text = call["result"]["content"][0]["text"].as_str().expect("text");
+    assert!(text.contains("not available in Macro right now"), "{text}");
+    assert!(!text.contains("m-connect-app"), "{text}");
+    assert!(forwarded.lock().expect("lock").is_none());
 }
 
 fn connect_tool_call() -> String {

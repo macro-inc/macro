@@ -21,6 +21,7 @@ use {
     integrations_core::models::ConnectorsError, integrations_core::models::PermitRefused,
     integrations_core::models::Selection, integrations_core::models::Sought,
     integrations_core::models::Upstream, integrations_core::served::Actor,
+    integrations_core::service::ConnectionManagementService,
     integrations_core::service::McpConnectionsService,
 };
 
@@ -62,7 +63,7 @@ impl ConnectorOrigin {
 
 impl<Connections> ConnectorsMcpCredentials<Connections>
 where
-    Connections: McpConnectionsService<Server = McpServer>,
+    Connections: McpConnectionsService<Server = McpServer> + ConnectionManagementService,
 {
     /// Build the adapter over the connectors service.
     pub fn new(connections: Arc<Connections>) -> Self {
@@ -164,7 +165,7 @@ where
             }
             // The grant died between listing and reaching for it.
             Err(ConnectorsError::NeedsReauth(_)) => Ok(match key {
-                ConnectorKey::App(_) => McpResolution::NotConnected,
+                ConnectorKey::App(app) => self.not_connected(app).await,
                 ConnectorKey::Server(_) => McpResolution::Disconnected {
                     name: Self::name(connections, key),
                 },
@@ -200,10 +201,31 @@ where
                 ConnectorsError::NotFound(_)
                 | ConnectorsError::UnknownApp(_)
                 | ConnectorsError::NeedsReauth(_),
-            ) => Ok(McpResolution::NotConnected),
+            ) => Ok(match key {
+                ConnectorKey::App(app) => self.not_connected(app).await,
+                ConnectorKey::Server(_) => McpResolution::NotConnected,
+            }),
             Err(error) => Err(EgressError::Upstream(rootcause::report!(
                 "could not address {key} for an owner who has not connected it: {error}"
             ))),
+        }
+    }
+
+    /// An app the owner has no usable connection to: a connect prompt when
+    /// a new connection can be made, else [`McpResolution::Unavailable`],
+    /// since a connect button for an app nothing serves would fail. If the
+    /// catalog cannot be read, the connect prompt stands.
+    async fn not_connected(&self, app: &ConnectorId) -> McpResolution {
+        match self.connections.connectable(app).await {
+            Ok(true) => McpResolution::NotConnected,
+            Ok(false) => {
+                tracing::info!(%app, "nothing serves this app, so it cannot be connected");
+                McpResolution::Unavailable
+            }
+            Err(error) => {
+                tracing::warn!(%app, error = ?error, "could not check whether the app can be connected");
+                McpResolution::NotConnected
+            }
         }
     }
 
@@ -286,7 +308,7 @@ fn upstream_call(
 
 impl<Connections> McpCredentials for ConnectorsMcpCredentials<Connections>
 where
-    Connections: McpConnectionsService<Server = McpServer>,
+    Connections: McpConnectionsService<Server = McpServer> + ConnectionManagementService,
 {
     // No `err`: the caller answers a refusal (the proxy logs it at `info`),
     // so only a fault is logged here.

@@ -226,8 +226,23 @@ pub(crate) fn resolve<Server>(
         });
     }
 
+    // A product the user holds no connection of its own to is served by its
+    // parent's connection at the product's source: connecting the product
+    // connects the parent there.
+    let parents = table
+        .rows()
+        .iter()
+        .filter_map(|row| {
+            let parent = ConnectorKey::App(row.part_of.clone()?);
+            let product = ConnectorKey::App(row.integration.clone());
+            let held = through.get(&parent)?;
+            (held.source == row.source && !through.contains_key(&product))
+                .then_some((product, parent))
+        })
+        .collect();
+
     Resolution {
-        mcp: McpConnections::new(user.clone(), resolved),
+        mcp: McpConnections::new(user.clone(), resolved).with_parents(parents),
         api,
         through,
     }

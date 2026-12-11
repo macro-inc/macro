@@ -7,6 +7,7 @@
 use crate::serving::Notice;
 use crate::source::{Actor, ApiConnection, McpConnection, Provider};
 use macro_user_id::user_id::{AGENT_EMAIL_DOMAIN, MacroUserIdStr};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 use url::Url;
@@ -780,6 +781,10 @@ impl<Server> fmt::Debug for Resolved<Server> {
 pub struct McpConnections<Server> {
     user: MacroUserIdStr<'static>,
     resolved: Vec<Resolved<Server>>,
+    /// Products (endpoints `part_of` another integration) the user holds no
+    /// connection to of their own, each with the parent whose counted
+    /// connection serves it: connecting a product connects its parent.
+    parents: BTreeMap<ConnectorKey, ConnectorKey>,
     scope: Selection,
 }
 
@@ -789,6 +794,7 @@ impl<Server> Clone for McpConnections<Server> {
         Self {
             user: self.user.clone(),
             resolved: self.resolved.clone(),
+            parents: self.parents.clone(),
             scope: self.scope.clone(),
         }
     }
@@ -800,6 +806,7 @@ impl<Server> fmt::Debug for McpConnections<Server> {
             .debug_struct("McpConnections")
             .field("user", &self.user)
             .field("resolved", &self.resolved)
+            .field("parents", &self.parents)
             .field("scope", &self.scope)
             .finish()
     }
@@ -811,8 +818,16 @@ impl<Server> McpConnections<Server> {
         Self {
             user,
             resolved,
+            parents: BTreeMap::new(),
             scope: Selection::All,
         }
+    }
+
+    /// Products answered for by their parent's connection, as the resolver
+    /// found them: each product key with its parent's key.
+    pub(crate) fn with_parents(mut self, parents: BTreeMap<ConnectorKey, ConnectorKey>) -> Self {
+        self.parents = parents;
+        self
     }
 
     /// The user this answer is for.
@@ -822,9 +837,25 @@ impl<Server> McpConnections<Server> {
 
     /// Where the user stands with an app or server. Scope does not change a
     /// status; it changes what may be reached.
+    ///
+    /// A product with no connection of its own stands where its parent's
+    /// connection does, since connecting the product connects the parent.
     pub fn status(&self, key: &ConnectorKey) -> Status {
-        self.find(key)
+        self.counting(key)
             .map_or(Status::NotConnected, |resolved| resolved.status)
+    }
+
+    /// The display name of the usable connection that counts for `key` in
+    /// this scope: its own, or for a product its parent's. `None` when the
+    /// user cannot use it.
+    pub fn connected_name(&self, key: &ConnectorKey) -> Option<&str> {
+        if !self.scope.allows(key) {
+            return None;
+        }
+        self.counting(key)
+            .filter(|resolved| resolved.status == Status::Connected)
+            .and_then(|resolved| resolved.mcp.as_ref())
+            .map(|handle| handle.name())
     }
 
     /// The connections that may be dialed for MCP tools, within scope.
@@ -867,6 +898,7 @@ impl<Server> McpConnections<Server> {
         Self {
             user: self.user.clone(),
             resolved: self.resolved.clone(),
+            parents: self.parents.clone(),
             scope: self.scope.narrowed(selection),
         }
     }
@@ -926,6 +958,13 @@ impl<Server> McpConnections<Server> {
 
     fn find(&self, key: &ConnectorKey) -> Option<&Resolved<Server>> {
         self.resolved.iter().find(|resolved| resolved.key == *key)
+    }
+
+    /// What counts for `key`: its own resolution, else, for a product, its
+    /// parent's.
+    fn counting(&self, key: &ConnectorKey) -> Option<&Resolved<Server>> {
+        self.find(key)
+            .or_else(|| self.parents.get(key).and_then(|parent| self.find(parent)))
     }
 }
 

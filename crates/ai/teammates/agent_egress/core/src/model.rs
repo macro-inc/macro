@@ -417,6 +417,10 @@ pub enum McpResolution {
     /// turned off, or its grant needs authorizing again. The answer is a
     /// connect prompt.
     NotConnected,
+    /// The owner has no usable connection to this app, and no new one can
+    /// be made: nothing serves it right now. The answer says it is not
+    /// available, with no connect button, since connecting would fail.
+    Unavailable,
     /// A custom server whose grant died while the proxy reached for it. The
     /// name is what the owner calls the server, carried here because nothing
     /// else on the path knows it.
@@ -487,6 +491,20 @@ pub fn not_connected_text(slug: &McpServerSlug, name: &str) -> String {
          you can try again - when they do, call this tool again; nothing else needs to change.",
         name = name,
         tag = CONNECT_APP_TAG,
+    )
+}
+
+/// What the model is told when it calls a tool on an app the owner has no
+/// usable connection to and that cannot be connected right now, because
+/// nothing serves it.
+///
+/// No connect-button markup: connecting would fail. The name is the agent's
+/// own configuration or derived from the validated slug.
+pub fn not_available_text(name: &str) -> String {
+    format!(
+        "{name} is not available in Macro right now, so it cannot be connected and this \
+         tool cannot run. Tell the person {name} is not available in Macro right now; do \
+         not offer to connect it and do not try another way to reach it.",
     )
 }
 

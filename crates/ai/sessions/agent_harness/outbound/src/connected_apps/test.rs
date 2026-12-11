@@ -42,6 +42,26 @@ async fn an_unusable_app_is_not_connected() {
     assert_eq!(name(&fake, "notion").await, None);
 }
 
+/// Connecting a product connects its parent, so a session waiting on the
+/// product continues once the parent is connected: the product answers with
+/// the parent's connection. A product of a parent the user cannot use, or
+/// never connected, is not connected.
+#[tokio::test]
+async fn a_product_answers_with_its_parents_connection() {
+    let provider = || FakeConnectors::new().with_connector_provider("google", true, &["drive"]);
+
+    let connected =
+        provider().with_connection(&user(), FakeConnection::app("google").named("Google"));
+    assert_eq!(
+        name(&connected, "google_drive").await.as_deref(),
+        Some("Google")
+    );
+
+    let disabled = provider().with_connection(&user(), FakeConnection::app("google").disabled());
+    assert_eq!(name(&disabled, "google_drive").await, None);
+    assert_eq!(name(&provider(), "google_drive").await, None);
+}
+
 /// `slack_v2` and `slack` are one app.
 #[tokio::test]
 async fn an_aliased_slug_answers_for_the_app() {

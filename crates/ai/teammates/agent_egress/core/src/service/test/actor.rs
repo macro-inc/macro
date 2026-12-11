@@ -155,6 +155,36 @@ async fn missing_requester_connection_offers_connect_without_owner_fallback() {
 }
 
 #[tokio::test]
+async fn requester_app_nothing_serves_says_it_is_not_available_without_a_connect_button() {
+    let asker = MacroUserIdStr::try_from_email("asker@example.com").unwrap();
+    let transport = Arc::new(ActorTransport::default());
+    let service = gated(
+        prompted_by(Some(asker.clone())),
+        SpyCredentials::unavailable(),
+    )
+    .with_actor_mcp(transport.clone());
+    let request = json_request(
+        r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"search","arguments":{"acting_as":"requester"}}}"#,
+    );
+    let response = service
+        .proxy(
+            &SessionToken::new("session"),
+            EgressTarget::McpServer(McpDestination::Connected(
+                McpServerSlug::parse("linear").unwrap(),
+            )),
+            request,
+        )
+        .await
+        .unwrap();
+    let result = body_json(response).await;
+    assert_eq!(result["result"]["isError"], true);
+    let text = result["result"]["content"][0]["text"].as_str().unwrap();
+    assert!(text.contains("not available in Macro right now"), "{text}");
+    assert!(!text.contains("m-connect-app"), "{text}");
+    assert!(transport.0.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn deferred_mcp_catalog_requires_an_actor_without_changing_provider_arguments() {
     let transport = Arc::new(ActorTransport::default());
     let service =

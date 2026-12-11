@@ -4,8 +4,8 @@ use super::*;
 use crate::approval::{InProcessCall, refusal};
 use crate::model::{
     AgentSessionId, McpCaller, SessionGrant, calls_connect_tool, connect_prompt_listing,
-    connected_since_listing_text, disconnected_text, not_connected_text, out_of_scope_text,
-    tool_error_result, tool_result_response,
+    connected_since_listing_text, disconnected_text, not_available_text, not_connected_text,
+    out_of_scope_text, tool_error_result, tool_result_response,
 };
 use agent_session_core::model::TurnPrompter;
 use ai_toolset::actor::{ToolActor, add_actor_schema};
@@ -235,9 +235,10 @@ where
             McpResolution::Connected(call) => Reach::Upstream(call),
             // Lists the app's real tools; a call waits for a connection.
             McpResolution::Unconnected(call) if listing => Reach::Upstream(call),
-            McpResolution::NotConnected if listing => {
+            McpResolution::NotConnected | McpResolution::Unavailable if listing => {
                 Reach::Listed(connect_prompt_listing(&name()))
             }
+            McpResolution::Unavailable => Reach::Refused(not_available_text(&name())),
             McpResolution::Unconnected(_) | McpResolution::NotConnected => {
                 Reach::Refused(match destination {
                     McpDestination::Connected(slug) => not_connected_text(slug, &name()),
