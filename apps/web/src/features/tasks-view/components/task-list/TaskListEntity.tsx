@@ -45,7 +45,7 @@ import {
 import type { TaskListColumn } from '../../core/task-columns';
 import type { DateBucketBoundaries } from '../../core/task-due-date';
 import type { TaskDropLine } from '../../core/task-reparent';
-import { hasTaskTreeLead, TaskGridLayout } from './TaskGridLayout';
+import { TaskGridLayout } from './TaskGridLayout';
 import { useTaskParentDrop } from './task-parent-drop';
 
 type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
@@ -207,7 +207,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
       data-flip-key={props.flipKey}
       data-press-surface
       class={cn(
-        'soup-list-entity @container/entity w-[calc(100%-0.5rem)] mr-1 relative group/narrow flex flex-col py-0.5 mobile:py-0 rounded-xl',
+        'soup-list-entity @container/entity w-[calc(100%-0.5rem)] mr-1 relative group/narrow group/task-row flex flex-col py-0.5 mobile:py-0 rounded-xl',
         {
           'min-h-10 mx-1': !isMobile(),
           'bg-list-selected': props.checked,
@@ -235,6 +235,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
               treeDepth={props.treeDepth}
               treeExpanded={props.treeExpanded}
               onTreeToggle={props.onTreeToggle}
+              treeFocused={props.highlighted}
               treeRails={props.treeRails}
               treeDropLine={props.treeDropLine}
               treeFlipKey={props.flipKey}
@@ -268,8 +269,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
           <div
             class={cn(
               'min-w-0 flex-1 overflow-hidden ml-4 @lg/entity:ml-6',
-              hasTaskTreeLead(props.treeDepth, props.treeExpanded) &&
-                'task-tree-content-hits'
+              props.treeDepth !== undefined && 'task-tree-content-hits'
             )}
             style={{ '--task-tree-depth': props.treeDepth }}
           >

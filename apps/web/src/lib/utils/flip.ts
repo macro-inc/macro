@@ -67,10 +67,6 @@ type Glide = { animation: Animation; destination: FlipPosition };
  * way to the same place. An element whose place changed starts again from
  * where it shows, so it never jumps.
  *
- * An element's position is its own top left corner, or that of the element
- * with the same key in `data-flip-probe`. Use a probe when the keyed
- * element's box stays put and only its content shifts.
- *
  * An element carries `data-flip-gliding` while it glides. Gliding elements
  * pass over each other, so a stylesheet can give them a background that
  * hides what is under them.
@@ -93,13 +89,12 @@ export function createFlip(root: () => ParentNode | undefined) {
     glide.animation.cancel();
   };
 
-  const keyed = (attribute: 'flipKey' | 'flipProbe') => {
-    const selector =
-      attribute === 'flipKey' ? '[data-flip-key]' : '[data-flip-probe]';
+  const keyed = () => {
     const elements = new Map<string, HTMLElement>();
-    for (const element of root()?.querySelectorAll<HTMLElement>(selector) ??
-      []) {
-      const key = element.dataset[attribute];
+    for (const element of root()?.querySelectorAll<HTMLElement>(
+      '[data-flip-key]'
+    ) ?? []) {
+      const key = element.dataset.flipKey;
       if (key) elements.set(key, element);
     }
     return elements;
@@ -118,12 +113,11 @@ export function createFlip(root: () => ParentNode | undefined) {
   };
   /** Where each keyed element shows, and its place: where it is without a glide. */
   const measure = () => {
-    const probes = keyed('flipProbe');
-    const targets = keyed('flipKey');
+    const targets = keyed();
     const shown = new Map<string, FlipPosition>();
     const places = new Map<string, FlipLastPosition>();
     for (const [key, target] of targets) {
-      const { x, y } = (probes.get(key) ?? target).getBoundingClientRect();
+      const { x, y } = target.getBoundingClientRect();
       const offset = glideOffset(target);
       shown.set(key, { x, y });
       places.set(key, {

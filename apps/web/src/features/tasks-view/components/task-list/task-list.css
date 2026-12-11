@@ -45,15 +45,26 @@
     visibility 160ms;
 }
 
-.task-grid-row .task-tree-lead {
-  padding-inline-start: calc(var(--task-tree-depth, 0) * var(--task-tree-step));
+/* Tree layout: a row's content, from Priority on, is indented by the row's
+   depth. */
+.task-grid-row .task-tree-indented {
+  margin-inline-start: calc(var(--task-tree-depth, 0) * var(--task-tree-step));
 }
 
-/* Tree layout: a row's search matches start one level in from its caret, so
-   the thread lines pass on their left. */
+/* Tree layout: a row's caret is one indent step before its Priority. The
+   step is the caret's width (1.5rem) plus 0.25rem between it and Priority. */
+.task-grid-row .task-tree-caret {
+  margin-inline-start: calc(
+    (var(--task-tree-depth, 0) - 1) * var(--task-tree-step)
+  );
+}
+
+/* Tree layout: a row's search matches start under its name, so the thread
+   lines pass on their left. The name starts after the indent, Priority and
+   its gap (2rem), and the status icon and its gap (1.75rem). */
 .task-tree-content-hits {
   padding-inline-start: calc(
-    (var(--task-tree-depth, 0) + 1) * var(--task-tree-step)
+    3.75rem + var(--task-tree-depth, 0) * var(--task-tree-step)
   );
 }
 

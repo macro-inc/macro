@@ -147,10 +147,14 @@ const nameLeft = async (page: Page, taskName: string) =>
   (await page.getByText(taskName, { exact: true }).boundingBox())?.x ?? 0;
 const taskRow = (page: Page, taskId: string) =>
   page.locator(`[id="row:${taskId}"]`);
-/** Where a task's Priority control starts: the first control of a row without a caret. */
+/** Where a task's Priority control starts: the tree indents a row from here on. */
 const priorityLeft = async (page: Page, taskId: string) =>
   (await taskRow(page, taskId).getByLabel('Change priority').boundingBox())
     ?.x ?? 0;
+/** Where a task's status icon starts, right after its Priority. */
+const statusLeft = async (page: Page, taskId: string) =>
+  (await taskRow(page, taskId).getByLabel('Change status').boundingBox())?.x ??
+  0;
 /** Where a task's selection checkbox starts. It shows only under the pointer. */
 const checkboxLeft = async (page: Page, taskId: string) =>
   (await taskRow(page, taskId).getByRole('checkbox').boundingBox())?.x ?? 0;
@@ -691,39 +695,136 @@ test('the Tree button nests subtasks, and List shows the flat rows again', async
   await expect(page.getByText('Launch plan')).toHaveCount(0);
 });
 
-test('the tree keeps room for a caret only on a task with subtasks, and on a subtask', async ({
+test('a tree row with subtasks and one without lay out the same, one indent step in for each level', async ({
   page,
 }) => {
-  await openFixture(page);
-  await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
-  const orphanLeftInList = await priorityLeft(page, 'orphan');
-
-  await layoutButton(page, 'Tree').click();
+  await openFixture(page, '?layout=tree');
   await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
-  // A top-level task without subtasks starts where it does in the list.
-  expect(await priorityLeft(page, 'orphan')).toBe(orphanLeftInList);
-  // A subtask without subtasks lines up with the one beside it that has a caret.
-  expect(await priorityLeft(page, 'child-two')).toBe(
-    await priorityLeft(page, 'child-one')
+  const { x: columnsLeft, width: step } = await indentColumn(page);
+
+  // A top-level Priority is in the first indent column, with or without
+  // subtasks. Each level is one column further.
+  expect(await priorityLeft(page, 'parent')).toBe(columnsLeft);
+  expect(await priorityLeft(page, 'orphan')).toBe(columnsLeft);
+  expect(await priorityLeft(page, 'child-one')).toBe(columnsLeft + step);
+  expect(await priorityLeft(page, 'child-two')).toBe(columnsLeft + step);
+  expect(await priorityLeft(page, 'grandchild')).toBe(columnsLeft + 2 * step);
+  // So do the names: no row keeps room for a caret.
+  expect(await nameLeft(page, 'orphan')).toBe(await nameLeft(page, 'parent'));
+  expect(await nameLeft(page, 'child-two')).toBe(
+    await nameLeft(page, 'child-one')
   );
 });
 
-test("the tree indents only a row's caret, Priority and name", async ({
+test('the tree indents a row from Priority on, with the status icon beside it, and nothing else', async ({
   page,
 }) => {
   await openFixture(page);
   await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
   const checkboxLeftInList = await checkboxLeft(page, 'orphan');
+  const priorityLeftInList = await priorityLeft(page, 'orphan');
+  const statusLeftInList = await statusLeft(page, 'orphan');
   const dueDateLeftInList = await dueDateLeft(page, 'orphan');
 
   await layoutButton(page, 'Tree').click();
   await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
-  // At every level the checkbox stays at the row's start and the cells after
-  // the name stay under the column headers, as in the list.
+  // A top-level task starts where it does in the list, with subtasks or not.
+  expect(await priorityLeft(page, 'parent')).toBe(priorityLeftInList);
+  expect(await priorityLeft(page, 'orphan')).toBe(priorityLeftInList);
   for (const task of ['parent', 'child-one', 'grandchild', 'orphan']) {
+    // At every level the status icon is as close to Priority as in the list.
+    expect(
+      (await statusLeft(page, task)) - (await priorityLeft(page, task))
+    ).toBe(statusLeftInList - priorityLeftInList);
+    // The checkbox stays in its column and the cells after the name stay
+    // under the column headers.
     expect(await checkboxLeft(page, task)).toBe(checkboxLeftInList);
     expect(await dueDateLeft(page, task)).toBe(dueDateLeftInList);
   }
+});
+
+test('a caret shows on the row under the pointer or with the keyboard focus, just before its Priority', async ({
+  page,
+}) => {
+  await openFixture(page, '?layout=tree');
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  const { width: step } = await indentColumn(page);
+  const shown = { parent: '1', childOne: '0' };
+  const hidden = { parent: '0', childOne: '0' };
+  const carets = async () => ({
+    parent: await caret(page, 'parent').evaluate(
+      (button) => getComputedStyle(button).opacity
+    ),
+    childOne: await caret(page, 'child-one').evaluate(
+      (button) => getComputedStyle(button).opacity
+    ),
+  });
+  /** A task's caret and its Priority control, both on the page. */
+  const caretAndPriority = async (task: string) => {
+    const caretBox = await caret(page, task).boundingBox();
+    const priority = await taskRow(page, task)
+      .getByLabel('Change priority')
+      .boundingBox();
+    if (!caretBox || !priority) throw new Error(`No caret on ${task}`);
+    return { caret: caretBox, priority };
+  };
+
+  // The pointer on a row without subtasks: no caret shows.
+  await taskRow(page, 'orphan').hover();
+  await expect.poll(carets).toEqual(hidden);
+
+  // On a row with subtasks: only that row's caret. It is as large as the
+  // Priority control and sits in the indent step before it.
+  await taskRow(page, 'child-one').hover();
+  await expect.poll(carets).toEqual({ parent: '0', childOne: '1' });
+  for (const task of ['child-one', 'parent']) {
+    const { caret: caretBox, priority } = await caretAndPriority(task);
+    expect(caretBox.width).toBe(priority.width);
+    expect(caretBox.y).toBe(priority.y);
+    expect(caretBox.x).toBe(priority.x - step);
+    expect(caretBox.x + caretBox.width).toBeLessThanOrEqual(priority.x);
+  }
+
+  // A top-level task's caret is over the checkbox column: the row's checkbox
+  // makes way for it while it shows, and is back when it hides.
+  await taskRow(page, 'parent').hover();
+  await expect.poll(carets).toEqual(shown);
+  await expect(taskRow(page, 'parent').getByRole('checkbox')).toBeHidden();
+  await taskRow(page, 'child-one').hover();
+  await expect(taskRow(page, 'parent').getByRole('checkbox')).toBeVisible();
+
+  // A click on it hides and shows the subtasks, and leaves the list's focus
+  // on the row.
+  await caret(page, 'child-one').click();
+  await expect
+    .poll(() => taskRows(page))
+    .toEqual(TREE_ROWS.filter((row) => row !== 'grandchild 3'));
+  await caret(page, 'child-one').click();
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+
+  // The pointer leaves the list. The arrow keys move the focus to `parent`,
+  // and its caret shows.
+  await layoutButton(page, 'Tree').hover();
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowUp');
+  await expect.poll(carets).toEqual(shown);
+
+  // The keys collapse and expand the focused task, and its caret says which.
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => taskRows(page)).toEqual(PARENT_COLLAPSED_ROWS);
+  await expect(caret(page, 'parent')).toHaveAttribute('aria-expanded', 'false');
+  await expect(caret(page, 'parent')).toHaveCSS('opacity', '1');
+  await page.keyboard.press('ArrowRight');
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  await expect(caret(page, 'parent')).toHaveAttribute('aria-expanded', 'true');
+
+  // The focus on a row without subtasks: no caret shows, and the keys still
+  // work on the rows that have one.
+  await page.keyboard.press('ArrowDown');
+  await expect.poll(carets).toEqual(hidden);
+  await page.keyboard.press('ArrowUp');
+  await page.keyboard.press('ArrowLeft');
+  await expect.poll(() => taskRows(page)).toEqual(PARENT_COLLAPSED_ROWS);
 });
 
 test('without the flag there is no Tree button, and a stored Tree layout shows the list', async ({
