@@ -9,8 +9,9 @@ instead of PostHog. Design and user guide: the Feature flags section of
 
 - Owns: HTTP API (`src/server.ts`), overrides (`src/store.ts`), declared
   flags (`src/declared.ts`), SDK `@experimental` surfacing (on `?detail=1`,
-  dashboard, `just flagpig list`/`get`), dashboard (`dashboard.html`, no
-  build step), `just flagpig` (`src/cli.ts`; contract: `feature-flags` §7).
+  `just flagpig list`/`get`), dashboard (`dashboard.html` plus its logic
+  `src/palette.ts`, inlined by `src/dashboard.ts`, no build step),
+  `just flagpig` (`src/cli.ts`; contract: `feature-flags` §7).
 - Not here: the stack wiring (a host process, not a container) →
   `tooling/xtask/crates/xtask_local/src/local/flagpig.rs`; the frontend-only
   dev server's own flagPig → `apps/web/scripts/standalone-flagpig.ts`;
@@ -45,5 +46,5 @@ instead of PostHog. Design and user guide: the Feature flags section of
   the host-gateway address varies by Docker setup; see `src/main.ts`).
   Keep it dependency free: nothing installs packages for it.
 - It reads `feature-flags.json` (`FLAGPIG_DECLARED`) once, at start.
-- The dashboard uses relative URLs; it is served at `/` and behind the
-  stack proxy at `/flagpig/`.
+- The dashboard uses only the HTTP API, by relative URL (served at `/` and
+  at the proxy's `/flagpig/`); keep its logic in `src/palette.ts` (tested).

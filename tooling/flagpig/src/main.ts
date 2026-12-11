@@ -7,8 +7,9 @@
 // FLAGPIG_ON / FLAGPIG_OFF (comma-separated declared keys) set those flags on
 // or off on every start, as unsaved overrides.
 
-import { readFileSync, watchFile } from 'node:fs';
+import { watchFile } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { dashboardPage } from './dashboard';
 import { DEFAULT_PATH, readDeclarations } from './declared';
 import { readSdkExperimental } from '../../../packages/sdk/scripts/experimental-flags';
 import { createHandler } from './server';
@@ -53,7 +54,7 @@ watchFile(overridesPath, { interval: 1000 }, () => {
   if (error) console.error(`flagpig: kept the last overrides: ${error}`);
 });
 
-const dashboard = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8');
+const dashboard = dashboardPage();
 
 // Every interface, not just loopback: the stack's containers reach flagPig on
 // `host.docker.internal`, Docker's host-gateway address, which differs by

@@ -383,7 +383,9 @@ cohorts, per-user targeting or variants.
 
 - **Dashboard:** `<proxy>/flagpig/`, e.g. `https://localhost:8090/flagpig/` on
   the default instance (the startup summary prints it as `feature flags`).
-  Search, toggle and reset flags, and save or clear the overrides. The
+  Type to find a flag, Enter flips it (the only match, or the one picked
+  with the arrow keys); Save overrides and Reset to default work on all of
+  them. The
   API is on the stack's flagPig port too, `http://localhost:8486` on the
   default instance.
 - **Declared flags only:** `feature-flags.json` at the repository root
@@ -399,9 +401,9 @@ cohorts, per-user targeting or variants.
 - **CLI** (for agents too: non-interactive, `--json` on every command):
   `just flagpig list | get <key> | set <key> on|off | unset <key> | save |
   clear | revert | status | url`, plus `--instance <name>` for a named stack.
-  `unset` returns a flag to its declared `local` value. `list`, `get`, and the
-  dashboard also surface any SDK methods annotated with `@experimental <key>`
-  (as `sdkExperimental` in `--json` output). Exit codes: 0 done, 1 refused (undeclared flag),
+  `unset` returns a flag to its declared `local` value. `list` and `get` also
+  surface any SDK methods annotated with `@experimental <key>` (as
+  `sdkExperimental` in `--json` output). Exit codes: 0 done, 1 refused (undeclared flag),
   2 usage, 3 flagPig not answering (stack down).
 - **No PostHog:** flagPig serves `feature-flags.json`'s `local` values and
   your overrides, nothing else; it never reads or writes PostHog. Drift

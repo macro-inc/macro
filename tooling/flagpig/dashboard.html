@@ -3,315 +3,295 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>flagPig</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='17' r='12' fill='%23f2a5b8'/%3E%3Cellipse cx='16' cy='20' rx='5' ry='3.6' fill='%23e07f99'/%3E%3C/svg%3E">
+<title>Flag Pig</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='17' r='12' fill='%23e8849d'/%3E%3Cellipse cx='16' cy='20' rx='5' ry='3.6' fill='%23c9607d'/%3E%3C/svg%3E">
 <style>
-  /* Macro's tokens (apps/web/src/index.css): dark only. */
+  /* Macro's tokens (apps/web/src/index.css): dark only. No gradients. */
   :root {
     color-scheme: dark;
-    --surface-0: #0e0e0e; --surface-1: #121212;
-    --surface-2: color-mix(in oklch, var(--surface-0) 95%, var(--ink));
-    --surface-3: color-mix(in oklch, var(--surface-0) 92%, var(--ink));
+    --surface-0: #0e0e0e; --surface-1: #151515; --surface-2: #1d1d1d;
     --ink: oklch(1 0 0); --ink-muted: oklch(0.83 0 0); --ink-subtle: oklch(0.63 0 0);
-    --edge: oklch(1 0 0 / 10%); --divider: oklch(1 0 0 / 6%);
-    --accent: oklch(0.7 0.12 250); --accent-strong: oklch(0.55 0.16 255); --green: oklch(72.3% 0.219 149.579);
-    --amber: oklch(76.9% 0.188 70.08); --violet: oklch(60.6% 0.25 292.717);
-    --red: oklch(63.7% 0.237 25.331); --pig: oklch(0.8 0.09 0);
-    --shadow: 0 8px 24px -16px rgb(0 0 0 / 0.5), 0 2px 8px -6px rgb(0 0 0 / 0.4);
+    --edge: oklch(1 0 0 / 12%); --divider: oklch(1 0 0 / 7%);
+    --accent: oklch(0.7 0.12 250); --accent-soft: oklch(0.7 0.12 250 / 14%); --accent-strong: oklch(0.55 0.16 255);
+    --green: oklch(72.3% 0.219 149.579); --green-soft: oklch(72.3% 0.219 149.579 / 16%);
+    --red: oklch(63.7% 0.237 25.331);
+    --pig: #e8849d; --pig-light: #f4b3c3; --pig-dark: #c9607d;
     --sans: -apple-system, BlinkMacSystemFont, "Inter Variable", Inter, Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
     --mono: "Roboto Mono Variable", "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   * { box-sizing: border-box; }
+  html, body { height: 100%; }
   body { margin: 0; font: 14px/1.45 var(--sans); color: var(--ink); background: var(--surface-0); -webkit-font-smoothing: antialiased; }
-  main { max-width: 1040px; margin: 0 auto; padding: 28px 24px 64px; }
   button, input { font: inherit; color: inherit; }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .muted { color: var(--ink-subtle); }
-  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
-  .mark { width: 40px; height: 40px; flex: none; }
-  h1 { font-size: 22px; letter-spacing: -0.01em; margin: 0; }
-  h1 span { color: var(--pig); }
-  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 22px 0 18px; }
-  .stat { background: var(--surface-1); border: 1px solid var(--divider); border-radius: 12px; padding: 12px 14px; }
-  .stat b { display: block; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
-  .stat small { color: var(--ink-subtle); font-size: 12px; }
-  .stat.on b { color: var(--green); }
-  .stat.override b { color: var(--violet); }
-  .bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 14px; padding: 10px 14px; border-radius: 12px; background: var(--surface-1); border: 1px solid var(--divider); color: var(--ink-muted); font-size: 13px; }
-  .bar.unsaved { border-color: color-mix(in oklch, var(--amber) 45%, transparent); }
-  .bar.error { border-color: color-mix(in oklch, var(--red) 50%, transparent); color: var(--red); }
-  .bar span { flex: 1 1 260px; }
-  .bar code { font: 12px var(--mono); }
-  .btn { height: 30px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--edge); background: var(--surface-2); cursor: pointer; }
+  kbd { font: 11px var(--mono); border: 1px solid var(--edge); border-bottom-width: 2px; border-radius: 4px; padding: 0 4px; color: var(--ink-muted); background: var(--surface-1); }
+  code { font: 12px var(--mono); }
+
+  .app { display: flex; flex-direction: column; height: 100%; max-width: 1040px; margin: 0 auto; }
+  .top { display: flex; align-items: center; gap: 12px; padding: 16px 20px 12px; flex-wrap: wrap; flex: none; }
+  .top svg { width: 58px; height: 40px; flex: none; }
+  h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -.01em; color: var(--pig); white-space: nowrap; }
+  .spacer { flex: 1; }
+  .file { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 12.5px; }
+  .file .lbl { color: var(--ink-subtle); }
+  .file code { padding: 3px 8px; border-radius: 6px; border: 1px solid var(--edge); background: var(--surface-1); }
+  .btn { height: 28px; padding: 0 11px; border-radius: 6px; border: 1px solid var(--edge); background: var(--surface-2); cursor: pointer; font-size: 13px; }
+  .btn:hover { border-color: oklch(1 0 0 / 22%); }
   .btn.primary { background: var(--accent-strong); border-color: transparent; }
-  .btn:disabled { opacity: .45; cursor: default; }
-  .panel { background: var(--surface-1); border: 1px solid var(--divider); border-radius: 14px; }
-  .field { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--edge); background: var(--surface-0); min-width: 0; }
-  .field::placeholder { color: var(--ink-subtle); }
-  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px; border-bottom: 1px solid var(--divider); }
-  .search { position: relative; flex: 1 1 220px; }
-  .search .field { width: 100%; padding-left: 30px; }
-  .search svg { position: absolute; left: 9px; top: 9px; color: var(--ink-subtle); }
-  kbd { font: 11px var(--mono); border: 1px solid var(--edge); border-radius: 4px; padding: 0 4px; color: var(--ink-subtle); }
-  .chips { display: inline-flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--surface-2); }
-  .chip { border: 0; background: transparent; padding: 3px 10px; border-radius: 6px; cursor: pointer; color: var(--ink-muted); font-size: 13px; }
-  .chip[aria-pressed=true] { background: var(--surface-0); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
-  .chip i { font-style: normal; color: var(--ink-subtle); margin-left: 4px; font-variant-numeric: tabular-nums; }
-  ul { list-style: none; margin: 0; padding: 4px 0; }
-  li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--divider); }
-  li:last-child { border-bottom: 0; }
-  li:hover { background: color-mix(in oklch, var(--ink) 3%, transparent); }
-  .key { font-family: var(--mono); font-size: 13px; word-break: break-all; }
-  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 9px; border-radius: 99px; background: color-mix(in oklch, var(--c) 14%, transparent); color: var(--c); }
-  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
-  .override { --c: var(--violet); } .declared { --c: var(--green); }
-  .sdk-tag { display: inline-block; margin-left: 8px; font: 11px var(--mono); padding: 1px 6px; border-radius: 99px; background: color-mix(in oklch, var(--amber) 14%, transparent); color: var(--amber); vertical-align: 1px; }
-  .icon[hidden] { display: none; }
-  .icon.reset:hover { color: var(--accent); background: color-mix(in oklch, var(--accent) 12%, transparent); }
-  .desc { display: block; font: 12px var(--sans); color: var(--ink-subtle); word-break: normal; }
-  .switch { position: relative; width: 38px; height: 22px; border-radius: 99px; border: 0; padding: 0; cursor: pointer; background: var(--surface-3); transition: background .2s; flex: none; }
-  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: transform .2s cubic-bezier(.16, 1, .3, 1); }
-  .switch[aria-checked=true] { background: var(--green); }
-  .switch[aria-checked=true]::after { transform: translateX(16px); }
-  .icon { border: 0; background: transparent; color: var(--ink-subtle); cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
-  .state { font-size: 12px; width: 24px; color: var(--ink-subtle); }
-  .empty { text-align: center; padding: 48px 16px; color: var(--ink-subtle); }
-  .empty svg { width: 72px; height: 72px; opacity: .8; }
-  .toast { position: fixed; right: 20px; bottom: 20px; max-width: min(420px, calc(100vw - 40px)); padding: 10px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--edge); box-shadow: var(--shadow); transform: translateY(12px); opacity: 0; transition: .2s; pointer-events: none; }
-  .toast.show { transform: none; opacity: 1; }
-  .toast.error { border-color: color-mix(in oklch, var(--red) 50%, transparent); color: var(--red); }
-  @media (max-width: 640px) {
-    main { padding: 18px 14px 48px; }
-    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    li { grid-template-columns: 1fr auto; row-gap: 6px; }
-    kbd { display: none; }
-    li .badge { grid-column: 1; grid-row: 2; justify-self: start; }
-    li .state { display: none; }
-    .toolbar .chips { overflow-x: auto; max-width: 100%; }
-  }
+  .btn[hidden] { display: none; }
+
+  .search { display: flex; align-items: center; gap: 10px; margin: 0 20px; padding: 0 12px; border: 1px solid var(--edge); border-radius: 8px; background: var(--surface-1); flex: none; }
+  .search:focus-within { border-color: var(--accent); }
+  .search input { border: 0; outline: 0; background: transparent; font: 16px var(--mono); flex: 1; padding: 10px 0; min-width: 0; }
+  .search input::placeholder { color: var(--ink-subtle); }
+  .search .n { font: 12px var(--mono); color: var(--ink-subtle); white-space: nowrap; }
+  .status { margin: 0 20px; padding: 7px 12px; font-size: 12.5px; color: var(--ink-muted); min-height: 34px; display: flex; gap: 8px; align-items: center; flex-wrap: wrap; border-bottom: 1px solid var(--divider); flex: none; }
+  .status.one { color: var(--accent); }
+  .status.done { color: var(--green); }
+  .status.none { color: var(--ink-subtle); }
+  .status.error { color: var(--red); }
+  .linkbtn { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 0; }
+  .linkbtn:hover { text-decoration: underline; }
+
+  .list { flex: 1; overflow: auto; padding: 4px 20px 8px; }
+  .it { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 14px; align-items: center; padding: 8px 12px; cursor: pointer; border-left: 3px solid transparent; border-bottom: 1px solid var(--divider); }
+  .it:hover { background: var(--surface-1); }
+  .it.sel { background: var(--accent-soft); border-left-color: var(--accent); }
+  .it.flash { animation: flash 1s ease-out; }
+  @keyframes flash { from { background: var(--green-soft); } to { background: transparent; } }
+  .it .k { font: 13px var(--mono); word-break: break-all; }
+  .it .k mark { background: none; color: var(--accent); font-weight: 700; }
+  .it .d { grid-column: 1 / -1; font-size: 12px; color: var(--ink-subtle); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+  .it.sel .d { -webkit-line-clamp: 3; }
+  .was { font-size: 11.5px; color: var(--ink-subtle); white-space: nowrap; }
+  .sw { position: relative; width: 34px; height: 19px; border-radius: 99px; border: 0; padding: 0; cursor: pointer; background: oklch(1 0 0 / 18%); flex: none; transition: background .15s; }
+  .sw::after { content: ""; position: absolute; top: 2px; left: 2px; width: 15px; height: 15px; border-radius: 50%; background: #fff; transition: transform .15s; }
+  .sw[aria-checked=true] { background: var(--green); }
+  .sw[aria-checked=true]::after { transform: translateX(15px); }
+  .empty { text-align: center; padding: 40px 20px; color: var(--ink-subtle); }
+  .keys { display: flex; gap: 16px; flex-wrap: wrap; padding: 7px 20px; border-top: 1px solid var(--divider); font-size: 11.5px; color: var(--ink-subtle); background: var(--surface-1); flex: none; }
+  @media (max-width: 640px) { .keys { display: none; } .top { padding: 12px 14px 10px; } .search, .status { margin: 0 14px; } .list { padding: 4px 14px 8px; } }
 </style>
 </head>
 <body>
-<main>
-  <header>
-    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
-      <path d="M8 9 L13 15 L7 16 Z M32 9 L27 15 L33 16 Z" fill="var(--pig)"/>
-      <circle cx="20" cy="22" r="14" fill="var(--pig)"/>
-      <circle cx="15" cy="19" r="1.7" fill="#2a1a20"/><circle cx="25" cy="19" r="1.7" fill="#2a1a20"/>
-      <ellipse cx="20" cy="26" rx="6" ry="4.2" fill="color-mix(in oklch, var(--pig) 75%, #b0405e)"/>
-      <circle cx="18" cy="26" r="1.1" fill="#2a1a20"/><circle cx="22" cy="26" r="1.1" fill="#2a1a20"/>
+<div class="app">
+  <header class="top">
+    <svg viewBox="0 0 64 44" aria-hidden="true">
+      <path d="M11 22 c-5 1 -7 -3 -4.5 -5.5 c2.5 -2.5 5 0 2.5 2" fill="none" stroke="var(--pig-dark)" stroke-width="1.8" stroke-linecap="round"/>
+      <rect x="15" y="29" width="5" height="11" rx="2" fill="var(--pig-dark)"/><rect x="22" y="30" width="5" height="10" rx="2" fill="var(--pig)"/>
+      <rect x="35" y="29" width="5" height="11" rx="2" fill="var(--pig-dark)"/><rect x="42" y="30" width="5" height="10" rx="2" fill="var(--pig)"/>
+      <ellipse cx="30" cy="24" rx="20" ry="12" fill="var(--pig)"/>
+      <circle cx="47" cy="19" r="10" fill="var(--pig)"/>
+      <path d="M42 11 L44 3 L50 10 Z" fill="var(--pig-dark)"/>
+      <rect x="53" y="15" width="8" height="9" rx="3.5" fill="var(--pig-light)" stroke="var(--pig-dark)" stroke-width="1"/>
+      <circle cx="58.5" cy="19.5" r="1" fill="var(--pig-dark)"/>
+      <circle cx="50" cy="16" r="1.5" fill="#2a1a20"/>
+      <path d="M47 24 q3 2 6 0" fill="none" stroke="var(--pig-dark)" stroke-width="1.2" stroke-linecap="round"/>
     </svg>
-    <div>
-      <h1>flag<span>Pig</span></h1>
-      <div class="muted">This stack's feature flags · on or off for everyone</div>
+    <h1>Flag Pig</h1>
+    <span class="spacer"></span>
+    <div class="file">
+      <span class="lbl">Loaded from</span><code id="file">feature-flags.json</code>
+      <button class="btn" id="reset" type="button" hidden>Reset to default</button>
+      <button class="btn primary" id="save" type="button" title="⌘S" hidden>Save overrides</button>
     </div>
   </header>
+  <label class="search"><input id="q" placeholder="Type a flag name to find it, ↵ to flip it" autocomplete="off" spellcheck="false" aria-label="Find a flag" autofocus><span class="n" id="n"></span></label>
+  <div class="status" id="status" role="status"></div>
+  <div class="list" id="list"></div>
+  <footer class="keys"><span><kbd>/</kbd> search</span><span><kbd>↑</kbd><kbd>↓</kbd> pick a flag</span><span><kbd>↵</kbd> flip it (or the only match)</span><span><kbd class="save-key">⌘S</kbd> save overrides</span><span><kbd>esc</kbd> clear search</span><span>filters: <code>is:on</code> <code>is:off</code> <code>is:changed</code></span></footer>
+</div>
+<script type="module">
+/*PALETTE*/
 
-  <section class="stats" aria-label="Summary">
-    <div class="stat"><b id="n-total">–</b><small>flags</small></div>
-    <div class="stat on"><b id="n-on">–</b><small>on</small></div>
-    <div class="stat"><b id="n-off">–</b><small>off</small></div>
-    <div class="stat override"><b id="n-override">–</b><small>overridden</small></div>
-  </section>
-  <section class="bar" id="file-bar" aria-label="Overrides file">
-    <span id="file-text">Overrides are saved to <code>feature-flags.json.local</code>.</span>
-    <button class="btn" type="button" id="revert" title="Back to the saved overrides">Revert</button>
-    <button class="btn" type="button" id="clear" title="Drop every override (unsaved until you save)">Clear</button>
-    <button class="btn primary" type="button" id="save">Save overrides</button>
-  </section>
+// The page: relative URLs, so it works at `/` and behind the stack's `/flagpig/` route.
+const $ = (id) => document.getElementById(id);
+const q = $('q');
+let state = null;
+let snapshot = '';
+let cursor = { picked: false, index: 0 };
+let note = null; // { text, kind, undo? }
+let flashKey = null;
 
-  <section class="panel">
-    <div class="toolbar">
-      <label class="search">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-        <input class="field" id="search" placeholder="Search flags" aria-label="Search flags" autocomplete="off">
-      </label>
-      <div class="chips" role="group" aria-label="State" data-filter="state"></div>
-      <div class="chips" role="group" aria-label="Source" data-filter="source"></div>
-      <kbd title="Focus search">/</kbd>
-    </div>
-    <ul id="rows"></ul>
-    <div class="empty" id="empty" hidden>
-      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="14" fill="var(--pig)"/><ellipse cx="20" cy="26" rx="6" ry="4.2" fill="color-mix(in oklch, var(--pig) 75%, #b0405e)"/><path d="M13 19h4M23 19h4" stroke="#2a1a20" stroke-width="1.6" stroke-linecap="round"/></svg>
-      <p id="empty-text">No declared flags: check feature-flags.json.</p>
-    </div>
-  </section>
-</main>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script>
-  // Relative URLs: the page works at `/` and behind the stack's `/flagpig/` route.
-  const $ = (id) => document.getElementById(id);
-  const filters = { state: 'all', source: 'all' };
-  const CHIPS = { state: ['all', 'on', 'off'], source: ['all', 'declared', 'override'] };
-  let flags = {};
-  let file = { file: 'feature-flags.json.local', unsaved: false, overrides: {} };
-  let last = '';
-  let toastTimer;
+const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+const onOff = (v) => (v ? 'ON' : 'OFF');
+const saveKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘S' : 'Ctrl+S';
+document.querySelector('.save-key').textContent = saveKey;
+$('save').title = saveKey;
 
-  function toast(text, error = false) {
-    const el = $('toast');
-    el.textContent = text;
-    el.className = `toast show${error ? ' error' : ''}`;
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), error ? 5000 : 2500);
+async function call({ method, path, body }) {
+  const response = await fetch(path, {
+    method,
+    headers: body ? { 'Content-Type': 'application/json' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || `${method} ${path}: ${response.status}`);
+  return data;
+}
+
+async function load() {
+  const data = await call({ method: 'GET', path: 'api/flags?detail=1' });
+  const next = JSON.stringify(data);
+  if (next === snapshot) return;
+  snapshot = next;
+  state = data;
+  render();
+}
+
+async function act(requests, message) {
+  const before = state;
+  try {
+    for (const request of requests) await call(request);
+    await load();
+    note = message(before);
+  } catch (error) {
+    note = { text: escapeHtml(error.message), kind: 'error' };
+    await load().catch(() => {});
   }
+  render();
+}
 
-  async function call(method, path, body) {
-    const response = await fetch(path, {
-      method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    const data = await response.json().catch(() => ({}));
-    if (!response.ok) {
-      throw Object.assign(new Error(data.error || `${method} ${path}: ${response.status}`), { status: response.status });
-    }
-    return data;
+function flip(key) {
+  flashKey = key;
+  act([flipRequest(state, key)], (before) => {
+    const flag = state.flags[key];
+    const tail = isChanged(flag) ? ` (default ${onOff(flag.local)}), not saved yet` : ', its default again';
+    return {
+      text: `✓ <b>${escapeHtml(key)}</b> is now <b>${onOff(flag.enabled)}</b>${tail}.`,
+      kind: 'done',
+      undo: [restoreRequest(before, key)],
+    };
+  });
+}
+
+function save() {
+  if (!state || !canSave(state)) return;
+  act([SAVE], () => {
+    const n = overrideCount(state);
+    return {
+      text: n
+        ? `✓ Saved ${n} override${n === 1 ? '' : 's'} to ${escapeHtml(loadedFrom(state))}.`
+        : `✓ Saved: nothing differs from ${DEFAULTS_FILE}, so the overrides file is gone.`,
+      kind: 'done',
+    };
+  });
+}
+
+function resetAll() {
+  if (!state || !canReset(state)) return;
+  const n = overrideCount(state);
+  act([RESET_ALL], (before) => ({
+    text: `✓ Reset ${n} flag${n === 1 ? '' : 's'} to ${DEFAULTS_FILE}.${canSave(state) ? ' Save overrides to keep it.' : ''}`,
+    kind: 'done',
+    undo: restoreAllRequests(before),
+  }));
+}
+
+function undo() {
+  const requests = note?.undo;
+  note = null;
+  if (requests) act(requests, () => ({ text: '✓ Undone.', kind: 'done' }));
+}
+
+function markup(key, words) {
+  let html = escapeHtml(key);
+  for (const word of words) {
+    const w = escapeHtml(word);
+    const at = html.indexOf(w);
+    if (at >= 0) html = `${html.slice(0, at)}<mark>${w}</mark>${html.slice(at + w.length)}`;
   }
+  return html;
+}
 
-  async function load() {
-    const data = await call('GET', 'api/flags?detail=1');
-    // Re-render only on change, so a poll never steals keyboard focus.
-    const snapshot = JSON.stringify(data);
-    if (snapshot === last) return;
-    last = snapshot;
-    const { flags: next, ...rest } = data;
-    flags = next;
-    file = rest;
+function render() {
+  if (!state) return;
+  $('file').textContent = loadedFrom(state);
+  $('save').hidden = !canSave(state);
+  $('reset').hidden = !canReset(state);
+
+  const text = q.value.trim();
+  const matches = search(state, q.value);
+  if (cursor.index >= matches.keys.length) cursor = { ...cursor, index: Math.max(0, matches.keys.length - 1) };
+  const tgt = target(matches, cursor);
+  const total = Object.keys(state.flags).length;
+  $('n').textContent = text ? `${matches.keys.length} / ${total}` : `${total} flags`;
+
+  const status = $('status');
+  let kind = '';
+  let html;
+  if (state.error && !note) { kind = 'error'; html = `The overrides file was refused (${escapeHtml(state.error)}); serving the last good overrides.`; }
+  else if (note) { kind = note.kind; html = note.text + (note.undo?.length ? ' <button class="linkbtn" type="button" data-act="undo">Undo</button>' : ''); }
+  else if (!text && !cursor.picked) html = 'Type to find a flag. <kbd>↵</kbd> flips it when exactly one matches.';
+  else if (!matches.keys.length) { kind = 'none'; html = 'No flag matches.'; }
+  else if (tgt) { kind = 'one'; html = `<kbd>↵</kbd> turns <b>${escapeHtml(tgt)}</b> <b>${onOff(!state.flags[tgt].enabled)}</b>${isChanged(state.flags[tgt]) ? ' (its default)' : ''}`; }
+  else html = `${matches.keys.length} flags match. Keep typing, or pick one with <kbd>↑</kbd><kbd>↓</kbd>.`;
+  status.className = `status ${kind}`;
+  status.innerHTML = html;
+
+  const list = $('list');
+  if (!matches.keys.length) {
+    list.innerHTML = `<div class="empty">No flag matches <code>${escapeHtml(text)}</code>. Flag Pig serves exactly the flags in <code>${DEFAULTS_FILE}</code>.</div>`;
+  } else {
+    list.innerHTML = matches.keys.map((key, i) => {
+      const flag = state.flags[key];
+      return `<div class="it${key === tgt ? ' sel' : ''}${key === flashKey ? ' flash' : ''}" data-i="${i}">`
+        + `<span class="k">${markup(key, matches.words)}</span>`
+        + `<span class="was">${isChanged(flag) ? `default: ${flag.local ? 'on' : 'off'}` : ''}</span>`
+        + `<button class="sw" type="button" role="switch" aria-checked="${flag.enabled}" aria-label="${escapeHtml(key)}" data-flip="${escapeHtml(key)}" tabindex="-1"></button>`
+        + `<div class="d">${escapeHtml(flag.description ?? '')}</div></div>`;
+    }).join('');
+  }
+  flashKey = null;
+  if (cursor.picked) list.querySelector('.sel')?.scrollIntoView({ block: 'nearest' });
+}
+
+document.addEventListener('click', (event) => {
+  const el = event.target.closest('[data-act],[data-flip],.it');
+  if (!el || !state) return;
+  if (el.dataset.flip) return flip(el.dataset.flip);
+  if (el.dataset.act === 'undo') return undo();
+  if (el.classList.contains('it')) { cursor = { picked: true, index: Number(el.dataset.i) }; note = null; render(); q.focus(); }
+});
+$('save').addEventListener('click', save);
+$('reset').addEventListener('click', resetAll);
+
+q.addEventListener('input', () => { cursor = { picked: false, index: 0 }; note = null; render(); });
+q.addEventListener('keydown', (event) => {
+  if (!state) return;
+  const matches = search(state, q.value);
+  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+    event.preventDefault();
+    note = null;
+    cursor = move(matches, cursor, event.key === 'ArrowDown' ? 1 : -1);
     render();
-  }
-  const matches = (flag, state, source) =>
-    (state === 'all' || flag.enabled === (state === 'on')) && (source === 'all' || flag.source === source);
-
-  function renderChips() {
-    for (const group of document.querySelectorAll('[data-filter]')) {
-      const kind = group.dataset.filter;
-      group.replaceChildren(...CHIPS[kind].map((value) => {
-        const chip = document.createElement('button');
-        chip.className = 'chip';
-        chip.type = 'button';
-        const count = Object.values(flags).filter((f) =>
-          kind === 'state' ? matches(f, value, 'all') : matches(f, 'all', value)).length;
-        chip.innerHTML = `${value === 'all' ? (kind === 'state' ? 'All' : 'Any source') : value}<i>${count}</i>`;
-        chip.dataset.value = value;
-        chip.setAttribute('aria-pressed', String(filters[kind] === value));
-        chip.addEventListener('click', () => {
-          filters[kind] = value;
-          render();
-          group.querySelector(`[data-value="${value}"]`).focus();
-        });
-        return chip;
-      }));
-    }
-  }
-
-  function render() {
-    const all = Object.values(flags);
-    $('n-total').textContent = all.length;
-    $('n-on').textContent = all.filter((f) => f.enabled).length;
-    $('n-off').textContent = all.filter((f) => !f.enabled).length;
-    $('n-override').textContent = all.filter((f) => f.source === 'override').length;
-    renderFile();
-    renderChips();
-    const query = $('search').value.trim().toLowerCase();
-    const keys = Object.keys(flags).filter((key) => {
-      const f = flags[key];
-      const sdkText = f.sdkExperimental?.length ? `sdk @experimental ${f.sdkExperimental.join(' ')}` : '';
-      return (key.toLowerCase().includes(query) || (f.description ?? '').toLowerCase().includes(query) || sdkText.toLowerCase().includes(query))
-        && matches(f, filters.state, filters.source);
-    });
-    $('empty').hidden = keys.length > 0;
-    $('empty-text').textContent = all.length
-      ? 'No flags match. Clear the search or filters.'
-      : 'No declared flags: check feature-flags.json.';
-    $('rows').replaceChildren(...keys.map((key) => {
-      const flag = flags[key];
-      const li = document.createElement('li');
-      li.innerHTML = `<span class="key"></span><span class="badge ${flag.source}">${flag.source}</span>
-        <span class="state">${flag.enabled ? 'on' : 'off'}</span>
-        <span style="display:flex;gap:6px;align-items:center"><button class="switch" role="switch"></button>
-        <button class="icon reset" title="Drop the override: back to the declared local value" aria-label="Reset ${key}" ${flag.source === 'override' ? '' : 'hidden'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5"/></svg></button></span>`;
-      const keyEl = li.querySelector('.key');
-      keyEl.textContent = key;
-      if (flag.sdkExperimental?.length) {
-        const tag = document.createElement('span');
-        tag.className = 'sdk-tag';
-        tag.textContent = `SDK @experimental (${flag.sdkExperimental.length})`;
-        keyEl.append(tag);
-      }
-      if (flag.description) {
-        const desc = document.createElement('span');
-        desc.className = 'desc';
-        const saved = flag.saved === undefined ? '' : ` Saved override ${flag.saved ? 'on' : 'off'}.`;
-        desc.textContent = `${flag.description} Declared ${flag.local ? 'on' : 'off'}.${saved}`;
-        keyEl.append(desc);
-      }
-      if (flag.sdkExperimental?.length) {
-        const sdk = document.createElement('span');
-        sdk.className = 'desc';
-        sdk.textContent = `SDK: ${flag.sdkExperimental.join(', ')}`;
-        keyEl.append(sdk);
-      }
-      li.querySelector('.reset').addEventListener('click', () =>
-        act(() => call('POST', `api/flags/${encodeURIComponent(key)}/reset`), (r) => `${key} back to its local value, ${r.enabled ? 'on' : 'off'}`));
-      const toggle = li.querySelector('.switch');
-      toggle.setAttribute('aria-checked', String(flag.enabled));
-      toggle.setAttribute('aria-label', key);
-      toggle.addEventListener('click', () => {
-        const enabled = !flag.enabled;
-        toggle.setAttribute('aria-checked', String(enabled));
-        act(() => call('PUT', `api/flags/${encodeURIComponent(key)}`, { enabled }), `${key} ${enabled ? 'on' : 'off'}`);
-      });
-      return li;
-    }));
-  }
-
-  async function act(run, done) {
-    try {
-      const result = await run();
-      toast(typeof done === 'function' ? done(result) : done);
-    } catch (error) {
-      toast(error.message, true);
-    }
-    await load().catch((error) => toast(error.message, true));
-  }
-
-  function renderFile() {
-    const bar = $('file-bar');
-    const count = Object.keys(file.overrides ?? {}).length;
-    bar.className = `bar${file.error ? ' error' : file.unsaved ? ' unsaved' : ''}`;
-    const where = document.createElement('code');
-    where.textContent = file.file;
-    const text = file.error
-      ? `The overrides file was refused (${file.error}); serving the last good overrides. `
-      : file.unsaved
-        ? 'Unsaved changes: they last until flagPig restarts. Save writes them to '
-        : `${count} override${count === 1 ? '' : 's'}, saved in `;
-    $('file-text').replaceChildren(text, where);
-    $('save').disabled = !file.unsaved;
-    $('revert').disabled = !file.unsaved;
-    $('clear').disabled = count === 0;
-  }
-  const bulk = (action, done) => act(() => call('POST', `api/overrides/${action}`), done);
-  $('save').addEventListener('click', () => bulk('save', (r) => `Saved ${Object.keys(r.overrides).length} override(s)`));
-  $('clear').addEventListener('click', () => bulk('clear', 'Cleared every override; save to keep that'));
-  $('revert').addEventListener('click', () => bulk('revert', 'Back to the saved overrides'));
-  $('search').addEventListener('input', render);
-  document.addEventListener('keydown', (event) => {
-    if (event.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
-      event.preventDefault();
-      $('search').focus();
-    } else if (event.key === 'Escape' && document.activeElement === $('search')) {
-      $('search').value = '';
+  } else if (event.key === 'Enter') {
+    event.preventDefault();
+    const tgt = target(matches, cursor);
+    if (tgt) flip(tgt);
+    else if (matches.keys.length > 1) {
+      note = { text: `${matches.keys.length} flags match: pick one with <kbd>↑</kbd><kbd>↓</kbd> first, or keep typing.`, kind: '' };
       render();
     }
-  });
+  } else if (event.key === 'Escape') {
+    if (q.value || cursor.picked) { q.value = ''; cursor = { picked: false, index: 0 }; note = null; render(); }
+    else q.blur();
+  }
+});
+document.addEventListener('keydown', (event) => {
+  if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') { event.preventDefault(); save(); return; }
+  if (event.target.matches?.('input, textarea')) return;
+  if (event.key === '/') { event.preventDefault(); q.focus(); }
+});
 
-  load().catch((error) => toast(error.message, true));
-  // Flags the app or a service reads appear here as they are created.
-  setInterval(() => {
-    if (!document.hidden) load().catch(() => {});
-  }, 3000);
+function failed(error) {
+  note = { text: `Flag Pig is not answering: ${escapeHtml(error.message)}`, kind: 'error' };
+  if (state) render(); else { $('status').className = 'status error'; $('status').innerHTML = note.text; }
+}
+load().catch(failed);
+// Picks up changes made elsewhere (the CLI, devtools, the overrides file); renders only on change.
+setInterval(() => { if (!document.hidden) load().catch(() => {}); }, 3000);
+q.focus();
 </script>
 </body>
 </html>
