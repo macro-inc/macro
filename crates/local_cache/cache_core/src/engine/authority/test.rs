@@ -704,6 +704,58 @@ fn a_clearing_transition_empties_the_cache_but_keeps_identity_metadata() {
 }
 
 #[test]
+fn a_transition_to_the_settled_authority_changes_nothing_even_when_asked_to_clear() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let initial = engine.current_authority("viewer").await.unwrap();
+        let denied = engine
+            .transition_authority(
+                "viewer",
+                initial.generation,
+                "team:denied".into(),
+                true,
+                |_, _| {},
+            )
+            .await
+            .unwrap();
+        let thread = EntityKey("GraphqlSoupEmailThread:thread".into());
+        let content = Record {
+            fields: [("name".into(), CacheValue::String("fetched".into()))].into(),
+        };
+        engine
+            .storage
+            .put_batch(vec![(thread.clone(), content.clone())])
+            .await
+            .unwrap();
+        let storage_generation = engine.current_storage_generation().await.unwrap();
+        let revision = engine.current_revision();
+
+        let again = engine
+            .transition_authority(
+                "viewer",
+                denied.authority.generation,
+                "team:denied".into(),
+                true,
+                |_, _| {},
+            )
+            .await
+            .unwrap();
+
+        assert!(!again.changed);
+        assert_eq!(again.authority, denied.authority);
+        assert_eq!(engine.current_revision(), revision);
+        assert_eq!(
+            engine.current_storage_generation().await.unwrap(),
+            storage_generation
+        );
+        assert_eq!(
+            engine.storage().get_batch(&[thread]).await.unwrap(),
+            vec![Some(content)]
+        );
+    });
+}
+
+#[test]
 fn a_closed_marker_an_earlier_build_left_is_cleared_by_the_next_proof() {
     block_on(async {
         let mut engine = Engine::new(InMemoryStorage::new());

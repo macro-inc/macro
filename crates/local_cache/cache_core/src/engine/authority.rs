@@ -316,7 +316,9 @@ impl<S: Storage> Engine<S> {
     /// replayed against a newer generation. The application decides whether
     /// the change retires what the cache holds (`clear`). Without it the
     /// policy is recorded, and a first proof keeps the generation, so initial
-    /// non-denials preserve offline snapshots.
+    /// non-denials preserve offline snapshots. A proof of the settled
+    /// authority (ready, same policy and revision) changes nothing, whatever
+    /// `clear` says.
     ///
     /// A clearing transition empties the cache as an account change does, in
     /// the same storage transaction that records the new generation, so no
@@ -352,12 +354,7 @@ impl<S: Storage> Engine<S> {
         if current.generation != expected || policy.is_empty() {
             return Err(EngineError::StaleAuthority);
         }
-        // Earlier builds wrote a closed marker before a selective cleanup;
-        // one an interruption left still owes its clear, whatever proof
-        // follows it.
-        let clear = clear || (current.policy.is_some() && !current.ready);
-        if !clear
-            && current.ready
+        if current.ready
             && current.policy.as_ref() == Some(&policy)
             && current.visibility_revision == visibility_revision
         {
@@ -368,6 +365,10 @@ impl<S: Storage> Engine<S> {
                 changed: false,
             });
         }
+        // Earlier builds wrote a closed marker before a selective cleanup;
+        // one an interruption left still owes its clear, whatever proof
+        // follows it.
+        let clear = clear || (current.policy.is_some() && !current.ready);
         let keep_generation = !clear
             && (current.policy.is_none()
                 || (current.ready && current.policy.as_ref() == Some(&policy)));

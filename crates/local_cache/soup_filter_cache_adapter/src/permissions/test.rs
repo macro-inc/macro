@@ -440,6 +440,74 @@ fn a_denial_clears_the_cache_like_an_account_change_and_a_regrant_keeps_what_fol
     });
 }
 
+/// Access is checked again on every reconnect. When it is still denied, the
+/// check changes nothing: a new generation would retire the session again,
+/// restart every load in flight and reconnect, which checks access again.
+#[test]
+fn a_denial_proven_again_keeps_the_generation_and_what_followed_it() {
+    block_on(async {
+        let mut engine = Engine::new(InMemoryStorage::new());
+        let initial = engine.current_authority("profile").await.unwrap();
+        let allowed = transition_crm_authority(
+            &mut engine,
+            "profile",
+            initial.generation,
+            "team:allowed".into(),
+        )
+        .await
+        .unwrap();
+        let denied = transition_crm_authority(
+            &mut engine,
+            "profile",
+            allowed.authority.generation,
+            "team:denied".into(),
+        )
+        .await
+        .unwrap();
+        assert!(denied.changed);
+        engine
+            .write_query(
+                None,
+                THREAD_QUERY,
+                None,
+                &Default::default(),
+                &thread("fetched while denied"),
+                None,
+            )
+            .await
+            .unwrap();
+        assert!(matches!(
+            engine
+                .read_query(Some(7), THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Hit { .. }
+        ));
+        let revision = engine.current_revision();
+
+        let again = transition_crm_authority(
+            &mut engine,
+            "profile",
+            denied.authority.generation,
+            "team:denied".into(),
+        )
+        .await
+        .unwrap();
+
+        assert!(!again.changed);
+        assert_eq!(again.authority.generation, denied.authority.generation);
+        assert!(again.affected_ops.is_empty());
+        assert_eq!(engine.current_revision(), revision);
+        assert!(matches!(
+            engine
+                .read_query(Some(7), THREAD_QUERY, None, &Default::default())
+                .await
+                .unwrap(),
+            ReadResult::Hit { .. }
+        ));
+    });
+}
+
 #[test]
 fn a_denial_keeps_queued_writes_and_a_queued_draft_saves_attachment_recovery() {
     block_on(async {
