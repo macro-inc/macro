@@ -114,21 +114,17 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
   });
   // The prompt the reply below answers, pinned once it scrolls out of view so
   // a long reply never sends the reader hunting back up for what they asked.
-  // Touch pins none: the prompt scrolls away so nothing covers the reply.
+  // Its bubble turns into the pin as it scrolls away (`ui/PinnedPrompt`).
   const prompt = createMemo(() => {
-    const latest = isTouchDevice() ? undefined : latestPrompt(messages());
+    const latest = latestPrompt(messages());
     if (!latest) return undefined;
     const { message, text } = latest;
     return { key: `${message.agentSessionId}:${message.key}`, text };
   });
-  const pinnedPrompt = () => {
-    const current = prompt();
-    const state = scrollState();
-    if (!current || !state?.didInitialScroll) return undefined;
-    return isAboveView(keys(), current.key, state.visibleRange?.first)
-      ? current
-      : undefined;
-  };
+  const [promptPinned, setPromptPinned] = createSignal(false);
+  // Below the floating touch header, where the transcript's own inset starts.
+  const pinTop = () =>
+    isTouchDevice() ? (splitPanel?.contentOffsetTop() ?? 0) + 8 : 8;
   let positionedTarget: AgentMessageTarget | undefined;
   // Navigation is an external effect. Wait for both log hydration and the
   // virtual list's layout; subsequent live folds must not repeat the jump.
@@ -224,6 +220,7 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
                 <div
                   class="macro-message-width mx-auto px-4 pb-4 min-w-0 rounded-lg"
                   classList={{ 'bg-accent/10': highlightedId() === id }}
+                  data-prompt-row={id === prompt()?.key ? id : undefined}
                   data-search-target={
                     highlightedId() === id ? 'true' : undefined
                   }
@@ -238,13 +235,25 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
           </Show>
         )}
       </ThreadList>
-      <Show when={pinnedPrompt()}>
-        {(pinned) => (
+      <Show when={scrollState()?.didInitialScroll && prompt()}>
+        {(current) => (
           <PinnedPrompt
-            text={pinned().text}
+            container={transcriptEl()}
+            promptKey={current().key}
+            text={current().text}
+            top={pinTop()}
+            isAboveView={() =>
+              isAboveView(
+                keys(),
+                current().key,
+                scrollState()?.visibleRange?.first
+              )
+            }
+            layoutTick={scrollState}
+            onPinnedChange={setPromptPinned}
             onSelect={() => {
               setHighlightedId(undefined);
-              navigation()?.scrollToMessage(pinned().key, {
+              navigation()?.scrollToMessage(current().key, {
                 align: 'start',
                 userIntent: 'up',
               });
@@ -254,7 +263,7 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
       </Show>
       <ScrollToBottomOverlay
         scrollState={scrollState}
-        desktopTop={pinnedPrompt() ? 56 : undefined}
+        desktopTop={promptPinned() ? 56 : undefined}
         onScrollToBottom={(behavior) => {
           setHighlightedId(undefined);
           navigation()?.scrollToLatest(behavior);

@@ -1,6 +1,11 @@
 import type { FoldedMessage } from '@service-agent-fold/generated/types';
 import { describe, expect, it } from 'vitest';
-import { isAboveView, latestPrompt } from './pinned-prompt';
+import {
+  isAboveView,
+  latestPrompt,
+  pinFrame,
+  pinProgress,
+} from './pinned-prompt';
 
 const message = (
   turn: number,
@@ -104,5 +109,41 @@ describe('isAboveView', () => {
 
   it('is false without a laid-out view', () => {
     expect(isAboveView(keys, 'a', undefined)).toBe(false);
+  });
+});
+
+describe('pinProgress', () => {
+  it('runs from the bubble ending a distance below the pin to reaching it', () => {
+    expect(pinProgress(200, 100, 60)).toBe(0);
+    expect(pinProgress(160, 100, 60)).toBe(0);
+    expect(pinProgress(130, 100, 60)).toBeCloseTo(0.5);
+    expect(pinProgress(100, 100, 60)).toBe(1);
+    expect(pinProgress(-400, 100, 60)).toBe(1);
+  });
+});
+
+describe('pinFrame', () => {
+  const bubble = { left: 100, top: 300, width: 200, height: 80 };
+  const pin = { left: 140, top: 8, width: 160, height: 36 };
+
+  it('starts on the bubble and lands on the pin', () => {
+    const start = pinFrame(bubble, 24, pin, 0);
+    expect(start.rect).toEqual(bubble);
+    expect(start.radius).toBe(24);
+    expect(start.contentOpacity).toBe(1);
+    expect(start.lineOpacity).toBe(0);
+    const end = pinFrame(bubble, 24, pin, 1);
+    expect(end.rect).toEqual(pin);
+    expect(end.radius).toBe(18);
+    expect(end.contentOpacity).toBe(0);
+    expect(end.lineOpacity).toBe(1);
+  });
+
+  it('crosses the bubble content out before the pin text comes in', () => {
+    const mid = pinFrame(bubble, 24, pin, 0.3);
+    expect(mid.contentOpacity).toBeGreaterThan(0);
+    expect(mid.lineOpacity).toBe(0);
+    expect(mid.rect.top).toBeLessThan(bubble.top);
+    expect(mid.rect.top).toBeGreaterThan(pin.top);
   });
 });

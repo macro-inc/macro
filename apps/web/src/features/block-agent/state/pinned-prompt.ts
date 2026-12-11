@@ -54,3 +54,70 @@ export function isAboveView(
   const first = keys.indexOf(firstVisible);
   return index >= 0 && first >= 0 && index < first;
 }
+
+export type Rect = { left: number; top: number; width: number; height: number };
+
+/**
+ * How far the prompt has turned into the pinned line, 0 to 1, as a function
+ * of scroll alone: 0 while the prompt's bubble ends at least `distance` below
+ * the pin, 1 once its bottom reaches the pin's. Scrolling back runs it in
+ * reverse, so the morph tracks the finger frame by frame.
+ */
+export function pinProgress(
+  bubbleBottom: number,
+  pinBottom: number,
+  distance: number
+): number {
+  if (distance <= 0) return bubbleBottom <= pinBottom ? 1 : 0;
+  return clamp01((pinBottom + distance - bubbleBottom) / distance);
+}
+
+/** One frame of the morph from the bubble in the transcript to the pin. */
+export type PinFrame = {
+  rect: Rect;
+  radius: number;
+  /** The bubble's own content, fading out as the shape shrinks. */
+  contentOpacity: number;
+  /** The one-line pin text, fading in as the shape lands. */
+  lineOpacity: number;
+  /** The pin's lift off the transcript. */
+  shadowOpacity: number;
+};
+
+export function pinFrame(
+  bubble: Rect,
+  bubbleRadius: number,
+  pin: Rect,
+  progress: number
+): PinFrame {
+  const t = easeInOut(clamp01(progress));
+  return {
+    rect: {
+      left: lerp(bubble.left, pin.left, t),
+      top: lerp(bubble.top, pin.top, t),
+      width: lerp(bubble.width, pin.width, t),
+      height: lerp(bubble.height, pin.height, t),
+    },
+    radius: lerp(bubbleRadius, pin.height / 2, t),
+    contentOpacity: 1 - smoothstep(0, 0.5, progress),
+    lineOpacity: smoothstep(0.45, 1, progress),
+    shadowOpacity: smoothstep(0.3, 1, progress),
+  };
+}
+
+function clamp01(value: number): number {
+  return Math.min(1, Math.max(0, value));
+}
+
+function lerp(from: number, to: number, t: number): number {
+  return from + (to - from) * t;
+}
+
+function easeInOut(t: number): number {
+  return t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+}
+
+function smoothstep(edge0: number, edge1: number, value: number): number {
+  const t = clamp01((value - edge0) / (edge1 - edge0));
+  return t * t * (3 - 2 * t);
+}

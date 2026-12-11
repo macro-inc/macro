@@ -277,7 +277,10 @@ export type {
   TreeRailsProps,
 } from './components/TreeRails';
 export { RailElbow, RailLine, TreeRails } from './components/TreeRails';
-export { UserMessageBubble } from './components/UserMessageBubble';
+export {
+  UserMessageBubble,
+  UserMessageBubbleSurface,
+} from './components/UserMessageBubble';
 export { RowActionFade } from './RowActionFade';
 export { copyFromMenu } from './utils/announce-copied';
 export { cn } from './utils/classname';
