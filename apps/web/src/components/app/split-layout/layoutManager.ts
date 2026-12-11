@@ -522,6 +522,8 @@ export type SplitHandle<TMeta extends ComponentMeta = ComponentMeta> = {
     next: SplitContent;
     mergeHistory?: boolean;
     referredFrom?: ReferredFrom;
+    /** Show a shell here even while another split shows it. */
+    allowDuplicate?: boolean;
   }) => void;
   /**
    * Point this split at a new id for the same mounted surface without remounting it.
@@ -734,6 +736,18 @@ export function createSplitLayout(
   onCleanup(unregisterContentInstances);
   const canOpenContent = (content: SplitContent, owner?: SplitId) =>
     !contentInstances.isOpenElsewhere(contentIdentity(content), owner);
+
+  /**
+   * Whether `content` lands on its shell's own claim (Notifications' list),
+   * not on an entity the shell hosts (a CRM record in Customers). Only an open
+   * aimed at a split (its header's view switcher) may duplicate the former
+   * there; the rail and Go To bring up the split already showing it, and an
+   * entity always stays in the one split that shows it.
+   */
+  const claimsItsShell = (content: SplitContent) =>
+    content.type === 'component' &&
+    claimOf(router.routes, toLocation(content).route) ===
+      `component:${content.id}`;
 
   // An open that reuses a view gives it the keyboard, as a new split takes
   // focus: otherwise focus stays where the open started, in a split that is
@@ -1043,14 +1057,19 @@ export function createSplitLayout(
   function navigateSplit(
     id: SplitId,
     content: SplitContent,
-    navigateOptions: { replace?: boolean; referredFrom?: ReferredFrom } = {}
+    navigateOptions: {
+      replace?: boolean;
+      referredFrom?: ReferredFrom;
+      allowDuplicate?: boolean;
+    } = {}
   ): MaybePromise<NavigationResult> {
-    const { replace, referredFrom } = navigateOptions;
+    const { replace, referredFrom, allowDuplicate } = navigateOptions;
     const target = { location: toLocation(content) };
 
     return router.navigatePane(paneOf(id), target, {
       ...entryOptionsOf(content, { referredFrom }),
       replace,
+      allowDuplicate,
     });
   }
 
@@ -1115,9 +1134,10 @@ export function createSplitLayout(
       next: SplitContent;
       mergeHistory?: boolean;
       referredFrom?: ReferredFrom;
+      allowDuplicate?: boolean;
     }
   ) {
-    const { next, mergeHistory, referredFrom } = options;
+    const { next, mergeHistory, referredFrom, allowDuplicate } = options;
     if (!findSplitById(id))
       return console.error(`Split with id ${id} not found`);
 
@@ -1128,7 +1148,11 @@ export function createSplitLayout(
     }
 
     fireAndForget(
-      navigateSplit(id, content, { replace: mergeHistory, referredFrom }),
+      navigateSplit(id, content, {
+        replace: mergeHistory,
+        referredFrom,
+        allowDuplicate,
+      }),
       'split-layout'
     );
   }
@@ -1413,8 +1437,13 @@ export function createSplitLayout(
         backTo(currentSplit.id, predicate),
       reset: (options) => reset(currentSplit.id, options),
       goForward: () => forward(currentSplit.id),
-      replace: ({ next, mergeHistory = false, referredFrom }) =>
-        replace(currentSplit.id, { next, mergeHistory, referredFrom }),
+      replace: ({ next, mergeHistory = false, referredFrom, allowDuplicate }) =>
+        replace(currentSplit.id, {
+          next,
+          mergeHistory,
+          referredFrom,
+          allowDuplicate,
+        }),
       adoptContentId: ({ type, nextId }) =>
         adoptContentId(currentSplit.id, type, nextId),
       removeFromHistory: (predicate: (content: SplitContent) => boolean) => {
@@ -2030,6 +2059,10 @@ export function createSplitLayout(
         next: content,
         referredFrom: options.referredFrom ?? null,
         mergeHistory: options.mergeHistory,
+        allowDuplicate:
+          options.allowDuplicate &&
+          options.handle !== undefined &&
+          claimsItsShell(content),
       });
 
       return { status: 'opened', split: splitHandle, sourceOwner };
