@@ -158,9 +158,19 @@ pub struct SiblingWakeHold {
 }
 
 impl SiblingWakeHold {
+    /// Maximum time an earlier sibling completion waits for running siblings in
+    /// the same wave before waking the parent anyway.
+    pub const MAX_HOLD: TimeDelta = TimeDelta::seconds(10);
+
     /// Snapshot when the oldest sibling that can still contribute started.
     pub fn new(oldest_outstanding: DateTime<Utc>) -> Self {
         Self { oldest_outstanding }
+    }
+
+    /// Timestamp when the oldest still-running sibling in this parent started.
+    #[must_use]
+    pub fn oldest_outstanding(self) -> DateTime<Utc> {
+        self.oldest_outstanding
     }
 
     /// Decide using the first result's persisted creation time. Unknown
@@ -172,7 +182,7 @@ impl SiblingWakeHold {
         mut events: impl Iterator<Item = Option<&'a Notification>>,
     ) -> bool {
         self.oldest_outstanding <= first_result
-            && (TimeDelta::zero()..TimeDelta::seconds(10))
+            && (TimeDelta::zero()..Self::MAX_HOLD)
                 .contains(&now.signed_duration_since(first_result))
             && events.all(|event| {
                 matches!(
@@ -181,6 +191,13 @@ impl SiblingWakeHold {
                 )
             })
     }
+}
+
+/// Non-blocking poke to drain persisted notifications for a session now,
+/// without waiting for the periodic recovery sweep.
+pub trait NotificationWakeTrigger: Send + Sync + 'static {
+    /// Request an immediate notification drain for `session`.
+    fn wake(&self, session: AgentSessionId);
 }
 
 /// Object-safe outbox used by the serialized harness worker.

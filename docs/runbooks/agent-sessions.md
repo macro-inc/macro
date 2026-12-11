@@ -68,10 +68,14 @@ with no extra feature flag). Sessions without `subagent-orchestrator` never
 delegate subagents and skip the sibling hold lock-free (`None`), keeping
 Flag-OFF wake delivery unchanged.
 
-The harness persists each child result as it becomes available. A fresh
-child-only wake can wait up to ten seconds from the first stored result
-while an earlier sibling is still active. An explicit prompt, a mixed event
-batch, or recovery of an already bound action can proceed earlier.
+The harness persists each child result as it becomes available. When the final
+sibling settles (or a suppressed stop clears the last pending sibling), the
+subagent service pushes an immediate `DrainNotifications` wake with no poll
+wait or debounce. While an earlier sibling is still active, a fresh child-only
+wake can wait up to ten seconds from the first stored result and arms a bounded
+deadline wake timer at hold expiry, with `recover_notifications` as the durable
+fallback. An explicit prompt, a mixed event batch, or recovery of an already
+bound action can proceed earlier.
 
 Pending sibling state is process-local, so a restart can release an existing
 outbox entry before its siblings finish. A write admitted before a competing

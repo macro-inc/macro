@@ -16,7 +16,7 @@
 use std::collections::HashMap;
 use std::pin::Pin;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use agent_fold_core::lifecycle::LifecycleFold;
@@ -37,7 +37,8 @@ use tracing::Instrument as _;
 
 use crate::model::{AgentSessionId, SessionSource, SessionVisibility, StoredAgentSessionLog};
 use crate::notifications::{
-    NotificationService, PendingNotification, ProduceNotification, SiblingWakeHold,
+    NotificationService, NotificationWakeTrigger, PendingNotification, ProduceNotification,
+    SiblingWakeHold,
 };
 use crate::ports::SessionTurnObserver;
 use crate::routines::{
@@ -603,6 +604,17 @@ impl LiveSubagentRecord {
     }
 }
 
+/// Small safety margin added to [`SiblingWakeHold::MAX_HOLD`] when arming a
+/// per-parent deadline wake timer so the wake fires strictly after hold expiry.
+const WAKE_DEADLINE_SLACK: Duration = Duration::from_millis(50);
+
+struct ScheduledWake {
+    id: u64,
+    deadline: tokio::time::Instant,
+    max_deadline: tokio::time::Instant,
+    cancel: CancellationToken,
+}
+
 /// Hears child runs' turns progress and end, as one more [`SessionTurnObserver`]
 /// in the harness's chain. Each watch is registered before the run is prompted,
 /// so no end is missed, and removed when it fires or its waiter gives up.
@@ -621,6 +633,18 @@ pub struct SubagentTurnWatch {
     parent_events: DashMap<AgentSessionId, Arc<tokio::sync::Notify>>,
     pending_notifications: DashMap<AgentSessionId, std::sync::Mutex<Vec<ProduceNotification>>>,
     completion_gates: DashMap<AgentSessionId, Arc<Mutex<()>>>,
+    /// At most one coalesced deadline wake timer per parent while an earlier
+    /// sibling completion is held by [`SiblingWakeHold`].
+    wake_deadlines: DashMap<AgentSessionId, ScheduledWake>,
+    next_deadline_id: AtomicU64,
+}
+
+impl Drop for SubagentTurnWatch {
+    fn drop(&mut self) {
+        for entry in &self.wake_deadlines {
+            entry.cancel.cancel();
+        }
+    }
 }
 
 /// An owned registered watch that can move into a detached background task;
@@ -751,6 +775,110 @@ impl SubagentTurnWatch {
         Some(SiblingWakeHold::new(oldest_outstanding))
     }
 
+    /// Cancel and remove any pending hold-expiry wake timer for `parent`.
+    fn cancel_wake_deadline(&self, parent: AgentSessionId) -> bool {
+        if let Some((_, scheduled)) = self.wake_deadlines.remove(&parent) {
+            scheduled.cancel.cancel();
+            true
+        } else {
+            false
+        }
+    }
+
+    /// Ensure a bounded wake timer is armed for `parent` so a completion held
+    /// by [`SiblingWakeHold`] wakes the parent right at hold expiry without
+    /// waiting for the background recovery ticker.
+    ///
+    /// Keeps the earliest armed deadline (matching `SiblingWakeHold`'s expiry
+    /// from the first unclaimed result) while remembering the latest deferred
+    /// deadline so a later completion still wakes cleanly if a real user prompt
+    /// consumes the earlier result first.
+    fn schedule_wake_deadline(
+        self: &Arc<Self>,
+        parent: AgentSessionId,
+        wake_trigger: &Arc<dyn NotificationWakeTrigger>,
+    ) {
+        let hold = SiblingWakeHold::MAX_HOLD
+            .to_std()
+            .unwrap_or(Duration::from_secs(10));
+        let target = tokio::time::Instant::now() + hold + WAKE_DEADLINE_SLACK;
+        self.arm_wake_deadline_at(parent, target, wake_trigger);
+    }
+
+    fn arm_wake_deadline_at(
+        self: &Arc<Self>,
+        parent: AgentSessionId,
+        target: tokio::time::Instant,
+        wake_trigger: &Arc<dyn NotificationWakeTrigger>,
+    ) {
+        use dashmap::mapref::entry::Entry;
+
+        let spawned = match self.wake_deadlines.entry(parent) {
+            Entry::Occupied(mut occupied) => {
+                let existing = occupied.get_mut();
+                if existing.deadline <= target {
+                    if target > existing.max_deadline {
+                        existing.max_deadline = target;
+                    }
+                    None
+                } else {
+                    let prev_max = existing.max_deadline.max(target);
+                    existing.cancel.cancel();
+                    let id = self.next_deadline_id.fetch_add(1, Ordering::Relaxed);
+                    let cancel = CancellationToken::new();
+                    occupied.insert(ScheduledWake {
+                        id,
+                        deadline: target,
+                        max_deadline: prev_max,
+                        cancel: cancel.clone(),
+                    });
+                    Some((id, cancel))
+                }
+            }
+            Entry::Vacant(vacant) => {
+                let id = self.next_deadline_id.fetch_add(1, Ordering::Relaxed);
+                let cancel = CancellationToken::new();
+                vacant.insert(ScheduledWake {
+                    id,
+                    deadline: target,
+                    max_deadline: target,
+                    cancel: cancel.clone(),
+                });
+                Some((id, cancel))
+            }
+        };
+
+        let Some((id, cancel)) = spawned else {
+            return;
+        };
+
+        let watch = Arc::downgrade(self);
+        let wake_trigger = Arc::clone(wake_trigger);
+        tokio::spawn(async move {
+            tokio::select! {
+                () = cancel.cancelled() => return,
+                () = tokio::time::sleep_until(target) => {}
+            }
+            if cancel.is_cancelled() {
+                return;
+            }
+            let Some(watch) = watch.upgrade() else {
+                return;
+            };
+            let removed = match watch.wake_deadlines.entry(parent) {
+                Entry::Occupied(occupied) if occupied.get().id == id => Some(occupied.remove()),
+                _ => None,
+            };
+            let Some(entry) = removed else {
+                return;
+            };
+            wake_trigger.wake(parent);
+            if entry.max_deadline > entry.deadline && watch.sibling_wake_hold(parent).is_some() {
+                watch.arm_wake_deadline_at(parent, entry.max_deadline, &wake_trigger);
+            }
+        });
+    }
+
     fn push_pending_notification(&self, parent: AgentSessionId, notification: ProduceNotification) {
         let entry = self.pending_notifications.entry(parent).or_default();
         entry
@@ -856,6 +984,7 @@ pub struct SubagentRunService<Sessions, Repo> {
     repo: Arc<Repo>,
     watch: Arc<SubagentTurnWatch>,
     notifications: Option<Arc<NotificationService>>,
+    wake_trigger: Option<Arc<dyn NotificationWakeTrigger>>,
     models: SubagentModels,
     bot: bot_id::BotId,
     passive_inline_beat: Duration,
@@ -877,6 +1006,7 @@ impl<Sessions, Repo> SubagentRunService<Sessions, Repo> {
             repo: Arc::new(repo),
             watch,
             notifications: None,
+            wake_trigger: None,
             models,
             bot,
             passive_inline_beat: PASSIVE_INLINE_BEAT,
@@ -889,6 +1019,14 @@ impl<Sessions, Repo> SubagentRunService<Sessions, Repo> {
     /// wake their parent session reactively when they finish.
     pub fn with_notifications(mut self, notifications: Arc<NotificationService>) -> Self {
         self.notifications = Some(notifications);
+        self
+    }
+
+    /// Wire a non-blocking push-wake trigger so durable subagent completions
+    /// wake their parent session immediately (or right at [`SiblingWakeHold`]
+    /// expiry) instead of waiting for periodic notification recovery.
+    pub fn with_wake_trigger(mut self, trigger: Arc<dyn NotificationWakeTrigger>) -> Self {
+        self.wake_trigger = Some(trigger);
         self
     }
 
@@ -1083,6 +1221,12 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         {
             self.watch.remove_live(&run_id);
             self.watch.notify_parent(command.parent);
+            if self.durable_wakes && self.watch.sibling_wake_hold(command.parent).is_none() {
+                self.watch.cancel_wake_deadline(command.parent);
+                if let Some(wake_trigger) = &self.wake_trigger {
+                    wake_trigger.wake(command.parent);
+                }
+            }
             return Err(SubagentRunError::Start(error));
         }
 
@@ -1237,6 +1381,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         let sessions = Arc::clone(&self.sessions);
         let live_watch = Arc::clone(&self.watch);
         let notifications = self.notifications.clone();
+        let wake_trigger = self.wake_trigger.clone();
         let coalesce_window = self.coalesce_window;
         let durable_wakes = self.durable_wakes;
         // Created synchronously so the background launch span inherits the
@@ -1263,6 +1408,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
                     finalize_and_notify(
                         &live_watch,
                         notifications.as_ref(),
+                        wake_trigger.as_ref(),
                         coalesce_window,
                         durable_wakes,
                         parent,
@@ -1300,6 +1446,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
                     finalize_and_notify(
                         &live_watch,
                         notifications.as_ref(),
+                        wake_trigger.as_ref(),
                         coalesce_window,
                         durable_wakes,
                         parent,
@@ -1331,6 +1478,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
                     finalize_and_notify(
                         &live_watch,
                         notifications.as_ref(),
+                        wake_trigger.as_ref(),
                         coalesce_window,
                         durable_wakes,
                         parent,
@@ -1354,6 +1502,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
                     sessions,
                     live_watch,
                     notifications,
+                    wake_trigger,
                     coalesce_window,
                     durable_wakes,
                     parent,
@@ -1384,6 +1533,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         let sessions = Arc::clone(&self.sessions);
         let live_watch = Arc::clone(&self.watch);
         let notifications = self.notifications.clone();
+        let wake_trigger = self.wake_trigger.clone();
         let coalesce_window = self.coalesce_window;
         let durable_wakes = self.durable_wakes;
 
@@ -1391,6 +1541,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
             sessions,
             live_watch,
             notifications,
+            wake_trigger,
             coalesce_window,
             durable_wakes,
             parent,
@@ -1459,6 +1610,7 @@ async fn watch_and_notify<Sessions: RoutineSessions>(
     sessions: Arc<Sessions>,
     live_watch: Arc<SubagentTurnWatch>,
     notifications: Option<Arc<NotificationService>>,
+    wake_trigger: Option<Arc<dyn NotificationWakeTrigger>>,
     coalesce_window: Duration,
     durable_wakes: bool,
     parent: AgentSessionId,
@@ -1474,6 +1626,7 @@ async fn watch_and_notify<Sessions: RoutineSessions>(
     finalize_and_notify(
         &live_watch,
         notifications.as_ref(),
+        wake_trigger.as_ref(),
         coalesce_window,
         durable_wakes,
         parent,
@@ -1489,8 +1642,9 @@ async fn watch_and_notify<Sessions: RoutineSessions>(
 
 #[allow(clippy::too_many_arguments)]
 async fn finalize_and_notify(
-    live_watch: &SubagentTurnWatch,
+    live_watch: &Arc<SubagentTurnWatch>,
     notifications: Option<&Arc<NotificationService>>,
+    wake_trigger: Option<&Arc<dyn NotificationWakeTrigger>>,
     coalesce_window: Duration,
     durable_wakes: bool,
     parent: AgentSessionId,
@@ -1521,6 +1675,7 @@ async fn finalize_and_notify(
     };
 
     let mut completion_guard = None;
+    let mut persisted_window: Option<(DateTime<Utc>, DateTime<Utc>)> = None;
     if !suppressed && let Some(notifications) = notifications {
         let summary = clip(&result, NOTIFICATION_SUMMARY_CHARS).0;
         let event = NotificationEvent::SubagentFinished {
@@ -1543,12 +1698,16 @@ async fn finalize_and_notify(
             wake: true,
         };
         if durable_wakes {
+            let persisted_before = Utc::now();
             let Some((guard, publication)) =
                 persist_completion(notifications, live_watch, run_id, action_id, input).await
             else {
                 return;
             };
-            if publication == CompletionPublication::Failed {
+            let persisted_after = Utc::now();
+            if publication == CompletionPublication::Settled {
+                persisted_window = Some((persisted_before, persisted_after));
+            } else {
                 status = SubagentRunStatus::Failed;
                 result = format!(
                     "Could not notify the parent. The child result is available in the run. {result}"
@@ -1560,6 +1719,7 @@ async fn finalize_and_notify(
         }
     }
 
+    let mut cleared_pending = false;
     if let Some(mut record) = live_watch.live.get_mut(&run_id)
         && record.action_id == action_id
     {
@@ -1568,12 +1728,43 @@ async fn finalize_and_notify(
             record.finished_at = Some(Utc::now());
             record.result_preview = Some(clip(&result, SNIPPET_CHARS).0);
         }
-        record.pending_wake_since = None;
+        cleared_pending = record.pending_wake_since.take().is_some();
     }
     live_watch.notify_parent(parent);
     drop(completion_guard);
 
-    if suppressed || durable_wakes {
+    if durable_wakes {
+        if let Some(wake_trigger) = wake_trigger {
+            match live_watch.sibling_wake_hold(parent) {
+                None => {
+                    // Last (or only) sibling just settled: cancel any hold-expiry
+                    // timer and wake the parent immediately with zero poll wait
+                    // or debounce.
+                    let had_timer = live_watch.cancel_wake_deadline(parent);
+                    if persisted_window.is_some() || cleared_pending || had_timer {
+                        wake_trigger.wake(parent);
+                    }
+                }
+                Some(hold) => {
+                    if let Some((persisted_before, persisted_after)) = persisted_window {
+                        // A later-wave sibling started after this completion will
+                        // not hold it, so wake immediately; if an earlier-wave
+                        // sibling is still running, arm a bounded hold-expiry timer
+                        // so delivery never depends on periodic recovery polling.
+                        if hold.oldest_outstanding() > persisted_before {
+                            wake_trigger.wake(parent);
+                        }
+                        if hold.oldest_outstanding() <= persisted_after {
+                            live_watch.schedule_wake_deadline(parent, wake_trigger);
+                        }
+                    }
+                }
+            }
+        }
+        return;
+    }
+
+    if suppressed {
         return;
     }
 
@@ -2183,6 +2374,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
             } else {
                 None
             };
+            let mut cleared_pending = false;
             if let Some(mut record) = self.watch.live.get_mut(&run_id) {
                 if completion_guard.is_some() {
                     action_id = record.action_id;
@@ -2191,7 +2383,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                 record.finished_at = Some(Utc::now());
                 record.suppressed_wakeup = !notify_parent;
                 if !notify_parent {
-                    record.pending_wake_since = None;
+                    cleared_pending = record.pending_wake_since.take().is_some();
                 }
                 record.result_preview = Some("Stopped.".to_owned());
                 record.startup_cancel.cancel();
@@ -2199,6 +2391,16 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
             // Suppression is recorded before sending the runtime control.
             drop(completion_guard);
             self.watch.notify_parent(parent);
+            if self.durable_wakes
+                && !notify_parent
+                && cleared_pending
+                && self.watch.sibling_wake_hold(parent).is_none()
+            {
+                self.watch.cancel_wake_deadline(parent);
+                if let Some(wake_trigger) = &self.wake_trigger {
+                    wake_trigger.wake(parent);
+                }
+            }
 
             let action = RoutineSessionAction {
                 owner: owner.clone(),
@@ -2316,6 +2518,12 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                     && record.action_id == action_id
                 {
                     record.pending_wake_since = None;
+                }
+                if self.durable_wakes && self.watch.sibling_wake_hold(parent).is_none() {
+                    self.watch.cancel_wake_deadline(parent);
+                    if let Some(wake_trigger) = &self.wake_trigger {
+                        wake_trigger.wake(parent);
+                    }
                 }
                 return Err(SubagentRunError::Start(error));
             }

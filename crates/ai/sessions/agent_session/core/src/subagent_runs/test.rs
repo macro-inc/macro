@@ -2090,3 +2090,323 @@ async fn stop_with_notify_parent_during_startup_error_keeps_cancelled_status() {
         other => panic!("unexpected notification event: {other:?}"),
     }
 }
+
+#[derive(Default)]
+struct RecordingWakeTrigger {
+    woken: Mutex<Vec<AgentSessionId>>,
+    notify: tokio::sync::Notify,
+}
+
+impl RecordingWakeTrigger {
+    async fn wait_for(&self, count: usize) {
+        loop {
+            let notified = self.notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+            if self.woken.lock().unwrap().len() >= count {
+                return;
+            }
+            notified.await;
+        }
+    }
+}
+
+impl crate::notifications::NotificationWakeTrigger for RecordingWakeTrigger {
+    fn wake(&self, session: AgentSessionId) {
+        self.woken.lock().unwrap().push(session);
+        self.notify.notify_waiters();
+    }
+}
+
+#[tokio::test]
+async fn final_durable_sibling_wakes_parent_immediately_without_poll_or_debounce() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let store = Arc::new(RecordingNotifications::default());
+    let wake_trigger = Arc::new(RecordingWakeTrigger::default());
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())))
+    .with_durable_wakes(true)
+    .with_wake_trigger(wake_trigger.clone());
+
+    let parent = AgentSessionId::new();
+    let unrelated = AgentSessionId::new();
+    let owner = test_owner();
+    let run1 = service
+        .delegate(DelegateCommand {
+            owner: owner.clone(),
+            parent,
+            title: "First sibling".to_owned(),
+            task: "Task 1".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+    let run2 = service
+        .delegate(DelegateCommand {
+            owner,
+            parent,
+            title: "Second sibling".to_owned(),
+            task: "Task 2".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+
+    service.sessions.wait_prompted(2).await;
+
+    // First sibling completes while second is still running: notification is
+    // persisted, hold-expiry timer is armed, and parent is NOT woken yet.
+    let child1 = AgentSessionId::new_from_uuid(run1.run_id);
+    watch.signal(
+        child1,
+        TurnSignal::TurnEnded {
+            turn: TurnId(1),
+            action_id: Some(service.sessions.action_id_for(run1.run_id)),
+            stop: StopReason::EndTurn,
+            last_text: Some("Result 1".to_owned()),
+            notification_noop: false,
+        },
+    );
+    loop {
+        let notified = store.notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if !store.enqueued.lock().unwrap().is_empty() {
+            break;
+        }
+        notified.await;
+    }
+    tokio::task::yield_now().await;
+    assert!(
+        wake_trigger.woken.lock().unwrap().is_empty(),
+        "earlier sibling completion must wait for still-running sibling before waking"
+    );
+    assert!(
+        watch.wake_deadlines.contains_key(&parent),
+        "earlier sibling completion must arm a hold-expiry deadline timer"
+    );
+    assert!(
+        !watch.wake_deadlines.contains_key(&unrelated),
+        "Flag-OFF / non-delegating sessions must never receive a wake deadline"
+    );
+
+    // Final sibling completes: parent must be woken IMMEDIATELY with zero poll
+    // wait or debounce, and the hold-expiry timer must be cancelled.
+    let child2 = AgentSessionId::new_from_uuid(run2.run_id);
+    watch.signal(
+        child2,
+        TurnSignal::TurnEnded {
+            turn: TurnId(1),
+            action_id: Some(service.sessions.action_id_for(run2.run_id)),
+            stop: StopReason::EndTurn,
+            last_text: Some("Result 2".to_owned()),
+            notification_noop: false,
+        },
+    );
+    wake_trigger.wait_for(1).await;
+    assert_eq!(wake_trigger.woken.lock().unwrap().as_slice(), &[parent]);
+    assert!(
+        !watch.wake_deadlines.contains_key(&parent),
+        "final sibling wake must cancel and remove the hold-expiry timer"
+    );
+}
+
+#[tokio::test]
+async fn stop_without_notify_of_last_sibling_wakes_parent_for_held_siblings() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let store = Arc::new(RecordingNotifications::default());
+    let wake_trigger = Arc::new(RecordingWakeTrigger::default());
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())))
+    .with_durable_wakes(true)
+    .with_wake_trigger(wake_trigger.clone());
+
+    let parent = AgentSessionId::new();
+    let owner = test_owner();
+    let run1 = service
+        .delegate(DelegateCommand {
+            owner: owner.clone(),
+            parent,
+            title: "Finished sibling".to_owned(),
+            task: "Task 1".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+    let run2 = service
+        .delegate(DelegateCommand {
+            owner: owner.clone(),
+            parent,
+            title: "Stopped sibling".to_owned(),
+            task: "Task 2".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+    service.sessions.wait_prompted(2).await;
+
+    // Sibling #1 finishes and is held by Sibling #2.
+    watch.signal(
+        AgentSessionId::new_from_uuid(run1.run_id),
+        TurnSignal::TurnEnded {
+            turn: TurnId(1),
+            action_id: Some(service.sessions.action_id_for(run1.run_id)),
+            stop: StopReason::EndTurn,
+            last_text: Some("Result 1".to_owned()),
+            notification_noop: false,
+        },
+    );
+    loop {
+        let notified = store.notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if !store.enqueued.lock().unwrap().is_empty() {
+            break;
+        }
+        notified.await;
+    }
+    assert!(wake_trigger.woken.lock().unwrap().is_empty());
+
+    // Stopping Sibling #2 with notify_parent = false clears the last pending
+    // sibling and must immediately wake parent so Sibling #1 is not stuck
+    // waiting for periodic recovery.
+    service
+        .stop(&owner, parent, run2.run_id, false)
+        .await
+        .unwrap();
+    wake_trigger.wait_for(1).await;
+    assert_eq!(wake_trigger.woken.lock().unwrap().as_slice(), &[parent]);
+    assert!(!watch.wake_deadlines.contains_key(&parent));
+}
+
+#[tokio::test(start_paused = true)]
+async fn slow_sibling_wakes_parent_at_hold_expiry_without_recovery_poll() {
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let store = Arc::new(RecordingNotifications::default());
+    let wake_trigger = Arc::new(RecordingWakeTrigger::default());
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default(),
+        Arc::clone(&watch),
+        test_models(),
+        bot_id::MACRO_NEW_BOT_ID,
+    )
+    .with_notifications(Arc::new(NotificationService(store.clone())))
+    .with_durable_wakes(true)
+    .with_wake_trigger(wake_trigger.clone());
+
+    let parent = AgentSessionId::new();
+    let owner = test_owner();
+    let run1 = service
+        .delegate(DelegateCommand {
+            owner: owner.clone(),
+            parent,
+            title: "Fast sibling 1".to_owned(),
+            task: "Task 1".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+    let run2 = service
+        .delegate(DelegateCommand {
+            owner: owner.clone(),
+            parent,
+            title: "Fast sibling 2".to_owned(),
+            task: "Task 2".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+    let _run3 = service
+        .delegate(DelegateCommand {
+            owner,
+            parent,
+            title: "Slow sibling 3".to_owned(),
+            task: "Task 3".to_owned(),
+            mode: SubagentMode::Active,
+            tier: None,
+            cancel: CancellationToken::new(),
+        })
+        .await
+        .unwrap();
+    service.sessions.wait_prompted(3).await;
+
+    // Sibling #1 finishes at t = 0 while Sibling #2 and #3 are still running.
+    watch.signal(
+        AgentSessionId::new_from_uuid(run1.run_id),
+        TurnSignal::TurnEnded {
+            turn: TurnId(1),
+            action_id: Some(service.sessions.action_id_for(run1.run_id)),
+            stop: StopReason::EndTurn,
+            last_text: Some("Result 1".to_owned()),
+            notification_noop: false,
+        },
+    );
+    loop {
+        let notified = store.notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if store.enqueued.lock().unwrap().len() >= 1 {
+            break;
+        }
+        notified.await;
+    }
+
+    // Sibling #2 finishes at t = 3s while Sibling #3 is still running; it must
+    // NOT push back the original 10s deadline from Sibling #1.
+    tokio::time::advance(Duration::from_secs(3)).await;
+    watch.signal(
+        AgentSessionId::new_from_uuid(run2.run_id),
+        TurnSignal::TurnEnded {
+            turn: TurnId(1),
+            action_id: Some(service.sessions.action_id_for(run2.run_id)),
+            stop: StopReason::EndTurn,
+            last_text: Some("Result 2".to_owned()),
+            notification_noop: false,
+        },
+    );
+    loop {
+        let notified = store.notify.notified();
+        tokio::pin!(notified);
+        notified.as_mut().enable();
+        if store.enqueued.lock().unwrap().len() >= 2 {
+            break;
+        }
+        notified.await;
+    }
+
+    // At t = 9s, still before the 10s hold expiry: zero wakes yet.
+    tokio::time::advance(Duration::from_secs(6)).await;
+    tokio::task::yield_now().await;
+    assert!(wake_trigger.woken.lock().unwrap().is_empty());
+
+    // At t = 10.1s (right past 10s + 50ms slack from Sibling #1): deadline timer
+    // wakes parent automatically without any recover_notifications poll!
+    tokio::time::advance(Duration::from_millis(1_100)).await;
+    wake_trigger.wait_for(1).await;
+    assert_eq!(wake_trigger.woken.lock().unwrap().as_slice(), &[parent]);
+}

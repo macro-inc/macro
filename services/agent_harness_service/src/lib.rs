@@ -2687,7 +2687,8 @@ pub async fn run() -> anyhow::Result<()> {
             bot_id::MACRO_NEW_BOT_ID,
         )
         .with_notifications(Arc::clone(&notification_service))
-        .with_durable_wakes(true),
+        .with_durable_wakes(true)
+        .with_wake_trigger(harness.clone()),
     ));
     let subagents_router = agent_session_inbound::axum_router::subagents::router(
         agent_session_inbound::axum_router::subagents::SubagentRunsRouterState::new(
