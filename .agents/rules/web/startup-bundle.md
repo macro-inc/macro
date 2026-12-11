@@ -49,3 +49,5 @@ alwaysApply: false
   `vite.base.ts` cuts each entry's code into `STARTUP_PART_CODE_BYTES` parts along
   import order (`vendor-<n>`, `api-schemas-<n>`, `startup-<entries>-<n>`) and moves only
   modules an entry already imports; never use Rolldown's `maxSize` for startup groups.
+  Maps leave out the text of generated sources (`generatedSourcesOutOfMaps()`): parts
+  are cut by code bytes, and one generated module cannot be split.

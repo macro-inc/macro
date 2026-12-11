@@ -179,6 +179,66 @@ function cloudFrontCompressionLimit(): Plugin {
   };
 }
 
+/** The largest source map PostHog symbolicates. */
+export const POSTHOG_SOURCE_MAP_LIMIT_BYTES = 25_000_000;
+
+/**
+ * A source map carries the text of every module it maps. Generated code is
+ * mostly types: the generated GraphQL client alone put 19.5 MB of text in its
+ * chunk's map, past PostHog's limit, and one module cannot be cut into parts.
+ * Its frames still resolve to file and line, and the commit has the text, so
+ * maps leave it out. The hook runs after Vite rewrites a chunk's map for its
+ * preloads (`order: 'post'`), which brings the text back.
+ */
+function generatedSourcesOutOfMaps(): Plugin {
+  return {
+    name: 'generated-sources-out-of-maps',
+    apply: 'build',
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        for (const file of Object.values(bundle)) {
+          if (file.type !== 'asset' || !file.fileName.endsWith('.map')) {
+            continue;
+          }
+          const map =
+            typeof file.source === 'string'
+              ? file.source
+              : new TextDecoder().decode(file.source);
+          const slimmed = withoutGeneratedSources(map);
+          if (slimmed !== map) file.source = slimmed;
+        }
+      },
+    },
+  };
+}
+
+/** A source map's JSON with the text of its generated sources left out. */
+export function withoutGeneratedSources(map: string): string {
+  if (!map.includes('/generated/')) return map;
+  const parsed: unknown = JSON.parse(map);
+  if (
+    typeof parsed !== 'object' ||
+    parsed === null ||
+    !('sources' in parsed) ||
+    !('sourcesContent' in parsed) ||
+    !Array.isArray(parsed.sources) ||
+    !Array.isArray(parsed.sourcesContent)
+  ) {
+    return map;
+  }
+  const sources: unknown[] = parsed.sources;
+  const sourcesContent = parsed.sourcesContent.map(
+    (content: unknown, index) => {
+      const source = sources[index];
+      return typeof source === 'string' && isGeneratedSource(source)
+        ? null
+        : content;
+    }
+  );
+  return JSON.stringify({ ...parsed, sourcesContent });
+}
+
 /**
  * PostHog symbolicates every platform's stack frames by fetching the public
  * `.map` next to each chunk, and gives up on maps over 25,000,000 bytes. The
@@ -189,9 +249,10 @@ function cloudFrontCompressionLimit(): Plugin {
  * renders no source code: a facade that only re-exports another chunk, or its
  * own runtime and Vite's preload polyfill (virtual `\0` modules). Those have
  * no frames to symbolicate, so only a chunk with source code needs a map.
+ * The check runs last (`order: 'post'`, after generatedSourcesOutOfMaps()),
+ * on the maps as shipped.
  */
 function posthogSourceMapLimit(): Plugin {
-  const limitBytes = 25_000_000;
   const rendersSource = (chunk: Rolldown.OutputChunk) =>
     Object.entries(chunk.modules).some(
       ([id, module]) => !id.startsWith('\0') && module.renderedLength > 0
@@ -199,25 +260,30 @@ function posthogSourceMapLimit(): Plugin {
   return {
     name: 'posthog-source-map-limit',
     apply: 'build',
-    generateBundle(_options, bundle) {
-      const problems = Object.values(bundle).flatMap((file) => {
-        if (file.type === 'chunk') {
-          const mapped =
-            bundle[`${file.fileName}.map`] !== undefined ||
-            !rendersSource(file);
-          return mapped ? [] : [`${file.fileName} has no source map`];
-        }
-        if (!file.fileName.endsWith('.map')) return [];
-        const bytes =
-          typeof file.source === 'string'
-            ? Buffer.byteLength(file.source)
-            : file.source.byteLength;
-        return bytes > limitBytes ? [`${file.fileName} is ${bytes} bytes`] : [];
-      });
-      if (problems.length === 0) return;
-      this.error(
-        `PostHog cannot symbolicate these chunks (source maps are required and must be at most ${limitBytes} bytes): ${problems.join(', ')}. Split the chunk behind lazy() boundaries or in startupChunks().`
-      );
+    generateBundle: {
+      order: 'post',
+      handler(_options, bundle) {
+        const problems = Object.values(bundle).flatMap((file) => {
+          if (file.type === 'chunk') {
+            const mapped =
+              bundle[`${file.fileName}.map`] !== undefined ||
+              !rendersSource(file);
+            return mapped ? [] : [`${file.fileName} has no source map`];
+          }
+          if (!file.fileName.endsWith('.map')) return [];
+          const bytes =
+            typeof file.source === 'string'
+              ? Buffer.byteLength(file.source)
+              : file.source.byteLength;
+          return bytes > POSTHOG_SOURCE_MAP_LIMIT_BYTES
+            ? [`${file.fileName} is ${bytes} bytes`]
+            : [];
+        });
+        if (problems.length === 0) return;
+        this.error(
+          `PostHog cannot symbolicate these chunks (source maps are required and must be at most ${POSTHOG_SOURCE_MAP_LIMIT_BYTES} bytes): ${problems.join(', ')}. Split the chunk behind lazy() boundaries or in startupChunks().`
+        );
+      },
     },
   };
 }
@@ -740,6 +806,7 @@ export const createAppViteConfig = (): UserConfigFn => {
         featureFlagDevValues(ENV_MODE),
         standaloneFlagPig(),
         cloudFrontCompressionLimit(),
+        generatedSourcesOutOfMaps(),
         posthogSourceMapLimit(),
         costlySelectorBudget(),
         acyclicStartupChunks(),

@@ -1,11 +1,14 @@
-import type { Plugin, PluginOption } from 'vite';
+import { fileURLToPath } from 'node:url';
+import { build, type Plugin, type PluginOption, type Rolldown } from 'vite';
 import { describe, expect, it } from 'vitest';
 import {
   createAppViteConfig,
   cutIntoParts,
   dependencyFirstPositions,
+  POSTHOG_SOURCE_MAP_LIMIT_BYTES,
   STARTUP_PART_CODE_BYTES,
   startupChunkCycle,
+  withoutGeneratedSources,
 } from '../vite.base';
 
 const graph = (edges: Record<string, string[]>) => (id: string) =>
@@ -140,4 +143,129 @@ describe('createAppViteConfig', () => {
     const names = (await flatten(config.plugins)).map((plugin) => plugin.name);
     expect(names).toContain('acyclic-startup-chunks');
   });
+});
+
+type SourceMap = {
+  sources: string[];
+  sourcesContent: (string | null)[];
+  mappings: string;
+};
+
+describe('withoutGeneratedSources', () => {
+  it('leaves out only the text of generated app sources', () => {
+    const map = {
+      version: 3,
+      sources: [
+        '../src/lib/service-clients/service-storage/generated/zod.ts',
+        '../src/features/crm/core/mailbox-removal.ts',
+        '../../../node_modules/zod/generated/index.js',
+      ],
+      sourcesContent: ['generated', 'hand-written', 'library'],
+      names: [],
+      mappings: 'AAAA;ACAA;AEAA',
+    };
+    expect(JSON.parse(withoutGeneratedSources(JSON.stringify(map)))).toEqual({
+      ...map,
+      sourcesContent: [null, 'hand-written', 'library'],
+    });
+  });
+
+  it('keeps hand-written text that imports generated code', () => {
+    const map = {
+      version: 3,
+      sources: ['../src/index.tsx'],
+      sourcesContent: ["import { ChannelType } from './generated/schemas';"],
+      mappings: 'AAAA',
+    };
+    expect(JSON.parse(withoutGeneratedSources(JSON.stringify(map)))).toEqual(
+      map
+    );
+  });
+});
+
+describe('shipped source maps', () => {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+
+  async function shippedMaps(
+    input: string,
+    plugins: Plugin[] = []
+  ): Promise<SourceMap[]> {
+    const config = await createAppViteConfig()({
+      command: 'build',
+      mode: 'production',
+    });
+    const output = config.build?.rolldownOptions?.output;
+    if (!output || Array.isArray(output)) throw new Error('unexpected output');
+    const result = (await build({
+      ...config,
+      plugins: [...plugins, ...(config.plugins ?? [])],
+      configFile: false,
+      root,
+      publicDir: false,
+      logLevel: 'silent',
+      build: {
+        ...config.build,
+        write: false,
+        rolldownOptions: {
+          input,
+          preserveEntrySignatures: 'strict',
+          // The app's startup chunking is keyed to its HTML entries.
+          output: { ...output, codeSplitting: undefined },
+        },
+      },
+    })) as Rolldown.RolldownOutput;
+    return result.output.flatMap((file) =>
+      file.type === 'asset' &&
+      file.fileName.endsWith('.map') &&
+      typeof file.source === 'string'
+        ? [JSON.parse(file.source)]
+        : []
+    );
+  }
+
+  it('leave out generated text in a chunk whose preloads Vite rewrites', async () => {
+    const entry = `${root}/src/source-map-fixture.ts`;
+    const schemas = './lib/service-clients/service-storage/generated/schemas';
+    const fixture: Plugin = {
+      name: 'source-map-fixture',
+      enforce: 'pre',
+      resolveId: (id) => (id === entry ? id : null),
+      load: (id) =>
+        id === entry
+          ? `import { ChannelType } from '${schemas}/channelType';
+console.log(ChannelType.team);
+export const later = () => import('${schemas}/cloudStorageItemType');
+`
+          : null,
+    };
+    const maps = await shippedMaps(entry, [fixture]);
+    const entryMap = maps.find((map) =>
+      map.sources.some((source) => source.endsWith('source-map-fixture.ts'))
+    );
+    if (!entryMap) throw new Error('no map for the entry');
+    const textOf = (file: string) =>
+      entryMap.sourcesContent[
+        entryMap.sources.findIndex((source) => source.endsWith(file))
+      ];
+    expect(textOf('generated/schemas/channelType.ts')).toBeNull();
+    expect(textOf('source-map-fixture.ts')).toContain('import(');
+  }, 120_000);
+
+  it('keeps the generated GraphQL client map under half of the PostHog limit', async () => {
+    const client =
+      'src/lib/service-clients/service-storage/graphql/generated/graphql.ts';
+    const maps = await shippedMaps(`${root}/${client}`);
+    const clientMap = maps.find((map) =>
+      map.sources.some((source) => source.endsWith(client))
+    );
+    if (!clientMap) throw new Error('no map for the GraphQL client');
+    expect(
+      clientMap.sourcesContent[
+        clientMap.sources.findIndex((source) => source.endsWith(client))
+      ]
+    ).toBeNull();
+    expect(Buffer.byteLength(JSON.stringify(clientMap))).toBeLessThan(
+      POSTHOG_SOURCE_MAP_LIMIT_BYTES / 2
+    );
+  }, 180_000);
 });
