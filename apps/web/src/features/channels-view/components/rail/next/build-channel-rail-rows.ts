@@ -4,6 +4,10 @@ import type { ChannelLabel } from '@service-storage/generated/schemas/channelLab
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { canLabelChannel } from '../../../core/channel-label-eligibility';
 import { sortChannels } from '../../../core/channel-sort';
+import {
+  DIRECT_MESSAGE_GROUPS,
+  type DirectMessageGroup,
+} from '../../../core/teammate-dms';
 import type { ChannelsSourceScope } from '../../../queries';
 import type {
   ChannelSectionKey,
@@ -18,6 +22,7 @@ import {
   type ChannelReferenceStatus,
   type ChannelSectionRow,
   rowKeyForChannel,
+  rowKeyForDirectMessageGroup,
   rowKeyForFavorite,
   rowKeyForLabel,
 } from '../ChannelsRailContext';
@@ -91,6 +96,14 @@ type SectionOptions = {
   channelById: (id: string) => ChannelEntity | undefined;
   unreadChannelIds: ReadonlySet<string>;
   isLabelOpen?: (labelId: string) => boolean;
+  /**
+   * The Direct messages group each DM is listed in (undefined: in neither).
+   * Absent, Direct messages is one list, as for a viewer on no team.
+   */
+  directMessageGroupOf?: (
+    channel: ChannelEntity
+  ) => DirectMessageGroup | undefined;
+  isDirectMessageGroupOpen?: (group: DirectMessageGroup) => boolean;
   /** Referenced-channel feedback; include custom sections only while expanded. */
   referenceStatuses?: Partial<
     Record<ChannelSectionKey, ChannelReferenceStatus>
@@ -105,6 +118,10 @@ function applySectionPreferences(
 ): ChannelRailRow[] {
   const result: ChannelRailRow[] = [];
   let section: ChannelSectionKey | undefined;
+  // The Direct messages group the next rows belong to, when grouped.
+  let directMessageGroup: DirectMessageGroup | undefined;
+  // The group's heading, placed once its rows are filtered.
+  let groupHeading: ChannelRailRow | undefined;
   let entries: ChannelRailRow[] = [];
 
   const channel = (row: ChannelRailRow) => {
@@ -119,34 +136,58 @@ function applySectionPreferences(
     return undefined;
   };
 
-  const flush = () => {
-    const preference = section ? options.preferences[section] : undefined;
-    let open = true;
+  const isConversation = (row: ChannelRailRow) =>
+    row.kind === 'conversation' || row.kind === 'favorite';
+
+  const isUnread = (row: ChannelRailRow) =>
+    options.unreadChannelIds.has(channel(row)?.id ?? '');
+
+  const isSectionOpen = () => {
     if (section?.startsWith('label:')) {
-      open = options.isLabelOpen?.(section.slice('label:'.length)) ?? true;
-    } else if (
+      return options.isLabelOpen?.(section.slice('label:'.length)) ?? true;
+    }
+
+    if (
       section === 'favorites' ||
       section === 'direct_messages' ||
       section === 'team_channels' ||
       section === 'channels'
     ) {
-      open = expandedGroups[section];
+      return expandedGroups[section];
     }
+
+    return true;
+  };
+
+  // A Direct messages group takes the section's choices for anything it
+  // hasn't set itself. A collapsed section shows only its unread rows, unless
+  // it hides them; inside an open section, a collapsed group does the same.
+  const flush = () => {
+    const open = isSectionOpen();
+    const preference = section ? options.preferences[section] : undefined;
+    const groupPreference = directMessageGroup
+      ? options.preferences[`direct_messages:${directMessageGroup}`]
+      : undefined;
+    const groupOpen =
+      !directMessageGroup ||
+      (options.isDirectMessageGroupOpen?.(directMessageGroup) ?? true);
+    const unreadOnly = groupPreference?.unreadOnly ?? preference?.unreadOnly;
+    const unreadWhenCollapsed = open
+      ? (groupPreference?.unreadWhenCollapsed ??
+        preference?.unreadWhenCollapsed)
+      : preference?.unreadWhenCollapsed;
     const defaultSort = section === 'favorites' ? 'manual' : undefined;
-    const sort = preference?.sort ?? defaultSort;
+    const sort = groupPreference?.sort ?? preference?.sort ?? defaultSort;
     const visible = entries.filter((row) => {
       if (row.kind !== 'conversation' && row.kind !== 'favorite') {
         return open;
       }
 
-      if (!open && preference?.unreadWhenCollapsed === false) return false;
-      if (!open && !options.unreadChannelIds.has(channel(row)?.id ?? '')) {
-        return false;
+      if (!open || !groupOpen) {
+        return unreadWhenCollapsed !== false && isUnread(row);
       }
-      return (
-        !preference?.unreadOnly ||
-        options.unreadChannelIds.has(channel(row)?.id ?? '')
-      );
+
+      return !unreadOnly || isUnread(row);
     });
 
     if (sort && sort !== 'manual') {
@@ -164,6 +205,21 @@ function applySectionPreferences(
       );
     }
 
+    // An open group that Unread only empties drops its heading too, so the
+    // section can say it has nothing unread; a collapsed group keeps it to be
+    // opened, and an empty Team keeps it for its hint.
+    if (
+      groupHeading &&
+      !(
+        groupOpen &&
+        unreadOnly &&
+        !visible.some(isConversation) &&
+        entries.some(isConversation)
+      )
+    ) {
+      result.push(groupHeading);
+    }
+    groupHeading = undefined;
     result.push(...visible);
     entries = [];
   };
@@ -172,7 +228,13 @@ function applySectionPreferences(
     if (row.kind === 'section' || row.kind === 'label') {
       flush();
       section = row.kind === 'label' ? `label:${row.label.id}` : row.group;
+      directMessageGroup = undefined;
       result.push(row);
+    } else if (row.kind === 'direct-message-group') {
+      flush();
+      directMessageGroup = row.directMessageGroup;
+      // A group heading shows only inside an open section.
+      if (isSectionOpen()) groupHeading = row;
     } else {
       entries.push(row);
     }
@@ -273,18 +335,51 @@ export function buildChannelRailRows(
     id: 'section:direct_messages',
     group: 'direct_messages',
   });
-  rows.push(
-    ...items.direct_messages.map(
-      (channel, localIndex): ChannelRailRow => ({
-        kind: 'conversation',
-        id: rowKeyForChannel(channel.id),
+  const directMessageGroupOf = sectionOptions?.directMessageGroupOf;
+  const directMessageRow = (
+    channel: ChannelEntity,
+    localIndex: number,
+    directMessageGroup?: DirectMessageGroup
+  ): ChannelRailRow => ({
+    kind: 'conversation',
+    id: rowKeyForChannel(channel.id),
+    group: 'direct_messages',
+    scope: 'direct_messages',
+    localIndex,
+    channel,
+    ...(directMessageGroup ? { directMessageGroup } : {}),
+  });
+
+  if (directMessageGroupOf) {
+    // Team, then External. An External group with nothing in it is left out;
+    // an empty Team keeps its heading, which says how to start a DM.
+    for (const group of DIRECT_MESSAGE_GROUPS) {
+      const channels = items.direct_messages.filter(
+        (channel) => directMessageGroupOf(channel) === group
+      );
+
+      if (group === 'external' && channels.length === 0) continue;
+
+      rows.push({
+        kind: 'direct-message-group',
+        id: rowKeyForDirectMessageGroup(group),
         group: 'direct_messages',
-        scope: 'direct_messages',
-        localIndex,
-        channel,
-      })
-    )
-  );
+        directMessageGroup: group,
+        empty: channels.length === 0,
+      });
+      rows.push(
+        ...channels.map((channel, localIndex) =>
+          directMessageRow(channel, localIndex, group)
+        )
+      );
+    }
+  } else {
+    rows.push(
+      ...items.direct_messages.map((channel, localIndex) =>
+        directMessageRow(channel, localIndex)
+      )
+    );
+  }
   rows.push({
     kind: 'status',
     id: 'status:direct_messages',

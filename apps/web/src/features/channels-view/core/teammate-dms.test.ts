@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { dmPartnerId, listedInChat } from './teammate-dms';
+import { directMessageGroup, dmPartnerId, listedInChat } from './teammate-dms';
 
 const VIEWER = 'macro|me@example.com';
 const TEAMMATE = 'macro|ada@example.test';
@@ -94,5 +94,48 @@ describe('dmPartnerId', () => {
         VIEWER
       )
     ).toBeUndefined();
+  });
+});
+
+describe('directMessageGroup', () => {
+  const team = new Set([VIEWER, 'macro|ada@example.com']);
+  const dm = (partner: string, hasMessages: boolean) => ({
+    channelType: 'direct_message' as const,
+    participantIds: [VIEWER, partner],
+    hasMessages,
+  });
+
+  it('puts a DM with someone on the team in Team, written in or not', () => {
+    expect(
+      directMessageGroup(dm('macro|ada@example.com', true), VIEWER, team)
+    ).toBe('team');
+    expect(
+      directMessageGroup(dm('macro|ada@example.com', false), VIEWER, team)
+    ).toBe('team');
+  });
+
+  it('matches the team roster whatever the case of the DM’s ids', () => {
+    expect(
+      directMessageGroup(dm('macro|Ada@Example.com', false), VIEWER, team)
+    ).toBe('team');
+  });
+
+  it('puts a DM with anyone else in External once someone has written in it', () => {
+    expect(directMessageGroup(dm(PERSON, true), VIEWER, team)).toBe('external');
+    expect(directMessageGroup(dm(PERSON, false), VIEWER, team)).toBeUndefined();
+  });
+
+  it('puts a DM whose other person it can’t name in External', () => {
+    expect(
+      directMessageGroup(
+        {
+          channelType: 'direct_message',
+          participantIds: [VIEWER, PERSON, 'macro|left@example.com'],
+          hasMessages: true,
+        },
+        VIEWER,
+        team
+      )
+    ).toBe('external');
   });
 });

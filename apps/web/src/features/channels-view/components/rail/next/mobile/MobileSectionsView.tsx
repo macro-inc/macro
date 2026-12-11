@@ -38,6 +38,11 @@ import {
   memberDiscoveryBudget,
   memberDiscoveryStatus,
 } from '../../../../core/member-discovery';
+import {
+  useDirectMessageGroups,
+  useListedInChat,
+  withJoinedDirectMessages,
+} from '../../../../primitives/teammate-dms';
 import type { ChannelsDataSource, ChannelsSources } from '../../../../queries';
 import { deduplicateChannels } from '../../../../queries';
 import {
@@ -248,16 +253,48 @@ export function MobileSectionsView(props: {
     selected() === 'direct_messages'
       ? props.sources.direct_messages
       : props.sources.recents;
+  // With a team, the DM tab lists Team then External, as the desktop rail
+  // does; without one it is one list.
+  const directMessageGroups = useDirectMessageGroups(sectionsEnabled);
+  const listedInChat = useListedInChat();
+  const groupedDirectMessages = () =>
+    selected() === 'direct_messages' && directMessageGroups.grouped();
   const sectionChannels = createMemo(
     () =>
       channelsForMobileSection({
         tab: selected(),
-        channels: selectedLabel() ? sectionRecords() : base().items(),
+        channels: selectedLabel()
+          ? sectionRecords()
+          : groupedDirectMessages()
+            ? withJoinedDirectMessages(
+                base().items(),
+                localChannels(),
+                listedInChat,
+                state.sortBy.direct_messages
+              )
+            : base().items(),
         labels: labels(),
       }),
     [],
     { equals: arrayEquals }
   );
+  const listGroups = () =>
+    groupedDirectMessages()
+      ? {
+          list: [
+            {
+              key: 'team',
+              title: t('channelSections.teamDirectMessages'),
+              emptyHint: t('channelSections.emptyTeamDirectMessages'),
+            },
+            {
+              key: 'external',
+              title: t('channelSections.externalDirectMessages'),
+            },
+          ],
+          groupOf: directMessageGroups.channelGroupOf,
+        }
+      : undefined;
   const source: ChannelsDataSource = {
     items: sectionChannels,
     isLoading: () =>
@@ -381,6 +418,7 @@ export function MobileSectionsView(props: {
         onClearSearch={() => {}}
         horizontalPins
         scrollKey={selected()}
+        groups={listGroups()}
         preferences={preferences()}
         includePinnedInList={selected() !== 'all'}
         onRowsOnScreen={(rows) => setRowsOnScreen({ tab: selected(), rows })}

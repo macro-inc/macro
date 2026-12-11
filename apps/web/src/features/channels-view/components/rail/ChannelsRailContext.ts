@@ -9,6 +9,10 @@ import type { ChannelLabelScopeSelection } from '@service-storage/generated/sche
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import type { ContextProviderProps } from '@solid-primitives/context';
 import type { Accessor } from 'solid-js';
+import type {
+  DirectMessageGroup,
+  GroupedDirectMessage,
+} from '../../core/teammate-dms';
 import type { ChannelsSourceScope, ChannelsSources } from '../../queries';
 import type {
   ChannelListSort,
@@ -51,6 +55,15 @@ export type ChannelRailRow =
       state: ChannelReferenceStatus;
     }
   | {
+      /** A group heading inside the Direct messages section: Team or External. */
+      kind: 'direct-message-group';
+      id: `direct-message-group:${DirectMessageGroup}`;
+      group: 'direct_messages';
+      directMessageGroup: DirectMessageGroup;
+      /** The group lists no conversation at all, so its heading shows why. */
+      empty: boolean;
+    }
+  | {
       kind: 'favorite';
       id: `favorite:${string}`;
       group: 'favorites';
@@ -78,6 +91,8 @@ export type ChannelRailRow =
       channel: ChannelEntity;
       /** The label this row is nested under, when any. */
       labelId?: string;
+      /** The Direct messages group this row is listed in, when grouped. */
+      directMessageGroup?: DirectMessageGroup;
     };
 
 /**
@@ -126,6 +141,8 @@ export const rowKeyForSection = (group: ChannelsRailSection) =>
   `section:${group}` as const;
 
 export const rowKeyForLabel = (labelId: string) => `label:${labelId}` as const;
+export const rowKeyForDirectMessageGroup = (group: DirectMessageGroup) =>
+  `direct-message-group:${group}` as const;
 
 export const domIdForRow = (railId: string, rowId: string) =>
   `${railId}-${rowId}`;
@@ -197,6 +214,19 @@ export type ChannelsRailContext = {
   ) => void;
   isLabelOpen: (labelId: string) => boolean;
   toggleLabel: (labelId: string) => void;
+  isDirectMessageGroupOpen: (group: DirectMessageGroup) => boolean;
+  toggleDirectMessageGroup: (group: DirectMessageGroup) => void;
+  /** Whether Direct messages lists Team and External groups. */
+  directMessagesGrouped: Accessor<boolean>;
+  /** Number of the group's conversations with unread activity. */
+  directMessageGroupUnreadCount: (group: DirectMessageGroup) => number;
+  /**
+   * The group a DM is listed in, or undefined when it is listed in neither,
+   * or Direct messages isn't grouped (the viewer is on no team).
+   */
+  directMessageGroupOf: (
+    dm: GroupedDirectMessage
+  ) => DirectMessageGroup | undefined;
   /** The Channels section's rendered rows: label headings and channels. */
   channelSectionRows: Accessor<readonly ChannelSectionRow[]>;
   /** Number of channels in the label with unread activity. */

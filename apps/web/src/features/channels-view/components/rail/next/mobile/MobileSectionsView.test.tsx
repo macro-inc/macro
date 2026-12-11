@@ -97,6 +97,13 @@ vi.mock('@queries/favorites/favorites', () => ({
   useFavoritesData: () => () => ({ favorites: [] }),
 }));
 vi.mock('@queries/gate', () => ({ queryReadyGate: () => true }));
+vi.mock('@core/context/user', () => ({ useUserId: () => () => 'viewer' }));
+vi.mock('@queries/team/roster', () => ({
+  useTeammateIds: () => () => new Set<string>(),
+}));
+vi.mock('@queries/team-agents/current-team-agents', () => ({
+  useCurrentTeamAgents: () => ({ agents: () => [] }),
+}));
 vi.mock('@queries/team/teams', () => ({
   useCurrentTeamQuery: () => ({ data: undefined }),
 }));

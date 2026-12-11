@@ -50,3 +50,45 @@ export function listedInChat(
     partners.teammateIds.has(partner) || partners.isRemovedAgent(partner)
   );
 }
+
+/** The Direct messages section's groups, in order: the viewer's team, then
+ * everyone else. */
+export const DIRECT_MESSAGE_GROUPS = ['team', 'external'] as const;
+
+export type DirectMessageGroup = (typeof DIRECT_MESSAGE_GROUPS)[number];
+
+/** Whether a section key names a Direct messages group. */
+export function isDirectMessageGroupKey(
+  key: string
+): key is `direct_messages:${DirectMessageGroup}` {
+  return key === 'direct_messages:team' || key === 'direct_messages:external';
+}
+
+/** A DM as grouping reads it: who is in it, and whether anyone wrote in it. */
+export type GroupedDirectMessage = Pick<
+  ChannelEntity,
+  'channelType' | 'participantIds'
+> & {
+  hasMessages: boolean;
+};
+
+/**
+ * The Direct messages group a DM is listed in, or undefined for one listed in
+ * neither. A DM is Team when the other person is on the viewer's team roster
+ * (`teamMemberIds`, lowercased ids), and External otherwise: people with no
+ * Macro account and DMs whose other person can't be named included. External
+ * leaves out DMs nobody has written in, which earlier releases opened with
+ * contacts on their own; Team keeps them, since joining a team opens an empty
+ * DM with each teammate.
+ */
+export function directMessageGroup(
+  dm: GroupedDirectMessage,
+  viewerId: string | undefined,
+  teamMemberIds: ReadonlySet<string>
+): DirectMessageGroup | undefined {
+  const partner = dmPartnerId(dm, viewerId);
+
+  if (partner && teamMemberIds.has(partner.toLowerCase())) return 'team';
+
+  return dm.hasMessages ? 'external' : undefined;
+}

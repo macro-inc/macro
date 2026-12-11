@@ -34,6 +34,11 @@ export default {
   direct_messages: 'Direct messages',
   /** The phone section pill, where the full name crowds the strip. */
   directMessagesPill: 'DMs',
+  /** Direct messages with people on the viewer's team. */
+  teamDirectMessages: 'Team',
+  /** Direct messages with people outside the viewer's team. */
+  externalDirectMessages: 'External',
+  emptyTeamDirectMessages: 'Message a teammate to start a conversation.',
   empty: 'No conversations yet',
   emptyFavorites: 'Star conversations to keep them here.',
   emptySection: 'No channels yet',

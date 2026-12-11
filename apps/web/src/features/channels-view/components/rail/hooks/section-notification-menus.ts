@@ -15,6 +15,7 @@ import type {
 import { openSectionConflict } from '@notifications/SectionConflictDialog';
 import { openSectionSnooze } from '@notifications/SnoozeNotificationsDialog';
 import type { Owner } from 'solid-js';
+import { isDirectMessageGroupKey } from '../../../core/teammate-dms';
 import type { ChannelSectionKey } from '../../../types';
 
 export type SectionNotificationMenus = {
@@ -102,7 +103,15 @@ export function sectionNotificationMenus(
     section: ChannelSectionKey,
     name: string
   ): SectionNotificationMenus | undefined => {
-    if (!settings.enabled() || section === 'channels') return undefined;
+    // A Direct messages group has no stored settings of its own: the
+    // service applies settings by section, and it has no Team or External.
+    if (
+      !settings.enabled() ||
+      section === 'channels' ||
+      isDirectMessageGroupKey(section)
+    ) {
+      return undefined;
+    }
 
     const view = settings.section(section);
     const mute = view.muted ? view.mute : undefined;

@@ -1703,6 +1703,22 @@ and Direct messages default to four rows. Focus a resize grip and use Up/Down to
 resize by 20px (100px with Shift), or double-click to restore the default. Heights
 remain personal and survive turning the flag off and back on.
 
+For a viewer on a team, **Direct messages** holds two collapsible groups,
+**Team** then **External**, in place of one list. Team lists DMs with people on
+the viewer's team roster; External lists everyone else's, people without a Macro
+account included, but only once someone has written in them. Both groups list
+every joined DM, not only loaded pages. A DM moves between groups when the
+cached team roster refreshes after a team change. Each group keeps its own
+collapse state, Sort, and Display choices (it starts from the section's), unread
+count, and **Mark all as read**; a collapsed group keeps its unread rows. Its
+menu mutes the group's own conversations rather than storing a section
+setting, since notification settings are stored only per section. The
+section's own actions still cover every DM. Empty Team shows a
+"Message a teammate" hint; empty External is hidden. A viewer on no team, or
+before the roster loads, sees one list as before. Group conversations stay in
+**All channels**; favorited DMs also show in Favorites. Focus a group heading
+and press Enter, `h`, or `l` to collapse or expand it.
+
 Search covers channels and DMs regardless of section
 placement. It lists **Not joined** channels first, then **Recent** when empty or
 **Channels** for a typed query. Join uses the existing channel join action.
@@ -1946,7 +1962,9 @@ the shared list renderer owns that exclusion so ringing pins retain their Join
 and Decline actions. Other tabs retain their pinned members. The shared `PillTabs`
 control sits below Favorites and above the conversation list, scrolls horizontally,
 and reveals the selected section. Favorites and pills scroll with the list. People
-and funnel icons match desktop.
+and funnel icons match desktop. For a viewer on a team, the DMs tab lists the
+desktop's **Team** and **External** groups under plain headings, with the same
+membership and Team hint; the headings don't collapse.
 
 Search uses the existing dock Search; Chat has no separate search button or
 in-list search field. Opening conversations retains latest-message navigation,

@@ -7,6 +7,7 @@ import { SlackImportSidebar } from '@app/features/slack-import/slack-import-side
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { enableChatSidebarSectionResize } from '@core/constant/featureFlags';
+import { useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { arrayEquals } from '@core/util/compareUtils';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
@@ -36,6 +37,7 @@ import {
   CHANNEL_SECTION_ROW_HEIGHT,
 } from '../../../constants';
 import { canLabelChannel } from '../../../core/channel-label-eligibility';
+import type { DirectMessageGroup } from '../../../core/teammate-dms';
 import { ChannelsLiveCallsSidebar } from '../../../live-calls-sidebar';
 import { CHANNELS_TOUR } from '../../../tour';
 import type { ChannelSectionKey, ChannelsGroup } from '../../../types';
@@ -44,6 +46,7 @@ import { ChannelOption } from '../ChannelOption';
 import {
   type ChannelRailRow,
   domIdForRow,
+  rowKeyForDirectMessageGroup,
   rowKeyForSection,
   useChannelsRail,
 } from '../ChannelsRailContext';
@@ -191,6 +194,13 @@ function SectionHeading(props: { group: 'favorites' | ChannelsGroup }) {
     props.group === 'favorites' ? undefined : props.group;
   const unreadCount = () => {
     const group = channelGroup();
+    // Grouped, the section counts what its groups list.
+    if (group === 'direct_messages' && rail.directMessagesGrouped()) {
+      return (
+        rail.directMessageGroupUnreadCount('team') +
+        rail.directMessageGroupUnreadCount('external')
+      );
+    }
     return group ? rail.channelActivity.unreadCount(group) : 0;
   };
 
@@ -211,18 +221,62 @@ function SectionHeading(props: { group: 'favorites' | ChannelsGroup }) {
   );
 }
 
+/** A Team or External heading inside the Direct messages section. */
+function DirectMessageGroupHeading(props: {
+  group: DirectMessageGroup;
+  empty: boolean;
+}) {
+  const rail = useChannelsRail();
+  const section = () => `direct_messages:${props.group}` as const;
+  const title = () =>
+    props.group === 'team'
+      ? t('channelSections.teamDirectMessages')
+      : t('channelSections.externalDirectMessages');
+  const key = () => rowKeyForDirectMessageGroup(props.group);
+  const open = () => rail.isDirectMessageGroupOpen(props.group);
+
+  return (
+    <>
+      <ChannelSectionContextMenu section={section()}>
+        <ChannelSectionHeading
+          id={domIdForRow(rail.railId, key())}
+          label={title()}
+          open={open()}
+          focused={rail.list.focus.key() === key()}
+          unreadCount={rail.directMessageGroupUnreadCount(props.group)}
+          onToggle={() => rail.toggleDirectMessageGroup(props.group)}
+        >
+          <ChannelSectionDropdown section={section()} label={title()} />
+        </ChannelSectionHeading>
+      </ChannelSectionContextMenu>
+      <Show when={props.empty && open()}>
+        <ChannelSectionEmptyState>
+          {t('channelSections.emptyTeamDirectMessages')}
+        </ChannelSectionEmptyState>
+      </Show>
+    </>
+  );
+}
+
 function SectionStatus(props: { group: ChannelsGroup }) {
   const rail = useChannelsRail();
+  const directory = useChannelDirectory();
+  // Grouped, Direct messages lists every joined DM; more pages add none.
+  const listsEveryDirectMessage = () =>
+    props.group === 'direct_messages' &&
+    rail.directMessagesGrouped() &&
+    directory.complete();
   const source = () => rail.sources[props.group];
   const hasConversations = () =>
-    rail.list.items
-      .all()
-      .some(
-        (row) =>
-          row.kind === 'conversation' &&
+    rail.list.items.all().some(
+      (row) =>
+        // A Team or External heading speaks for its own group.
+        (row.kind === 'direct-message-group' &&
+          props.group === 'direct_messages') ||
+        (row.kind === 'conversation' &&
           row.group === props.group &&
-          !row.labelId
-      );
+          !row.labelId)
+    );
 
   return (
     <div>
@@ -233,7 +287,7 @@ function SectionStatus(props: { group: ChannelsGroup }) {
         <Match when={source().error()}>
           <RailListError retry={source().refresh} compact />
         </Match>
-        <Match when={source().hasMore()}>
+        <Match when={source().hasMore() && !listsEveryDirectMessage()}>
           <Button
             variant="ghost"
             size="sm"
@@ -266,6 +320,7 @@ function BrowseRow(props: {
         'pl-2':
           props.row.kind === 'favorite' ||
           props.row.kind === 'conversation' ||
+          props.row.kind === 'direct-message-group' ||
           props.row.kind === 'status' ||
           props.row.kind === 'reference-status',
       }}
@@ -276,6 +331,18 @@ function BrowseRow(props: {
         </Match>
         <Match when={props.row.kind === 'status' ? props.row : undefined}>
           {(row) => <SectionStatus group={row().group} />}
+        </Match>
+        <Match
+          when={
+            props.row.kind === 'direct-message-group' ? props.row : undefined
+          }
+        >
+          {(row) => (
+            <DirectMessageGroupHeading
+              group={row().directMessageGroup}
+              empty={row().empty}
+            />
+          )}
         </Match>
         <Match
           when={props.row.kind === 'reference-status' ? props.row : undefined}

@@ -52,8 +52,29 @@ export type MobileRowsOnScreen = {
   end: number;
 };
 
+/** A headed group of the list, such as Team and External in Direct messages. */
+export type MobileListGroup = {
+  key: string;
+  title: string;
+  /** Show the heading, with this hint, even when the group lists nothing. */
+  emptyHint?: string;
+};
+
+type MobileListRow =
+  | { kind: 'channel'; channel: ChannelEntity }
+  | { kind: 'heading'; group: MobileListGroup; empty: boolean };
+
 export function ChannelsMobileView(props: {
   source: ChannelsDataSource;
+  /**
+   * Splits the list into these headed groups, in order; a conversation in no
+   * group is left out, and a group that lists nothing shows only with an
+   * `emptyHint`.
+   */
+  groups?: {
+    list: readonly MobileListGroup[];
+    groupOf: (channel: ChannelEntity) => string | undefined;
+  };
   /** Favorited conversations pinned above the list in display order. */
   pinned: readonly ChannelEntity[];
   searchQuery: string;
@@ -117,8 +138,28 @@ export function ChannelsMobileView(props: {
       );
     return sortChannels(channels, sort);
   });
+  const rows = createMemo((): MobileListRow[] => {
+    const channels = visibleChannels();
+    const groups = props.groups;
+    if (!groups)
+      return channels.map((channel) => ({ kind: 'channel', channel }));
+    return groups.list.flatMap((group): MobileListRow[] => {
+      const members = channels.filter(
+        (channel) => groups.groupOf(channel) === group.key
+      );
+      if (members.length === 0 && !group.emptyHint) return [];
+      return [
+        { kind: 'heading', group, empty: members.length === 0 },
+        ...members.map(
+          (channel): MobileListRow => ({ kind: 'channel', channel })
+        ),
+      ];
+    });
+  });
   const visibleIds = createMemo(() =>
-    visibleChannels().map((channel) => channel.id)
+    rows().map((row) =>
+      row.kind === 'channel' ? row.channel.id : `group:${row.group.key}`
+    )
   );
   const viewportSize = createElementSize(viewport);
   const reportRowsOnScreen = () => {
@@ -272,9 +313,7 @@ export function ChannelsMobileView(props: {
       <Match
         when={
           forceEmptyState() ||
-          (visibleChannels().length === 0 &&
-            pinned().length === 0 &&
-            !props.onLoadMore)
+          (rows().length === 0 && pinned().length === 0 && !props.onLoadMore)
         }
       >
         <Show
@@ -305,7 +344,7 @@ export function ChannelsMobileView(props: {
       <Match when={true}>
         <Virtualizer
           ref={(handle) => setVirtualizer(handle)}
-          data={visibleChannels()}
+          data={rows()}
           scrollRef={viewport()}
           startMargin={topInset()}
           itemSize={MOBILE_CHANNEL_ROW_HEIGHT}
@@ -315,33 +354,63 @@ export function ChannelsMobileView(props: {
             reportRowsOnScreen();
           }}
         >
-          {(channel, index) => (
-            <SoupEntityContextMenu
-              entity={channel}
-              list={actionList}
-              selectedEntities={() => []}
-              viewContext={CHANNEL_ACTION_VIEW_CONTEXT}
-              class="block w-full"
-              onOpenChange={(open) => {
-                if (!open) return;
-                actionController.focus.set(channel.id, {
-                  reason: 'pointer',
-                  force: true,
-                });
-              }}
+          {(row, index) => (
+            <Show
+              when={row.kind === 'channel' ? row.channel : undefined}
+              fallback={
+                <Show when={row.kind === 'heading' ? row : undefined}>
+                  {(heading) => (
+                    <div class="px-(--mobile-chrome-gutter) pt-4 pb-1">
+                      <h3 class="text-xs font-medium text-ink-muted">
+                        {heading().group.title}
+                      </h3>
+                      <Show when={heading().empty}>
+                        <p class="pt-2 text-sm text-ink-muted">
+                          {heading().group.emptyHint}
+                        </p>
+                      </Show>
+                    </div>
+                  )}
+                </Show>
+              }
             >
-              <ChannelFeedRow
-                channel={channel}
-                unread={isUnread(channel)}
-                mentions={channelActivity.mentionCount(channel.id)}
-                ringing={channelActivity.incomingCallIds().has(channel.id)}
-                trailing={callActions(channel.id)}
-                divider={index() < visibleChannels().length - 1}
-                onOpen={(event) =>
-                  fireAndForget(openChannel(channel, event), 'channels-view')
-                }
-              />
-            </SoupEntityContextMenu>
+              {(channel) => (
+                <SoupEntityContextMenu
+                  entity={channel()}
+                  list={actionList}
+                  selectedEntities={() => []}
+                  viewContext={CHANNEL_ACTION_VIEW_CONTEXT}
+                  class="block w-full"
+                  onOpenChange={(open) => {
+                    if (!open) return;
+                    actionController.focus.set(channel().id, {
+                      reason: 'pointer',
+                      force: true,
+                    });
+                  }}
+                >
+                  <ChannelFeedRow
+                    channel={channel()}
+                    unread={isUnread(channel())}
+                    mentions={channelActivity.mentionCount(channel().id)}
+                    ringing={channelActivity
+                      .incomingCallIds()
+                      .has(channel().id)}
+                    trailing={callActions(channel().id)}
+                    divider={
+                      index() < rows().length - 1 &&
+                      rows()[index() + 1]?.kind === 'channel'
+                    }
+                    onOpen={(event) =>
+                      fireAndForget(
+                        openChannel(channel(), event),
+                        'channels-view'
+                      )
+                    }
+                  />
+                </SoupEntityContextMenu>
+              )}
+            </Show>
           )}
         </Virtualizer>
         <Show when={props.onLoadMore}>

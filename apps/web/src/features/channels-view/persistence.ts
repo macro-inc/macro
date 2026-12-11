@@ -13,6 +13,7 @@ import {
   CHANNELS_DEFAULT_SORT_BY,
   clampChannelSectionHeight,
 } from './constants';
+import { DIRECT_MESSAGE_GROUPS } from './core/teammate-dms';
 import type { ChannelsViewState } from './types';
 
 const CHANNELS_ENTRY_STATE_KEY = 'channels.view';
@@ -53,6 +54,9 @@ const channelsEntryStateSchemaWithDefaults = z.object({
     direct_messages: true,
   }),
   collapsedLabels: z.array(z.string()).default([]),
+  collapsedDirectMessageGroups: z
+    .array(z.enum(DIRECT_MESSAGE_GROUPS))
+    .default([]),
   threadsChannelId: z.string().optional(),
 });
 
@@ -68,6 +72,7 @@ const DEFAULT_CHANNELS_ENTRY_STATE = {
     direct_messages: true,
   },
   collapsedLabels: [],
+  collapsedDirectMessageGroups: [],
   threadsChannelId: undefined,
 } satisfies ChannelsEntryState;
 
@@ -112,6 +117,8 @@ const channelsPreferencesSchema = z.object({
     .array(
       z.union([
         z.enum(['favorites', 'direct_messages', 'team_channels', 'channels']),
+        // The type admits a Direct messages group key; ordering ignores it.
+        z.enum(['direct_messages:team', 'direct_messages:external']),
         z.custom<`label:${string}`>(
           (value) => typeof value === 'string' && value.startsWith('label:')
         ),
@@ -135,6 +142,7 @@ function selectEntryState(state: ChannelsViewState): ChannelsEntryState {
     tab: state.tab,
     expandedGroups: state.expandedGroups,
     collapsedLabels: state.collapsedLabels,
+    collapsedDirectMessageGroups: state.collapsedDirectMessageGroups,
     threadsChannelId: state.threadsChannelId,
   };
 }
@@ -151,6 +159,7 @@ function restoreChannelsEntryState(
     tab: restored.tab,
     expandedGroups: restored.expandedGroups,
     collapsedLabels: restored.collapsedLabels,
+    collapsedDirectMessageGroups: restored.collapsedDirectMessageGroups,
     threadsChannelId: restored.threadsChannelId,
   };
 }

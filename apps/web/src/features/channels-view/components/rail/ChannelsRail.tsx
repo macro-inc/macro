@@ -81,6 +81,15 @@ import {
 } from '../../core/member-discovery';
 import { resolveChannelLabelMemberships } from '../../core/smart-tags';
 import {
+  DIRECT_MESSAGE_GROUPS,
+  type DirectMessageGroup,
+  isDirectMessageGroupKey,
+} from '../../core/teammate-dms';
+import {
+  useDirectMessageGroups,
+  withJoinedDirectMessages,
+} from '../../primitives/teammate-dms';
+import {
   type ChannelsSourceScope,
   type ChannelsSources,
   deduplicateChannels,
@@ -108,6 +117,7 @@ import {
   ChannelsRailProvider,
   domIdForRow,
   rowKeyForChannel,
+  rowKeyForDirectMessageGroup,
   rowKeyForFavorite,
   rowKeyForLabel,
   rowKeyForSection,
@@ -132,6 +142,10 @@ import { useChannelRailActivity } from './hooks/useChannelRailActivity';
 import { useChannelSectionNotifications } from './hooks/useChannelSectionNotifications';
 
 const LABEL_KEY_PREFIX = 'label:';
+const directMessageGroupForKey = (key: string) =>
+  DIRECT_MESSAGE_GROUPS.find(
+    (group) => key === rowKeyForDirectMessageGroup(group)
+  );
 const BROWSE_QUERY_SCOPES = [
   'team_channels',
   'channels',
@@ -171,6 +185,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
     sectionsEnabled,
     setGroupOpen,
     setLabelOpen,
+    setDirectMessageGroupOpen,
     selectedChannel,
     setSelectedChannel,
     setSortBy,
@@ -184,6 +199,27 @@ export function ChannelsRail(props: ChannelsRailProps) {
     registerRailRowFocus,
   } = useChannelsView();
   const userId = useUserId();
+
+  const {
+    grouped: directMessagesGrouped,
+    groupOf: directMessageGroupOf,
+    channelGroupOf: channelDirectMessageGroup,
+  } = useDirectMessageGroups(sectionsEnabled);
+  const isDirectMessageGroupOpen = (group: DirectMessageGroup) =>
+    !state.collapsedDirectMessageGroups.includes(group);
+  // A collapsed group inside the open Direct messages section lists its
+  // unread conversations, as a collapsed section does.
+  const directMessageGroupListsUnread = () =>
+    directMessagesGrouped() &&
+    state.expandedGroups.direct_messages &&
+    DIRECT_MESSAGE_GROUPS.some(
+      (group) =>
+        !isDirectMessageGroupOpen(group) &&
+        (state.sectionPreferences[`direct_messages:${group}`]
+          ?.unreadWhenCollapsed ??
+          state.sectionPreferences.direct_messages?.unreadWhenCollapsed) !==
+          false
+    );
 
   // Dispose label dialogs when the account or rollout switches their owning UI.
   // Memo recomputation runs these cleanups even when the owner identity is unchanged.
@@ -507,8 +543,9 @@ export function ChannelsRail(props: ChannelsRailProps) {
   const collapsedBuiltInSections = () =>
     (['team_channels', 'channels', 'direct_messages'] as const).filter(
       (section) =>
-        !state.expandedGroups[section] &&
-        state.sectionPreferences[section]?.unreadWhenCollapsed !== false
+        (!state.expandedGroups[section] &&
+          state.sectionPreferences[section]?.unreadWhenCollapsed !== false) ||
+        (section === 'direct_messages' && directMessageGroupListsUnread())
     );
   const builtInSectionCollapsed = () =>
     sectionsEnabled() && collapsedBuiltInSections().length > 0;
@@ -894,6 +931,10 @@ export function ChannelsRail(props: ChannelsRailProps) {
   const unreadForCollapsedGroup = (
     group: 'team_channels' | 'channels' | 'direct_messages'
   ) => {
+    if (group === 'direct_messages' && directMessageGroupListsUnread()) {
+      return collapsedUnread();
+    }
+
     if (
       state.expandedGroups[group] ||
       state.sectionPreferences[group]?.unreadWhenCollapsed === false
@@ -902,6 +943,39 @@ export function ChannelsRail(props: ChannelsRailProps) {
     }
 
     return collapsedUnread();
+  };
+
+  const isListedDirectMessage = (channel: ChannelEntity) =>
+    channel.channelType === 'direct_message' &&
+    (props.listedInChat?.(channel) ?? true);
+  // Grouped, the section lists every joined DM, so each group is whole.
+  const directMessages = createMemo(
+    () => {
+      const listed = deduplicateChannels([
+        props.sources.direct_messages.items(),
+        unreadForCollapsedGroup('direct_messages').filter(
+          isListedDirectMessage
+        ),
+      ]);
+
+      if (!directMessagesGrouped()) return listed;
+
+      return withJoinedDirectMessages(
+        listed,
+        props.localChannels(),
+        isListedDirectMessage,
+        state.sortBy.direct_messages
+      );
+    },
+    undefined,
+    { equals: arrayEquals }
+  );
+  const directMessageGroupUnreadCount = (group: DirectMessageGroup) => {
+    const unread = channelActivity.unreadChannelIds();
+    return directMessages().filter(
+      (channel) =>
+        unread.has(channel.id) && channelDirectMessageGroup(channel) === group
+    ).length;
   };
 
   const buildVisibleRows = (): ChannelRailRow[] => {
@@ -938,14 +1012,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
             channel.channelType === 'private'
         ),
       ]),
-      direct_messages: deduplicateChannels([
-        props.sources.direct_messages.items(),
-        unreadForCollapsedGroup('direct_messages').filter(
-          (channel) =>
-            channel.channelType === 'direct_message' &&
-            (props.listedInChat?.(channel) ?? true)
-        ),
-      ]),
+      direct_messages: directMessages(),
       recents: props.sources.recents.items(),
       threads: props.sources.threads.items(),
     };
@@ -965,6 +1032,10 @@ export function ChannelsRail(props: ChannelsRailProps) {
       {
         preferences: state.sectionPreferences,
         isLabelOpen,
+        directMessageGroupOf: directMessagesGrouped()
+          ? channelDirectMessageGroup
+          : undefined,
+        isDirectMessageGroupOpen,
         order: state.sectionOrder,
         channelById,
         unreadChannelIds: channelActivity.unreadOrMentionedChannelIds(),
@@ -981,6 +1052,22 @@ export function ChannelsRail(props: ChannelsRailProps) {
     try {
       const rows = keepUnchangedRows(previous, buildVisibleRows());
       span.setAttr('channels.sidebar.rows', rows.length);
+      // Grouped Direct messages: how many DMs each group lists, whether shown.
+      span.setAttr(
+        'channels.sidebar.dm_grouped',
+        directMessagesGrouped() ? 1 : 0
+      );
+      if (directMessagesGrouped()) {
+        let team = 0;
+        let external = 0;
+        for (const channel of directMessages()) {
+          const group = channelDirectMessageGroup(channel);
+          if (group === 'team') team += 1;
+          else if (group === 'external') external += 1;
+        }
+        span.setAttr('channels.sidebar.dm_team', team);
+        span.setAttr('channels.sidebar.dm_external', external);
+      }
       if (rows === previous) {
         span.setAttr('channels.sidebar.rows_changed', 0);
       } else {
@@ -1039,6 +1126,14 @@ export function ChannelsRail(props: ChannelsRailProps) {
 
         if (item.kind === 'label') {
           setLabelOpen(item.label.id, !isLabelOpen(item.label.id));
+          return;
+        }
+
+        if (item.kind === 'direct-message-group') {
+          setDirectMessageGroupOpen(
+            item.directMessageGroup,
+            !isDirectMessageGroupOpen(item.directMessageGroup)
+          );
           return;
         }
 
@@ -1374,28 +1469,51 @@ export function ChannelsRail(props: ChannelsRailProps) {
         createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
         alternateDescription: 'Open in new split',
       },
-      // Labels disclose like sections: `h`/`l` on a label heading or one of
-      // its channels collapse or expand that label; anywhere else, the section.
+      // Labels and Direct messages groups disclose like sections: `h`/`l` on
+      // their heading or one of their channels collapse or expand them;
+      // anywhere else, the section.
       disclosure: {
-        isHeader: (row) => row.kind === 'section' || row.kind === 'label',
-        getKey: (row) =>
-          row.kind === 'label'
-            ? row.id
-            : row.kind === 'conversation' && row.labelId
-              ? rowKeyForLabel(row.labelId)
-              : row.group,
-        isExpanded: (key) =>
-          key.startsWith(LABEL_KEY_PREFIX)
+        isHeader: (row) =>
+          row.kind === 'section' ||
+          row.kind === 'label' ||
+          row.kind === 'direct-message-group',
+        getKey: (row) => {
+          if (row.kind === 'label' || row.kind === 'direct-message-group') {
+            return row.id;
+          }
+          if (row.kind === 'conversation' && row.labelId) {
+            return rowKeyForLabel(row.labelId);
+          }
+          // A group's heading shows only while Direct messages is open.
+          if (
+            row.kind === 'conversation' &&
+            row.directMessageGroup &&
+            state.expandedGroups.direct_messages
+          ) {
+            return rowKeyForDirectMessageGroup(row.directMessageGroup);
+          }
+          return row.group;
+        },
+        isExpanded: (key) => {
+          const group = directMessageGroupForKey(key);
+          if (group) return isDirectMessageGroupOpen(group);
+          return key.startsWith(LABEL_KEY_PREFIX)
             ? isLabelOpen(key.slice(LABEL_KEY_PREFIX.length))
-            : state.expandedGroups[key as ChannelsRailSection],
-        setExpanded: (key, expanded) =>
-          key.startsWith(LABEL_KEY_PREFIX)
+            : state.expandedGroups[key as ChannelsRailSection];
+        },
+        setExpanded: (key, expanded) => {
+          const group = directMessageGroupForKey(key);
+          if (group) return setDirectMessageGroupOpen(group, expanded);
+          return key.startsWith(LABEL_KEY_PREFIX)
             ? setLabelOpen(key.slice(LABEL_KEY_PREFIX.length), expanded)
-            : setGroupOpen(key as ChannelsRailSection, expanded),
-        getFocusKey: (key) =>
-          key.startsWith(LABEL_KEY_PREFIX)
+            : setGroupOpen(key as ChannelsRailSection, expanded);
+        },
+        getFocusKey: (key) => {
+          if (directMessageGroupForKey(key)) return key;
+          return key.startsWith(LABEL_KEY_PREFIX)
             ? rowKeyForLabel(key.slice(LABEL_KEY_PREFIX.length))
-            : rowKeyForSection(key as ChannelsRailSection),
+            : rowKeyForSection(key as ChannelsRailSection);
+        },
       },
     })
   );
@@ -1579,6 +1697,7 @@ export function ChannelsRail(props: ChannelsRailProps) {
     labels,
     favorites,
     dialogOwner: labelDialogOwner,
+    directMessageGroupOf,
   });
   // Each row's notification view reads this; build it once per change.
   const favoriteChannelIdSet = createMemo(() => new Set(favoriteChannelIds()));
@@ -1787,6 +1906,12 @@ export function ChannelsRail(props: ChannelsRailProps) {
     reportSectionOnScreen,
     isLabelOpen,
     toggleLabel: (labelId) => setLabelOpen(labelId, !isLabelOpen(labelId)),
+    isDirectMessageGroupOpen,
+    toggleDirectMessageGroup: (group) =>
+      setDirectMessageGroupOpen(group, !isDirectMessageGroupOpen(group)),
+    directMessageGroupUnreadCount,
+    directMessageGroupOf,
+    directMessagesGrouped,
     channelSectionRows,
     labelUnreadCount,
     createLabel,
@@ -1813,6 +1938,18 @@ export function ChannelsRail(props: ChannelsRailProps) {
     sectionOrder: () => state.sectionOrder,
     setSectionOrder,
     sectionPreferences: (section) => {
+      // A Direct messages group starts from the section's sort and display
+      // choices; the height belongs to the section alone.
+      if (isDirectMessageGroupKey(section)) {
+        const parent = state.sectionPreferences.direct_messages;
+        return {
+          sort: parent?.sort ?? state.sortBy.direct_messages,
+          unreadOnly: parent?.unreadOnly,
+          unreadWhenCollapsed: parent?.unreadWhenCollapsed,
+          ...state.sectionPreferences[section],
+        };
+      }
+
       let sort: ChannelSectionPreferences['sort'];
 
       if (

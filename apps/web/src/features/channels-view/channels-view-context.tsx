@@ -34,6 +34,7 @@ import {
 import { createStore, type Store } from 'solid-js/store';
 import { channelsSearch, channelsSearchCodec } from './channels-route';
 import { CHANNELS_DEFAULT_SORT_BY } from './constants';
+import type { DirectMessageGroup } from './core/teammate-dms';
 import { createChannelsViewPersistence } from './persistence';
 import type {
   ChannelListSort,
@@ -99,6 +100,8 @@ export type ChannelsViewContext = {
   setGroupOpen: (group: ChannelsRailSection, open: boolean) => void;
   /** Per-user collapse state of a team channel label. */
   setLabelOpen: (labelId: string, open: boolean) => void;
+  /** Per-user collapse state of a Direct messages group. */
+  setDirectMessageGroupOpen: (group: DirectMessageGroup, open: boolean) => void;
   setSortBy: (group: ChannelsSortGroup, sort: ChannelListSort) => void;
   setSectionPreferences: (
     section: ChannelSectionKey,
@@ -119,6 +122,7 @@ function createInitialState(
       direct_messages: initial.expandedGroups?.direct_messages ?? true,
     },
     collapsedLabels: initial.collapsedLabels ?? [],
+    collapsedDirectMessageGroups: initial.collapsedDirectMessageGroups ?? [],
     threadsChannelId: initial.threadsChannelId,
     sortBy: {
       team_channels:
@@ -323,6 +327,14 @@ export const [ChannelsViewProvider, useChannelsView] =
               : collapsed.includes(labelId)
                 ? collapsed
                 : [...collapsed, labelId]
+          ),
+        setDirectMessageGroupOpen: (group, open) =>
+          setState('collapsedDirectMessageGroups', (collapsed) =>
+            open
+              ? collapsed.filter((collapsedGroup) => collapsedGroup !== group)
+              : collapsed.includes(group)
+                ? collapsed
+                : [...collapsed, group]
           ),
         setSortBy: (group, sort) => setState('sortBy', group, sort),
         setSectionPreferences: (section, preferences) =>
