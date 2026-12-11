@@ -222,6 +222,38 @@ async fn gateway_for(
     computer: Option<ComputerId>,
     session: AgentSession,
 ) -> (Router, AgentSession, Arc<RecordingUsage>) {
+    gateway_admitting(
+        upstream_url,
+        computer,
+        session,
+        Arc::new(DisabledAiAdmissionService),
+    )
+    .await
+}
+
+/// A gateway serving `session`, whose bot runs on `computer`, admitting
+/// calls through `admission`.
+async fn gateway_admitting(
+    upstream_url: &str,
+    computer: Option<ComputerId>,
+    session: AgentSession,
+    admission: Arc<dyn AiAdmissionService>,
+) -> (Router, AgentSession, Arc<RecordingUsage>) {
+    let (state, usage) = gateway_state(upstream_url, computer, &session, admission).await;
+    (router(state), session, usage)
+}
+
+/// The state of a gateway serving `session`, whose bot runs on `computer`,
+/// admitting calls through `admission`.
+async fn gateway_state(
+    upstream_url: &str,
+    computer: Option<ComputerId>,
+    session: &AgentSession,
+    admission: Arc<dyn AiAdmissionService>,
+) -> (
+    GatewayState<InMemoryAgentSessionRepo, FixedComputer>,
+    Arc<RecordingUsage>,
+) {
     let repo = InMemoryAgentSessionRepo::new();
     repo.insert_session(session.clone());
     repo.set_egress_token_hash(session.id, &SessionToken::new("session-secret").hash())
@@ -231,13 +263,13 @@ async fn gateway_for(
     let state = GatewayState::new(
         Arc::new(repo),
         FixedComputer(computer),
-        Arc::new(DisabledAiAdmissionService),
+        admission,
         usage.clone(),
         upstream_url,
         "upstream-key",
     )
     .unwrap();
-    (router(state), session, usage)
+    (state, usage)
 }
 
 /// The rollout gates selling computers, not using them: a teammate outside it,
@@ -566,6 +598,294 @@ async fn count_tokens_is_forwarded_without_recording_usage() {
     assert!(usage.0.lock().unwrap().is_empty());
 }
 
+/// Refuses every owner: its allowance is used up.
+struct AllowanceExhausted;
+
+impl AiAdmissionService for AllowanceExhausted {
+    fn admit<'a>(
+        &'a self,
+        _user: &'a macro_user_id::user_id::MacroUserIdStr<'_>,
+        _feature: AiFeature,
+    ) -> ai_billing_core::AdmissionFuture<'a> {
+        Box::pin(async {
+            Err(AiAdmissionError::Denied(
+                ai_billing_core::DenyReason::AllowanceExhausted,
+            ))
+        })
+    }
+}
+
+/// `count_tokens` spends no tokens but does spend Macro's rate limit: an
+/// owner without allowance is refused it like a message.
+#[tokio::test]
+async fn count_tokens_from_an_owner_without_allowance_reaches_nothing() {
+    let (upstream_url, seen) = fake_anthropic().await;
+    let mut session = test_agent_session(AgentSessionId::new());
+    session.harness = "macrod".into();
+    let (app, _session, usage) = gateway_admitting(
+        &upstream_url,
+        Some(COMPUTER),
+        session,
+        Arc::new(AllowanceExhausted),
+    )
+    .await;
+
+    let response = app
+        .oneshot(
+            HttpRequest::post("/anthropic/v1/messages/count_tokens")
+                .header("authorization", "Bearer session-secret")
+                .body(Body::from(r#"{"model":"claude-opus-5-5","messages":[]}"#))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let body: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
+    assert_eq!(body["error"]["type"], "permission_error");
+    assert!(seen.lock().unwrap().is_empty());
+    assert!(usage.0.lock().unwrap().is_empty());
+}
+
+/// An upstream that starts every streamed answer at once, sends a ping once
+/// `stage` reaches [`PINGED`], and finishes once it reaches [`FINISHED`];
+/// how many requests reached it.
+async fn held_anthropic(
+    stage: tokio::sync::watch::Receiver<u8>,
+) -> (String, Arc<std::sync::atomic::AtomicUsize>) {
+    let reached = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+    let counted = Arc::clone(&reached);
+    let app = Router::new().fallback(move || {
+        counted.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        let stage = stage.clone();
+        async move {
+            let (start, rest) =
+                UPSTREAM_SSE.split_at(UPSTREAM_SSE.find("event: content_block_delta").unwrap());
+            let first = futures::stream::once(std::future::ready(Ok::<_, std::io::Error>(
+                axum::body::Bytes::from_static(start.as_bytes()),
+            )));
+            let reached = |at: u8, chunk: &'static str| {
+                let mut stage = stage.clone();
+                futures::stream::once(async move {
+                    let _ = stage.wait_for(|stage| *stage >= at).await;
+                    Ok(axum::body::Bytes::from_static(chunk.as_bytes()))
+                })
+            };
+            let ping = reached(PINGED, "event: ping\ndata: {\"type\": \"ping\"}\n\n");
+            let last = reached(FINISHED, rest);
+            let mut response = Response::new(Body::from_stream(first.chain(ping).chain(last)));
+            response.headers_mut().insert(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/event-stream"),
+            );
+            response
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (format!("http://{address}"), reached)
+}
+
+/// [`held_anthropic`]'s stage at which its answers send a ping: a caller that
+/// hung up is noticed on the next chunk.
+const PINGED: u8 = 1;
+/// [`held_anthropic`]'s stage at which its answers finish.
+const FINISHED: u8 = 2;
+
+/// A streamed message on the session token.
+fn streamed() -> HttpRequest<Body> {
+    HttpRequest::post("/anthropic/v1/messages")
+        .header("authorization", "Bearer session-secret")
+        .body(Body::from(
+            r#"{"model":"claude-sonnet-5","max_tokens":1024,"stream":true,"messages":[]}"#,
+        ))
+        .unwrap()
+}
+
+/// A `count_tokens` call on the session token.
+fn counted() -> HttpRequest<Body> {
+    HttpRequest::post("/anthropic/v1/messages/count_tokens")
+        .header("authorization", "Bearer session-secret")
+        .body(Body::from(r#"{"model":"claude-opus-5-5","messages":[]}"#))
+        .unwrap()
+}
+
+/// `response` is a refusal to retry after `retry_after` seconds.
+async fn assert_rate_limited(response: Response, retry_after: u64) {
+    assert_eq!(response.status(), StatusCode::TOO_MANY_REQUESTS);
+    assert_eq!(
+        response.headers()[header::RETRY_AFTER],
+        retry_after.to_string()
+    );
+    let body: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
+    assert_eq!(body["error"]["type"], "rate_limit_error");
+}
+
+/// Every owner's calls upstream, as the gateway counts them.
+type HeldCalls = tokio::sync::watch::Receiver<
+    std::collections::HashMap<macro_user_id::user_id::MacroUserIdStr<'static>, limits::Held>,
+>;
+
+/// Wait until the owners' calls upstream add up to `live` and `draining`.
+async fn held_calls(held: &mut HeldCalls, live: u16, draining: u16) {
+    held.wait_for(|held| {
+        held.values()
+            .fold((0, 0), |(l, d), calls| (l + calls.live, d + calls.draining))
+            == (live, draining)
+    })
+    .await
+    .unwrap();
+}
+
+/// A gateway for a session on a Macro computer, admitting every call, and
+/// its owners' calls upstream.
+async fn watched_gateway(upstream_url: &str) -> (Router, HeldCalls) {
+    let mut session = test_agent_session(AgentSessionId::new());
+    session.harness = "macrod".into();
+    let (state, _usage) = gateway_state(
+        upstream_url,
+        Some(COMPUTER),
+        &session,
+        Arc::new(DisabledAiAdmissionService),
+    )
+    .await;
+    let held = state.limits.watch();
+    (router(state), held)
+}
+
+/// Usage is recorded only when an answer ends, so calls in flight all pass
+/// admission against the same allowance: past the cap, an owner's calls are
+/// refused, `count_tokens` included, before Anthropic sees them. A finished
+/// answer gives its slot back.
+#[tokio::test]
+async fn an_owners_calls_beyond_the_cap_in_flight_are_refused_and_never_reach_anthropic() {
+    let (stage, staged) = tokio::sync::watch::channel(0);
+    let (upstream_url, reached) = held_anthropic(staged).await;
+    let (app, mut held) = watched_gateway(&upstream_url).await;
+
+    let mut running = Vec::new();
+    for _ in 0..limits::MAX_CALLS_IN_FLIGHT {
+        let response = app.clone().oneshot(streamed()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        running.push(response);
+    }
+
+    for request in [streamed(), counted()] {
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_rate_limited(response, limits::IN_FLIGHT_RETRY_AFTER.as_secs()).await;
+    }
+    assert_eq!(
+        reached.load(std::sync::atomic::Ordering::SeqCst),
+        usize::from(limits::MAX_CALLS_IN_FLIGHT)
+    );
+
+    // The calls already running are untouched.
+    stage.send(FINISHED).unwrap();
+    for response in running {
+        let body = to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        assert!(body.ends_with(b"event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"));
+    }
+
+    // Once they end, their slots are free again.
+    held_calls(&mut held, 0, 0).await;
+    let response = app.clone().oneshot(streamed()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    to_bytes(response.into_body(), usize::MAX).await.unwrap();
+}
+
+/// An interrupted answer is still read to its end so it is billed, but it
+/// stops holding a live slot, so interrupts don't lock the owner out. Those
+/// drains are capped too: an owner can't keep spending upstream by starting
+/// and abandoning calls.
+#[tokio::test]
+async fn an_interrupted_answer_frees_its_live_slot_until_the_draining_cap_is_full() {
+    let (stage, staged) = tokio::sync::watch::channel(0);
+    let (upstream_url, reached) = held_anthropic(staged).await;
+    let (app, mut held) = watched_gateway(&upstream_url).await;
+    let (live_cap, draining_cap) = (limits::MAX_CALLS_IN_FLIGHT, limits::MAX_CALLS_DRAINING);
+
+    // A live cap's worth of calls, all interrupted.
+    let mut interrupted = Vec::new();
+    for _ in 0..live_cap {
+        let response = app.clone().oneshot(streamed()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+        interrupted.push(response);
+    }
+    held_calls(&mut held, live_cap, 0).await;
+    drop(interrupted);
+    stage.send(PINGED).unwrap();
+    held_calls(&mut held, 0, live_cap).await;
+
+    // The owner can start as many again, until the drains fill their cap.
+    for _ in live_cap..draining_cap {
+        let response = app.clone().oneshot(streamed()).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+    }
+    held_calls(&mut held, 0, draining_cap).await;
+    let response = app.clone().oneshot(streamed()).await.unwrap();
+    assert_rate_limited(response, limits::IN_FLIGHT_RETRY_AFTER.as_secs()).await;
+    assert_eq!(
+        reached.load(std::sync::atomic::Ordering::SeqCst),
+        usize::from(draining_cap)
+    );
+
+    // Drains that end make room again.
+    stage.send(FINISHED).unwrap();
+    held_calls(&mut held, 0, 0).await;
+    let response = app.clone().oneshot(streamed()).await.unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+    to_bytes(response.into_body(), usize::MAX).await.unwrap();
+}
+
+/// `count_tokens` spends no tokens, so it is paced on its own: a burst, then
+/// a refusal saying when to retry.
+#[tokio::test]
+async fn count_tokens_past_its_burst_is_refused_until_the_next_interval() {
+    let (upstream_url, _seen) = fake_anthropic().await;
+    let (app, _session, _usage) = gateway(&upstream_url).await;
+
+    let mut allowed = 0;
+    let refused = loop {
+        let response = app.clone().oneshot(counted()).await.unwrap();
+        if response.status() != StatusCode::OK {
+            break response;
+        }
+        to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        allowed += 1;
+    };
+    // A slow run may earn a call back each interval, never fewer than a burst.
+    assert!(allowed >= limits::COUNT_TOKENS_BURST, "{allowed}");
+    assert_rate_limited(refused, limits::COUNT_TOKENS_INTERVAL.as_secs()).await;
+}
+
+/// A call refused for allowance gives its slot back and spends no
+/// `count_tokens` pace.
+#[tokio::test]
+async fn calls_refused_for_allowance_hold_no_slot_and_spend_no_pace() {
+    let (upstream_url, seen) = fake_anthropic().await;
+    let mut session = test_agent_session(AgentSessionId::new());
+    session.harness = "macrod".into();
+    let (app, _session, _usage) = gateway_admitting(
+        &upstream_url,
+        Some(COMPUTER),
+        session,
+        Arc::new(AllowanceExhausted),
+    )
+    .await;
+
+    let refusals = (0..=limits::MAX_CALLS_IN_FLIGHT)
+        .map(|_| streamed())
+        .chain((0..=limits::COUNT_TOKENS_BURST).map(|_| counted()));
+    for request in refusals {
+        let response = app.clone().oneshot(request).await.unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    }
+    assert!(seen.lock().unwrap().is_empty());
+}
+
 /// A wake sends its trace context with each model request, so the
 /// gateway's span joins the wake's trace; the header goes no further.
 #[tokio::test]
@@ -796,23 +1116,6 @@ mod brain_route {
         }
     }
 
-    /// Refuses every payer: out of AI credits.
-    struct OutOfCredits;
-
-    impl AiAdmissionService for OutOfCredits {
-        fn admit<'a>(
-            &'a self,
-            _user: &'a MacroUserIdStr<'_>,
-            _feature: AiFeature,
-        ) -> ai_billing_core::AdmissionFuture<'a> {
-            Box::pin(async {
-                Err(AiAdmissionError::Denied(
-                    ai_billing_core::DenyReason::AllowanceExhausted,
-                ))
-            })
-        }
-    }
-
     #[tokio::test]
     async fn a_teammate_whose_payer_is_out_of_credits_is_paused_and_told_by_code() {
         let (upstream_url, seen) = fake_anthropic().await;
@@ -820,7 +1123,7 @@ mod brain_route {
         let state = GatewayState::new(
             Arc::new(InMemoryAgentSessionRepo::new()),
             FixedComputer(None),
-            Arc::new(OutOfCredits),
+            Arc::new(AllowanceExhausted),
             Arc::new(RecordingUsage::default()),
             &upstream_url,
             "upstream-key",
@@ -931,6 +1234,66 @@ mod brain_route {
                 r#"{"model":"claude-haiku-4-5-20251001","max_tokens":16,"messages":[]}"#,
             ))
             .unwrap()
+    }
+
+    /// A person's own sessions and the teammates they pay for draw on one
+    /// budget of calls in flight, and the brain route is held to it.
+    #[tokio::test]
+    async fn a_payers_sessions_and_teammates_share_one_cap_in_flight() {
+        let (stage, staged) = tokio::sync::watch::channel(0);
+        let (upstream_url, reached) = held_anthropic(staged).await;
+        let session = sandboxed_coder_session(CREATOR);
+        let (state, _usage) = gateway_state(
+            &upstream_url,
+            None,
+            &session,
+            Arc::new(DisabledAiAdmissionService),
+        )
+        .await;
+        let app = router(state.with_brains(brains_with(
+            Arc::new(OneAgent),
+            rollout_for_creator(true),
+            Arc::default(),
+            &tokio_util::task::TaskTracker::new(),
+        )));
+        let own = || {
+            HttpRequest::post("/anthropic/v1/messages")
+                .header("x-api-key", "session-secret")
+                .body(Body::from(
+                    r#"{"model":"claude-haiku-4-5","max_tokens":16,"stream":true,"messages":[]}"#,
+                ))
+                .unwrap()
+        };
+        let teammates = || {
+            HttpRequest::post("/brain/anthropic/v1/messages")
+                .header("authorization", "Bearer mak_agent")
+                .header("anthropic-version", "2023-06-01")
+                .body(Body::from(
+                    r#"{"model":"claude-haiku-4-5-20251001","max_tokens":16,"stream":true,"messages":[]}"#,
+                ))
+                .unwrap()
+        };
+
+        let half = limits::MAX_CALLS_IN_FLIGHT / 2;
+        let mut running = Vec::new();
+        for request in (0..half).flat_map(|_| [own(), teammates()]) {
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK);
+            running.push(response);
+        }
+        for request in [teammates(), own()] {
+            let response = app.clone().oneshot(request).await.unwrap();
+            assert_rate_limited(response, limits::IN_FLIGHT_RETRY_AFTER.as_secs()).await;
+        }
+        assert_eq!(
+            reached.load(std::sync::atomic::Ordering::SeqCst),
+            usize::from(limits::MAX_CALLS_IN_FLIGHT)
+        );
+
+        stage.send(FINISHED).unwrap();
+        for response in running {
+            to_bytes(response.into_body(), usize::MAX).await.unwrap();
+        }
     }
 
     #[tokio::test]

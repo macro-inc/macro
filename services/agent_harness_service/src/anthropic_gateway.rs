@@ -7,7 +7,9 @@
 //! while its `usage` is read and recorded against the session owner. Only
 //! sessions whose bot runs on a Macro computer, and the sandboxed coder's
 //! sessions, are served: an external runtime holding a session token runs on
-//! its own provider account.
+//! its own provider account. Every call, `count_tokens` included, is admitted
+//! against its owner's allowance and holds one of the owner's few calls in
+//! flight until its answer ends ([`limits`]); `count_tokens` is also paced.
 
 use std::future::Future;
 use std::pin::Pin;
@@ -36,9 +38,11 @@ use {ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService};
 use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
 use {brain_gateway_core::rejection::REFUSAL_HEADER, brain_gateway_core::rejection::RefusalCode};
 
+use limits::CallLimits;
 use usage::{SseUsage, TokenUsage};
 
 pub(crate) mod brain;
+mod limits;
 pub(crate) mod screen_notices;
 mod usage;
 
@@ -160,6 +164,8 @@ pub(super) struct GatewayState<Sessions, Computers> {
     brains: Option<AnthropicBrains>,
     /// Screen take-over notices for agents' next brain request.
     screens: Option<Arc<crate::computers::screen::Screens>>,
+    /// Each owner's calls in flight and `count_tokens` pace.
+    limits: CallLimits,
 }
 
 /// What serving agent teammates' brains under `/brain/anthropic` takes, all
@@ -208,6 +214,7 @@ impl<Sessions, Computers> GatewayState<Sessions, Computers> {
             api_key,
             brains: None,
             screens: None,
+            limits: CallLimits::default(),
         })
     }
 
@@ -295,6 +302,7 @@ async fn messages<Sessions: AgentSessionRepo, Computers: BotComputers>(
         anthropic_gateway.stream = Empty,
         anthropic_gateway.outcome = Empty,
         anthropic_gateway.admission = Empty,
+        anthropic_gateway.in_flight = Empty,
         http.response.status_code = Empty,
         gen_ai.usage.input_tokens = Empty,
         gen_ai.usage.output_tokens = Empty,
@@ -322,6 +330,7 @@ async fn count_tokens<Sessions: AgentSessionRepo, Computers: BotComputers>(
         gen_ai.request.model = Empty,
         anthropic_gateway.outcome = Empty,
         anthropic_gateway.admission = Empty,
+        anthropic_gateway.in_flight = Empty,
         http.response.status_code = Empty,
         otel.status_code = Empty,
     );
@@ -452,28 +461,42 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
     span.record("gen_ai.request.model", model.request_id());
 
     let api_key = state.api_key.as_ref().ok_or(Rejection::NOT_CONFIGURED)?;
-    if endpoint == Endpoint::Messages {
-        if let Err(error) = state.admission.admit(&owner, AiFeature::AgentSession).await {
-            span.record("anthropic_gateway.admission", "denied");
-            // A teammate refused for credits is paused, and told so by code.
-            return Err(match (&state.brains, &brain_agent) {
-                (Some(brains), Some(agent)) => {
-                    match crate::teammates::refused_for_credits(
-                        brains.credit_pauses.as_ref(),
-                        agent,
-                        &owner,
-                        error,
-                    )
-                    .await
-                    {
-                        Some(reason) => Rejection::out_of_credits(reason),
-                        None => Rejection::from_admission(error),
-                    }
+    // Held until the answer ends: usage is recorded only then, so every call
+    // in flight passes admission against the same unspent allowance.
+    let slot = state
+        .limits
+        .start(&owner)
+        .ok_or(Rejection::TOO_MANY_IN_FLIGHT)?;
+    span.record("anthropic_gateway.in_flight", slot.held);
+    // `count_tokens` records no usage but spends Macro's rate limit: it is
+    // admitted like a message.
+    if let Err(error) = state.admission.admit(&owner, AiFeature::AgentSession).await {
+        span.record("anthropic_gateway.admission", "denied");
+        // A teammate refused for credits is paused, and told so by code.
+        return Err(match (&state.brains, &brain_agent) {
+            (Some(brains), Some(agent)) => {
+                match crate::teammates::refused_for_credits(
+                    brains.credit_pauses.as_ref(),
+                    agent,
+                    &owner,
+                    error,
+                )
+                .await
+                {
+                    Some(reason) => Rejection::out_of_credits(reason),
+                    None => Rejection::from_admission(error),
                 }
-                _ => Rejection::from_admission(error),
-            });
-        }
-        span.record("anthropic_gateway.admission", "accepted");
+            }
+            _ => Rejection::from_admission(error),
+        });
+    }
+    span.record("anthropic_gateway.admission", "accepted");
+    // Paced last, so a call refused above spends none of the pace.
+    if endpoint == Endpoint::CountTokens {
+        state
+            .limits
+            .pace_count_tokens(&owner)
+            .map_err(Rejection::count_tokens_paced)?;
     }
     // The call's start; its answer's end is stamped when its meter drops.
     let wake = match (&state.brains, wake_stamp) {
@@ -572,12 +595,20 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
             None => (None, Body::from_stream(chunks)),
         };
         tokio::spawn(
-            pump(
-                Box::pin(upstream.bytes_stream()),
-                move |chunk| observe(&mut meter, &mut parser, chunk),
-                watch,
-                caller,
-            )
+            async move {
+                let mut slot = slot;
+                pump_with(
+                    Box::pin(upstream.bytes_stream()),
+                    move |chunk| observe(&mut meter, &mut parser, chunk),
+                    watch,
+                    caller,
+                    // A hung-up caller's stream still drains, counted apart
+                    // so an interrupt doesn't hold a live slot.
+                    || slot.drain(),
+                )
+                .await;
+                drop(slot);
+            }
             .instrument(span.clone()),
         );
         body
@@ -594,6 +625,7 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         {
             meter.usage = usage;
         }
+        drop(slot);
         match notices.map(NoticeWatch::new) {
             Some((watch, tail)) => {
                 tokio::spawn(watch.settle(true).instrument(span.clone()));
@@ -708,12 +740,27 @@ impl NoticeWatch {
 /// notices settle once the connection took the whole stream: delivered only
 /// when the answer stopped and no chunk broke.
 pub(crate) async fn pump<Observe>(
-    mut upstream: UpstreamChunks,
-    mut observe: Observe,
+    upstream: UpstreamChunks,
+    observe: Observe,
     notices: Option<NoticeWatch>,
     caller: tokio::sync::mpsc::Sender<Result<axum::body::Bytes, std::io::Error>>,
 ) where
     Observe: FnMut(&reqwest::Result<axum::body::Bytes>) -> bool + Send,
+{
+    pump_with(upstream, observe, notices, caller, || {}).await;
+}
+
+/// [`pump`], calling `hung_up` once when the caller hangs up, before the
+/// rest is drained.
+async fn pump_with<Observe, HungUp>(
+    mut upstream: UpstreamChunks,
+    mut observe: Observe,
+    notices: Option<NoticeWatch>,
+    caller: tokio::sync::mpsc::Sender<Result<axum::body::Bytes, std::io::Error>>,
+    hung_up: HungUp,
+) where
+    Observe: FnMut(&reqwest::Result<axum::body::Bytes>) -> bool + Send,
+    HungUp: FnOnce() + Send,
 {
     let mut broke = false;
     let mut stopped = false;
@@ -725,6 +772,7 @@ pub(crate) async fn pump<Observe>(
             .await
             .is_err()
         {
+            hung_up();
             if let Some(NoticeWatch { notices, .. }) = notices {
                 settle(Some(notices), false).await;
             }
@@ -968,6 +1016,18 @@ impl Rejection {
         ),
     };
 
+    /// The owner already has [`limits::MAX_CALLS_IN_FLIGHT`] calls running.
+    const TOO_MANY_IN_FLIGHT: Self = Self {
+        status: StatusCode::TOO_MANY_REQUESTS,
+        kind: "rate_limit_error",
+        outcome: "too_many_in_flight",
+        retry_after_seconds: Some(limits::IN_FLIGHT_RETRY_AFTER.as_secs()),
+        refusal: None,
+        message: std::borrow::Cow::Borrowed(
+            "too many of this account's model calls are running; retry when one finishes",
+        ),
+    };
+
     const NOT_CONFIGURED: Self = Self {
         status: StatusCode::SERVICE_UNAVAILABLE,
         kind: "api_error",
@@ -997,6 +1057,20 @@ impl Rejection {
             ),
             retry_after_seconds: Some(retry_after.as_secs()),
             refusal: None,
+        }
+    }
+
+    /// The owner sent its `count_tokens` calls too fast: retry after `wait`.
+    fn count_tokens_paced(wait: Duration) -> Self {
+        Self {
+            status: StatusCode::TOO_MANY_REQUESTS,
+            kind: "rate_limit_error",
+            outcome: "count_tokens_paced",
+            retry_after_seconds: Some(wait.as_secs() + u64::from(wait.subsec_nanos() > 0)),
+            refusal: None,
+            message: std::borrow::Cow::Borrowed(
+                "too many token counts from this account; retry after the time in `Retry-After`",
+            ),
         }
     }
 
