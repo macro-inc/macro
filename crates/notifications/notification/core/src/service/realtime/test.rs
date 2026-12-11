@@ -234,3 +234,55 @@ async fn ignores_notifications_without_subscribers() {
     };
     assert_eq!(notification.notification_metadata.kind, "test");
 }
+
+#[tokio::test(start_paused = true)]
+async fn keeps_subscription_through_status_update_burst() {
+    const BURST: usize = 500;
+    let subscribed = user("subscribed");
+    let consumer = FakeConsumer {
+        messages: Mutex::new(VecDeque::from([
+            Ok(NotificationTopicEvent::NotificationStatusesUpdatedForUser {
+                user: subscribed.clone(),
+                updates: (0..BURST)
+                    .map(|index| PatchDelete::Patch {
+                        diff: Cow::Owned(notification(subscribed.clone(), &index.to_string())),
+                    })
+                    .collect(),
+            }),
+            Ok(websocket_event(vec![notification(
+                subscribed.clone(),
+                "after_burst",
+            )])),
+        ])),
+        calls: Arc::new(AtomicUsize::new(0)),
+    };
+    let service = Arc::new(WebSocketNotificationConsumerService::new(consumer));
+    let mut subscription = service.subscribe(subscribed);
+
+    let _ = tokio::spawn({
+        let service = Arc::clone(&service);
+        async move { service.run().await }
+    })
+    .await
+    .expect("consumer task joins")
+    .expect_err("fake consumer eventually stops");
+
+    for index in 0..BURST {
+        let Some(NotificationSubscriptionUpdate::Updated(update)) = subscription.recv().await
+        else {
+            panic!("expected status update {index} of the burst");
+        };
+        assert_eq!(update.notification_metadata.kind, index.to_string());
+    }
+    let Some(NotificationSubscriptionUpdate::New(after)) = subscription.recv().await else {
+        panic!("expected the notification published after the burst");
+    };
+    assert_eq!(after.notification_metadata.kind, "after_burst");
+
+    drop(service);
+    assert_eq!(
+        subscription.exit_reason().await,
+        crate::ports::WebSocketNotificationSubscriptionExit::Closed,
+        "the subscription ends only because the service stopped, not for lagging or slowness"
+    );
+}

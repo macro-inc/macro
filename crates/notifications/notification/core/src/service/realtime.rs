@@ -22,9 +22,14 @@ use crate::{
 };
 
 /// Number of messages retained by each user-keyed broadcast channel.
-const BROADCAST_BUFFER_CAPACITY: NonZeroUsize = NonZeroUsize::new(64).unwrap();
-/// Number of messages buffered for each individual subscriber.
-const SUBSCRIBER_BUFFER_CAPACITY: NonZeroUsize = NonZeroUsize::new(16).unwrap();
+///
+/// A status change publishes one update per changed notification in a tight loop, and the
+/// client marks up to 500 notifications at a time, so both buffers must hold a whole burst.
+/// Smaller buffers ended every subscription for the user (lagging or slow consumer) on an
+/// ordinary "mark seen", which stopped realtime notifications on otherwise healthy clients.
+const BROADCAST_BUFFER_CAPACITY: NonZeroUsize = NonZeroUsize::new(1024).unwrap();
+/// Number of messages buffered for each individual subscriber. See [`BROADCAST_BUFFER_CAPACITY`].
+const SUBSCRIBER_BUFFER_CAPACITY: NonZeroUsize = NonZeroUsize::new(1024).unwrap();
 /// Total receive attempts before the consumer returns for supervision.
 const MAX_RECEIVE_ATTEMPTS: usize = 5;
 
