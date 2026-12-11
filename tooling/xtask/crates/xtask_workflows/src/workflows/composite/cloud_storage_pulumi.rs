@@ -104,14 +104,17 @@ pub(super) fn pulumi(command: &str) -> PulumiActions {
 }
 
 /// [`pulumi`] as a step, with the Pulumi and Datadog credentials in its
-/// environment. `GITHUB_TOKEN` authenticates the provider plugins Pulumi
-/// downloads from GitHub releases (doppler): unauthenticated, a shared
-/// runner IP runs into GitHub's rate limit whenever the plugin cache misses.
+/// environment.
 pub(super) fn pulumi_step(action: PulumiActions) -> Step<Use> {
-    action
-        .step()
-        .without_name()
-        .add_env(("PULUMI_ACCESS_TOKEN", input::<Str>("pulumi-access-token")))
+    pulumi_env(action.step().without_name())
+}
+
+/// `step` with the Pulumi and Datadog credentials in its environment.
+/// `GITHUB_TOKEN` authenticates the provider plugins Pulumi downloads from
+/// GitHub releases (doppler): unauthenticated, a shared runner IP runs into
+/// GitHub's rate limit whenever the plugin cache misses.
+pub(super) fn pulumi_env<T>(step: Step<T>) -> Step<T> {
+    step.add_env(("PULUMI_ACCESS_TOKEN", input::<Str>("pulumi-access-token")))
         .add_env(("DD_APP_KEY", input::<Str>("dd-app-key")))
         .add_env(("DD_API_KEY", input::<Str>("dd-api-key")))
         .add_env(("DD_HOST", input::<Str>("dd-host")))

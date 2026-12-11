@@ -6,10 +6,11 @@ use gh_workflow::{ActionInput, CompositeAction, Step, ZizmorRule};
 
 use super::cloud_storage_pulumi::{
     CHECK_LAMBDAS, build_lambdas, check_lambdas, checkout, configure_aws_credentials,
-    install_infra_dependencies, login_to_ecr, pulumi, pulumi_step, setup_bun,
+    install_infra_dependencies, login_to_ecr, pulumi_env, setup_bun,
 };
 use crate::workflows::actions::{
     ActionsDownloadArtifact, DockerSetupBuildxAction, NamespacelabsNscloudSetupBuildxAction,
+    PulumiActions,
 };
 
 pub fn deploy_cloud_storage_pulumi() -> CompositeAction {
@@ -181,9 +182,21 @@ pub fn deploy_cloud_storage_pulumi() -> CompositeAction {
     .add_step(install_infra_dependencies())
     .add_step(configure_aws_credentials())
     .add_step(login_to_ecr())
+    // The action only installs the CLI: the script runs `pulumi up` itself so
+    // it can retry a build the shared Docker builder dropped.
+    .add_step(PulumiActions::new("Install Pulumi"))
     .add_step(
-        // `upsert` creates the stack on a new service's first deploy.
-        pulumi_step(pulumi("up").upsert(true)).add_env((
+        pulumi_env(
+            Step::new("Deploy stack")
+                .run(include_str!("deploy_cloud_storage_pulumi/pulumi_up.sh"))
+                .shell("bash")
+                .working_directory(format!(
+                    "./infra/stacks/{}",
+                    input::<Str>("pulumi-service-name")
+                ))
+                .add_env(("ENVIRONMENT", input::<Str>("environment"))),
+        )
+        .add_env((
             "USE_PREBUILT_SERVICE_BINARIES",
             has_binaries_artifact()
                 .or(has_binaries_tar())
