@@ -627,7 +627,10 @@ attribution restores as unknown. A private copy whose owner is no longer a membe
 because they left or deleted their account, comes back Team, as their live records
 did when they left. The restore share-locks the owners' `team_user` rows before
 inserting, so a concurrent leave waits for the restore and then converts what it
-restored, or the restore waits for the leave. A person's snapshot also keeps
+restored, or the restore waits for the leave. A merge key-share-locks the
+`team_user` rows of the teammates whose rules it rewrites before their consent,
+so a leave, which deletes that row and then cascades into the consent, waits for
+the merge. A person's snapshot also keeps
 their company's visibility: a person removed from a private company that is no
 longer in CRM, by its id or a merge, stays in the Trash instead of returning as
 a Team-visible person without a company.

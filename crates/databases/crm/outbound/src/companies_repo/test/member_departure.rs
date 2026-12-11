@@ -299,7 +299,7 @@ async fn a_deleted_accounts_private_copies_come_back_team(pool: PgPool) {
 }
 
 /// Wait until the leave is blocked on another transaction's locks.
-async fn blocked(pool: &PgPool, leaving: &tokio::task::JoinHandle<()>) {
+pub(super) async fn blocked<T>(pool: &PgPool, leaving: &tokio::task::JoinHandle<T>) {
     tokio::time::timeout(Duration::from_secs(10), async {
         loop {
             let waiting: bool = sqlx::query_scalar(

@@ -34,6 +34,31 @@ impl CompaniesRepositoryImpl {
         companies: &[Uuid],
         lock: bool,
     ) -> Result<Vec<MemberRules>, MergeError> {
+        // A member's leave locks their team_user row, then cascades into
+        // their consent; the rewrite's revision and audit rows reference that
+        // row. Lock it before the consent, as every consent writer does.
+        if lock {
+            sqlx::query!(
+                r#"SELECT tu.user_id FROM team_user tu
+                   WHERE tu.team_id = $1 AND tu.user_id IN (
+                       SELECT c.user_id
+                       FROM crm_email_rule_companies rc
+                       JOIN crm_email_rule_revisions r
+                         ON r.team_id = rc.team_id AND r.user_id = rc.user_id AND r.revision = rc.revision
+                       JOIN crm_email_consent c
+                         ON c.team_id = r.team_id AND c.link_id = r.link_id
+                        AND c.user_id = r.user_id AND c.active_rule_revision = r.revision
+                       WHERE rc.company_id = ANY($2) AND rc.team_id = $1
+                   )
+                   ORDER BY tu.user_id
+                   FOR KEY SHARE OF tu"#,
+                team,
+                companies,
+            )
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(db)?;
+        }
         // Starts from the companies' references (`crm_email_rule_companies_source`),
         // probes `crm_email_rule_revisions` by PK for `link_id`, then probes
         // `crm_email_consent` by PK `(team_id, link_id)`.
@@ -110,6 +135,31 @@ impl CompaniesRepositoryImpl {
         contacts: &[Uuid],
         lock: bool,
     ) -> Result<Vec<MemberRules>, MergeError> {
+        // A member's leave locks their team_user row, then cascades into
+        // their consent; the rewrite's revision and audit rows reference that
+        // row. Lock it before the consent, as every consent writer does.
+        if lock {
+            sqlx::query!(
+                r#"SELECT tu.user_id FROM team_user tu
+                   WHERE tu.team_id = $1 AND tu.user_id IN (
+                       SELECT c.user_id
+                       FROM crm_email_rule_contacts rc
+                       JOIN crm_email_rule_revisions r
+                         ON r.team_id = rc.team_id AND r.user_id = rc.user_id AND r.revision = rc.revision
+                       JOIN crm_email_consent c
+                         ON c.team_id = r.team_id AND c.link_id = r.link_id
+                        AND c.user_id = r.user_id AND c.active_rule_revision = r.revision
+                       WHERE rc.contact_id = ANY($2) AND rc.team_id = $1
+                   )
+                   ORDER BY tu.user_id
+                   FOR KEY SHARE OF tu"#,
+                team,
+                contacts,
+            )
+            .fetch_all(&mut *conn)
+            .await
+            .map_err(db)?;
+        }
         // Starts from the contacts' references (`crm_email_rule_contacts_source`),
         // probes `crm_email_rule_revisions` by PK for `link_id`, then probes
         // `crm_email_consent` by PK `(team_id, link_id)`.

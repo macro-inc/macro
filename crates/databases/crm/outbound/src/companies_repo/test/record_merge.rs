@@ -34,8 +34,10 @@ use {
 
 use super::helpers::*;
 use crate::{
-    companies_repo::CompaniesRepositoryImpl, no_op_resolver::NoOpCompanyMetadataResolver,
-    pipelines::PgPipelineRepo, record_merge::PgRecordMergeRepository,
+    companies_repo::{CompaniesRepositoryImpl, ContactWriteGate},
+    no_op_resolver::NoOpCompanyMetadataResolver,
+    pipelines::PgPipelineRepo,
+    record_merge::PgRecordMergeRepository,
 };
 use crm_core::auth::CrmTeamReceipt;
 use crm_core::email_rules::{EmailInclusionRule, EmailRuleSet};
@@ -733,6 +735,108 @@ async fn a_merge_moves_everything_that_names_the_merged_companies_to_the_one_tha
     .await
     .unwrap();
     assert_eq!(created_favorite, 1);
+}
+
+/// A teammate leaves while a merge rewrites their rules. The leave locks
+/// their membership and cascades into their consent; the merge locks that
+/// consent, then writes rows that reference the membership. The merge takes
+/// the membership first, so the leave waits for it instead of deadlocking.
+async fn merge_while_the_sharer_leaves(mut world: World, merging: MergeTargets) {
+    // Leaving also releases this record and marks the team's previews stale.
+    let own = world
+        .company("Sharer's own", true, &["own.example.com"])
+        .await;
+    sqlx::query("UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(own)
+        .bind(SHARER)
+        .execute(&world.pool)
+        .await
+        .unwrap();
+    let gate = Arc::new(ContactWriteGate::default());
+    world.merges = world.merges.with_after_sharing_lock(gate.clone());
+
+    let merge = world.merge(&merging, SharingRulesChoice::Keep);
+    let leave = async {
+        tokio::time::timeout(std::time::Duration::from_secs(5), gate.entered.notified())
+            .await
+            .expect("the merge locks the sharer's rules");
+        let leaving = {
+            let pool = world.pool.clone();
+            let team = world.team;
+            tokio::spawn(async move {
+                sqlx::query("DELETE FROM team_user WHERE team_id = $1 AND user_id = $2")
+                    .bind(team)
+                    .bind(SHARER)
+                    .execute(&pool)
+                    .await
+            })
+        };
+        super::member_departure::blocked(&world.pool, &leaving).await;
+        gate.resume.notify_one();
+        leaving
+    };
+    let (merged, leaving) = tokio::join!(merge, leave);
+
+    merged.expect("the merge commits");
+    assert_eq!(
+        leaving
+            .await
+            .unwrap()
+            .expect("the leave commits")
+            .rows_affected(),
+        1
+    );
+    let (visibility, owner): (String, Option<String>) =
+        sqlx::query_as("SELECT visibility, user_id FROM crm_companies WHERE id = $1")
+            .bind(own)
+            .fetch_one(&world.pool)
+            .await
+            .unwrap();
+    assert_eq!((visibility.as_str(), owner), ("team", None));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_sharer_leaving_during_a_merge_of_a_company_their_rules_name_does_not_deadlock(
+    pool: PgPool,
+) {
+    let world = World::new(pool).await;
+    let stays = world.company("Orrin", true, &["orrin.example.com"]).await;
+    let merged = world
+        .company("Orrin Labs", true, &["orrin-labs.example.com"])
+        .await;
+    world
+        .sharer(&EmailRuleSet {
+            schema_version: 1,
+            include: vec![EmailInclusionRule::Company { company_id: merged }],
+        })
+        .await;
+    merge_while_the_sharer_leaves(world, targets(stays, &[merged])).await;
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_sharer_leaving_during_a_merge_of_a_person_their_rules_name_does_not_deadlock(
+    pool: PgPool,
+) {
+    let world = World::new(pool).await;
+    let orrin = world.company("Orrin", true, &["orrin.example.com"]).await;
+    let stays = world
+        .contact(Some(orrin), Some("Ada Orr"), &["ada@orrin.example.com"], 10)
+        .await;
+    let merged = world
+        .contact(
+            Some(orrin),
+            Some("Ada O."),
+            &["a.orr@orrin.example.com"],
+            20,
+        )
+        .await;
+    world
+        .sharer(&EmailRuleSet {
+            schema_version: 1,
+            include: vec![EmailInclusionRule::Contact { contact_id: merged }],
+        })
+        .await;
+    merge_while_the_sharer_leaves(world, contact_targets(stays, &[merged])).await;
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

@@ -98,13 +98,29 @@ impl MergeChange {
 pub struct PgRecordMergeRepository<Databases> {
     pool: PgPool,
     databases: Arc<Databases>,
+    #[cfg(test)]
+    after_sharing_lock: Option<Arc<crate::companies_repo::ContactWriteGate>>,
 }
 
 impl<Databases> PgRecordMergeRepository<Databases> {
     /// Construct at the composition root, with the databases service the
     /// CRM's pipelines write through.
     pub fn new(pool: PgPool, databases: Arc<Databases>) -> Self {
-        Self { pool, databases }
+        Self {
+            pool,
+            databases,
+            #[cfg(test)]
+            after_sharing_lock: None,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_after_sharing_lock(
+        mut self,
+        gate: Arc<crate::companies_repo::ContactWriteGate>,
+    ) -> Self {
+        self.after_sharing_lock = Some(gate);
+        self
     }
 }
 
@@ -1594,6 +1610,11 @@ where
         let state =
             CompaniesRepositoryImpl::lock_company_merge(&mut *tx, team, actor, targets).await?;
         let facts = company_facts(&mut *tx, team, targets, state, true).await?;
+        #[cfg(test)]
+        if let Some(gate) = &self.after_sharing_lock {
+            gate.entered.notify_one();
+            gate.resume.notified().await;
+        }
         // A commit naming no people still reads them, to find the review it
         // confirmed, but without the locks their merges would take.
         let keep: Vec<Uuid> = command
@@ -1824,6 +1845,11 @@ where
         let state =
             CompaniesRepositoryImpl::lock_contact_merge(&mut *tx, team, actor, targets).await?;
         let facts = contact_facts(&mut *tx, team, targets, state, true).await?;
+        #[cfg(test)]
+        if let Some(gate) = &self.after_sharing_lock {
+            gate.entered.notify_one();
+            gate.resume.notified().await;
+        }
         let review = contact_review(targets, &facts);
         if review.preview.revision != command.revision {
             return Err(MergeError::PreviewStale);
