@@ -395,7 +395,8 @@ while another entry is in front. Name results follow `type:` alone, listing
 that type only as the Search view does (`type:doc` leaves out the folders,
 databases and forms the Documents category lists, `searchIndexLeavesOut` in
 `command/category-search-filters.ts`, and says Loading while only such rows
-have loaded); any other operator, Mail's among them, lists full text, which sends operators beside a
+have loaded; `type:channel` adds DMs, the `dm` bucket the Channels category
+leaves to DMs, `searchIndexAlsoLists`); any other operator, Mail's among them, lists full text, which sends operators beside a
 word to the search service and lists operators alone through the feed. Typed
 operators don't count toward the length that turns a search into a composer
 draft. Commands and creation shortcuts are excluded. Empty queries show recent

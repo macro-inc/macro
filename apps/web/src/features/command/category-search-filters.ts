@@ -71,3 +71,13 @@ const INDEX_LEAVES_OUT: Partial<Record<SearchIndexId, readonly Bucket[]>> = {
 /** The buckets to leave out of a name search narrowed to `index`. */
 export const searchIndexLeavesOut = (index: SearchIndexId) =>
   INDEX_LEAVES_OUT[index];
+
+/** What a Search view type lists beyond its category: `type:channel` lists
+ * DMs, which the Channels category leaves to DMs. */
+const INDEX_ALSO_LISTS: Partial<Record<SearchIndexId, readonly Bucket[]>> = {
+  channels: ['dm'],
+};
+
+/** The buckets a name search narrowed to `index` lists beyond its category. */
+export const searchIndexAlsoLists = (index: SearchIndexId) =>
+  INDEX_ALSO_LISTS[index];

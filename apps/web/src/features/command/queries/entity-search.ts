@@ -100,8 +100,52 @@ function sameIdSet(previous: ReadonlySet<string>, next: ReadonlySet<string>) {
   return true;
 }
 
+function sameBuckets(
+  previous: readonly Bucket[] | undefined,
+  next: readonly Bucket[] | undefined
+) {
+  if (!previous || !next) return previous === next;
+  return (
+    previous.length === next.length &&
+    previous.every((bucket, index) => bucket === next[index])
+  );
+}
+
 function showInRecencyList(item: CommandMenuItem): boolean {
   return item.bucket !== 'crm_company' || item.timestamps.viewedAt != null;
+}
+
+/** The buckets a category's name search lists, with `alsoList` beyond them. */
+export function entitySearchBuckets(
+  category: EntitySearchCategory | 'commands',
+  options: {
+    typed: boolean;
+    excludeEmails?: boolean;
+    alsoList?: readonly Bucket[];
+  }
+): Bucket[] | undefined {
+  let buckets =
+    category === 'commands'
+      ? undefined
+      : QUICK_ACCESS_BUCKETS_BY_CATEGORY[category];
+  if (!buckets) return;
+  if ((category === 'all' || category === 'dms') && options.typed) {
+    buckets = [...buckets, 'person'];
+  }
+  // Like people, projects and routines join All only for typed searches;
+  // the empty recency list leaves projects to the Projects category, and
+  // routines have no view history to rank them among recent items.
+  if (category === 'all' && options.typed) {
+    buckets = [...buckets, 'initiative', 'routine'];
+  }
+  const listed = buckets;
+  const extra = (options.alsoList ?? []).filter(
+    (bucket) => !listed.includes(bucket)
+  );
+  if (extra.length > 0) buckets = [...listed, ...extra];
+  return options.excludeEmails
+    ? buckets.filter((bucket) => bucket !== 'email')
+    : buckets;
 }
 
 /** Shared entity composition; desktop commands and session state stay with their host. */
@@ -117,33 +161,29 @@ export function useEntitySearch(
     ) => CommandContactSource;
     /** Names from the search service, asked while the cache isn't answering. */
     serviceSearch?: CommandServiceSearch;
+    /** Buckets listed beyond the category's own. */
+    alsoList?: Accessor<readonly Bucket[] | undefined>;
   }
 ) {
   const quickAccess = useQuickAccess();
   const searchActive = options.enabled;
   const scopedSearchTerm = () => (searchActive() ? query() : '');
   const hasQuery = createMemo(() => scopedSearchTerm().trim().length > 0);
-  const listBuckets = createMemo((): Bucket[] | undefined => {
-    if (!searchActive()) return;
-    const category = categoryFilter();
-    let buckets =
-      category === 'commands'
-        ? undefined
-        : QUICK_ACCESS_BUCKETS_BY_CATEGORY[category];
-    if (!buckets) return;
-    if ((category === 'all' || category === 'dms') && hasQuery()) {
-      buckets = [...buckets, 'person'];
-    }
-    // Like people, projects and routines join All only for typed searches;
-    // the empty recency list leaves projects to the Projects category, and
-    // routines have no view history to rank them among recent items.
-    if (category === 'all' && hasQuery()) {
-      buckets = [...buckets, 'initiative', 'routine'];
-    }
-    return options.excludeEmails
-      ? buckets.filter((bucket) => bucket !== 'email')
-      : buckets;
-  });
+  const listBuckets = createMemo(
+    (): Bucket[] | undefined => {
+      if (!searchActive()) return;
+      const category = categoryFilter();
+      return entitySearchBuckets(category, {
+        typed: (category === 'all' || category === 'dms') && hasQuery(),
+        excludeEmails: options.excludeEmails,
+        alsoList: options.alsoList?.(),
+      });
+    },
+    undefined,
+    // The added buckets make a new list each run; the same buckets keep the
+    // list they already read.
+    options.alsoList ? { equals: sameBuckets } : undefined
+  );
   const activeList = createMemo(() => {
     const buckets = listBuckets();
     if (!buckets) return;

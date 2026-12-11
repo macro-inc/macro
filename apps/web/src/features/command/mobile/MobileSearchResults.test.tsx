@@ -1690,6 +1690,14 @@ it('matches names with the typed words, quotes kept and no OR', () => {
   });
 });
 
+it('lists DMs among the names for type:channel, as the Search view does', () => {
+  expect(nameSearch(searchQueryParts('u type:channel', []))).toEqual({
+    query: 'u',
+    category: 'channels',
+    alsoList: ['dm'],
+  });
+});
+
 it('searches Channels for a name written as #name', () => {
   expect(nameSearch(searchQueryParts('#battle', []))).toEqual({
     query: 'battle',

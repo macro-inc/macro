@@ -65,6 +65,7 @@ import { type VirtualizerHandle, VList } from 'virtua/solid';
 import { useUniversalInputEnabled } from '../../universal-input/use-universal-input';
 import { ItemDisplay } from '../CommandItem';
 import {
+  searchIndexAlsoLists,
   searchIndexCategory,
   searchIndexLeavesOut,
 } from '../category-search-filters';
@@ -104,12 +105,13 @@ function channelFallbackName(entity: EntityData): string | undefined {
   return undefined;
 }
 
-/** What the name results search for: the words and the category, and what of
- * the category the typed `type:` leaves out. */
+/** What the name results search for: the words and the category, and what
+ * the typed `type:` leaves out of the category or lists beyond it. */
 type NameSearch = {
   query: string;
   category: EntitySearchCategory;
   leaveOut?: readonly Bucket[];
+  alsoList?: readonly Bucket[];
 };
 
 /**
@@ -135,9 +137,13 @@ export function nameSearch(parts: SearchQueryParts): NameSearch | undefined {
   const query =
     parts.read.operators === 0 ? parts.nameServiceText : parts.nameText;
   const leaveOut = only && searchIndexLeavesOut(only);
-  return channelNameSearch(
-    leaveOut ? { query, category, leaveOut } : { query, category }
-  );
+  const alsoList = only && searchIndexAlsoLists(only);
+  return channelNameSearch({
+    query,
+    category,
+    ...(leaveOut ? { leaveOut } : {}),
+    ...(alsoList ? { alsoList } : {}),
+  });
 }
 
 /** `#name` searches Channels for the name from All or Channels, as Command-K
@@ -207,6 +213,7 @@ function MobileNameResults(props: {
   query: Accessor<string>;
   category: Accessor<EntitySearchCategory>;
   leaveOut: Accessor<readonly Bucket[] | undefined>;
+  alsoList: Accessor<readonly Bucket[] | undefined>;
 }) {
   const state = props.session;
   const [virtualizer, setVirtualizer] = createSignal<VirtualizerHandle>();
@@ -216,6 +223,7 @@ function MobileNameResults(props: {
     enabled: () => true,
     contactDiscovery: useCrmContactDiscovery,
     serviceSearch: useCommandServiceSearch,
+    alsoList: props.alsoList,
   });
   usePending('search.names', source.isLoadingEntities);
   usePending('search.rank', source.isSettling);
@@ -790,6 +798,7 @@ export function MobileSearchResults() {
                           query={() => searched().query}
                           category={() => searched().category}
                           leaveOut={() => searched().leaveOut}
+                          alsoList={() => searched().alsoList}
                         />
                       );
                     }}
