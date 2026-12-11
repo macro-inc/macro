@@ -124,7 +124,7 @@ for (const provider of PROVIDERS) {
       await backToList(page);
       await openFromList(page, ids.Minutes, 'About Minutes.');
       await titleMenu(page, 'Minutes', /^Move to folder/);
-      await pickFolder(page, 'Receipts', /^Receipts/);
+      await pickFolder(page, 'Receipts', /^Receipts/, 'double-click');
       await expect.poll(folder(ids.Minutes)).toBe('Receipts');
       // Both went to the one folder: the second picked it, not a new one.
       expect(await folderOf(mailbox, ids.Minutes)).toBe(

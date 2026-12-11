@@ -57,17 +57,34 @@ export async function folderName(
   return body.data.find(({ id }) => id === folderId)?.name;
 }
 
-/** Picks a folder (or names a new one) in the open Move to folder picker. */
+/**
+ * Picks a folder (or names a new one) in the open Move to folder picker and
+ * moves there. A click only chooses a row; Move then moves to it, and a
+ * double-click on the row moves at once.
+ */
 export async function pickFolder(
   page: Page,
   typed: string,
-  option: RegExp
+  option: RegExp,
+  by: 'move' | 'double-click' = 'move'
 ): Promise<void> {
   const search = page.getByRole('combobox', {
     name: 'Search folders or name a new one…',
   });
+  const row = page.getByRole('option', { name: option });
   await search.fill(typed);
-  await page.getByRole('option', { name: option }).click();
+  if (by === 'double-click') {
+    await row.dblclick();
+  } else {
+    await row.click();
+    await expect(row).toHaveAttribute('aria-selected', 'true');
+    // A move under way disables the search: the click only chose the row.
+    await expect(search).toBeEnabled();
+    await page
+      .getByRole('dialog')
+      .getByRole('button', { name: 'Move', exact: true })
+      .click();
+  }
   await expect(search).toHaveCount(0);
 }
 
