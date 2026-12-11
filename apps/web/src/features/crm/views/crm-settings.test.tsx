@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, type JSX, onCleanup, Show } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { SettingsPlace } from '../context/settings-place';
 import type { TrashRemoval } from '../core/mailbox-removal';
 import type { CrmTeamRole } from '../core/team-config';
 import { Crm } from './crm-settings';
@@ -450,4 +451,52 @@ it('focuses no View for a removal its page restored', async () => {
   );
   await new Promise((settle) => setTimeout(settle));
   expect(document.activeElement).not.toBe(viewSecond());
+});
+
+it('puts focus on the back link of the removal page View opens', async () => {
+  stubElementConnect();
+  state.trash = [deletion('first', 1), deletion('second', 3)];
+  render(() => <Crm />);
+
+  const view = viewSecond();
+  view.focus();
+  fireEvent.keyDown(view, { key: 'Enter' });
+  fireEvent.click(view);
+
+  await vi.waitFor(() =>
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'CRM' })
+    )
+  );
+});
+
+it('leaves focus where the person moved it before the removal page showed', async () => {
+  stubElementConnect();
+  state.trash = [deletion('first', 1), deletion('second', 3)];
+  render(() => <Crm />);
+
+  fireEvent.click(viewSecond());
+  const restoreAll = screen.getByRole('button', { name: 'Restore all' });
+  restoreAll.focus();
+
+  await new Promise((settle) => setTimeout(settle));
+  expect(document.activeElement).toBe(restoreAll);
+});
+
+it('leaves focus alone on a removal page kept across a remount', async () => {
+  stubElementConnect();
+  state.trash = [deletion('first', 1), deletion('second', 3)];
+  const place: SettingsPlace = {
+    slot: <T,>(key: string) => ({
+      restored: (key === 'crm.settings.trashRemoval' ? 'second' : undefined) as
+        | T
+        | undefined,
+      keep: () => {},
+    }),
+  };
+  render(() => <Crm place={place} />);
+
+  const back = screen.getByRole('button', { name: 'CRM' });
+  await new Promise((settle) => setTimeout(settle));
+  expect(document.activeElement).not.toBe(back);
 });

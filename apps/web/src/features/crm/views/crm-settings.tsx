@@ -2,6 +2,7 @@ import type { ItemDragOverlayData } from '@app/components/app/ItemDragAndDrop';
 import { interfaceLanguage, t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { onElementConnect } from '@core/util/onElementConnect';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretUpIcon from '@icon/system/regular/caret-up.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -663,6 +664,19 @@ function CrmContent(props: CrmSettingsProps) {
   const kept = props.place?.slot<string>('crm.settings.trashRemoval');
   const [trashRemoval, setTrashRemoval] = createSignal(kept?.restored);
   const [viewedRemoval, setViewedRemoval] = createSignal<string>();
+  // View takes away the button that opened the removal's page, so the page
+  // puts focus on its back link, unless the person has moved focus meanwhile.
+  let focusTrashBack = false;
+  const trashBack = (element: HTMLButtonElement) => {
+    if (!focusTrashBack) return;
+    onElementConnect(element, () => {
+      if (!focusTrashBack) return;
+      focusTrashBack = false;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      element.focus();
+    });
+  };
   // The overview is built again once its settings load, so the View keeps
   // taking focus until the person presses a key or the pointer, or scrolls.
   createEffect(
@@ -692,10 +706,15 @@ function CrmContent(props: CrmSettingsProps) {
           <TrashRemovalSettings
             removalId={removalId()}
             onBack={() => {
+              focusTrashBack = false;
               setViewedRemoval(removalId());
               setTrashRemoval(undefined);
             }}
-            onRestored={() => setTrashRemoval(undefined)}
+            onRestored={() => {
+              focusTrashBack = false;
+              setTrashRemoval(undefined);
+            }}
+            backRef={trashBack}
           />
         )}
       </Show>
@@ -743,6 +762,7 @@ function CrmContent(props: CrmSettingsProps) {
               <Show when={accessState() !== 'denied'}>
                 <MailboxRemovalSettings
                   onViewRemoval={(removalId) => {
+                    focusTrashBack = true;
                     setViewedRemoval(undefined);
                     setTrashRemoval(removalId);
                   }}

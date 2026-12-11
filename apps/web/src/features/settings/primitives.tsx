@@ -70,6 +70,7 @@ export function SettingsPage(props: {
   /** Renders a back affordance above the title for drill-in subpages. */
   onBack?: () => void;
   backLabel?: string;
+  backRef?: (element: HTMLButtonElement) => void;
   children: JSX.Element;
 }) {
   const inSheet = useContext(SettingsSheetContext);
@@ -77,8 +78,9 @@ export function SettingsPage(props: {
     <SettingsPageLayout contentClass={props.contentClass}>
       <Show when={props.onBack}>
         <button
+          ref={(element) => props.backRef?.(element)}
           type="button"
-          class="mb-5 -ml-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted outline-none hover:bg-ink/4 hover:text-ink focus-visible:bg-ink/6"
+          class="mb-5 -ml-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted outline-none hover:bg-ink/4 hover:text-ink keyboard-focus:focus-visible:bg-ink/6"
           onClick={props.onBack}
         >
           <CaretLeftIcon class="size-4" />

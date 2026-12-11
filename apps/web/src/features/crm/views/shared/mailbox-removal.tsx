@@ -471,6 +471,7 @@ export function TrashRemovalPage(props: {
   /** Why Restore is off on deletions, when it is. */
   deletionHint: () => string | undefined;
   onBack: () => void;
+  backRef?: (element: HTMLButtonElement) => void;
   /** After a restore that leaves nothing of the removal in the Trash. */
   onRestored: () => void;
 }) {
@@ -516,6 +517,7 @@ export function TrashRemovalPage(props: {
       }
       onBack={props.onBack}
       backLabel="CRM"
+      backRef={props.backRef}
       showTitleInSheet
       actions={
         <Show when={detail()}>

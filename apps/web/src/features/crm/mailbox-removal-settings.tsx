@@ -116,6 +116,7 @@ export function MailboxRemovalSettings(props: {
 export function TrashRemovalSettings(props: {
   removalId: string;
   onBack: () => void;
+  backRef?: (element: HTMLButtonElement) => void;
   onRestored: () => void;
 }) {
   const context = useCrmContext();
@@ -133,6 +134,7 @@ export function TrashRemovalSettings(props: {
       restore={restore}
       deletionHint={deletionHint}
       onBack={props.onBack}
+      backRef={props.backRef}
       onRestored={props.onRestored}
     />
   );
