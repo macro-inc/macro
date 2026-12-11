@@ -1,4 +1,5 @@
 import { devtoolsActive, devtoolsEvent } from '@app/lib/devtools';
+import type { FlagKey } from '@app/lib/feature-flags/declared';
 import { DEVELOPMENT_PROXY_PREFIX } from '@core/constant/developmentProxy';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isIgnorableError } from '@core/util/ignorableErrors';
@@ -52,7 +53,7 @@ async function browserTelemetryEnabled(hasExporter: boolean): Promise<boolean> {
 
   const { featureFlagSource } = await import('@app/lib/feature-flags/source');
   const flags = featureFlagSource();
-  const flag = 'enable-browser-otel';
+  const flag: FlagKey = 'enable-browser-otel';
   const current = flags.read(flag);
   if (current !== undefined) return current;
   // No answer will come: PostHog never started, or the source is down.

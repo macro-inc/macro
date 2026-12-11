@@ -6,8 +6,8 @@ alwaysApply: true
 # Declare a feature flag before reading it
 
 `feature-flags.json` at the repository root is the one list of PostHog flag
-keys the code reads. flagPig (local stacks) serves only those flags, and the
-clients refuse any other key.
+keys, equal to PostHog's flags (`posthog_feature_flags.py`). flagPig (local
+stacks) serves only those flags, and the clients refuse any other key.
 
 - Add the key there first: `description`, `default` (its value on a local
   stack) and optionally `dev`, a hosted-dev value: development-mode web
@@ -27,6 +27,9 @@ clients refuse any other key.
   to read them. flagPig serves only the file's defaults and local edits; it
   never reads PostHog (the `posthog_feature_flags.py` CI check catches drift
   between PostHog and the file). Never add a local bypass in code.
+- Every declared key has a reader in code, except the shrinking `UNREAD` list
+  of PostHog flags awaiting deletion (`feature_flag_readers.py`). A
+  `description` says what the flag controls, never whether code reads it.
 
 Details: the `feature-flags` skill.
 

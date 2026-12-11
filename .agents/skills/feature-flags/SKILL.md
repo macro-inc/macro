@@ -55,7 +55,9 @@ First declare the key in `feature-flags.json` (sorted, one line per flag):
 "enable-foo": {"description": "What turning it on does.", "default": true, "dev": true},
 ```
 
-- `description`: one sentence, what on means.
+- `description`: one sentence, what on means. Never whether or where code
+  reads it: `checks/checks/python/feature_flag_readers.py` derives that from
+  the code and fails on such a claim.
 - `default`: its value on a fresh local stack (flagPig seeds it on every
   start). Usually `true` for a feature being built, so local stacks see it.
 - `dev` (optional): a hosted-dev value, read two ways:
@@ -79,7 +81,11 @@ must match exactly: `checks/checks/python/posthog_feature_flags.py` (in `just
 check` and CI) fails on a declared key PostHog lacks and on a PostHog flag
 (active or not, not deleted) the file doesn't declare. Locally it needs the
 PostHog key (a logged-in Doppler CLI or `DOPPLER_TOKEN` is enough), else it
-prints one `skipped:` line.
+prints one `skipped:` line. `feature_flag_readers.py` (same places) fails on a
+declared key no code reads (a Rust `feature_flags_core::flags::<KEY>`, a web
+`key: '<key>'` or `FlagKey`-typed `'<key>'`, outside tests), so declare a key in
+the change that reads it. Its `UNREAD` list holds the PostHog flags no code
+reads yet, waiting for deletion; it only shrinks.
 
 Then add one `defineFlag` next to its neighbors. Do not add `ENABLE_*_FLAG` /
 `_OVERRIDE` / `ENABLE_*()` triples or a raw PostHog string at the call site.
@@ -256,7 +262,8 @@ between PostHog and the file is caught by the CI check
 
 When a flag is fully rolled out, delete the `defineFlag`, every reader, the
 off path and its `feature-flags.json` entry in the same change, and say which
-PostHog flag must be deleted: until it is, the PostHog flag check fails. A
+PostHog flag must be deleted: until it is, the PostHog flag check fails. Take
+the key off `feature_flag_readers.py`'s `UNREAD` if it is there. A
 rolled-out flag still hides its feature when the flag request fails or is
 blocked, so remove it soon after rollout.
 

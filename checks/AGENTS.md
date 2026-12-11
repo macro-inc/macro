@@ -27,6 +27,9 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
   PostHog request (plus one to Doppler for the key). Without a key it prints
   a `skipped:` line locally and fails in CI; the repository checks workflow
   passes it `DOPPLER_TOKEN`. Its tests swap both reads for fakes.
+- `feature_flag_readers.py` finds flag readers with `git grep` over tracked
+  files (Rust consts, web `key:` and `FlagKey` literals, outside tests); its
+  `UNREAD` list only shrinks.
 - `postmortem_files.py` validates every file under `postmortems/` with its own
   strict parser for the template's frontmatter subset; a new frontmatter key
   goes in its `REQUIRED` or `OPTIONAL` list.

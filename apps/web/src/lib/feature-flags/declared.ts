@@ -1,8 +1,8 @@
 import declared from '../../../../../feature-flags.json';
 
 /**
- * A key declared in the repository's `feature-flags.json`: every PostHog key
- * the web app or a service reads. Every flag read takes one (`defineFlag`,
+ * A key declared in the repository's `feature-flags.json`, which lists every
+ * PostHog flag. Every flag read takes one (`defineFlag`,
  * `FeatureFlagSource.read`), so reading any other string is a type error, not
  * a runtime check. The type alone bundles nothing.
  */
