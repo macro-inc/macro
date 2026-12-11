@@ -88,6 +88,7 @@ async fn retries_and_audit_are_stamped_and_atomic_with_consent_identity(
             team,
             OWNER,
             OpenEmailPolicy::Existing {
+                link_id: link,
                 consent_incarnation: generation.consent_incarnation,
             },
         )
@@ -268,6 +269,7 @@ async fn preview_replacement_context_terminal_state_and_generation_fence_checkpo
             team,
             OWNER,
             OpenEmailPolicy::Existing {
+                link_id: link,
                 consent_incarnation: generation.consent_incarnation,
             },
         )
@@ -314,6 +316,7 @@ async fn expired_preview_refuses_completion(pool: PgPool) -> anyhow::Result<()> 
             team,
             OWNER,
             OpenEmailPolicy::Existing {
+                link_id: link,
                 consent_incarnation: generation.consent_incarnation,
             },
         )
@@ -387,6 +390,7 @@ async fn replacing_work_fences_old_completion_and_preserves_a_retried_checkpoint
             team,
             OWNER,
             OpenEmailPolicy::Existing {
+                link_id: link,
                 consent_incarnation: generation.consent_incarnation,
             },
         )
@@ -618,6 +622,7 @@ async fn rehomed_mailbox_preview_and_per_link_upserts_claim_new_owner(
         &EmailPreviewRequest {
             if_policy: owner_token,
             if_preview_id: None,
+            link_id: None,
             rules: rules.clone(),
         },
     )
@@ -644,6 +649,7 @@ async fn rehomed_mailbox_preview_and_per_link_upserts_claim_new_owner(
             &EmailPreviewRequest {
                 if_policy: new_owner_token,
                 if_preview_id: None,
+                link_id: None,
                 rules: rules.clone(),
             },
         )

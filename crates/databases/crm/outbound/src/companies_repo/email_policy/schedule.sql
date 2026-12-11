@@ -4,7 +4,9 @@
 WITH candidates AS MATERIALIZED (
     SELECT team_id, user_id, owner_kind, link_id, consent_incarnation, policy_version
     FROM crm_email_consent
-    WHERE team_id = $1 AND ($2::text IS NULL OR user_id = $2)
+    WHERE team_id = $1
+      AND ($2::text IS NULL OR (owner_kind = 'member' AND member_user_id = $2 AND user_id = $2))
+      AND ($5::uuid IS NULL OR link_id = $5)
       AND (enabled OR selected_enabled)
 ), modern AS (
     INSERT INTO crm_email_policy_work

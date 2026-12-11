@@ -99,6 +99,7 @@ async fn remove_sams_mailbox(repo: &CompaniesRepositoryImpl) -> Uuid {
         email: "sam@removal.example".into(),
         user_id: SAM.into(),
         sharing: false,
+        is_shared_inbox: false,
     };
     repo.remove(&sams_scope(), &mailbox, &command)
         .await

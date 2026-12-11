@@ -114,7 +114,7 @@ fn matches_domain_or_subdomain(haystack: &[&str], domain: &str) -> bool {
 /// Mainstream consumer / free-mail providers and ISP-hosted mailboxes.
 /// Anything on this list is overwhelmingly used for personal accounts;
 /// a custom-domain company would not show up here.
-const CONSUMER_EMAIL_DOMAINS: &[&str] = &[
+pub const CONSUMER_EMAIL_DOMAINS: &[&str] = &[
     // ---- Google ----
     "gmail.com",
     "googlemail.com",

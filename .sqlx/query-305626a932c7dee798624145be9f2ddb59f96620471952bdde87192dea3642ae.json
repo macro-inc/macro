@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.macro_id,\n                      EXISTS (\n                          SELECT 1 FROM promoted_shared_mailboxes p WHERE p.macro_id = l.macro_id\n                      ) AS \"is_promoted!\"\n               FROM email_links l\n               WHERE l.id = $1\n               FOR NO KEY UPDATE OF l",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "macro_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "is_promoted!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "305626a932c7dee798624145be9f2ddb59f96620471952bdde87192dea3642ae"
+}

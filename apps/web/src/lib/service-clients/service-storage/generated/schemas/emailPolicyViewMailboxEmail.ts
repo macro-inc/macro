@@ -6,6 +6,6 @@
  */
 
 /**
- * The caller's mailbox address.
+ * The mailbox address.
  */
 export type EmailPolicyViewMailboxEmail = string | null;

@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tu.user_id,\n                              (tu.team_role IN ('owner', 'admin')) AS \"is_admin!\"\n                       FROM promoted_shared_mailboxes p\n                       JOIN macro_user_links mul\n                         ON mul.link_id = $3 AND mul.child_macro_id = p.macro_id\n                       JOIN team_user tu\n                         ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id\n                       WHERE p.macro_id = $2\n                       ORDER BY\n                         CASE WHEN $4::boolean AND tu.team_role IN ('owner', 'admin') THEN 0 ELSE 1 END,\n                         tu.user_id\n                       LIMIT 1\n                       FOR SHARE OF tu\n                       FOR KEY SHARE OF p",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "is_admin!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "f2f3da37fd7b00f1f177d8813d72e21622c7ddf724129b42b0684d39d2f5a1aa"
+}

@@ -53,7 +53,7 @@ impl EmailPolicySourceTransaction for PgEmailPolicySourceTransaction {
         match self.event.source_kind {
             EmailPolicySourceKind::Contact => sqlx::query_as!(
                 EmailPolicySourceReference,
-                r#"SELECT user_id, revision FROM crm_email_rule_contacts
+                r#"SELECT user_id, revision, NULL::uuid AS "link_id" FROM crm_email_rule_contacts
                    WHERE team_id = $1 AND contact_id = $2 AND (user_id, revision) > ($3, $4)
                    ORDER BY user_id, revision LIMIT 100"#,
                 self.event.team_id,
@@ -64,23 +64,38 @@ impl EmailPolicySourceTransaction for PgEmailPolicySourceTransaction {
             .fetch_all(&mut *self.tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into())),
-            // Raw consent owners bound work even when most of the team has no
-            // active selected policy. Revision 1 is only a cursor placeholder
-            // for legacy rows; source_candidates rechecks the stored revision.
-            EmailPolicySourceKind::Team => sqlx::query_as!(
-                EmailPolicySourceReference,
-                r#"SELECT user_id, COALESCE(active_rule_revision, 1) AS "revision!"
-                   FROM crm_email_consent WHERE team_id = $1 AND user_id > $2
-                   ORDER BY user_id LIMIT 100"#,
-                self.event.team_id,
-                user
-            )
-            .fetch_all(&mut *self.tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into())),
+            // Page every consent mailbox in (user_id, link_id) order via
+            // crm_email_consent_team_user_link_idx so multi-inbox members and
+            // promoted shared inboxes are all visited, while remaining cursor-
+            // compatible with Step 2a workers (user_id-only cursor) during the
+            // flag-off rolling deploy where each user holds at most one row.
+            // Revision 1 is only a cursor placeholder for legacy rows;
+            // source_candidates rechecks the stored active_rule_revision.
+            EmailPolicySourceKind::Team => {
+                let (after_user, after_link) = match self.event.after.as_ref() {
+                    None => ("", uuid::Uuid::nil()),
+                    Some(c) => (c.user_id.as_str(), c.link_id.unwrap_or(uuid::Uuid::max())),
+                };
+                sqlx::query_as!(
+                    EmailPolicySourceReference,
+                    r#"SELECT user_id, COALESCE(active_rule_revision, 1) AS "revision!",
+                              link_id AS "link_id?"
+                       FROM crm_email_consent
+                       WHERE (team_id, user_id, link_id) > ($1, $2, $3)
+                         AND team_id = $1
+                       ORDER BY team_id, user_id, link_id
+                       LIMIT 100"#,
+                    self.event.team_id,
+                    after_user,
+                    after_link
+                )
+                .fetch_all(&mut *self.tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))
+            }
             EmailPolicySourceKind::Company => sqlx::query_as!(
                 EmailPolicySourceReference,
-                r#"SELECT user_id, revision FROM crm_email_rule_companies
+                r#"SELECT user_id, revision, NULL::uuid AS "link_id" FROM crm_email_rule_companies
                    WHERE team_id = $1 AND company_id = $2 AND (user_id, revision) > ($3, $4)
                    ORDER BY user_id, revision LIMIT 100"#,
                 self.event.team_id,
@@ -100,11 +115,37 @@ impl EmailPolicySourceTransaction for PgEmailPolicySourceTransaction {
         after: Option<&EmailPolicySourceReference>,
     ) -> Result<(), CrmError> {
         if let Some(after) = after {
-            let changed = sqlx::query!(
-                r#"UPDATE crm_email_policy_source_events SET after_user_id = $2, after_revision = $3
-                   WHERE event_id = $1 AND (COALESCE(after_user_id, ''), COALESCE(after_revision, 0)) < ($2, $3)"#,
-                self.event.event_id, after.user_id, after.revision
-            ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            let changed = if self.event.source_kind == EmailPolicySourceKind::Team {
+                sqlx::query!(
+                    r#"UPDATE crm_email_policy_source_events
+                       SET after_user_id = $2, after_revision = $3, after_link_id = $4
+                       WHERE event_id = $1
+                         AND $4::uuid IS NOT NULL
+                         AND (
+                             after_user_id IS NULL
+                             OR (after_user_id, COALESCE(after_link_id, '00000000-0000-0000-0000-000000000000'::uuid))
+                                < ($2, $4)
+                         )"#,
+                    self.event.event_id,
+                    after.user_id,
+                    after.revision,
+                    after.link_id
+                )
+                .execute(&mut *self.tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            } else {
+                sqlx::query!(
+                    r#"UPDATE crm_email_policy_source_events SET after_user_id = $2, after_revision = $3
+                       WHERE event_id = $1 AND (COALESCE(after_user_id, ''), COALESCE(after_revision, 0)) < ($2, $3)"#,
+                    self.event.event_id,
+                    after.user_id,
+                    after.revision
+                )
+                .execute(&mut *self.tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            };
             if changed.rows_affected() > 0 {
                 self.event.after = Some(after.clone());
             }

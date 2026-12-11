@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_email_policy_audit\n                       (team_id, user_id, owner_kind, actor_user_id, event_id, link_id,\n                        consent_incarnation, policy_version, action, actor_kind,\n                        previous_revision, next_revision, details)\n                   VALUES ($1, $2, 'shared', $3, $4, $5, $6, $7, 'withdrawn', 'system', $8, $8, $9)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Int8",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a37292db1b7f3380e19a4cce40510b65b0a677321f52f2acd1500f6289e29d3b"
+}

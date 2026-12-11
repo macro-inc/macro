@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "RELEASE SAVEPOINT crm_policy_delegate",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "ecf9d1366dc25abce34f376df51826a49cd83dc6fae5e7bd9d02ad0de5e63bd8"
+}

@@ -94,6 +94,7 @@ async fn remove_sams_mailbox(repo: &CompaniesRepositoryImpl) {
         email: "sam@removal.example".into(),
         user_id: SAM.into(),
         sharing: false,
+        is_shared_inbox: false,
     };
     let scope = RemovalScope {
         team_id: TEAM,

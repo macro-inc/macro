@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crm_email_teardown_queue WHERE team_id=$1 AND link_id=$2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8e76ff838d2816ae6dd17eb08e181564234f7bb2a7c65d1976b2e8dee491d647"
+}

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "ROLLBACK TO SAVEPOINT crm_pop_delegate",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "668431637bcb4d9dcbeb50a1325221fb648602936c54c625681542d5e16eb2ad"
+}

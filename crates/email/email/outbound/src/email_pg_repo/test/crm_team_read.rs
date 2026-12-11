@@ -26,21 +26,22 @@ async fn selected_and_all_mail_contributors_keep_the_same_pages(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let team = Uuid::parse_str(TEAM_GAMMA_ID)?;
+    // u0..u2 consent on primary links and u5 consents on its opted-in secondary link (link 7).
     sqlx::query!(
         r#"INSERT INTO crm_email_rule_revisions (team_id, user_id, revision, link_id, schema_version, definition)
            SELECT team_id, user_id, 1, link_id, 1, '{"schema_version":1,"include":[]}'::jsonb
            FROM crm_email_consent WHERE team_id = $1 AND user_id = ANY($2)"#,
         team,
-        &[user(0), user(1), user(2)],
+        &[user(0), user(1), user(2), user(5)],
     ).execute(&pool).await?;
     sqlx::query!(
         "UPDATE crm_email_consent SET enabled = FALSE WHERE team_id = $1 AND user_id = ANY($2)",
         team,
-        &[user(1), user(2)]
+        &[user(1), user(2), user(5)]
     )
     .execute(&pool)
     .await?;
-    sqlx::query!("UPDATE crm_email_consent SET mode = 'selected', selected_enabled = TRUE, active_rule_revision = 1 WHERE team_id = $1 AND user_id = ANY($2)", team, &[user(1), user(2)]).execute(&pool).await?;
+    sqlx::query!("UPDATE crm_email_consent SET mode = 'selected', selected_enabled = TRUE, active_rule_revision = 1 WHERE team_id = $1 AND user_id = ANY($2)", team, &[user(1), user(2), user(5)]).execute(&pool).await?;
     // One selected contributor is empty; another contributes some overlapping
     // conversations. The all-mail contributor must still win eligible copies.
     sqlx::query!("INSERT INTO crm_email_rule_addresses (team_id, user_id, revision, address) VALUES ($1, $2, 1, 'p1@dense.test')", team, user(2)).execute(&pool).await?;
@@ -734,6 +735,143 @@ async fn thread_exclusions_apply_to_every_team_stream_and_competing_copy(
                     ids.contains(&other),
                     exclude_preferred && !exclude_other,
                     "{name}"
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Erin shares her primary and a secondary mailbox, and conversation Y reaches
+/// both. Her exception on either copy hides Y from Dave's Team read in every
+/// stream, rather than letting the dedupe show her other copy.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../fixtures",
+        scripts("email_dynamic_query_crm_dedupe")
+    )
+)]
+async fn a_thread_exclusion_hides_the_owners_copy_in_their_other_mailbox(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    const TEAM: &str = "e0000002-0000-0000-0000-000000000002";
+    let team = Uuid::parse_str(TEAM)?;
+    let inbox = Uuid::parse_str("d0000001-0000-0000-0000-000000000001")?;
+    let caller = owner_of(&pool, inbox).await?;
+    let primary_copy = Uuid::parse_str("55550002-0000-0000-0000-000000000002")?;
+    let erin = owner_of(
+        &pool,
+        Uuid::parse_str("d0000002-0000-0000-0000-000000000002")?,
+    )
+    .await?;
+    let (secondary, vendor, label, secondary_copy, message) = (
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+    );
+    sqlx::query(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider, is_sync_active)
+           VALUES ($1, $2, 'fa_erin_side', 'side@second.example.com', 'GMAIL', TRUE)"#,
+    )
+    .bind(secondary)
+    .bind(&erin)
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        r#"INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled)
+           VALUES ($1, $2, 'member', $3, TRUE)"#,
+    )
+    .bind(team)
+    .bind(&erin)
+    .bind(secondary)
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        "INSERT INTO email_contacts (id, link_id, email_address, name) VALUES ($1, $2, 'vendor@acme.example.com', 'Vendor')",
+    )
+    .bind(vendor)
+    .bind(secondary)
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        r#"INSERT INTO email_labels (id, link_id, provider_label_id, name, message_list_visibility, label_list_visibility, type, created_at)
+           VALUES ($1, $2, 'INBOX', 'INBOX', 'Show', 'LabelShow', 'System', NOW())"#,
+    )
+    .bind(label)
+    .bind(secondary)
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        r#"INSERT INTO email_threads (id, provider_id, link_id, inbox_visible, is_read, is_signal,
+                                      latest_inbound_message_ts, latest_non_spam_message_ts, created_at, updated_at)
+           VALUES ($1, 'tes2', $2, TRUE, FALSE, TRUE,
+                   '2026-05-01 09:00:00+00', '2026-05-01 09:00:00+00', NOW(), NOW())"#,
+    )
+    .bind(secondary_copy)
+    .bind(secondary)
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        r#"INSERT INTO email_messages (id, thread_id, link_id, provider_id, from_contact_id, subject, snippet,
+                                       internal_date_ts, global_id, is_draft, is_sent, is_starred, is_read)
+           VALUES ($1, $2, $3, 'mes2', $4, 'Conv Y', 'y root (erin side copy)',
+                   '2026-05-01 09:00:00+00', '<y-1@acme.example.com>', FALSE, FALSE, FALSE, FALSE)"#,
+    )
+    .bind(message)
+    .bind(secondary_copy)
+    .bind(secondary)
+    .bind(vendor)
+    .execute(&pool)
+    .await?;
+    sqlx::query("INSERT INTO email_message_labels (message_id, label_id) VALUES ($1, $2)")
+        .bind(message)
+        .bind(label)
+        .execute(&pool)
+        .await?;
+    sqlx::query!("UPDATE email_threads SET is_signal = TRUE")
+        .execute(&pool)
+        .await?;
+    let filters = [
+        company(&["acme.example.com"]),
+        contact(&["vendor@acme.example.com"]),
+        signal(company(&["acme.example.com"])),
+        signal(contact(&["vendor@acme.example.com"])),
+    ];
+
+    for excluded in [None, Some(primary_copy), Some(secondary_copy)] {
+        sqlx::query!(
+            "DELETE FROM crm_email_thread_exclusions WHERE team_id = $1",
+            team
+        )
+        .execute(&pool)
+        .await?;
+        if let Some(thread) = excluded {
+            sqlx::query!(
+                r#"
+                INSERT INTO crm_email_thread_exclusions (team_id, user_id, link_id, thread_id)
+                SELECT $1, l.macro_id, l.id, t.id
+                FROM email_threads t JOIN email_links l ON l.id = t.link_id
+                WHERE t.id = $2
+                "#,
+                team,
+                thread,
+            )
+            .execute(&pool)
+            .await?;
+        }
+        for filter in &filters {
+            let expected = pages(&pool, TEAM, &[inbox], &caller, filter, 1, None).await?;
+            for (name, tuning) in READS {
+                let actual = pages(&pool, TEAM, &[inbox], &caller, filter, 1, Some(tuning)).await?;
+                assert_eq!(printed(&actual), printed(&expected), "{name}: {filter:?}");
+                let ids: Vec<Uuid> = actual.into_iter().flatten().map(|row| row.id).collect();
+                assert_eq!(
+                    ids.contains(&primary_copy) || ids.contains(&secondary_copy),
+                    excluded.is_none(),
+                    "{name}: {filter:?} with {excluded:?} excluded"
                 );
             }
         }

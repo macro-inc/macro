@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                               SELECT 1 FROM macro_user_links mul\n                               WHERE mul.link_id = $1 AND mul.child_macro_id = $2\n                                 AND mul.primary_macro_id = $3\n                           ) AS \"attached!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "attached!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1b2315cde193e96763bcb474a6a1084e07f41fd763720fd8d791a001a11dbeaf"
+}

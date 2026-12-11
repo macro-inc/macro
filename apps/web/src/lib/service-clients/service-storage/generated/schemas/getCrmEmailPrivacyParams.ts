@@ -10,4 +10,8 @@ export type GetCrmEmailPrivacyParams = {
    * Return only consent and mailbox fields, without querying domain lists.
    */
   consent_only?: boolean;
+  /**
+   * Optional mailbox identifier to inspect when `consent_only=true`.
+   */
+  link_id?: string | null;
 };

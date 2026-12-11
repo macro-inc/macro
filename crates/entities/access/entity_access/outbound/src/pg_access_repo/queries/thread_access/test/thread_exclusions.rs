@@ -175,3 +175,87 @@ async fn crm_check_timeout_denies_only_crm_grant_and_keeps_parallel_share(pool: 
         "expected non-timeout DB error to propagate"
     );
 }
+
+/// One conversation reaches the owner's primary and a consented secondary
+/// mailbox. Their exception on the primary copy denies the secondary copy too,
+/// in the single and the batch grant; another conversation there stays granted.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn exception_on_the_owners_primary_copy_denies_their_secondary_copy(pool: PgPool) {
+    let team = setup_shared_team(&pool, true).await;
+    let primary_thread = create_thread(&pool, OWNER, "person@client.example.com", &[]).await;
+    let secondary_link = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider) VALUES ($1, $2, $2, 'side@second.example.com', 'GMAIL')",
+    )
+    .bind(secondary_link)
+    .bind(OWNER)
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query(
+        "INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled) VALUES ($1, $2, 'member', $3, TRUE)",
+    )
+    .bind(team)
+    .bind(OWNER)
+    .bind(secondary_link)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (secondary_copy, other_conversation) = (Uuid::now_v7(), Uuid::now_v7());
+    for thread in [secondary_copy, other_conversation] {
+        sqlx::query("INSERT INTO email_threads (id, link_id) VALUES ($1, $2)")
+            .bind(thread)
+            .bind(secondary_link)
+            .execute(&pool)
+            .await
+            .unwrap();
+        add_message(
+            &pool,
+            secondary_link,
+            thread,
+            "person@client.example.com",
+            &[],
+        )
+        .await;
+    }
+    for (thread, global_id) in [
+        (primary_thread, "<deal@client.example.com>"),
+        (secondary_copy, "<deal@client.example.com>"),
+        (other_conversation, "<other@client.example.com>"),
+    ] {
+        sqlx::query("UPDATE email_messages SET global_id = $2 WHERE thread_id = $1")
+            .bind(thread)
+            .bind(global_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let requester = user(REQUESTER);
+    let all = [primary_thread, secondary_copy, other_conversation];
+    assert_eq!(
+        threads_crm_granted(&pool, &all, &requester)
+            .await
+            .unwrap()
+            .len(),
+        3
+    );
+
+    sqlx::query(
+        "INSERT INTO crm_email_thread_exclusions (team_id, user_id, link_id, thread_id) SELECT $1, $2, link_id, id FROM email_threads WHERE id = $3",
+    )
+    .bind(team)
+    .bind(OWNER)
+    .bind(primary_thread)
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(access_as_requester(&pool, &secondary_copy).await, None);
+    assert_eq!(
+        access_as_requester(&pool, &other_conversation).await,
+        Some(AccessLevel::Comment)
+    );
+    assert_eq!(
+        threads_crm_granted(&pool, &all, &requester).await.unwrap(),
+        vec![other_conversation]
+    );
+}

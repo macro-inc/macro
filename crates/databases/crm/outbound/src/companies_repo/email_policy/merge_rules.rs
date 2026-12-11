@@ -21,6 +21,7 @@ fn db(error: sqlx::Error) -> MergeError {
 pub(crate) struct MemberRules {
     pub(crate) user_id: String,
     pub(crate) link_id: Uuid,
+    pub(crate) owner_kind: crm_core::email_privacy::EmailConsentOwnerKind,
     pub(crate) revision: i64,
     pub(crate) rules: EmailRuleSet,
 }
@@ -62,7 +63,7 @@ impl CompaniesRepositoryImpl {
         // Starts from the companies' references (`crm_email_rule_companies_source`),
         // probes `crm_email_rule_revisions` by PK for `link_id`, then probes
         // `crm_email_consent` by PK `(team_id, link_id)`.
-        let rows: Vec<(String, Uuid, i64, serde_json::Value)> = if lock {
+        let rows: Vec<(String, Uuid, String, i64, serde_json::Value)> = if lock {
             sqlx::query!(
                 r#"WITH matching AS MATERIALIZED (
                        SELECT DISTINCT r.team_id, r.link_id, r.user_id, r.revision, r.definition
@@ -71,7 +72,7 @@ impl CompaniesRepositoryImpl {
                          ON r.team_id = rc.team_id AND r.user_id = rc.user_id AND r.revision = rc.revision
                        WHERE rc.company_id = ANY($2) AND rc.team_id = $1
                    )
-                   SELECT c.user_id, c.link_id,
+                   SELECT c.user_id, c.link_id, c.owner_kind,
                           c.active_rule_revision AS "revision!", m.definition
                    FROM matching m
                    JOIN crm_email_consent c
@@ -86,7 +87,15 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(db)?
             .into_iter()
-            .map(|row| (row.user_id, row.link_id, row.revision, row.definition))
+            .map(|row| {
+                (
+                    row.user_id,
+                    row.link_id,
+                    row.owner_kind,
+                    row.revision,
+                    row.definition,
+                )
+            })
             .collect()
         } else {
             sqlx::query!(
@@ -97,7 +106,7 @@ impl CompaniesRepositoryImpl {
                          ON r.team_id = rc.team_id AND r.user_id = rc.user_id AND r.revision = rc.revision
                        WHERE rc.company_id = ANY($2) AND rc.team_id = $1
                    )
-                   SELECT c.user_id, c.link_id,
+                   SELECT c.user_id, c.link_id, c.owner_kind,
                           c.active_rule_revision AS "revision!", m.definition
                    FROM matching m
                    JOIN crm_email_consent c
@@ -111,14 +120,25 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(db)?
             .into_iter()
-            .map(|row| (row.user_id, row.link_id, row.revision, row.definition))
+            .map(|row| {
+                (
+                    row.user_id,
+                    row.link_id,
+                    row.owner_kind,
+                    row.revision,
+                    row.definition,
+                )
+            })
             .collect()
         };
         rows.into_iter()
-            .map(|(user_id, link_id, revision, definition)| {
+            .map(|(user_id, link_id, owner_kind, revision, definition)| {
                 Ok(MemberRules {
                     user_id,
                     link_id,
+                    owner_kind: crm_core::email_privacy::EmailConsentOwnerKind::from_db_str(
+                        &owner_kind,
+                    )?,
                     revision,
                     rules: serde_json::from_value(definition)
                         .map_err(|error| CrmError::StorageLayerError(error.into()))?,
@@ -163,7 +183,7 @@ impl CompaniesRepositoryImpl {
         // Starts from the contacts' references (`crm_email_rule_contacts_source`),
         // probes `crm_email_rule_revisions` by PK for `link_id`, then probes
         // `crm_email_consent` by PK `(team_id, link_id)`.
-        let rows: Vec<(String, Uuid, i64, serde_json::Value)> = if lock {
+        let rows: Vec<(String, Uuid, String, i64, serde_json::Value)> = if lock {
             sqlx::query!(
                 r#"WITH matching AS MATERIALIZED (
                        SELECT DISTINCT r.team_id, r.link_id, r.user_id, r.revision, r.definition
@@ -172,7 +192,7 @@ impl CompaniesRepositoryImpl {
                          ON r.team_id = rc.team_id AND r.user_id = rc.user_id AND r.revision = rc.revision
                        WHERE rc.contact_id = ANY($2) AND rc.team_id = $1
                    )
-                   SELECT c.user_id, c.link_id,
+                   SELECT c.user_id, c.link_id, c.owner_kind,
                           c.active_rule_revision AS "revision!", m.definition
                    FROM matching m
                    JOIN crm_email_consent c
@@ -187,7 +207,15 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(db)?
             .into_iter()
-            .map(|row| (row.user_id, row.link_id, row.revision, row.definition))
+            .map(|row| {
+                (
+                    row.user_id,
+                    row.link_id,
+                    row.owner_kind,
+                    row.revision,
+                    row.definition,
+                )
+            })
             .collect()
         } else {
             sqlx::query!(
@@ -198,7 +226,7 @@ impl CompaniesRepositoryImpl {
                          ON r.team_id = rc.team_id AND r.user_id = rc.user_id AND r.revision = rc.revision
                        WHERE rc.contact_id = ANY($2) AND rc.team_id = $1
                    )
-                   SELECT c.user_id, c.link_id,
+                   SELECT c.user_id, c.link_id, c.owner_kind,
                           c.active_rule_revision AS "revision!", m.definition
                    FROM matching m
                    JOIN crm_email_consent c
@@ -212,14 +240,25 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(db)?
             .into_iter()
-            .map(|row| (row.user_id, row.link_id, row.revision, row.definition))
+            .map(|row| {
+                (
+                    row.user_id,
+                    row.link_id,
+                    row.owner_kind,
+                    row.revision,
+                    row.definition,
+                )
+            })
             .collect()
         };
         rows.into_iter()
-            .map(|(user_id, link_id, revision, definition)| {
+            .map(|(user_id, link_id, owner_kind, revision, definition)| {
                 Ok(MemberRules {
                     user_id,
                     link_id,
+                    owner_kind: crm_core::email_privacy::EmailConsentOwnerKind::from_db_str(
+                        &owner_kind,
+                    )?,
                     revision,
                     rules: serde_json::from_value(definition)
                         .map_err(|error| CrmError::StorageLayerError(error.into()))?,
@@ -246,6 +285,7 @@ impl CompaniesRepositoryImpl {
                 &mut *conn,
                 team,
                 &member.user_id,
+                member.owner_kind,
                 member.link_id,
                 rules,
             )
@@ -269,11 +309,12 @@ impl CompaniesRepositoryImpl {
                 .map_err(|error| CrmError::StorageLayerError(error.into()))?;
             sqlx::query!(
                 r#"INSERT INTO crm_email_policy_audit
-                   (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
+                   (team_id, user_id, owner_kind, event_id, link_id, consent_incarnation, policy_version,
                     action, actor_kind, previous_revision, next_revision, details)
-                   VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $10, $11)"#,
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb #>> '{}', $9::jsonb #>> '{}', $10, $11, $12)"#,
                 team,
                 member.user_id,
+                member.owner_kind.as_db_str(),
                 Uuid::now_v7(),
                 consent.link_id,
                 consent.consent_incarnation,

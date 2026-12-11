@@ -1,0 +1,96 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT event_id,link_id,consent_incarnation,policy_version,action,actor_kind,\n                          actor_user_id,agent_id,agent_session_id,\n                          previous_revision,next_revision,details,created_at\n                   FROM crm_email_policy_audit\n                   WHERE team_id=$1 AND user_id=$2 AND owner_kind='member'\n                     AND event_id < COALESCE($3,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)\n                     AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2)\n                   ORDER BY event_id DESC LIMIT 50",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "event_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "consent_incarnation",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "policy_version",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "action",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "actor_kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "actor_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 7,
+        "name": "agent_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 8,
+        "name": "agent_session_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 9,
+        "name": "previous_revision",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 10,
+        "name": "next_revision",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 11,
+        "name": "details",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 12,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "6e87af6608e34c19c8d50459b80167649a8c633517b1d04951467b7a4cfdf283"
+}

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                       SELECT 1 FROM crm_email_consent\n                       WHERE team_id = $1 AND owner_kind = 'shared' AND (enabled OR selected_enabled)\n                   ) OR EXISTS (\n                       SELECT 1 FROM crm_email_teardown_queue WHERE team_id = $1\n                   ) AS \"pending_work!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pending_work!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4296bb8f0d588bea1aae0cf09bf787f7082d4a5636db80932092767250268332"
+}

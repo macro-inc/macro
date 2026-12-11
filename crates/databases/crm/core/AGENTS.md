@@ -4,19 +4,13 @@ Models, ports and services; no I/O. Family guide: [`crm`](../AGENTS.md).
 
 ## Map
 
-- `model`: CRM domain models
+- `model`, `companies_repo`, `company_metadata_resolver`, `generic_email_domains`: Domain models, ports and generic/personal domain exclusions.
 - `record_visibility`: Owner-only policy/eligibility; authoring stays closed until
   all readers, mail rules and lifecycle writers are deployed.
-- `email_privacy`: Mailbox consent and domain exclusions for CRM contributions.
-- `email_rules`: Bounded rules and audit vocabulary for selected contribution.
-- `email_rule_discovery`: Bounded live-rule discovery for authoring and email reads.
-- `email_policy`: Consent-generation storage for policy APIs and background work.
-- `email_policy_api`: Own-member rule authoring, consent CAS and provenance.
-- `email_policy_preview`: Bounded async own-mailbox count previews.
-- `email_policy_work`: Generation-bound history and live-source reconciliation.
-- `generic_email_domains`: Generic/personal domains excluded from CRM.
-- `companies_repo`: CRM companies persistence port.
-- `company_metadata_resolver`: Domain-to-company metadata port.
+- `email_privacy`, `email_policy`, `email_policy_api`: Per-mailbox & shared-inbox
+  consent, exclusions, generation storage, rule authoring, CAS and provenance.
+- `email_rules`, `email_rule_discovery`, `email_policy_preview`, `email_policy_work`:
+  Bounded rules/audit, live-rule discovery, async count previews and history work.
 - `service`: CRM use cases; lost live hints use eligible stored mail, while
   personal contacts keep exclusion-first admission.
 - `stages`: Team default stages for new pipelines (`edit_stages_role` for writes).

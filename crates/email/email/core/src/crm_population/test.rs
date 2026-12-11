@@ -601,7 +601,6 @@ async fn a_superseded_live_request_recovers_stored_hints_before_acknowledging() 
     assert!(state.recorded.is_empty());
     assert_eq!(state.populated.len(), 1);
 }
-
 #[tokio::test]
 async fn live_population_for_promoted_shared_inbox_populates_each_enrolled_team() {
     let fake = Fake::default();

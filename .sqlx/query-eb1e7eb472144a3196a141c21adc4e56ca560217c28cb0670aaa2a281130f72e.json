@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                                       SELECT 1 FROM crm_email_consent\n                                       WHERE team_id = $1\n                                         AND member_user_id = $2\n                                         AND user_id = $2\n                                         AND link_id <> $3\n                                         AND (enabled OR selected_enabled)\n                                   ) AS \"exists!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "exists!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "eb1e7eb472144a3196a141c21adc4e56ca560217c28cb0670aaa2a281130f72e"
+}

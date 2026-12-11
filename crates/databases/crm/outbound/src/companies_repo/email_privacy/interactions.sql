@@ -36,8 +36,32 @@
 WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
     -- Resolve the mailbox first; stale statistics must not scan team_user or
     -- crm_email_consent across other teams.
-    SELECT consent.team_id, l.id AS link_id, l.macro_id AS owner,
-           consent.mode, consent.active_rule_revision, member.team_role,
+    SELECT consent.team_id, consent.owner_kind, l.id AS link_id, l.macro_id AS owner,
+           consent.mode, consent.active_rule_revision,
+           CASE
+               WHEN consent.owner_kind = 'shared' THEN
+                   CASE
+                       WHEN EXISTS (
+                           SELECT 1
+                           FROM (
+                               SELECT primary_macro_id
+                               FROM macro_user_links
+                               WHERE link_id = l.id AND child_macro_id = l.macro_id
+                               OFFSET 0
+                           ) mul
+                           JOIN LATERAL (
+                               SELECT 1
+                               FROM team_user tu
+                               WHERE tu.user_id = mul.primary_macro_id
+                                 AND tu.team_id = $1
+                                 AND tu.team_role IN ('owner', 'admin')
+                               OFFSET 0
+                           ) tu ON TRUE
+                       ) THEN 'admin'::team_role
+                       ELSE 'member'::team_role
+                   END
+               ELSE member.team_role
+           END AS team_role,
            EXISTS (
                SELECT 1 FROM crm_personal_email_blocklist b
                WHERE b.team_id = $1 AND b.user_id = l.macro_id
@@ -56,26 +80,61 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
                    LIMIT 1
                ) c
            ) AS has_company_blocks,
+           -- The owner excluded a thread in another of their mailboxes, so a
+           -- copy of that conversation here is excluded too.
+           EXISTS (
+               SELECT 1 FROM email_links own
+               WHERE own.macro_id = l.macro_id AND own.id <> l.id
+                 AND EXISTS (
+                     SELECT 1 FROM crm_email_thread_exclusions e
+                     WHERE e.link_id = own.id AND e.team_id = $1 AND e.user_id = l.macro_id
+                 )
+           ) AS excludes_elsewhere,
            -- This shares the statement snapshot and the population writer's privacy
            -- lock. Private authoring stays disabled until its history cost is bounded.
            crm_email_team_has_private_records($1) AS has_private
     FROM (
         SELECT id, macro_id FROM email_links
-        WHERE id = $2 AND is_primary AND deleting_at IS NULL
+        WHERE id = $2 AND deleting_at IS NULL
         OFFSET 0
     ) l
     JOIN LATERAL (
-        SELECT team_role FROM team_user
-        WHERE user_id = l.macro_id AND team_id = $1
-        OFFSET 0
-    ) member ON TRUE
-    JOIN LATERAL (
-        SELECT team_id, mode, active_rule_revision
+        SELECT team_id, owner_kind, mode, active_rule_revision
         FROM crm_email_consent
         WHERE team_id = $1 AND user_id = l.macro_id AND link_id = l.id
           AND (enabled OR selected_enabled)
         OFFSET 0
     ) consent ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT team_role FROM team_user
+        WHERE consent.owner_kind = 'member' AND user_id = l.macro_id AND team_id = $1
+        OFFSET 0
+    ) member ON TRUE
+    WHERE (
+          (consent.owner_kind = 'member' AND member.team_role IS NOT NULL)
+          OR (
+              consent.owner_kind = 'shared'
+              AND EXISTS (
+                  SELECT 1 FROM promoted_shared_mailboxes p
+                  WHERE p.macro_id = l.macro_id
+              )
+              AND EXISTS (
+                  SELECT 1
+                  FROM (
+                      SELECT primary_macro_id
+                      FROM macro_user_links
+                      WHERE link_id = l.id AND child_macro_id = l.macro_id
+                      OFFSET 0
+                  ) mul
+                  JOIN LATERAL (
+                      SELECT 1
+                      FROM team_user tu
+                      WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
+                      OFFSET 0
+                  ) tu ON TRUE
+              )
+          )
+      )
 ), mailbox_state AS MATERIALIZED (
     -- Every matching message includes $3 as a non-draft participant, so if $3's
     -- own domain is blocked every matching thread is blocked and no message
@@ -988,6 +1047,10 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
                        OFFSET 0
                    ) e WHERE e.link_id = cb.link_id
                )
+               AND NOT (
+                   cb.excludes_elsewhere
+                   AND crm_email_thread_excluded($1, cb.owner, cb.link_id, stage_msg.thread_id)
+               )
                -- crm_email_thread_private, against private contacts and domains
                -- resolved once per scan: a nested SQL function call per thread is
                -- planned again on every call. self_private settled the target's
@@ -1160,6 +1223,67 @@ SELECT res.first_at,
        res.last_id AS last_message_id,
        res.last_thread AS last_thread_id,
        res.last_contact AS last_contact_id,
-       res.last_is_sent
+       res.last_is_sent,
+       COALESCE((
+           -- Read the rule set only for a shared inbox whose admin delegate
+           -- could have authored hidden targets.
+           SELECT CASE
+              WHEN cb.owner_kind = 'shared'
+               AND cb.mode = 'selected'
+               AND cb.team_role <> 'member'
+              THEN (
+                  EXISTS (
+                      SELECT 1
+                      FROM (
+                          SELECT contact_id
+                          FROM crm_email_rule_contacts
+                          WHERE team_id = cb.team_id
+                            AND user_id = cb.owner
+                            AND revision = cb.active_rule_revision
+                          OFFSET 0
+                      ) rc
+                      CROSS JOIN LATERAL (
+                          SELECT team_id, company_id, hidden
+                          FROM crm_contacts
+                          WHERE id = rc.contact_id
+                          OFFSET 0
+                      ) ct
+                      LEFT JOIN LATERAL (
+                          SELECT team_id, hidden
+                          FROM crm_companies
+                          WHERE id = ct.company_id
+                          OFFSET 0
+                      ) co ON TRUE
+                      WHERE ct.team_id = cb.team_id
+                        AND (
+                            ct.hidden
+                            OR (ct.company_id IS NOT NULL AND co.team_id = cb.team_id AND co.hidden)
+                        )
+                  )
+                  OR EXISTS (
+                      SELECT 1
+                      FROM (
+                          SELECT company_id
+                          FROM crm_email_rule_companies
+                          WHERE team_id = cb.team_id
+                            AND user_id = cb.owner
+                            AND revision = cb.active_rule_revision
+                          OFFSET 0
+                      ) rco
+                      CROSS JOIN LATERAL (
+                          SELECT team_id, hidden
+                          FROM crm_companies
+                          WHERE id = rco.company_id
+                          OFFSET 0
+                      ) co
+                      WHERE co.team_id = cb.team_id
+                        AND co.hidden
+                  )
+              )
+              ELSE FALSE
+           END
+           FROM contributing_mailboxes cb
+           LIMIT 1
+       ), FALSE) AS "requires_shared_admin_delegate!"
 FROM (VALUES (1)) singleton(dummy)
 LEFT JOIN resolved_ends res ON res.stage = 6

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled)\n                                   VALUES ($1, $2, 'member', $3, TRUE)\n                                   ON CONFLICT (team_id, link_id) DO UPDATE SET\n                                     enabled = TRUE, updated_at = now()\n                                   WHERE crm_email_consent.user_id = EXCLUDED.user_id\n                                     AND crm_email_consent.owner_kind = EXCLUDED.owner_kind",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "77398a588f28753e494c7e5e8e6a927a23a3e1dcb700fd6d631807003d79f1ba"
+}

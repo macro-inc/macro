@@ -13,8 +13,10 @@ import type { EmailContributionConsentMailboxLinkId } from './emailContributionC
 export interface EmailContributionConsent {
   /** Whether this exact mailbox has explicit contribution consent. */
   enabled: boolean;
-  /** The primary mailbox that would contribute, if connected. */
+  /** The primary (or requested) mailbox that would contribute, if connected. */
   mailbox_email?: EmailContributionConsentMailboxEmail;
-  /** Exact current primary mailbox connection. */
+  /** Exact current primary (or requested) mailbox connection. */
   mailbox_link_id?: EmailContributionConsentMailboxLinkId;
+  /** Every mailbox accessible to the caller (own or connected shared inbox) currently sharing with the team's CRM. */
+  shared_link_ids: string[];
 }

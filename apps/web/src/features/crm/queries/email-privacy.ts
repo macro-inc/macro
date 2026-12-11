@@ -29,7 +29,12 @@ import {
   inputReadsCrmEmail,
 } from './list-refresh';
 
-function consentFromResponse(data: CrmEmailConsentResponse): EmailConsent {
+function consentFromResponse(
+  data: Pick<
+    CrmEmailConsentResponse,
+    'enabled' | 'mailbox_email' | 'mailbox_link_id'
+  >
+): EmailConsent {
   return {
     enabled: data.enabled,
     mailboxEmail: data.mailbox_email ?? null,
