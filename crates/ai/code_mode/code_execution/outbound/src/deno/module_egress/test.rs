@@ -10,6 +10,7 @@ fn rules(blocked: &[&str], macro_addresses: &[&str]) -> Rules {
             .iter()
             .map(|address| address.parse().unwrap())
             .collect(),
+        macro_names: HashSet::new(),
     }
 }
 
@@ -40,27 +41,24 @@ fn a_blocked_host_blocks_its_subdomains_only() {
     }
 }
 
-/// An IP literal is judged directly: private and Macro's addresses are
-/// refused; so is any scheme but http(s) and a URL with credentials.
+/// An IP literal is refused whatever address it names: a module names the
+/// host it fetches. So is any scheme but http(s) and a URL with credentials.
 #[test]
-fn literals_schemes_and_credentials_are_checked() {
-    let rules = rules(&[], &["52.44.223.116"]);
-    assert_eq!(
-        check(&rules, "http://52.44.223.116/"),
-        Err(Refusal::MacroHost)
-    );
-    for private in [
+fn literals_schemes_and_credentials_are_refused() {
+    let rules = rules(&[], &[]);
+    for literal in [
+        "https://1.1.1.1/",
         "http://127.0.0.1:8080/",
-        "http://10.0.0.2/",
         "http://169.254.169.254/latest/meta-data",
         "http://[::1]/",
-        "http://[::ffff:10.0.0.1]/",
-        "http://0.0.0.0/",
+        "http://[2606:4700::1111]/",
+        "http://2130706433/",
+        "http://0x7f.1/",
     ] {
         assert_eq!(
-            check(&rules, private),
-            Err(Refusal::PrivateAddress),
-            "{private}"
+            check(&rules, literal),
+            Err(Refusal::AddressLiteral),
+            "{literal}"
         );
     }
     for invalid in [
@@ -74,7 +72,58 @@ fn literals_schemes_and_credentials_are_checked() {
             "{invalid}"
         );
     }
-    assert_eq!(check(&rules, "https://1.1.1.1/"), Ok(()));
+}
+
+/// A resolved or connected address is refused when it is one of Macro's
+/// addresses or not public.
+#[test]
+fn macro_and_private_addresses_are_refused() {
+    let rules = rules(&[], &["52.44.223.116"]);
+    let address = |text: &str| rules.address(text.parse().unwrap());
+    assert_eq!(address("52.44.223.116"), Err(Refusal::MacroHost));
+    for private in [
+        "127.0.0.1",
+        "10.0.0.2",
+        "169.254.169.254",
+        "::1",
+        "::ffff:10.0.0.1",
+        "0.0.0.0",
+    ] {
+        assert_eq!(address(private), Err(Refusal::PrivateAddress), "{private}");
+    }
+    assert_eq!(address("1.1.1.1"), Ok(()));
+}
+
+/// A load balancer or CDN distribution named by its provider's domain is
+/// refused, whoever's it is, in every form the provider gives; a name that
+/// only looks like one is not.
+#[test]
+fn provider_load_balancer_and_cdn_names_are_refused() {
+    let rules = rules(&[], &[]);
+    for refused in [
+        "https://my-alb-1234567890.us-east-1.elb.amazonaws.com/",
+        "https://dualstack.my-alb-1234567890.us-east-1.elb.amazonaws.com/",
+        "https://my-nlb-0123456789abcdef.elb.us-west-2.amazonaws.com/",
+        "https://internal-api-123.eu-west-1.ELB.amazonaws.com./x",
+        "https://my-lb-123.cn-north-1.elb.amazonaws.com.cn/",
+        "https://d1234abcd.cloudfront.net/index.html",
+        "https://a1234.awsglobalaccelerator.com/",
+    ] {
+        assert_eq!(
+            check(&rules, refused),
+            Err(Refusal::ProviderHost),
+            "{refused}"
+        );
+    }
+    for allowed in [
+        "https://elb.example.com/",
+        "https://notcloudfront.net/",
+        "https://cloudfront.net.example.org/",
+        "https://my-bucket.s3.amazonaws.com/file",
+        "https://elbow.us-east-1.amazonaws.com/",
+    ] {
+        assert_eq!(check(&rules, allowed), Ok(()), "{allowed}");
+    }
 }
 
 /// Macro's hosts come from `macro_service_urls`, so every service host in
@@ -89,9 +138,13 @@ fn macro_hosts_cover_every_environment() {
         "dev-gateway.macro.com",
         "static-file-service.macro.com",
     ] {
-        assert!(policy.blocks_name(host), "{host}");
+        assert_eq!(
+            policy.refuses_name(host),
+            Some(Refusal::MacroHost),
+            "{host}"
+        );
     }
-    assert!(!policy.blocks_name("example.org"));
+    assert_eq!(policy.refuses_name("example.org"), None);
     assert_eq!(policy.addresses, AddressPolicy::PublicOnly);
 }
 
@@ -176,6 +229,8 @@ where
             .lock()
             .unwrap()
             .iter_mut()
+            // The registry reuses a closed span's id: the latest is this one.
+            .rev()
             .find(|(seen, _)| seen == id)
         {
             values.record(&mut FieldText(fields));
@@ -236,11 +291,15 @@ async fn refusal_of(egress: &ModuleEgress, client: &reqwest::Client, url: &str) 
 }
 
 /// Cloud metadata services and other link-local and private addresses are
-/// refused through the proxy whether a module names them by IP literal or
-/// by a name that resolves there (alone or among public addresses), and
-/// the refusal and destination are on the request's span.
+/// refused through the proxy: by IP literal as a literal, and by a name
+/// that resolves there (alone or among public addresses) as private; the
+/// refusal and destination are on the request's span.
 #[tokio::test]
 async fn metadata_addresses_are_refused_by_literal_and_by_name() {
+    // With one dispatcher registered, a callsite another test's thread hits
+    // first takes that thread's (no-op) interest for good; a second live
+    // dispatcher makes tracing ask every registered one, this test's too.
+    let _second = tracing::Dispatch::new(tracing::subscriber::NoSubscriber::default());
     let spans = Spans::default();
     let _guard = tracing::subscriber::set_default(tracing_subscriber::layer::SubscriberExt::with(
         tracing_subscriber::registry(),
@@ -261,8 +320,8 @@ async fn metadata_addresses_are_refused_by_literal_and_by_name() {
             vec![address("::ffff:169.254.169.254")],
         ),
     ]);
-    let policy =
-        ModuleEgressPolicy::new(Vec::new(), AddressPolicy::PublicOnly).resolving_from(names);
+    let policy = ModuleEgressPolicy::new(Vec::new(), AddressPolicy::PublicOnly)
+        .resolving_from(names, HashMap::new());
     let (egress, client) = proxy(policy, TEST_LIMITS).await;
     for url in [
         "http://169.254.169.254/latest/meta-data/iam/security-credentials/",
@@ -272,6 +331,14 @@ async fn metadata_addresses_are_refused_by_literal_and_by_name() {
         "http://[fe80::a9fe:a9fe]/",
         "http://[::ffff:169.254.169.254]/",
         "http://100.100.100.200/latest/meta-data",
+    ] {
+        assert_eq!(
+            refusal_of(&egress, &client, url).await.as_deref(),
+            Some("address_literal"),
+            "{url}"
+        );
+    }
+    for url in [
         "http://metadata.test/computeMetadata/v1/",
         "http://ecs.test/v2/credentials",
         "http://v6.test/latest/meta-data",
@@ -301,8 +368,12 @@ async fn metadata_addresses_are_refused_by_literal_and_by_name() {
     egress.stop().await;
 }
 
+/// The name the local upstream is reached by: a module can't use its IP.
+const UPSTREAM: &str = "upstream.test";
+
 /// A local upstream: `/big` answers `bytes` bytes with their length,
-/// `/stream` the same without one, `/hang` never; anything else `ok`.
+/// `/stream` the same without one, `/hang` never; anything else `ok`. Its
+/// base URL names it [`UPSTREAM`].
 async fn upstream(bytes: usize) -> String {
     use axum::routing::get;
     let app = axum::Router::new()
@@ -320,11 +391,19 @@ async fn upstream(bytes: usize) -> String {
         .route("/hang", get(std::future::pending::<&'static str>))
         .fallback(|| async { "ok" });
     let (port, _task) = super::super::egress::listen(app).await.unwrap();
-    format!("http://127.0.0.1:{port}")
+    format!("http://{UPSTREAM}:{port}")
 }
 
+fn loopback() -> Vec<IpAddr> {
+    vec![IpAddr::from([127, 0, 0, 1])]
+}
+
+/// Any address, with [`UPSTREAM`] resolving to loopback.
 fn local_policy() -> ModuleEgressPolicy {
-    ModuleEgressPolicy::new(Vec::new(), AddressPolicy::AnyAddress)
+    ModuleEgressPolicy::new(Vec::new(), AddressPolicy::AnyAddress).resolving_from(
+        HashMap::from([(UPSTREAM.to_owned(), loopback())]),
+        HashMap::new(),
+    )
 }
 
 /// A module's requests are counted per run; past the limit each is refused.
@@ -414,4 +493,190 @@ async fn a_request_is_bounded_in_time() {
     let response = send(&egress, &client, &format!("{host}/hang")).await;
     assert_eq!(response.headers()[FAILED_HEADER], "timed_out");
     egress.stop().await;
+}
+
+/// A name aliasing a Macro host, or a load balancer or CDN name one of
+/// Macro's hosts leads through, is refused as Macro; a site aliasing some
+/// other balancer or distribution is reached.
+#[tokio::test]
+async fn an_alias_of_a_macro_destination_is_refused() {
+    let host = upstream(0).await;
+    let port = host.rsplit(':').next().unwrap();
+    let macro_alb = "macro-alb-123.us-east-1.elb.amazonaws.com";
+    let macro_cdn = "dmacro.cloudfront.net";
+    let policy = ModuleEgressPolicy::new(
+        ["macro.test".to_owned(), "app.macro.test".to_owned()],
+        AddressPolicy::AnyAddress,
+    )
+    .resolving_from(
+        HashMap::from([
+            (UPSTREAM.to_owned(), loopback()),
+            (
+                "api.macro.test".to_owned(),
+                vec!["192.0.2.30".parse().unwrap()],
+            ),
+            (macro_alb.to_owned(), vec!["192.0.2.10".parse().unwrap()]),
+            (macro_cdn.to_owned(), vec!["192.0.2.20".parse().unwrap()]),
+            (
+                "vendor-alb-9.us-east-1.elb.amazonaws.com".to_owned(),
+                loopback(),
+            ),
+            ("dvendor.cloudfront.net".to_owned(), loopback()),
+        ]),
+        HashMap::from([
+            ("macro.test".to_owned(), macro_alb.to_owned()),
+            ("app.macro.test".to_owned(), macro_cdn.to_owned()),
+            ("to-macro.example".to_owned(), "api.macro.test".to_owned()),
+            ("to-alb.example".to_owned(), "hop.example".to_owned()),
+            ("hop.example".to_owned(), macro_alb.to_owned()),
+            ("to-cdn.example".to_owned(), macro_cdn.to_owned()),
+            (
+                "vendor-api.example".to_owned(),
+                "vendor-alb-9.us-east-1.elb.amazonaws.com".to_owned(),
+            ),
+            (
+                "vendor-cdn.example".to_owned(),
+                "dvendor.cloudfront.net".to_owned(),
+            ),
+            ("to-upstream.example".to_owned(), UPSTREAM.to_owned()),
+        ]),
+    );
+    let (egress, client) = proxy(policy, TEST_LIMITS).await;
+    for name in ["to-macro.example", "to-alb.example", "to-cdn.example"] {
+        assert_eq!(
+            refusal_of(&egress, &client, &format!("http://{name}:{port}/"))
+                .await
+                .as_deref(),
+            Some("macro_host"),
+            "{name}"
+        );
+    }
+    for name in [
+        "vendor-api.example",
+        "vendor-cdn.example",
+        "to-upstream.example",
+    ] {
+        let response = send(&egress, &client, &format!("http://{name}:{port}/")).await;
+        assert_eq!(response.status(), StatusCode::OK, "{name}");
+        assert_eq!(response.text().await.unwrap(), "ok");
+    }
+    egress.stop().await;
+}
+
+/// A connector that connects to `address`, whatever it was asked for: a
+/// stand-in for one that reached somewhere other than what resolved.
+fn connecting_to(
+    address: SocketAddr,
+) -> impl tower::Service<
+    (),
+    Response = hyper_util::rt::TokioIo<tokio::net::TcpStream>,
+    Error = std::io::Error,
+    Future = BoxFuture<'static, std::io::Result<hyper_util::rt::TokioIo<tokio::net::TcpStream>>>,
+> + Clone {
+    tower::service_fn(move |()| {
+        Box::pin(async move {
+            Ok(hyper_util::rt::TokioIo::new(
+                tokio::net::TcpStream::connect(address).await?,
+            ))
+        }) as BoxFuture<'static, _>
+    })
+}
+
+async fn peer_refusal(rules: Rules, address: SocketAddr) -> Option<Refusal> {
+    use tower::{Layer, ServiceExt};
+    let connector = PeerCheckLayer {
+        rules: Arc::new(rules),
+    }
+    .layer(connecting_to(address));
+    match connector.oneshot(()).await {
+        Ok(_) => None,
+        Err(error) => Some(
+            error
+                .downcast_ref::<RefusedDestination>()
+                .expect("a refusal, not a connection error")
+                .0,
+        ),
+    }
+}
+
+/// Each connection's peer is checked once it connects, whatever resolved
+/// it: a private peer or one of Macro's addresses is refused before any
+/// request is sent on the connection, and an allowed one is kept.
+#[tokio::test]
+async fn a_connection_to_a_refused_peer_is_refused() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = listener.local_addr().unwrap();
+    let accepting = tokio::spawn(async move {
+        loop {
+            if listener.accept().await.is_err() {
+                break;
+            }
+        }
+    });
+    assert_eq!(
+        peer_refusal(rules(&[], &[]), address).await,
+        Some(Refusal::PrivateAddress)
+    );
+    let mut macro_peer = rules(&[], &["127.0.0.1"]);
+    macro_peer.policy.addresses = AddressPolicy::AnyAddress;
+    assert_eq!(
+        peer_refusal(macro_peer, address).await,
+        Some(Refusal::MacroHost)
+    );
+    let mut any = rules(&[], &[]);
+    any.policy.addresses = AddressPolicy::AnyAddress;
+    assert_eq!(peer_refusal(any, address).await, None);
+    accepting.abort();
+}
+
+/// A connection that doesn't report where it went.
+struct Unreported;
+
+impl hyper_util::client::legacy::connect::Connection for Unreported {
+    fn connected(&self) -> hyper_util::client::legacy::connect::Connected {
+        hyper_util::client::legacy::connect::Connected::new()
+    }
+}
+
+/// A connection whose peer the connector doesn't report fails closed, as
+/// a failure rather than a refusal of some address.
+#[tokio::test]
+async fn a_connection_without_a_known_peer_fails() {
+    use tower::{Layer, ServiceExt};
+    let mut any = rules(&[], &[]);
+    any.policy.addresses = AddressPolicy::AnyAddress;
+    let connector = PeerCheckLayer {
+        rules: Arc::new(any),
+    }
+    .layer(tower::service_fn(|()| async {
+        Ok::<_, std::io::Error>(Unreported)
+    }));
+    let error = connector.oneshot(()).await.err().expect("refused");
+    assert!(error.is::<UnknownPeer>(), "{error}");
+}
+
+/// The system resolver answers with the addresses and the names the answer
+/// passed through, starting with the name asked for.
+#[tokio::test]
+async fn the_system_resolver_reports_the_names_it_passed_through() {
+    let resolution = NameResolver::system()
+        .resolve("localhost", 8080)
+        .await
+        .unwrap();
+    assert!(
+        resolution
+            .addresses
+            .iter()
+            .all(|address| address.ip().is_loopback() && address.port() == 8080),
+        "{:?}",
+        resolution.addresses
+    );
+    assert!(!resolution.addresses.is_empty());
+    assert_eq!(
+        resolution.names.first().map(String::as_str),
+        Some("localhost")
+    );
+    let mut local = rules(&[], &[]);
+    local.policy.addresses = AddressPolicy::AnyAddress;
+    assert_eq!(local.resolution(&resolution), Ok(()));
 }

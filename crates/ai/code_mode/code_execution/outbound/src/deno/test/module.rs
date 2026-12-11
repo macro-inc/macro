@@ -3,6 +3,7 @@
 
 use super::*;
 use public_address::AddressPolicy;
+use std::collections::HashMap;
 
 /// A runner whose modules reach what `policy` allows.
 async fn setup_with(
@@ -285,13 +286,25 @@ export async function probe(allowed: string, macroHost: string, macroAddress: st
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
 async fn a_module_reaches_the_internet_but_not_macro() {
-    // Any address, so loopback stand-ins work; `localhost` is the Macro host.
-    let policy = ModuleEgressPolicy::new(["localhost".to_owned()], AddressPolicy::AnyAddress);
+    // Any address, so loopback stand-ins work; `macro.test` is the Macro
+    // host, `outside.test` the internet.
+    let policy = ModuleEgressPolicy::new(["macro.test".to_owned()], AddressPolicy::AnyAddress)
+        .resolving_from(
+            HashMap::from([
+                (
+                    "outside.test".to_owned(),
+                    vec!["127.0.0.2".parse().unwrap()],
+                ),
+                ("macro.test".to_owned(), vec!["127.0.0.1".parse().unwrap()]),
+            ]),
+            HashMap::new(),
+        );
     let (_root, service) = setup_with(Limits::default(), Some(policy)).await;
-    let (allowed, _) = stand_in("127.0.0.2:0", "hello from outside").await;
+    let (outside, _) = stand_in("127.0.0.2:0", "hello from outside").await;
+    let allowed = format!("outside.test:{}", outside.rsplit(':').next().unwrap());
     let (macro_address, macro_connections) = stand_in("127.0.0.1:0", "{}").await;
     let macro_port = macro_address.rsplit(':').next().unwrap().to_owned();
-    let macro_host = format!("localhost:{macro_port}");
+    let macro_host = format!("macro.test:{macro_port}");
     let source = format!(
         r#"
 export async function main({{ module }}) {{
@@ -320,13 +333,18 @@ export async function main({{ module }}) {{
         field("redirected"),
         format!("ok: true http://{allowed}/hello hello from outside")
     );
-    for refused in ["macroByName", "macroByAddress", "redirectToMacro"] {
+    for refused in ["macroByName", "redirectToMacro"] {
         assert!(
             field(refused).contains("was refused: a module can't reach Macro"),
             "{refused}: {}",
             field(refused)
         );
     }
+    assert!(
+        field("macroByAddress").contains("was refused: a module must name the host"),
+        "{}",
+        field("macroByAddress")
+    );
     for denied in [
         "connect",
         "websocket",
@@ -354,11 +372,25 @@ export async function main({{ module }}) {{
 }
 
 /// With public addresses only (as deployed), a module can't reach private,
-/// loopback or link-local addresses, by literal or by a name resolving there.
+/// loopback or link-local addresses: not by literal (no literal passes), and
+/// not by a name resolving there.
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
 async fn a_module_cannot_reach_private_addresses() {
-    let policy = ModuleEgressPolicy::new(Vec::<String>::new(), AddressPolicy::PublicOnly);
+    let policy = ModuleEgressPolicy::new(Vec::<String>::new(), AddressPolicy::PublicOnly)
+        .resolving_from(
+            HashMap::from([
+                (
+                    "private.test".to_owned(),
+                    vec!["127.0.0.2".parse().unwrap()],
+                ),
+                (
+                    "metadata.test".to_owned(),
+                    vec!["169.254.169.254".parse().unwrap()],
+                ),
+            ]),
+            HashMap::new(),
+        );
     let (_root, service) = setup_with(Limits::default(), Some(policy)).await;
     let (private, connections) = stand_in("127.0.0.2:0", "private").await;
     let port = private.rsplit(':').next().unwrap();
@@ -369,21 +401,21 @@ export async function probe(urls: string[]) { return Promise.all(urls.map(attemp
     let source = format!(
         r#"
 export async function main({{ module }}) {{
-  return {{ data: await module.probe(["http://{private}/", "http://localhost:{port}/", "http://169.254.169.254/latest/meta-data/", "http://[::1]:{port}/", "http://10.0.0.1/"]) }};
+  return {{ data: await module.probe(["http://private.test:{port}/", "http://metadata.test/latest/meta-data/", "http://{private}/", "http://169.254.169.254/latest/meta-data/", "http://[::1]:{port}/", "http://10.0.0.1/"]) }};
 }}
 "#
     );
     let (_, outcome) =
         run_with_module(&service, &source, module, RunEnvironment::default(), 20_000).await;
     let value = succeeded(outcome);
-    for result in value["data"].as_array().unwrap() {
-        assert!(
-            result
-                .as_str()
-                .unwrap()
-                .contains("reaches only the public internet"),
-            "{result}"
-        );
+    let results = value["data"].as_array().unwrap();
+    for (index, result) in results.iter().enumerate() {
+        let expected = if index < 2 {
+            "reaches only the public internet"
+        } else {
+            "must name the host"
+        };
+        assert!(result.as_str().unwrap().contains(expected), "{result}");
     }
     assert_eq!(connections.load(std::sync::atomic::Ordering::SeqCst), 0);
     service.shutdown().await;

@@ -19,6 +19,8 @@ async-trait = { workspace = true }
 code_execution_core = { workspace = true }
 code_mode_assets = { workspace = true }
 futures = { workspace = true }
+hickory-resolver = { workspace = true }
+hyper-util = { workspace = true, features = ["client-legacy", "tokio"] }
 nom = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
@@ -27,6 +29,7 @@ tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "sync", "time"] }
 tokio-util = { workspace = true, features = ["codec"] }
+tower = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }

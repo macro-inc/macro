@@ -176,11 +176,23 @@ export async function main({ macro, module }: CodeContext) {
   refuses Macro's hosts (every host of `macro_service_urls::ServiceUrls` in
   development, production and the current environment, every name under
   them, and the run's own SDK hosts), the addresses those names resolve to,
-  non-public addresses (`public_address`: private, loopback, link-local,
-  CGNAT and the rest) after resolving the name and again in the resolver its
-  connection uses, and URLs with credentials or other schemes. It follows no
-  redirects: the worker's `fetch` follows them itself, each hop checked
-  again. Sockets, WebSocket, `node:net`/`node:http` and fetches to any other
+  load balancers and CDN distributions named by their provider's domain
+  (`*.elb.amazonaws.com`, `*.elb.<region>.amazonaws.com`, `*.cloudfront.net`,
+  `*.awsglobalaccelerator.com`: such a name reaches whoever's it is), a name
+  whose DNS answer passes through a Macro host or a load balancer or CDN
+  name Macro's hosts' own answers pass through (aliases are read from the
+  answer, so a host behind an ALIAS record is matched by address only; a
+  site aliasing someone else's balancer or distribution is fine), non-public addresses
+  (`public_address`: private, loopback, link-local, CGNAT and the rest)
+  after resolving the name and again in the resolver its connection uses, IP-literal URLs (a module names its host),
+  and URLs with credentials or other schemes. Each new connection's peer
+  address is checked again before a request is sent on it. Names resolve
+  fully qualified, so no search domain applies. Macro's addresses are what
+  its hosts resolved to in the last five minutes: a module's own name
+  pointing straight at a balancer address none of them returned isn't
+  caught here, so a service must not trust a caller by its address alone.
+  It follows no redirects: the worker's `fetch` follows them itself, each
+  hop checked again. Sockets, WebSocket, `node:net`/`node:http` and fetches to any other
   address are denied by the worker's permissions, so the proxy is its only
   way out. It sends no trace context to third parties. Per run it allows
   `Limits::max_module_requests` (200) requests, redirect hops included;
