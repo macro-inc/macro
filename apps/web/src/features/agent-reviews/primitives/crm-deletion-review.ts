@@ -64,6 +64,11 @@ export function createCrmDeletionReview(options: {
   const blockLocked = () => locked() || Boolean(item()?.draft.unconfirmed);
   return {
     records: () => item()?.draft.records ?? [],
+    /** The deletion in the CRM Trash, once the records went. */
+    removalId: () =>
+      item()?.status === 'completed'
+        ? (item().result?.removalId ?? undefined)
+        : undefined,
     preview: () => item()?.draft.preview ?? undefined,
     block,
     pending,

@@ -1576,7 +1576,11 @@ approve, recount), `review_id` and `session_id`, never record names. The card
 `features/crm/crm-deletion-review.tsx`) lists the named records, shows
 `DeletionSummary`, saves the **Block mail from** choice as a draft edit, and
 after a deletion it approved leaves the deleted records' splits and refreshes
-(`refreshAfterDeletion`) as Delete does.
+(`refreshAfterDeletion`) as Delete does. Its record chips are live previews
+until the item is completed; then they take the names the deletion's Trash
+entry lists (`deletedNames`, `trashRecordNames`), showing the loading chip
+while it reads, and fall back to the live preview where the Trash has no name
+(after a restore or purge, or a person deleted with their own company).
 
 The deleted-item poller purges an expired removal in its own transaction
 (`crm_outbound::crm_trash`, feature `trash_purge`). For each copy CRM has no

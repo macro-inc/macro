@@ -205,4 +205,13 @@ describe('an agent’s CRM deletion review', () => {
     expect(await unpresented.review.dismiss()).toBe(false);
     expect(unpresented.decisions).toEqual([]);
   });
+
+  it('names the deletion in the Trash only once the records went', async () => {
+    const { review, settle } = setup();
+    expect(review.removalId()).toBeUndefined();
+    await settle({ status: 'submitting' });
+    expect(review.removalId()).toBeUndefined();
+    await settle({ status: 'completed', result });
+    expect(review.removalId()).toBe('removal');
+  });
 });

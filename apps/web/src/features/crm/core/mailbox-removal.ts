@@ -162,6 +162,22 @@ export function trashContactName(contact: TrashContact) {
   return contact.name ?? contact.email ?? '';
 }
 
+/** What the records a removal lists were called, by id. */
+export function trashRecordNames(
+  detail: TrashRemovalDetail
+): ReadonlyMap<string, string> {
+  const names = new Map<string, string>();
+  for (const company of detail.companies) {
+    const name = trashCompanyName(company);
+    if (name) names.set(company.id, name);
+  }
+  for (const contact of detail.contacts) {
+    const name = trashContactName(contact);
+    if (name) names.set(contact.id, name);
+  }
+  return names;
+}
+
 /** Records still in a removal once a detail page lists them, capped by the server. */
 export function unlistedTrashRecords(detail: TrashRemovalDetail) {
   const listed =

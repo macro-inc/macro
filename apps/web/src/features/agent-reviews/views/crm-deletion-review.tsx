@@ -36,6 +36,7 @@ export function CrmDeletionReview(props: {
         'agent-reviews'
       ),
   });
+  const deleted = crm.deletedNames(review.removalId);
   // The agent's title is its own words; the heading states what goes.
   const heading = () => crmDeletionReviewTitle(review.records());
   let section: HTMLElement | undefined;
@@ -98,6 +99,7 @@ export function CrmDeletionReview(props: {
               {(preview) => (
                 <CrmDeletionReviewSummary
                   preview={{ ...preview(), records: review.records() }}
+                  deleted={deleted}
                   block={review.block()}
                   onBlockChange={review.setBlock}
                   blockLocked={review.blockLocked()}
