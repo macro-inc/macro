@@ -145,3 +145,34 @@ fn an_account_manager_cannot_decide_a_review() {
         assert_eq!(response.status(), StatusCode::FORBIDDEN);
     }
 }
+
+/// CRM deletes only for the person's own session, so only that session's
+/// card decision can approve a CRM deletion; their API key or token can't.
+#[test]
+fn only_the_persons_own_session_decides_as_their_card() {
+    let credential = |origin| macro_authorization_core::models::MacroUserAuthentication {
+        origin,
+        agent_id: None,
+        agent_via: None,
+        routine_id: None,
+        artifact_id: None,
+        macro_user_id: macro_user_id::user_id::MacroUserIdStr::try_from_email("owner@example.com")
+            .unwrap(),
+        user_context: Default::default(),
+    };
+    use macro_authorization_core::models::CredentialOrigin;
+    assert_eq!(
+        card_caller(&credential(CredentialOrigin::Session)),
+        CardCaller::PersonSession
+    );
+    for origin in [
+        CredentialOrigin::UserApiKey,
+        CredentialOrigin::MacroApiJwt,
+        CredentialOrigin::ScopedMacroApiJwt,
+    ] {
+        assert_eq!(
+            card_caller(&credential(origin)),
+            CardCaller::OtherCredential
+        );
+    }
+}

@@ -624,6 +624,12 @@ export default {
     one: 'It was already deleted, or you can’t see it.',
     other: 'These were already deleted, or you can’t see them.',
   },
+  deletionReviewRecords: 'Companies and people to delete',
+  deletionReviewMore: {
+    one: 'and {{count}} more',
+    other: 'and {{count}} more',
+  },
+  deletionReviewLoadingRecord: 'Loading record',
   sharedMailboxesTitle: 'Shared mailboxes',
   sharedMailboxSharing: 'Shares with CRM',
   sharedMailboxStopped: 'Stopped sharing',

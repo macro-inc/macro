@@ -616,7 +616,8 @@ export const enableCrmPrivateRecords = defineFlag({
 });
 
 // Internal rollout only. Delete for CRM companies and people on their pages, in
-// row menus and for a selection.
+// row menus and for a selection, and an agent's deletion review card. The agent
+// harness checks the same flag.
 export const enableCrmRecordDeletion = defineFlag({
   key: 'enable-crm-record-deletion',
 });

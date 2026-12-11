@@ -140,6 +140,97 @@ export type CreateReview_Serialize = {
 	title: ReviewTitle,
 } & ReviewDrafts_Serialize;
 
+/**  The person's choice in a deletion's card. */
+export type CrmDeletionChoice = {
+	/**  Block mail from the preview's domains. */
+	blockDomains: boolean,
+};
+
+/**
+ *  A CRM deletion awaiting its person's decision. The server fills in the
+ *  counts and request key; the person chooses only whether to block mail.
+ */
+export type CrmDeletionDraft = {
+	/**  The records the agent named. */
+	records: CrmDeletionRecord[],
+	/**  The counts, once taken as the person who decides. */
+	preview: CrmDeletionPreview | null,
+	/**
+	 *  Whether to block mail from the preview's domains, as the person (or
+	 *  the agent) chose; unset follows the counts.
+	 */
+	blockDomains: boolean | null,
+	/**
+	 *  Sent with the deletion, so a retry after a lost answer finds the
+	 *  first deletion instead of deleting twice.
+	 */
+	requestKey: string | null,
+	/**
+	 *  The last approval went unanswered. Approving again replays it under
+	 *  the same key, so the mail-block choice holds until new counts.
+	 */
+	unconfirmed?: boolean,
+};
+
+/**  What deleting the records takes, counted as the person who decides. */
+export type CrmDeletionPreview = {
+	/**  Companies that go. */
+	companies: number,
+	/**  People that go, the companies' people included. */
+	contacts: number,
+	/**  Pipelines with an entry for one of them. */
+	pipelines: number,
+	/**  Records with a discussion, which goes to the Trash with them. */
+	discussions: number,
+	/**  The companies' domains mail can be blocked from. */
+	domains: string[],
+	/**  Companies email sync added rather than a person. */
+	syncedCompanies: number,
+	/**  What the deletion must match; it is refused when the records changed. */
+	revision: string,
+};
+
+/**  A company or person to delete. */
+export type CrmDeletionRecord =
+/**  A company, which takes its people. */
+{ type: "company";
+/**  The company's id. */
+id: string } |
+/**  A person. */
+{ type: "contact";
+/**  The person's id. */
+id: string };
+
+/**  One to [`MAX_CRM_DELETION_RECORDS`] companies and people, each named once. */
+export type CrmDeletionRecords = CrmDeletionRecord[];
+
+/**
+ *  What an agent asks to delete. The person sees the counts in the card and
+ *  approves; nothing is deleted before that.
+ */
+export type CrmDeletionRequest = {
+	/**  The companies and people to delete, 1–500, each once. */
+	records: CrmDeletionRecords,
+	/**
+	 *  Whether to block mail from the companies' domains so email sync does
+	 *  not add them again. Omit it to start checked only when email sync
+	 *  added one of the companies; the person can change it in the card.
+	 */
+	blockDomains?: boolean | null,
+};
+
+/**  What an approved deletion did. */
+export type CrmDeletionResult = {
+	/**  The deletion in the CRM Trash. */
+	removalId: string,
+	/**  The companies deleted. */
+	companies: string[],
+	/**  The people deleted, the companies' people included. */
+	contacts: string[],
+	/**  Domains it blocked mail from. */
+	blockedDomains: string[],
+};
+
 /**
  *  Something a CRM import (HubSpot or Attio) cannot carry into Macro CRM,
  *  counted on the review card and in the final report. The serialized names
@@ -1036,7 +1127,9 @@ export type ReviewDraft_Deserialize =
 /**  An edited calendar event. */
 { kind: "calendar"; draft: CreateCalendarEvent_Deserialize } |
 /**  An edited import plan selection. */
-{ kind: "import"; draft: ImportDraft_Deserialize };
+{ kind: "import"; draft: ImportDraft_Deserialize } |
+/**  The person's mail-block choice for a CRM deletion. */
+{ kind: "crm_deletion"; draft: CrmDeletionChoice };
 
 /**  One replacement draft, keyed by the kind of the review it edits. */
 export type ReviewDraft_Serialize =
@@ -1045,7 +1138,9 @@ export type ReviewDraft_Serialize =
 /**  An edited calendar event. */
 { kind: "calendar"; draft: CreateCalendarEvent_Serialize } |
 /**  An edited import plan selection. */
-{ kind: "import"; draft: ImportDraft_Serialize };
+{ kind: "import"; draft: ImportDraft_Serialize } |
+/**  The person's mail-block choice for a CRM deletion. */
+{ kind: "crm_deletion"; draft: CrmDeletionChoice };
 
 /**  The drafts a new review presents, keyed by the review's kind. */
 export type ReviewDrafts = ReviewDrafts_Serialize | ReviewDrafts_Deserialize;
@@ -1057,7 +1152,12 @@ export type ReviewDrafts_Deserialize =
 /**  Calendar events, each created with the CreateCalendarEvent action. */
 { kind: "calendar"; drafts: DraftList<CreateCalendarEvent_Deserialize> } |
 /**  Exactly one staged import plan, approved as one item. */
-{ kind: "import"; drafts: [ImportDraft_Deserialize] };
+{ kind: "import"; drafts: [ImportDraft_Deserialize] } |
+/**
+ *  Exactly one set of CRM companies and people to delete, approved in its
+ *  card as one item.
+ */
+{ kind: "crm_deletion"; drafts: [CrmDeletionRequest] };
 
 /**  The drafts a new review presents, keyed by the review's kind. */
 export type ReviewDrafts_Serialize =
@@ -1066,7 +1166,12 @@ export type ReviewDrafts_Serialize =
 /**  Calendar events, each created with the CreateCalendarEvent action. */
 { kind: "calendar"; drafts: DraftList<CreateCalendarEvent_Serialize> } |
 /**  Exactly one staged import plan, approved as one item. */
-{ kind: "import"; drafts: [ImportDraft_Serialize] };
+{ kind: "import"; drafts: [ImportDraft_Serialize] } |
+/**
+ *  Exactly one set of CRM companies and people to delete, approved in its
+ *  card as one item.
+ */
+{ kind: "crm_deletion"; drafts: [CrmDeletionRequest] };
 
 /**  Persisted review identity. */
 export type ReviewId = string;
@@ -1101,7 +1206,9 @@ export type ReviewItems_Deserialize =
 /**  Calendar drafts and their created events. */
 { kind: "calendar"; items: (ReviewItem<CreateCalendarEvent_Deserialize, ToolCalendarEvent>)[] } |
 /**  The import plan selection and the started write's report. */
-{ kind: "import"; items: [(ReviewItem<ImportDraft_Deserialize, NotionImportReport_Deserialize>)] };
+{ kind: "import"; items: [(ReviewItem<ImportDraft_Deserialize, NotionImportReport_Deserialize>)] } |
+/**  The records to delete, their counts, and what the deletion did. */
+{ kind: "crm_deletion"; items: [(ReviewItem<CrmDeletionDraft, CrmDeletionResult>)] };
 
 /**  Saved items keyed by the review's kind. */
 export type ReviewItems_Serialize =
@@ -1110,7 +1217,9 @@ export type ReviewItems_Serialize =
 /**  Calendar drafts and their created events. */
 { kind: "calendar"; items: (ReviewItem<CreateCalendarEvent_Serialize, ToolCalendarEvent>)[] } |
 /**  The import plan selection and the started write's report. */
-{ kind: "import"; items: [(ReviewItem<ImportDraft_Serialize, NotionImportReport_Serialize>)] };
+{ kind: "import"; items: [(ReviewItem<ImportDraft_Serialize, NotionImportReport_Serialize>)] } |
+/**  The records to delete, their counts, and what the deletion did. */
+{ kind: "crm_deletion"; items: [(ReviewItem<CrmDeletionDraft, CrmDeletionResult>)] };
 
 /**  Full UI record, fetched outside the model context. */
 export type ReviewRecord = ReviewRecord_Serialize | ReviewRecord_Deserialize;

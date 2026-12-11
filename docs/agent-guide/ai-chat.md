@@ -3047,6 +3047,18 @@ with what happened (from the failure's kind, never the raw error) and
 expired or unusable. Dismissing it keeps that line and shows no plan rows.
 Approving a plan that is no longer ready (it failed, or a newer plan replaced
 it) is refused on the card and in chat, and nothing is written.
+A CRM deletion review (`crm_deletion`) is one card: the companies and people
+the agent named, the counts and **Block mail from** choice CRM's **Delete**
+asks with (counted as the acting account when it was presented), **Dismiss**
+and **Delete**. Only **Delete** on the card approves it; a yes in chat is
+refused, and the agent is told to point at the card. If the records changed
+since they were counted, nothing is deleted: the card shows the new counts and
+why, and waits for **Delete** again. After a deletion approved on the card, the
+splits showing what went close and CRM reads again, as after **Delete**. With
+`enable-crm-record-deletion` off, the card says deleting isn't turned on and
+offers only **Dismiss**. If the CRM didn't answer a **Delete**, the card says
+so and keeps **Block mail from** as sent until **Delete** again confirms it. A
+review kind this app doesn't know shows a one-line notice instead of a card.
 These events create no user bubble; events without an existing card use a
 quiet timeline row.
 The agent can read final drafts and confirmed outcomes through **GetReview**.
@@ -3059,7 +3071,9 @@ For browser verification, inspect email stacks without clicking Send, or dismiss
 a harmless draft to verify outcome context without sending. Confirm edits survive
 navigation and page reload,
 that a single draft has no stack controls, that a batch's picker finds drafts,
-that chat remains usable, and that another account cannot submit. Sending an email or
+that chat remains usable, and that another account cannot submit. For a CRM
+deletion card, name only throwaway records, and check that a teammate's
+private record makes the agent's request fail instead of showing. Sending an email or
 creating an event is a real action, including from a local app connected to dev.
 
 ## Agent reasoning effort

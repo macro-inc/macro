@@ -601,6 +601,38 @@ it('deletes what the preview counted and drops it from the cache', async () => {
   );
 });
 
+it('drops a deletion approved in an agent’s card from the cache and reads again what it changed', async () => {
+  const trash = crmKeys.trash('team-1', 'macro|me@acme.example').queryKey;
+  client.setQueryData(trash, []);
+  client.setQueryData(crmKeys.company('company-1').queryKey, { id: 'x' });
+  client.setQueryData(crmKeys.company('company-2').queryKey, { id: 'y' });
+
+  source().refreshAfterDeletion({
+    companies: ['company-1'],
+    contacts: ['contact-1'],
+  });
+  await refreshed();
+  expect(effects.forget).toHaveBeenCalledWith({
+    companies: ['company-1'],
+    contacts: ['contact-1'],
+  });
+  expect(
+    client.getQueryData(crmKeys.company('company-1').queryKey)
+  ).toBeUndefined();
+  expect(client.getQueryData(crmKeys.company('company-2').queryKey)).toEqual({
+    id: 'y',
+  });
+  await vi.waitFor(() =>
+    expect(client.getQueryState(trash)?.isInvalidated).toBe(true)
+  );
+  await vi.waitFor(() =>
+    expect(effects.refresh).toHaveBeenCalledWith(false, 'any', {
+      cacheRevalidates: false,
+      listsReadAgain: false,
+    })
+  );
+});
+
 it('reports the counts it was shown for a deletion the queue sent later', async () => {
   effects.delete.mockResolvedValueOnce({
     payload: undefined,

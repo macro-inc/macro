@@ -313,7 +313,7 @@ export function ReviewStack(props: {
                   />
                 );
               })
-              .with({ kind: 'import' }, () => null)
+              .with({ kind: 'import' }, { kind: 'crm_deletion' }, () => null)
               .exhaustive();
           }}
         </Show>
@@ -398,6 +398,13 @@ function reviewWording(kind: Review['kind']) {
       done: 'Imported',
       batchBody: 'These imports will start right away.',
     }))
+    .with('crm_deletion', () => ({
+      verb: 'Delete',
+      noun: 'deletion',
+      working: 'Deleting…',
+      done: 'Deleted',
+      batchBody: 'These companies and people will be deleted.',
+    }))
     .exhaustive();
 }
 function batchLabel(kind: Review['kind'], count: number): string {
@@ -472,6 +479,6 @@ function reviewSummary(
         description,
       };
     })
-    .with({ kind: 'import' }, () => summary)
+    .with({ kind: 'import' }, { kind: 'crm_deletion' }, () => summary)
     .exhaustive();
 }

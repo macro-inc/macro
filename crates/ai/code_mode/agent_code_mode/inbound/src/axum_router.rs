@@ -310,6 +310,18 @@ fn decode_user_decision(
     decode(body).map_err(CodeExecutionApiError)
 }
 
+/// Judged as CRM's Delete judges it: an API key or an SDK or MCP token of the
+/// person's is not their own session.
+fn card_caller(
+    authorization: &macro_authorization_core::models::MacroUserAuthentication,
+) -> CardCaller {
+    if authorization.is_human_session() {
+        CardCaller::PersonSession
+    } else {
+        CardCaller::OtherCredential
+    }
+}
+
 #[utoipa::path(post, path = "/agent-sessions/{session_id}/reviews/{review_id}", tag = "agent-sessions", operation_id = "decide_session_review", params(("session_id" = Uuid, Path), ("review_id" = Uuid, Path)), request_body = ReviewDecision, responses((status = 200, body = ReviewRecord), (status = 403), (status = 409)))]
 /// Save edits or atomically claim the exact draft revision the user submitted.
 pub async fn decide_review<Access: EntityAccessService, Auth: MacroAuthorizationService>(
@@ -323,11 +335,12 @@ pub async fn decide_review<Access: EntityAccessService, Auth: MacroAuthorization
     let decision = decode_user_decision(caller.authorization.attribution(), &headers, &body)?;
     state
         .reviews
-        .decide(
+        .decide_from(
             &access.entity_access_receipt,
             &caller.authorization.macro_user_id,
             ReviewId(id),
             decision,
+            card_caller(&caller.authorization),
         )
         .await
         .map(Json)

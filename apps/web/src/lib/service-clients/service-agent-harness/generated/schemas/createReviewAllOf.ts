@@ -6,8 +6,8 @@
  */
 
 /**
- * The review's kind (email, calendar, import) and its drafts: 1–100
-SendEmail or CreateCalendarEvent arguments, or exactly one import
-plan selection.
+ * The review's kind (email, calendar, import, crm_deletion) and its
+drafts: 1–100 SendEmail or CreateCalendarEvent arguments, exactly one
+import plan selection, or exactly one set of CRM records to delete.
  */
 export type CreateReviewAllOf = { [key: string]: unknown };

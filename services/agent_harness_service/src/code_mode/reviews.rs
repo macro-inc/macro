@@ -18,6 +18,7 @@ use {
     import_core::models::RunStatus,
 };
 
+pub mod crm_deletion;
 #[cfg(test)]
 mod test;
 
@@ -131,6 +132,8 @@ pub struct Actions<S, L, H> {
     pub harness: Arc<H>,
     pub context: agent_tools::ToolServiceContext,
     pub tools: Arc<agent_tools::AiToolSet>,
+    /// Counts and deletes CRM deletion reviews as their person.
+    pub crm_deletions: Arc<dyn crm_deletion::CrmDeletionReviews>,
 }
 #[async_trait]
 impl<S, L, H> ReviewActions for Actions<S, L, H>
@@ -207,6 +210,26 @@ where
             Some(refusal) => Err(refused(source, &refusal)),
             None => Ok(()),
         }
+    }
+    async fn prepare(&self, record: &mut ReviewRecord) -> Result<(), CodeModeError> {
+        let counted = match &record.items {
+            ReviewItems::CrmDeletion(items) => {
+                let [item] = &**items;
+                self.crm_deletions.count(record, &item.draft).await?
+            }
+            _ => return Ok(()),
+        };
+        record.items.recount(0, counted)
+    }
+    async fn delete_crm_records(
+        &self,
+        account_holder: &MacroUserIdStr<'static>,
+        record: &ReviewRecord,
+        draft: &CrmDeletionDraft,
+    ) -> Result<CrmDeletionAttempt, CodeModeError> {
+        self.crm_deletions
+            .delete(account_holder, record, draft)
+            .await
     }
     async fn send_email(
         &self,

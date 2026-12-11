@@ -6,6 +6,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 
 mod calendar;
+mod crm_deletion;
 mod email;
 
 pub use calendar::{
@@ -13,6 +14,10 @@ pub use calendar::{
     CreateCalendarEvent as CalendarDraft, EventReminderOverrideInput, EventRemindersInput,
     EventTimeInput, OutOfOfficeInput, ToolCalendarEvent as CalendarResult, ToolEventAttendee,
     ToolEventRole,
+};
+pub use crm_deletion::{
+    CrmDeletionAttempt, CrmDeletionChoice, CrmDeletionDraft, CrmDeletionPreview, CrmDeletionRecord,
+    CrmDeletionRecords, CrmDeletionRequest, CrmDeletionResult, MAX_CRM_DELETION_RECORDS,
 };
 pub use email::{
     EmailAttachment, EmailRecipient, SendEmail as EmailDraft, SendEmailResponse as EmailResult,
@@ -109,6 +114,9 @@ pub enum ReviewDrafts {
     Calendar(DraftList<CalendarDraft>),
     /// Exactly one staged import plan, approved as one item.
     Import([ImportDraft; 1]),
+    /// Exactly one set of CRM companies and people to delete, approved in its
+    /// card as one item.
+    CrmDeletion([CrmDeletionRequest; 1]),
 }
 
 /// One replacement draft, keyed by the kind of the review it edits.
@@ -121,6 +129,8 @@ pub enum ReviewDraft {
     Calendar(CalendarDraft),
     /// An edited import plan selection.
     Import(ImportDraft),
+    /// The person's mail-block choice for a CRM deletion.
+    CrmDeletion(CrmDeletionChoice),
 }
 
 /// Item facts every kind shares.
@@ -178,6 +188,8 @@ pub enum ReviewItems {
     Calendar(Vec<ReviewItem<CalendarDraft, CalendarResult>>),
     /// The import plan selection and the started write's report.
     Import(Box<[ReviewItem<ImportDraft, ImportResult>; 1]>),
+    /// The records to delete, their counts, and what the deletion did.
+    CrmDeletion(Box<[ReviewItem<CrmDeletionDraft, CrmDeletionResult>; 1]>),
 }
 
 /// A confirmed action response, keyed by kind.
@@ -190,6 +202,8 @@ pub enum ReviewResult {
     /// response is not sized like an import report, which carries a section
     /// per CRM source.
     Import(Box<ImportResult>),
+    /// The records went to the CRM Trash.
+    CrmDeletion(CrmDeletionResult),
 }
 
 impl From<ReviewDrafts> for ReviewItems {
@@ -210,6 +224,9 @@ impl From<ReviewDrafts> for ReviewItems {
                     .collect(),
             ),
             ReviewDrafts::Import([draft]) => Self::Import(Box::new([ReviewItem::pending(draft)])),
+            ReviewDrafts::CrmDeletion([request]) => {
+                Self::CrmDeletion(Box::new([ReviewItem::pending(request.into())]))
+            }
         }
     }
 }
@@ -226,6 +243,7 @@ impl ReviewDrafts {
             Self::Email(drafts) => fits(drafts.as_ref(), limit),
             Self::Calendar(drafts) => fits(drafts.as_ref(), limit),
             Self::Import(drafts) => fits(drafts, limit),
+            Self::CrmDeletion(drafts) => fits(drafts, limit),
         }
     }
 
@@ -235,6 +253,7 @@ impl ReviewDrafts {
             Self::Email(_) => ReviewKind::Email,
             Self::Calendar(_) => ReviewKind::Calendar,
             Self::Import(_) => ReviewKind::Import,
+            Self::CrmDeletion(_) => ReviewKind::CrmDeletion,
         }
     }
 }
@@ -246,6 +265,7 @@ impl ReviewItems {
             Self::Email(_) => ReviewKind::Email,
             Self::Calendar(_) => ReviewKind::Calendar,
             Self::Import(_) => ReviewKind::Import,
+            Self::CrmDeletion(_) => ReviewKind::CrmDeletion,
         }
     }
 
@@ -255,6 +275,7 @@ impl ReviewItems {
             Self::Email(items) => items.iter().map(|item| &item.state).collect(),
             Self::Calendar(items) => items.iter().map(|item| &item.state).collect(),
             Self::Import(items) => items.iter().map(|item| &item.state).collect(),
+            Self::CrmDeletion(items) => items.iter().map(|item| &item.state).collect(),
         }
     }
 
@@ -264,6 +285,7 @@ impl ReviewItems {
             Self::Email(items) => items.iter_mut().map(|item| &mut item.state).collect(),
             Self::Calendar(items) => items.iter_mut().map(|item| &mut item.state).collect(),
             Self::Import(items) => items.iter_mut().map(|item| &mut item.state).collect(),
+            Self::CrmDeletion(items) => items.iter_mut().map(|item| &mut item.state).collect(),
         }
     }
 
@@ -296,6 +318,18 @@ impl ReviewItems {
                 }
                 replace(&mut items[..], item, draft)
             }
+            // Only the mail-block choice is the person's: the records and
+            // their counts stay as the server took them.
+            (Self::CrmDeletion(items), ReviewDraft::CrmDeletion(choice)) => {
+                let mut draft = items[0].draft.clone();
+                if draft.unconfirmed && choice.block_domains != draft.blocks_domains() {
+                    return Err(CodeModeError::Invalid(
+                        "The last Delete went unanswered, so blocking mail can't change until it's confirmed.".into(),
+                    ));
+                }
+                draft.block_domains = Some(choice.block_domains);
+                replace(&mut items[..], item, draft)
+            }
             _ => Err(CodeModeError::Invalid(
                 "The draft's kind does not match the review's kind.".into(),
             )),
@@ -310,7 +344,22 @@ impl ReviewItems {
                 .get(index)
                 .and_then(|item| calendar_problem(&item.draft)),
             Self::Import(_) => None,
+            Self::CrmDeletion(items) => items
+                .get(index)
+                .filter(|item| item.draft.preview.is_none())
+                .map(|_| "These records haven't been counted yet."),
         }
+    }
+
+    /// Replace a CRM deletion's counts after its records changed: the item
+    /// is pending again, for the person to approve the new counts.
+    pub fn recount(&mut self, index: usize, draft: CrmDeletionDraft) -> Result<(), CodeModeError> {
+        let Self::CrmDeletion(items) = self else {
+            return Err(CodeModeError::Conflict);
+        };
+        let item = items.get_mut(index).ok_or(CodeModeError::Conflict)?;
+        item.draft = draft;
+        Ok(())
     }
 
     /// Record a confirmed response on the item at `index`.
@@ -330,6 +379,9 @@ impl ReviewItems {
             (Self::Calendar(items), ReviewResult::Calendar(result)) => store(items, index, *result),
             (Self::Import(items), ReviewResult::Import(result)) => {
                 store(&mut items[..], index, *result)
+            }
+            (Self::CrmDeletion(items), ReviewResult::CrmDeletion(result)) => {
+                store(&mut items[..], index, result)
             }
             _ => Err(CodeModeError::Invalid(
                 "The action's response does not match the review's kind.".into(),

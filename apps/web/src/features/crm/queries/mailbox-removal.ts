@@ -553,6 +553,34 @@ export function createMailboxRemovalSource(
           },
         };
       }),
+    refreshAfterDeletion: (deleted) => {
+      const canCache = captureQueryAuthorization();
+      fireAndForget(
+        Telemetry.span('crm.record_deletion.reviewed.refresh', (span) => {
+          if (!canCache()) return Promise.resolve();
+          return refreshAfterRemoval(
+            deps,
+            effects,
+            {
+              companies: [...deleted.companies],
+              contacts: [...deleted.contacts],
+              removed: true,
+              sharingChanged: false,
+              blocksChanged: true,
+            },
+            // Nothing in this tab saw the deletion: drop the records it
+            // holds and read its lists again.
+            {
+              effectsResolved: false,
+              cacheRevalidates: false,
+              listsReadAgain: false,
+            },
+            span
+          );
+        }),
+        'crm'
+      );
+    },
     restore: ({ removalId, records }) =>
       Telemetry.span('crm.trash.restore', async (span) => {
         span.setAttr('crm.mailbox_removal.id', removalId);

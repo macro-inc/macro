@@ -9,6 +9,7 @@ import {
   useReview,
   useReviewActions,
 } from '../queries/reviews';
+import { CrmDeletionReview } from './crm-deletion-review';
 import { ImportReview } from './import-review';
 import { ReviewStack } from './review-stack';
 
@@ -74,26 +75,44 @@ export function PersistedReview(props: {
         {(record) => {
           const canAct = () => props.canAct && userId() === record().actingUser;
           // A review's kind is fixed when it is saved; `updates` keeps its status live.
-          return match(record().kind)
-            .with('import', () => (
-              <Show when={importReview(record())}>
-                {(review) => (
-                  <ImportReview
-                    review={review()}
-                    canAct={canAct()}
-                    actions={decisions('import')}
-                  />
-                )}
-              </Show>
-            ))
-            .with('email', 'calendar', (kind) => (
-              <ReviewStack
-                review={record()}
-                canAct={canAct()}
-                actions={decisions(kind)}
-              />
-            ))
-            .exhaustive();
+          return (
+            match(record().kind)
+              .with('import', () => (
+                <Show when={importReview(record())}>
+                  {(review) => (
+                    <ImportReview
+                      review={review()}
+                      canAct={canAct()}
+                      actions={decisions('import')}
+                    />
+                  )}
+                </Show>
+              ))
+              .with('email', 'calendar', (kind) => (
+                <ReviewStack
+                  review={record()}
+                  canAct={canAct()}
+                  actions={decisions(kind)}
+                />
+              ))
+              .with('crm_deletion', () => (
+                <Show when={crmDeletionReview(record())}>
+                  {(review) => (
+                    <CrmDeletionReview
+                      review={review()}
+                      canAct={canAct()}
+                      actions={decisions('crm_deletion')}
+                    />
+                  )}
+                </Show>
+              ))
+              // A kind newer than this app: say so instead of failing to draw.
+              .exhaustive(() => (
+                <p class="text-sm text-ink-muted">
+                  This review can’t be shown in this version of Macro.
+                </p>
+              ))
+          );
         }}
       </Show>
     </Suspense>
@@ -101,6 +120,9 @@ export function PersistedReview(props: {
 }
 function importReview(review: Review) {
   return review.kind === 'import' ? review : undefined;
+}
+function crmDeletionReview(review: Review) {
+  return review.kind === 'crm_deletion' ? review : undefined;
 }
 
 /** A saved review card while its record loads: title, draft, actions. */

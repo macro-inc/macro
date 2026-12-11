@@ -340,7 +340,7 @@ export class CrmTrashRemoval extends MacroEntity<RecordRemovalDetail> {
  *
  * ## Deleting companies and people
  *
- * `previewDeletion([company, contact])` counts what deleting them would take: a company takes its people, `pipelines` counts the pipelines with an entry for one of them, `discussions` the records with a discussion, and `domains` the companies' domains mail could be blocked from. A program can't delete companies or people, whoever asks: the server refuses it with `confirmation_required`. When asked to delete them, say so, with the counts if they help; `hide()` on a record archives it instead, which can be undone. Only the roles the team's CRM settings allow may preview a deletion: team admins and owners unless the team changed it. A refusal's `code` says why: `invalid_request` means no records or too many were named; `records_unavailable` means a record is gone or the caller can't see it; `deletion_too_large` means the records and the companies' people are more than one deletion takes; `deletion_permission_required` means the caller's role can't delete; `removal_permission_required` means the caller isn't in the team.
+ * `previewDeletion([company, contact])` counts what deleting them would take: a company takes its people, `pipelines` counts the pipelines with an entry for one of them, `discussions` the records with a discussion, and `domains` the companies' domains mail could be blocked from. A program can't delete companies or people itself: the server refuses it with `confirmation_required`. When the user asks to delete them, present a review instead: `const review = await execution.reviews.create({kind: 'crm_deletion', title, drafts: [{records: [{type: 'company', id}, {type: 'contact', id}]}]})`, naming 1–500 records you found as the user, then return `reviews: [await review.reference()]`. Its card shows what the deletion takes, counted as the user, and the records are deleted only when they press Delete in the card, never by a yes in chat; tell them it waits for them there. Creating it is refused when their role can't delete or a record is one they can't see. `hide()` on a record archives it instead, which can be undone. Only the roles the team's CRM settings allow may preview a deletion: team admins and owners unless the team changed it. A refusal's `code` says why: `invalid_request` means no records or too many were named; `records_unavailable` means a record is gone or the caller can't see it; `deletion_too_large` means the records and the companies' people are more than one deletion takes; `deletion_permission_required` means the caller's role can't delete; `removal_permission_required` means the caller isn't in the team.
  *
  * ## The CRM Trash
  *
@@ -461,7 +461,7 @@ export class CrmTrashNamespace {
    * @destructive
    * @idempotent
    * @mcp-exclude Only the person's own request may delete records; the server refuses programs acting for them.
-   * @agent-exclude The server refuses a program acting with the person's access.
+   * @agent-exclude The server refuses a program acting with the person's access; present a `crm_deletion` review (`execution.reviews.create`) for the person to approve instead.
    */
   async deleteRecords(deletion: CrmDeletion): Promise<CrmDeletionOutcome> {
     const outcome = unwrap(

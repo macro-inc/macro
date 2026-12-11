@@ -335,6 +335,16 @@ function setup(
           ],
         })
       )
+      .with(
+        { kind: 'crm_deletion' },
+        (review): Review => ({
+          ...review,
+          revision,
+          items: [
+            decided(review.items[0], decision, undefined, options.failedItem),
+          ],
+        })
+      )
       .exhaustive();
     return record;
   });

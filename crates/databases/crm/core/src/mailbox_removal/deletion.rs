@@ -15,6 +15,11 @@ use uuid::Uuid;
 
 use super::RemovedRecord;
 
+/// The rollout flag for deleting records, evaluated for the person who
+/// deletes. Gates an agent's deletion review; the web gates Delete with it.
+pub const DELETION_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_CRM_RECORD_DELETION;
+
 /// The most records one deletion may name. A company's people go with it
 /// and do not count.
 pub const MAX_DELETE_RECORDS: usize = 500;

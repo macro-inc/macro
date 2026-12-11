@@ -80,7 +80,7 @@
   "enable-crm-phone-numbers": {"description": "On for everyone, dev and prod, since 2026-12-11; the server requires this same remote flag before phone writes.", "local": true},
   "enable-crm-pipelines": {"description": "CRM pipelines in the CRM tab.", "local": true},
   "enable-crm-private-records": {"description": "Internal rollout only. Lets a member make CRM companies and people they added private, or Team again. On in dev; keep off in prod until making a record private retires teammates' caches in batches.", "local": false},
-  "enable-crm-record-deletion": {"description": "Internal rollout only. Delete for CRM companies and people on their pages, in row menus and for a selection. On in dev; widen in PostHog after the dev walk.", "local": true, "dev": true},
+  "enable-crm-record-deletion": {"description": "Internal rollout only. Delete for CRM companies and people on their pages, in row menus and for a selection, and an agent's deletion review card. On in dev; widen in PostHog after the dev walk.", "local": true, "dev": true},
   "enable-crm-selective-email-contribution": {"description": "Authoring requires the matching server gate.", "local": true},
   "enable-crm-thread-exclusions": {"description": "Stay off until all ingestion and Team email reader binaries support exceptions.", "local": true},
   "enable-cursor-agents": {"description": "The built-in @cursor mention, using the mentioning user's own Cursor account.", "local": true, "dev": true},

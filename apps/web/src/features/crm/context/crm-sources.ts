@@ -2,6 +2,7 @@ import type { Accessor } from 'solid-js';
 import type { CrmCompany } from '../core/company';
 import type { CrmContact } from '../core/contact';
 import type {
+  DeletedRecords,
   DeletionDone,
   DeletionPreview,
   RemovalDone,
@@ -158,6 +159,11 @@ export type MailboxRemovalSource = {
     blockDomains: boolean;
     requestKey: string;
   }): Promise<RemovalResult<DeletionDone>>;
+  /**
+   * Reads again what a deletion made elsewhere changed, as `deleteRecords`
+   * does after its own: an agent's deletion the user approved in its card.
+   */
+  refreshAfterDeletion(deleted: DeletedRecords): void;
   /** Restores the records named, or every record of the removal. */
   restore(input: {
     removalId: string;

@@ -493,6 +493,8 @@ pub async fn run() -> anyhow::Result<()> {
         )),
     );
     let session_list_tasks = tokio_util::task::TaskTracker::new();
+    // An approved CRM deletion's patches to the deleted records' viewers.
+    let crm_change_tasks = tokio_util::task::TaskTracker::new();
     let session_realtime_tasks = tokio_util::task::TaskTracker::new();
     let session_realtime_shutdown = tokio_util::sync::CancellationToken::new();
     let service_shutdown = tokio_util::sync::CancellationToken::new();
@@ -2366,6 +2368,31 @@ pub async fn run() -> anyhow::Result<()> {
             harness: harness.clone(),
             context: tool_context.clone(),
             tools: agent_tools::code_mode_tools(),
+            crm_deletions: Arc::new(code_mode::reviews::crm_deletion::CrmDeletions {
+                removals: crm_core::mailbox_removal::service::MailboxRemovalService::new(
+                    crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
+                )
+                .with_record_changes(Arc::new(
+                    soup_realtime_outbound::crm_records::SoupCrmRecordChanges::new(
+                        Arc::new(soup_realtime_core::service::SoupRealtimeServiceImpl::new(
+                            soup_realtime_outbound::entity_access::EntityAccessExpander::new(
+                                (*entity_access).clone(),
+                            ),
+                            soup_realtime_outbound::kafka_publisher::KafkaSoupRealtimePublisher::new(
+                                broker.clone(),
+                            ),
+                        )),
+                        Arc::new(soup_realtime_outbound::entity_access::EntityAccessExpander::new(
+                            (*entity_access).clone(),
+                        )),
+                        crm_change_tasks.clone(),
+                    ),
+                )),
+                access: (*entity_access).clone(),
+                flags: feature_flags.clone().ok_or_else(|| {
+                    anyhow::anyhow!("CRM deletion reviews need the feature flag client")
+                })?,
+            }),
         }),
     );
     reviews_cell
@@ -3760,6 +3787,8 @@ pub async fn run() -> anyhow::Result<()> {
     }
     session_list_tasks.close();
     session_list_tasks.wait().await;
+    crm_change_tasks.close();
+    crm_change_tasks.wait().await;
 
     // Running imports stop at their next checkpoint and hand their runs over.
     import_jobs.hand_over().await;

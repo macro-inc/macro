@@ -6,7 +6,7 @@ use std::{
     collections::HashMap,
     sync::{
         Mutex,
-        atomic::{AtomicBool, Ordering},
+        atomic::{AtomicBool, AtomicUsize, Ordering},
     },
 };
 
@@ -144,6 +144,31 @@ struct Actions {
     /// Why a saved review can never be presented, found while presenting it.
     unpresentable: Mutex<Option<String>>,
     dependency: Mutex<Option<Uuid>>,
+    /// Whom each CRM deletion was counted as.
+    counted_as: Mutex<Vec<String>>,
+    /// Why counting a CRM deletion is refused, when it is.
+    refuse_counting: Mutex<Option<String>>,
+    /// Deletions still to find their records changed since the count.
+    stale_deletions: AtomicUsize,
+    /// Deletions still to go unanswered.
+    unanswered_deletions: AtomicUsize,
+}
+fn deletion_preview(revision: &str) -> CrmDeletionPreview {
+    CrmDeletionPreview {
+        companies: 1,
+        contacts: 2,
+        pipelines: 1,
+        discussions: 0,
+        domains: vec!["acme.example".into()],
+        synced_companies: 1,
+        revision: revision.into(),
+    }
+}
+fn crm_deletion(item: &ReviewRecord) -> &ReviewItem<CrmDeletionDraft, CrmDeletionResult> {
+    let ReviewItems::CrmDeletion(items) = &item.items else {
+        panic!("not a CRM deletion review");
+    };
+    &items[0]
 }
 impl Actions {
     async fn act(&self, account_holder: &MacroUserIdStr<'static>, call: String) {
@@ -226,6 +251,58 @@ impl ReviewActions for Actions {
         _: &CalendarDraft,
     ) -> Result<CalendarResult, CodeModeError> {
         unreachable!("these tests present email and import reviews")
+    }
+    async fn prepare(&self, record: &mut ReviewRecord) -> Result<(), CodeModeError> {
+        let ReviewItems::CrmDeletion(items) = &mut record.items else {
+            return Ok(());
+        };
+        self.counted_as
+            .lock()
+            .unwrap()
+            .push(record.acting_user.to_string());
+        if let Some(reason) = self.refuse_counting.lock().unwrap().clone() {
+            return Err(CodeModeError::Invalid(reason));
+        }
+        items[0].draft = items[0].draft.counted(deletion_preview("r1"));
+        Ok(())
+    }
+    async fn delete_crm_records(
+        &self,
+        account_holder: &MacroUserIdStr<'static>,
+        _: &ReviewRecord,
+        draft: &CrmDeletionDraft,
+    ) -> Result<CrmDeletionAttempt, CodeModeError> {
+        self.act(account_holder, "delete".into()).await;
+        if self
+            .stale_deletions
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok()
+        {
+            return Ok(CrmDeletionAttempt::Changed(Box::new(
+                draft.counted(deletion_preview("r2")),
+            )));
+        }
+        if self
+            .unanswered_deletions
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
+            .is_ok()
+        {
+            return Ok(CrmDeletionAttempt::Unconfirmed);
+        }
+        Ok(CrmDeletionAttempt::Deleted(CrmDeletionResult {
+            removal_id: macro_uuid::generate_uuid_v7(),
+            companies: vec![macro_uuid::generate_uuid_v7()],
+            contacts: vec![macro_uuid::generate_uuid_v7(); 2],
+            blocked_domains: if draft.blocks_domains() {
+                vec!["acme.example".into()]
+            } else {
+                vec![]
+            },
+        }))
     }
     async fn start_import(
         &self,
@@ -315,6 +392,10 @@ impl Fixture {
             refuse_presentation: Mutex::new(None),
             unpresentable: Mutex::new(None),
             dependency: Mutex::new(None),
+            counted_as: Mutex::default(),
+            refuse_counting: Mutex::new(None),
+            stale_deletions: AtomicUsize::new(0),
+            unanswered_deletions: AtomicUsize::new(0),
         });
         let service = ReviewService::new(
             store.clone(),
@@ -1775,4 +1856,303 @@ async fn external_dependencies_are_seeded_into_the_saved_presented_draft() {
         panic!("import review");
     };
     assert_eq!(items[0].draft.excluded, vec![dependency]);
+}
+
+const DELETED_COMPANY: &str = "01a15623-f76d-7ea0-955d-a9ecb91a520e";
+const DELETED_PERSON: &str = "01a15623-f76d-7ea0-955d-a9ecb91a520f";
+
+impl Fixture {
+    async fn crm_deletion(&self) -> Result<ReviewRecord, CodeModeError> {
+        self.service
+            .create(
+                &self.edit(),
+                &self.actions.owner,
+                self.input(
+                    "crm_deletion",
+                    vec![json!({"records": [
+                        {"type": "company", "id": DELETED_COMPANY},
+                        {"type": "contact", "id": DELETED_PERSON},
+                    ]})],
+                ),
+            )
+            .await
+    }
+}
+
+/// The card shows what the deletion takes as the person who decides, so the
+/// counts are taken as them before the review is saved; a refusal (their
+/// role can't delete, or a record they can't see) saves nothing.
+#[tokio::test]
+async fn a_crm_deletion_is_counted_as_its_person_before_it_is_saved() {
+    let f = Fixture::new();
+    let row = f.crm_deletion().await.unwrap();
+    let item = crm_deletion(&row);
+    assert_eq!(item.draft.preview, Some(deletion_preview("r1")));
+    // Mail sync added the company, so blocking its mail starts checked.
+    assert_eq!(item.draft.block_domains, None);
+    assert!(item.draft.blocks_domains());
+    assert!(item.draft.request_key.is_some());
+    assert_eq!(
+        *f.actions.counted_as.lock().unwrap(),
+        vec![f.actions.owner.to_string()]
+    );
+
+    *f.actions.refuse_counting.lock().unwrap() = Some("a record is unavailable".into());
+    assert!(matches!(
+        f.crm_deletion().await,
+        Err(CodeModeError::Invalid(reason)) if reason == "a record is unavailable"
+    ));
+    assert_eq!(f.store.0.lock().unwrap().len(), 1);
+    assert_eq!(*f.actions.presentations.lock().unwrap(), vec![row.id]);
+}
+
+/// Only the card shows the counts and the mail-block choice, so chat can't
+/// approve a deletion, and as with CRM's Delete only the person's own session
+/// can, not an API key or token of theirs; the card deletes as that person.
+#[tokio::test]
+async fn a_crm_deletion_is_approved_only_in_its_card() {
+    let f = Fixture::new();
+    let row = f.crm_deletion().await.unwrap();
+    *f.actions.prompter.lock().unwrap() = Some(TurnPrompter {
+        action_id: agent_runtime_protocol_core::action::AgentActionId::mint(),
+        user: Some(f.actions.owner.clone()),
+        kind: agent_session_core::model::PrompterKind::User,
+        client: None,
+    });
+    let submit = ReviewDecision::Submit {
+        revision: row.revision,
+        items: vec![],
+    };
+    assert!(matches!(
+        f.service
+            .decide_for_session(f.session, &f.actions.owner, row.id, submit.clone())
+            .await,
+        Err(CodeModeError::Invalid(reason)) if reason == CARD_ONLY
+    ));
+    assert!(matches!(
+        f.service
+            .decide(&f.edit(), &f.actions.owner, row.id, submit.clone())
+            .await,
+        Err(CodeModeError::Invalid(reason)) if reason == CARD_ONLY
+    ));
+    assert!(f.actions.calls.lock().unwrap().is_empty());
+
+    f.service
+        .decide_from(
+            &f.edit(),
+            &f.actions.owner,
+            row.id,
+            submit,
+            CardCaller::PersonSession,
+        )
+        .await
+        .unwrap();
+    let done = f.settled(row.id).await;
+    let item = crm_deletion(&done);
+    assert_eq!(item.state.status, ReviewItemStatus::Completed);
+    assert_eq!(
+        item.result.as_ref().unwrap().blocked_domains,
+        ["acme.example"]
+    );
+    assert_eq!(*f.actions.calls.lock().unwrap(), ["delete"]);
+    assert_eq!(
+        *f.actions.actors.lock().unwrap(),
+        [f.actions.owner.to_string()]
+    );
+}
+
+/// Records that changed since the count are counted again, as the app's
+/// Delete does: nothing is deleted, and the new counts wait in the card
+/// for the person to approve again.
+#[tokio::test]
+async fn a_crm_deletion_whose_records_changed_waits_with_new_counts() {
+    let f = Fixture::new();
+    let row = f.crm_deletion().await.unwrap();
+    let first_key = crm_deletion(&row).draft.request_key;
+    f.actions.stale_deletions.store(1, Ordering::SeqCst);
+    f.service
+        .decide_from(
+            &f.edit(),
+            &f.actions.owner,
+            row.id,
+            ReviewDecision::Submit {
+                revision: row.revision,
+                items: vec![],
+            },
+            CardCaller::PersonSession,
+        )
+        .await
+        .unwrap();
+    let recounted = f.settled(row.id).await;
+    let item = crm_deletion(&recounted);
+    assert_eq!(item.state.status, ReviewItemStatus::Pending);
+    assert_eq!(item.state.error.as_deref(), Some(RECOUNTED));
+    assert_eq!(item.draft.preview, Some(deletion_preview("r2")));
+    assert_ne!(item.draft.request_key, first_key);
+    assert_eq!(review_outcome(&recounted).outcome, DecisionOutcome::Refused);
+
+    f.service
+        .decide_from(
+            &f.edit(),
+            &f.actions.owner,
+            row.id,
+            ReviewDecision::Submit {
+                revision: recounted.revision,
+                items: vec![],
+            },
+            CardCaller::PersonSession,
+        )
+        .await
+        .unwrap();
+    let done = f.settled(row.id).await;
+    assert_eq!(
+        crm_deletion(&done).state.status,
+        ReviewItemStatus::Completed
+    );
+    assert_eq!(*f.actions.calls.lock().unwrap(), ["delete", "delete"]);
+}
+
+/// A deletion the CRM didn't answer may have gone through, so approving again
+/// sends the same request key, and the mail-block choice holds until then,
+/// as when Delete retries an unanswered deletion.
+#[tokio::test]
+async fn an_unanswered_crm_deletion_is_approved_again_as_it_was() {
+    let f = Fixture::new();
+    let row = f.crm_deletion().await.unwrap();
+    let key = crm_deletion(&row).draft.request_key;
+    f.actions.unanswered_deletions.store(1, Ordering::SeqCst);
+    let submit = |revision| ReviewDecision::Submit {
+        revision,
+        items: vec![],
+    };
+    f.service
+        .decide_from(
+            &f.edit(),
+            &f.actions.owner,
+            row.id,
+            submit(row.revision),
+            CardCaller::PersonSession,
+        )
+        .await
+        .unwrap();
+    let unanswered = f.settled(row.id).await;
+    let item = crm_deletion(&unanswered);
+    assert_eq!(item.state.status, ReviewItemStatus::Pending);
+    assert_eq!(item.state.error.as_deref(), Some(UNCONFIRMED));
+    assert!(item.draft.unconfirmed);
+    assert_eq!(item.draft.request_key, key);
+
+    let choose = |revision, block_domains| ReviewDecision::Edit {
+        revision,
+        item: row.items.states()[0].id,
+        draft: Box::new(ReviewDraft::CrmDeletion(CrmDeletionChoice {
+            block_domains,
+        })),
+    };
+    assert!(matches!(
+        f.service
+            .decide(
+                &f.edit(),
+                &f.actions.owner,
+                row.id,
+                choose(unanswered.revision, false)
+            )
+            .await,
+        Err(CodeModeError::Invalid(_))
+    ));
+    let kept = f
+        .service
+        .decide(
+            &f.edit(),
+            &f.actions.owner,
+            row.id,
+            choose(unanswered.revision, true),
+        )
+        .await
+        .unwrap();
+
+    f.service
+        .decide_from(
+            &f.edit(),
+            &f.actions.owner,
+            row.id,
+            submit(kept.revision),
+            CardCaller::PersonSession,
+        )
+        .await
+        .unwrap();
+    let done = f.settled(row.id).await;
+    let item = crm_deletion(&done);
+    assert_eq!(item.state.status, ReviewItemStatus::Completed);
+    assert_eq!(
+        item.result.as_ref().unwrap().blocked_domains,
+        ["acme.example"]
+    );
+    assert_eq!(*f.actions.calls.lock().unwrap(), ["delete", "delete"]);
+}
+
+/// The person chooses only whether to block mail; the records and their
+/// counts stay as the server took them.
+#[tokio::test]
+async fn a_crm_deletion_edit_changes_only_the_mail_block_choice() {
+    let f = Fixture::new();
+    let row = f.crm_deletion().await.unwrap();
+    let before = crm_deletion(&row).draft.clone();
+    let edited = f
+        .service
+        .decide(
+            &f.edit(),
+            &f.actions.owner,
+            row.id,
+            ReviewDecision::Edit {
+                revision: row.revision,
+                item: row.items.states()[0].id,
+                draft: Box::new(ReviewDraft::CrmDeletion(CrmDeletionChoice {
+                    block_domains: false,
+                })),
+            },
+        )
+        .await
+        .unwrap();
+    let after = &crm_deletion(&edited).draft;
+    assert_eq!(after.block_domains, Some(false));
+    assert!(!after.blocks_domains());
+    assert_eq!(after.records, before.records);
+    assert_eq!(after.preview, before.preview);
+    assert_eq!(after.request_key, before.request_key);
+}
+
+/// An agent names records and may suggest the mail block; it can't supply
+/// counts or a request key, repeat a record, or name none or too many.
+#[test]
+fn a_crm_deletion_request_names_only_records() {
+    let company = json!({"type": "company", "id": DELETED_COMPANY});
+    let request = |draft: Value| {
+        decode::<CreateReview>(
+            &serde_json::to_vec(
+                &json!({"title": "Delete", "kind": "crm_deletion", "drafts": [draft]}),
+            )
+            .unwrap(),
+        )
+    };
+    assert_eq!(
+        request(json!({"records": [company], "blockDomains": true}))
+            .unwrap()
+            .drafts
+            .kind(),
+        ReviewKind::CrmDeletion
+    );
+    let many: Vec<Value> = (0..=MAX_CRM_DELETION_RECORDS)
+        .map(|_| json!({"type": "contact", "id": macro_uuid::generate_uuid_v7()}))
+        .collect();
+    for draft in [
+        json!({"records": [company], "preview": {"companies": 0}}),
+        json!({"records": [company], "requestKey": DELETED_PERSON}),
+        json!({"records": [company, company]}),
+        json!({"records": []}),
+        json!({"records": many}),
+        json!({"records": [{"type": "deal", "id": DELETED_COMPANY}]}),
+    ] {
+        assert!(request(draft.clone()).is_err(), "{draft}");
+    }
 }

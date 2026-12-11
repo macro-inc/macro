@@ -100,7 +100,9 @@ export function useCrmRecordDeletion() {
     teamId,
     userId
   );
-  return { shown: () => flag().enabled, canDelete, source };
+  const availability = (): 'loading' | 'on' | 'off' =>
+    flag().loading ? 'loading' : flag().enabled ? 'on' : 'off';
+  return { shown: () => flag().enabled, availability, canDelete, source };
 }
 
 export function useCrmContactByEmailQuery(

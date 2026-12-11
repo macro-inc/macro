@@ -75,6 +75,9 @@ pub enum ReviewKind {
     Calendar,
     /// A staged workspace import plan, approved as one item.
     Import,
+    /// CRM companies and people to delete, counted as the person who decides
+    /// and approved only in the card.
+    CrmDeletion,
 }
 
 /// A reference returned by generated code; it confers no authorization.
@@ -97,9 +100,9 @@ pub struct CreateReview {
     /// Stack label.
     #[schema(value_type = String)]
     pub title: ReviewTitle,
-    /// The review's kind (email, calendar, import) and its drafts: 1–100
-    /// SendEmail or CreateCalendarEvent arguments, or exactly one import
-    /// plan selection.
+    /// The review's kind (email, calendar, import, crm_deletion) and its
+    /// drafts: 1–100 SendEmail or CreateCalendarEvent arguments, exactly one
+    /// import plan selection, or exactly one set of CRM records to delete.
     #[serde(flatten)]
     #[schema(value_type = Object)]
     pub drafts: ReviewDrafts,
@@ -112,6 +115,35 @@ pub use agent_runtime_protocol_core::notification::ItemStatus as ReviewItemStatu
 /// it speaks to the owner; `DecideReview` adds what the agent should do.
 const NOT_APPROVABLE: &str =
     "This plan isn't ready to approve yet, so nothing was started. Approve it once it's ready.";
+/// A deletion's counts are shown only in its card, so only the card approves it.
+const CARD_ONLY: &str = "Nothing was deleted: a deletion is approved only in its card, where its counts and the mail-block choice are shown. Ask the user to approve it there.";
+/// Which credential sent a card decision. CRM deletes only for the person's
+/// own signed-in session, never an API key or an SDK or MCP token of theirs,
+/// so only that session approves a CRM deletion.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CardCaller {
+    /// The person's own signed-in session.
+    PersonSession,
+    /// Any other credential of the person's.
+    OtherCredential,
+}
+
+/// Where a decision came from, as far as approving it is concerned.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Decider {
+    /// The card, from the person's own signed-in session.
+    PersonSession,
+    /// The card, from another credential of the person's.
+    Card,
+    /// The person's request in chat.
+    Chat,
+}
+
+/// What the person reads when the CRM didn't answer their approval.
+const UNCONFIRMED: &str =
+    "Couldn't confirm the deletion. Delete again to finish it; nothing is deleted twice.";
+/// What the person reads when the records changed before their approval.
+const RECOUNTED: &str = "What this deletes changed since it was counted, so nothing was deleted. These are the new counts.";
 
 /// Full UI record, fetched outside the model context.
 #[derive(Clone, Serialize, Deserialize, ToSchema, specta::Type)]
@@ -295,6 +327,12 @@ pub trait ReviewActions: Send + Sync + 'static {
     ) -> Result<(), CodeModeError> {
         Ok(())
     }
+    /// Fill in what a new review's drafts take, as its account holder,
+    /// before it is saved: a CRM deletion's counts. A refusal saves nothing.
+    /// Default: nothing.
+    async fn prepare(&self, _record: &mut ReviewRecord) -> Result<(), CodeModeError> {
+        Ok(())
+    }
     /// Send a reviewed email as the record's saved, authenticated account holder.
     async fn send_email(
         &self,
@@ -315,6 +353,15 @@ pub trait ReviewActions: Send + Sync + 'static {
         record: &ReviewRecord,
         draft: &ImportDraft,
     ) -> Result<ImportResult, CodeModeError>;
+    /// Delete a reviewed CRM deletion's records as the account holder, or
+    /// count them again when they changed since. A refusal before anything
+    /// was deleted is [`CodeModeError::NotApprovable`].
+    async fn delete_crm_records(
+        &self,
+        account_holder: &MacroUserIdStr<'static>,
+        record: &ReviewRecord,
+        draft: &CrmDeletionDraft,
+    ) -> Result<CrmDeletionAttempt, CodeModeError>;
     /// Add safe defaults to a pending review before saving or returning it.
     /// Return true when its draft or a missing saved-draft receipt needs a save.
     async fn normalize(&self, record: &mut ReviewRecord) -> Result<bool, CodeModeError>;
@@ -448,7 +495,7 @@ impl ReviewService {
             .await?
             .active_turn
             .map(|turn| turn.as_uuid());
-        let record = ReviewRecord {
+        let mut record = ReviewRecord {
             id: ReviewId(macro_uuid::generate_uuid_v7()),
             session_id: session,
             acting_user: actor.clone(),
@@ -462,6 +509,7 @@ impl ReviewService {
             items: input.drafts.into(),
         };
         let owner = self.owner(session).await?;
+        self.actions.prepare(&mut record).await?;
         self.actions.presentable(&owner, &record).await?;
         self.store.create(&record, MAX_REVIEWS_PER_SESSION).await?;
         self.present(record).await
@@ -650,9 +698,25 @@ impl ReviewService {
         id: ReviewId,
         decision: ReviewDecision,
     ) -> Result<ReviewRecord, CodeModeError> {
-        let session = self.authorize(access, actor).await?;
-        self.decide_owned(session, actor, id, decision, DecisionVia::Card)
+        self.decide_from(access, actor, id, decision, CardCaller::OtherCredential)
             .await
+    }
+
+    /// [`Self::decide`], from a card whose caller is known.
+    pub async fn decide_from(
+        &self,
+        access: &EntityAccessReceipt<EditAccessLevel>,
+        actor: &MacroUserIdStr<'static>,
+        id: ReviewId,
+        decision: ReviewDecision,
+        caller: CardCaller,
+    ) -> Result<ReviewRecord, CodeModeError> {
+        let session = self.authorize(access, actor).await?;
+        let via = match caller {
+            CardCaller::PersonSession => Decider::PersonSession,
+            CardCaller::OtherCredential => Decider::Card,
+        };
+        self.decide_owned(session, actor, id, decision, via).await
     }
 
     /// Read final drafts and results from an authenticated session tool.
@@ -687,7 +751,7 @@ impl ReviewService {
         {
             return Err(CodeModeError::Forbidden);
         }
-        self.decide_owned(session, actor, id, decision, DecisionVia::Chat)
+        self.decide_owned(session, actor, id, decision, Decider::Chat)
             .await
     }
 
@@ -698,8 +762,12 @@ impl ReviewService {
         actor: &MacroUserIdStr<'static>,
         id: ReviewId,
         decision: ReviewDecision,
-        via: DecisionVia,
+        decider: Decider,
     ) -> Result<ReviewRecord, CodeModeError> {
+        let via = match decider {
+            Decider::PersonSession | Decider::Card => DecisionVia::Card,
+            Decider::Chat => DecisionVia::Chat,
+        };
         let mut record = self.store.get(session, id).await?;
         if self.record_actor(&record).await? != *actor {
             return Err(CodeModeError::Forbidden);
@@ -757,6 +825,9 @@ impl ReviewService {
             .collect();
         if selected.is_empty() {
             return Ok(record);
+        }
+        if submit && decider != Decider::PersonSession && record.kind() == ReviewKind::CrmDeletion {
+            return Err(CodeModeError::Invalid(CARD_ONLY.into()));
         }
         // The card and the chat approve by the same rule: a kind whose
         // action depends on other work (an import's ready plan) refuses
@@ -822,7 +893,7 @@ impl ReviewService {
                         if service.record_actor(&record).await? != actor {
                             return Err(CodeModeError::Forbidden);
                         }
-                        service.perform(&actor, &record, index).await
+                        service.perform(&actor, &mut record, index).await
                     })
                     .await;
                     let (completed, not_started) = match outcome {
@@ -876,7 +947,7 @@ impl ReviewService {
     async fn perform(
         &self,
         account_holder: &MacroUserIdStr<'static>,
-        record: &ReviewRecord,
+        record: &mut ReviewRecord,
         index: usize,
     ) -> Result<ReviewResult, CodeModeError> {
         match &record.items {
@@ -900,6 +971,37 @@ impl ReviewService {
                     .start_import(account_holder, record, &item.draft)
                     .await?;
                 Ok(ReviewResult::Import(Box::new(result)))
+            }
+            ReviewItems::CrmDeletion(items) => {
+                let draft = items
+                    .get(index)
+                    .ok_or(CodeModeError::Conflict)?
+                    .draft
+                    .clone();
+                match self
+                    .actions
+                    .delete_crm_records(account_holder, record, &draft)
+                    .await?
+                {
+                    CrmDeletionAttempt::Deleted(result) => Ok(ReviewResult::CrmDeletion(result)),
+                    // Nothing was deleted: the new counts wait for the person.
+                    CrmDeletionAttempt::Changed(draft) => {
+                        record.items.recount(index, *draft)?;
+                        Err(CodeModeError::NotApprovable(RECOUNTED.into()))
+                    }
+                    // Approving again sends the same key, which finds the
+                    // deletion if it went through.
+                    CrmDeletionAttempt::Unconfirmed => {
+                        record.items.recount(
+                            index,
+                            CrmDeletionDraft {
+                                unconfirmed: true,
+                                ..draft
+                            },
+                        )?;
+                        Err(CodeModeError::NotApprovable(UNCONFIRMED.into()))
+                    }
+                }
             }
         }
     }

@@ -1474,7 +1474,8 @@ counts (an agent, a routine, a code-mode request, an API key or MCP token, an
 internal caller, a bot). GraphQL `deleteCrmRecords` gives the same answer
 unless DSS put `graphql_crm::PersonSession` in the request's data, which it
 does only for that session, and the SDK's `deleteRecords` is `@agent-exclude`
-and `@mcp-exclude`. Agents may still preview. One deletion takes at most 5,000 companies and people, the companies'
+and `@mcp-exclude`. Agents may still preview, and ask for a deletion with a
+`crm_deletion` review (below). One deletion takes at most 5,000 companies and people, the companies'
 people included (`deletion_too_large`). Pipeline entries naming a deleted record
 stay in their pipelines while it is in the Trash and read "Unknown company" /
 "Unknown contact": an entry keeps only the record's id, and its name comes from
@@ -1539,6 +1540,32 @@ later knows only the records it named. When nothing was deleted, focus returns t
 **Delete**. A removal, deletion or restore that can change a domain block
 reads `crmKeys.emailPrivacy` again (`blocksChanged` in `refreshAfterRemoval`), so
 an open Blocked domains list follows it.
+
+An agent asks to delete with a `crm_deletion` review (`PresentReview` or
+`execution.reviews.create`: one draft naming 1–500 records, optionally
+`blockDomains`). Before the review is saved, the harness
+(`code_mode::reviews::crm_deletion`) previews it as the review's acting user
+(`CrmTeamReceipt::for_user`, `MailboxRemovalService`), so the stored counts hold
+only what that person can see; a teammate's private record, or a role
+`delete_records_role` leaves out, refuses the review without naming a record.
+`enable-crm-record-deletion`, read for the person through `crates/feature_flags`
+(`crm_core::mailbox_removal::deletion::DELETION_FLAG`), gates presenting and
+approving. Only the card approves one, and only from the person's own session
+(`CardCaller::PersonSession`, `is_human_session` as CRM's Delete judges it): an
+API key or SDK or MCP token of theirs is refused, as is `DecideReview` from
+chat. Approval deletes in-process as that person with the stored revision and
+request key, so the Trash lists them under **Deleted by**; a stale preview is
+counted again with a new key, and the item waits with the new counts and a
+note. A CRM error leaves the draft `unconfirmed` with the same key: approving
+again replays the deletion if it went through, and the mail-block choice holds
+until then, as in Delete. The route's refusal of programs stands: a routine can only present
+a review for its owner. Spans: `crm.deletion_review` with `phase` (present,
+approve, recount), `review_id` and `session_id`, never record names. The card
+(`agent-reviews/views/crm-deletion-review.tsx`, CRM pieces through
+`features/crm/crm-deletion-review.tsx`) lists the named records, shows
+`DeletionSummary`, saves the **Block mail from** choice as a draft edit, and
+after a deletion it approved leaves the deleted records' splits and refreshes
+(`refreshAfterDeletion`) as Delete does.
 
 The deleted-item poller purges an expired removal in its own transaction
 (`crm_outbound::crm_trash`, feature `trash_purge`). For each copy CRM has no

@@ -106,7 +106,7 @@ export class CodeExecution extends MacroEntity<ExecutionRecord> {
 /** JSON data returned to the model, plus references to independently saved UI. */
 export type CodeResult = {
   data: JsonValue;
-  reviews: Array<{ kind: 'email' | 'calendar'; id: string }>;
+  reviews: Array<Awaited<ReturnType<SessionReview['reference']>>>;
 };
 export type JsonValue =
   | null
