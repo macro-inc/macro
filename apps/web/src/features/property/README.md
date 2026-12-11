@@ -304,7 +304,15 @@ composer/bulk editor lives in `editor/entity-property-editor.tsx`; both editor c
 an enclosing dropdown consumes the event. Do not move that handler to `document`:
 Kobalte can prevent the arrow key's default before a document listener runs.
 Ignore IME confirmation keys, including WebKit's key code 229; composing Escape
-must cancel composition without dismissing the popover.
+must cancel composition without dismissing the popover. Text and caret keys stop
+at the search input: the menu's typeahead would swallow a Space typed after
+letters, and its Home and End would move between items.
+
+Outside a sheet the search input is a `combobox` whose `aria-activedescendant`
+names the highlighted row; the rows, the create row included, are `option`s of a
+`listbox`. `aria-selected` marks the highlighted row in a single-select picker
+and the picked rows in a multi-select one. In a sheet the rows stay tappable
+checkboxes.
 
 Its list is uncapped for kinds without an explicit pool (every channel, say), so
 it virtualizes and mounts only the rows in view (`PropertyEntityRow`).

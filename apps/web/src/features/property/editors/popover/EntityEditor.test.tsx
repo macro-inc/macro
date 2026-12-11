@@ -472,31 +472,31 @@ describe('assigning an agent through task and project properties', () => {
     async ({ Editor, search }) => {
       const onSave = setup(undefined, property, Editor);
       if (search) {
-        const input = screen.getByRole('textbox');
+        const input = screen.getByRole('combobox');
         fireEvent.input(input, { target: { value: 'research' } });
         await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
         await screen.findByText('Research assistant');
       }
       // Unsearched, Teammate sits between the viewer and the agent.
       for (let step = 0; step < (search ? 1 : 2); step++) {
-        fireEvent.keyDown(screen.getByRole('textbox'), {
+        fireEvent.keyDown(screen.getByRole('combobox'), {
           key: 'ArrowDown',
         });
       }
       // Confirming an IME candidate must not select the highlighted assignee.
       for (const composition of [{ isComposing: true }, { keyCode: 229 }]) {
         expect(
-          fireEvent.keyDown(screen.getByRole('textbox'), {
+          fireEvent.keyDown(screen.getByRole('combobox'), {
             key: 'Enter',
             ...composition,
           })
         ).toBe(true);
-        expect(screen.getByRole('textbox')).toHaveProperty(
+        expect(screen.getByRole('combobox')).toHaveProperty(
           'value',
           search ? 'research' : ''
         );
       }
-      fireEvent.keyDown(screen.getByRole('textbox'), {
+      fireEvent.keyDown(screen.getByRole('combobox'), {
         key: 'Enter',
       });
       fireEvent.click(
@@ -534,7 +534,7 @@ describe('assigning an agent through task and project properties', () => {
       const onSave = setup(selfFilter);
       expect(screen.getByText('Alice')).toBeTruthy();
       expect(screen.getByText('Agents')).toBeTruthy();
-      fireEvent.input(screen.getByRole('textbox'), {
+      fireEvent.input(screen.getByRole('combobox'), {
         target: { value: 'research' },
       });
       await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
@@ -665,7 +665,7 @@ describe('the Agents section', () => {
 
   it('starts at the first agent when opened from the agent pill', async () => {
     const onSave = setup(task, property, EntityEditor, { section: 'agents' });
-    fireEvent.keyDown(screen.getByRole('textbox'), { key: 'Enter' });
+    fireEvent.keyDown(screen.getByRole('combobox'), { key: 'Enter' });
     fireEvent.click(screen.getByText('Dismiss'));
     await waitFor(() => expect(onSave).toHaveBeenCalledOnce());
     expect(savedIds(onSave)).toEqual([userId, agentId]);
@@ -679,13 +679,13 @@ describe('the Agents section', () => {
     expect(screen.queryByText('Alice')).toBeNull();
     expect(screen.getByText('Research assistant')).toBeTruthy();
     // A search finds agents, never people.
-    fireEvent.input(screen.getByRole('textbox'), {
+    fireEvent.input(screen.getByRole('combobox'), {
       target: { value: 'alice' },
     });
     await waitFor(() =>
       expect(screen.getByText('No agents found')).toBeTruthy()
     );
-    fireEvent.input(screen.getByRole('textbox'), {
+    fireEvent.input(screen.getByRole('combobox'), {
       target: { value: 'bid' },
     });
     await waitFor(() =>
@@ -758,7 +758,7 @@ describe('team-first assignees', () => {
       expect(row('Teammate')).toBeLessThan(row('Research assistant'));
 
       // "Research assistant | @research" holds t…e…a only as scattered letters.
-      fireEvent.input(screen.getByRole('textbox'), {
+      fireEvent.input(screen.getByRole('combobox'), {
         target: { value: 'tea' },
       });
       await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
@@ -781,7 +781,7 @@ describe('team-first assignees', () => {
       expect(screen.getByText('Research assistant')).toBeTruthy();
 
       // Every person's address holds "res"; the agent still has its section.
-      fireEvent.input(screen.getByRole('textbox'), {
+      fireEvent.input(screen.getByRole('combobox'), {
         target: { value: 'res' },
       });
       await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
@@ -853,7 +853,7 @@ describe('team-first assignees', () => {
       const onSave = setup(undefined, assigned, Editor);
       fireEvent.click(screen.getByText('Outside'));
 
-      const input = screen.getByRole('textbox');
+      const input = screen.getByRole('combobox');
       fireEvent.input(input, { target: { value: 'outside' } });
       const option = await screen.findByText('Outside');
       fireEvent.click(option);
@@ -896,7 +896,7 @@ describe('team-first assignees', () => {
       });
       onSave.setEditorOpen(true);
 
-      const input = screen.getByRole('textbox');
+      const input = screen.getByRole('combobox');
       fireEvent.input(input, { target: { value: 'outside' } });
       const option = await screen.findByText('Outside');
       fireEvent.click(option);
@@ -928,7 +928,7 @@ describe('team-first assignees', () => {
     onSave.setProperty({ ...property, propertyId: 'saved-assignees' });
     onSave.setEditorOpen(true);
 
-    fireEvent.input(screen.getByRole('textbox'), {
+    fireEvent.input(screen.getByRole('combobox'), {
       target: { value: 'outside' },
     });
     await screen.findByText('No users found');
@@ -939,7 +939,7 @@ describe('team-first assignees', () => {
     'does not assign a non-team contact through search or Enter',
     async (Editor) => {
       const onSave = setup(undefined, property, Editor);
-      const input = screen.getByRole('textbox');
+      const input = screen.getByRole('combobox');
       expect(screen.getByText('Teammate')).toBeTruthy();
       expect(screen.queryByText('Outside')).toBeNull();
       fireEvent.input(input, { target: { value: 'outside' } });
@@ -993,7 +993,7 @@ describe('assigning by a whole address', () => {
     async (Editor) => {
       accounts.set(freelancerId, 'Free Lancer');
       const onSave = setup(undefined, property, Editor);
-      fireEvent.input(screen.getByRole('textbox'), {
+      fireEvent.input(screen.getByRole('combobox'), {
         target: { value: ' Freelancer@Example.com ' },
       });
       const option = await screen.findByText('Free Lancer');
@@ -1019,7 +1019,7 @@ describe('assigning by a whole address', () => {
   it('assigns someone outside the team from the keyboard', async () => {
     accounts.set(freelancerId, 'Free Lancer');
     const onSave = setup({ entityType: 'TASK', blockId: 'task-id' });
-    const input = screen.getByRole('textbox');
+    const input = screen.getByRole('combobox');
     fireEvent.input(input, { target: { value: 'freelancer@example.com' } });
     await screen.findByText('Free Lancer');
     fireEvent.keyDown(input, { key: 'Enter' });
@@ -1042,7 +1042,7 @@ describe('assigning by a whole address', () => {
   it('finds no outsider by part of their address or their name', async () => {
     accounts.set(freelancerId, 'Free Lancer');
     setup();
-    const input = screen.getByRole('textbox');
+    const input = screen.getByRole('combobox');
     for (const text of ['freelancer@example', 'freelancer', 'Free Lancer']) {
       fireEvent.input(input, { target: { value: text } });
       await screen.findByText('No users found');
@@ -1052,7 +1052,7 @@ describe('assigning by a whole address', () => {
 
   it('lists a teammate typed by address alone', async () => {
     setup();
-    fireEvent.input(screen.getByRole('textbox'), {
+    fireEvent.input(screen.getByRole('combobox'), {
       target: { value: 'teammate@example.com' },
     });
     await waitFor(() => expect(screen.queryByText('Alice')).toBeNull());
@@ -1068,7 +1068,7 @@ describe('assigning by a whole address', () => {
         property,
         Editor
       );
-      fireEvent.input(screen.getByRole('textbox'), {
+      fireEvent.input(screen.getByRole('combobox'), {
         target: { value: 'new@example.com' },
       });
       fireEvent.click(await screen.findByText('Invite new@example.com'));
@@ -1092,7 +1092,7 @@ describe('assigning by a whole address', () => {
       EntitySheetEditor
     );
     fireEvent.click(screen.getByText('Teammate'));
-    fireEvent.input(screen.getByRole('textbox'), {
+    fireEvent.input(screen.getByRole('combobox'), {
       target: { value: 'new@example.com' },
     });
     fireEvent.click(await screen.findByText('Invite new@example.com'));
@@ -1105,7 +1105,7 @@ describe('assigning by a whole address', () => {
   it('drops a found person once the address names someone else', async () => {
     accounts.set(freelancerId, 'Free Lancer');
     setup();
-    const input = screen.getByRole('textbox');
+    const input = screen.getByRole('combobox');
     fireEvent.input(input, { target: { value: 'freelancer@example.com' } });
     await screen.findByText('Free Lancer');
     fireEvent.input(input, { target: { value: 'new@example.com' } });
@@ -1116,7 +1116,7 @@ describe('assigning by a whole address', () => {
   it('says when an address could not be looked up, offering nothing to pick', async () => {
     failedLookups.add(freelancerId);
     const onSave = setup({ entityType: 'TASK', blockId: 'task-id' });
-    const input = screen.getByRole('textbox');
+    const input = screen.getByRole('combobox');
     fireEvent.input(input, { target: { value: 'freelancer@example.com' } });
     await screen.findByText('Couldn’t look up freelancer@example.com.');
     expect(screen.queryByText(/Invite/)).toBeNull();
@@ -1135,7 +1135,7 @@ describe('assigning by a whole address', () => {
     'says an address has no account in $name, offering nothing to pick',
     async ({ selfFilter }) => {
       const onSave = setup(selfFilter);
-      const input = screen.getByRole('textbox');
+      const input = screen.getByRole('combobox');
       fireEvent.input(input, { target: { value: 'new@example.com' } });
       await screen.findByText(/new@example\.com isn’t on Macro yet/);
       expect(screen.queryByText(/Invite/)).toBeNull();
@@ -1177,7 +1177,7 @@ describe('people outside your team', () => {
       expect(row(contractor)).toBeLessThan(row('Research assistant'));
       expect(headedRow()?.textContent).toContain(contractor);
 
-      fireEvent.input(screen.getByRole('textbox'), {
+      fireEvent.input(screen.getByRole('combobox'), {
         target: { value: 'contr' },
       });
       await waitFor(() => expect(screen.queryByText('Teammate')).toBeNull());
@@ -1243,7 +1243,7 @@ describe('people outside your team', () => {
         Editor,
         { withPanel }
       );
-      const input = screen.getByRole('textbox');
+      const input = screen.getByRole('combobox');
       fireEvent.input(input, { target: { value: 'freelancer@example.com' } });
       await screen.findByText('Free Lancer');
       fireEvent.keyDown(input, { key: 'Enter' });
@@ -1388,7 +1388,7 @@ describe('assigning yourself', () => {
     async ({ Editor }) => {
       team.members = null;
       setup(undefined, unassigned, Editor);
-      fireEvent.input(screen.getByRole('textbox'), {
+      fireEvent.input(screen.getByRole('combobox'), {
         target: { value: 'ali' },
       });
       await waitFor(() =>
@@ -1417,7 +1417,7 @@ describe('people in a picker sheet', () => {
   it('drops the picks on Escape and saves them on Done', async () => {
     const dropped = setup(undefined, property, EntitySheetEditor);
     fireEvent.click(screen.getByText('Research assistant'));
-    fireEvent.keyDown(screen.getByRole('textbox'), {
+    fireEvent.keyDown(screen.getByRole('combobox'), {
       key: 'Escape',
     });
     expect(screen.queryByRole('dialog')).toBeNull();

@@ -16,7 +16,7 @@ export async function expectEventGuests(
     name: 'Add guests',
     exact: true,
   });
-  await picker.getByRole('textbox').press('Escape');
+  await picker.getByRole('combobox').press('Escape');
   await expect(picker).toBeHidden();
 
   const selected = composer.getByRole('list', { name: 'Guests', exact: true });

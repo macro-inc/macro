@@ -264,7 +264,7 @@ test('with private records off the picker leaves a private company out', async (
   page,
 }) => {
   const picker = await openCompanyPicker(page, { privacy: 'off' });
-  await expect(picker.getByRole('textbox')).toBeFocused();
+  await expect(picker.getByRole('combobox')).toBeFocused();
   await expect(picker.getByText('Example Co', { exact: true })).toHaveCount(0);
 });
 

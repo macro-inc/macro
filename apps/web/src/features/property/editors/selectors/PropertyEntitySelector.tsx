@@ -32,6 +32,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   type JSX,
   on,
   Show,
@@ -126,6 +127,25 @@ function SectionHeading(props: { children: JSX.Element }) {
 }
 const ROW_HEIGHT = 36;
 const TOUCH_ROW_HEIGHT = 48;
+
+const CARET_KEYS = new Set([
+  'Home',
+  'End',
+  'ArrowLeft',
+  'ArrowRight',
+  'Backspace',
+  'Delete',
+]);
+
+/**
+ * Text and caret keys belong to the search field: a menu around the picker
+ * would take a Space typed after letters for its typeahead and Home or End
+ * for moving between its items.
+ */
+function typedInField(event: KeyboardEvent) {
+  if (event.ctrlKey || event.metaKey) return false;
+  return event.key.length === 1 || CARET_KEYS.has(event.key);
+}
 
 export function PropertyEntitySelector(props: EntityInputProps) {
   const [inputValue, setRawInputValue] = createSignal(
@@ -945,6 +965,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       if (!isLoadingMore()) loadNext();
       return;
     }
+    if (typedInField(e)) e.stopPropagation();
     const total = resultCount();
     if (total === 0) return;
 
@@ -982,6 +1003,18 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const fills = () => props.config.fillHeight === true;
   const inSheet = () => props.presentation === 'sheet';
   const keepSearchFocus = (event: Event) => event.preventDefault();
+  // Outside a sheet the field is a combobox over a listbox of the rows; a
+  // sheet's rows are checkboxes the person taps.
+  const listId = createUniqueId();
+  const optionId = (index: number) =>
+    inSheet() ? undefined : `${listId}-option-${index}`;
+  const multiselectable = () =>
+    !inSheet() && props.config.isMultiSelect ? true : undefined;
+  const activeOption = () => {
+    const total = resultCount();
+    if (total === 0) return undefined;
+    return optionId(Math.min(selectedIndex(), total - 1));
+  };
 
   const selectedEntityCountAtOpen = createMemo(() => {
     if (!props.config.isMultiSelect || searchTerm()) return 0;
@@ -1027,6 +1060,11 @@ export function PropertyEntitySelector(props: EntityInputProps) {
             aria-label={props.config.placeholder}
             ref={searchInputRef}
             type="text"
+            role={inSheet() ? undefined : 'combobox'}
+            aria-autocomplete={inSheet() ? undefined : 'list'}
+            aria-expanded={inSheet() ? undefined : resultCount() > 0}
+            aria-controls={!inSheet() && resultCount() > 0 ? listId : undefined}
+            aria-activedescendant={activeOption()}
             value={inputValue()}
             onInput={(e) => setInputValue(e.currentTarget.value)}
             onPaste={(e) => {
@@ -1046,6 +1084,12 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           it would drop the phone keyboard until the refocus below. iOS
           devices still send mousedown after a cancelled pointerdown. */}
         <div
+          id={listId}
+          role={inSheet() ? undefined : 'listbox'}
+          aria-label={inSheet() ? undefined : props.config.placeholder}
+          aria-multiselectable={multiselectable()}
+          // The create row renders below the list's other surfaces.
+          aria-owns={creation.offer() ? optionId(listedCount()) : undefined}
           class={cn(
             inSheet() ? 'px-4' : 'p-1.5',
             fills() && 'flex min-h-0 flex-1 flex-col'
@@ -1090,6 +1134,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
                   <PropertyEntityRow
                     entity={entity}
                     index={index()}
+                    optionId={optionId(index())}
                     selected={props.selectedOptions().has(entity.id)}
                     highlighted={index() === selectedIndex()}
                     keyboardMode={keyboardMode()}
@@ -1134,6 +1179,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
             {(section) => (
               <AgentSectionRows
                 rows={agentRows()}
+                optionId={optionId}
                 start={agentStart()}
                 separated={listRows().length > 0}
                 fills={fills()}
@@ -1162,6 +1208,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
             {(row) => (
               <PropertyAddressRow
                 row={row()}
+                optionId={optionId(addressIndex())}
                 multiselect={props.config.isMultiSelect}
                 visibleCheckboxes={props.config.visibleCheckboxes}
                 highlighted={addressIndex() === selectedIndex()}
@@ -1216,6 +1263,17 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       <Show when={creation.offer()}>
         <EntityCreationRow
           label={creation.label()}
+          optionId={optionId(listedCount())}
+          listbox={
+            !inSheet() && listedCount() === 0
+              ? {
+                  id: listId,
+                  label: props.config.placeholder,
+                  multiselectable: multiselectable(),
+                }
+              : undefined
+          }
+          multiselect={props.config.isMultiSelect}
           pending={creation.pending()}
           highlighted={listedCount() === selectedIndex()}
           inSheet={inSheet()}

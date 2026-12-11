@@ -53,6 +53,20 @@ export function getEntityName(entity: CombinedEntity): string {
   return data.name ?? '';
 }
 
+/**
+ * An option's `aria-selected`: in a multi-select list what is picked, in a
+ * single-select one the highlighted row, which Enter takes.
+ */
+export function optionSelected(option: {
+  optionId?: string;
+  multiselect: boolean;
+  picked: boolean;
+  highlighted: boolean;
+}) {
+  if (!option.optionId) return undefined;
+  return option.multiselect ? option.picked : option.highlighted;
+}
+
 /** One item the entity selector lists. */
 export function PropertyEntityRow(props: {
   entity: CombinedEntity;
@@ -73,6 +87,8 @@ export function PropertyEntityRow(props: {
   multiselect: boolean;
   visibleCheckboxes?: boolean;
   inSheet: boolean;
+  /** The row's id as an option of the picker's listbox. */
+  optionId?: string;
   /** A status mark after the name. */
   accessory?: JSX.Element;
   dependencyTask?: boolean;
@@ -117,8 +133,15 @@ export function PropertyEntityRow(props: {
       <div
         ref={row}
         data-entity-index={props.index}
-        role={props.inSheet ? 'checkbox' : undefined}
+        id={props.optionId}
+        role={props.inSheet ? 'checkbox' : 'option'}
         aria-checked={props.inSheet ? props.selected : undefined}
+        aria-selected={optionSelected({
+          optionId: props.optionId,
+          multiselect: props.multiselect,
+          picked: props.selected,
+          highlighted: props.highlighted,
+        })}
         tabIndex={props.inSheet ? 0 : undefined}
         // The virtualizer takes pointer events off its rows while it scrolls.
         class="pointer-events-auto group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
@@ -320,10 +343,19 @@ export function PropertyAddressRow(props: {
   multiselect: boolean;
   visibleCheckboxes?: boolean;
   highlighted: boolean;
+  optionId?: string;
   onMouseEnter: () => void;
 }) {
   return (
     <div
+      id={props.optionId}
+      role={props.optionId ? 'option' : undefined}
+      aria-selected={optionSelected({
+        optionId: props.optionId,
+        multiselect: props.multiselect,
+        picked: false,
+        highlighted: props.highlighted,
+      })}
       class="group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
       classList={{
         'bg-hover': props.highlighted,
@@ -360,6 +392,8 @@ export function PropertyAddressRow(props: {
 export function CreateAgentRow(props: {
   label: string;
   highlighted: boolean;
+  optionId?: string;
+  multiselect: boolean;
   keyboardMode: boolean;
   onChoose: () => void;
   onMouseEnter: () => void;
@@ -373,7 +407,14 @@ export function CreateAgentRow(props: {
     <div
       ref={row}
       data-create-agent
-      role="button"
+      id={props.optionId}
+      role={props.optionId ? 'option' : 'button'}
+      aria-selected={optionSelected({
+        optionId: props.optionId,
+        multiselect: props.multiselect,
+        picked: false,
+        highlighted: props.highlighted,
+      })}
       class="group rounded-lg w-full flex items-center gap-2 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
       classList={{ 'bg-hover': props.highlighted }}
       onClick={() => props.onChoose()}
@@ -401,6 +442,8 @@ export function AgentSectionRows(props: {
   selected: (id: string) => boolean;
   /** The list index of the highlighted row. */
   highlighted: number;
+  /** A row's id as an option of the picker's listbox, by list index. */
+  optionId: (index: number) => string | undefined;
   keyboardMode: boolean;
   multiselect: boolean;
   visibleCheckboxes?: boolean;
@@ -441,6 +484,7 @@ export function AgentSectionRows(props: {
                   index={index()}
                   selected={props.selected(entity.id)}
                   highlighted={index() === props.highlighted}
+                  optionId={props.optionId(index())}
                   keyboardMode={props.keyboardMode}
                   divider={false}
                   agentRow={{ hint: props.hint(entity.id) }}
@@ -458,6 +502,8 @@ export function AgentSectionRows(props: {
               <CreateAgentRow
                 label={create().label}
                 highlighted={props.createIndex === props.highlighted}
+                optionId={props.optionId(props.createIndex)}
+                multiselect={props.multiselect}
                 keyboardMode={props.keyboardMode}
                 onChoose={props.onCreate}
                 onMouseEnter={() => props.onHover(props.createIndex)}

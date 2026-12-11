@@ -575,7 +575,9 @@ describe('calendar source groups', () => {
     await user.click(row('Teammate 7'));
     expect(names()).toEqual(initial);
     expect(chosenMembers()).toEqual([teamMemberIds[4], teamMemberIds[6]]);
-    await user.click(screen.getByRole('textbox', { name: 'Search teammates' }));
+    await user.click(
+      screen.getByRole('combobox', { name: 'Search teammates' })
+    );
     await user.keyboard('{Escape}');
     await waitFor(() =>
       expect(document.querySelector('[data-entity-index]')).toBeNull()
@@ -583,7 +585,7 @@ describe('calendar source groups', () => {
     await user.click(trigger);
     expect(names().slice(0, 2)).toEqual(['Teammate 5', 'Teammate 7']);
     await user.type(
-      screen.getByRole('textbox', { name: 'Search teammates' }),
+      screen.getByRole('combobox', { name: 'Search teammates' }),
       '7'
     );
     expect(names()).toEqual(['Teammate 7']);

@@ -26,7 +26,7 @@ for (const input of ['keyboard', 'pointer'] as const) {
       .filter({ hasText: 'No company' })
       .click();
     const picker = page.getByRole('menu');
-    const search = picker.getByRole('textbox', { name: 'Search companies…' });
+    const search = picker.getByRole('combobox', { name: 'Search companies…' });
     await expect(search).toBeFocused();
     const company = picker.getByText('Example Co', { exact: true });
     const choose = () =>

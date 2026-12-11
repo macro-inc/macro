@@ -10,6 +10,7 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
+import { optionSelected } from './PropertyEntityRow';
 import type { CreatedEntity, EntityCreation } from './types';
 
 /** What the picker offers to create: the typed name, or a new one. */
@@ -114,6 +115,11 @@ export function EntityCreationRow(props: {
   pending: boolean;
   highlighted: boolean;
   inSheet: boolean;
+  /** The row's id as an option of the picker's listbox. */
+  optionId?: string;
+  /** With nothing else listed, the row is the picker's listbox on its own. */
+  listbox?: { id: string; label: string; multiselectable?: boolean };
+  multiselect: boolean;
   onChoose: () => void;
   onMouseEnter: () => void;
 }) {
@@ -124,10 +130,22 @@ export function EntityCreationRow(props: {
         'shrink-0 border-t border-edge-muted',
         props.inSheet ? 'px-4 py-2' : 'p-1.5'
       )}
+      id={props.listbox?.id}
+      role={props.listbox ? 'listbox' : undefined}
+      aria-label={props.listbox?.label}
+      aria-multiselectable={props.listbox?.multiselectable}
       onPointerDown={keepSearchFocus}
       onMouseDown={keepSearchFocus}
     >
       <div
+        id={props.optionId}
+        role={props.optionId ? 'option' : undefined}
+        aria-selected={optionSelected({
+          optionId: props.optionId,
+          multiselect: props.multiselect,
+          picked: false,
+          highlighted: props.highlighted,
+        })}
         aria-disabled={props.pending}
         class="rounded-lg w-full flex items-center gap-2 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
         classList={{ 'bg-hover': props.highlighted }}
