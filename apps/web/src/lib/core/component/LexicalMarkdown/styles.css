@@ -173,12 +173,15 @@ ol.static-md > li {
   position: relative;
 }
 
+/* The number ends at the item's left edge and grows leftwards on one line, so a
+* long start such as 123456789 never wraps down over the content below. */
 ol.static-md > li:not(.list-none)::before {
   position: absolute;
-  left: -1.5rem;
+  right: 100%;
   text-align: right;
-  width: 1.5rem;
+  min-width: 1.5rem;
   padding-right: 0.25rem;
+  white-space: nowrap;
 }
 
 ol.static-md.depth-1 > li:not(.list-none) {

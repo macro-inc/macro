@@ -4,7 +4,7 @@ import {
   $createListNode,
   $isListNode,
 } from '@lexical/list';
-import { type ElementTransformer, ORDERED_LIST } from '@lexical/markdown';
+import type { ElementTransformer } from '@lexical/markdown';
 import {
   $createParagraphNode,
   $createTextNode,
@@ -44,8 +44,7 @@ function update(editor: LexicalEditor, fn: () => void): Promise<void> {
 function getCustomOrderedListTransformer(): ElementTransformer {
   const transformer = CUSTOM_TRANSFORMERS.find(
     (transformer): transformer is ElementTransformer =>
-      transformer.type === 'element' &&
-      transformer.regExp.source === ORDERED_LIST.regExp.source
+      transformer.type === 'element' && transformer.regExp.test('6. ')
   );
 
   if (!transformer) {
@@ -177,6 +176,31 @@ describe('custom ordered-list transformer', () => {
       start: 6,
     });
     expect(serializedEditorStateToMarkdown(state)).toBe('6. Reply');
+  });
+});
+
+describe('ordered-list marker length', () => {
+  it('keeps a number longer than 9 digits as paragraph text', () => {
+    const markdown = '100012345678921. Shows as the account owner.';
+    const state = markdownToSerializedEditorStateWithIds(markdown);
+
+    expect(state.root.children.map((node) => node.type)).toEqual(['paragraph']);
+    expect(serializedEditorStateToMarkdown(state)).toBe(markdown);
+  });
+
+  it.each([
+    ['9. foo', 9],
+    ['123456789. foo', 123456789],
+  ])('still makes a numbered list of %s', (markdown, start) => {
+    const [list] = markdownToSerializedEditorStateWithIds(markdown).root
+      .children;
+
+    expect(list).toMatchObject({ listType: 'number', start });
+  });
+
+  it('does not start a list on Enter after a marker longer than 9 digits', () => {
+    expect('1234567890.'.match(ORDERED_LIST_ENTER.regExp)).toBeNull();
+    expect('123456789.'.match(ORDERED_LIST_ENTER.regExp)).not.toBeNull();
   });
 });
 

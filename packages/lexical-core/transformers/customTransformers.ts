@@ -51,12 +51,20 @@ const customTransformer = (
   };
 };
 
-const orderedListTransformer = customTransformer(ORDERED_LIST);
+/**
+ * Lexical's ordered-list marker with CommonMark's cap of 9 digits. Lexical takes
+ * any number of digits, so a line such as `100012345678921. text` became a list
+ * whose start the browser clamps to 2147483647, a marker too wide for its gutter.
+ */
+const orderedListTransformer: ElementTransformer = {
+  ...customTransformer(ORDERED_LIST),
+  regExp: /^(\s*)(\d{1,9})\.\s/,
+};
 
 /** Enter on `6.` (no trailing space) still starts an ordered list at 6. */
 export const ORDERED_LIST_ENTER: ElementTransformer = {
   ...orderedListTransformer,
-  regExp: /^(\s*)(\d{1,})\.$/,
+  regExp: /^(\s*)(\d{1,9})\.$/,
 };
 
 /**
