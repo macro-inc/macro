@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { onElementConnect } from '@core/util/onElementConnect';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -319,8 +320,21 @@ export function TrashSection(props: {
   /** Why Restore is off on deletions, when it is. */
   deletionHint: () => string | undefined;
   onView: (removalId: string) => void;
+  /** The removal whose page went back, whose View takes focus again. */
+  viewed?: string;
 }) {
   const removals = () => settled(props.query) ?? [];
+  // Back unmounts what held focus, so its removal's View takes it once shown,
+  // unless the person has moved focus elsewhere meanwhile.
+  const refocus = (removalId: string, view: HTMLElement) => {
+    if (props.viewed !== removalId) return;
+    onElementConnect(view, () => {
+      if (props.viewed !== removalId) return;
+      const active = document.activeElement;
+      if (active && active !== document.body && active.isConnected) return;
+      view.focus();
+    });
+  };
   const hintId = createUniqueId();
   const hint = (removal: TrashRemoval) =>
     removal.kind === 'deletion' ? props.deletionHint() : undefined;
@@ -347,6 +361,7 @@ export function TrashSection(props: {
               >
                 <div class="flex flex-wrap gap-2 @[460px]:justify-end">
                   <Button
+                    ref={(view) => refocus(removal().id, view)}
                     variant="ghost"
                     size="sm"
                     aria-label={t(
@@ -456,6 +471,8 @@ export function TrashRemovalPage(props: {
   /** Why Restore is off on deletions, when it is. */
   deletionHint: () => string | undefined;
   onBack: () => void;
+  /** After a restore that leaves nothing of the removal in the Trash. */
+  onRestored: () => void;
 }) {
   const detail = () => settled(props.query);
   const hintId = createUniqueId();
@@ -474,7 +491,7 @@ export function TrashRemovalPage(props: {
     });
     if (closed) return;
     if (done && (!records || (done.counted && done.remaining === 0)))
-      props.onBack();
+      props.onRestored();
   };
   const busy = () => !!props.restore.busy();
   const title = () => {

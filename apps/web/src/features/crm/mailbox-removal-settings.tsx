@@ -42,6 +42,7 @@ function createRestore(
  */
 export function MailboxRemovalSettings(props: {
   onViewRemoval: (removalId: string) => void;
+  viewedRemoval?: string;
 }) {
   const context = useCrmContext();
   const source = context.createMailboxRemoval();
@@ -88,6 +89,7 @@ export function MailboxRemovalSettings(props: {
         restore={restore}
         deletionHint={deletionHint}
         onView={props.onViewRemoval}
+        viewed={props.viewedRemoval}
       />
       <RemovalConfirmDialog
         audience="admin"
@@ -114,6 +116,7 @@ export function MailboxRemovalSettings(props: {
 export function TrashRemovalSettings(props: {
   removalId: string;
   onBack: () => void;
+  onRestored: () => void;
 }) {
   const context = useCrmContext();
   const source = context.createMailboxRemoval();
@@ -130,6 +133,7 @@ export function TrashRemovalSettings(props: {
       restore={restore}
       deletionHint={deletionHint}
       onBack={props.onBack}
+      onRestored={props.onRestored}
     />
   );
 }

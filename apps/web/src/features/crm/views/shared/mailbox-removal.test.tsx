@@ -132,6 +132,7 @@ it('keeps every Restore on a deletion off for someone without the delete role, a
         restore={trash}
         deletionHint={() => HINT}
         onBack={() => {}}
+        onRestored={() => {}}
       />
     ));
     return { trash, view };

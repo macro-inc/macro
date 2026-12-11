@@ -27,6 +27,7 @@ import {
   type JSX,
   Match,
   on,
+  onCleanup,
   Show,
   Suspense,
   Switch,
@@ -661,6 +662,26 @@ function CrmContent(props: CrmSettingsProps) {
   const teamQuery = useCurrentTeamQuery();
   const kept = props.place?.slot<string>('crm.settings.trashRemoval');
   const [trashRemoval, setTrashRemoval] = createSignal(kept?.restored);
+  const [viewedRemoval, setViewedRemoval] = createSignal<string>();
+  // The overview is built again once its settings load, so the View keeps
+  // taking focus until the person presses a key or the pointer, or scrolls.
+  createEffect(
+    on(viewedRemoval, (removalId) => {
+      if (!removalId) return;
+      const settle = () => setViewedRemoval(undefined);
+      document.addEventListener('keydown', settle, true);
+      document.addEventListener('pointerdown', settle, true);
+      document.addEventListener('wheel', settle, {
+        capture: true,
+        passive: true,
+      });
+      onCleanup(() => {
+        document.removeEventListener('keydown', settle, true);
+        document.removeEventListener('pointerdown', settle, true);
+        document.removeEventListener('wheel', settle, true);
+      });
+    })
+  );
   if (kept)
     createEffect(on(trashRemoval, (id) => kept.keep(id), { defer: true }));
 
@@ -670,7 +691,11 @@ function CrmContent(props: CrmSettingsProps) {
         {(removalId) => (
           <TrashRemovalSettings
             removalId={removalId()}
-            onBack={() => setTrashRemoval(undefined)}
+            onBack={() => {
+              setViewedRemoval(removalId());
+              setTrashRemoval(undefined);
+            }}
+            onRestored={() => setTrashRemoval(undefined)}
           />
         )}
       </Show>
@@ -716,7 +741,13 @@ function CrmContent(props: CrmSettingsProps) {
               </Show>
               {/* Only a proven denial removes them; the server decides the rest. */}
               <Show when={accessState() !== 'denied'}>
-                <MailboxRemovalSettings onViewRemoval={setTrashRemoval} />
+                <MailboxRemovalSettings
+                  onViewRemoval={(removalId) => {
+                    setViewedRemoval(undefined);
+                    setTrashRemoval(removalId);
+                  }}
+                  viewedRemoval={viewedRemoval()}
+                />
                 <StagesSection />
                 <DealsSection />
                 <EmailSyncSection />

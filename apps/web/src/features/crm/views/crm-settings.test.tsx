@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
-import { createSignal, type JSX, onCleanup } from 'solid-js';
+import { createSignal, type JSX, onCleanup, Show } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import type { TrashRemoval } from '../core/mailbox-removal';
 import type { CrmTeamRole } from '../core/team-config';
 import { Crm } from './crm-settings';
 
@@ -29,6 +30,9 @@ const state = vi.hoisted(() => ({
   replace: vi.fn(),
   reset: vi.fn(),
   updateConfig: vi.fn(),
+  trash: [] as TrashRemoval[],
+  restore: vi.fn(),
+  overviewLoads: false,
 }));
 
 const emptyQuery = () => ({
@@ -46,7 +50,15 @@ vi.mock('./email-privacy', () => ({
   }) => {
     state.privacyMounted();
     onCleanup(state.privacyDisposed);
-    return props.renderOverview(<div>Email contribution settings</div>);
+    // As the real view does, while its settings load it builds the overview
+    // once around a skeleton, then again around the settings.
+    const [loaded, setLoaded] = createSignal(!state.overviewLoads);
+    if (!loaded()) setTimeout(() => setLoaded(true));
+    return (
+      <Show when={loaded()} fallback={props.renderOverview(<div />)}>
+        {props.renderOverview(<div>Email contribution settings</div>)}
+      </Show>
+    );
   },
 }));
 vi.mock('../components/stage-icon', () => ({ CrmStageIcon: () => null }));
@@ -62,11 +74,17 @@ vi.mock('../context/crm-context', () => ({
     userId: () => 'me',
     createMailboxRemoval: () => ({
       createSharedMailboxes: () => emptyQuery(),
-      createTrash: () => emptyQuery(),
-      createTrashRemoval: () => emptyQuery(),
+      createTrash: () => ({ ...emptyQuery(), data: state.trash }),
+      createTrashRemoval: (id: () => string) => ({
+        ...emptyQuery(),
+        get data() {
+          const removal = state.trash.find((each) => each.id === id());
+          return removal ? { removal, companies: [], contacts: [] } : null;
+        },
+      }),
       preview: vi.fn(),
       remove: vi.fn(),
-      restore: vi.fn(),
+      restore: state.restore,
     }),
   }),
 }));
@@ -145,9 +163,15 @@ beforeEach(() => {
   state.replace.mockReset();
   state.reset.mockReset();
   state.updateConfig.mockReset();
+  state.trash = [];
+  state.restore.mockReset();
+  state.overviewLoads = false;
 });
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 it('opens with who can use CRM, above email contribution', () => {
   render(() => <Crm />);
@@ -334,4 +358,96 @@ it('shows members the email sync settings without letting them change them', () 
   ).toHaveProperty('disabled', true);
   expect(screen.queryByRole('textbox', { name: 'Domain to block' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Unblock spam.com' })).toBeNull();
+});
+
+const stubElementConnect = () =>
+  // A ref runs before its element is attached; the observer reports the attach.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: () => void) {}
+      observe() {
+        queueMicrotask(this.report);
+      }
+      disconnect() {}
+    }
+  );
+
+const deletion = (id: string, companies: number): TrashRemoval => ({
+  id,
+  kind: 'deletion',
+  linkId: null,
+  mailbox: null,
+  mailboxUserId: null,
+  removedBy: 'me',
+  removedAt: '2026-12-10T10:00:00Z',
+  purgeAfter: '2027-01-09T10:00:00Z',
+  companies,
+  contacts: 0,
+});
+
+const viewSecond = () => screen.getByRole('button', { name: /^View the 3 / });
+
+it('returns focus to the View of the removal its page went back from', async () => {
+  stubElementConnect();
+  state.overviewLoads = true;
+  state.trash = [deletion('first', 1), deletion('second', 3)];
+  render(() => <Crm />);
+
+  fireEvent.click(viewSecond());
+  const back = screen.getByRole('button', { name: 'CRM' });
+  back.focus();
+  fireEvent.keyDown(back, { key: 'Enter' });
+  fireEvent.click(back);
+
+  await vi.waitFor(() =>
+    expect(screen.queryByText('Email contribution settings')).not.toBeNull()
+  );
+  await vi.waitFor(() => expect(document.activeElement).toBe(viewSecond()));
+});
+
+it('leaves focus alone once the person presses a key while the list returns', async () => {
+  stubElementConnect();
+  state.overviewLoads = true;
+  state.trash = [deletion('first', 1), deletion('second', 3)];
+  render(() => <Crm />);
+
+  fireEvent.click(viewSecond());
+  fireEvent.click(screen.getByRole('button', { name: 'CRM' }));
+  fireEvent.keyDown(document.body, { key: 'Tab' });
+
+  await vi.waitFor(() =>
+    expect(screen.queryByText('Email contribution settings')).not.toBeNull()
+  );
+  await new Promise((settle) => setTimeout(settle));
+  expect(document.activeElement).not.toBe(viewSecond());
+});
+
+it('focuses no View for a removal its page restored', async () => {
+  stubElementConnect();
+  state.overviewLoads = true;
+  state.trash = [deletion('first', 1), deletion('second', 3)];
+  state.restore.mockResolvedValue({
+    ok: true,
+    value: {
+      counted: true,
+      restoredCompanies: 3,
+      restoredContacts: 0,
+      skippedCompanies: 0,
+      skippedContacts: 0,
+      remaining: 0,
+    },
+  });
+  render(() => <Crm />);
+
+  fireEvent.click(viewSecond());
+  const restoreAll = screen.getByRole('button', { name: 'Restore all' });
+  restoreAll.focus();
+  fireEvent.click(restoreAll);
+
+  await vi.waitFor(() =>
+    expect(screen.queryByText('Email contribution settings')).not.toBeNull()
+  );
+  await new Promise((settle) => setTimeout(settle));
+  expect(document.activeElement).not.toBe(viewSecond());
 });
