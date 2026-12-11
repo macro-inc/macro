@@ -12,6 +12,7 @@ use macro_user_id::{email::ReadEmailParts, user_id::MacroUserIdStr};
 use rootcause::{Report, prelude::*};
 
 use super::join_announcement::{AnnounceJoin, AnnounceReport, JoinAnnouncementService};
+use crate::model::is_generic_email_domain;
 
 /// Errors from sending a team's domain notice.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -36,7 +37,8 @@ pub trait ColleagueDirectory: Send + Sync + 'static {
 /// Sends a team's domain notice.
 pub trait DomainNoticeService: Send + Sync + 'static {
     /// Emails the admin's same-domain contacts that the team exists. Contacts already on Macro,
-    /// on the team, invited, or emailed before are skipped.
+    /// on the team, invited, or emailed before are skipped. Nothing is sent when the admin's
+    /// domain is a generic email provider, whatever the team stored as its domain.
     fn send_domain_notice(
         &self,
         receipt: EntityAccessReceipt<AdminTeamRole>,
@@ -67,7 +69,7 @@ where
     #[tracing::instrument(
         name = "teams.domain_notice",
         skip_all,
-        fields(team_id, candidates, claimed, sent),
+        fields(team_id, generic_domain, candidates, claimed, sent),
         err
     )]
     async fn send_domain_notice(
@@ -85,6 +87,14 @@ where
 
         let sender_email = sender.email_part().lowercase();
         let domain = sender_email.domain_part();
+        // Anyone can get an address at a generic provider, so its users are strangers, not
+        // colleagues. A team may have stored such a domain before the provider was listed.
+        let generic_domain = is_generic_email_domain(domain);
+        span.record("generic_domain", generic_domain);
+        if generic_domain {
+            return Ok(AnnounceReport::default());
+        }
+
         let candidates: Vec<_> = self
             .directory
             .contacts(&sender)

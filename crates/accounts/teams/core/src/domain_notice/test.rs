@@ -102,3 +102,28 @@ async fn a_contacts_failure_sends_nothing() {
     assert_eq!(*error.current_context(), DomainNoticeError::Storage);
     assert!(service.announcer.requests.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn a_generic_email_domain_sends_nothing() {
+    // The team may have stored the provider as its domain before the provider was listed.
+    for domain in ["gmail.com", "Outlook.DE", "yahoo.co.jp"] {
+        let sender = format!("x@{domain}");
+        // The fake holds `'static` addresses; leaking a few in a test is fine.
+        let contact: &'static str = format!("y@{domain}").leak();
+        let service = DomainNoticeServiceImpl::new(
+            FakeDirectory {
+                contacts: vec![contact],
+                fail: false,
+            },
+            FakeAnnouncer::default(),
+        );
+
+        let report = service.send_domain_notice(receipt(&sender)).await.unwrap();
+
+        assert_eq!(report, AnnounceReport::default(), "{domain}");
+        assert!(
+            service.announcer.requests.lock().unwrap().is_empty(),
+            "{domain}"
+        );
+    }
+}
