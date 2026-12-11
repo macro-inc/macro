@@ -51,7 +51,10 @@ import { useTaskParentDrop } from './task-parent-drop';
 type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   entity: TaskEntityWithProperties;
   calendar: Accessor<DateBucketBoundaries>;
+  /** The row's list key, for its focus, selection and drop target. */
   rowId?: string;
+  /** The row's element id, for `aria-activedescendant`. */
+  id?: string;
   showUnrollNotifications?: boolean;
   /** The list's columns after the title, in order. */
   columns: readonly TaskListColumn[];
@@ -196,7 +199,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
 
   return (
     <Entity.Root
-      id={props.rowId}
+      id={props.id}
       role={props.rowId ? 'row' : undefined}
       aria-selected={props.rowId ? props.checked : undefined}
       aria-level={

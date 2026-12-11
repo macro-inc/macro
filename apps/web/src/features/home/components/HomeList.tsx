@@ -58,6 +58,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   Match,
   onCleanup,
   type Setter,
@@ -192,6 +193,16 @@ export function HomeList(props: HomeListProps) {
       onActivate,
     })
   );
+  const listId = createUniqueId();
+  /**
+   * A row's element id. The key alone repeats in another split's Home,
+   * where `aria-activedescendant` would name that split's row.
+   */
+  const rowElementId = (key: string) => `${listId}-${key}`;
+  const focusedRowElementId = () => {
+    const key = list.focus.key();
+    return key ? rowElementId(key) : undefined;
+  };
 
   withSplitPanelOwner(listOwnedSlotName('navigation-hotkeys'), () => {
     useSoupListNavigationHotkeys({
@@ -669,7 +680,7 @@ export function HomeList(props: HomeListProps) {
         aria-label="Home"
         aria-busy={source.isLoading() || source.isLoadingMore()}
         aria-multiselectable="true"
-        aria-activedescendant={list.focus.key()}
+        aria-activedescendant={focusedRowElementId()}
         tabIndex={0}
         class="soup-list relative mt-3 flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden outline-none touch:mt-0"
       >
@@ -796,6 +807,7 @@ export function HomeList(props: HomeListProps) {
                         >
                           {(group) => (
                             <HomeDateGroupHeader
+                              id={rowElementId(group().id)}
                               row={group()}
                               isFirst={rows()[0]?.id === group().id}
                             />
@@ -821,7 +833,7 @@ export function HomeList(props: HomeListProps) {
                               }}
                             >
                               <div
-                                id={entityRow().id}
+                                id={rowElementId(entityRow().id)}
                                 role="row"
                                 data-soup-entity
                               >

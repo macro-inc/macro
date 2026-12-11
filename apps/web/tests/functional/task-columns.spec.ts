@@ -99,8 +99,8 @@ async function openFixture(
 /** The task of each row, top to bottom. */
 const taskRows = (page: Page) =>
   page
-    .locator('[role="row"][id^="row:"]')
-    .evaluateAll((rows) => rows.map((row) => row.id.slice('row:'.length)));
+    .locator('[role="row"][id*="-row:"]')
+    .evaluateAll((rows) => rows.map((row) => row.id.split('-row:')[1]));
 const columnHeaders = (page: Page) =>
   page.getByRole('columnheader').allTextContents();
 const headerButton = (page: Page, name: string) =>
@@ -369,7 +369,7 @@ const headerColumns = (page: Page) =>
 const header = (page: Page, name: string) =>
   page.getByRole('columnheader', { name, exact: true });
 const cellOf = (page: Page, taskId: string, column: string) =>
-  page.locator(`[id="row:${taskId}"] [data-column="${column}"]`);
+  page.locator(`[id$="-row:${taskId}"] [data-column="${column}"]`);
 const widthOf = async (locator: Locator) =>
   Math.round((await locator.boundingBox())?.width ?? Number.NaN);
 const menuItem = (page: Page, name: string) =>
@@ -445,7 +445,7 @@ test.describe('in a pane too narrow for 8 columns', () => {
       rows: ['task-1', 'task-2', 'task-3', 'task-4', 'task-5'],
     });
     const title = page
-      .locator('[id="row:task-3"]')
+      .locator('[id$="-row:task-3"]')
       .getByText('task-3', { exact: true });
     const scroller = page.locator('[data-list-viewport]');
     const titleLeft = (await title.boundingBox())?.x ?? Number.NaN;

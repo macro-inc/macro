@@ -130,10 +130,10 @@ async function openFixture(
 /** Each task row top to bottom: its task, then its tree level when it has one. */
 const taskRows = (page: Page) =>
   page
-    .locator('[role="row"][id^="row:"]')
+    .locator('[role="row"][id*="-row:"]')
     .evaluateAll((rows) =>
       rows.map((row) =>
-        [row.id.slice('row:'.length), row.getAttribute('aria-level')]
+        [row.id.split('-row:')[1], row.getAttribute('aria-level')]
           .filter(Boolean)
           .join(' ')
       )
@@ -146,7 +146,7 @@ const caret = (page: Page, taskName: string) =>
 const nameLeft = async (page: Page, taskName: string) =>
   (await page.getByText(taskName, { exact: true }).boundingBox())?.x ?? 0;
 const taskRow = (page: Page, taskId: string) =>
-  page.locator(`[id="row:${taskId}"]`);
+  page.locator(`[id$="-row:${taskId}"]`);
 /** Where a task's Priority control starts: the tree indents a row from here on. */
 const priorityLeft = async (page: Page, taskId: string) =>
   (await taskRow(page, taskId).getByLabel('Change priority').boundingBox())
@@ -169,12 +169,12 @@ const dueDateLeft = async (page: Page, taskId: string) =>
 /** Top to bottom: each task row's task, and each ghost of a dragged task. */
 const rowsAndGhosts = (page: Page) =>
   page
-    .locator('[role="row"][id^="row:"], [data-task-drop-ghost]')
+    .locator('[role="row"][id*="-row:"], [data-task-drop-ghost]')
     .evaluateAll((rows) =>
       rows.map((row) =>
         row instanceof HTMLElement && row.dataset.taskDropGhost
           ? `ghost of ${row.dataset.taskDropGhost}`
-          : row.id.slice('row:'.length)
+          : row.id.split('-row:')[1]
       )
     );
 /**
@@ -643,7 +643,7 @@ async function watchMoves(page: Page) {
       if (!seen.on) return;
       const shown = [
         ...document.querySelectorAll<HTMLElement>(
-          '[role="row"][id^="row:"], [data-task-drop-ghost]'
+          '[role="row"][id*="-row:"], [data-task-drop-ghost]'
         ),
       ];
       const nowGhosts = shown
@@ -683,7 +683,7 @@ test('a fast drag across rows and indent columns moves no row until the pointer 
   await expect.poll(() => taskRows(page)).toHaveLength(13);
   const { x: columnsLeft, width: step } = await indentColumn(page);
   const centers = await page
-    .locator('[role="row"][id^="row:"]')
+    .locator('[role="row"][id*="-row:"]')
     .evaluateAll((rows) =>
       rows.map((row) => {
         const { top, height } = row.getBoundingClientRect();
@@ -1099,7 +1099,7 @@ test("changing a card's Status moves the card, and the board keeps working", asy
 /** Where a column's cell is in each task row: its left edge and its width. */
 const columnCells = (page: Page, column: string) =>
   page
-    .locator(`[role="row"][id^="row:"] [data-column="${column}"]`)
+    .locator(`[role="row"][id*="-row:"] [data-column="${column}"]`)
     .evaluateAll((cells) =>
       cells.map((cell) => {
         const box = cell.getBoundingClientRect();

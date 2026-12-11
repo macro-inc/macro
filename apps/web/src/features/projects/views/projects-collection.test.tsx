@@ -114,11 +114,11 @@ vi.mock('../project-row', async () => {
   return {
     ProjectListHeader: () => null,
     ProjectRow: (props: {
-      rowId: string;
+      id: string;
       row: ProjectRow;
       highlighted: boolean;
     }) => (
-      <div role="row" id={props.rowId} data-highlighted={props.highlighted}>
+      <div role="row" id={props.id} data-highlighted={props.highlighted}>
         {props.row.project.name}
         <Portal>
           <button type="button">Edit {props.row.project.name}</button>

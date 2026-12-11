@@ -1081,9 +1081,10 @@ export function NotificationsView(props: NotificationsViewProps) {
                       }
                     >
                       <HomeDateGroupHeader
+                        id={rowElementId(header.id)}
                         row={{
                           kind: 'group-header',
-                          id: rowElementId(header.id),
+                          id: header.id,
                           groupId: header.id,
                           label: dateHeaderLabel(header),
                         }}

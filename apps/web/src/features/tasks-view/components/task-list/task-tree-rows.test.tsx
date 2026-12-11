@@ -488,13 +488,25 @@ async function mountTaskList(
   await Promise.resolve();
 
   const rows = () => view.getAllByRole('row').filter((row) => row.id);
+  // A row's element id is its key after the list's own prefix.
+  const keyOf = (row: HTMLElement) => {
+    const start = row.id.search(/(row|group):/);
+    if (start < 0) throw new Error(`no row key in the element id ${row.id}`);
+    return row.id.slice(start);
+  };
   return {
     view,
-    rowIds: () => rows().map((row) => row.id),
+    rowIds: () => rows().map(keyOf),
     levels: () => rows().map((row) => row.getAttribute('aria-level')),
     caret: (taskId: string) =>
       view.queryByRole('button', { name: `Subtasks of ${taskId}` }),
-    focusedRow: () => grid.getAttribute('aria-activedescendant'),
+    /** The row `aria-activedescendant` names, by key, when it is in this list. */
+    focusedRow: () => {
+      const row = document.getElementById(
+        grid.getAttribute('aria-activedescendant') ?? ''
+      );
+      return row && grid.contains(row) ? keyOf(row) : undefined;
+    },
     openTask: () => tasksView.selectedTask()?.id,
     /** Moves the pointer over a task's row, which gives it the list focus. */
     hover: (taskId: string) =>
@@ -517,7 +529,7 @@ async function mountTaskList(
     selectedRowIds: () =>
       rows()
         .filter((row) => row.getAttribute('aria-selected') === 'true')
-        .map((row) => row.id),
+        .map(keyOf),
     /** Right-clicks a task's row and waits for its menu. */
     openRowMenu: async (taskId: string) => {
       fireEvent.contextMenu(view.getByText(taskId, { selector: 'span' }));
@@ -632,7 +644,8 @@ async function mountTaskList(
           .flatMap(({ spec }) => (isTaskListColumn(spec) ? [spec] : [])),
         { table }
       ),
-    row: (taskId: string) => rows().find((row) => row.id === rowOf(taskId))!,
+    row: (taskId: string) =>
+      rows().find((row) => keyOf(row) === rowOf(taskId))!,
     /**
      * Records every DOM change in the list from now on. `stop` gives each
      * as where it happened: the list root, a column's resize handle in the
@@ -682,7 +695,7 @@ async function mountTaskList(
       header: view.getAllByRole('columnheader').map(columnOf),
       row: Array.from(
         rows()
-          .find((row) => row.id === rowOf(taskId))
+          .find((row) => keyOf(row) === rowOf(taskId))
           ?.querySelectorAll('[data-column]') ?? [],
         columnOf
       ),
@@ -700,7 +713,7 @@ async function mountTaskList(
     ) => {
       // By ID: a ghost of the task shows its name too.
       const rowOfTask = (id: string) =>
-        view.container.querySelector(`[id="${rowOf(id)}"]`);
+        view.container.querySelector(`[id$="-${rowOf(id)}"]`);
       const at = {
         clientX: COLUMNS.left + COLUMNS.width * (held.column ?? 20) + 1,
         clientY: 50,
@@ -718,9 +731,11 @@ async function mountTaskList(
     rowsAndGhosts: () =>
       [
         ...view.container.querySelectorAll<HTMLElement>(
-          '[role="row"][id^="row:"], [data-task-drop-ghost]'
+          '[role="row"][id*="-row:"], [data-task-drop-ghost]'
         ),
-      ].map((row) => row.id || `ghost of ${row.dataset.taskDropGhost}`),
+      ].map((row) =>
+        row.id ? keyOf(row) : `ghost of ${row.dataset.taskDropGhost}`
+      ),
     /** The drop line: whether the drop moves a task, and the rows it runs down. */
     dropLine: () => {
       const parts = [
@@ -732,7 +747,7 @@ async function mountTaskList(
         const row = part.closest<HTMLElement>(
           '[role="row"], [data-task-drop-ghost]'
         );
-        return row?.id || `ghost of ${row?.dataset.taskDropGhost}`;
+        return row?.id ? keyOf(row) : `ghost of ${row?.dataset.taskDropGhost}`;
       });
       return (
         parts[0] && `${parts[0].dataset.taskDropLine} on ${rows.join(', ')}`

@@ -40,14 +40,14 @@ async function openFixture(page: Page, search: string) {
   });
   await routeFixtureFlags(page, search);
   await page.goto(`${fixture}${search}`);
-  await expect(page.locator('[role="row"][id^="row:"]').first()).toBeVisible();
+  await expect(page.locator('[role="row"][id*="-row:"]').first()).toBeVisible();
 }
 
 const list = (page: Page) => page.getByRole('grid', { name: 'Tasks' });
 /** The element that scrolls the rows, down and sideways. */
 const scroller = (page: Page) => list(page).locator('[data-list-viewport]');
 const taskRow = (page: Page, taskId: string) =>
-  page.locator(`[id="row:${taskId}"]`);
+  page.locator(`[id$="-row:${taskId}"]`);
 const left = async (locator: Locator) =>
   Math.round((await locator.boundingBox())?.x ?? Number.NaN);
 /** How far the list can still scroll sideways; 0 when everything fits. */
@@ -59,8 +59,11 @@ const scrollSideways = (page: Page, by: number) =>
   scroller(page).evaluate((element, x) => {
     element.scrollLeft = x;
   }, by);
-const focusedRow = (page: Page) =>
-  list(page).getAttribute('aria-activedescendant');
+/** The key of the row the list points at, after the list's own id prefix. */
+const focusedRow = async (page: Page) =>
+  (await list(page).getAttribute('aria-activedescendant'))?.match(
+    /row:.*$/
+  )?.[0];
 
 test.describe('a layout of 8 columns in a pane too narrow for them', () => {
   test.use({ viewport: { width: 900, height: 700 } });
@@ -304,7 +307,7 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
     const after = [...before.slice(0, -2), moved, target];
     await expect.poll(headerOrder).toEqual(after);
     const rowOrder = await page
-      .locator('[role="row"][id^="row:"]')
+      .locator('[role="row"][id*="-row:"]')
       .first()
       .evaluate((row) =>
         Array.from(row.querySelectorAll<HTMLElement>('[data-column]'))

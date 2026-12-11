@@ -26,6 +26,7 @@ describe('TaskGroupHeader grouped by Assignees', () => {
     const { container, getByText } = render(() => (
       <QueryClientProvider client={queryClient}>
         <TaskGroupHeader
+          id="group-agent"
           row={{
             kind: 'group-header',
             id: 'group-agent',

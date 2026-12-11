@@ -47,6 +47,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  createUniqueId,
   type JSX,
   Match,
   on,
@@ -190,6 +191,16 @@ export function TaskList(props: TaskListProps) {
     filterByAssignee,
     filterByProject,
   } = useTasksView();
+  const listId = createUniqueId();
+  /**
+   * A row's element id. The key alone repeats in another split's Tasks,
+   * where `aria-activedescendant` would name that split's row.
+   */
+  const rowElementId = (key: string) => `${listId}-${key}`;
+  const focusedRowElementId = () => {
+    const key = list.focus.key();
+    return key ? rowElementId(key) : undefined;
+  };
   const forceEmptyState = useDebugSetting(
     DEBUG_SETTING_KEYS.FORCE_EMPTY_STATES
   );
@@ -683,7 +694,7 @@ export function TaskList(props: TaskListProps) {
         role="grid"
         aria-label="Tasks"
         aria-multiselectable="true"
-        aria-activedescendant={list.focus.key()}
+        aria-activedescendant={focusedRowElementId()}
         tabIndex={0}
         class="soup-list @container/u-list relative flex min-h-0 min-w-0 flex-col pb-2 pt-1 touch:pb-0 touch:pt-0 outline-none"
         classList={{
@@ -858,6 +869,7 @@ export function TaskList(props: TaskListProps) {
                         >
                           {(group) => (
                             <TaskGroupHeader
+                              id={rowElementId(group().id)}
                               row={group()}
                               columnCount={columnCount()}
                               groupBy={state.groupBy}
@@ -956,6 +968,7 @@ export function TaskList(props: TaskListProps) {
                                 tableMode={tableMode()}
                                 showProject={showTaskProject()}
                                 calendar={calendar}
+                                id={rowElementId(entityRow().id)}
                                 rowId={entityRow().id}
                                 entity={entityRow().entity}
                                 highlighted={list.focus.isFocused(
@@ -1019,7 +1032,7 @@ export function TaskList(props: TaskListProps) {
                           when={row.kind === 'section-header' ? row : undefined}
                         >
                           {(section) => (
-                            <div id={section().id} role="row">
+                            <div id={rowElementId(section().id)} role="row">
                               <div
                                 role="gridcell"
                                 aria-colspan={columnCount()}
@@ -1040,7 +1053,7 @@ export function TaskList(props: TaskListProps) {
                         >
                           {(continuation) => (
                             <TaskListContinuationRow
-                              id={continuation().id}
+                              id={rowElementId(continuation().id)}
                               columnCount={columnCount()}
                               isLoading={continuation().isLoading ?? false}
                               failed={Boolean(

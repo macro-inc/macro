@@ -50,6 +50,8 @@ export const STATUS_GROUP_HEADER_TINTS: Record<string, string> = {
 };
 
 export function TaskGroupHeader(props: {
+  /** The row's element id, for `aria-activedescendant`. */
+  id: string;
   row: SoupGroupHeaderRow;
   groupBy: TaskGroupBy;
   expanded: boolean;
@@ -106,7 +108,7 @@ export function TaskGroupHeader(props: {
 
   return (
     <div
-      id={props.row.id}
+      id={props.id}
       role="row"
       class={isWide() ? SOUP_ROW_CLASS.wide : SOUP_ROW_CLASS.narrow}
     >

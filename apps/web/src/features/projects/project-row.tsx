@@ -83,7 +83,8 @@ export function ProjectListHeader(props: {
 }
 
 export type ProjectRowProps = {
-  rowId: string;
+  /** The row's element id, for `aria-activedescendant`. */
+  id: string;
   row: ProjectRowData;
   definitions?: readonly Property[];
   highlighted: boolean;
@@ -114,7 +115,7 @@ export function ProjectRow(props: ProjectRowProps) {
       }}
     >
       <div
-        id={props.rowId}
+        id={props.id}
         role="row"
         aria-selected={props.checked}
         tabIndex={-1}

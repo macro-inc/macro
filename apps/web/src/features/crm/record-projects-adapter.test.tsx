@@ -144,7 +144,7 @@ vi.mock('@app/features/projects/project-row', () => ({
   PROJECT_TOUCH_GRID_COLUMNS: [],
   ProjectListHeader: () => null,
   ProjectRow: (props: ProjectRowProps) => (
-    <div role="row" id={props.rowId} onClick={(event) => props.onOpen(event)}>
+    <div role="row" id={props.id} onClick={(event) => props.onOpen(event)}>
       {props.row.project.name}
     </div>
   ),

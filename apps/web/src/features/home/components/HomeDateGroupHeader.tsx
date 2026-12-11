@@ -4,11 +4,13 @@ import { SOUP_ROW_CLASS } from '@entity/composed/list-entity/row-geometry';
 import { cn } from '@ui';
 
 export function HomeDateGroupHeader(props: {
+  /** The row's element id, for `aria-activedescendant`. */
+  id: string;
   row: SoupGroupHeaderRow;
   isFirst: boolean;
 }) {
   return (
-    <div id={props.row.id} role="row">
+    <div id={props.id} role="row">
       <div role="gridcell">
         <div
           class={cn(
