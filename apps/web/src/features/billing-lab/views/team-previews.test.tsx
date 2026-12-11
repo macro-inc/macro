@@ -16,6 +16,13 @@ import { createBillingLab } from '../create-billing-lab';
 import { fixtureSnapshot } from '../queries/fixture-snapshot';
 import { TeamInvitePreview, TeamSettingsPreview } from './team-previews';
 
+// jsdom has no CSS.escape. A closed menu returns focus on a timer, by a
+// selector built with it when its trigger is gone; that timer can fire after
+// a test ends, so the stub stays for the whole file.
+vi.stubGlobal('CSS', {
+  escape: (value: string) => value.replace(/[^\w-]/g, (char) => `\\${char}`),
+});
+
 // Closing a dialog restores the page's scroll, which jsdom doesn't implement.
 beforeEach(() => vi.spyOn(window, 'scrollTo').mockImplementation(() => {}));
 afterEach(() => {
