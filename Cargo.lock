@@ -25656,6 +25656,7 @@ dependencies = [
  "calendar_events_core",
  "channels_core",
  "channels_outbound",
+ "chrono",
  "contacts_core",
  "crm_core",
  "email_db_client",

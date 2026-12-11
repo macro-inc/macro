@@ -282,6 +282,7 @@ fn build_state(correspondents: MemoryCorrespondentSource) -> SearchHandlerState<
                 crm: UnusedCrmSearch,
                 db: readonly_pool::ReadOnlyPool(pool),
                 opensearch_client: index,
+                sender_window_index: Default::default(),
                 agent_session_search_metadata: Arc::new(NoSessions),
                 people_names: Arc::new(NoPeople),
                 calendar_event_labels: Arc::new(NoLabels),

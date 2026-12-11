@@ -919,6 +919,7 @@ fn merge_unified_page_keeps_the_newest_entities_and_resumes_the_cut_source() {
                 ],
                 cursor: SearchCursorOption::Done,
                 email_states_checked: false,
+                bound: None,
             },
             crm_companies: SourcePage::done(),
         },
@@ -957,6 +958,7 @@ fn merge_unified_page_has_no_next_cursor_when_every_source_is_done() {
                 hits: vec![],
                 cursor: SearchCursorOption::Done,
                 email_states_checked: false,
+                bound: None,
             },
             crm_companies: SourcePage::done(),
         },
@@ -968,4 +970,112 @@ fn merge_unified_page_has_no_next_cursor_when_every_source_is_done() {
 
     assert!(hits.is_empty());
     assert_eq!(next_cursor, None);
+}
+
+/// A content source bounded by a narrowed sender's window ends the page at
+/// the bound for every source, and content resumes at the bound.
+#[test]
+fn a_content_bound_cuts_every_source_and_content_resumes_there() {
+    let newer_chat = Uuid::from_u128(1);
+    let thread = Uuid::from_u128(2);
+    let older_chat = Uuid::from_u128(3);
+    let hit = |id, secs| make_tagged_hit(id, Some(ts(secs)), SearchSource::Content).hit;
+
+    let (hits, next_cursor) = merge_unified_page(
+        SourcePages {
+            chat_names: SourcePage {
+                hits: vec![hit(newer_chat, 3000), hit(older_chat, 1000)],
+                next: SearchCursorOption::Done,
+            },
+            channel_names: SourcePage::done(),
+            content: ContentHits {
+                hits: vec![hit(thread, 2000)],
+                cursor: SearchCursorOption::NotDone(Some(bound_cursor(ts(1500)))),
+                email_states_checked: false,
+                bound: Some(ts(1500)),
+            },
+            crm_companies: SourcePage::done(),
+        },
+        &PageCursors::default(),
+        10,
+        None,
+        None,
+    );
+
+    assert_eq!(
+        hits.iter().map(|hit| hit.entity_id).collect::<Vec<_>>(),
+        vec![newer_chat, thread],
+        "the chat older than the bound waits for content past it"
+    );
+    let cursor = SearchCursor::decode(&next_cursor.expect("content goes on past the bound"))
+        .expect("decodes");
+    let SearchCursorOption::NotDone(Some(chats)) = cursor.chat_name_cursor else {
+        panic!("chats resume after the newer chat");
+    };
+    assert_eq!(chats.as_updated_at(), Some((newer_chat, ts(3000))));
+    let SearchCursorOption::NotDone(Some(content)) = cursor.content_cursor else {
+        panic!("content resumes at the bound");
+    };
+    assert_eq!(content.as_updated_at(), Some((Uuid::nil(), ts(1500))));
+}
+
+/// A bounded content source the page budget cuts before the bound resumes
+/// after its last kept hit, as any cut source does; a hit at the bound itself
+/// waits for the next page.
+#[test]
+fn a_bounded_content_source_cut_by_the_budget_resumes_after_its_last_hit() {
+    let first = Uuid::from_u128(1);
+    let second = Uuid::from_u128(2);
+    let at_bound = Uuid::from_u128(3);
+    let hit = |id, secs| make_tagged_hit(id, Some(ts(secs)), SearchSource::Content).hit;
+
+    let (hits, next_cursor) = merge_unified_page(
+        SourcePages {
+            chat_names: SourcePage::done(),
+            channel_names: SourcePage::done(),
+            content: ContentHits {
+                hits: vec![hit(first, 3000), hit(second, 2000), hit(at_bound, 1500)],
+                cursor: SearchCursorOption::NotDone(Some(bound_cursor(ts(1500)))),
+                email_states_checked: false,
+                bound: Some(ts(1500)),
+            },
+            crm_companies: SourcePage::done(),
+        },
+        &PageCursors::default(),
+        1,
+        None,
+        None,
+    );
+
+    assert_eq!(
+        hits.iter().map(|hit| hit.entity_id).collect::<Vec<_>>(),
+        vec![first]
+    );
+    let cursor = SearchCursor::decode(&next_cursor.expect("more content")).expect("decodes");
+    let SearchCursorOption::NotDone(Some(content)) = cursor.content_cursor else {
+        panic!("content resumes after its last kept hit");
+    };
+    assert_eq!(content.as_updated_at(), Some((first, ts(3000))));
+
+    let (hits, _) = merge_unified_page(
+        SourcePages {
+            chat_names: SourcePage::done(),
+            channel_names: SourcePage::done(),
+            content: ContentHits {
+                hits: vec![hit(first, 3000), hit(at_bound, 1500)],
+                cursor: SearchCursorOption::NotDone(Some(bound_cursor(ts(1500)))),
+                email_states_checked: false,
+                bound: Some(ts(1500)),
+            },
+            crm_companies: SourcePage::done(),
+        },
+        &PageCursors::default(),
+        10,
+        None,
+        None,
+    );
+    assert_eq!(
+        hits.iter().map(|hit| hit.entity_id).collect::<Vec<_>>(),
+        vec![first]
+    );
 }

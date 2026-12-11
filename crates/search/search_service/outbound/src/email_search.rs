@@ -1,11 +1,15 @@
 //! Postgres reads behind email search scoping.
 
 use std::collections::HashSet;
+use std::sync::{Arc, Mutex, PoisonError};
+use std::time::{Duration, Instant};
 
+use chrono::{DateTime, Utc};
 use email_db_client::threads::search_filters::{
     ThreadAttachmentKind, ThreadStateFilter, calendar_thread_ids, draft_thread_ids,
     sent_thread_ids, thread_ids_matching_states,
 };
+use email_db_client::threads::sender_mail;
 use entity_access_outbound::{
     get_user_source_ids, project_email_threads, project_shared_email_threads, shared_email_threads,
 };
@@ -23,12 +27,54 @@ use rootcause::Report;
 use uuid::Uuid;
 
 use search_service_core::email_search::{
-    EmailSearchSource, SharedThread, TagOption, ThreadSet, ThreadStates,
+    EmailSearchSource, ReceivedMail, ReceivedMessage, SharedThread, TagOption, ThreadSet,
+    ThreadStates,
 };
+use search_service_core::sender_narrowing::SenderSearch;
+
+#[cfg(test)]
+mod test;
 
 pub struct EmailSearchPgSource {
     pub db: ReadOnlyPool,
     pub favorites: PgFavoritesRepo,
+    pub sender_window_index: SenderWindowIndex,
+}
+
+/// How often a missing [`sender_mail::RECEIVED_FROM_INDEX`] is looked for
+/// again.
+const INDEX_RECHECK: Duration = Duration::from_secs(60);
+
+/// Whether the index a sender's window reads is ready on this pool. A deploy
+/// can run ahead of the migration that builds it, so it is looked for until
+/// it is there, at most once a [`INDEX_RECHECK`], and then trusted.
+#[derive(Clone, Default)]
+pub struct SenderWindowIndex(Arc<Mutex<Option<IndexCheck>>>);
+
+#[derive(Clone, Copy)]
+enum IndexCheck {
+    Ready,
+    Missing(Instant),
+}
+
+impl SenderWindowIndex {
+    async fn ready(&self, db: &ReadOnlyPool) -> Result<bool, Report> {
+        let known = *self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        match known {
+            Some(IndexCheck::Ready) => return Ok(true),
+            Some(IndexCheck::Missing(at)) if at.elapsed() < INDEX_RECHECK => return Ok(false),
+            _ => {}
+        }
+        let ready = sender_mail::received_from_index_ready(db)
+            .await
+            .map_err(|error| rootcause::report!("{error:#}"))?;
+        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(if ready {
+            IndexCheck::Ready
+        } else {
+            IndexCheck::Missing(Instant::now())
+        });
+        Ok(ready)
+    }
 }
 
 fn limit(limit: usize) -> i64 {
@@ -201,6 +247,60 @@ impl EmailSearchSource for EmailSearchPgSource {
         user: &MacroUserId<Lowercase<'_>>,
     ) -> Result<Vec<TagOption>, Report> {
         caller_tag_options(&self.db, user).await
+    }
+
+    async fn received_from(
+        &self,
+        sender: &SenderSearch,
+        before: Option<DateTime<Utc>>,
+        count: usize,
+    ) -> Result<ReceivedMail, Report> {
+        let own = sender_mail::is_inbox_address(&self.db, &sender.inbox_link_ids, &sender.address)
+            .await
+            .map_err(|error| rootcause::report!("{error:#}"))?;
+        if own {
+            return Ok(ReceivedMail::OwnInbox);
+        }
+        if !self.sender_window_index.ready(&self.db).await? {
+            return Ok(ReceivedMail::IndexMissing);
+        }
+        let messages = sender_mail::received_from(
+            &self.db,
+            &sender.link_ids,
+            &sender.address,
+            before,
+            limit(count),
+        )
+        .await
+        .map_err(|error| rootcause::report!("{error:#}"))?;
+        Ok(ReceivedMail::Messages(
+            messages
+                .into_iter()
+                .map(|message| ReceivedMessage {
+                    thread_id: message.thread_id,
+                    received_at: message.received_at,
+                })
+                .collect(),
+        ))
+    }
+
+    async fn own_mail_threads(
+        &self,
+        sender: &SenderSearch,
+        after: DateTime<Utc>,
+        before: Option<DateTime<Utc>>,
+        count: usize,
+    ) -> Result<Option<Vec<Uuid>>, Report> {
+        sender_mail::own_mail_threads(
+            &self.db,
+            &sender.link_ids,
+            &sender.address,
+            after,
+            before,
+            count,
+        )
+        .await
+        .map_err(|error| rootcause::report!("{error:#}"))
     }
 
     async fn inbox_labels(&self, link_ids: &[Uuid]) -> Result<Vec<String>, Report> {

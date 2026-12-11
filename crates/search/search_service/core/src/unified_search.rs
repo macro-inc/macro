@@ -41,6 +41,7 @@ use crate::names::{
 };
 use crate::search_allowance::SearchTokenBuckets;
 use crate::search_lanes::{SearchCaller, SearchLanes};
+use crate::sender_narrowing::sender_search;
 use crate::term_matching::{
     TermMatchingRollout, resolve_document_term_matching, term_matching_for_cursor,
 };
@@ -455,6 +456,9 @@ where
         };
         filter_email_response.terms = search_terms.clone();
         filter_email_response.tag_groups = tag_groups.clone();
+        let sender = email_searchable
+            .then(|| sender_search(&filter_email_response, &email_hit_states))
+            .flatten();
         filter_call_record_response.terms = search_terms.clone();
         filter_call_record_response.excluded_speaker_ids = left_out.senders;
         filter_call_record_response.tag_groups = tag_groups.clone();
@@ -640,20 +644,23 @@ where
             async {
                 let args = unified_search_args;
                 if args.search_indices.is_empty() || args.cursor.is_done() {
-                    Ok(ContentHits {
-                        hits: vec![],
-                        cursor: SearchCursorOption::Done,
-                        email_states_checked: false,
-                    })
+                    Ok(ContentHits::unbounded(Vec::new(), SearchCursorOption::Done))
                 } else {
-                    search_content(&self.content, &self.emails, user, args, &email_hit_states)
-                        .await
-                        .map_err(|error| match error {
-                            ContentSearchError::Index(error) => UnifiedSearchError::Index(error),
-                            ContentSearchError::ThreadStates(error) => {
-                                UnifiedSearchError::Internal(error)
-                            }
-                        })
+                    search_content(
+                        &self.content,
+                        &self.emails,
+                        user,
+                        args,
+                        &email_hit_states,
+                        sender.as_ref(),
+                    )
+                    .await
+                    .map_err(|error| match error {
+                        ContentSearchError::Index(error) => UnifiedSearchError::Index(error),
+                        ContentSearchError::ThreadStates(error) => {
+                            UnifiedSearchError::Internal(error)
+                        }
+                    })
                 }
             },
             crm_company_page(

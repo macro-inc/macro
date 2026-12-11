@@ -155,6 +155,41 @@ fn the_unified_search_span_carries_the_mode_and_not_the_request() {
     }
 }
 
+/// A search of one sender's mail records how it read it, under the names the
+/// span declares, and never the address.
+#[test]
+fn the_unified_search_span_carries_how_a_sender_search_read_its_mail() {
+    use crate::api::search::span_capture::SpanFields;
+    use search_service_core::sender_narrowing::{SenderPath, SenderRounds, record_sender_rounds};
+
+    let (fields, _guard) = SpanFields::install();
+    let span = unified_search_span(
+        &agent_of_caller(),
+        &no_paging(),
+        &search_request("from:ana@example.com"),
+    );
+    span.in_scope(|| {
+        record_sender_rounds(
+            &tracing::Span::current(),
+            &SenderRounds {
+                path: SenderPath::Narrowed,
+                rounds: 2,
+                allowlist_threads: 57,
+                window_filled: Some(true),
+            },
+        );
+    });
+
+    let span = fields.of("perform_unified_search");
+    assert_eq!(span["search.sender_path"], "narrowed");
+    assert_eq!(span["search.sender_rounds"], "2");
+    assert_eq!(span["search.sender_allowlist_threads"], "57");
+    assert_eq!(span["search.sender_window_filled"], "true");
+    for value in span.values() {
+        assert!(!value.contains("ana@"), "the address reached the span");
+    }
+}
+
 #[test]
 fn the_unified_search_span_defaults_the_page_size() {
     use crate::api::search::span_capture::SpanFields;
@@ -529,6 +564,7 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<TestSearchAdapter
             crm: UnusedCrmSearch,
             db: readonly_pool::ReadOnlyPool(pool.clone()),
             opensearch_client: index,
+            sender_window_index: Default::default(),
             agent_session_search_metadata: std::sync::Arc::new(NoSessions),
             people_names: std::sync::Arc::new(NoPeople),
             calendar_event_labels: std::sync::Arc::new(NoLabels),

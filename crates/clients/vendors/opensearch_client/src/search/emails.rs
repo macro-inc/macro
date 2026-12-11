@@ -13,7 +13,7 @@ use opensearch_query_builder::{
 };
 use opensearch_types::OpenSearchEntityType;
 pub use opensearch_types::search::emails::{
-    EmailLabelCondition, EmailSenderCondition, EmailTextCondition, EmailTextFields,
+    EmailLabelCondition, EmailSenderCondition, EmailTextCondition, EmailTextFields, NarrowedSender,
 };
 
 mod terms;
@@ -100,6 +100,8 @@ fn fields_of(part: EmailTextFields) -> (&'static [&'static str], &'static [&'sta
 /// A message's sent time, read as the unified sort reads it.
 const SENT_AT_MILLIS: &str = "doc['sent_at_millis'].value.toInstant().toEpochMilli()";
 
+const SENT_AT_FIELD: &str = "sent_at_millis";
+
 /// Messages sent at or after `after_millis` and before `before_millis`; mail
 /// with no sent time never matches. A range query on a date field fails the
 /// whole request under the plain highlighter unified search uses (OpenSearch
@@ -123,6 +125,35 @@ fn sent_between_query<'a>(
     }
     let script = Script::new(conditions.join(" && ")).params(serde_json::Value::Object(params));
     Some(ScriptQuery::new(script).into())
+}
+
+/// `matched`, the query of the `from:` condition `narrowed` narrows, split in
+/// three: mail from the sender's own address in one of its threads, mail from
+/// anyone else, and mail without a sent time, each as `matched` alone meets
+/// it. Mail without a sent time sorts by when it was indexed, which the
+/// threads, read by sent time, do not bound. Lucene leads each part with its
+/// cheapest clause, the thread ids and the sender's own postings, so none
+/// reads a busy sender's mail message by message; one filter of all beside
+/// `matched` would.
+fn narrowed_query<'a>(matched: QueryType<'a>, narrowed: &NarrowedSender) -> QueryType<'a> {
+    let mut in_threads = BoolQueryBuilder::new();
+    in_threads.must(matched.clone());
+    in_threads.filter(QueryType::terms(
+        "entity_id",
+        narrowed.thread_ids.iter().cloned(),
+    ));
+    let mut from_others = BoolQueryBuilder::new();
+    from_others.must(matched.clone());
+    from_others.must_not(QueryType::term("sender", narrowed.address.clone()));
+    let mut unsent = BoolQueryBuilder::new();
+    unsent.must(matched);
+    unsent.must_not(QueryType::Exists(SENT_AT_FIELD.into()));
+    let mut any = BoolQueryBuilder::new();
+    any.minimum_should_match(1);
+    any.should(in_threads.build().into());
+    any.should(from_others.build().into());
+    any.should(unsent.build().into());
+    any.build().into()
 }
 
 pub(crate) struct EmailQueryBuilder {
@@ -167,6 +198,8 @@ pub(crate) struct EmailQueryBuilder {
     label_conditions: Vec<EmailLabelCondition>,
     /// Senders each hit must, or must not, be from
     sender_condition: Option<EmailSenderCondition>,
+    /// The one `from:` sender whose mail is narrowed to some of its threads
+    narrowed_sender: Option<NarrowedSender>,
     /// Threads no hit may belong to
     exclude_thread_ids: Vec<String>,
     /// Only messages sent at or after this time, in epoch milliseconds
@@ -196,6 +229,7 @@ impl EmailQueryBuilder {
             text_conditions: Vec::new(),
             label_conditions: Vec::new(),
             sender_condition: None,
+            narrowed_sender: None,
             exclude_thread_ids: Vec::new(),
             sent_after_millis: None,
             sent_before_millis: None,
@@ -334,6 +368,11 @@ impl EmailQueryBuilder {
         self
     }
 
+    pub fn narrowed_sender(mut self, narrowed_sender: Option<NarrowedSender>) -> Self {
+        self.narrowed_sender = narrowed_sender;
+        self
+    }
+
     pub fn exclude_thread_ids(mut self, exclude_thread_ids: Vec<String>) -> Self {
         self.exclude_thread_ids = exclude_thread_ids;
         self
@@ -371,6 +410,12 @@ impl EmailQueryBuilder {
             .iter()
             .map(|condition| (&condition.text, condition.fields));
         let sender_clauses = usize::from(self.sender_condition.is_some());
+        // A narrowed condition runs three times, beside the thread ids, the
+        // sender's own address and the sent time.
+        let narrowed_clauses = self.narrowed_sender.as_ref().map_or(0, |narrowed| {
+            let (keyword_fields, text_fields) = fields_of(EmailTextFields::From);
+            2 * clauses(&narrowed.condition_text, keyword_fields, text_fields) + 3
+        });
         let term_clauses: usize = terms
             .chain(conditions)
             .map(|(text, fields)| {
@@ -378,7 +423,8 @@ impl EmailQueryBuilder {
                 clauses(text, keyword_fields, text_fields)
             })
             .sum::<usize>()
-            + sender_clauses;
+            + sender_clauses
+            + narrowed_clauses;
         // Each address filter a request lists is a clause of its own; the
         // excluded labels are two together: their names and the inboxes.
         let excluded_labels = if self.exclude_labels.is_empty() { 0 } else { 2 };
@@ -420,6 +466,12 @@ impl EmailQueryBuilder {
             );
             if condition.exclude {
                 content_bool_query.must_not(query);
+            } else if let Some(narrowed) = self
+                .narrowed_sender
+                .as_ref()
+                .filter(|narrowed| narrowed.narrows(condition))
+            {
+                content_bool_query.must(narrowed_query(query, narrowed));
             } else {
                 content_bool_query.must(query);
             }
@@ -656,6 +708,7 @@ pub struct EmailSearchArgs {
     pub text_conditions: Vec<EmailTextCondition>,
     pub label_conditions: Vec<EmailLabelCondition>,
     pub sender_condition: Option<EmailSenderCondition>,
+    pub narrowed_sender: Option<NarrowedSender>,
     pub exclude_thread_ids: Vec<String>,
     pub sent_after_millis: Option<i64>,
     pub sent_before_millis: Option<i64>,
@@ -688,6 +741,7 @@ impl From<EmailSearchArgs> for EmailQueryBuilder {
             .text_conditions(args.text_conditions)
             .label_conditions(args.label_conditions)
             .sender_condition(args.sender_condition)
+            .narrowed_sender(args.narrowed_sender)
             .exclude_thread_ids(args.exclude_thread_ids)
             .sent_between(args.sent_after_millis, args.sent_before_millis)
     }

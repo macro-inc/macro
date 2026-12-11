@@ -5,7 +5,7 @@
 
 use std::collections::HashSet;
 
-use chrono::DateTime;
+use chrono::{DateTime, Utc};
 
 use opensearch_types::SearchEntityType;
 use opensearch_types::search::documents::{PropertyDateRange, PropertyFilterArg};
@@ -233,6 +233,38 @@ pub struct ContentHits {
     /// Email hits were checked against thread states, so `cursor` can lie
     /// past hits that were read and dropped.
     pub email_states_checked: bool,
+    /// The hits hold every content hit after this time but not every one at
+    /// or before it, as a narrowed sender's window ends there
+    /// ([`crate::sender_narrowing`]): the merge cuts every source at it, and
+    /// the next page starts there.
+    pub bound: Option<DateTime<Utc>>,
+}
+
+impl ContentHits {
+    /// Hits read without a thread state check or a bound.
+    pub fn unbounded(hits: Vec<SearchHit>, cursor: SearchCursorOption) -> Self {
+        Self {
+            hits,
+            cursor,
+            email_states_checked: false,
+            bound: None,
+        }
+    }
+}
+
+/// A hit's time as the sorts read it, in milliseconds: a hit without one at 0.
+pub fn hit_millis(hit: &SearchHit) -> i64 {
+    hit.updated_at.map_or(0, |at| at.timestamp_millis())
+}
+
+/// The cursor a page ending at `bound` hands on: content resumes with every
+/// hit at or before it, since no entity id sorts before the nil one.
+pub fn bound_cursor(bound: DateTime<Utc>) -> SearchMethodCursor {
+    SearchMethodCursor::UpdatedAt {
+        entity_id: Uuid::nil(),
+        updated_at: bound,
+        hit_id: None,
+    }
 }
 
 /// What [`read_until_page_kept`] read to fill its page.
@@ -297,6 +329,7 @@ where
             hits: kept,
             cursor,
             email_states_checked: true,
+            bound: None,
         },
         stats,
     ))
@@ -372,6 +405,12 @@ pub fn merge_unified_page(
     let content_count = content.hits.len();
     let crm_count = crm_companies.hits.len();
 
+    // Past a content bound content may still hold hits, so the page ends
+    // there for every source: a hit cut there counts as cut by the merge.
+    let bound_millis = content.bound.map(|bound| bound.timestamp_millis());
+    let before_bound = |hit: &SearchHit| bound_millis.is_none_or(|bound| hit_millis(hit) > bound);
+    let content_before_bound = content.hits.iter().filter(|hit| before_bound(hit)).count();
+
     let mut combined: Vec<TaggedSearchHit> = Vec::new();
     combined.extend(chat_names.hits.into_iter().map(|hit| TaggedSearchHit {
         hit,
@@ -389,6 +428,7 @@ pub fn merge_unified_page(
         hit,
         source: SearchSource::CrmCompany,
     }));
+    combined.retain(|tagged| before_bound(&tagged.hit));
     let final_tagged = merge_page(combined, page_size as usize);
 
     let included =
@@ -408,14 +448,21 @@ pub fn merge_unified_page(
         find_last_of_source(&final_tagged, SearchSource::ChannelName),
         &read_from.channel_name,
     );
-    let new_content_cursor = next_content_cursor(
-        content.email_states_checked,
-        &content.cursor,
-        included(SearchSource::Content),
-        content_count,
-        find_last_of_source(&final_tagged, SearchSource::Content),
-        &read_from.content,
-    );
+    let new_content_cursor = match content.bound {
+        // Every content hit before the bound made the page: content resumes
+        // at the bound, however far its read went.
+        Some(bound) if included(SearchSource::Content) == content_before_bound => {
+            SearchCursorOption::NotDone(Some(bound_cursor(bound)))
+        }
+        _ => next_content_cursor(
+            content.email_states_checked,
+            &content.cursor,
+            included(SearchSource::Content),
+            content_count,
+            find_last_of_source(&final_tagged, SearchSource::Content),
+            &read_from.content,
+        ),
+    };
     let new_crm_cursor = compute_next_cursor(
         &crm_companies.next,
         included(SearchSource::CrmCompany),

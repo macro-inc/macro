@@ -256,6 +256,7 @@ fn page_through(page_size: usize, checks_state: bool) -> Option<BTreeMap<(u128, 
                 hits: content.hits,
                 cursor: content.next,
                 email_states_checked: checks_state,
+                bound: None,
             },
             crm_companies: name_page(&CRM, &crm_from, page_size),
         };

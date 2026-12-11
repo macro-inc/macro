@@ -11,6 +11,7 @@ pub mod names;
 pub mod operator_names;
 pub mod search_allowance;
 pub mod search_lanes;
+pub mod sender_narrowing;
 pub mod term_matching;
 pub mod unified_page;
 pub mod unified_search;

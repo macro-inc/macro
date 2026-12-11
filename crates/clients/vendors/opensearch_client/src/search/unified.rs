@@ -124,6 +124,7 @@ impl From<UnifiedSearchArgs> for EmailSearchArgs {
                 .collect(),
             label_conditions: args.email_search_args.label_conditions,
             sender_condition: args.email_search_args.sender_condition,
+            narrowed_sender: args.email_search_args.narrowed_sender,
             exclude_thread_ids: args.email_search_args.exclude_thread_ids,
             sent_after_millis: args.email_search_args.sent_after_millis,
             sent_before_millis: args.email_search_args.sent_before_millis,

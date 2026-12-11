@@ -8,6 +8,8 @@
 //! resolve them by, so those are checked against the threads of each page of
 //! hits.
 
+use crate::sender_narrowing::SenderSearch;
+use chrono::{DateTime, Utc};
 use item_filters::ast::email::AttachmentKind;
 use item_filters::{EmailFilters, EmailSearchView, NotificationState, SharedEmailFilter};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
@@ -235,6 +237,26 @@ pub struct EmailThreads {
     pub project_capped: bool,
 }
 
+/// The newest mail one address sent to some inboxes, as
+/// [`EmailSearchSource::received_from`] reads it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ReceivedMail {
+    /// The address is the caller's own: one of the inboxes they read.
+    OwnInbox,
+    /// The index the read walks is missing or not valid yet.
+    IndexMissing,
+    /// The messages, newest first.
+    Messages(Vec<ReceivedMessage>),
+}
+
+/// One message received from a sender.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ReceivedMessage {
+    pub thread_id: Uuid,
+    /// When it was received, the time the index sorts it by.
+    pub received_at: DateTime<Utc>,
+}
+
 /// Reads the threads a filter reaches, for the caller.
 pub trait EmailSearchSource {
     /// Threads granted to the caller's sources outside `own_link_ids`,
@@ -311,6 +333,28 @@ pub trait EmailSearchSource {
         &self,
         link_ids: &[Uuid],
     ) -> impl Future<Output = Result<Vec<String>, Report>> + Send;
+
+    /// The newest messages the `sender` sent to its inboxes before `before`,
+    /// at most `limit`, newest first: mail neither sent from those inboxes
+    /// nor a draft.
+    fn received_from(
+        &self,
+        sender: &SenderSearch,
+        before: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> impl Future<Output = Result<ReceivedMail, Report>> + Send;
+
+    /// The threads of the `sender`'s inboxes holding a message they sent as
+    /// it at or after `after` and before `before`, or a draft from it, or
+    /// `None` when more than `limit` sent messages or drafts lie there to
+    /// look through.
+    fn own_mail_threads(
+        &self,
+        sender: &SenderSearch,
+        after: DateTime<Utc>,
+        before: Option<DateTime<Utc>>,
+        limit: usize,
+    ) -> impl Future<Output = Result<Option<Vec<Uuid>>, Report>> + Send;
 }
 
 pub struct EmailSearchService<S>(pub S);

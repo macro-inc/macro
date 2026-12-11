@@ -1131,6 +1131,9 @@ pub(crate) struct ApiContext {
     pub search_term_matching: Arc<dyn search_service_core::term_matching::TermMatchingRollout>,
     /// Each caller's unified search lane, shared by both search mounts.
     pub search_lanes: Arc<search_service_core::search_lanes::SearchLanes>,
+    /// Whether the index a sender search's window reads is ready on the
+    /// read-only pool, shared by both search mounts.
+    pub sender_window_index: search_service_outbound::email_search::SenderWindowIndex,
     /// The search allowance each account's user API keys share, in Redis.
     pub api_key_search_buckets: Arc<dyn search_service_core::search_allowance::SearchTokenBuckets>,
     /// The people a name typed after a search operator names, by the same
@@ -1368,6 +1371,7 @@ impl From<&ApiContext> for SearchHandlerState<DssSearchAdapters> {
                 ),
                 db: ctx.readonly_db.clone(),
                 opensearch_client: ctx.opensearch_client.clone(),
+                sender_window_index: ctx.sender_window_index.clone(),
                 agent_session_search_metadata: Arc::new(AgentSessionSearchMetadataServiceImpl::new(
                     PgAgentSessionRepo::new(
                         ctx.db.clone(),

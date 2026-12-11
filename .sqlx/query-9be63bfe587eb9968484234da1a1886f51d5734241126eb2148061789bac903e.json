@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT COALESCE(\n            (SELECT i.indisvalid AND i.indisready\n             FROM pg_index i\n             WHERE i.indexrelid = to_regclass($1)),\n            FALSE\n        ) AS \"ready!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "ready!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "9be63bfe587eb9968484234da1a1886f51d5734241126eb2148061789bac903e"
+}

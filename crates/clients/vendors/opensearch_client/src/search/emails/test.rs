@@ -131,6 +131,7 @@ fn test_email_search_args_quoted_phrase_uses_phrase_query_in_sqs() -> anyhow::Re
         text_conditions: vec![],
         label_conditions: vec![],
         sender_condition: None,
+        narrowed_sender: None,
         exclude_thread_ids: vec![],
         sent_after_millis: None,
         sent_before_millis: None,
@@ -178,6 +179,7 @@ fn test_email_search_args_build_injects_simple_query_string() -> anyhow::Result<
         text_conditions: vec![],
         label_conditions: vec![],
         sender_condition: None,
+        narrowed_sender: None,
         exclude_thread_ids: vec![],
         sent_after_millis: None,
         sent_before_millis: None,
@@ -1444,5 +1446,84 @@ fn a_sender_condition_matches_mail_from_any_of_its_addresses() -> anyhow::Result
             .any(|clause| clause.to_string().contains("ana@example.org")),
         "{json}"
     );
+    Ok(())
+}
+
+fn from_condition(text: &str, exclude: bool) -> EmailTextCondition {
+    EmailTextCondition {
+        fields: EmailTextFields::From,
+        text: text.to_string(),
+        exclude,
+    }
+}
+
+fn from_query(narrowed_sender: Option<NarrowedSender>) -> anyhow::Result<serde_json::Value> {
+    Ok(EmailQueryBuilder::new(Vec::new())
+        .inbox_link_ids(vec!["own-link".to_string()])
+        .text_conditions(vec![
+            from_condition("Ana@example.com", false),
+            from_condition("bea@example.com", true),
+        ])
+        .narrowed_sender(narrowed_sender)
+        .build_bool_query()?
+        .build()
+        .to_json())
+}
+
+#[test]
+fn a_narrowed_sender_matches_its_own_mail_in_its_threads_and_other_mail_as_before()
+-> anyhow::Result<()> {
+    let plain = from_query(None)?;
+    let matched = plain["bool"]["must"]
+        .as_array()
+        .and_then(|must| must.first())
+        .cloned()
+        .expect("the from: condition");
+
+    let narrowed = from_query(Some(NarrowedSender {
+        condition_text: "Ana@example.com".to_string(),
+        address: "ana@example.com".to_string(),
+        thread_ids: vec!["thread-1".to_string(), "thread-2".to_string()],
+    }))?;
+
+    assert_eq!(
+        narrowed["bool"]["must"],
+        json!([{ "bool": {
+            "minimum_should_match": 1,
+            "should": [
+                { "bool": {
+                    "must": [matched],
+                    "filter": [{ "terms": { "entity_id": ["thread-1", "thread-2"] } }],
+                } },
+                { "bool": {
+                    "must": [matched],
+                    "must_not": [{ "term": { "sender": "ana@example.com" } }],
+                } },
+                { "bool": {
+                    "must": [matched],
+                    "must_not": [{ "exists": { "field": "sent_at_millis" } }],
+                } },
+            ],
+        } }]),
+        "{narrowed}"
+    );
+    assert_eq!(
+        narrowed["bool"]["must_not"], plain["bool"]["must_not"],
+        "the excluded sender stays as it was"
+    );
+    Ok(())
+}
+
+#[test]
+fn only_the_condition_a_sender_names_is_narrowed() -> anyhow::Result<()> {
+    let plain = from_query(None)?;
+    for condition_text in ["ana@example.com", "bea@example.com"] {
+        let narrowed = from_query(Some(NarrowedSender {
+            condition_text: condition_text.to_string(),
+            address: condition_text.to_lowercase(),
+            thread_ids: vec!["thread-1".to_string()],
+        }))?;
+        assert_eq!(narrowed, plain, "{condition_text}");
+    }
     Ok(())
 }

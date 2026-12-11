@@ -29,6 +29,30 @@ pub struct EmailTextCondition {
     pub exclude: bool,
 }
 
+/// The mail of one sender narrowed to some of its threads. A message whose
+/// sender is `address`, exactly, matches the `from:` condition only in one of
+/// `thread_ids`; mail whose other sender address or name that condition
+/// matches is not narrowed. The index sorts every match by a time it cannot
+/// skip by, so a busy sender's newest threads are read elsewhere instead.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NarrowedSender {
+    /// The text of the `From` condition narrowed, as that condition carries it.
+    pub condition_text: String,
+    /// The sender's address, lowercased as the index stores it.
+    pub address: String,
+    /// The threads the sender's own mail may match in.
+    pub thread_ids: Vec<String>,
+}
+
+impl NarrowedSender {
+    /// Whether `condition` is the one narrowed.
+    pub fn narrows(&self, condition: &EmailTextCondition) -> bool {
+        condition.fields == EmailTextFields::From
+            && !condition.exclude
+            && condition.text == self.condition_text
+    }
+}
+
 /// Messages whose sender's address is one of `addresses`, exactly, never one
 /// that only contains it or a display name holding it; or, with `exclude`,
 /// from none of them.

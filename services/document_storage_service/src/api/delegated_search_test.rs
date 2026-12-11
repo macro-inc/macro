@@ -278,6 +278,7 @@ fn state(
             crm: UnusedCrmSearch,
             db: readonly_pool::ReadOnlyPool(pool.clone()),
             opensearch_client: index,
+            sender_window_index: Default::default(),
             agent_session_search_metadata: std::sync::Arc::new(NoSessions),
             people_names: std::sync::Arc::new(NoPeople),
             calendar_event_labels: std::sync::Arc::new(NoLabels),

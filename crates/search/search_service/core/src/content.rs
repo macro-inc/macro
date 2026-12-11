@@ -1,6 +1,7 @@
 //! The content source of a unified search: one OpenSearch query across every
 //! content index the search reaches, with email hits checked against the
-//! thread states the request asked for.
+//! thread states the request asked for, or one sender's mail narrowed to its
+//! newest threads.
 
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
 use opensearch_types::OpenSearchEntityType;
@@ -10,6 +11,7 @@ use rootcause::Report;
 use search_cursor_types::SearchCursorOption;
 
 use crate::email_search::{EmailSearchService, EmailSearchSource, ThreadStates};
+use crate::sender_narrowing::{SenderSearch, read_sender_narrowed, record_sender_rounds};
 use crate::unified_page::{ContentHits, read_until_page_kept};
 
 /// The index of searchable content across entity types.
@@ -36,24 +38,45 @@ pub enum ContentSearchError<IndexError> {
 
 /// Search `index` from `args.cursor`. When email hits must meet `states`,
 /// keep only those whose thread does (see [`read_until_page_kept`]) and record
-/// on the current span how many pages and threads that took.
+/// on the current span how many pages and threads that took. A search of one
+/// `sender`'s mail reads it narrowed to the sender's newest threads (see
+/// [`read_sender_narrowed`]) and records how.
 pub async fn search_content<Index: ContentIndex, Source: EmailSearchSource>(
     index: &Index,
     email_search: &EmailSearchService<Source>,
     user_id: &MacroUserId<Lowercase<'_>>,
     args: UnifiedSearchArgs,
     states: &ThreadStates,
+    sender: Option<&SenderSearch>,
 ) -> Result<ContentHits, ContentSearchError<Index::Error>> {
-    if states.is_empty() || !args.search_indices.contains(&OpenSearchEntityType::Emails) {
+    let searches_emails = args.search_indices.contains(&OpenSearchEntityType::Emails);
+    if let Some(sender) = sender.filter(|_| searches_emails && states.is_empty()) {
+        let (content, rounds) = read_sender_narrowed(
+            args,
+            sender,
+            |args| async move {
+                index
+                    .search_unified(args)
+                    .await
+                    .map_err(ContentSearchError::Index)
+            },
+            |before, limit| email_search.0.received_from(sender, before, limit),
+            |after, before, limit| {
+                email_search
+                    .0
+                    .own_mail_threads(sender, after, before, limit)
+            },
+        )
+        .await?;
+        record_sender_rounds(&tracing::Span::current(), &rounds);
+        return Ok(content);
+    }
+    if states.is_empty() || !searches_emails {
         let (hits, cursor) = index
             .search_unified(args)
             .await
             .map_err(ContentSearchError::Index)?;
-        return Ok(ContentHits {
-            hits,
-            cursor,
-            email_states_checked: false,
-        });
+        return Ok(ContentHits::unbounded(hits, cursor));
     }
 
     let (content, rounds) = read_until_page_kept(
