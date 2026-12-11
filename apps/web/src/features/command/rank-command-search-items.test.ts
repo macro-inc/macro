@@ -1011,7 +1011,207 @@ describe('people outside the team', () => {
     ]);
   });
 
-  it('keeps the team’s server-matched rows ahead of people outside the team', () => {
+  it('lists a DM with someone outside the team whose name starts with the query before mail whose name doesn’t match', () => {
+    const thread = (
+      id: string,
+      subject: string,
+      at: number,
+      sender = ''
+    ): EntityItem => ({
+      id,
+      kind: 'entity',
+      bucket: 'email',
+      searchText: sender ? `${subject} | ${sender}` : subject,
+      sortTimestamp: at,
+      timestamps: { updatedAt: new Date(at) },
+      data: {
+        type: 'email',
+        id,
+        name: subject,
+        ownerId: 'owner',
+        isRead: true,
+        isDraft: false,
+        isImportant: false,
+        done: false,
+      },
+    });
+    const items = [
+      thread('mail-1', 'Quarterly plan', NOW),
+      thread('mail-2', 'Invoice March', NOW - DAY),
+      note('named', 'Users onboarding', NOW - 30 * DAY),
+      dm('outside-dm', 'User Zero', [VIEWER, 'userzero']),
+      thread('mail-3', 'Weekly update', NOW - 2 * DAY),
+      // Matched through its sender, not its own name.
+      thread(
+        'from-zero',
+        'Quarterly numbers',
+        NOW - 3 * DAY,
+        'User Zero | userzero@example.com'
+      ),
+    ];
+
+    expect(rank(items, 'user')).toEqual([
+      'named',
+      'outside-dm',
+      'from-zero',
+      'mail-1',
+      'mail-2',
+      'mail-3',
+    ]);
+    expect(rank(items, 'userzero').slice(0, 2)).toEqual([
+      'outside-dm',
+      'from-zero',
+    ]);
+  });
+
+  it('lists a channel found only by a member’s address after a person outside the team named by it', () => {
+    const items = [
+      withMembers(channel('launch', 'Launch', NOW), [
+        VIEWER,
+        'macro|rivera@example.com',
+      ]),
+      {
+        ...messagedPerson('macro|rivera@example.com', 'Jacob Rivera'),
+        searchText: 'Jacob Rivera | rivera@example.com',
+      },
+    ];
+
+    expect(rank(items, 'rivera@')).toEqual([
+      'macro|rivera@example.com',
+      'launch',
+    ]);
+  });
+
+  it('lists a team row matched by letters spread across its name after a person outside the team named by the query', () => {
+    const items = [
+      note('loose', 'Ultra secret report', NOW),
+      { ...person('outside', 'Userman Diaz'), personOrder: 0 },
+    ];
+    const order = rankCommandSearchItems(items, 'user', {
+      preserveAdditionalEntityMatches: false,
+      teammateIds: TEAM,
+      viewerId: VIEWER,
+    }).map((item) => item.id);
+
+    // Without the cache's extra matches, the loose note is listed only
+    // because the menu's matcher accepts it.
+    expect(order).toEqual(['outside', 'loose']);
+  });
+
+  it('counts letters typed across a name’s words as a name match only from a word’s start', () => {
+    const items = [
+      note('across', 'Kate Allen notes', NOW),
+      note('joined', 'Team Allen notes', NOW - DAY),
+      { ...person('outside', 'Teamallen Ortiz'), personOrder: 0 },
+    ];
+    const order = rankCommandSearchItems(items, 'teamallen', {
+      preserveAdditionalEntityMatches: false,
+      teammateIds: TEAM,
+      viewerId: VIEWER,
+    }).map((item) => item.id);
+
+    expect(order).toEqual(['joined', 'outside']);
+    expect(
+      rankCommandSearchItems(items, 'tea', {
+        preserveAdditionalEntityMatches: false,
+        teammateIds: TEAM,
+        viewerId: VIEWER,
+      }).map((item) => item.id)
+    ).toEqual(['joined', 'outside', 'across']);
+  });
+
+  it('lists a company found by its domain before the contacts at that domain', () => {
+    const company: CommandMenuItem = {
+      id: 'acme',
+      kind: 'entity',
+      bucket: 'crm_company',
+      searchText: 'Acme Corp | acmecorp.example',
+      sortTimestamp: NOW - DAY,
+      timestamps: { updatedAt: new Date(NOW - DAY) },
+      data: {
+        id: 'acme',
+        type: 'crm_company',
+        name: 'Acme Corp',
+        teamId: 'team',
+        ownerId: 'team',
+        hidden: false,
+        domains: [
+          { id: 'domain', companyId: 'acme', domain: 'acmecorp.example' },
+        ],
+      },
+    };
+    const items = [
+      {
+        ...contact('jane', 'Jane Roe'),
+        searchText: 'Jane Roe | jane@acmecorp.example',
+      },
+      company,
+    ];
+
+    expect(rank(items, 'acmecorp.example')).toEqual(['acme', 'jane']);
+  });
+
+  it('lists a DM with a teammate found by their address before a person outside the team', () => {
+    const items = [
+      {
+        ...contact('outside', 'Lena Stone'),
+        searchText: 'Lena Stone | lena@example.org',
+      },
+      dm('lena-dm', 'Lena Park', [VIEWER, 'macro|lena@example.com']),
+    ];
+
+    expect(rank(items, 'lena@exa')).toEqual(['lena-dm', 'outside']);
+  });
+
+  it('lists the team’s name matches, then outside ones, then the team’s rows matched otherwise, then outside ones', () => {
+    const items = [
+      contact('outside-server', 'Dana Diaz', NOW),
+      note('team-server', 'Quarterly plan', NOW - DAY),
+      dm('outside-dm', 'Jacob Rivera', [VIEWER, 'rivera']),
+      note('team-named', 'Jacob onboarding', NOW - 30 * DAY),
+    ];
+
+    expect(rank(items, 'jacob', ['outside-server'])).toEqual([
+      'team-named',
+      'outside-dm',
+      'team-server',
+      'outside-server',
+    ]);
+  });
+
+  it('lists a person outside the team the ranking left out after the team’s rows matched otherwise', () => {
+    const items = [
+      // The people search matched them by an alias; the menu's matcher does not.
+      { ...person('outside', 'Jordan Lee'), personOrder: 0 },
+      { ...person('baker', 'Baker Sam'), personOrder: 1 },
+      // Matched by the server, not by the menu's own matcher.
+      note('server-note', 'Quarterly plan', NOW - DAY),
+    ];
+
+    expect(rank(items, 'baker sam')).toEqual([
+      'baker',
+      'server-note',
+      'outside',
+    ]);
+  });
+
+  it('keeps a person the ranking left out where they were when nobody is outside the team', () => {
+    const items = [
+      // The people search matched them by an alias; the menu's matcher does not.
+      { ...person('alias-person', 'Jordan Lee'), personOrder: 0 },
+      note('content-note', 'Quarterly plan', NOW),
+    ];
+
+    expect(
+      rankCommandSearchItems(items, 'baker', {
+        preserveAdditionalEntityMatches: true,
+        teammateIds: new Set(),
+        viewerId: VIEWER,
+      }).map((item) => item.id)
+    ).toEqual(['content-note', 'alias-person']);
+  });
+
+  it('lists a person outside the team whose name matches before the team’s rows only the server matched', () => {
     const items = [
       { ...person('outside', 'Jacob Diaz'), personOrder: 0 },
       // Matched by the server, not by the menu's own matcher.
@@ -1020,9 +1220,9 @@ describe('people outside the team', () => {
     ];
 
     expect(rank(items, 'jacob', ['baker'])).toEqual([
+      'outside',
       'server-note',
       'baker',
-      'outside',
     ]);
   });
 
@@ -1089,17 +1289,17 @@ describe('people outside the team', () => {
       'adams',
       'note',
       'outside-adams',
-      'server-note',
       'outside-other',
+      'server-note',
     ]);
     expect(rank(items, 'jacob.adams@example.com')[0]).toBe('outside-adams');
     // One word is a first name many people share: no exception.
     expect(rank(items, 'jacob')).toEqual([
       'adams',
       'note',
-      'server-note',
       'outside-adams',
       'outside-other',
+      'server-note',
     ]);
   });
 

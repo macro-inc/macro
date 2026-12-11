@@ -292,7 +292,7 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
     preservedIds?: ReadonlySet<string>;
     /** Members of the viewer's team. Their people rows and one-to-one
      * conversations lead other rows that match equally well, and people
-     * outside the team follow every row from it. */
+     * outside the team follow every row from it that matches by name. */
     teammateIds?: ReadonlySet<string>;
     viewerId?: string;
   }
@@ -354,6 +354,39 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
   );
   const outside = (item: CommandMenuItem) =>
     outsidePerson(item) && !namedOutsider(item);
+  // Whether every typed word is in the row's own name: a person's names and
+  // addresses, a one-to-one DM's person, a company's name and domains, any
+  // other row's title. Commands and the menu's own rows are matched by their
+  // keywords and the query itself.
+  const ownName = (item: CommandMenuItem) => {
+    if (
+      item.kind === 'entity' &&
+      directMessageRecipient(item, options.viewerId)
+    )
+      return [
+        item.searchText,
+        ...quickAccessMemberAddresses(item, options.viewerId),
+      ].join(' ');
+    if (
+      isPeopleItem(item) ||
+      item.kind === 'user' ||
+      item.bucket === 'crm_company'
+    )
+      return item.searchText;
+    return displayName(item);
+  };
+  const ownNameMatch = perRow<CommandMenuItem>((item) => {
+    if (item.kind !== 'entity' && item.kind !== 'user') return true;
+    const name = normalizeNameText(ownName(item));
+    const missing = prepared.parts.filter((part) => !name.includes(part));
+    if (!missing.length) return true;
+    // Typed without its spaces, `userzero` names User Zero.
+    const words = name.split(/[^\p{Alphabetic}\p{Number}]+/u).filter(Boolean);
+    const joined = words.map((_, at) => words.slice(at).join(''));
+    return missing.every((part) =>
+      joined.some((rest) => rest.startsWith(part))
+    );
+  });
   // People the viewer never talked to (no teammate and no direct message),
   // and those exactly named people outside the team.
   const isStranger = perRow<CommandMenuItem>(
@@ -446,8 +479,9 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
     options.preservedIds?.has(item.id) ||
     (options.preserveAdditionalEntityMatches && item.kind === 'entity');
   // Cache search accepts broader subsequences than the menu's fuzzy matcher.
-  // Keep these additional matches reachable after the regular ranked results,
-  // and people outside the team after the team's additional matches too.
+  // Keep these additional matches reachable after every name match, people
+  // outside the team's included, and people outside the team after the
+  // team's additional matches too.
   const matchedIds = new Set(ranked.map((item) => item.id));
   const additional =
     options.preserveAdditionalEntityMatches || options.preservedIds?.size
@@ -467,5 +501,35 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
       items.filter((item) => outside(item) === isOutside),
       nameRank
     );
-  return [...side(false), ...side(true)];
+  // Each side lists its name matches, then the rest: rows only the cache or
+  // the server matched, and rows the menu matched through other text (a
+  // mail's sender, a channel's members) or by letters spread across a name.
+  // People the window holds but the ranking left out stay where that side
+  // put them: with the row they follow, or with the rest when it lists no
+  // window person.
+  const additionalIds = new Set(additional.map((item) => item.id));
+  const leftOut = (item: T) =>
+    !matchedIds.has(item.id) && !additionalIds.has(item.id);
+  const split = (rows: T[]): [T[], T[]] => {
+    const anchored = rows.some(
+      (item) =>
+        'personOrder' in item &&
+        item.personOrder !== undefined &&
+        !leftOut(item)
+    );
+    const named: T[] = [];
+    const rest: T[] = [];
+    let previousNamed = false;
+    for (const item of rows) {
+      const isNamed: boolean = leftOut(item)
+        ? anchored && previousNamed
+        : matchedIds.has(item.id) && ownNameMatch(item);
+      (isNamed ? named : rest).push(item);
+      previousNamed = isNamed;
+    }
+    return [named, rest];
+  };
+  const [teamNamed, teamRest] = split(side(false));
+  const [outsideNamed, outsideRest] = split(side(true));
+  return [...teamNamed, ...outsideNamed, ...teamRest, ...outsideRest];
 }

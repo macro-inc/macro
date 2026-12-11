@@ -2077,16 +2077,28 @@ list: desktop and mobile should show one DM row, including after a same-email CR
 contact arrives, with its alias still searchable.
 
 People outside the viewer's team (email and CRM contacts, Macro users on other
-teams, and one-to-one DMs with them) list after every row from the team in
-Cmd+K and mobile name search, typed or not: after teammates, channels,
-documents and group DMs, even rows that only contain the query (before typing,
-ahead of the command catalog that ends the list). Among themselves they keep the
-usual order, people the viewer messages first. Typing such a person's exact
-email address, or a full name of two or more words, ranks them among the team's
+teams, and one-to-one DMs with them) list after the team's rows in Cmd+K and
+mobile name search. Typed, they follow every row from the team that matches by
+name: teammates, channels, documents and group DMs, even rows that only contain
+the query. A row matches by name when every typed word is in its own name, or
+runs across its words from the start of one (`userzero` for User Zero): a
+person's names and addresses, the person in a one-to-one DM, a company's name
+and domains, any other row's title.
+The rest follow every name match, an outside person's included, the team's
+first: rows only the cache's looser letter match or the server's content
+search found, rows the menu matched through other text (a mail's sender, a
+channel's member addresses), and rows it matched by letters spread across a
+name. Before typing, outside people follow the team's recent rows, ahead of
+the command catalog that ends the list. Among themselves they keep the usual
+order, people the viewer messages first. Typing such a person's exact email
+address, or a full name of two or more words, ranks them among the team's
 results where someone never messaged would rank, even when the viewer messages
-them. Verify with a team member and
-outside contacts sharing a first name, a one-letter query, the empty **All**
-list, a full name a teammate and an outside contact share, and an outside email.
+them. Verify with a team member and outside contacts sharing a first name, a
+one-letter query, the empty **All** list, a full name a teammate and an
+outside contact share, an outside email, a team document or channel whose name
+starts with an outside person's first letters (it stays above them), and on a
+phone that person's name typed whole and in part: their DM lists above mail
+from them and mail that doesn't match by name.
 
 The [desktop](media/command/deduplicated-person-desktop.png) and
 [phone](media/command/deduplicated-person-mobile.png) captures show a sample
