@@ -43,6 +43,7 @@ import {
   TASK_PROJECT_COLUMN,
   type TaskGridColumn,
   taskColumnCssName,
+  taskColumnFlipKey,
 } from './task-grid-template';
 
 /** What a task row gives each of its cells. Every field is live. */
@@ -171,6 +172,7 @@ export function TaskDueDateValue(props: { row: TaskCellRow }) {
 /** The grid slot of a cell that shows one property's value. */
 function PropertySlot(props: {
   column: string;
+  row: TaskCellRow;
   /** The slot's grid area, for a column whose id is not a CSS name. */
   area?: string;
   /** Draw the value as a narrow list does: people as avatars alone. */
@@ -181,6 +183,7 @@ function PropertySlot(props: {
     <Entity.Slot
       placement={props.area ?? props.column}
       data-column={props.column}
+      data-flip-key={taskColumnFlipKey(props.row.entity.id, props.column)}
       class={cn(
         'ms-2 flex items-center min-w-0 text-xs ph-no-capture @container/slot @max-[840px]/u-list:justify-center',
         props.avatarsOnly && 'task-avatars-only'
@@ -206,7 +209,7 @@ export const TASK_COLUMN_RENDERERS: Record<
       reverseSortId: 'due_date_latest',
     },
     Cell: (props) => (
-      <PropertySlot column="dueDate">
+      <PropertySlot column="dueDate" row={props.row}>
         <TaskDueDateValue row={props.row} />
       </PropertySlot>
     ),
@@ -214,7 +217,7 @@ export const TASK_COLUMN_RENDERERS: Record<
   initiative: {
     header: { narrowIcon: ProjectIcon },
     Cell: (props) => (
-      <PropertySlot column="initiative">
+      <PropertySlot column="initiative" row={props.row}>
         <ListPropertyValue
           entityId={props.row.entity.id}
           property={propertyOf(props.row, TASK_PROJECT_COLUMN)}
@@ -238,6 +241,7 @@ export const TASK_COLUMN_RENDERERS: Record<
       return (
         <PropertySlot
           column="assignees"
+          row={props.row}
           avatarsOnly={columns.personVariant('assignees') === 'avatar'}
         >
           <ListPropertyValue
@@ -260,6 +264,7 @@ export const TASK_COLUMN_RENDERERS: Record<
       <Entity.Slot
         placement="timestamp"
         data-column="timestamp"
+        data-flip-key={taskColumnFlipKey(props.row.entity.id, 'timestamp')}
         class="task-updated-cell ms-2 whitespace-nowrap text-xs text-right text-ink-extra-muted font-light"
       >
         <Show when={!props.row.hasNotifications}>
@@ -287,6 +292,7 @@ export const TASK_COLUMN_RENDERERS: Record<
         <Entity.Slot
           placement="createdBy"
           data-column="createdBy"
+          data-flip-key={taskColumnFlipKey(props.row.entity.id, 'createdBy')}
           class={cn(
             'task-creator-cell ms-2 flex items-center min-w-0 text-xs text-ink-muted ph-no-capture',
             avatarOnly() ? 'justify-end' : 'justify-start'
@@ -347,6 +353,7 @@ function CustomPropertyCell(props: {
   return (
     <PropertySlot
       column={props.column.id}
+      row={props.row}
       area={taskColumnCssName(props.column.id)}
     >
       <Show when={property()}>

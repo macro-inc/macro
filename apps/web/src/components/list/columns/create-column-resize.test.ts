@@ -25,12 +25,7 @@ afterEach(() => {
  * A handle for a column that is `startWidth` wide and takes 64px to 960px.
  * `log` is what the caller of the primitive hears, in order.
  */
-function mountHandle(
-  startWidth: number,
-  startSide?: 'left' | 'right',
-  maxGrow?: number
-) {
-  let side = startSide;
+function mountHandle(startWidth: number) {
   const log: string[] = [];
   const handle = document.createElement('div');
   document.body.append(handle);
@@ -46,10 +41,6 @@ function mountHandle(
       minWidth: 64,
       maxWidth: 960,
       startWidth: () => startWidth,
-      get side() {
-        return side;
-      },
-      ...(maxGrow === undefined ? {} : { maxGrow: () => maxGrow }),
       onPreview: (width) => log.push(`preview ${width}`),
       onCommit: (width) => log.push(`commit ${width}`),
     });
@@ -66,10 +57,6 @@ function mountHandle(
   return {
     log,
     captured,
-    /** Moves the handle to the column's other side, as a new layout does. */
-    setSide: (next: 'left' | 'right') => {
-      side = next;
-    },
     press: (clientX: number) => pointer('pointerdown', clientX),
     move: (clientX: number) => pointer('pointermove', clientX),
     release: (clientX: number) => pointer('pointerup', clientX),
@@ -190,61 +177,6 @@ it('ends a drag when its owner is disposed', () => {
   vi.advanceTimersToNextFrame();
 
   expect(handle.log).toEqual(['preview 184', 'preview undefined']);
-});
-
-it('widens a column whose left side moves as the pointer drags its handle left', () => {
-  const handle = mountHandle(144, 'left');
-
-  handle.press(500);
-  handle.move(460);
-  vi.advanceTimersToNextFrame();
-  handle.release(470);
-
-  expect(handle.log).toEqual(['preview 184', 'commit 174']);
-});
-
-it('widens a column by no more than it may grow, and still narrows it freely', () => {
-  const handle = mountHandle(144, 'left', 30);
-
-  handle.press(500);
-  handle.move(400);
-  vi.advanceTimersToNextFrame();
-  handle.release(420);
-  handle.press(500);
-  handle.release(560);
-
-  expect(handle.log).toEqual(['preview 174', 'commit 174', 'commit 84']);
-});
-
-it('keeps the side a drag started on when the handle changes sides under it', () => {
-  const handle = mountHandle(144, 'left');
-
-  handle.press(500);
-  handle.move(460);
-  vi.advanceTimersToNextFrame();
-  handle.setSide('right');
-  handle.move(440);
-  vi.advanceTimersToNextFrame();
-  handle.release(440);
-  // The next drag is on the right side.
-  handle.press(500);
-  handle.release(440);
-
-  expect(handle.log).toEqual([
-    'preview 184',
-    'preview 204',
-    'commit 204',
-    'commit 84',
-  ]);
-});
-
-it('makes the column wider on Right and narrower on Left, whichever side the handle is on', () => {
-  const handle = mountHandle(144, 'left');
-
-  handle.key('ArrowRight');
-  handle.key('ArrowLeft');
-
-  expect(handle.log).toEqual(['commit 152', 'commit 136']);
 });
 
 it('makes the column 8px narrower on Left and 8px wider on Right, within its limits', () => {

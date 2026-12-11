@@ -17,14 +17,14 @@ export type ListColumnResize = ColumnResizeOptions & {
 };
 
 /**
- * The strip that resizes a header's column, on the side of the column that
- * a resize moves (`side`): drag it, press Left or Right on it, or
- * double-click it.
+ * The strip on a header's right edge that resizes its column: drag it, press
+ * Left or Right on it, or double-click it. A thin line on the edge shows
+ * where it is, and takes the accent color on hover, on focus and in a drag.
  *
  * It fills the height of its header, so the header is `relative` and as tall
  * as its row. The header also keeps its gap from the column before it as
- * padding, not as a margin: its box then starts where the column does, and
- * a header that clips its overflow does not cut off a handle on the left.
+ * padding, not as a margin: its box then starts and ends where the column
+ * does.
  */
 export function ListColumnResizeHandle(
   props: ListColumnResize & { label: string }
@@ -42,10 +42,7 @@ export function ListColumnResizeHandle(
       // With the focus here, Left and Right resize: an app hotkey on those
       // keys, such as the list's collapse and expand, must not run first.
       data-owns-keyboard
-      class={cn(
-        'absolute inset-y-0 z-1 w-1.5 cursor-col-resize touch-none select-none outline-none hover:bg-accent/40 focus-visible:bg-accent/40',
-        props.side === 'left' ? 'left-0' : 'right-0'
-      )}
+      class="group/resize absolute inset-y-0 right-0 z-1 w-1.5 cursor-col-resize touch-none select-none outline-none hover:bg-accent/40 focus-visible:bg-accent/40 active:bg-accent/40"
       // Native listeners: what they stop also never reaches a native listener
       // of the header, so a resize is no sort click and no header drag.
       on:pointerdown={resize.onPointerDown}
@@ -64,7 +61,12 @@ export function ListColumnResizeHandle(
         event.stopPropagation();
         props.onReset();
       }}
-    />
+    >
+      <div
+        aria-hidden="true"
+        class="pointer-events-none absolute inset-y-2 right-0 w-px bg-edge group-hover/resize:bg-accent group-focus-visible/resize:bg-accent group-active/resize:bg-accent"
+      />
+    </div>
   );
 }
 
@@ -92,7 +94,7 @@ export type ListColumnHeaderProps = {
   /** Shows `narrowIcon` at every width, with the label in its tooltip. */
   iconOnly?: boolean;
   onWidthChange?: (width: number) => void;
-  /** Draws a resize handle on the side of the header that a resize moves. */
+  /** Draws a resize handle on the header's right edge. */
   resize?: ListColumnResize;
   /** Lets a person move the header's column. */
   drag?: ListColumnDrag;

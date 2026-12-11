@@ -16,19 +16,27 @@
   --task-tree-step: 1.75rem;
 }
 
-/* Include spacing inside visible tracks so hidden columns leave no grid gaps. */
-.task-grid-row.task-grid-icon-creator {
+/* Include spacing inside visible tracks so hidden columns leave no grid gaps.
+   A task list in table mode has the same widths on its root: they are its
+   columns' reference widths, which set the title's width
+   (`taskColumnWidthVariables`). */
+.task-grid-row.task-grid-icon-creator,
+.task-list-table {
   --task-col-assignees: 9.5rem;
   --task-col-due-date: 9rem;
   --task-col-created-by: 2rem;
   --task-col-timestamp: calc(max(3.5rem, var(--task-updated-header-width, 4rem)) + 0.5rem);
   --task-col-initiative: 8.5rem;
+}
+
+.task-grid-row.task-grid-icon-creator {
   column-gap: 0;
   transition: grid-template-columns 160ms ease;
 }
 
 /* With start dates the Due date cell can hold a range. */
-.task-grid-row.task-grid-icon-creator.task-grid-dates {
+.task-grid-row.task-grid-icon-creator.task-grid-dates,
+.task-list-table.task-grid-dates {
   --task-col-due-date: 10.5rem;
 }
 
@@ -121,13 +129,25 @@
   transition: none;
 }
 
-/* A list with a stored layout scrolls sideways once its columns and the
-   title's 16rem no longer fit: everything in the list's scroller is at least
-   as wide as a row's tracks (`--task-table-tracks-width`, from the list root)
-   plus 1.5rem, the padding at both ends of a row and of the header. The
-   header is in the scroller too, so one scroll moves it with the rows. */
+/* A row is wider than the list by as much as its columns are wider than
+   their reference widths (`--task-table-overflow`, from the list root), so
+   the title keeps its width and the columns after a wider one move right.
+   Past the list's edge they are cut off, until the list scrolls sideways. */
+.task-list-table:not(.task-list-sideways) .task-grid-row {
+  min-width: calc(100% + var(--task-table-overflow));
+}
+
+/* A list with a stored layout scrolls sideways once its row no longer fits:
+   everything in the list's scroller is as wide as a row grown by its
+   columns' overflow, and at least as wide as its tracks with the title at
+   16rem (`--task-table-tracks-width`), plus 1.5rem, the padding at both ends
+   of a row and of the header. The header is in the scroller too, so one
+   scroll moves it with the rows. */
 .task-list-sideways [data-list-viewport] > * {
-  min-width: calc(var(--task-table-tracks-width) + 1.5rem);
+  min-width: max(
+    calc(var(--task-table-tracks-width) + 1.5rem),
+    calc(100% + var(--task-table-overflow))
+  );
 }
 
 /* A cell that spans its row (a group header, a section label, a group's
@@ -153,7 +173,10 @@
    A task row pins one box that holds both cells, `.task-pinned-cells`, and
    not each cell: Chrome gives every sticky element a compositor layer, and
    the time of its layer pass in a scroll down grows with their number. The
-   header is one row, so its two cells stick on their own. */
+   header is one row, so its two cells stick on their own.
+
+   Each pinned box starts at the scroller's left edge, so it is already in
+   its pinned place at rest and a sideways scroll never moves it. */
 .task-list-sideways .task-pinned-cells,
 .task-list-sideways .task-grid-row > [data-column='indicator'],
 .task-list-sideways .task-grid-row > [data-column='content'] {
@@ -196,11 +219,18 @@
   --task-row-fill: inherit;
 }
 
-.task-list-sideways .task-pinned-cells {
-  background-image: linear-gradient(
-    var(--task-row-fill),
-    var(--task-row-fill)
-  );
+/* The fill is drawn as the row draws it, from the row's left edge with its
+   rounded corners, over the box's square panel. */
+.task-list-sideways .task-pinned-cells::before {
+  --task-row-fill: inherit;
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline: 0.25rem 0;
+  border-start-start-radius: var(--radius-xl);
+  border-end-start-radius: var(--radius-xl);
+  background-color: var(--task-row-fill);
+  content: '';
 }
 
 /* The box takes the two cells' tracks and lays them out as the grid did:
@@ -210,13 +240,21 @@
   grid-column: 1 / content-end;
 }
 
-/* A row's first pinned box reaches 0.25rem into the row's padding, so a
-   pinned checkbox keeps 0.25rem from the list's edge. The header's checkbox
-   cell reaches as far, so its title stays over the rows' titles. */
+/* A row's pinned box reaches back over the row's padding (0.5rem) and its
+   margin (0.25rem) to the scroller's edge, so it rests where it sticks and
+   never moves on a sideways scroll. It also covers the row's 0.125rem above
+   and below, so the edges of rows that touch join. The header's checkbox
+   cell reaches back over the header's 0.75rem of padding, so its title stays
+   over the rows' titles. */
 .task-list-sideways .task-pinned-cells,
 .task-list-sideways .task-grid-row > [data-column='indicator'] {
-  margin-inline-start: -0.25rem;
-  padding-inline-start: 0.25rem;
+  margin-inline-start: -0.75rem;
+  padding-inline-start: 0.75rem;
+}
+
+.task-list-sideways .task-pinned-cells {
+  margin-block: -0.125rem;
+  padding-block: 0.125rem;
 }
 
 .task-list-sideways .task-pinned-cells > [data-column='indicator'] {
@@ -235,13 +273,13 @@
   align-items: center;
 }
 
-/* In the header the title sticks past the checkbox cell's 1.25rem and its
-   own 0.5rem margin, and covers that margin. */
+/* In the header the title sticks past the checkbox cell's 0.75rem of
+   padding and 1.25rem, and its own 0.5rem margin, and covers that margin. */
 .task-list-sideways
   .task-grid-row
   > [data-column='indicator']
   + [data-column='content'] {
-  left: 1.75rem;
+  left: 2.25rem;
 }
 
 .task-list-sideways
@@ -256,28 +294,35 @@
   content: '';
 }
 
-/* A hairline at the pinned title's right edge once the list is scrolled
-   sideways. `TaskList` sets the class. */
-.task-list-scrolled .task-pinned-cells,
-.task-list-scrolled .task-grid-row > [data-column='content'] {
-  box-shadow: 1px 0 0 0 var(--color-edge-muted);
+/* One line at the pinned title's right edge once the list is scrolled
+   sideways, from the header down through every row. `TaskList` sets the
+   class. A row's part runs on below the row, through what the row holds
+   under it (search matches), and is cut at the row's edge; the header's
+   reaches over the gap above the first row. */
+.task-list-scrolled .task-pinned-cells::after,
+.task-list-scrolled .task-grid-row > [data-column='content']::after {
+  position: absolute;
+  top: 0;
+  bottom: -100vh;
+  left: 100%;
+  width: 1px;
+  background-color: var(--color-edge);
+  content: '';
+}
+
+.task-list-scrolled .task-grid-row > [data-column='content']::after {
+  bottom: -0.25rem;
 }
 
 /* A pinned title is positioned, so its thread lines and its drop line
-   measure from it and not from the row. They still span the row: its
-   0.125rem of padding above, and for the thread lines everything below, cut
-   at the row's edge. */
+   measure from it and not from the row. The box spans the row, so they do
+   too: the thread lines run on below it, cut at the row's edge. */
 .task-list-sideways .soup-list-entity {
   overflow-y: clip;
 }
 
 .task-list-sideways .task-tree-rails {
-  top: -0.125rem;
   bottom: -100vh;
-}
-
-.task-list-sideways .task-tree-drop-column {
-  inset-block: -0.125rem;
 }
 
 /* Other grid hosts hide Created By in medium containers. */

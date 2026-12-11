@@ -894,6 +894,17 @@ loading, every control is as the other sections describe it.
   avatars alone below that. Each header shows its label or its icon to
   match. An unmodified list keeps Created by as the avatar at the row's end.
 - The custom properties load when the menu first opens, not with the list.
+- Desktop and tablet: drag the thin line at a column header's right edge to
+  resize the column (Left and Right on the focused handle change it by 8px; a
+  double-click gives the default width; Escape cancels a drag). The columns
+  after it move with the edge. The title and the columns before it stay put,
+  and the list scrolls sideways once the columns are wider than the pane.
+  Scrolled sideways, the checkbox and title stay exactly in place over the
+  columns, with one line at the title's edge from the header down through
+  every row.
+  A column moved by its header (a drag, Alt+Left and Alt+Right, or the
+  header menu's Move left and Move right) glides to its new place with the columns it passes, header and cells together;
+  nothing glides for a person who prefers reduced motion.
 - The layout is stored on the device for the signed-in person
   (`macro:tasks:columns:v1:<user id>` in local storage) and is shared by all
   their task lists; a saved view stores its own. Two task lists open at once

@@ -103,10 +103,9 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
       atRest.assigneesHeader
     );
     expect(await headerOffset('Stage', stage)).toBe(atRest.stageHeader);
-    // The title gave up 8px of the row's 12px of padding (the pinned box
-    // keeps the rest), and so did its header.
-    expect(await left(title)).toBe(atRest.title - 8);
-    expect(await left(header('Task'))).toBe(atRest.taskHeader - 8);
+    // The title and its header stay exactly in place.
+    expect(await left(title)).toBe(atRest.title);
+    expect(await left(header('Task'))).toBe(atRest.taskHeader);
     await expect(title).toBeInViewport({ ratio: 1 });
     await expect(header('Task')).toBeInViewport({ ratio: 1 });
     expect(await left(groupHeader)).toBe(atRest.groupHeader);
@@ -122,19 +121,25 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
         const pinned = top?.closest('[data-column]');
         const taskRow = dueDate.closest('[role="row"]');
         let backdrop: CSSStyleDeclaration | undefined;
+        let pinnedBox: Element | undefined;
         for (
           let element = pinned;
           element && element !== taskRow && !backdrop;
           element = element.parentElement
         ) {
           const style = getComputedStyle(element);
-          if (style.backgroundColor !== 'rgba(0, 0, 0, 0)') backdrop = style;
+          if (style.backgroundColor !== 'rgba(0, 0, 0, 0)') {
+            backdrop = style;
+            pinnedBox = element;
+          }
         }
         return {
           column: pinned?.getAttribute('data-column'),
           backdrop: backdrop !== undefined,
-          fill: backdrop?.backgroundImage,
-          edge: backdrop?.boxShadow,
+          fill:
+            pinnedBox &&
+            getComputedStyle(pinnedBox, '::before').backgroundColor,
+          edge: pinnedBox && getComputedStyle(pinnedBox, '::after').content,
         };
       });
     const plain = await underTitle();
@@ -169,7 +174,7 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
         .evaluate(
           (content) =>
             content.parentElement &&
-            getComputedStyle(content.parentElement).boxShadow
+            getComputedStyle(content.parentElement, '::after').content
         );
     await expect.poll(pinnedEdge).toBe('none');
   });
@@ -196,6 +201,60 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
     // The group header pins under the column header, not over it.
     await expect(groupHeader).toBeInViewport({ ratio: 1 });
     expect(await top(groupHeader)).toBeGreaterThanOrEqual(headerTop + 40);
+  });
+
+  test("draws the pinned title's edge as one line, from the header down through every row", async ({
+    page,
+  }) => {
+    await openFixture(page, '?columns=8&layout=tree');
+    await scrollSideways(page, 300);
+    await page.getByText('child-two', { exact: true }).hover();
+
+    const edges = () =>
+      page.evaluate(() => {
+        const header = document.querySelector(
+          '[role="row"]:has([role="columnheader"]) > [data-column="content"]'
+        );
+        const rows = Array.from(
+          document.querySelectorAll<HTMLElement>('[role="row"][id*="-row:"]')
+        );
+        /** Where a box's edge line is: its x, top and bottom. */
+        const line = (box: Element, clip: Element) => {
+          const after = getComputedStyle(box, '::after');
+          const rect = box.getBoundingClientRect();
+          const bottom = Math.min(
+            rect.bottom - Number.parseFloat(after.bottom),
+            clip.getBoundingClientRect().bottom
+          );
+          return after.content === 'none'
+            ? undefined
+            : [
+                Math.round(rect.right),
+                Math.round(rect.top),
+                Math.round(bottom),
+              ];
+        };
+        return {
+          header: header && line(header, document.body),
+          rows: rows.map((row) => {
+            const pinned = row.querySelector('.task-pinned-cells');
+            const entity = row.closest('.soup-list-entity');
+            return pinned && entity && line(pinned, entity);
+          }),
+        };
+      });
+
+    const { header, rows } = await edges();
+    expect(rows).toHaveLength(5);
+    // Every row's part is at the header's x, and starts where the row
+    // above ends: rows with subtasks, the hovered row and the tree indent
+    // included.
+    expect(header).toBeDefined();
+    for (const [index, part] of rows.entries()) {
+      expect(part).toBeDefined();
+      expect(part?.[0]).toBe(header?.[0]);
+      if (index > 0) expect(part?.[1]).toBe(rows[index - 1]?.[2]);
+    }
   });
 
   test('keeps a subtask under its parent, its caret pinned with the title', async ({
@@ -319,6 +378,265 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
           .filter((column) => column !== 'indicator' && column !== 'content')
       );
     expect(rowOrder).toEqual(after);
+  });
+});
+
+/** Each shown column's left edge in the header and in a task row. */
+const columnEdges = (page: Page, taskId: string) =>
+  page.evaluate((id) => {
+    const lefts = (row: Element | null): Record<string, number> =>
+      Object.fromEntries(
+        Array.from(row?.querySelectorAll<HTMLElement>('[data-column]') ?? [])
+          .filter((cell) => cell.closest('[role="row"]') === row)
+          .map((cell) => [
+            cell.dataset.column,
+            Math.round(cell.getBoundingClientRect().left),
+          ])
+      );
+    const header = document.querySelector(
+      '[role="row"]:has(> [role="columnheader"])'
+    );
+    return {
+      header: lefts(header),
+      row: lefts(document.querySelector(`[id$="-row:${id}"]`)),
+    };
+  }, taskId);
+
+/** Drags a column's resize handle sideways by `by`, and holds it there. */
+async function holdResize(page: Page, label: string, by: number) {
+  const box = await page
+    .getByRole('separator', { name: `Resize ${label}` })
+    .boundingBox();
+  if (!box) throw new Error(`The ${label} header has no resize handle`);
+  const y = box.y + box.height / 2;
+  await page.mouse.move(box.x + 3, y);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 3 + by, y, { steps: 8 });
+  return Math.round(box.x + box.width);
+}
+
+test.describe('a resize in a stored layout', () => {
+  test.use({ viewport: { width: 900, height: 700 } });
+
+  test('pushes the columns after the edge, keeps the title and the columns before it, and scrolls sideways', async ({
+    page,
+  }) => {
+    await openFixture(page, '?columns=8&tasks=20');
+    const room = await sidewaysRoom(page);
+    const before = await columnEdges(page, 'task-3');
+    const handle = page.getByRole('separator', { name: 'Resize Assignees' });
+    const after = [
+      'timestamp',
+      'createdBy',
+      `property:${CUSTOM_PROPERTIES[0].id}`,
+    ];
+    const unmoved = ['indicator', 'content', 'dueDate', 'initiative'];
+    /** Each column's move since the drag began, in the header and the row. */
+    const moves = async () => {
+      const now = await columnEdges(page, 'task-3');
+      const moved = (side: 'header' | 'row', ids: string[]) =>
+        ids.map((id) => now[side][id] - before[side][id]);
+      return {
+        header: {
+          unmoved: moved('header', unmoved),
+          after: moved('header', after),
+        },
+        row: { unmoved: moved('row', unmoved), after: moved('row', after) },
+      };
+    };
+    const moved = (by: number) => {
+      const side = {
+        unmoved: unmoved.map(() => 0),
+        after: after.map(() => by),
+      };
+      return { header: side, row: side };
+    };
+
+    // Wider by 60px: the columns after Assignees move 60px with the edge,
+    // in the header and the rows at once, and the list scrolls 60px further.
+    const endsAt = await holdResize(page, 'Assignees', 60);
+    await expect.poll(moves).toEqual(moved(60));
+    const handleRight = async () => {
+      const box = await handle.boundingBox();
+      return box && Math.round(box.x + box.width);
+    };
+    expect(await handleRight()).toBe(endsAt + 60);
+    await page.mouse.up();
+    expect(await moves()).toEqual(moved(60));
+    expect(await sidewaysRoom(page)).toBe(room + 60);
+
+    // Narrower by 100px from there: they come back 40px past where they
+    // started, and the list has 40px less to scroll.
+    await holdResize(page, 'Assignees', -100);
+    await expect.poll(moves).toEqual(moved(-40));
+    await page.mouse.up();
+    expect(await sidewaysRoom(page)).toBe(room - 40);
+  });
+
+  test('in a wide pane, makes the list scroll sideways once the columns grow past their default widths', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1400, height: 700 });
+    // Project's default width is the width an unmodified list draws it at.
+    await openFixture(page, '?columns=3&tasks=20');
+    expect(await sidewaysRoom(page)).toBe(0);
+    const before = await columnEdges(page, 'task-3');
+    const titleWidth = () =>
+      taskRow(page, 'task-3')
+        .locator('[data-column="content"]')
+        .evaluate((cell) => Math.round(cell.getBoundingClientRect().width));
+    const titleBefore = await titleWidth();
+
+    await holdResize(page, 'Project', 80);
+    await page.mouse.up();
+    expect(await sidewaysRoom(page)).toBe(80);
+    const wider = await columnEdges(page, 'task-3');
+    expect(wider.row.content).toBe(before.row.content);
+    expect(await titleWidth()).toBe(titleBefore);
+    expect(wider.row.assignees).toBe(before.row.assignees + 80);
+
+    // Narrower than its default: the space is after the last column, and
+    // the title keeps its width.
+    await holdResize(page, 'Project', -120);
+    await page.mouse.up();
+    expect(await sidewaysRoom(page)).toBe(0);
+    const narrower = await columnEdges(page, 'task-3');
+    expect(narrower.row.assignees).toBe(before.row.assignees - 40);
+    expect(narrower.header.assignees).toBe(
+      narrower.row.assignees - (before.row.assignees - before.header.assignees)
+    );
+    expect(await titleWidth()).toBe(titleBefore);
+  });
+});
+
+test('a resized width and the columns it pushed are still there after a reload', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1400, height: 700 });
+  // A signed-in person with no stored layout: the first resize stores one
+  // on the device.
+  await openFixture(page, '?columns=0&tasks=20');
+  const before = await columnEdges(page, 'task-3');
+  await holdResize(page, 'Due date', 50);
+  await page.mouse.up();
+  const resized = await columnEdges(page, 'task-3');
+  expect(resized.row.assignees).toBe(before.row.assignees + 50);
+  expect(resized.row.content).toBe(before.row.content);
+
+  await page.reload();
+  await expect(taskRow(page, 'task-3')).toBeVisible();
+  await expect.poll(() => columnEdges(page, 'task-3')).toEqual(resized);
+  expect(await sidewaysRoom(page)).toBe(50);
+});
+
+type GlideLog = { columnGlides?: string[] };
+
+/** Logs each FLIP glide a column's cell starts: its key and where it starts from. */
+async function recordColumnGlides(page: Page) {
+  await page.addInitScript(() => {
+    const log: string[] = [];
+    (window as GlideLog).columnGlides = log;
+    const animate = Element.prototype.animate;
+    Element.prototype.animate = function (keyframes, options) {
+      const key = this instanceof HTMLElement ? this.dataset.flipKey : '';
+      const from = Array.isArray(keyframes) ? keyframes[0]?.transform : '';
+      const offset = /translate\((-?[\d.]+)px, (-?[\d.]+)px\)/.exec(
+        String(from)
+      );
+      if (key?.startsWith('column:') && offset)
+        log.push(`${key} from ${Math.round(Number(offset[1]))}`);
+      return animate.call(this, keyframes, options);
+    };
+  });
+}
+/** The column glides started since the last call. */
+const columnGlides = (page: Page) =>
+  page.evaluate(() => (window as GlideLog).columnGlides?.splice(0) ?? []);
+const columnGlidesEnd = (page: Page) =>
+  page.waitForFunction(() =>
+    document.getAnimations().every((animation) => {
+      const target =
+        animation.effect instanceof KeyframeEffect
+          ? animation.effect.target
+          : null;
+      return !(target instanceof HTMLElement && target.dataset.flipKey);
+    })
+  );
+
+test.describe('a column moved in a sideways-scrolled list', () => {
+  test.use({ viewport: { width: 900, height: 700 } });
+
+  test('glides from its old place with its header, and so does the column it passes', async ({
+    page,
+  }) => {
+    await recordColumnGlides(page);
+    await openFixture(page, '?columns=8&tasks=20');
+    await scrollSideways(page, 100);
+    const before = await columnEdges(page, 'task-3');
+    const width = (id: string, edges: typeof before) =>
+      Object.entries(edges.row)
+        .map(([, left]) => left)
+        .sort((a, b) => a - b)
+        .find((left) => left > edges.row[id]) ?? Number.NaN;
+    const dueDateWidth = width('dueDate', before) - before.row.dueDate;
+    const projectWidth = width('initiative', before) - before.row.initiative;
+    await columnGlides(page);
+
+    // Alt+Right on Due date's header moves it after Project.
+    await page
+      .getByRole('columnheader', { name: 'Due date', exact: true })
+      .getByRole('button')
+      .press('Alt+ArrowRight');
+
+    // Due date starts where it was, a Project's width to the left, and
+    // Project starts a Due date's width to the right: the header and every
+    // row the same.
+    const started = await columnGlides(page);
+    for (const scope of ['header', 'task-3', 'task-12']) {
+      expect(started).toContain(
+        `column:${scope}:dueDate from ${-projectWidth}`
+      );
+      expect(started).toContain(
+        `column:${scope}:initiative from ${dueDateWidth}`
+      );
+    }
+    expect(started.some((glide) => glide.includes(':assignees '))).toBe(false);
+
+    // A second move during the glide, then both end with each header over
+    // its column.
+    await page
+      .getByRole('columnheader', { name: 'Due date', exact: true })
+      .getByRole('button')
+      .press('Alt+ArrowLeft');
+    await columnGlidesEnd(page);
+    const after = await columnEdges(page, 'task-3');
+    for (const id of ['dueDate', 'initiative', 'assignees'])
+      expect(after.header[id] - after.row[id]).toBe(
+        before.header[id] - before.row[id]
+      );
+    expect(after.row).toEqual(before.row);
+  });
+
+  test('moves without a glide for a person who prefers reduced motion', async ({
+    page,
+  }) => {
+    await recordColumnGlides(page);
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openFixture(page, '?columns=8&tasks=20');
+    await columnGlides(page);
+
+    await page
+      .getByRole('columnheader', { name: 'Due date', exact: true })
+      .getByRole('button')
+      .press('Alt+ArrowRight');
+
+    await expect
+      .poll(async () => {
+        const { row } = await columnEdges(page, 'task-3');
+        return row.dueDate > row.initiative;
+      })
+      .toBe(true);
+    expect(await columnGlides(page)).toEqual([]);
   });
 });
 

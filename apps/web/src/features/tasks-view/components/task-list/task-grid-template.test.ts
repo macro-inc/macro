@@ -2,52 +2,89 @@ import { afterEach, expect, it, vi } from 'vitest';
 import {
   isTaskListColumn,
   TASK_BUILTIN_COLUMNS,
+  type TaskColumn,
   taskBuiltinColumns,
 } from '../../core/task-columns';
-import { taskColumnMovingSide, taskTitleSlack } from './task-grid-template';
+import {
+  taskColumnTrackWidths,
+  taskColumnWidthVariables,
+  taskListGridTemplate,
+} from './task-grid-template';
 
 afterEach(() => vi.restoreAllMocks());
 
-// Two columns after the checkbox and the title.
+// Two columns after the checkbox and the title: Due date and Project.
 const COLUMNS = taskBuiltinColumns(TASK_BUILTIN_COLUMNS, {})
   .filter(isTaskListColumn)
   .slice(0, 2);
 
-/** A header row whose grid the browser laid out as `tracks`, at 16px a rem. */
+const CUSTOM: TaskColumn = {
+  kind: 'property',
+  id: 'property:stage',
+  label: 'Stage',
+  defaultWidth: 144,
+  minWidth: 64,
+  definition: {} as Extract<TaskColumn, { kind: 'property' }>['definition'],
+};
+
+it('gives a table a title that fills the rest, then each column, then the room narrower columns leave', () => {
+  expect(taskListGridTemplate(COLUMNS, { table: true })).toEqual({
+    'grid-template-columns':
+      '1rem minmax(16rem, 1fr) var(--task-column-dueDate) var(--task-column-initiative) minmax(0px, var(--task-table-filler))',
+    'grid-template-areas': '"indicator content dueDate initiative ."',
+  });
+});
+
+it('sizes an unmodified list from CSS, with no room after the last column', () => {
+  expect(taskListGridTemplate(COLUMNS)['grid-template-areas']).toBe(
+    '"indicator content dueDate initiative"'
+  );
+});
+
+it("draws each column of a table at its layout width, and measures the room and overflow against its resized columns' widths on an unmodified list", () => {
+  const variables = taskColumnWidthVariables([
+    { spec: COLUMNS[0], width: 200, sized: true },
+    { spec: CUSTOM, width: 100, sized: true },
+    { spec: COLUMNS[1], width: 136, sized: false },
+  ]);
+
+  const sizedReference = '(0px + var(--task-col-due-date, 8.5rem) + 144px)';
+  expect(variables).toEqual({
+    '--task-column-dueDate': '200px',
+    '--task-column-property-stage': '100px',
+    // A column a person did not resize has its default width.
+    '--task-column-initiative': '136px',
+    '--task-table-filler': `max(0px, ${sizedReference} - 300px)`,
+    '--task-table-overflow': `max(0px, 300px - ${sizedReference})`,
+    '--task-table-tracks-width':
+      'calc(1rem + 16rem + (0px + 200px + 100px + 136px))',
+  });
+});
+
+/** A header row whose grid the browser laid out as `tracks`. */
 function headerRow(tracks: string) {
   const row = document.createElement('div');
   vi.spyOn(window, 'getComputedStyle').mockImplementation(
     (element) =>
       ({
         gridTemplateColumns: element === row ? tracks : '',
-        fontSize: '16px',
       }) as CSSStyleDeclaration
   );
   return row;
 }
 
 it.each([
-  [
-    'the title is wider than its 16rem minimum',
-    '16px 400px 144px 136px',
-    'left',
-  ],
-  ['the title is at its minimum', '16px 256px 144px 136px', 'right'],
-  ['the title is under a pixel wider', '16px 256.5px 144px 136px', 'right'],
-  ['an unmodified list is narrower still', '16px 120px 144px 136px', 'right'],
-  ['the row is not laid out', 'minmax(16rem, 1fr) 144px', 'left'],
-])("moves a column's %s side: %s", (_when, tracks, side) => {
-  expect(taskColumnMovingSide(headerRow(tracks), COLUMNS)).toBe(side);
+  ['an unmodified list', '16px 400px 144px 136px'],
+  ['a table, past its last column', '16px 400px 144px 136px 52px'],
+])("reads each column's width on screen in %s", (_list, tracks) => {
+  expect(taskColumnTrackWidths(headerRow(tracks), COLUMNS)).toEqual({
+    dueDate: 144,
+    initiative: 136,
+  });
 });
 
-it.each([
-  ['144px over its minimum', '16px 400.7px 144px 136px', 144],
-  ['at its minimum', '16px 256px 144px 136px', 0],
-  ['under its minimum, in an unmodified list', '16px 120px 144px 136px', 0],
-  ['not laid out', 'minmax(16rem, 1fr) 144px', undefined],
-])(
-  'gives a column the whole pixels of room a title has when it is %s',
-  (_when, tracks, slack) => {
-    expect(taskTitleSlack(headerRow(tracks), COLUMNS)).toBe(slack);
-  }
-);
+it('reads no widths from a row that is not laid out', () => {
+  expect(
+    taskColumnTrackWidths(headerRow('minmax(16rem, 1fr) 144px'), COLUMNS)
+  ).toEqual({});
+});

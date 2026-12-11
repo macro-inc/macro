@@ -1,6 +1,7 @@
 import { createHorizontalReorder } from '@app/components/drag-drop/create-horizontal-reorder';
 import { createReorderItem } from '@app/components/drag-drop/create-reorder';
 import { DragSessionSensors } from '@app/components/drag-drop/drag-session-sensors';
+import type { InsertionEdge } from '@app/components/drag-drop/horizontal-insertion';
 import { InsertionLine } from '@app/components/drag-drop/insertion-line';
 import {
   type ColumnWidths,
@@ -13,13 +14,13 @@ import {
   type ListColumnResize,
 } from '@app/components/list/ListColumnHeader';
 import type { SortSelection } from '@app/features/soup';
+import { createFlip } from '@app/util/flip';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getScrollParentElement } from '@core/util/scrollParent';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
-import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { DragDropProvider, DragOverlay } from '@thisbeyond/solid-dnd';
 import { cn } from '@ui/utils/classname';
-import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
+import { createMemo, createSignal, For, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { searchKeepsTaskSort, taskSortDirection } from '../../constants';
 import type {
@@ -35,10 +36,9 @@ import {
 import { taskColumnHeader } from './task-column-cells';
 import {
   taskColumnCssName,
-  taskColumnMovingSide,
+  taskColumnFlipKey,
   taskColumnTrackWidths,
   taskListGridTemplate,
-  taskTitleSlack,
 } from './task-grid-template';
 
 const SEARCH_SORT: SortSelection<TaskSortId> = { id: 'updated_at' };
@@ -161,25 +161,6 @@ export function TaskListHeader(props: {
     return shown?.width ?? column.defaultWidth;
   };
 
-  // A handle sits on the side of its column that a resize moves, so it
-  // stays under the pointer. Which side that is changes only as the title's
-  // width does. A handle keeps its side for the length of a drag, so it does
-  // not jump to the column's other side under the pointer.
-  const [movingSide, setMovingSide] = createSignal<'left' | 'right'>('left');
-  let dragging = false;
-  const measureMovingSide = () => {
-    if (row && !dragging)
-      setMovingSide(taskColumnMovingSide(row, props.columns));
-  };
-  const endDrag = () => {
-    dragging = false;
-    measureMovingSide();
-  };
-  onMount(() => {
-    const title = row?.querySelector('[data-column="content"]');
-    if (title) createResizeObserver(title, measureMovingSide);
-  });
-
   /** One column's resize handle, wired to the column controller. */
   const columnResize = (column: TaskListColumn): ListColumnResize => {
     // Every column's width on screen when the drag or key press began. The
@@ -190,28 +171,12 @@ export function TaskListHeader(props: {
       get width() {
         return shownWidth(column);
       },
-      get side() {
-        return movingSide();
-      },
-      // A left side moves only as far as the title can shrink. Past that the
-      // column would grow on its right side, away from the pointer.
-      maxGrow: () =>
-        movingSide() === 'left' && row
-          ? (taskTitleSlack(row, props.columns) ?? Number.POSITIVE_INFINITY)
-          : Number.POSITIVE_INFINITY,
       startWidth: () => {
         drawn = widthsOnScreen();
         return drawn[column.id] ?? shownWidth(column);
       },
-      onPreview: (width) => {
-        dragging = width !== undefined;
-        chosenColumns.previewWidth(column.id, width, drawn);
-        if (!dragging) endDrag();
-      },
-      onCommit: (width) => {
-        chosenColumns.setWidth(column.id, width, drawn);
-        endDrag();
-      },
+      onPreview: (width) => chosenColumns.previewWidth(column.id, width, drawn),
+      onCommit: (width) => chosenColumns.setWidth(column.id, width, drawn),
       onReset: () =>
         chosenColumns.setWidth(
           column.id,
@@ -232,6 +197,18 @@ export function TaskListHeader(props: {
     setList(root);
     scroller =
       scrollParent && root?.contains(scrollParent) ? scrollParent : undefined;
+  };
+
+  // A moved column and the columns it passes glide to their new places, in
+  // the header and in every row. The list is found before the move: the
+  // first stored layout puts a new header in its place.
+  let flipRoot: HTMLElement | undefined;
+  const flip = createFlip(() => flipRoot);
+  const moveColumn = (id: string, targetId: string, edge: InsertionEdge) => {
+    flipRoot = row?.closest<HTMLElement>('[role="grid"]') ?? undefined;
+    flip.record();
+    chosenColumns.move(id, targetId, edge);
+    flip.play();
   };
 
   // A person drags a column's header to move the column. The checkbox and
@@ -258,7 +235,7 @@ export function TaskListHeader(props: {
     previewMarker: 'data-task-column-drag-preview',
     indicatorLeft: (boundary) =>
       boundary - (list()?.getBoundingClientRect().left ?? 0),
-    onDrop: (id, targetId, edge) => chosenColumns.move(id, targetId, edge),
+    onDrop: moveColumn,
   });
   const startReorder = (event: MouseEvent) => {
     findScroller();
@@ -288,7 +265,7 @@ export function TaskListHeader(props: {
 
     // The header cells change places in the DOM, which can drop the focus.
     const focused = document.activeElement;
-    chosenColumns.move(id, neighbour.id, step < 0 ? 'before' : 'after');
+    moveColumn(id, neighbour.id, step < 0 ? 'before' : 'after');
     if (focused instanceof HTMLElement) focused.focus();
   };
 
@@ -301,7 +278,10 @@ export function TaskListHeader(props: {
       start: startReorder,
     });
     return {
-      ref: item.ref,
+      ref: (element) => {
+        item.ref(element);
+        element.dataset.flipKey = taskColumnFlipKey(undefined, column.id);
+      },
       onMouseDown: item.onMouseDown,
       onKeyDown: (event) => moveByKey(column.id, event),
       get dragging() {
@@ -333,9 +313,10 @@ export function TaskListHeader(props: {
         activationDistance={4}
         onCancel={reorder.cancel}
       />
-      {/* Touch has the Display sheet: a long press opens no menu. */}
+      {/* Touch has the Display sheet: a long press opens no menu. A move
+          from the menu glides as a dragged one does. */}
       <TaskColumnHeaderMenu
-        columns={chosenColumns}
+        columns={{ ...chosenColumns, move: moveColumn }}
         shown={props.columns}
         sortOf={sortOf}
         disabled={!chosenColumns.enabled() || isTouchDevice()}

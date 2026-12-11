@@ -7,19 +7,6 @@ export type ColumnResizeOptions = {
   /** The column's width on screen, read once when a resize starts. */
   startWidth: () => number;
   /**
-   * The side of the column that moves when its width changes, where its
-   * handle is: `'right'` unless set. A drag moves that side, so a drag to the
-   * left widens a column whose left side moves. Read once, at the press.
-   */
-  side?: 'left' | 'right';
-  /**
-   * The most a drag may widen the column, in CSS pixels: no limit unless set.
-   * Read once, at the press. Use it when the moving side can only go so far,
-   * so the edge under the pointer stops there instead of jumping to the
-   * column's other side.
-   */
-  maxGrow?: () => number;
-  /**
    * Draws a width during a drag, at most once per animation frame.
    * `undefined` ends the preview of a drag that stores nothing.
    */
@@ -36,10 +23,6 @@ type Drag = {
   pointerId: number;
   startX: number;
   startWidth: number;
-  /** The widest this drag may make the column. */
-  widest: number;
-  /** Pixels of width for each pixel the pointer moves right: 1 or -1. */
-  perPixel: number;
   /** The width under the pointer. */
   width: number;
   /** The width last drawn, and the frame that will draw the next one. */
@@ -62,7 +45,7 @@ function keyStep(event: KeyboardEvent): number {
  * A drag previews whole-pixel widths as the pointer moves and stores one on
  * release. Escape, a cancelled pointer, or a release at the width the drag
  * started with stores nothing and ends the preview. Left and Right store a
- * width 8px narrower or wider, whichever side the handle is on.
+ * width 8px narrower or wider.
  *
  * Bind the handlers as native listeners (`on:pointerdown`): the press stops
  * there, so nothing under the handle takes it for a click or a drag of its own.
@@ -70,13 +53,10 @@ function keyStep(event: KeyboardEvent): number {
 export function createColumnResize(options: ColumnResizeOptions) {
   let drag: Drag | undefined;
 
-  const clamp = (width: number, widest = options.maxWidth) =>
-    Math.min(Math.max(Math.round(width), options.minWidth), widest);
+  const clamp = (width: number) =>
+    Math.min(Math.max(Math.round(width), options.minWidth), options.maxWidth);
   const widthUnder = (held: Drag, event: PointerEvent) =>
-    clamp(
-      held.startWidth + held.perPixel * (event.clientX - held.startX),
-      held.widest
-    );
+    clamp(held.startWidth + event.clientX - held.startX);
 
   /** Ends the drag without a word to the caller, and returns it. */
   function stop(): Drag | undefined {
@@ -124,18 +104,11 @@ export function createColumnResize(options: ColumnResizeOptions) {
     window.addEventListener('keydown', cancelOnEscape, true);
 
     const startWidth = options.startWidth();
-    const grow = options.maxGrow?.() ?? Number.POSITIVE_INFINITY;
     drag = {
       handle,
       pointerId: event.pointerId,
       startX: event.clientX,
       startWidth,
-      // Never narrower than the drag starts at.
-      widest: Math.max(
-        clamp(startWidth),
-        Math.min(options.maxWidth, Math.floor(startWidth + grow))
-      ),
-      perPixel: options.side === 'left' ? -1 : 1,
       width: clamp(startWidth),
       drawn: undefined,
       frame: undefined,

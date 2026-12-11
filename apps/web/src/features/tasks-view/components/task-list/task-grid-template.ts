@@ -5,7 +5,7 @@ import type {
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { DataType } from '@service-storage/generated/schemas/dataType';
 import { EntityType } from '@service-storage/generated/schemas/entityType';
-import type { TaskListColumn } from '../../core/task-columns';
+import type { TaskColumn, TaskListColumn } from '../../core/task-columns';
 
 export type TaskGridColumnId =
   | 'indicator'
@@ -118,28 +118,60 @@ export function taskColumnCssName(id: string) {
 const columnWidthVariable = (id: string) =>
   `--task-column-${taskColumnCssName(id)}`;
 
-const TABLE_TITLE_MIN_REM = 16;
-const TABLE_TITLE_MIN_WIDTH = `${TABLE_TITLE_MIN_REM}rem`;
+const TABLE_TITLE_MIN_WIDTH = '16rem';
 const TABLE_TITLE_TRACK = `minmax(${TABLE_TITLE_MIN_WIDTH}, 1fr)`;
+// The room narrower columns leave, as far as the list has it: the grid
+// grows this track before the title's.
+const TABLE_FILLER_TRACK = 'minmax(0px, var(--task-table-filler))';
 
 /**
- * The list root's CSS variables in table mode: each shown column's width, and
- * the narrowest the tracks of a row can be. Rows and the header read the
- * widths, so a new width restyles the root only. A list narrower than the
- * tracks scrolls sideways.
+ * How wide a column is on an unmodified wide list: a built-in column's width
+ * comes from CSS there, and a custom column has its default width.
+ */
+function referenceWidth(column: TaskColumn) {
+  return column.kind === 'builtin' && column.id in COLUMN_WIDTHS
+    ? COLUMN_WIDTHS[column.id as TaskGridColumnId]
+    : `${column.defaultWidth}px`;
+}
+
+/** The sum of CSS lengths. */
+const sum = (lengths: readonly string[]) =>
+  `(${['0px', ...lengths].join(' + ')})`;
+
+/**
+ * The list root's CSS variables in table mode. Rows and the header read
+ * them, so a new width restyles the root only.
+ *
+ * Each column is as wide as its layout says: its stored width, or its
+ * default width, which the title makes room for. The title is otherwise as
+ * wide as on an unmodified list, where CSS sizes the columns (their
+ * reference widths), and at least 16rem. It never takes or gives room when a
+ * person resizes a column: a resized column wider than its reference width
+ * pushes the columns after it right and widens the row past the list
+ * (`--task-table-overflow`), and a narrower one leaves room after the last
+ * column (`--task-table-filler`) while the list has it. A list narrower than
+ * the columns and a 16rem title (`--task-table-tracks-width`) scrolls
+ * sideways.
  */
 export function taskColumnWidthVariables(
-  columns: readonly ResolvedColumn[]
+  columns: readonly ResolvedColumn<TaskColumn>[]
 ): Record<string, string> {
-  const columnsWidth = columns.reduce((sum, column) => sum + column.width, 0);
+  const widths = columns.map((column) => `${column.width}px`);
+  const sized = columns.filter((column) => column.sized);
+  const sizedWidth = `${sized.reduce((total, column) => total + column.width, 0)}px`;
+  const sizedReference = sum(
+    sized.map((column) => referenceWidth(column.spec))
+  );
   return {
     ...Object.fromEntries(
-      columns.map((column) => [
+      columns.map((column, index) => [
         columnWidthVariable(column.spec.id),
-        `${column.width}px`,
+        widths[index],
       ])
     ),
-    '--task-table-tracks-width': `calc(${COLUMN_WIDTHS.indicator} + ${TABLE_TITLE_MIN_WIDTH} + ${columnsWidth}px)`,
+    '--task-table-filler': `max(0px, ${sizedReference} - ${sizedWidth})`,
+    '--task-table-overflow': `max(0px, ${sizedWidth} - ${sizedReference})`,
+    '--task-table-tracks-width': `calc(${COLUMN_WIDTHS.indicator} + ${TABLE_TITLE_MIN_WIDTH} + ${sum(widths)})`,
   };
 }
 
@@ -148,8 +180,9 @@ export function taskColumnWidthVariables(
  * the list's columns. Status and Priority are edited beside the title.
  *
  * In table mode a person chose the columns: each track is the width the list
- * root sets, and the title keeps at least 16rem. A custom column has no other
- * width, so it reads the root's in either mode.
+ * root sets, the title keeps at least 16rem, and a last track takes the room
+ * narrower columns leave (`taskColumnWidthVariables`). A custom column has no
+ * other width, so it reads the root's in either mode.
  */
 export function taskListGridTemplate(
   columns: readonly TaskListColumn[],
@@ -171,11 +204,13 @@ export function taskListGridTemplate(
       ...(checkbox ? [COLUMN_WIDTHS.indicator] : []),
       title,
       ...tracks,
+      ...(options.table ? [TABLE_FILLER_TRACK] : []),
     ].join(' '),
     'grid-template-areas': `"${[
       ...(checkbox ? ['indicator'] : []),
       'content',
       ...areas,
+      ...(options.table ? ['.'] : []),
     ].join(' ')}"`,
   };
 }
@@ -189,25 +224,17 @@ export const taskContentFlipKey = (rowKey: string) => `${rowKey}:content`;
 /** The FLIP key of the part of a drop line that a task row draws. */
 export const taskDropLineFlipKey = (rowKey: string) => `${rowKey}:line`;
 
+/**
+ * The FLIP key of a column's cell in one task's row, or in the header when
+ * `taskId` is `undefined`: a reorder of the columns glides them.
+ */
+export const taskColumnFlipKey = (
+  taskId: string | undefined,
+  columnId: string
+) => `column:${taskId ?? 'header'}:${columnId}`;
+
 // A task list header's grid starts with the checkbox and the title.
 const LEADING_TRACKS = 2;
-const TITLE_TRACK = 1;
-
-/**
- * The width of each grid track of a task list header row, in CSS pixels.
- * `undefined` while the row is not laid out.
- */
-function headerTrackWidths(
-  headerRow: HTMLElement,
-  columnCount: number
-): number[] | undefined {
-  // A laid-out grid reports each track as a pixel length.
-  const tracks = getComputedStyle(headerRow).gridTemplateColumns.split(' ');
-  const laidOut =
-    tracks.length === LEADING_TRACKS + columnCount &&
-    tracks.every((track) => /^[\d.]+px$/.test(track));
-  return laidOut ? tracks.map(Number.parseFloat) : undefined;
-}
 
 /**
  * Each column's width on screen in CSS pixels, read from a task list header
@@ -220,48 +247,18 @@ export function taskColumnTrackWidths(
   headerRow: HTMLElement,
   columns: readonly TaskListColumn[]
 ): ColumnWidths {
-  const tracks = headerTrackWidths(headerRow, columns.length);
-  if (!tracks) return {};
+  // A laid-out grid reports each track as a pixel length. Table mode adds a
+  // last track after the columns.
+  const tracks = getComputedStyle(headerRow).gridTemplateColumns.split(' ');
+  const laidOut =
+    tracks.length >= LEADING_TRACKS + columns.length &&
+    tracks.every((track) => /^[\d.]+px$/.test(track));
+  if (!laidOut) return {};
 
   return Object.fromEntries(
-    columns.map((column, index) => [column.id, tracks[LEADING_TRACKS + index]])
+    columns.map((column, index) => [
+      column.id,
+      Number.parseFloat(tracks[LEADING_TRACKS + index]),
+    ])
   );
-}
-
-/**
- * How many whole CSS pixels wider than table mode's minimum the title is,
- * read from a task list header row's grid tracks: the room a column can take
- * from the title. `undefined` while the row is not laid out.
- */
-export function taskTitleSlack(
-  headerRow: HTMLElement,
-  columns: readonly TaskListColumn[]
-): number | undefined {
-  const title = headerTrackWidths(headerRow, columns.length)?.[TITLE_TRACK];
-  if (title === undefined) return undefined;
-
-  const rem = Number.parseFloat(
-    getComputedStyle(document.documentElement).fontSize
-  );
-  return Math.max(0, Math.floor(title - TABLE_TITLE_MIN_REM * rem));
-}
-
-/**
- * Which side of a column moves when its width changes, read from a task list
- * header row's grid tracks.
- *
- * The title takes the room the columns leave, and they end at the list's
- * right edge. So a wider column moves its left side, and the title gives up
- * the room. Once the title is at table mode's minimum the list grows past
- * its right edge instead, and the column's right side moves.
- */
-export function taskColumnMovingSide(
-  headerRow: HTMLElement,
-  columns: readonly TaskListColumn[]
-): 'left' | 'right' {
-  const slack = taskTitleSlack(headerRow, columns);
-  if (slack === undefined) return 'left';
-
-  // Less than a pixel of room is none: a width is a whole number of pixels.
-  return slack >= 1 ? 'left' : 'right';
 }

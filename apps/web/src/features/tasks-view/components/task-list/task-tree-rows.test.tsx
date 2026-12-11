@@ -579,10 +579,9 @@ async function mountTaskList(
     },
     /**
      * Presses a column's resize handle with the mouse, moves the pointer
-     * left one pixel at a time, and lets go. jsdom lays nothing out, so the
-     * handle is where a list with room in its title has it: on the left.
+     * right one pixel at a time, and lets go.
      */
-    dragResizeHandleLeft: (columnLabel: string, pixels: number) => {
+    dragResizeHandle: (columnLabel: string, pixels: number) => {
       const handle = view.getByRole('separator', {
         name: `Resize ${columnLabel}`,
       });
@@ -601,10 +600,10 @@ async function mountTaskList(
       pointer('pointerdown', 500);
       fireEvent.mouseDown(handle, { button: 0, clientX: 500 });
       for (let moved = 1; moved <= pixels; moved += 1)
-        pointer('pointermove', 500 - moved);
-      pointer('pointerup', 500 - pixels);
-      fireEvent.mouseUp(handle, { button: 0, clientX: 500 - pixels });
-      fireEvent.click(handle, { button: 0, clientX: 500 - pixels });
+        pointer('pointermove', 500 + moved);
+      pointer('pointerup', 500 + pixels);
+      fireEvent.mouseUp(handle, { button: 0, clientX: 500 + pixels });
+      fireEvent.click(handle, { button: 0, clientX: 500 + pixels });
     },
     /**
      * Presses a column's header with the mouse, moves the pointer to `toX`
@@ -1235,8 +1234,8 @@ it("draws the chosen columns in their order, a custom property among them under 
   // A task without the value still has the cell, empty, to set it from.
   expect(stageCell('plain', 'Stage')).not.toBeNull();
   expect(list.gridTemplate(true)).toEqual({
-    'grid-template-columns': `1rem minmax(16rem, 1fr) var(--task-column-assignees) var(--task-column-property-${STAGE}) var(--task-column-dueDate)`,
-    'grid-template-areas': `"indicator content assignees property-${STAGE} dueDate"`,
+    'grid-template-columns': `1rem minmax(16rem, 1fr) var(--task-column-assignees) var(--task-column-property-${STAGE}) var(--task-column-dueDate) minmax(0px, var(--task-table-filler))`,
+    'grid-template-areas': `"indicator content assignees property-${STAGE} dueDate ."`,
   });
 });
 
@@ -1262,10 +1261,11 @@ it('redraws no row and no cell for a width preview: the list root changes, and t
   ]);
   const { attributes, built } = changes.stop();
   expect(built).toEqual([]);
-  // Each preview sets two variables on the root: the column's width, and
-  // the width of the whole table.
+  // Each preview sets four variables on the root: the column's width, the
+  // room after the last column, the overflow past the list, and the width
+  // of the whole table.
   expect(attributes.filter((change) => change.on === 'list')).toEqual(
-    Array(4).fill({ on: 'list', name: 'style' })
+    Array(8).fill({ on: 'list', name: 'style' })
   );
   expect(attributes.filter((change) => change.on !== 'list')).toEqual([
     { on: 'dueDate resize handle', name: 'aria-valuenow' },
@@ -1282,7 +1282,7 @@ it('resizes a column from the handle on its header: 50 pointer moves store one l
   const columnWrites = list.countColumnWrites();
   const changes = list.watchChanges();
 
-  list.dragResizeHandleLeft('Due date', 50);
+  list.dragResizeHandle('Due date', 50);
 
   expect(list.storedColumns()).toEqual([
     { id: 'dueDate', width: 194 },

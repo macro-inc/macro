@@ -460,8 +460,8 @@ test.describe('in a pane too narrow for 8 columns', () => {
     await expect
       .poll(async () => (await header(page, 'Stage').boundingBox())?.x)
       .toBeCloseTo(stageLeft - 300, 0);
-    // The title gives up 8px of the row's padding, and no more.
-    expect((await title.boundingBox())?.x).toBeCloseTo(titleLeft - 8, 0);
+    // The pinned title stays exactly where it was.
+    expect((await title.boundingBox())?.x).toBeCloseTo(titleLeft, 0);
     await expect(title).toBeInViewport({ ratio: 1 });
     await expect(header(page, 'Task')).toBeInViewport({ ratio: 1 });
   });
@@ -643,7 +643,7 @@ test.describe('on a phone', () => {
 test.describe('columns of people', () => {
   const PEOPLE = { rows: LIST_ROWS };
   const cell = (page: Page, taskId: string, column: string) =>
-    page.locator(`[id="row:${taskId}"] [data-column="${column}"]`);
+    page.locator(`[id$="-row:${taskId}"] [data-column="${column}"]`);
   const header = (page: Page, name: string) =>
     page.getByRole('columnheader', { name, exact: true });
   const resizeHandle = (page: Page, name: string) =>

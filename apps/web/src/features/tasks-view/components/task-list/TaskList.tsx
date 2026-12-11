@@ -38,6 +38,7 @@ import { soupPropertyToProperty } from '@entity/extractors-property';
 import CheckIcon from '@icon/system/regular/check.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
+import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { isCompletedStatus } from '@property/utils/task-status';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
@@ -369,6 +370,7 @@ export function TaskList(props: TaskListProps) {
   // Table mode: a person chose the columns, or is dragging a width. Each
   // column then has the width the root sets below, at every list width.
   // Phone rows have no columns.
+  const startDateEnabled = useStartDateEnabled();
   const tableMode = createMemo(
     () =>
       !isMobile() &&
@@ -702,6 +704,8 @@ export function TaskList(props: TaskListProps) {
           'size-full': !props.scrollContainer,
           'overflow-hidden': !props.scrollContainer,
           'task-list-table': tableMode(),
+          // The Due date column's reference width holds a range.
+          'task-grid-dates': tableMode() && startDateEnabled(),
           'task-list-sideways': scrollsSideways(),
           'task-list-scrolled': scrolledSideways(),
         }}
