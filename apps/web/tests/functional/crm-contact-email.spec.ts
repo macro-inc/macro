@@ -354,6 +354,23 @@ for (const [device, viewport] of [
       await expect(trigger).toBeFocused();
       await expect(details).toBeVisible();
     });
+
+    test(`${device} Cancel closes the company dialog of a company that can only be removed`, async ({
+      page,
+    }) => {
+      const details = page.getByRole('dialog', { name: 'Item details' });
+      await details
+        .getByRole('button', { name: 'Change contact company' })
+        .tap();
+      const dialog = page.getByRole('dialog', { name: 'Company' });
+      await settled(page);
+      await expect(
+        dialog.getByRole('button', { name: 'Remove company' })
+      ).toBeVisible();
+      await dialog.getByRole('button', { name: 'Cancel' }).tap();
+      await expect(dialog).toHaveCount(0);
+      await expect(details).toBeVisible();
+    });
   });
 }
 

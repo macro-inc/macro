@@ -73,6 +73,11 @@ function Root(props: {
    * as part of this nested surface through the full close transition.
    */
   surfaceRef?: (element: HTMLElement | undefined) => void;
+  /**
+   * Hand what was typed before the search mounted on to it. iOS types into a
+   * stand-in until then, so a search inside the body would lose it.
+   */
+  carryTypedText?: boolean;
   children: JSX.Element;
 }) {
   let content: HTMLElement | undefined;
@@ -103,7 +108,9 @@ function Root(props: {
         }
         returnFocus = captureTypingFocus();
         setSettled(false);
-        triggerFocusInput(search);
+        triggerFocusInput(search, undefined, {
+          carryTypedText: props.carryTypedText,
+        });
       },
       { defer: true }
     )

@@ -3,7 +3,8 @@ import { triggerFocusInput, triggerFocusNewElement } from './focusInput';
 
 const touch = vi.hoisted(() => ({ isTouchDevice: vi.fn(() => false) }));
 vi.mock('@core/mobile/isTouchDevice', () => touch);
-vi.mock('@core/util/platform', () => ({ isPlatform: () => false }));
+const platform = vi.hoisted(() => ({ isPlatform: vi.fn(() => false) }));
+vi.mock('@core/util/platform', () => platform);
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -12,6 +13,7 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
   touch.isTouchDevice.mockReturnValue(false);
+  platform.isPlatform.mockReturnValue(false);
 });
 
 it('transfers focus once despite several mutations before the timer runs', async () => {
@@ -88,4 +90,67 @@ it('leaves a stand-in already holding the keyboard alone', async () => {
   await Promise.resolve();
   vi.runAllTimers();
   expect(document.activeElement).toBe(standIn);
+});
+
+/** Opens on iOS, where a stand-in holds the keyboard, and types into it. */
+function typeIntoStandIn(text: string, carryTypedText?: boolean) {
+  platform.isPlatform.mockReturnValue(true);
+  triggerFocusInput(
+    () => document.querySelector<HTMLElement>('[data-search]'),
+    undefined,
+    { carryTypedText }
+  );
+  const standIn = document.activeElement;
+  if (!(standIn instanceof HTMLInputElement)) throw new Error('no stand-in');
+  expect(standIn.hasAttribute('data-focus-stand-in')).toBe(true);
+  standIn.value = text;
+}
+
+function mountSearch(value = '') {
+  const search = mountField();
+  search.removeAttribute('data-field');
+  search.setAttribute('data-search', '');
+  search.type = 'text';
+  search.value = value;
+  return search;
+}
+
+it('hands what was typed into the stand-in on to the search when asked', async () => {
+  typeIntoStandIn('acm', true);
+  const search = mountSearch();
+  const typed = vi.fn();
+  search.addEventListener('input', () => typed(search.value));
+  await Promise.resolve();
+  vi.runAllTimers();
+  expect(document.activeElement).toBe(search);
+  expect(search.value).toBe('acm');
+  expect(search.selectionStart).toBe(3);
+  expect(typed).toHaveBeenCalledExactlyOnceWith('acm');
+  expect(document.querySelector('[data-focus-stand-in]')).toBeNull();
+});
+
+it("hands on only the latest opening's text when one was cancelled before its search mounted", async () => {
+  typeIntoStandIn('old', true);
+  typeIntoStandIn('new', true);
+  const search = mountSearch();
+  await Promise.resolve();
+  vi.runAllTimers();
+  expect(search.value).toBe('new');
+  expect(document.activeElement).toBe(search);
+});
+
+it('leaves the search as it is unless asked, and never replaces its text', async () => {
+  typeIntoStandIn('acm');
+  const search = mountSearch();
+  await Promise.resolve();
+  vi.runAllTimers();
+  expect(document.activeElement).toBe(search);
+  expect(search.value).toBe('');
+
+  document.body.replaceChildren();
+  typeIntoStandIn('acm', true);
+  const filled = mountSearch('globex');
+  await Promise.resolve();
+  vi.runAllTimers();
+  expect(filled.value).toBe('globex');
 });

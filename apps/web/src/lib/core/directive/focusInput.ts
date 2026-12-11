@@ -19,6 +19,23 @@ type FocusInputOptions = {
   positionNear?: HTMLElement;
 };
 
+/**
+ * Hands letters typed into the stand-in on to an empty text field, which
+ * would otherwise lose them when the stand-in goes.
+ */
+function carryTypedText(standIn: HTMLInputElement, field: HTMLElement) {
+  const text = standIn.value;
+  if (!text) return;
+  const textField =
+    field instanceof HTMLTextAreaElement ||
+    (field instanceof HTMLInputElement &&
+      (field.type === 'text' || field.type === 'search'));
+  if (!textField || field.value) return;
+  field.value = text;
+  field.setSelectionRange(text.length, text.length);
+  field.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 declare module 'solid-js' {
   namespace JSX {
     interface Directives {
@@ -37,7 +54,11 @@ declare module 'solid-js' {
  */
 export function triggerFocusInput(
   getTarget: () => HTMLElement | null | undefined,
-  anchor?: HTMLElement
+  anchor?: HTMLElement,
+  options: {
+    /** Give the target what was typed while it mounted. */
+    carryTypedText?: boolean;
+  } = {}
 ) {
   const target = getTarget();
   if (target && isVisible(target)) {
@@ -63,8 +84,14 @@ export function triggerFocusInput(
     // Stop watching before the timer: list mounting can deliver more mutations
     // before focus transfers, and each focus forces synchronous WebKit layout.
     observer?.disconnect();
+    // A stand-in that lost focus (to a later opening's) has stale text.
+    const carryFrom =
+      options.carryTypedText && document.activeElement === tempEl
+        ? tempEl
+        : undefined;
     focusTimeoutId = setTimeout(() => {
       el.focus();
+      if (carryFrom) carryTypedText(carryFrom, el);
       cleanup();
     }, 0);
   }

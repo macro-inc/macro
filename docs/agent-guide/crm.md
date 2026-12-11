@@ -1364,7 +1364,11 @@ Manual add-email and company link/switch remain available without consent and
 never enable sync or enroll a mailbox. In the contact company picker, later browse or
 search pages append to the visible companies as the end scrolls into view (or
 with PageDown on desktop). A failed page shows Retry options and waits for it. Selecting a company keeps singleton
-replacement and the separate Go to action unchanged. Vendor, brand, bulk-sender (including subdomains of bulk-sender parent domains) and automated-sender (`noreply@`, `notifications@`, no-reply subdomains) filters still
+replacement and the separate Go to action unchanged. On phones, letters typed
+while the picker's sheet opens land in its search (`PickerSheet.Root`
+`carryTypedText`; iOS holds them in the keyboard stand-in until the search
+mounts), and a company that can only be removed opens a dialog with **Cancel**
+beside **Remove company**. Vendor, brand, bulk-sender (including subdomains of bulk-sender parent domains) and automated-sender (`noreply@`, `notifications@`, no-reply subdomains) filters still
 apply. Turning the filter back on stops future
 capture without deleting contacts. **Blocked domains** is the single team list
 in CRM settings and the privacy

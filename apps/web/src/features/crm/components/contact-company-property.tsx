@@ -251,6 +251,13 @@ export function ContactCompanyProperty(props: {
           if (event.key !== 'Escape') event.stopPropagation();
         }}
       >
+        {/* The touch dialog for a company that can only be removed has no
+            header with Cancel, as the picker sheet does. */}
+        <Show when={isTouchDevice() && !props.editable && open() && !saving()}>
+          <Button variant="ghost" size="sm" onClick={() => changeOpen(false)}>
+            {t('crm.cancel')}
+          </Button>
+        </Show>
         <Show when={removable()}>
           <Button
             variant="danger-ghost"
@@ -446,9 +453,12 @@ export function ContactCompanyProperty(props: {
               )}
             </DialogEscape>
           </Show>
+          {/* The search mounts after the slide and the company list, about
+              a second, so letters typed meanwhile are handed on to it. */}
           <PickerSheet.Root
             open={sheetOpen()}
             onCancel={() => changeOpen(false)}
+            carryTypedText
           >
             <div on:keydown={(event) => event.stopPropagation()}>
               <PickerSheet.Header
