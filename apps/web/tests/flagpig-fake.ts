@@ -1,62 +1,27 @@
+import { readFileSync } from 'node:fs';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { Page } from '@playwright/test';
 import type { Plugin } from 'vite';
 
+type Declaration = { dev?: boolean };
+
 /**
- * Remote flags a development build used to turn on at build time, before
- * flags came only from the flag source. Browser suites without a stack serve
- * them from a fake flagPig so their fixtures keep the features they test.
+ * Remote flags a development build turns on: those `feature-flags.json`
+ * declares `dev: true`, which hosted dev reads in place of PostHog and which
+ * were the build-time defaults before flags came only from the flag source.
+ * Browser suites without a stack serve them from a fake flagPig so their
+ * fixtures keep the features they test.
  */
-export const DEVELOPMENT_FLAGS = [
-  'enable-entity-appearance',
-  'enable-desktop-tabs',
-  'enable-agent-teammates',
-  'enable-teammate-people',
-  'enable-composer-auto-mode',
-  'enable-conversation-defaults',
-  'enable-tasks-reviews',
-  'enable-docx-editor',
-  'enable-task-start-date',
-  'enable-time-tracking',
-  'enable-task-templates',
-  'enable-project-templates',
-  'enable-email-wide-search',
-  'enable-email-focus',
-  'enable-email-draft-reply',
-  'enable-history-component',
-  'enable-microsoft-signup',
-  'enable-search-operators',
-  'enable-inbox-notified-sort',
-  'enable-graphql-calendar',
-  'enable-streamed-cache-sync',
-  'enable-calendar-search-ui',
-  'enable-calendar-team-ooo',
-  'enable-calendar-tasks',
-  'enable-calendar-team-sharing',
-  'enable-calendar-guest-invites',
-  'enable-calendar-time-zone-setting',
-  'enable-tag-team-sharing',
-  'enable-chat-sidebar-sections',
-  'enable-channel-notification-settings',
-  'enable-agent-session-notification-settings',
-  'enable-channel-notification-gutter',
-  'enable-channel-threads-preview',
-  'enable-entity-activity-section',
-  'enable-agent-session-activity',
-  'enable-activity-feed',
-  'enable-agent-updates',
-  'enable-universal-input',
-  'enable-cursor-agents',
-  'enable-routine-suggestions',
-  'enable-routine-background-drafts',
-  'enable-suggestions',
-  'enable-task-date-triggers',
-  'enable-recent-view',
-  'enable-pptx-editor',
-  'enable-fig-viewer',
-  'enable-slides',
-  'enable-whole-day-dates',
-];
+export const DEVELOPMENT_FLAGS = Object.entries(
+  JSON.parse(
+    readFileSync(
+      new URL('../../../feature-flags.json', import.meta.url),
+      'utf8'
+    )
+  ) as Record<string, Declaration>
+)
+  .filter(([, flag]) => flag.dev === true)
+  .map(([key]) => key);
 
 /** Remote flags that were on only where `LOCAL_ONLY` held (a dev server with HMR). */
 export const LOCAL_ONLY_FLAGS = [
@@ -64,6 +29,8 @@ export const LOCAL_ONLY_FLAGS = [
   'enable-drive-redesign',
   'enable-agent-notifications',
   'enable-passwords-v1',
+  'enable-first-prompt-on-create',
+  'enable-project-folders',
 ];
 
 type Flags = Record<string, boolean>;
