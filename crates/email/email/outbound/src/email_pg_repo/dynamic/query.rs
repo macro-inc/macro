@@ -1243,7 +1243,14 @@ fn build_query(
                 WHERE crm_email_thread_allowed("#,
         );
         builder.push_bind(team_id);
-        builder.push(", unchecked_candidates.id)\n");
+        builder.push(
+            ", unchecked_candidates.id, \
+             (SELECT reader.team_role FROM team_user reader WHERE reader.team_id = ",
+        );
+        builder.push_bind(team_id);
+        builder.push(" AND reader.user_id = ");
+        builder.push_bind(params.user_id.clone());
+        builder.push("))\n");
         // The reader's veto (`hidden_veto`), as `TeamRead` applies it.
         hidden_veto::push_passes(
             &mut builder,

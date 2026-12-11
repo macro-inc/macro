@@ -728,9 +728,19 @@ impl<'a> TeamRead<'a> {
             SELECT consent.team_id, l.id AS link_id, l.macro_id"#,
         );
         if !self.selected_inboxes.is_empty() {
+            // A hidden record a selected rule names counts only for a reader
+            // who may see hidden records, as `crm_email_thread_allowed` takes it.
             builder.push(
                 ",\n                   consent.mode, consent.active_rule_revision, \
-                 CASE WHEN consent.owner_kind = 'shared' THEN \
+                 CASE WHEN NOT COALESCE((SELECT reader.team_role IN ('owner', 'admin') \
+                                         FROM team_user reader WHERE reader.team_id = ",
+            );
+            builder.push_bind(self.team_id);
+            builder.push(" AND reader.user_id = ");
+            builder.push_bind(self.params.user_id.clone());
+            builder.push(
+                "), FALSE) THEN 'member'::team_role \
+                 WHEN consent.owner_kind = 'shared' THEN \
                      CASE WHEN EXISTS (\
                          SELECT 1 FROM (\
                              SELECT primary_macro_id FROM macro_user_links \

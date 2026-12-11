@@ -25,6 +25,7 @@ async fn parity(pool: &sqlx::PgPool, expected: bool) -> anyhow::Result<()> {
     let mut params = params(SimpleSortMethod::UpdatedAt);
     params.team_id = Some(S_TEAM);
     params.link_ids = vec![S_LINK];
+    params.user_id = S_USER.to_string();
     params.resolved = resolve_filters(pool, &[S_LINK], Some(S_TEAM), &filter).await?;
     let read = team_read(&view, &filter, params).unwrap();
     let mut builder = QueryBuilder::new("");
@@ -195,6 +196,112 @@ async fn contacts_resolve_live_with_record_visibility(pool: sqlx::PgPool) -> any
         .execute(&pool)
         .await?;
     parity(&pool, false).await?;
+    Ok(())
+}
+
+/// Whether `reader` sees `S_THREAD` in `S_LINK` through the inline Team
+/// predicate, the optimized page and the general page.
+async fn reader_sees(pool: &sqlx::PgPool, reader: &str) -> anyhow::Result<[bool; 3]> {
+    let view = all_mail();
+    let filter = any_direction("peer.example");
+    let mut params = params(SimpleSortMethod::UpdatedAt);
+    params.team_id = Some(S_TEAM);
+    params.link_ids = vec![S_LINK];
+    params.user_id = reader.to_string();
+    params.resolved = resolve_filters(pool, &[S_LINK], Some(S_TEAM), &filter)
+        .await?
+        .with_contributing_links(vec![S_LINK]);
+    let read = team_read(&view, &filter, params).unwrap();
+    let mut builder = QueryBuilder::new("");
+    read.push_ctes(&mut builder, Stream::Inboxes)?;
+    builder.push(" SELECT EXISTS (SELECT 1 FROM email_threads t WHERE t.id = ");
+    builder.push_bind(S_THREAD);
+    read.push_allowed(&mut builder);
+    builder.push(")");
+    let inline: bool = builder.build_query_scalar().fetch_one(pool).await?;
+    let mut tx = pool.begin().await?;
+    let rows = read
+        .fetch(
+            &mut tx,
+            Instant::now() + std::time::Duration::from_secs(10),
+            Some(&crm_outbound::email_rule_discovery::PgEmailRuleDiscovery),
+        )
+        .await?;
+    tx.rollback().await?;
+    let general = super::super::super::dynamic_email_thread_cursor_with(
+        pool,
+        &[S_LINK],
+        50,
+        &all_mail(),
+        Query::new(
+            None,
+            SimpleSortMethod::UpdatedAt,
+            Arc::new(any_direction("peer.example")),
+        ),
+        reader,
+        Some(S_TEAM),
+        None,
+    )
+    .await?;
+    Ok([
+        inline,
+        rows.iter().any(|row| row.id == S_THREAD),
+        general.iter().any(|row| row.id == S_THREAD),
+    ])
+}
+
+/// An admin's rule naming a hidden company shares that company's mail with
+/// the team's admins and owner, never with a member.
+#[sqlx::test(
+    migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../../../fixtures", scripts("email_crm_selected"))
+)]
+async fn an_admins_hidden_target_is_shared_with_admins_only(
+    pool: sqlx::PgPool,
+) -> anyhow::Result<()> {
+    const PEER: &str = "macro|peer@example.com";
+    sqlx::query!("INSERT INTO crm_email_rule_companies (team_id, user_id, revision, company_id) VALUES ($1, $2, 1, $3)", S_TEAM, S_USER, S_COMPANY).execute(&pool).await?;
+    sqlx::query!("UPDATE email_contacts SET email_address = 'new@client.example' WHERE id = '00000000-0000-4000-8000-000000000032'").execute(&pool).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = TRUE WHERE id = $1",
+        S_COMPANY
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE team_user SET team_role = 'admin' WHERE user_id = $1",
+        S_USER
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO macro_user (id, username, email, stripe_customer_id)
+           VALUES ('00000000-0000-4000-8000-000000000103', 'peer@example.com', 'peer@example.com', 'selected-peer')"#
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id)
+           VALUES ($1, 'peer@example.com', '00000000-0000-4000-8000-000000000103')"#,
+        PEER
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')",
+        S_TEAM,
+        PEER
+    )
+    .execute(&pool)
+    .await?;
+
+    for (reader, expected) in [
+        (S_USER, true),
+        ("macro|owner@example.com", true),
+        (PEER, false),
+    ] {
+        assert_eq!(reader_sees(&pool, reader).await?, [expected; 3], "{reader}");
+    }
     Ok(())
 }
 

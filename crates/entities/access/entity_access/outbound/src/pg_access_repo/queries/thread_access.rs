@@ -341,7 +341,7 @@ async fn crm_thread_access_grant(
         shared_teams AS (
             SELECT ct.team_id, ct.team_role
             FROM candidate_teams ct
-            WHERE crm_email_thread_allowed(ct.team_id, $1::uuid)
+            WHERE crm_email_thread_allowed(ct.team_id, $1::uuid, ct.team_role)
         ),
         participants AS (
             -- Distinct addresses across from + to/cc/bcc on the thread.
@@ -805,7 +805,7 @@ async fn threads_crm_granted(
             shared_teams AS (
                 SELECT ct.team_id, ct.team_role
                 FROM candidate_teams ct
-                WHERE crm_email_thread_allowed(ct.team_id, ids.thread_id)
+                WHERE crm_email_thread_allowed(ct.team_id, ids.thread_id, ct.team_role)
             ),
             participants AS (
                 SELECT DISTINCT LOWER(ec.email_address) AS email, m.is_draft
@@ -1123,7 +1123,7 @@ async fn explain_thread_crm(
         shared_teams AS (
             SELECT ct.team_id, ct.team_role
             FROM candidate_teams ct
-            WHERE crm_email_thread_allowed(ct.team_id, $1::uuid)
+            WHERE crm_email_thread_allowed(ct.team_id, $1::uuid, ct.team_role)
         ),
         participants AS (
             SELECT DISTINCT LOWER(ec.email_address) AS email, m.is_draft

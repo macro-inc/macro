@@ -624,13 +624,13 @@ async fn mixed_list(
 /// Makes the CRM check raise `error_code` for `thread`, and only for it.
 async fn fail_crm_check(pool: &PgPool, thread: Uuid, error_code: &str) -> anyhow::Result<()> {
     sqlx::query!(
-        "ALTER FUNCTION crm_email_thread_allowed(UUID, UUID) RENAME TO crm_email_thread_allowed_real"
+        "ALTER FUNCTION crm_email_thread_allowed(UUID, UUID, team_role) RENAME TO crm_email_thread_allowed_real"
     )
     .execute(pool)
     .await?;
     sqlx::query!(
         r#"
-        CREATE FUNCTION crm_email_thread_allowed(crm_team UUID, email_thread UUID)
+        CREATE FUNCTION crm_email_thread_allowed(crm_team UUID, email_thread UUID, reader_role team_role)
         RETURNS BOOLEAN LANGUAGE plpgsql STABLE AS $$
         DECLARE
             error_code TEXT;
@@ -642,7 +642,7 @@ async fn fail_crm_check(pool: &PgPool, thread: Uuid, error_code: &str) -> anyhow
             IF error_code IS NOT NULL THEN
                 RAISE EXCEPTION 'CRM check failed for this thread' USING ERRCODE = error_code;
             END IF;
-            RETURN crm_email_thread_allowed_real(crm_team, email_thread);
+            RETURN crm_email_thread_allowed_real(crm_team, email_thread, reader_role);
         END
         $$
         "#

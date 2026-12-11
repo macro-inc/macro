@@ -720,6 +720,14 @@ work with the flag off.
   enrolled shared inboxes in settings or scoped consent checks. Selected-rule
   target visibility on a shared inbox requires at least one live `owner` or
   `admin` team delegate before hidden/archived targets are evaluated.
+- **Hidden rule targets:** A hidden company or person that a selected rule
+  names admits its mail only to readers who are team admins or owners, and only
+  from a mailbox that may name hidden records itself: an admin's or owner's
+  mailbox, or a shared inbox with a live admin delegate. Plain members never
+  read mail that only a hidden target admits. `crm_email_thread_allowed(team,
+  thread, reader_role)` takes the reader's role (thread access passes the
+  requester's, Team reads the reader's); the two-argument form answers as an
+  admin for the interactions scan and previews, which have no reader.
 - **Own-address and own-domain isolation:** Population admission, write-time
   authority checks, and CRM thread-access grants require at least one thread
   participant external to both the requester's non-personal domain and the

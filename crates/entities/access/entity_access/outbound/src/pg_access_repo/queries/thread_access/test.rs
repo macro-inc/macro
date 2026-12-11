@@ -2392,3 +2392,186 @@ async fn shared_inbox_selected_hidden_company_target_needs_a_live_admin_delegate
     );
     Ok(())
 }
+
+/// Enrolls `link_id` for `team_id` in `selected` mode with one rule naming
+/// `company_id`. `owner_kind` is `member` or `shared`.
+async fn select_company(
+    pool: &PgPool,
+    team_id: Uuid,
+    owner: &str,
+    owner_kind: &str,
+    link_id: Uuid,
+    company_id: Uuid,
+) {
+    sqlx::query!(
+        "INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled) VALUES ($1, $2, $3, $4, FALSE)",
+        team_id,
+        owner,
+        owner_kind,
+        link_id
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        r#"INSERT INTO crm_email_rule_revisions (team_id, user_id, owner_kind, revision, link_id, schema_version, definition)
+           VALUES ($1, $2, $3, 1, $4, 1, '{"schema_version":1,"include":[]}'::jsonb)"#,
+        team_id,
+        owner,
+        owner_kind,
+        link_id
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO crm_email_rule_companies (team_id, user_id, revision, company_id) VALUES ($1, $2, 1, $3)",
+        team_id,
+        owner,
+        company_id
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE crm_email_consent SET mode = 'selected', selected_enabled = TRUE, active_rule_revision = 1 WHERE team_id = $1 AND link_id = $2",
+        team_id,
+        link_id
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+/// Mail that only a rule naming a hidden company admits, from an admin's own
+/// mailbox or a shared inbox an admin delegates, is the team admins' to read,
+/// never a member's.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_hidden_rule_target_admits_mail_to_admins_only(pool: PgPool) -> anyhow::Result<()> {
+    let team_id = Uuid::new_v4();
+    let boss = "macro|boss@org.example";
+    let reader_admin = "macro|reader-admin@org.example";
+    let reader_member = "macro|reader-member@org.example";
+    let shared_macro = "macro|deals@org.example";
+    for (uid, email, role) in [
+        (boss, "boss@org.example", "admin"),
+        (reader_admin, "reader-admin@org.example", "admin"),
+        (reader_member, "reader-member@org.example", "member"),
+    ] {
+        insert_user(&pool, uid, email).await;
+        if uid == boss {
+            insert_team(&pool, team_id, boss, true).await;
+        }
+        add_team_user(&pool, team_id, uid, role).await;
+    }
+    insert_user(&pool, shared_macro, "deals@org.example").await;
+    sqlx::query!(
+        "INSERT INTO promoted_shared_mailboxes (macro_id) VALUES ($1)",
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    let shared_link = Uuid::new_v4();
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, $2, 'deals@org.example', 'GMAIL')"#,
+        shared_link,
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    insert_delegation(&pool, boss, shared_macro, shared_link).await;
+    let boss_link = create_primary_link(&pool, boss).await;
+
+    let hidden_co = insert_crm_company(&pool, team_id, true, true).await;
+    sqlx::query!(
+        "INSERT INTO crm_domains (company_id, team_id, domain) VALUES ($1, $2, 'target.example')",
+        hidden_co,
+        team_id
+    )
+    .execute(&pool)
+    .await?;
+    select_company(&pool, team_id, boss, "member", boss_link, hidden_co).await;
+    select_company(
+        &pool,
+        team_id,
+        shared_macro,
+        "shared",
+        shared_link,
+        hidden_co,
+    )
+    .await;
+
+    let mut threads = Vec::new();
+    for (link, to) in [
+        (boss_link, "boss@org.example"),
+        (shared_link, "deals@org.example"),
+    ] {
+        let thread_id = Uuid::new_v4();
+        sqlx::query!(
+            "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+            thread_id,
+            link
+        )
+        .execute(&pool)
+        .await?;
+        add_message(
+            &pool,
+            link,
+            thread_id,
+            "ceo@eu.target.example",
+            &[(to, "TO")],
+        )
+        .await;
+        threads.push(thread_id);
+    }
+
+    let admin = user(reader_admin);
+    let member = user(reader_member);
+    for thread_id in &threads {
+        assert_eq!(
+            get_thread_access(
+                &pool,
+                thread_id,
+                &SourceIds(vec![reader_admin.to_string()]),
+                Some(&*admin)
+            )
+            .await?,
+            Some(AccessLevel::Comment)
+        );
+        assert_eq!(
+            get_thread_access(
+                &pool,
+                thread_id,
+                &SourceIds(vec![reader_member.to_string()]),
+                Some(&*member)
+            )
+            .await?,
+            None
+        );
+        #[cfg(feature = "explain_binary")]
+        {
+            assert!(
+                !explain_thread_crm(&pool, thread_id, &admin)
+                    .await?
+                    .is_empty()
+            );
+            assert!(
+                explain_thread_crm(&pool, thread_id, &member)
+                    .await?
+                    .is_empty()
+            );
+        }
+    }
+    let mut granted = threads_crm_granted(&pool, &threads, &admin).await?;
+    granted.sort();
+    let mut expected = threads.clone();
+    expected.sort();
+    assert_eq!(granted, expected);
+    assert!(
+        threads_crm_granted(&pool, &threads, &member)
+            .await?
+            .is_empty()
+    );
+    Ok(())
+}
