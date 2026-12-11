@@ -171,6 +171,9 @@ workspace-members = [
     "opc_core",
     # office_conformance: dev-only pure-Rust conformance harness for Office engines.
     "office_conformance",
+    # slides_core: pure-Rust, zero-I/O PresentationML engine shared by browser wasm
+    # and backend services, so it must stay wasm-safe.
+    "slides_core",
     # psd_engine and illustrator_engine: the Photoshop and Illustrator engines run in
     # the browser too (wasm32 modules in their editors' workers), on top of
     # fig_engine, so they must stay wasm-safe as well.

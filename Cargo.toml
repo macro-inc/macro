@@ -446,6 +446,7 @@ members = [
   "crates/notifications/notification_inbox/outbound",
   "crates/office/conformance",
   "crates/office/opc_core",
+  "crates/office/slides/core",
   "crates/passwords/import/password_import",
   "crates/passwords/import/password_import_wasm",
   "crates/passwords/password_events",
@@ -1462,6 +1463,7 @@ notification_inbox_core = { path = "crates/notifications/notification_inbox/core
 notification_inbox_outbound = { path = "crates/notifications/notification_inbox/outbound", default-features = false }
 notification_outbound = { path = "crates/notifications/notification/outbound", default-features = false }
 notification_state = { path = "crates/types/models/notification_state" }
+office_conformance = { path = "crates/office/conformance" }
 onboarding_core = { path = "crates/accounts/onboarding/core", default-features = false }
 onboarding_inbound = { path = "crates/accounts/onboarding/inbound", default-features = false }
 onboarding_outbound = { path = "crates/accounts/onboarding/outbound", default-features = false }

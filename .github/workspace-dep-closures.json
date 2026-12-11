@@ -26397,6 +26397,11 @@
       "crates/types/primitives/s3_key",
       "crates/workspace_hack"
     ],
+    "slides_core": [
+      "crates/office/opc_core",
+      "crates/office/slides",
+      "crates/office/slides/core"
+    ],
     "sns_client": [
       "crates/aws/sns_client",
       "crates/workspace_hack"

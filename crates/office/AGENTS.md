@@ -15,6 +15,7 @@ Shared OOXML/OPC foundation (`opc_core`) and standardized corpus + CRDT-converge
 | --- | --- | --- |
 | `opc_core` | `engines` | Pure-Rust, zero-I/O, wasm-safe OPC container, validated newtypes, `RawGuard`, `AssetStore`, and `OfficeEngine`. |
 | `office_conformance` | `testing` | Dev-only conformance harness: `FakeAssetStore`, OPC invariant/diff checks, round-trip/surgical-edit/CRDT-convergence suites, and corpus/scorecard hooks. |
+| [`slides/`](slides/AGENTS.md) | `core` | Hexagonal PresentationML (`.pptx`) format engine family (`slides_core`). |
 
 ## Gotchas
 
