@@ -2,7 +2,7 @@
 
 ## What it is
 
-Accounts and teams: team membership and seats, onboarding, user API keys and languages, invites, account managers, system status, the native app service, last-online tracking, and the Microsoft OAuth grant and mobile welcome email stores.
+Accounts and teams: team membership and seats, onboarding, user API keys and languages, invites, account managers, system status, the native app service, last-online tracking, and the mobile welcome email store.
 
 Layer: `domain` in [`.config/layers.toml`](../../.config/layers.toml), which
 lists what this group may depend on. `cargo x deps` reports edges that break it.
@@ -23,7 +23,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`last_online_tracker/core`](last_online_tracker/core/AGENTS.md) (package `last_online_tracker_core`) | Part of `last_online_tracker`: the domain: models, ports and services. No I/O. |
 | [`last_online_tracker/inbound`](last_online_tracker/inbound/AGENTS.md) (package `last_online_tracker_inbound`) | Part of `last_online_tracker`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`last_online_tracker/outbound`](last_online_tracker/outbound/AGENTS.md) (package `last_online_tracker_outbound`) | Part of `last_online_tracker`: the outbound adapters behind the core's ports: storage, queues and external clients. |
-| [`microsoft_oauth_grant_db_utils`](microsoft_oauth_grant_db_utils/AGENTS.md) | Compatibility helpers for encrypted Microsoft OAuth envelopes in the legacy `microsoft_oauth_grants` table, keyed by owner and normalized email address. |
 | [`mobile_welcome_email_db_client`](mobile_welcome_email_db_client/AGENTS.md) |  |
 | [`native_app_service`](native_app_service/) | Part of the native apps (Tauri desktop and iOS). |
 | [`native_app_service/core`](native_app_service/core/) (package `native_app_service_core`) | Part of `native_app_service`: the domain: models, ports and services. No I/O. |
