@@ -86,6 +86,41 @@ for (const record of ['company', 'contact'] as const) {
   });
 }
 
+test('keyboard: focus stays on who can see this while the change saves', async ({
+  page,
+}) => {
+  await openRecord(page, { extra: { hold: 'privacy' } });
+  await control(page).focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Who can see this' });
+  const justMe = menu.getByRole('menuitemradio', { name: 'Just me' });
+  await expect(justMe).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(menu.getByRole('menuitemradio', { name: 'Team' })).toBeFocused();
+  await page.keyboard.press('End');
+  await expect(justMe).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeHidden();
+  await expect(output(page, 'privacy-writes')).toHaveText('1');
+  await expect(control(page)).toHaveAttribute('aria-busy', 'true');
+  await expect(control(page)).toBeFocused();
+  await expect(control(page)).toHaveAttribute('aria-disabled', 'true');
+  await expect(control(page)).toHaveAttribute('data-disabled', '');
+
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeHidden();
+  await expect(output(page, 'privacy-reads')).toHaveText('1');
+
+  await page
+    .getByRole('button', { name: 'Answer write' })
+    .dispatchEvent('click');
+  await expect(badge(page, 'Just me')).toBeVisible();
+  await expect(control(page)).not.toHaveAttribute('aria-busy', 'true');
+  await expect(control(page)).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(justMe).toHaveAttribute('aria-checked', 'true');
+});
+
 test('a private company can be shared with the team again', async ({
   page,
 }) => {

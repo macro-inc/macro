@@ -364,6 +364,8 @@ function CrmRecordUnavailableFixture() {
   const holdArchiveRefresh = queryParams.get('hold') === 'archive';
   // An archive or restore the server has not answered yet.
   const holdVisibilityWrite = queryParams.get('hold') === 'write';
+  // A change of who can see the record the server has not answered yet.
+  const holdPrivacyWrite = queryParams.get('hold') === 'privacy';
   const heldWrites: { answer: () => void; refuse: () => void }[] = [];
   const answerWrites = () => {
     while (heldWrites.length > 0) heldWrites.shift()?.answer();
@@ -553,6 +555,13 @@ function CrmRecordUnavailableFixture() {
       },
       setCrmRecordVisibility: async ({ visibility }) => {
         setPrivacyWrites((count) => count + 1);
+        if (holdPrivacyWrite)
+          await new Promise<void>((resolve, reject) =>
+            heldWrites.push({
+              answer: resolve,
+              refuse: () => reject(new Error('refused')),
+            })
+          );
         if (putRefusal) return err([{ code: putRefusal, message: putRefusal }]);
         privacy.visibility = visibility;
         return ok({ visibility, authoring, eligibility: 'eligible' });

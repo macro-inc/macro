@@ -4,7 +4,7 @@ import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockw
 import CheckIcon from '@icon/system/regular/check.svg';
 import LockIcon from '@icon/system/regular/lock.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
-import { Dropdown } from '@ui';
+import { Dropdown, Spinner } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { type JSX, Match, Show, Switch } from 'solid-js';
 import { useCrmContext } from '../context/crm-context';
@@ -74,7 +74,10 @@ function RecordPrivacyMenu(props: {
     <Show when={props.controller.shown()}>
       <Dropdown
         open={props.controller.open()}
-        onOpenChange={props.controller.setOpen}
+        onOpenChange={(open) => {
+          if (!open || !props.controller.pending())
+            props.controller.setOpen(open);
+        }}
       >
         <Dropdown.Trigger
           variant="secondary"
@@ -82,15 +85,23 @@ function RecordPrivacyMenu(props: {
           class="shrink-0 focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-6 touch:min-w-11 touch:my-2.5 touch:before:absolute touch:before:-inset-x-px touch:before:top-1/2 touch:before:h-11 touch:before:-translate-y-1/2 touch:before:content-['']"
           aria-label={label()}
           tooltip={label()}
-          loading={props.controller.pending()}
-          disabled={props.controller.pending()}
+          // Not `disabled` while saving, which would drop the focus the closing
+          // menu returns here; opening waits for the save instead.
+          aria-busy={props.controller.pending() || undefined}
+          aria-disabled={props.controller.pending() || undefined}
+          data-disabled={props.controller.pending() ? '' : undefined}
         >
-          <Show
-            when={props.private}
-            fallback={<UsersIcon class="size-3 mobile:size-4" />}
-          >
-            <LockIcon class="size-3 mobile:size-4" />
-          </Show>
+          <Switch>
+            <Match when={props.controller.pending()}>
+              <Spinner decorative class="size-3 mobile:size-4" />
+            </Match>
+            <Match when={props.private}>
+              <LockIcon class="size-3 mobile:size-4" />
+            </Match>
+            <Match when={!props.private}>
+              <UsersIcon class="size-3 mobile:size-4" />
+            </Match>
+          </Switch>
         </Dropdown.Trigger>
         <Dropdown.Content
           class="min-w-56 max-w-80 touch:max-w-[calc(100vw-32px)]"
