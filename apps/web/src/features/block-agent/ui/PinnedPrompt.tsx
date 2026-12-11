@@ -1,23 +1,15 @@
 /**
  * The latest prompt, pinned over the top of the transcript while the reply
- * below it is read. One truncated line; tapping it scrolls back to the
- * prompt, which hides the banner again.
+ * below it is read (desktop only). One truncated line; clicking it scrolls
+ * back to the prompt, which hides the banner again.
  */
 import ArrowUpIcon from '@icon/system/regular/arrow-up.svg?component-solid';
 import { Layer } from '@ui';
 
-export function PinnedPrompt(props: {
-  text: string;
-  /** Distance from the transcript's top, below any floating header. */
-  top: number;
-  onSelect: () => void;
-}) {
+export function PinnedPrompt(props: { text: string; onSelect: () => void }) {
   return (
     <Layer depth={3}>
-      <div
-        class="absolute inset-x-0 z-10 flex justify-center px-(--mobile-chrome-gutter) pointer-events-none"
-        style={{ top: `${props.top}px` }}
-      >
+      <div class="absolute inset-x-0 top-2 z-10 flex justify-center px-(--mobile-chrome-gutter) pointer-events-none">
         <button
           type="button"
           data-pinned-prompt

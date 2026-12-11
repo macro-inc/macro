@@ -2,7 +2,13 @@ import { markdownToPlainText } from '@macro-inc/lexical-core/utils/parsers';
 
 /** Message text for one-line previews, with mentions, links and formatting flattened. */
 export function plainMessageLine(markdown: string): string {
-  return markdownToPlainText(markdown)
+  // A mention chip reads as its own word, even when no space was typed after it.
+  return markdownToPlainText(
+    markdown.replace(
+      /(<\/m-[a-z-]+-mention>)(?=[\p{L}\p{N}]|<m-[a-z-]+-mention>)/gu,
+      '$1 '
+    )
+  )
     .split('\n')
     .map((line) =>
       line

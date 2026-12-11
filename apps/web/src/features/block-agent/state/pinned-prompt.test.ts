@@ -36,6 +36,24 @@ describe('latestPrompt', () => {
     expect(prompt?.text).toBe('Fix the login bug');
   });
 
+  it('keeps a mention apart from the word typed right after it', () => {
+    const channel = JSON.stringify({
+      documentId: '019a0000-0000-7000-8000-000000000002',
+      documentName: 'design-review',
+      blockName: 'channel',
+    });
+    const prompt = latestPrompt([
+      message(
+        1,
+        person,
+        `<m-document-mention>${channel}</m-document-mention>is this right? <m-document-mention>${channel}</m-document-mention><m-document-mention>${channel}</m-document-mention>, again`
+      ),
+    ]);
+    expect(prompt?.text).toBe(
+      'design-review is this right? design-review design-review, again'
+    );
+  });
+
   it('skips notifications nobody sent and prompts without text', () => {
     const prompt = latestPrompt([
       message(1, person, 'the real ask'),

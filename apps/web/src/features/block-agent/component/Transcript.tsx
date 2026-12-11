@@ -114,8 +114,9 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
   });
   // The prompt the reply below answers, pinned once it scrolls out of view so
   // a long reply never sends the reader hunting back up for what they asked.
+  // Touch pins none: the prompt scrolls away so nothing covers the reply.
   const prompt = createMemo(() => {
-    const latest = latestPrompt(messages());
+    const latest = isTouchDevice() ? undefined : latestPrompt(messages());
     if (!latest) return undefined;
     const { message, text } = latest;
     return { key: `${message.agentSessionId}:${message.key}`, text };
@@ -128,9 +129,6 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
       ? current
       : undefined;
   };
-  // Below the floating mobile header, where the transcript's own inset starts.
-  const pinnedTop = () =>
-    isTouchDevice() ? (splitPanel?.contentOffsetTop() ?? 0) + 8 : 8;
   let positionedTarget: AgentMessageTarget | undefined;
   // Navigation is an external effect. Wait for both log hydration and the
   // virtual list's layout; subsequent live folds must not repeat the jump.
@@ -244,7 +242,6 @@ export function Transcript(props: { searchTarget?: AgentMessageTarget }) {
         {(pinned) => (
           <PinnedPrompt
             text={pinned().text}
-            top={pinnedTop()}
             onSelect={() => {
               setHighlightedId(undefined);
               navigation()?.scrollToMessage(pinned().key, {
