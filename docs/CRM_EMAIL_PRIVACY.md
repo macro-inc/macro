@@ -651,7 +651,19 @@ bounded eligibility work before private authoring can be enabled; the population
 statement timeout remains 15 seconds. If a single-thread CRM access check hits
 its 15-second statement timeout, only the CRM grant is denied; share-link,
 direct, and project grants resolved in parallel still stand. Mailbox cleanup retains
-private records and the people of private companies. Trash restore preserves
+private records and the people of private companies. A deletion takes only what
+the deleter can read: a named person under a teammate's private company is
+refused like a gone one, and deleting a company leaves each person there
+private to someone else, unfiled and still theirs, out of the preview, counts
+and Trash (or refuses, like a gone record, when an unfiled person already holds
+that person's address, two of them share one, or there are more of them than a
+deletion takes). Each Trash copy stores the member it is private to
+(`crm_removed_records.user_id`, kept in step with a company's visibility like
+`parent_visibility`); the Trash list, detail and a restore's answer omit
+another current member's private copies and their counts, with no admin
+exception, except to whoever made the removal, who saw every copy then; a
+copy becomes another member's only when a company turns private after the
+removal. **Restore all** brings them back private to their owner. Trash restore preserves
 stored visibility and ownership; older snapshots default to Team. Deleted creator
 attribution restores as unknown. A private copy whose owner is no longer a member,
 because they left or deleted their account, comes back Team, as their live records

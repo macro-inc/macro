@@ -262,7 +262,8 @@ impl CompaniesRepositoryImpl {
     /// any plan, whether their company goes with them; people are deleted
     /// before companies, whose delete would otherwise cascade to them uncopied.
     /// A person's copy keeps their company's visibility, which a restore needs
-    /// once that company is gone. Each copy also keeps the rows that go with
+    /// once that company is gone. A private copy keeps its owner, the only
+    /// one the Trash shows it to. Each copy also keeps the rows that go with
     /// the record's delete: the old ids merges retired into it, a company's
     /// deal copy and its archive's domain blocks, a person's phones.
     async fn snapshot_and_delete(
@@ -272,8 +273,9 @@ impl CompaniesRepositoryImpl {
         contacts: &[Uuid],
     ) -> Result<(), RemovalError> {
         sqlx::query!(
-            r#"INSERT INTO crm_removed_records (removal_id, record_type, record_id, snapshot)
-               SELECT $1, 'company', c.id, jsonb_build_object(
+            r#"INSERT INTO crm_removed_records (removal_id, record_type, record_id, user_id, snapshot)
+               SELECT $1, 'company', c.id, CASE WHEN c.visibility = 'private' THEN c.user_id END,
+                      jsonb_build_object(
                    'company', to_jsonb(c.*),
                    'domains', COALESCE((SELECT jsonb_agg(to_jsonb(d.*) ORDER BY d.created_at, d.id)
                                         FROM crm_domains d WHERE d.company_id = c.id), '[]'::jsonb),
@@ -293,12 +295,15 @@ impl CompaniesRepositoryImpl {
         .map_err(db)?;
         sqlx::query!(
             r#"WITH kept AS (
-                   INSERT INTO crm_removed_records (removal_id, record_type, record_id, company_id, snapshot)
+                   INSERT INTO crm_removed_records (removal_id, record_type, record_id, company_id, user_id, snapshot)
                    SELECT $1, 'contact', ct.id,
                           CASE WHEN EXISTS (SELECT 1 FROM crm_removed_records r
                                             WHERE r.removal_id = $1 AND r.record_type = 'company'
                                               AND r.record_id = ct.company_id)
                                THEN ct.company_id END,
+                          CASE WHEN ct.visibility = 'private' THEN ct.user_id
+                               ELSE (SELECT x.user_id FROM crm_companies x
+                                     WHERE x.id = ct.company_id AND x.visibility = 'private') END,
                           jsonb_build_object(
                               'contact', to_jsonb(ct.*),
                               'parent_visibility', (SELECT x.visibility FROM crm_companies x WHERE x.id = ct.company_id),
@@ -328,19 +333,31 @@ impl CompaniesRepositoryImpl {
 
     async fn removal_row(
         conn: &mut PgConnection,
-        team_id: Uuid,
+        scope: &RemovalScope,
         removal_id: Uuid,
-        removed_by: Option<&str>,
     ) -> Result<Option<RecordRemoval>, RemovalError> {
         let row = sqlx::query!(
-            r#"SELECT id, kind, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,
-                      company_count, contact_count
-               FROM crm_record_removals
-               WHERE id = $1 AND team_id = $2 AND ($3::text IS NULL OR removed_by = $3)
-                 AND purge_after > now() AND restored_at IS NULL"#,
+            r#"SELECT m.id, m.kind, m.link_id, m.mailbox, m.mailbox_user_id, m.removed_by,
+                      m.removed_at, m.purge_after,
+                      m.company_count - hidden.companies AS "company_count!",
+                      m.contact_count - hidden.contacts AS "contact_count!"
+               FROM crm_record_removals m
+               CROSS JOIN LATERAL (
+                   SELECT count(*) FILTER (WHERE r.record_type = 'company') AS companies,
+                          count(*) FILTER (WHERE r.record_type = 'contact') AS contacts
+                   FROM crm_removed_records r
+                   WHERE r.removal_id = m.id AND m.removed_by <> $4
+                     AND r.user_id IS NOT NULL AND r.user_id <> $4
+                     AND EXISTS (SELECT 1 FROM team_user tu
+                                 WHERE tu.user_id = r.user_id AND tu.team_id = $2)
+               ) hidden
+               WHERE m.id = $1 AND m.team_id = $2 AND ($3::text IS NULL OR m.removed_by = $3)
+                 AND m.purge_after > now() AND m.restored_at IS NULL
+                 AND m.company_count + m.contact_count > hidden.companies + hidden.contacts"#,
             removal_id,
-            team_id,
-            removed_by,
+            scope.team_id,
+            scope.removed_by_filter(),
+            scope.actor,
         )
         .fetch_optional(&mut *conn)
         .await
@@ -355,11 +372,44 @@ impl CompaniesRepositoryImpl {
                 removed_by: row.removed_by,
                 removed_at: row.removed_at,
                 purge_after: row.purge_after,
-                companies: count(row.company_count.into()),
-                contacts: count(row.contact_count.into()),
+                companies: count(row.company_count),
+                contacts: count(row.contact_count),
             })
         })
         .transpose()
+    }
+
+    /// The removal's copies private to another member, which `scope`'s actor
+    /// gets no sign of unless they made the removal. A copy whose owner left
+    /// the team is the team's, as a restore brings it back.
+    async fn hidden_copies(
+        conn: &mut PgConnection,
+        scope: &RemovalScope,
+        removal_id: Uuid,
+        removed_by: &str,
+    ) -> Result<HashSet<RemovedRecord>, RemovalError> {
+        if removed_by == scope.actor {
+            return Ok(HashSet::new());
+        }
+        let rows = sqlx::query!(
+            r#"SELECT r.record_type, r.record_id FROM crm_removed_records r
+               WHERE r.removal_id = $1 AND r.user_id IS NOT NULL AND r.user_id <> $2
+                 AND EXISTS (SELECT 1 FROM team_user tu
+                             WHERE tu.user_id = r.user_id AND tu.team_id = $3)"#,
+            removal_id,
+            scope.actor,
+            scope.team_id,
+        )
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(db)?;
+        Ok(rows
+            .into_iter()
+            .map(|row| match row.record_type.as_str() {
+                "company" => RemovedRecord::Company { id: row.record_id },
+                _ => RemovedRecord::Contact { id: row.record_id },
+            })
+            .collect())
     }
 }
 
@@ -1266,23 +1316,35 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         Self::removal_by_key(&mut conn, scope, command).await
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %team_id), err)]
-    async fn removals(
-        &self,
-        team_id: Uuid,
-        removed_by: Option<&str>,
-    ) -> Result<Vec<RecordRemoval>, RemovalError> {
+    #[tracing::instrument(skip_all, fields(team_id = %scope.team_id), err)]
+    async fn removals(&self, scope: &RemovalScope) -> Result<Vec<RecordRemoval>, RemovalError> {
+        // A private copy is its owner's alone while they are a member: anyone
+        // else gets no sign of it, not even in a count. Whoever made the
+        // removal saw every copy when they did, and still sees them all.
         let rows = sqlx::query!(
-            r#"SELECT id, kind, link_id, mailbox, mailbox_user_id, removed_by, removed_at, purge_after,
-                      company_count, contact_count
-               FROM crm_record_removals
-               WHERE team_id = $1 AND ($2::text IS NULL OR removed_by = $2)
-                 AND purge_after > now() AND restored_at IS NULL
-               ORDER BY removed_at DESC, id DESC
+            r#"SELECT m.id, m.kind, m.link_id, m.mailbox, m.mailbox_user_id, m.removed_by,
+                      m.removed_at, m.purge_after,
+                      m.company_count - hidden.companies AS "company_count!",
+                      m.contact_count - hidden.contacts AS "contact_count!"
+               FROM crm_record_removals m
+               CROSS JOIN LATERAL (
+                   SELECT count(*) FILTER (WHERE r.record_type = 'company') AS companies,
+                          count(*) FILTER (WHERE r.record_type = 'contact') AS contacts
+                   FROM crm_removed_records r
+                   WHERE r.removal_id = m.id AND m.removed_by <> $4
+                     AND r.user_id IS NOT NULL AND r.user_id <> $4
+                     AND EXISTS (SELECT 1 FROM team_user tu
+                                 WHERE tu.user_id = r.user_id AND tu.team_id = $1)
+               ) hidden
+               WHERE m.team_id = $1 AND ($2::text IS NULL OR m.removed_by = $2)
+                 AND m.purge_after > now() AND m.restored_at IS NULL
+                 AND m.company_count + m.contact_count > hidden.companies + hidden.contacts
+               ORDER BY m.removed_at DESC, m.id DESC
                LIMIT $3"#,
-            team_id,
-            removed_by,
+            scope.team_id,
+            scope.removed_by_filter(),
             TRASH_LIST_LIMIT,
+            scope.actor,
         )
         .fetch_all(&self.pool)
         .await
@@ -1298,19 +1360,18 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                     removed_by: row.removed_by,
                     removed_at: row.removed_at,
                     purge_after: row.purge_after,
-                    companies: count(row.company_count.into()),
-                    contacts: count(row.contact_count.into()),
+                    companies: count(row.company_count),
+                    contacts: count(row.contact_count),
                 })
             })
             .collect()
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %team_id, removal_id = %removal_id), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %scope.team_id, removal_id = %removal_id), err)]
     async fn removal(
         &self,
-        team_id: Uuid,
+        scope: &RemovalScope,
         removal_id: Uuid,
-        removed_by: Option<&str>,
     ) -> Result<Option<RecordRemovalDetail>, RemovalError> {
         // One snapshot, so a restore landing between these reads cannot leave
         // the header counting records the lists no longer hold.
@@ -1319,18 +1380,23 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(db)?;
-        let Some(removal) = Self::removal_row(&mut tx, team_id, removal_id, removed_by).await?
-        else {
+        let Some(removal) = Self::removal_row(&mut tx, scope, removal_id).await? else {
             return Ok(None);
         };
         // A member never reads archived records elsewhere, so their Trash
-        // lists none; Restore all still brings them back.
-        let members_view = removed_by.is_some();
+        // lists none; Restore all still brings them back. Neither lists
+        // another member's private copies, unless they made the removal, and
+        // Restore all brings those back private to their owner.
+        let members_view = scope.removed_by_filter().is_some();
+        let removers_view = removal.removed_by == scope.actor;
         let companies = sqlx::query!(
             r#"WITH people AS (
-                   SELECT company_id, count(*) AS n FROM crm_removed_records
-                   WHERE removal_id = $1 AND record_type = 'contact' AND company_id IS NOT NULL
-                   GROUP BY company_id
+                   SELECT p.company_id, count(*) AS n FROM crm_removed_records p
+                   WHERE p.removal_id = $1 AND p.record_type = 'contact' AND p.company_id IS NOT NULL
+                     AND ($6 OR p.user_id IS NULL OR p.user_id = $4
+                          OR NOT EXISTS (SELECT 1 FROM team_user tu
+                                         WHERE tu.user_id = p.user_id AND tu.team_id = $5))
+                   GROUP BY p.company_id
                )
                SELECT r.record_id AS "id!",
                       COALESCE(r.snapshot->'company'->>'custom_name', dir.name) AS name,
@@ -1348,11 +1414,17 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                LEFT JOIN people ON people.company_id = r.record_id
                WHERE r.removal_id = $1 AND r.record_type = 'company'
                  AND NOT ($3 AND COALESCE((r.snapshot->'company'->>'hidden')::boolean, FALSE))
+                 AND ($6 OR r.user_id IS NULL OR r.user_id = $4
+                      OR NOT EXISTS (SELECT 1 FROM team_user tu
+                                     WHERE tu.user_id = r.user_id AND tu.team_id = $5))
                ORDER BY lower(COALESCE(r.snapshot->'company'->>'custom_name', dir.name, first.domain)), r.record_id
                LIMIT $2"#,
             removal_id,
             TRASH_DETAIL_LIMIT,
             members_view,
+            scope.actor,
+            scope.team_id,
+            removers_view,
         )
         .fetch_all(&mut *tx)
         .await
@@ -1366,11 +1438,17 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                FROM crm_removed_records r
                WHERE r.removal_id = $1 AND r.record_type = 'contact' AND r.company_id IS NULL
                  AND NOT ($3 AND COALESCE((r.snapshot->'contact'->>'hidden')::boolean, FALSE))
+                 AND ($6 OR r.user_id IS NULL OR r.user_id = $4
+                      OR NOT EXISTS (SELECT 1 FROM team_user tu
+                                     WHERE tu.user_id = r.user_id AND tu.team_id = $5))
                ORDER BY lower(COALESCE(r.snapshot->'contact'->>'name', r.snapshot->'contact'->>'email')), r.record_id
                LIMIT $2"#,
             removal_id,
             TRASH_DETAIL_LIMIT,
             members_view,
+            scope.actor,
+            scope.team_id,
+            removers_view,
         )
         .fetch_all(&mut *tx)
         .await
@@ -1434,7 +1512,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         .map_err(db)?;
         Self::lock_email_privacy(&mut tx, scope.team_id, true).await?;
         let removal = sqlx::query!(
-            r#"SELECT removed_by, kind FROM crm_record_removals
+            r#"SELECT removed_by, kind, company_count, contact_count FROM crm_record_removals
                WHERE id = $1 AND team_id = $2 AND purge_after > now() AND restored_at IS NULL
                FOR UPDATE"#,
             removal_id,
@@ -1466,12 +1544,29 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                 .await
                 .map_err(super::lock_timeout_as_contended)?;
         }
+        // Another member's private copies are not the caller's to see unless
+        // they made the removal: a removal of only those is unavailable, a
+        // named one is not in it, and nothing the restore answers names or
+        // counts them. Restore all still brings them back, private to their
+        // owner.
+        let hidden = Self::hidden_copies(&mut tx, scope, removal_id, &removal.removed_by).await?;
+        let stored = i64::from(removal.company_count) + i64::from(removal.contact_count);
+        if stored <= i64::try_from(hidden.len()).unwrap_or(i64::MAX) {
+            return Err(RemovalError::RemovalUnavailable);
+        }
+        let named: Option<Vec<RemovedRecord>> = records.map(|records| {
+            records
+                .iter()
+                .filter(|record| !hidden.contains(record))
+                .copied()
+                .collect()
+        });
         #[cfg(test)]
         if let Some(gate) = &self.before_plan_restore {
             gate.entered.notify_one();
             gate.resume.notified().await;
         }
-        let plan = Self::plan_restore(&mut tx, scope.team_id, removal_id, records).await?;
+        let plan = Self::plan_restore(&mut tx, scope.team_id, removal_id, named.as_deref()).await?;
         tracing::Span::current().record("held_contacts", plan.held_contacts);
         if plan.restores_private_records {
             // Defensive assertion: `removal_involves_private_records` already
@@ -1580,16 +1675,42 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             Self::reconcile_new_teardown_references(&mut tx, scope.team_id).await?;
         }
         tx.commit().await.map_err(db)?;
+        let done: HashSet<Uuid> = done.into_iter().collect();
+        let seen = |ids: Vec<Uuid>, record: fn(Uuid) -> RemovedRecord| -> Vec<Uuid> {
+            ids.into_iter()
+                .filter(|&id| !hidden.contains(&record(id)))
+                .collect()
+        };
+        let still_hidden = |of: fn(&RemovedRecord) -> bool| -> i64 {
+            let n = hidden
+                .iter()
+                .filter(|record| {
+                    let (RemovedRecord::Company { id } | RemovedRecord::Contact { id }) = record;
+                    of(record) && !done.contains(id)
+                })
+                .count();
+            i64::try_from(n).unwrap_or(i64::MAX)
+        };
+        let skipped_companies = seen(plan.skipped_companies, |id| RemovedRecord::Company { id });
+        let skipped_contacts = seen(plan.skipped_contacts, |id| RemovedRecord::Contact { id });
         Ok(RestoreOutcome {
-            skipped_companies: count(
-                i64::try_from(plan.skipped_companies.len()).unwrap_or(i64::MAX),
+            skipped_companies: count(i64::try_from(skipped_companies.len()).unwrap_or(i64::MAX)),
+            skipped_contacts: count(i64::try_from(skipped_contacts.len()).unwrap_or(i64::MAX)),
+            restored_companies: seen(plan.companies, |id| RemovedRecord::Company { id }),
+            restored_contacts: seen(plan.contacts, |id| RemovedRecord::Contact { id }),
+            remaining_companies: count(
+                remaining.companies
+                    - still_hidden(|record| matches!(record, RemovedRecord::Company { .. })),
             ),
-            skipped_contacts: count(i64::try_from(plan.skipped_contacts.len()).unwrap_or(i64::MAX)),
-            restored_companies: plan.companies,
-            restored_contacts: plan.contacts,
-            remaining_companies: count(remaining.companies),
-            remaining_contacts: count(remaining.contacts),
-            conflicts: plan.conflicts,
+            remaining_contacts: count(
+                remaining.contacts
+                    - still_hidden(|record| matches!(record, RemovedRecord::Contact { .. })),
+            ),
+            conflicts: plan
+                .conflicts
+                .into_iter()
+                .filter(|conflict| !hidden.contains(&conflict.record))
+                .collect(),
         })
     }
 

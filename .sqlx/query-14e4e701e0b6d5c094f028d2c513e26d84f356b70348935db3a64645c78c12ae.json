@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_removed_records (removal_id, record_type, record_id, user_id, snapshot)\n               SELECT $1, 'company', c.id, CASE WHEN c.visibility = 'private' THEN c.user_id END,\n                      jsonb_build_object(\n                   'company', to_jsonb(c.*),\n                   'domains', COALESCE((SELECT jsonb_agg(to_jsonb(d.*) ORDER BY d.created_at, d.id)\n                                        FROM crm_domains d WHERE d.company_id = c.id), '[]'::jsonb),\n                   'aliases', COALESCE((SELECT jsonb_agg(to_jsonb(a.*) ORDER BY a.retired_id)\n                                        FROM crm_company_aliases a WHERE a.company_id = c.id), '[]'::jsonb),\n                   'deal_copy', (SELECT to_jsonb(dc.*) FROM crm_company_deal_copies dc\n                                 WHERE dc.company_id = c.id),\n                   'archive_blocks', COALESCE((SELECT jsonb_agg(b.domain ORDER BY b.domain)\n                                               FROM crm_blocked_domains b\n                                               WHERE b.archive_company_id = c.id AND b.team_id = c.team_id), '[]'::jsonb))\n               FROM crm_companies c WHERE c.id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "14e4e701e0b6d5c094f028d2c513e26d84f356b70348935db3a64645c78c12ae"
+}

@@ -19,7 +19,7 @@ use super::{
 use crate::{
     auth::{CrmMemberAccess, CrmTeamReceipt},
     model::CrmError,
-    record_changes::{ChangedRecord, RecordChanges},
+    record_changes::{ChangedRecord, MAX_PEOPLE_TOLD, RecordChanges},
 };
 
 /// Storage for removals and the Trash.
@@ -86,23 +86,25 @@ pub trait MailboxRemovalRepository: CrmMemberAccess + Clone + Send + Sync + 'sta
         command: &RemovalCommand,
     ) -> impl Future<Output = Result<Option<RemovalCommitted>, RemovalError>> + Send;
 
-    /// The team's removals still in the Trash, newest first, optionally only
-    /// those `removed_by` made.
+    /// The team's removals still in the Trash that the caller sees
+    /// (`RemovalScope::removed_by_filter`), newest first. A private copy
+    /// counts only for its owner and whoever made the removal, and a removal
+    /// holding nothing else the caller may see is left out.
     fn removals(
         &self,
-        team_id: Uuid,
-        removed_by: Option<&str>,
+        scope: &RemovalScope,
     ) -> impl Future<Output = Result<Vec<RecordRemoval>, RemovalError>> + Send;
 
-    /// One removal with its records.
+    /// One removal with the records the caller may see, as `removals` decides.
     fn removal(
         &self,
-        team_id: Uuid,
+        scope: &RemovalScope,
         removal_id: Uuid,
-        removed_by: Option<&str>,
     ) -> impl Future<Output = Result<Option<RecordRemovalDetail>, RemovalError>> + Send;
 
-    /// Put records of a removal back, every one when `records` is `None`.
+    /// Put records of a removal back, every one when `records` is `None`. A
+    /// named record the caller may not see (`removals`) is not in the
+    /// removal, and the outcome neither names nor counts one.
     fn restore(
         &self,
         scope: &RemovalScope,
@@ -480,10 +482,7 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
         access: &CrmTeamReceipt<MemberTeamRole>,
     ) -> Result<Vec<RecordRemoval>, RemovalError> {
         let scope = self.scope(access).await?;
-        let removals = self
-            .repository
-            .removals(scope.team_id, scope.removed_by_filter())
-            .await?;
+        let removals = self.repository.removals(&scope).await?;
         tracing::Span::current().record("removals", removals.len());
         Ok(removals)
     }
@@ -496,7 +495,7 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
     ) -> Result<RecordRemovalDetail, RemovalError> {
         let scope = self.scope(access).await?;
         self.repository
-            .removal(scope.team_id, removal_id, scope.removed_by_filter())
+            .removal(&scope, removal_id)
             .await?
             .ok_or(RemovalError::RemovalUnavailable)
     }
@@ -605,8 +604,11 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
             Some(changes) => changes.viewers(&told).await,
             None => Vec::new(),
         };
-        let DeletionCommitted { outcome, replayed } =
-            self.repository.delete_records(&scope, command).await?;
+        let DeletionCommitted {
+            outcome,
+            detached,
+            replayed,
+        } = self.repository.delete_records(&scope, command).await?;
         let span = tracing::Span::current();
         span.record("removal_id", tracing::field::display(outcome.removal_id));
         span.record("companies", outcome.companies.len());
@@ -615,6 +617,13 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
         span.record("replayed", replayed);
         if !replayed && let Some(changes) = &self.record_changes {
             changes.visibility_changed(told, viewers_before);
+            // Past the cap, the deleted company's viewers, who see these
+            // people too, read its open people again.
+            if detached.len() <= MAX_PEOPLE_TOLD {
+                for contact in detached {
+                    changes.record_changed(ChangedRecord::Contact(contact));
+                }
+            }
         }
         Ok(outcome)
     }

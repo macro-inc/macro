@@ -35,6 +35,9 @@ fn crm(error: CrmError) -> RemovalError {
 struct RecordsRead {
     companies: Vec<Uuid>,
     contacts: Vec<Uuid>,
+    /// People at the companies private to someone other than the actor,
+    /// sorted: the deletion leaves them, without a company.
+    detached: Vec<Uuid>,
     /// The team companies' domains a block could keep out, mailboxes'
     /// domains included.
     candidates: Vec<String>,
@@ -108,9 +111,9 @@ impl CompaniesRepositoryImpl {
     }
 
     /// What deleting the named records takes: the named companies and people
-    /// the actor can see, and every person of those companies, whose delete
-    /// cascades to them. A named record the actor can't see, or that is gone,
-    /// refuses the whole set.
+    /// the actor can see, and every person of those companies the actor can
+    /// see, whose delete cascades to them. A named record the actor can't
+    /// see, or that is gone, refuses the whole set.
     pub(super) async fn deletion_set_in(
         conn: &mut PgConnection,
         scope: &RemovalScope,
@@ -162,14 +165,19 @@ impl CompaniesRepositoryImpl {
         .fetch_all(&mut *conn)
         .await
         .map_err(db)?;
+        // A person is visible only with their company, as every contact read
+        // decides.
         let named = sqlx::query_scalar!(
             r#"SELECT ct.id AS "id!"
                FROM UNNEST($1::uuid[]) AS named(id)
                CROSS JOIN LATERAL (
-                   SELECT id, team_id, visibility, user_id FROM crm_contacts
+                   SELECT id, team_id, company_id, visibility, user_id FROM crm_contacts
                    WHERE id = named.id OFFSET 0
                ) ct
-               WHERE ct.team_id = $2 AND (ct.visibility = 'team' OR ct.user_id = $3)"#,
+               LEFT JOIN crm_companies co ON co.id = ct.company_id
+               WHERE ct.team_id = $2 AND (ct.visibility = 'team' OR ct.user_id = $3)
+                 AND (ct.company_id IS NULL
+                      OR (co.team_id = $2 AND (co.visibility = 'team' OR co.user_id = $3)))"#,
             &named_contacts,
             scope.team_id,
             scope.actor,
@@ -185,15 +193,69 @@ impl CompaniesRepositoryImpl {
             r#"SELECT ct.id AS "id!"
                FROM UNNEST($1::uuid[]) AS company(id)
                CROSS JOIN LATERAL (
-                   SELECT id FROM crm_contacts WHERE company_id = company.id OFFSET 0
+                   SELECT id, visibility, user_id FROM crm_contacts
+                   WHERE company_id = company.id OFFSET 0
                ) ct
+               WHERE ct.visibility = 'team' OR ct.user_id = $3
                LIMIT $2"#,
             &companies,
+            i64::try_from(MAX_DELETE_CASCADE + 1).unwrap_or(i64::MAX),
+            scope.actor,
+        )
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(db)?;
+        // Not the actor's to delete or to count: a teammate's private people
+        // stay theirs, without a company.
+        let detached = sqlx::query!(
+            r#"SELECT ct.id AS "id!", lower(ct.email) AS address
+               FROM UNNEST($1::uuid[]) AS company(id)
+               CROSS JOIN LATERAL (
+                   SELECT id, user_id, email FROM crm_contacts
+                   WHERE company_id = company.id AND visibility = 'private' OFFSET 0
+               ) ct
+               WHERE ct.user_id IS DISTINCT FROM $2
+               LIMIT $3"#,
+            &companies,
+            scope.actor,
             i64::try_from(MAX_DELETE_CASCADE + 1).unwrap_or(i64::MAX),
         )
         .fetch_all(&mut *conn)
         .await
         .map_err(db)?;
+        // Only one person without a company may hold an address, so one whose
+        // address is held already can't be left without theirs: refused like
+        // a record out of reach, as moving them out would be.
+        let mut addresses = HashSet::new();
+        let shared = detached
+            .iter()
+            .filter_map(|person| person.address.clone())
+            .any(|address| !addresses.insert(address));
+        let held = shared
+            || (!addresses.is_empty()
+                && sqlx::query_scalar!(
+                    r#"SELECT EXISTS (
+                           SELECT 1 FROM UNNEST($1::text[]) AS address(email)
+                           WHERE EXISTS (SELECT 1 FROM crm_contacts u
+                                         WHERE u.team_id = $2 AND u.company_id IS NULL
+                                           AND lower(u.email) = address.email)
+                       ) AS "held!""#,
+                    &addresses.into_iter().collect::<Vec<_>>(),
+                    scope.team_id,
+                )
+                .fetch_one(&mut *conn)
+                .await
+                .map_err(db)?);
+        if held || detached.len() > MAX_DELETE_CASCADE {
+            tracing::warn!(
+                detached = detached.len(),
+                held,
+                "a teammate's private people at a deleted company can't be left without it"
+            );
+            return Err(RemovalError::RecordsUnavailable);
+        }
+        let mut detached: Vec<Uuid> = detached.into_iter().map(|person| person.id).collect();
+        detached.sort_unstable();
         contacts.extend(named);
         contacts.sort_unstable();
         contacts.dedup();
@@ -223,6 +285,7 @@ impl CompaniesRepositoryImpl {
         Ok(RecordsRead {
             companies,
             contacts,
+            detached,
             candidates,
         })
     }
@@ -369,6 +432,7 @@ impl CompaniesRepositoryImpl {
                 blocked_domains,
                 purge_after: removal.purge_after,
             },
+            detached: Vec::new(),
             replayed: true,
         }))
     }
@@ -484,9 +548,15 @@ impl CompaniesRepositoryImpl {
         .fetch_all(&mut *tx)
         .await
         .map_err(db)?;
+        let people: Vec<Uuid> = found
+            .contacts
+            .iter()
+            .chain(&first.detached)
+            .copied()
+            .collect();
         sqlx::query!(
             "SELECT id FROM crm_contacts WHERE id = ANY($1) ORDER BY id FOR UPDATE",
-            &found.contacts,
+            &people,
         )
         .fetch_all(&mut *tx)
         .await
@@ -531,6 +601,19 @@ impl CompaniesRepositoryImpl {
         park_discussions_in(&mut tx, MergedParent::CrmContact, &found.contacts)
             .await
             .map_err(db)?;
+        // Before the companies' delete, which would cascade to them.
+        if !first.detached.is_empty() {
+            sqlx::query!(
+                "UPDATE crm_contacts SET company_id = NULL WHERE id = ANY($1)",
+                &first.detached,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(db)?;
+            Self::record_contacts_matching_change(&mut tx, scope.team_id, &first.detached)
+                .await
+                .map_err(crm)?;
+        }
         Self::snapshot_and_delete(&mut tx, removal_id, &found.companies, &found.contacts).await?;
         // After the delete, whose cascade takes an archived company's own
         // blocks; one that outlives the deletion was never offered.
@@ -575,6 +658,7 @@ impl CompaniesRepositoryImpl {
                 blocked_domains,
                 purge_after,
             },
+            detached: first.detached,
             replayed: false,
         })
     }

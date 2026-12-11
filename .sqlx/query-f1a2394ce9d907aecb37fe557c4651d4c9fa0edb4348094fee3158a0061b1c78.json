@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ct.id AS \"id!\", lower(ct.email) AS address\n               FROM UNNEST($1::uuid[]) AS company(id)\n               CROSS JOIN LATERAL (\n                   SELECT id, user_id, email FROM crm_contacts\n                   WHERE company_id = company.id AND visibility = 'private' OFFSET 0\n               ) ct\n               WHERE ct.user_id IS DISTINCT FROM $2\n               LIMIT $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "address",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "f1a2394ce9d907aecb37fe557c4651d4c9fa0edb4348094fee3158a0061b1c78"
+}

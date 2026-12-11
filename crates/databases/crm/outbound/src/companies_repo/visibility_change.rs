@@ -136,10 +136,13 @@ impl CompaniesRepositoryImpl {
                 advance_team_visibility_revision(&mut tx, team).await?;
             }
             // A person in the Trash keeps their company's visibility, which
-            // decides how they come back once that company is gone.
+            // decides how they come back once that company is gone, and who
+            // alone sees them there.
             sqlx::query!(
                 r#"UPDATE crm_removed_records r
-                   SET snapshot = jsonb_set(r.snapshot, '{parent_visibility}', to_jsonb($3::text))
+                   SET snapshot = jsonb_set(r.snapshot, '{parent_visibility}', to_jsonb($3::text)),
+                       user_id = CASE WHEN r.snapshot->'contact'->>'visibility' = 'private' THEN r.user_id
+                                    ELSE $4 END
                    FROM crm_record_removals m
                    WHERE m.team_id = $1 AND r.removal_id = m.id AND r.record_type = 'contact'
                      AND (r.snapshot->'contact'->>'company_id')::uuid IN (
@@ -151,6 +154,7 @@ impl CompaniesRepositoryImpl {
                 team,
                 company,
                 visibility,
+                owner,
             )
             .execute(&mut *tx)
             .await

@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT removed_by, kind, company_count, contact_count FROM crm_record_removals\n               WHERE id = $1 AND team_id = $2 AND purge_after > now() AND restored_at IS NULL\n               FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "removed_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "company_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 3,
+        "name": "contact_count",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "10547478e8d3deea6a53d63ffe168598efcd16f771c7bc6e77ae806511f48c1d"
+}

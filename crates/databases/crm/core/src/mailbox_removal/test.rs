@@ -211,22 +211,17 @@ impl MailboxRemovalRepository for Arc<Repo> {
         }))
     }
 
-    async fn removals(
-        &self,
-        _: Uuid,
-        removed_by: Option<&str>,
-    ) -> Result<Vec<RecordRemoval>, RemovalError> {
-        self.log(format!("removals {removed_by:?}"));
+    async fn removals(&self, scope: &RemovalScope) -> Result<Vec<RecordRemoval>, RemovalError> {
+        self.log(format!("removals {:?}", scope.removed_by_filter()));
         Ok(Vec::new())
     }
 
     async fn removal(
         &self,
+        scope: &RemovalScope,
         _: Uuid,
-        _: Uuid,
-        removed_by: Option<&str>,
     ) -> Result<Option<RecordRemovalDetail>, RemovalError> {
-        self.log(format!("removal {removed_by:?}"));
+        self.log(format!("removal {:?}", scope.removed_by_filter()));
         Ok(None)
     }
 
@@ -267,6 +262,11 @@ impl MailboxRemovalRepository for Arc<Repo> {
                 contacts: set.contacts,
                 blocked_domains: Vec::new(),
                 purge_after: chrono::DateTime::UNIX_EPOCH,
+            },
+            detached: if self.deletion_replayed {
+                Vec::new()
+            } else {
+                vec![id(7)]
             },
             replayed: self.deletion_replayed,
         })
@@ -746,7 +746,9 @@ impl std::fmt::Debug for Changes {
 
 #[async_trait::async_trait]
 impl crate::record_changes::RecordChanges for Changes {
-    fn record_changed(&self, _: crate::record_changes::ChangedRecord) {}
+    fn record_changed(&self, record: crate::record_changes::ChangedRecord) {
+        self.0.log(format!("changed {record:?}"));
+    }
 
     async fn viewers(
         &self,
@@ -766,7 +768,7 @@ impl crate::record_changes::RecordChanges for Changes {
 }
 
 #[tokio::test]
-async fn a_deletion_tells_the_named_records_viewers_once_it_commits() {
+async fn a_deletion_tells_the_named_records_viewers_and_the_detached_peoples_once_it_commits() {
     use crate::record_changes::ChangedRecord;
     for replayed in [false, true] {
         let repo = Arc::new(Repo {
@@ -790,6 +792,9 @@ async fn a_deletion_tells_the_named_records_viewers_once_it_commits() {
         // A retry of a committed deletion tells no one again.
         if !replayed {
             expected.push(format!("tell {named:?}"));
+            // A teammate's private person the deletion left: their owner's
+            // open views drop the company.
+            expected.push(format!("changed {:?}", ChangedRecord::Contact(id(7))));
         }
         assert_eq!(repo.calls(), expected);
     }

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT r.contact_id AS \"id!\" FROM crm_email_rule_contacts r\n               WHERE r.contact_id = ANY($2) AND r.team_id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "569583caff65766ac7d080b8f2285693ff94a0cdbcd3a52cb504d3f4ee261a7c"
+}

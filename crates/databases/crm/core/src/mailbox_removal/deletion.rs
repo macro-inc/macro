@@ -148,6 +148,9 @@ pub struct DeletionOutcome {
 pub struct DeletionCommitted {
     /// The deletion.
     pub outcome: DeletionOutcome,
+    /// People at the deleted companies private to someone else, whom the
+    /// deletion left without a company. Never shown to the actor.
+    pub detached: Vec<Uuid>,
     /// True when the request key had already deleted them: nothing was
     /// written.
     pub replayed: bool,

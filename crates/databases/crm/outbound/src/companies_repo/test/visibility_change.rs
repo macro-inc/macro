@@ -67,18 +67,23 @@ async fn source_events(pool: &PgPool, kind: &str, id: Uuid) -> i64 {
     .unwrap()
 }
 
-/// The Trash copies of people whose company is `id`, directly or by an id
-/// merged into it, with the company visibility each one keeps.
-async fn trash_parents(pool: &PgPool, ids: &[Uuid]) -> Vec<Option<String>> {
-    sqlx::query_scalar(
-        "SELECT snapshot->>'parent_visibility' FROM crm_removed_records
-         WHERE record_type = 'contact' AND (snapshot->'contact'->>'company_id')::uuid = ANY($1)
-         ORDER BY record_id",
+/// The Trash copies of Team people whose company is `id`, directly or by an
+/// id merged into it, with the company visibility each one keeps and who
+/// alone sees them there.
+async fn trash_parents(pool: &PgPool, ids: &[Uuid]) -> Vec<(Option<String>, Option<String>)> {
+    sqlx::query!(
+        r#"SELECT snapshot->>'parent_visibility' AS parent, user_id FROM crm_removed_records
+           WHERE record_type = 'contact' AND (snapshot->'contact'->>'company_id')::uuid = ANY($1)
+             AND snapshot->'contact'->>'visibility' IS DISTINCT FROM 'private'
+           ORDER BY record_id"#,
+        ids,
     )
-    .bind(ids)
     .fetch_all(pool)
     .await
     .unwrap()
+    .into_iter()
+    .map(|row| (row.parent, row.user_id))
+    .collect()
 }
 
 /// Sam removes his own mailbox; what it alone found goes to the Trash.
@@ -148,13 +153,44 @@ async fn a_company_turns_private_for_its_owner_and_team_again(pool: PgPool) {
         .await
         .unwrap();
     }
+    // And Kim's private person there, who stays hers whatever nu becomes.
+    let kims = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO crm_removed_records (removal_id, record_type, record_id, user_id, snapshot)
+           SELECT removal_id, 'contact', $2, $3,
+                  jsonb_set(jsonb_set(jsonb_set(snapshot, '{contact,company_id}', to_jsonb($1::uuid::text)),
+                                      '{contact,visibility}', '"private"'),
+                            '{contact,user_id}', to_jsonb($3::text))
+                      || jsonb_build_object('parent_visibility', 'team')
+           FROM crm_removed_records WHERE record_type = 'contact'
+           ORDER BY record_id LIMIT 1"#,
+        nu,
+        kims,
+        KIM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let kims_owner = || async {
+        sqlx::query_scalar!(
+            "SELECT user_id FROM crm_removed_records WHERE record_id = $1",
+            kims
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
     let team_parents = trash_parents(&pool, &[nu, retired]).await;
     assert_eq!(
         team_parents.len(),
         2,
         "nu's removed person and the merged one"
     );
-    assert!(team_parents.iter().all(|p| p.as_deref() == Some("team")));
+    assert!(
+        team_parents
+            .iter()
+            .all(|(parent, owner)| parent.as_deref() == Some("team") && owner.is_none())
+    );
     let revision_before = revision(&pool).await;
     let events_before = source_events(&pool, "company", nu).await;
 
@@ -169,10 +205,12 @@ async fn a_company_turns_private_for_its_owner_and_team_again(pool: PgPool) {
         ("private".into(), Some(SAM.into()))
     );
     assert_eq!(revision(&pool).await, revision_before + 1);
+    let sams = (Some("private".to_owned()), Some(SAM.to_owned()));
     assert_eq!(
         trash_parents(&pool, &[nu, retired]).await,
-        [Some("private".to_owned()), Some("private".to_owned())]
+        [sams.clone(), sams]
     );
+    assert_eq!(kims_owner().await.as_deref(), Some(KIM));
     assert!(source_events(&pool, "company", nu).await > events_before);
     // Teammates and admins no longer see it, so they can't change it either.
     for other in [KIM, ADMIN] {
@@ -205,8 +243,12 @@ async fn a_company_turns_private_for_its_owner_and_team_again(pool: PgPool) {
     assert_eq!(revision(&pool).await, revision_before + 1);
     assert_eq!(
         trash_parents(&pool, &[nu, retired]).await,
-        [Some("team".to_owned()), Some("team".to_owned())]
+        [
+            (Some("team".to_owned()), None),
+            (Some("team".to_owned()), None)
+        ]
     );
+    assert_eq!(kims_owner().await.as_deref(), Some(KIM));
     assert!(source_events(&pool, "company", nu).await > events_before);
 }
 

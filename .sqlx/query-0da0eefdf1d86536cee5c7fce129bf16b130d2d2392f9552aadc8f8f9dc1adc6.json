@@ -1,0 +1,79 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT m.id, m.kind, m.link_id, m.mailbox, m.mailbox_user_id, m.removed_by,\n                      m.removed_at, m.purge_after,\n                      m.company_count - hidden.companies AS \"company_count!\",\n                      m.contact_count - hidden.contacts AS \"contact_count!\"\n               FROM crm_record_removals m\n               CROSS JOIN LATERAL (\n                   SELECT count(*) FILTER (WHERE r.record_type = 'company') AS companies,\n                          count(*) FILTER (WHERE r.record_type = 'contact') AS contacts\n                   FROM crm_removed_records r\n                   WHERE r.removal_id = m.id AND m.removed_by <> $4\n                     AND r.user_id IS NOT NULL AND r.user_id <> $4\n                     AND EXISTS (SELECT 1 FROM team_user tu\n                                 WHERE tu.user_id = r.user_id AND tu.team_id = $2)\n               ) hidden\n               WHERE m.id = $1 AND m.team_id = $2 AND ($3::text IS NULL OR m.removed_by = $3)\n                 AND m.purge_after > now() AND m.restored_at IS NULL\n                 AND m.company_count + m.contact_count > hidden.companies + hidden.contacts",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "mailbox",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "mailbox_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "removed_by",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "removed_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "purge_after",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 8,
+        "name": "company_count!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "contact_count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "0da0eefdf1d86536cee5c7fce129bf16b130d2d2392f9552aadc8f8f9dc1adc6"
+}

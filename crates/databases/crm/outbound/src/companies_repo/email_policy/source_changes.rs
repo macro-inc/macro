@@ -21,6 +21,27 @@ impl CompaniesRepositoryImpl {
         ).execute(conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
+    /// `record_contact_matching_change` for many people at once.
+    pub(in crate::companies_repo) async fn record_contacts_matching_change(
+        conn: &mut PgConnection,
+        team: Uuid,
+        contacts: &[Uuid],
+    ) -> Result<(), CrmError> {
+        if contacts.is_empty() {
+            return Ok(());
+        }
+        Self::invalidate_email_previews(conn, team).await?;
+        let referenced = sqlx::query_scalar!(
+            r#"SELECT DISTINCT r.contact_id AS "id!" FROM crm_email_rule_contacts r
+               WHERE r.contact_id = ANY($2) AND r.team_id = $1"#,
+            team,
+            contacts,
+        )
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::record_matching_changes(conn, team, "contact", &referenced).await
+    }
     pub(in crate::companies_repo) async fn record_company_matching_change(
         conn: &mut PgConnection,
         team: Uuid,

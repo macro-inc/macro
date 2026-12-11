@@ -1420,6 +1420,22 @@ those as no parent), comes back with the record, and is deleted with its
 mentions once the Trash copy goes. The Trash lists a deletion as **Deleted by**
 its author.
 
+A deletion never takes what the deleter can't see. A person private to
+someone else stays when their company is deleted: they keep their visibility,
+lose the company, and the preview, counts and Trash leave them out; their
+owner's open views of them update. If someone without a company already has
+that person's address, or two of them share one, the deletion is refused like
+one naming a gone record, as moving the person out by hand would be; so is one
+that would leave more people than a deletion may take. A named person under a teammate's
+private company is refused the same way. Each Trash copy stores the member it
+is private to (`crm_removed_records.user_id`: the private record's owner, or the
+private company's for its people, kept in step with the company's
+visibility). The list, **View** and a restore's answer leave out other
+members' private copies, counts included, unless the caller made the removal
+(they saw every copy when they did), and a removal of only those isn't listed
+or restorable; **Restore all** still brings them back, private to their owner.
+Once the owner leaves the team, their copies count as Team.
+
 The deleted-item poller purges an expired removal in its own transaction
 (`crm_outbound::crm_trash`, feature `trash_purge`). For each copy CRM has no
 record of under its id, it deletes the pipeline rows whose primary cell names

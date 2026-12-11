@@ -187,7 +187,7 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
     assert_eq!(after["companies"].as_array().unwrap().len(), 17);
     assert_eq!(after["blocked"], before["blocked"]);
 
-    let trash = repo.removals(TEAM, Some(SAM)).await.unwrap();
+    let trash = repo.removals(&scope(SAM, false)).await.unwrap();
     assert_eq!(trash.len(), 1);
     assert_eq!(
         (
@@ -199,14 +199,18 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
     );
     assert_eq!(trash[0].kind, RemovalKind::Mailbox);
     assert_eq!(trash[0].mailbox.as_deref(), Some("sam@removal.example"));
-    assert!(repo.removals(TEAM, Some(KIM)).await.unwrap().is_empty());
+    assert!(repo.removals(&scope(KIM, false)).await.unwrap().is_empty());
     assert!(
-        repo.removal(TEAM, removal_id, Some(KIM))
+        repo.removal(&scope(KIM, false), removal_id)
             .await
             .unwrap()
             .is_none()
     );
-    let detail = repo.removal(TEAM, removal_id, None).await.unwrap().unwrap();
+    let detail = repo
+        .removal(&scope(ADMIN, true), removal_id)
+        .await
+        .unwrap()
+        .unwrap();
     let companies: Vec<_> = detail
         .companies
         .iter()
@@ -230,7 +234,7 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
     // A member reads no archived records elsewhere, so their Trash lists none
     // of them; its counts and Restore all still cover them.
     let sams = repo
-        .removal(TEAM, removal_id, Some(SAM))
+        .removal(&scope(SAM, false), removal_id)
         .await
         .unwrap()
         .unwrap();
@@ -256,7 +260,7 @@ async fn a_removal_moves_them_to_the_trash_and_a_restore_puts_them_back_as_they_
         (0, 0, 0, 0)
     );
     assert_eq!(records(&pool).await, before);
-    assert!(repo.removals(TEAM, None).await.unwrap().is_empty());
+    assert!(repo.removals(&scope(ADMIN, true)).await.unwrap().is_empty());
 }
 
 #[sqlx::test(
@@ -302,7 +306,7 @@ async fn a_restore_brings_a_company_with_its_people_and_a_person_with_their_comp
     assert_eq!(beta.restored_companies, [company(2)]);
     assert_eq!(beta.restored_contacts, [person(2, 1), person(2, 2)]);
     assert_eq!((beta.remaining_companies, beta.remaining_contacts), (0, 4));
-    let trash = repo.removals(TEAM, None).await.unwrap();
+    let trash = repo.removals(&scope(ADMIN, true)).await.unwrap();
     assert_eq!((trash[0].companies, trash[0].contacts), (0, 4));
 }
 
@@ -972,9 +976,9 @@ async fn a_removal_past_its_time_is_gone_before_the_purge_runs(pool: PgPool) {
     .execute(&pool)
     .await
     .unwrap();
-    assert!(repo.removals(TEAM, None).await.unwrap().is_empty());
+    assert!(repo.removals(&scope(ADMIN, true)).await.unwrap().is_empty());
     assert!(
-        repo.removal(TEAM, removal_id, None)
+        repo.removal(&scope(ADMIN, true), removal_id)
             .await
             .unwrap()
             .is_none()
@@ -1103,7 +1107,7 @@ async fn a_member_whose_crm_access_was_revoked_removes_and_restores_nothing(pool
             .await,
         Err(RemovalError::Crm(CrmError::AccessDenied))
     ));
-    assert!(repo.removals(TEAM, None).await.unwrap().is_empty());
+    assert!(repo.removals(&scope(ADMIN, true)).await.unwrap().is_empty());
 
     access(true).await.unwrap();
     let removal_id = repo
@@ -1118,7 +1122,7 @@ async fn a_member_whose_crm_access_was_revoked_removes_and_restores_nothing(pool
         Err(RemovalError::Crm(CrmError::AccessDenied))
     ));
     assert_eq!(
-        repo.removal(TEAM, removal_id, None)
+        repo.removal(&scope(ADMIN, true), removal_id)
             .await
             .unwrap()
             .map(|r| r.removal.companies),
