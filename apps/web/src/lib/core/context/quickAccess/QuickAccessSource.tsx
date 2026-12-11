@@ -75,9 +75,7 @@ import {
   type Accessor,
   createEffect,
   createMemo,
-  createRenderEffect,
   createSignal,
-  on,
   onCleanup,
 } from 'solid-js';
 import {
@@ -486,16 +484,6 @@ export function createQuickAccessValue(): QuickAccessContextValue {
 
   // stable cache for transformed items
   const itemCache = new Map<string, CacheEntry>();
-  // Retire copied CRM rows even when no list observes the lazy index memos.
-  createRenderEffect(
-    on(crmAccessAllowed, (allowed) => {
-      if (allowed) return;
-      for (const [id, { item }] of itemCache) {
-        if (item.bucket === 'crm_company' || item.bucket === 'crm_contact')
-          itemCache.delete(id);
-      }
-    })
-  );
 
   const recentlyViewedQuery = useRecentlyViewedSoupQuery();
 

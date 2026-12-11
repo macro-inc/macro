@@ -41,6 +41,7 @@ import {
   createEffect,
   createSignal,
   type JSX,
+  on,
   onCleanup,
   onMount,
   Show,
@@ -238,6 +239,7 @@ export function CrmWorkspaceView(props: {
     canAccess,
     accessState,
     retryAccess,
+    recheckAccess,
     copyPipelineLink,
   } = useCrmContext();
   const view = useCrmWorkspace();
@@ -281,6 +283,14 @@ export function CrmWorkspaceView(props: {
   };
   const itemOpen = () => !!itemKey();
   const recordOpen = () => records().length > 0 && !itemOpen();
+  createEffect(
+    on(
+      () => (recordOpen() ? records() : undefined),
+      (open) => {
+        if (open) recheckAccess?.();
+      }
+    )
+  );
   const showRecord = (record: CrmRecordRef) => {
     // The list unmounts; its entry keeps the scroll position for the return.
     view.host.captureEntryState();

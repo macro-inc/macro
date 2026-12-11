@@ -11,6 +11,7 @@ import {
 import { useUserInfoQuery } from '@queries/auth/user-info';
 import { setEmailOutboxSession } from '@queries/email/outbox-session';
 import { setCacheSessionAccount } from '@service-storage/cache-session-host';
+import { setCrmAccessAccount } from '@service-storage/crm-access-authority';
 import {
   setGraphqlSoupSessionAccount,
   setGraphqlSoupSessionActive,
@@ -23,6 +24,7 @@ export function useSyncLoginCookie() {
   createEffect(() => {
     if (thrownResultErrorHasCode(query.error, 'UNAUTHORIZED')) {
       setCacheSessionAccount(undefined);
+      setCrmAccessAccount(undefined);
       return;
     }
     if (!query.isSuccess) return;
@@ -30,6 +32,7 @@ export function useSyncLoginCookie() {
       query.data.authenticated ? query.data.id : undefined
     );
     setCacheSessionAccount(account?.userId, account?.session);
+    setCrmAccessAccount(account?.userId, account?.session);
   });
 
   // Set while a login replaces the session, until the query shows the identity

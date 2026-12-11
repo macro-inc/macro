@@ -942,7 +942,14 @@ unchanged. Failed mutations are not retained in a DLQ.
 
 ## CRM access denial
 
-A proven denial or change away from a known team clears all cached content in one
+The web app asks the owner to clear nothing when CRM access is denied or the
+team changes: the CRM reads `/crm/member-access` as an ordinary query and shows
+no access where it is used, as for a revoked document. CRM data already cached
+stays until it is read again, when the server refuses it.
+
+The owner keeps the earlier denial clear for a bundle that still asks for it (an
+older desktop bundle on a newer binary, until it updates): a proven denial or
+change away from a known team clears all cached content in one
 `Durability::Durable` transaction with the new authority marker. It reuses the
 schema-reset clearing machinery: records, derived tables and sync lanes go;
 identity metadata and queued commands stay. Queued overlays retire without
@@ -964,14 +971,12 @@ The owner publishes the committed authority to every window. A window with a
 prior authority snapshot announces a storage reset that preserves the queue, restarting backfill and
 other reset listeners without interrupting claimed writes. Page-side session
 and response-generation fences remain. The page's cache session
-(`graphql-cache/cache-session.ts`) holds the signed-in account and the owner,
-and an account change retires everything; the CRM access check attaches to it
-and decides what a new generation for the same account retires. TanStack snapshots retire except for
-the owner's privacy controls and the signed-in identity, which is read again in
-place so signed-in routes stay mounted; unknown query families retire. A denial
-within the shown team also keeps the team, read again in place; a change of team
-retires it. A same-team regrant
-keeps records fetched while denied. Switching or leaving a known team clears
-them; joining a team from `none` preserves them. Activity feeds also discard their pushed rows,
-whose payloads can contain CRM merge names outside the query cache. Older native binaries retain selective retirement
-until a store update; the OTA web bundle uses the same IPC contract.
+(`graphql-cache/cache-session.ts`) holds the signed-in account and the owner.
+An account change retires everything; any other new owner generation for the
+same account is adopted as it is, and responses stamped with the one before
+stay current. The session binds the owner to the signed-in account on each login
+and new host (`cache.session.bind`), and again on focus or reconnect after a
+failed bind or while the owner holds another account. A host that was paused
+serves again with the generation it had. The session adopts it only for the account
+that was signed in when it paused, signed in again; for any other account it is
+never taken back.

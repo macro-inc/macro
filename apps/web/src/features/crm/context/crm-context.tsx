@@ -91,6 +91,8 @@ export type CrmContext = {
   recordDeletion: Accessor<{ enabled: boolean; loading: boolean }>;
   accessState: Accessor<'pending' | 'allowed' | 'denied' | 'error'>;
   retryAccess(): Promise<unknown>;
+  /** Reads access again as CRM or a record opens, unless the last answer is recent. */
+  recheckAccess?(): void;
   createEmailPolicy(linkId?: Accessor<string | undefined>): EmailPolicySource;
   /** Removing what only one mailbox added, and the CRM Trash. */
   createMailboxRemoval(): MailboxRemovalSource;

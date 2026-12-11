@@ -49,11 +49,6 @@ export type QueryPersistence = {
   clear: () => Promise<number>;
   /** Retire selected server snapshots from memory and disk, fencing pending restores. */
   retire: (matches: (key: QueryKey) => boolean) => Promise<void>;
-  /**
-   * Remove from disk what the permission policy excludes now, leaving memory
-   * alone: another window may have written it after this profile was pruned.
-   */
-  pruneExcluded: () => Promise<void>;
   /** Await pending local writes before restarting the native app. */
   flush: () => Promise<void>;
   dispose: () => void;
@@ -222,11 +217,9 @@ export function setupQueryPersistence(
   params: Readonly<{
     queryClient: QueryClient;
     scopes: readonly PersistScope[];
-    /** Entries excluded by the current permission policy cannot be restored or written. */
-    exclude?: (key: QueryKey) => boolean;
   }>
 ): QueryPersistence {
-  const { queryClient, scopes, exclude } = params;
+  const { queryClient, scopes } = params;
   let restores = new WeakMap<Query, Promise<void>>();
   let generation = 0;
   let clearing = false;
@@ -239,14 +232,11 @@ export function setupQueryPersistence(
     [...retiring.keys()].some((matches) => matches(key));
 
   const findScope = (queryKey: QueryKey) =>
-    exclude?.(queryKey)
-      ? undefined
-      : scopes.find((s) => s.shouldPersist(queryKey));
+    scopes.find((s) => s.shouldPersist(queryKey));
 
   async function restoreFromStore(query: Query, scope: PersistScope) {
     const capturedGeneration = generation;
     try {
-      if (exclude?.(query.queryKey)) return;
       await handleRestore(
         queryClient,
         scope,
@@ -255,7 +245,6 @@ export function setupQueryPersistence(
           !disposed &&
           !clearing &&
           !isRetiring(query.queryKey) &&
-          !exclude?.(query.queryKey) &&
           capturedGeneration === generation &&
           queryClient.getQueryCache().get(query.queryHash) === query
       );
@@ -352,14 +341,6 @@ export function setupQueryPersistence(
       // A failed prune leaves this scope quarantined; a later retirement or
       // flush retries it without blocking fresh in-memory query results.
       await pruneRetired();
-    },
-    async pruneExcluded() {
-      if (!exclude) return;
-      await Promise.all(
-        scopes.map((scope) =>
-          scope.store.prune((entry) => !exclude(entry.queryKey))
-        )
-      );
     },
     async clear() {
       if (released) return 0;

@@ -1,36 +1,22 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { sleep } from '@core/util/sleep';
+import { Telemetry } from '@macro-inc/observability';
 import {
   type CacheAuthority,
   type CacheAuthorityHost,
   StaleCacheAuthorityError,
 } from './authority';
 
-export type CacheRetirementScope = 'permission' | 'session';
-/** What the first owner observation retires; `none` is a decision, not a gap. */
-export type CacheInitialRetirement = CacheRetirementScope | 'none';
-
-/** An access policy the owner also records (the CRM's), told of each step. */
-export type CacheSessionPolicy = {
-  /** An owner observation, before the session acts on it. */
-  observed(next: CacheAuthority, previous: CacheAuthority | undefined): void;
-  /** What a new generation retires when the account stayed the same. */
-  retirement(
-    previous: CacheAuthority | undefined,
-    next: CacheAuthority
-  ): CacheRetirementScope | undefined;
-  /** The login was set again, before a network-only owner is replaced. */
-  sessionChanged(sameAccount: boolean): void;
-  /** Another owner serves the session. */
-  hostChanged(): void;
-};
+/** Whether the first owner observation retires everything cached; `none` is a decision, not a gap. */
+export type CacheInitialRetirement = 'session' | 'none';
 
 export type CacheSessionOptions = {
   initialize?: (generation: string) => void;
+  /** A new owner generation for the same account: nothing is retired. */
+  adopt?: (generation: string) => void;
   restore?: (authority: CacheAuthority) => CacheInitialRetirement | undefined;
-  retire: (
-    scope: CacheRetirementScope | undefined,
-    generation: string
-  ) => Promise<void>;
+  /** An account change: everything cached is retired. */
+  retire: (generation: string) => Promise<void>;
   bindAccount?: (
     owner: CacheAuthorityHost,
     generation: string,
@@ -38,75 +24,28 @@ export type CacheSessionOptions = {
   ) => Promise<void>;
 };
 
-/** Network-only sessions still retire their visible and persisted query results. */
+/** Without a shared owner, the session still has an account and a generation. */
 function memoryAuthority(
   account?: string,
   from?: CacheAuthority
 ): CacheAuthorityHost {
-  let state: CacheAuthority = {
+  const state: CacheAuthority = {
     identity: 'network-only',
     account: account ?? null,
     generation: from?.generation ?? crypto.randomUUID(),
-    // Still compared: another policy has to end the generation.
-    policy: from?.policy ?? null,
-    visibilityRevision: from?.visibilityRevision ?? null,
     ready: false,
   };
-  const listeners = new Set<(state: CacheAuthority) => void>();
   return {
     current: async () => state,
     snapshot: () => state,
-    onChanged(callback) {
-      listeners.add(callback);
-      return () => {
-        listeners.delete(callback);
-      };
-    },
-    async transition(expected, policy, visibilityRevision = null) {
-      if (expected !== state.generation) throw new StaleCacheAuthorityError();
-      const prevTeam = state.policy?.split(':')[0];
-      const nextTeam = policy.split(':')[0];
-      const sameTeamAllowed =
-        state.policy != null &&
-        state.policy !== 'none' &&
-        prevTeam === nextTeam &&
-        state.policy.endsWith(':allowed') &&
-        policy.endsWith(':allowed');
-      if (
-        sameTeamAllowed &&
-        state.visibilityRevision != null &&
-        visibilityRevision != null &&
-        visibilityRevision < state.visibilityRevision
-      )
-        throw new StaleCacheAuthorityError();
-      const effectiveRevision = policy.endsWith(':allowed')
-        ? (visibilityRevision ??
-          (sameTeamAllowed ? (state.visibilityRevision ?? null) : null))
-        : null;
-      const changed =
-        (state.policy != null && state.policy !== policy) ||
-        (policy.endsWith(':denied') && state.policy !== policy);
-      const stateChanged =
-        changed ||
-        !state.ready ||
-        (state.visibilityRevision ?? null) !== effectiveRevision;
-      state = {
-        ...state,
-        generation: changed ? crypto.randomUUID() : state.generation,
-        policy,
-        visibilityRevision: effectiveRevision,
-        ready: true,
-      };
-      if (stateChanged) for (const listener of listeners) listener(state);
-      return { authority: state, revision: '0', affectedOps: [], changed };
-    },
+    onChanged: () => () => {},
   };
 }
 
 /**
  * The signed-in account and the cache owner this page reads through. A change
- * of account retires everything cached; a new owner generation for the same
- * account retires what the attached policy says.
+ * of account retires everything cached; any other new owner generation is
+ * adopted as it is.
  */
 export function createCacheSession(options: CacheSessionOptions) {
   let account: string | undefined;
@@ -119,23 +58,26 @@ export function createCacheSession(options: CacheSessionOptions) {
   let stopObserving: (() => void) | undefined;
   let initialization: Promise<void> | undefined;
   let retiring = Promise.resolve();
-  let requiredRetirement: CacheRetirementScope | undefined;
-  let retirementAttempt = Symbol();
-  let retirementFailed = false;
   let fencedAccount: string | undefined;
-  let observationVersion = 0;
   // What the paused host had, and the generations this page retired while it
-  // was paused. Such a host serves again with the retired one; only a proof
-  // committed against it makes a generation of it valid here again.
+  // was paused, with the account signed in when it paused. Such a host serves
+  // again with the retired one until it is bound to the account signed in
+  // now; only that same account, signed in again, takes it back.
   let pausedFrom: CacheAuthority | undefined;
-  const retiredWhilePaused = new Set<string>();
-  let policy: CacheSessionPolicy | undefined;
+  let pausedAccount: string | undefined;
+  const retiredWhilePaused = new Map<string, string | undefined>();
+  let bindFailed = false;
+  let binding: Promise<void> | undefined;
 
-  function observe(next: CacheAuthority, retryRetirement = false) {
-    if (retiredWhilePaused.has(next.generation)) return;
+  function observe(next: CacheAuthority) {
+    if (
+      retiredWhilePaused.has(next.generation) &&
+      (account === undefined ||
+        next.account !== account ||
+        retiredWhilePaused.get(next.generation) !== account)
+    )
+      return;
     const previous = observed;
-    observationVersion += 1;
-    policy?.observed(next, previous);
     if (
       next.account != null &&
       next.account !== account &&
@@ -146,54 +88,86 @@ export function createCacheSession(options: CacheSessionOptions) {
       // discovered now without ever installing its old generation.
       if (fencedAccount !== next.account) {
         fencedAccount = next.account;
-        retire('session', crypto.randomUUID());
+        retire(crypto.randomUUID());
       }
       return;
     }
     observed = next;
     if (!initialized) {
       initialized = true;
-      const scope =
-        options.restore?.(next) ??
-        (next.policy?.endsWith(':denied') ? 'permission' : 'none');
-      if (scope === 'none') options.initialize?.(next.generation);
-      else retire(scope, next.generation);
+      if ((options.restore?.(next) ?? 'none') === 'none')
+        options.initialize?.(next.generation);
+      else retire(next.generation);
       return;
     }
-    if (previous?.generation === next.generation) {
-      if (retryRetirement && retirementFailed)
-        retire(undefined, next.generation);
-      return;
-    }
-    const accountChanged =
-      previous?.account != null && previous.account !== next.account;
-    retire(
-      accountChanged ? 'session' : policy?.retirement(previous, next),
-      next.generation
-    );
+    if (previous?.generation === next.generation) return;
+    if (previous?.account != null && previous.account !== next.account)
+      retire(next.generation);
+    else options.adopt?.(next.generation);
   }
 
-  function retire(scope: CacheRetirementScope | undefined, generation: string) {
+  function retire(generation: string) {
     initialized = true;
-    if (scope === 'session' || !requiredRetirement) requiredRetirement = scope;
-    const attempt = Symbol();
-    retirementAttempt = attempt;
     // Fence responses synchronously, before any local cleanup awaits.
-    // Keep the strongest outstanding cleanup across login and owner replacement.
-    const work = options
-      .retire(requiredRetirement, generation)
-      .then(() => {
-        if (retirementAttempt === attempt) {
-          requiredRetirement = undefined;
-          retirementFailed = false;
-        }
-      })
-      .catch((error: unknown) => {
-        if (retirementAttempt === attempt) retirementFailed = true;
-        throw error;
-      });
+    const work = options.retire(generation);
     retiring = Promise.all([retiring.catch(() => {}), work]).then(() => {});
     fireAndForget(retiring, 'cache.session.retirement');
+  }
+
+  /** Bind the owner to the signed-in account, as each login does. */
+  function bind(): Promise<void> {
+    const expected = account;
+    if (!expected) return Promise.resolve();
+    const target = owner;
+    const captured = token;
+    const current = () =>
+      captured === token && target === owner && expected === account;
+    const run = Telemetry.span('cache.session.bind', async (span) => {
+      const outcome = (value: 'bound' | 'rebound' | 'superseded' | 'failed') =>
+        span.setAttr('cache.session.bind.outcome', value);
+      for (let attempt = 0; ; attempt++) {
+        span.setAttr('cache.session.bind.attempts', attempt + 1);
+        try {
+          let state = await target.current();
+          if (!current()) return outcome('superseded');
+          span.run(() => observe(state));
+          span.setAttr('cache.session.generation', state.generation);
+          const bindAccount = options.bindAccount;
+          if (state.account === expected || !bindAccount) {
+            bindFailed = false;
+            return outcome('bound');
+          }
+          const before = state.generation;
+          await span.span('cache.session.bind_account', () =>
+            bindAccount(target, before, expected)
+          );
+          state = await span.run(() => target.current());
+          if (!current()) return outcome('superseded');
+          span.run(() => observe(state));
+          bindFailed = false;
+          span.setAttr('cache.session.generation', state.generation);
+          return outcome('rebound');
+        } catch (error) {
+          if (!current()) return outcome('superseded');
+          const retryable =
+            error instanceof StaleCacheAuthorityError ||
+            error instanceof TypeError;
+          if (attempt === 1 || !retryable) {
+            bindFailed = true;
+            outcome('failed');
+            span.error(error);
+            throw error;
+          }
+          if (error instanceof TypeError) await sleep(250);
+        }
+      }
+    });
+    binding = run;
+    const settle = () => {
+      if (binding === run) binding = undefined;
+    };
+    run.then(settle, settle);
+    return run;
   }
 
   function subscribe() {
@@ -208,27 +182,9 @@ export function createCacheSession(options: CacheSessionOptions) {
   return {
     account: () => account,
     owner: () => owner,
-    /** Replaced with each login and each owner: work begun under another is stale. */
-    token: () => token,
-    observed: () => observed,
-    initialized: () => initialized,
-    /** Counts owner observations. */
-    version: () => observationVersion,
     snapshot: () => observed ?? owner.snapshot(),
     /** Every retirement started so far, settled. */
     retiring: () => retiring,
-    bindAccount: options.bindAccount,
-    retiredWhilePaused: (generation: string) =>
-      retiredWhilePaused.has(generation),
-    /** A proof committed against this generation makes it valid here again. */
-    confirm(generation: string) {
-      retiredWhilePaused.delete(generation);
-    },
-    observe,
-    retire,
-    attach(next: CacheSessionPolicy) {
-      policy = next;
-    },
     initialize() {
       initialization ??= (async () => {
         const target = owner;
@@ -249,39 +205,47 @@ export function createCacheSession(options: CacheSessionOptions) {
         left &&
         left.generation !== pausedFrom.generation
       )
-        retiredWhilePaused.add(pausedFrom.generation);
+        retiredWhilePaused.set(pausedFrom.generation, pausedAccount);
       pausedFrom = next ? undefined : paused;
+      pausedAccount = next ? undefined : account;
       shared = next;
       owner = next ?? memoryAuthority(account, paused);
       token = Symbol();
       initialization = undefined;
       subscribe();
-      policy?.hostChanged();
+      fireAndForget(bind(), 'cache.session.bind');
+    },
+    /**
+     * Bind again after a failed bind or while the owner holds another
+     * account, as a focus or a reconnect may now allow.
+     */
+    rebind() {
+      if (binding || !account) return;
+      if (bindFailed || observed?.account !== account)
+        fireAndForget(bind(), 'cache.session.bind');
     },
     setSession(next: string | undefined, epoch = 0) {
-      if (next === account && epoch === loginEpoch) return false;
+      if (next === account && epoch === loginEpoch) return;
       const sameAccount = next === account;
       const firstAccount = account === undefined;
       const previousAccount = account ?? observed?.account;
       if (previousAccount != null && previousAccount !== next) {
         fencedAccount = previousAccount;
-        retire('session', crypto.randomUUID());
+        retire(crypto.randomUUID());
         observed = undefined;
       }
       account = next;
       loginEpoch = epoch;
       token = Symbol();
       initialization = undefined;
-      policy?.sessionChanged(sameAccount);
-      if (sameAccount) return true;
-      if (!shared) {
+      if (!sameAccount && !shared) {
         owner = memoryAuthority(
           account,
           firstAccount ? owner.snapshot() : undefined
         );
         subscribe();
       }
-      return true;
+      fireAndForget(bind(), 'cache.session.bind');
     },
   };
 }
@@ -291,8 +255,9 @@ export type CacheSession = ReturnType<typeof createCacheSession>;
 let configured: CacheSessionOptions = { retire: async () => {} };
 export const cacheSession = createCacheSession({
   initialize: (generation) => configured.initialize?.(generation),
+  adopt: (generation) => configured.adopt?.(generation),
   restore: (authority) => configured.restore?.(authority),
-  retire: (scope, generation) => configured.retire(scope, generation),
+  retire: (generation) => configured.retire(generation),
   bindAccount: (owner, generation, account) =>
     configured.bindAccount?.(owner, generation, account) ?? Promise.resolve(),
 });

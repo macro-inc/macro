@@ -4,17 +4,21 @@ CRM company and contact screens, settings, filters, saved views, lists, import,
 export, and company actions belong here. The dependency rules are enforced by
 `architecture.test.ts` and the feature rules in `rules/ast-grep`.
 
-Read `crmAccessAllowed` for navigation and create entry points: pending or failed
-proofs keep them visible, while proven denial hides them. Fields that link a
-task to CRM records read `useCanUseCrm` (`can-use-crm.ts`) instead: a signed-in
-member of a team with CRM whose access is proven, so they appear once the first
-proof arrives, never for a pending or failed one, and stay through a later
-re-check until it proves a denial (`crmAccessAuthority.provenAllowed`). Pass
+Read `crmAccessAllowed` for navigation and create entry points: a pending or
+failed access read keeps them visible, while a denial hides them. Fields that
+link a task to CRM records read `useCanUseCrm` (`can-use-crm.ts`) instead: a
+signed-in member of a team with CRM whose access the server confirmed, so they
+appear once the first read answers, never for a pending or failed one, and stay
+through a later read until it answers with a denial
+(`crmAccessAuthority.provenAllowed`). A denial retires nothing cached. Pass
 `crmAccessAuthority.allowed` through `CrmContext.canAccess` for record data and
 CRM-owned views; the workspace retains its loading, retry, and denied states, and
-keeps its sidebar tools (import, export, new list) disabled until access is proven.
+keeps its sidebar tools (import, export, new list) disabled until access is allowed.
+`allowed` is also true from the start for the account this browser last saw allowed,
+and stays while reads fail, as the mirrored policy did; only `provenAllowed` waits
+for a read. Opening CRM or a record calls `CrmContext.recheckAccess`.
 Settings is the exception: its Stages, Deals and Email sync sections read `accessState`
-and stay until access is proven denied, with a retry row after a failed check.
+and stay until access is denied, with a retry row after a failed check.
 Keep individually shared pipeline navigation available after CRM denial: the
 app's Customers entry (`useCustomersEntry` over `primitives/customers-entry.ts`)
 stays while the member's pipeline list is not empty, and the workspace's default tab opens the pipeline they

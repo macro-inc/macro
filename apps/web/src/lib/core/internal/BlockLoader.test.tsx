@@ -1,7 +1,6 @@
 import { TraceFlow, useFlow } from '@app/observability/flow';
 import { initializeUiOperationTelemetry } from '@app/observability/ui-operation';
 import { lazy } from '@core/util/lazy';
-import { guardResponseBody } from '@core/util/response-observers';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
@@ -119,11 +118,9 @@ it('recovers a cold file load once from its identity after missing-mirror retire
   const load = vi.fn(async () => {
     const generation = cacheSessionGeneration.capture();
     if (load.mock.calls.length === 1) await body.promise;
-    const response = guardResponseBody(new Response('%PDF-1.7'), () => {
-      if (!cacheSessionGeneration.isCurrent(generation))
-        throw new StaleCacheAuthorityError();
-    });
-    return ok({ bytes: await response.arrayBuffer() });
+    if (!cacheSessionGeneration.isCurrent(generation))
+      throw new StaleCacheAuthorityError();
+    return ok({ bytes: await new Response('%PDF-1.7').arrayBuffer() });
   });
   render(() => {
     createEffect(

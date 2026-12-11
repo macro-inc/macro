@@ -46,8 +46,7 @@ const DENIED: Access = { kind: 'denied' };
  *
  * A list read before access turned denied still holds the team's pipelines.
  * Only a later read counts, by its read time rather than by a refresh
- * settling: the access change cancels queries and restores their old data,
- * and a failed read keeps it too.
+ * settling: a refresh that fails keeps the old data.
  */
 export function createSharedPipelineNavigation(
   input: SharedPipelineNavigation

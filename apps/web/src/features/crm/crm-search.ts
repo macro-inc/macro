@@ -85,7 +85,7 @@ export function useCrmCompanyPickerSearch(search: Accessor<string>) {
     COMPANY_PICKER_SEARCH_DEBOUNCE_MS
   );
   // Records, not an entry point: fetch and list them only while access is
-  // proven, so cached pages don't outlive a lapse in it.
+  // allowed, so cached pages don't outlive a denial.
   const allowed = () => crmAccessAuthority.allowed();
   const enabled = () =>
     allowed() && query().length > 0 && validateSearchServiceText(query());

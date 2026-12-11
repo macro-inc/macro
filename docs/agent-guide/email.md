@@ -1173,7 +1173,7 @@ then restore a message. Open a thread's reminder menu, wait for its choices to
 be enabled, schedule a reminder, and remove it again. Notices, row state, folder contents, and provider labels
 must update, and cached personal thread messages must remain readable. These
 inbox-authorized operations do not depend on CRM access; CRM-shared thread and
-attachment reads still require their access proof.
+attachment reads still require CRM access.
 
 Performance check: switch Signal → All twice against a large synchronized cache.
 Dense local pages use bounded sort-index candidates rather than sorting the entire

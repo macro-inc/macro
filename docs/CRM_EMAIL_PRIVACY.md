@@ -56,8 +56,9 @@ completed-entry eviction can cause an earlier cache miss. The primary
 lookup runs alongside the handler, with a 200 ms lookup-future budget and a 250 ms total
 signal budget including waits, after authentication extraction. Failure, timeout, or expiration before the
 handler finishes omits the headers; clients treat a missing hint as unknown.
-A changed access hint or a strictly higher `x-macro-crm-visibility-revision`
-triggers a fresh authority read (with burst coalescing); a memoized hint with a
+In clients before the plain access query, a changed access hint or a strictly
+higher `x-macro-crm-visibility-revision` triggers a fresh authority read (with
+burst coalescing); the current web app sends no opt-in. A memoized hint with a
 lower revision cannot roll back a newer
 observed revision or restore access after a newer denied proof.
 The timeout bounds waiting for the Rust future, not PostgreSQL execution: SQLx
@@ -73,17 +74,15 @@ time, network delivery, and client retirement work. An idle or offline client
 has no finite retirement deadline. Fresh authority reads and newly started protected requests
 still enforce revocation immediately.
 
-The client opts into the hint for storage requests, except the fresh authority
-endpoint. A valid changed hint or a CRM 403 schedules a fresh authority read in
-the background; the hint never changes policy directly. Boot, focus and
-reconnect also refresh authority. No email response, subscription frame, cached
-read or ordinary request waits for that proof. Missing hints remain unknown and
-do not cause per-response polling.
+The web client no longer requests the hint: it reads `/crm/member-access` as
+one ordinary query per signed-in account, and nothing else waits for it. Older
+clients still opt in, so the server keeps the signal and its CORS allowance
+until they are gone.
 
 One owner-issued generation fences all response content. Requests and
-subscription sources retain the generation captured before dispatch. On an
-access transition, older reads and frames are discarded and active queries
-refetch. Writes compare the same generation under the shared native owner lock
+subscription sources retain the generation captured before dispatch. Only an
+account change retires them: older reads and frames are then discarded and
+active queries refetch. Writes compare the same generation under the shared native owner lock
 or browser worker. There are no CRM admission classifiers or ownership witnesses
 on these paths. The existing account fence remains independent.
 
@@ -94,12 +93,12 @@ A profile-scoped
 localStorage mirror supplies the account, policy string and generation as hints;
 missing or unreadable mirrors send an explicit nonmatching UUID. Windows update
 the mirror from validated owner observations, without treating cross-window
-storage events as authority. A matching account and policy with a different
+storage events as authority. A matching account with a different
 generation corrects stamps for new requests without retiring in-memory responses.
 Copied data retains its original stamp, is rejected at the shared store when
-stale, and recovers with a fresh read of its own query. A different account or
-known policy, or a denied/incomplete first observation triggers normal visible
-retirement. A missing or unreadable mirror alone is not an access change. A first
+stale, and recovers with a fresh read of its own query. A different account
+triggers normal visible retirement; a denial or team change the owner recorded
+does not. A missing or unreadable mirror alone is not an access change. A first
 non-denied owner initializes the current stamp while preserving mounted observers,
 rows, open menus and persisted snapshots. This also applies to the first launch
 after upgrading a bound legacy owner with no
@@ -112,37 +111,23 @@ Physical resets
 issue new owner generations, so
 delayed or missing mirror updates cannot admit pre-reset content.
 
-A deny-then-grant cycle during startup can return to the same account, team and
-allowed status. In-memory bodies from the last observation remain visible under
-the accepted offline semantics until normal refetching updates them. Matching
-account, team and allowed status does not prove current access to each thread:
-a mailbox owner may have withdrawn consent while the member was denied.
-Copied writes still require an exact generation match at the owner. On web,
-a ready allowed mirror for the signed-in
-account may open CRM UI before storage is ready. A missing mirror and unknown
-owner also start a short, UI-only server proof in parallel with storage. Its
-result is bound to that login and host and cannot override an owner observation.
-It never commits policy: the normal proof starts after reading the owner's
-generation and commits under that generation check. This first launch uses two
-permission reads; returning launches normally use one. Native uses neither early
-UI path because CRM email lists can restore independently from native Soup
-persistence before the owner finishes interrupted cleanup. Its ready allowed local owner
-opens CRM without waiting for network proof. None of these UI paths changes
-storage admission or server authorization.
+CRM UI waits on each start for one `/crm/member-access` read, which is not
+persisted: entry points stay visible meanwhile, and fields that link CRM
+records appear once it answers. None of this changes storage admission or
+server authorization.
 
 An in-flight document or file load superseded by retirement retries its complete
 load once, from its source identity with fresh credentials. This includes direct
 binary reads outside active TanStack queries. It does not replay an old presigned
 URL, reload an already-open editor, or retry indefinitely through further changes.
 
-A proven denial or a change away from a known team clears the owner's
-normalized cache as an account change does, in the same transaction that
-records the new authority: every record, list, projection and Quick Access row
-goes, so independently accessible mail, documents or database data come back
-through fresh authorized reads, and any in-flight sync run started under the
-prior generation is superseded. Queued writes stay, without their copied
-responses. A cleanup an earlier build began and an interruption left is
-finished the same way before cached content is returned.
+A proven denial or a change away from a known team clears nothing on the
+device. CRM data already cached, including rows in lists painted from disk,
+stays until it is read again, when the server refuses it, as for a revoked
+document; opening CRM or a record reads access again once the last answer is
+half a minute old, and then shows no access. The cache owner still runs the
+earlier full clear for an older bundle that asks for it, and finishes a cleanup
+an earlier build began and an interruption left before returning cached content.
 
 An advance in an allowed member's `visibility_revision` (incremented atomically
 whenever a previously Team-visible CRM record loses team visibility, such as
@@ -165,18 +150,10 @@ until they update. Initial allowed or team-less proofs, and legacy ready
 snapshots upgrading into a revision, keep their data and generation. Lower revisions from stale proofs are rejected as stale
 authority, and missing revisions during a temporary backend rollback preserve
 the last recorded revision. Normalized
-email-thread storage and native-mobile Soup persistence remain available until
-proven denial. The legacy TanStack `email-threads` scope remains disabled, as on
+email-thread storage and native-mobile Soup persistence stay available through a
+denial. The legacy TanStack `email-threads` scope remains disabled, as on
 main; it is retained only to remove snapshots saved by earlier versions.
 
-Owner privacy query families (`emailPrivacy`, `emailConsent`,
-`excludedEmailThreads`, `emailPolicy`, `emailPolicyHistory`,
-`emailPolicyRevision`, `emailPolicyPreview`) survive CRM-access retirement.
-They remain authorized without CRM viewing access, so the settings editor keeps
-its draft during revalidation. Account/session retirement still clears them.
-A denial or a team change retires shown queries too, keeping only these
-families, the signed-in identity and, for a denial in the shown team, that
-team's queries.
 Company and contact rule labels do not fetch previews while access is denied;
 the member's own thread labels remain available. Preview commands preserve their
 server outcome across retirement but re-read instead of publishing stale counts.
@@ -194,13 +171,11 @@ denial: the clear retires that copy like every other, without reading the rest
 of the entry, and keeps the write. Outside a denial, queue hydration still
 rejects such an entry.
 
-CRM routes initially show loading. A failed initial proof ends in the existing
-retry state after at most one network/stale-generation retry; the second network
-attempt has a short timeout. Manual retry and reconnect restart verification.
-Transient failure retains the last proven allowed/denied state. Only a proven
-denial closes CRM views and dialogs. An offline device may retain allowed cached
-content after revocation until its next server contact; already-rendered content
-stays until rerender. This design introduces no offline TTL.
+CRM routes initially show loading. A failed first read ends in the existing
+retry state after one retry; **Try again** reads again. A failed later read
+keeps the last answer. Only a denial closes CRM views and dialogs. A device
+keeps CRM content it already cached after revocation until that content is read
+again; this design introduces no offline TTL.
 
 Team-view list edits still obtain a network-only settings baseline inside their
 serialized mutation and retain the authoring account/session through the write.
@@ -225,8 +200,8 @@ content already downloaded by an older client.
 Deploy the `team_crm_settings.visibility_revision` migration, the server's
 authority endpoint, and CORS allowance/exposure for `x-macro-crm-access-signal`,
 `x-macro-crm-access`, and `x-macro-crm-visibility-revision` before publishing
-this client. The client sends `x-macro-crm-access-signal` on storage requests even while preference changes are
-disabled. A server rollback must retain the header allowance and endpoint while
+this client. Clients before the plain access query send `x-macro-crm-access-signal` on
+storage requests, even while preference changes are disabled; current clients don't. A server rollback must retain the header allowance and endpoint while
 opted-in clients remain active; otherwise browser preflights or fresh authority
 reads fail.
 

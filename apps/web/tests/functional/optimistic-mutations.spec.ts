@@ -38,8 +38,6 @@ const schema = buildSchema(
 );
 
 const TEAM_ID = '00000000-0000-4000-8000-000000000099';
-const CRM_ACCESS_POLICY = `${TEAM_ID}:allowed`;
-const AUTHORITY_HEADERS = { 'x-macro-crm-access': CRM_ACCESS_POLICY };
 
 function deferred<T>() {
   let resolve!: (value: T) => void;
@@ -128,10 +126,7 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
       return;
     }
     if (url.pathname === '/dss/crm/member-access') {
-      await route.fulfill({
-        headers: AUTHORITY_HEADERS,
-        json: { team_id: TEAM_ID, allowed: true },
-      });
+      await route.fulfill({ json: { team_id: TEAM_ID, allowed: true } });
       return;
     }
     if (
@@ -139,10 +134,7 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
         url.pathname
       )
     ) {
-      await route.fulfill({
-        headers: url.pathname.startsWith('/dss/') ? AUTHORITY_HEADERS : {},
-        json: {},
-      });
+      await route.fulfill({ json: {} });
       return;
     }
     // Serve Vite assets through the runner as well. Host interface changes
@@ -171,7 +163,6 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
       }
       if (outcome === 'reject') {
         await route.fulfill({
-          headers: AUTHORITY_HEADERS,
           json: {
             errors: [
               { message: 'Edit forbidden', extensions: { code: 'FORBIDDEN' } },
@@ -305,7 +296,7 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
       delayedQueries.push(() => gate.resolve());
       await gate.promise;
     }
-    await route.fulfill({ headers: AUTHORITY_HEADERS, json: result });
+    await route.fulfill({ json: result });
   });
   // `?cache=disabled` runs without the local cache: its kill switch on.
   if (mode === 'disabled')
@@ -329,14 +320,10 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
     mode !== 'disabled'
   );
   if (mode !== 'disabled') {
-    // The lists render from the network before the access proof settles.
+    // The lists render from the network before the owner is bound.
     await expect
       .poll(() => page.evaluate(() => window.optimisticMutations.authority()))
-      .toMatchObject({
-        account: 'functional-viewer',
-        policy: CRM_ACCESS_POLICY,
-        ready: true,
-      });
+      .toMatchObject({ account: 'functional-viewer' });
   }
   if (mode === 'retired') {
     await page.evaluate(() => window.optimisticMutations.retireCache());

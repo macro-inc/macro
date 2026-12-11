@@ -40,53 +40,25 @@ export function rememberGeneration(authority: CacheAuthority): void {
 export const startupAuthorityHint = readGenerationMirror();
 
 /**
- * What the first owner observation of a page retires. `hint` is the mirror the
- * page read as it started.
+ * Whether the first owner observation of a page retires everything cached: only
+ * when the owner holds another account than `hint`, the mirror the page read as
+ * it started.
  */
 export function initialCacheRetirement(
   hint: CacheAuthority | undefined,
   owner: CacheAuthority
-): 'session' | 'permission' | undefined {
+): 'session' | undefined {
   // A mirror lags the owner by one observation when its page unloads first.
   // Within one generation the owner only fills an empty account (the first
-  // bind) or an empty policy (the first proof, when it is not a denial); every
-  // other account or policy change issues a new generation. So an empty mirror
-  // field at the owner's generation is the same session and access, not a
-  // change. A denial never follows from a fill: a denied owner is compared
-  // exactly.
-  const filledSince = (mirrored: string | null | undefined) =>
-    mirrored === null &&
-    hint?.generation === owner.generation &&
-    !owner.policy?.endsWith(':denied');
+  // bind); every other account change issues a new generation. So an empty
+  // mirrored account at the owner's generation is the same session.
+  const filledSince =
+    hint?.account === null && hint.generation === owner.generation;
   if (
     hint &&
     (hint.identity !== owner.identity ||
-      (hint.account !== owner.account && !filledSince(hint.account)))
+      (hint.account !== owner.account && !filledSince))
   )
     return 'session';
-  if (owner.policy !== null && !owner.ready) return 'permission';
-  if (owner.policy?.endsWith(':denied')) {
-    // A durable denial is found again on every start. A page that began under
-    // that exact denial restored nothing but its identity, because persistence
-    // stays closed while the mirror or the owner says denied, and fetched
-    // everything it shows under the denial: it has nothing to retire. Any other
-    // start may hold snapshots restored before another window recorded it.
-    return hint?.generation === owner.generation && hint.policy === owner.policy
-      ? undefined
-      : 'permission';
-  }
-  if (!hint) {
-    // Discovering a non-denied owner is not an access change. Keep mounted
-    // readers (and their open menus). Only copied writes rejected by the owner
-    // need a background reread; ordinary active queries remain current.
-    // A mismatching signed-in account is fenced separately by the policy owner.
-    return undefined;
-  }
-  if (hint.policy !== owner.policy && !filledSince(hint.policy))
-    return 'permission';
-  // The same account/team/access status may have gone denied then allowed
-  // while starting. Its in-memory responses remain visible under the access
-  // held now; only possible staleness remains. Copied writes still retain their
-  // original UUID and must match the shared owner's exact current generation.
   return undefined;
 }

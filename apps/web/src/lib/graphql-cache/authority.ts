@@ -1,7 +1,4 @@
-import type {
-  AuthorityTransition,
-  CacheAuthority,
-} from './authority.generated';
+import type { CacheAuthority } from './authority.generated';
 import { CacheAuthoritySchema } from './authority.generated';
 import { rememberGeneration } from './generation-mirror';
 
@@ -11,16 +8,10 @@ export type {
 } from './authority.generated';
 
 export interface CacheAuthorityHost {
-  /** Refresh the shared owner state before dispatching a permission proof. */
+  /** Refresh the shared owner state. */
   current(): Promise<CacheAuthority>;
   /** The last state observed in this realm; never stamps already acquired data. */
   snapshot(): CacheAuthority | undefined;
-  /** Compare a proof to its pre-request generation under the owner lock. */
-  transition(
-    expected: string,
-    policy: string,
-    visibilityRevision?: number | null
-  ): Promise<AuthorityTransition>;
   onChanged(callback: (authority: CacheAuthority) => void): () => void;
 }
 
@@ -70,7 +61,7 @@ export function authorityClearedStorage(
 function completesSameSlotObservation(
   current: CacheAuthority | undefined,
   next: CacheAuthority,
-  source: 'snapshot' | 'current' | 'transition'
+  source: 'snapshot' | 'current'
 ): boolean {
   if (
     !current ||
@@ -84,9 +75,8 @@ function completesSameSlotObservation(
     current.visibilityRevision == null ||
     current.visibilityRevision === (next.visibilityRevision ?? null);
   if (!sameOrEnrichedRevision) return false;
-  if (source === 'transition' && !current.ready) return true;
   return (
-    (source === 'transition' || source === 'current') &&
+    source === 'current' &&
     current.ready &&
     current.visibilityRevision == null &&
     next.visibilityRevision != null
@@ -105,7 +95,7 @@ export function createAuthorityObserver(identity: string) {
     observe(
       value: unknown,
       expectedVersion = version,
-      source: 'snapshot' | 'current' | 'transition' = 'snapshot'
+      source: 'snapshot' | 'current' = 'snapshot'
     ) {
       const next = parseCacheAuthority(value);
       if (next.identity !== identity) throw new StaleCacheAuthorityError();

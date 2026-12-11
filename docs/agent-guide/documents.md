@@ -26,7 +26,7 @@ horizontally and removal remains available without hover. Composer fixture
 screenshots: [desktop](media/share-images/desktop.png) and
 [phone](media/share-images/mobile.png).
 
-If account or CRM access changes while a document or file is still loading,
+If the account changes while a document or file is still loading,
 its load retries once with fresh permissions and content in both Drive and
 standalone file views. Check a cold file open
 with local storage delayed: the file should finish opening after recovery. A

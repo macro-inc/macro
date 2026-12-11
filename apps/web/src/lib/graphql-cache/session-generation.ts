@@ -28,13 +28,19 @@ export function createSessionGeneration(
   };
   let transitions = Promise.resolve();
   let latestTransition: object | undefined;
+  // What the latest transition settles on: its generation, or one adopted
+  // while it ran.
+  let settlesOn = initialGeneration;
   let initialized = false;
   let transitioned = false;
+  // Earlier generations of the same session, still current.
+  const adopted = new Set<string>();
   const listeners = new Set<() => void>();
   const baselines = new Set<() => void>();
   const isCurrent = (captured: unknown) =>
     !state().paused &&
     (captured === current.epoch ||
+      adopted.has(captured as string) ||
       (!transitioned && captured === initialGeneration));
 
   return {
@@ -56,6 +62,22 @@ export function createSessionGeneration(
         current = { epoch: generation, paused: false };
         for (const listener of baselines) listener();
       }
+    },
+    /**
+     * A new owner generation for the same account. Nothing about the session
+     * changed, so nothing is retired or read again: responses stamped with the
+     * one before stay current, and later writes carry this one.
+     */
+    adopt(generation: string) {
+      if (!initialized) {
+        initialized = true;
+        current = { epoch: generation, paused: false };
+      } else if (generation !== current.epoch) {
+        adopted.add(current.epoch);
+        current = { ...current, epoch: generation };
+      } else return;
+      settlesOn = generation;
+      for (const listener of baselines) listener();
     },
     /** Restart a stale socket once so future frames carry the owner stamp. */
     onBaseline(listener: () => void) {
@@ -91,7 +113,8 @@ export function createSessionGeneration(
     ): Promise<void> {
       initialized = true;
       transitioned = true;
-      const captured = generation;
+      adopted.clear();
+      settlesOn = generation;
       const attempt = {};
       latestTransition = attempt;
       clearCachedResults();
@@ -105,7 +128,7 @@ export function createSessionGeneration(
           // owner marker and new generation still fence old data; live reads
           // must remain usable even when this browser cannot write IndexedDB.
           if (latestTransition === attempt) {
-            setState({ epoch: captured, paused: false });
+            setState({ epoch: settlesOn, paused: false });
             for (const listener of listeners) listener();
           }
         }

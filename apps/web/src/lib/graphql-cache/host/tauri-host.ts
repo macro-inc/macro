@@ -16,7 +16,6 @@ import { type Span, Telemetry } from '@macro-inc/observability';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
 import { ResultAsync } from 'neverthrow';
 import {
-  type AuthorityTransition,
   authorityClearedStorage,
   cacheAuthorityError,
   createAuthorityObserver,
@@ -859,40 +858,6 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       },
       snapshot: authorityObserver.snapshot,
       onChanged: authorityObserver.onChanged,
-      transition(expected, policy, visibilityRevision) {
-        return Telemetry.span('crm.access.owner.request', async (span) => {
-          await ready;
-          const version = authorityObserver.version();
-          // The owner's event can update the observer before this reply lands.
-          const previous = authorityObserver.snapshot();
-          const result = await span.run(() =>
-            request<AuthorityTransition>('graphql_cache_transition_authority', {
-              identity: options.scope,
-              expected,
-              policy,
-              visibilityRevision: visibilityRevision ?? null,
-              includeVisibilityRevision: true,
-            })
-          );
-          const previousGeneration = authorityObserver.snapshot()?.generation;
-          span.run(() =>
-            authorityObserver.observe(result.authority, version, 'transition')
-          );
-          if (previousGeneration !== result.authority.generation) {
-            pendingReads.clear();
-            liveQueries.clear();
-          }
-          span.setAttr('crm.access.changed', result.changed);
-          span.setAttr(
-            'crm.access.cleared',
-            authorityClearedStorage(previous, result.authority)
-          );
-          // The owner's event, which starts the pages' retirement, carries no
-          // trace context: the generation joins the two traces.
-          span.setAttr('crm.access.generation', result.authority.generation);
-          return result;
-        });
-      },
     },
     liveQueries: true,
     get liveQueryRows() {

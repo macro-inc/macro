@@ -295,12 +295,15 @@ export function createAppCrmContext(): CrmContext {
     runCreateAction('md', { source: 'crm' });
   };
   const createSettings = () => useTeamCrmConfig(deps);
+  // Losing access retires nothing cached: opening CRM asks the server again.
+  crmAccessAuthority.recheck();
   return {
     canAccess: crmAccessAuthority.allowed,
     phoneNumbers: useFeatureFlag(enableCrmPhoneNumbers),
     recordDeletion: useFeatureFlag(enableCrmRecordDeletion),
     accessState: crmAccessState,
     retryAccess: crmAccessAuthority.refresh,
+    recheckAccess: crmAccessAuthority.recheck,
     createEmailPolicy: (linkId) => {
       const team = useCurrentTeamQuery();
       return createEmailPolicySource(

@@ -31,31 +31,6 @@ it('does not let a tagged read undo the first proof or account witness', () => {
   expect(owner.observe(ready, beforeProof)).toEqual(ready);
 });
 
-it('accepts its transition completion after the corresponding begin event', () => {
-  const owner = createAuthorityObserver('profile');
-  owner.observe({
-    identity: 'profile',
-    account: 'viewer',
-    generation: crypto.randomUUID(),
-    policy: 'allowed',
-    ready: true,
-  });
-  const version = owner.version();
-  const beginning = {
-    identity: 'profile',
-    account: 'viewer',
-    generation: crypto.randomUUID(),
-    policy: 'denied',
-    ready: false,
-  };
-  owner.observe(beginning);
-  const completed = { ...beginning, ready: true };
-  expect(owner.observe(completed, version, 'transition')).toEqual(completed);
-  expect(() => owner.observe(beginning, version)).toThrow(
-    StaleCacheAuthorityError
-  );
-});
-
 it('announces storage clear on allowed-to-allowed visibility-revision advances without clearing zero baselines', () => {
   const team = '00000000-0000-4000-8000-000000000001';
   const observer = createAuthorityObserver('profile');
@@ -97,7 +72,7 @@ it('announces storage clear on allowed-to-allowed visibility-revision advances w
   expect(authorityClearedStorage(legacyReady, upgradedNonzero)).toBe(true);
 });
 
-it('accepts transition and current replies that enrich visibilityRevision after a stripped native broadcast', () => {
+it('accepts current replies that enrich visibilityRevision after a stripped native broadcast', () => {
   const team = '00000000-0000-4000-8000-000000000001';
   const observer = createAuthorityObserver('profile');
   const cleared = vi.fn();
@@ -118,12 +93,12 @@ it('accepts transition and current replies that enrich visibilityRevision after 
   observer.observe(initial);
   const bootReply = { ...initial, visibilityRevision: 0 };
   expect(
-    observer.observe(bootReply, versionBeforeBootProof, 'transition')
+    observer.observe(bootReply, versionBeforeBootProof, 'current')
   ).toEqual(bootReply);
   expect(observer.snapshot()?.visibilityRevision).toBe(0);
   expect(cleared).not.toHaveBeenCalled();
 
-  // Advancing 0 -> 1 where the stripped broadcast lands before the transition reply.
+  // Advancing 0 -> 1 where the stripped broadcast lands before the reply.
   const versionBeforeAdvance = observer.version();
   const nextGeneration = crypto.randomUUID();
   observer.reset();
@@ -134,13 +109,13 @@ it('accepts transition and current replies that enrich visibilityRevision after 
     visibilityRevision: 1,
   };
   expect(
-    observer.observe(advanceReply, versionBeforeAdvance, 'transition')
+    observer.observe(advanceReply, versionBeforeAdvance, 'current')
   ).toEqual(advanceReply);
   expect(observer.snapshot()?.visibilityRevision).toBe(1);
   expect(cleared).not.toHaveBeenCalled();
 
-  // A stale transition reply for an older generation still rejects.
-  expect(() =>
-    observer.observe(bootReply, versionBeforeAdvance, 'transition')
-  ).toThrow(StaleCacheAuthorityError);
+  // A stale reply for an older generation keeps the newer observation.
+  expect(observer.observe(bootReply, versionBeforeAdvance, 'current')).toEqual(
+    advanceReply
+  );
 });

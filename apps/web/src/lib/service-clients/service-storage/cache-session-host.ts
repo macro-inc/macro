@@ -2,7 +2,6 @@ import { perfMark } from '@app/observability/perf-marks';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { StaleCacheAuthorityError } from '@graphql-cache/authority';
 import {
-  type CacheRetirementScope,
   cacheSession,
   configureCacheSession,
 } from '@graphql-cache/cache-session';
@@ -15,19 +14,14 @@ import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry } from '@macro-inc/observability';
 import { fetchUserInfo } from '@queries/auth/user-info';
 import { queryClient, queryPersistence } from '@queries/client';
-import {
-  installCrmAccess,
-  restartCrmAccess,
-  retireCrmAccess,
-} from './crm-access-cache';
+import { focusManager, onlineManager } from '@tanstack/query-core';
 
 let host: CacheHost | undefined;
 let installed = false;
 
-function retire(scope: CacheRetirementScope | undefined, generation: string) {
-  if (scope === 'permission') return retireCrmAccess(generation);
+/** An account change: nothing cached for the previous account stays. */
+function retire(generation: string) {
   return Telemetry.span('cache.session.retire', async (span) => {
-    span.setAttr('cache.session.scope', scope ?? 'none');
     span.setAttr('cache.session.generation', generation);
     try {
       await cacheSessionGeneration.transition(async () => {
@@ -35,10 +29,9 @@ function retire(scope: CacheRetirementScope | undefined, generation: string) {
         await span.span('cache.session.cancel_queries', () =>
           queryClient.cancelQueries()
         );
-        if (scope)
-          await span.span('cache.session.retire_persisted', () =>
-            queryPersistence.retire(() => true)
-          );
+        await span.span('cache.session.retire_persisted', () =>
+          queryPersistence.retire(() => true)
+        );
       }, generation);
     } finally {
       // Failed disk pruning remains quarantined, but fresh server reads can still
@@ -55,13 +48,21 @@ function retire(scope: CacheRetirementScope | undefined, generation: string) {
 function install() {
   if (installed) return;
   installed = true;
-  installCrmAccess();
+  // A bind that failed, or an owner left on another account, is tried again
+  // when the page returns or the network does.
+  focusManager.subscribe((focused) => {
+    if (focused) cacheSession.rebind();
+  });
+  onlineManager.subscribe((online) => {
+    if (online) cacheSession.rebind();
+  });
   configureCacheSession({
     initialize(generation) {
       cacheSessionGeneration.initialize(generation);
       // urql keeps its observers and rereads only queries whose original
       // startup write stamp was rejected by the shared owner.
     },
+    adopt: (generation) => cacheSessionGeneration.adopt(generation),
     restore: (authority) => {
       const scope = initialCacheRetirement(startupAuthorityHint, authority);
       if (scope)
@@ -69,10 +70,6 @@ function install() {
           mirrorMatches: false,
           retirement: scope,
         });
-      else if (authority.policy?.endsWith(':denied'))
-        // This page restored nothing under the denial it began with. Another
-        // window may still have written after the prune: drop that from disk.
-        fireAndForget(queryPersistence.pruneExcluded(), 'crm.access.sweep');
       return scope ?? 'none';
     },
     retire,
@@ -109,9 +106,8 @@ function install() {
 export function installCacheSessionHost(next: CacheHost | undefined) {
   install();
   const previous = cacheSession.snapshot();
-  // A lost transport is not a new account or permission policy. Keep the
-  // same-account baseline while the network owner verifies access again;
-  // otherwise its empty policy retires every cached view's data.
+  // A lost transport is not a new account: keep the same-account baseline, so
+  // no cached view loses its data.
   const detachedSameAccount =
     next === undefined &&
     previous?.account != null &&
@@ -123,7 +119,7 @@ export function installCacheSessionHost(next: CacheHost | undefined) {
   );
 }
 
-/** Local owner initialization only; permission verification starts after login. */
+/** Local owner initialization only; binding the owner to the account waits for login. */
 export function initializeCacheSessionOwner() {
   install();
   return cacheSession.initialize();
@@ -131,5 +127,5 @@ export function initializeCacheSessionOwner() {
 
 export function setCacheSessionAccount(account: string | undefined, epoch = 0) {
   install();
-  if (cacheSession.setSession(account, epoch)) restartCrmAccess();
+  cacheSession.setSession(account, epoch);
 }

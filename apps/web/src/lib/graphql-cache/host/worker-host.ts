@@ -10,8 +10,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { match } from 'ts-pattern';
 import {
-  type AuthorityTransition,
-  authorityClearedStorage,
   type CacheAuthority,
   cacheAuthorityError,
   createAuthorityObserver,
@@ -2025,36 +2023,6 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
       current: currentAuthority,
       snapshot: authorityObserver.snapshot,
       onChanged: authorityObserver.onChanged,
-      transition(expected, policy, visibilityRevision) {
-        return Telemetry.span('crm.access.owner.request', async (span) => {
-          if (outage) throw outage;
-          if (state !== 'ready')
-            await readAvailability.waitUntilReady(ensureInitialized, 'write');
-          const version = authorityObserver.version();
-          // The owner's push can update the observer before this reply lands.
-          const previous = authorityObserver.snapshot();
-          const result = (await initializedRequest({
-            kind: 'transition-authority',
-            identity: options.scope,
-            expected,
-            policy,
-            visibilityRevision: visibilityRevision ?? null,
-            traceparent: span.traceparent(),
-          })) as AuthorityTransition;
-          span.run(() =>
-            authorityObserver.observe(result.authority, version, 'transition')
-          );
-          span.setAttr('crm.access.changed', result.changed);
-          span.setAttr(
-            'crm.access.cleared',
-            authorityClearedStorage(previous, result.authority)
-          );
-          // The owner's push, which starts the pages' retirement, carries no
-          // trace context: the generation joins the two traces.
-          span.setAttr('crm.access.generation', result.authority.generation);
-          return result;
-        });
-      },
     },
     liveQueries: true,
     // No capability request: the coordinator SharedWorker is loaded from this

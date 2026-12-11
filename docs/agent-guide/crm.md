@@ -1639,24 +1639,24 @@ a pipeline granted to them directly or through a DM or channel; without one ther
 no entry (`useCustomersEntry`, `features/crm/customers-entry.ts`). The list is read
 only while access is denied, and again on focus and reconnect: sharing or unsharing a
 pipeline sends the recipient no event, so the entry follows at their next focus,
-reconnect, or change of access (which refetches every active query). Customers' default tab, with no record, item or settings
+reconnect, or access read that reports a denial. Customers' default tab, with no record, item or settings
 open, then replaces its history entry with the pipeline the member opened last
 (remembered per person in this browser), else the first listed, and shows the
 loading skeleton instead of the access-denied screen while the list or the signed-in
 person loads. When access is revoked with Customers open, the list loaded while it was
 allowed still names team pipelines, so it is read again first: nothing lands or is
 remembered until a list read after the revoke arrives (a refresh settling is not enough,
-since the access change cancels queries and restores their old data), and a remembered
+since a failed read keeps the old list), and a remembered
 pipeline that a read list lacks is forgotten. A URL that
 names People, a list, an activity feed or a record keeps the access-denied state,
 and on desktop a record's denied state (opened from a shared pipeline, say) has
 **Back to view**, focused as it opens in the active split, which Escape also
 presses: it returns to the list the record was opened from. A default saved view
-waits for the access proof and does not apply while access is denied. A linked
+waits for the access read and does not apply while access is denied. A linked
 pipeline the
 cached list lacks is read again once before it reads as unavailable. Company/contact
-search, Quick Access, user-card actions, and the Customer / Contact picker retire
-immediately when access is revoked.
+search, Quick Access, user-card actions, and the Customer / Contact picker hide CRM
+results once the access read reports the denial, without dropping what is cached.
 Preference mutations return 503 while the deployment
 rollout is disabled; existing access checks continue to enforce stored denials.
 In team settings, admins and owners find **CRM access** in each person's ⋯
@@ -1674,61 +1674,38 @@ CRM access** on their row. Both places write the same team setting, so a change 
 one shows in the other; members, and everyone while the flag is off, see no section.
 An independently shared item can remain open after revocation, but its CRM record
 breadcrumbs and task-creation preset disappear. Previews, including email mentions,
-drop retired snapshots when the cache generation changes. A CRM deep
-link shows a loading skeleton while its first proof is pending, then the existing
-retry state if verification fails. **Try again** or reconnecting retries the proof.
-Only a proven denial shows the access-denied screen or closes CRM dialogs; a
-transient proof failure retains the last proven state. Access restored while a
-window still shows a recorded denial reopens it without a reload, whichever
-window verified the change; a denial the cache could not record clears at that
-window's next successful check. **Settings → CRM** keeps the default stages and Email sync
-while the check is pending or has failed, with **Try again** after a failure;
-only a proven denial removes them. Network failures back off
-once before a second attempt with a shorter timeout; stale generations retry
-once, while terminal proof errors do not retry automatically.
-`GET /crm/member-access` reports current access (and, when allowed, the member's
-monotonic `visibility_revision`: the team's less the advances the member made
-themselves; `null` when denied or teamless) even
-when record routes return access denied. Clients holding CRM caches may request
-the storage retirement hint with `x-macro-crm-access-signal: 1` (receiving
-`x-macro-crm-access` and, when allowed, `x-macro-crm-visibility-revision`); its three-second
-server memoization never applies to record checks or this fresh endpoint. The
-next opted-in request after expiry can signal the change, but the server may omit
-the hint when its lookup times out or admission is limited. Idle/offline clients
-have no fixed retirement deadline. The client sends that opt-in for storage requests
-except the fresh authority endpoint. Changed access hints, strictly higher
-`x-macro-crm-visibility-revision` hints, CRM access-denied responses,
-boot, focus and reconnect trigger a background proof. Ordinary requests, response
-frames and cached reads never wait for it. A transient failure retains the last
-proven policy, so offline caches remain available until a proven access change.
-Missing hints alone do not change the policy. The first
-allowed or team-less proof (and a legacy ready snapshot upgrading at
-`visibility_revision = 0`) preserves existing offline content. An advance in an
-allowed member's `visibility_revision` (such as a teammate moving a Team person
-under their private company or making a Team record private) clears nothing: the
-server sends each member who lost a record a Soup deletion, which drops it from
-the device and its open lists, as for an unshared document; native binaries
-built before this still clear on it until they update. A proven denial or a
-change away from a known team clears the device's cached
-content the way an account change does, in one step: records, lists, mail, calendar and Quick Access come
-back from the server under the access the person holds now, so what the clear
-dropped is not available offline until it has been fetched again. The owner's own
-privacy controls stay loaded in the open page, since they need no CRM access.
-Queued writes, unsent drafts and open editors stay; a queued write whose cached copy
-can no longer be read loses that copy like every other and does not stop the
-denial. A same-team regrant keeps what was fetched while denied. Switching or
-leaving a known team clears it; joining a team from `none` preserves it. Every read and subscription frame retains its original
-session generation and is discarded if access changes while it is in flight;
-active queries refetch once after local retirement. Native webviews and browser
-tabs share the same generation comparison at the cache owner. A completed write
-keeps its actual status and payload for the same login, but its old cache effects
-are discarded after retirement. Queued writes still settle their identity and
-draft journal without restoring the retired response. Company/contact create forms close after a successful
-write even if the later proof fails; revocation closes the record view without
-reporting the completed creation as failed or offering a duplicate retry.
-When verifying revocation, explicitly trigger a fresh proof and wait for local
-retirement to finish before checking that protected cached content disappeared;
-an ordinary request without a hint is not evidence that proof or retirement ran.
+show CRM records as no access while access is denied. A CRM deep
+link shows a loading skeleton while its first access read is pending, then the
+existing retry state if it fails; **Try again** reads again. Only a denial shows
+the access-denied screen or closes CRM dialogs; a failed later read keeps the
+last answer. **Settings → CRM** keeps the default stages and Email sync while the
+read is pending or has failed, with **Try again** after a failure; only a denial
+removes them. `GET /crm/member-access` reports current access (and, when
+allowed, the member's monotonic `visibility_revision`: the team's less the
+advances the member made themselves; `null` when denied or teamless) even when
+record routes return access denied. The app reads it as one ordinary query per
+signed-in account: at sign-in, on **Try again** and a new login, and on opening
+CRM or a record or reconnecting once the last answer is half a minute old.
+A start for the account last allowed in this browser opens CRM at once and
+stays open while reads fail, as the mirrored policy did; a denial closes it, and
+signing out forgets the account. Nothing else waits for it. Losing access or changing team clears nothing on the
+device, as when a document is unshared: CRM data already cached stays until it
+is read again, when the server refuses it, and opening a record shows no
+access. A refresh reads the server again; nothing reloads. Desktop apps on an
+older web bundle still clear their cache on a denial until they update. An
+advance in an allowed member's `visibility_revision` (such as a teammate moving
+a Team person under their private company or making a Team record private)
+clears nothing: the server sends each member who lost a record a Soup deletion,
+which drops it from the device and its open lists, as for an unshared document;
+native binaries built before this still clear on it until they update. Every
+read and subscription frame retains its original session generation and is
+discarded if the account changes while it is in flight. Company/contact create
+forms close after a successful write even if a later access read fails;
+revocation closes the record view without reporting the completed creation as
+failed or offering a duplicate retry. When verifying revocation, check that
+opening a cached record shows no access and that CRM entry points hide once the
+access read answers with the denial (after **Try again** or a refresh); cached
+list rows staying until they are read again is expected.
 
 After denial, company/contact routes and contact pages, CRM lists, search, CRM
 activity, references, and CRM-derived email thread grants require current access
@@ -1767,27 +1744,26 @@ Delivered CRM discussion notifications retain their text, and a queued one can
 still arrive under the existing notification policy. Opening the record requires
 current access. Exercise denial and regrant through direct API and agent requests
 as well as the UI. At desktop and phone widths, open records and an individually
-shared pipeline before denial, trigger fresh proof in each view and wait for local
-retirement, then verify record access is denied while the pipeline's own values and
-its rows' record names remain visible. Check
+shared pipeline before denial, read access again in each view (**Try again**, or
+reopen a record half a minute later), then verify record access is denied while the
+pipeline's own values and its rows' record names remain visible. Check
 Quick Access, email, references, and structured agent activity for stale results.
 Regrant and verify fresh results return. Offline authored drafts, queued writes
 and open documents must survive this transition; their cached rows come back
-by refetch. Native full-clear verification requires a binary containing the
-updated engine. Installed binaries can support the permission commands while
-still using selective retirement after an OTA web update.
+by refetch. A denial clears nothing on the device on any platform once the web bundle has
+this change; only a desktop app still on an older bundle clears on a denial.
 
 ### Already-loaded activity on denial
 
 With a Team Activity feed already loaded, turn off the test member's CRM
-access and refresh its proof in the same tab. Cached CRM rows must disappear,
-including names embedded in merge actions. The next server response supplies
-only rows the member can still view.
+access. Rows already loaded, including names embedded in merge actions, stay
+until the feed is read again, as for an unshared document; after a refresh the
+server supplies only rows the member can still view.
 
 Separately, with access enabled, open My Activity and perform a CRM merge as
 the test member. Confirm its pushed row and embedded record name appear before
-a refetch. Turn off CRM access and refresh the denial proof in the same tab;
-the pushed row and its name must disappear and stay absent after a fresh response.
+a refetch. Turn off CRM access and refresh the page; the pushed row and its
+name must be absent from the fresh response.
 
 ### Phone rollout
 

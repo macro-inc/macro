@@ -65,7 +65,7 @@ corresponding `just test-*-browser` recipe or pass the suite's
 - Set `data-touch-device` on the root and call `applyTheme` (setting `data-theme-light` alone does not apply theme tokens).
 - Include the app's viewport `<meta>` tag and assert CSS viewport width when verifying phone layouts (emulation can otherwise keep a desktop layout viewport).
 - Keep fixture Vite caches separate from the native preview when running servers simultaneously.
-- Cache fixtures must mount `useSyncLoginCookie`, serve fresh identity and CRM access-proof responses, preserve the source generation on direct cache writes, and include `cacheSessionExchange` in controlled urql clients.
+- Cache fixtures must mount `useSyncLoginCookie`, serve fresh identity and CRM member-access responses, preserve the source generation on direct cache writes, and include `cacheSessionExchange` in controlled urql clients.
 
 ## Instrumenting a flash, blank, or remount
 

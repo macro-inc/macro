@@ -637,9 +637,8 @@ A host whose transport failed ends with `CacheHostFailedError` (or the
 typed error it failed with) and leaves its scope and database as they are: no
 handoff, drain, timeout or transport failure quarantines a scope. The network
 fallback retains the known authority for the same signed-in account, so a lost
-transport does not retire user info or remount authenticated views. It verifies
-access again against that policy; actual team changes and denials still retire
-content, and a replacement host supplies its own fresh authority. Pages retry it,
+transport does not retire user info or remount authenticated views. A
+replacement host supplies its own fresh authority. Pages retry it,
 and coordinator-restart and unanswered-startup failures, on reconnect,
 foregrounding, or explicit draft Retry, with jittered exponential backoff capped
 at thirty seconds. Draft writes stay blocked until the replacement opens and
@@ -1402,11 +1401,9 @@ deletion, metadata updates, and reconnect when the normalized cache is unavailab
 Invalidations arriving during a refresh cause a trailing authorized read instead
 of being discarded; simultaneous refresh requests share one read.
 
-CRM member-access changes are rare session transitions. One primary
-`/crm/member-access` read runs on boot, focus and reconnect. A changed
-`x-macro-crm-access` response hint or a CRM 403 triggers that read in the
-background. Ordinary requests, subscription frames and local cache reads never
-wait for permission proof. There are no GraphQL-field or REST-route admission
+CRM access is one ordinary `/crm/member-access` query per signed-in account; a
+denial retires nothing. Ordinary requests, subscription frames and local cache
+reads never wait for it. There are no GraphQL-field or REST-route admission
 classifiers.
 
 Startup installs the cache host before request producers but initializes it in
@@ -1415,7 +1412,7 @@ classified failure and queue-recovery paths. No outer owner timer interrupts
 worker retries or converts them into permanent failures. Root and first render
 never await the owner or permission HTTP. A synchronous
 profile-local mirror supplies account, policy and generation as hints; missing
-or unreadable hints stamp an explicit nonmatching UUID. Same-account/same-policy
+or unreadable hints stamp an explicit nonmatching UUID. Same-account
 observations correct future write stamps without retiring in-memory responses.
 Copied writes keep their original stamp and recover their own query if rejected.
 Subscriptions restart with the baseline stamp without replaying old-source frames.
@@ -1428,25 +1425,15 @@ These reads use the exchange's network dispatch directly: a queued cache reread
 cannot replace or suppress recovery. Only the still-mounted latest response can
 recover, and an already pending network request prevents a duplicate. A newer
 operation stamp from a cache-only miss does not establish successful persistence.
-Denied or incomplete owners and known account/policy mismatches still retire copied
-content.
+Only a known account mismatch retires copied content.
 Actual account replacement retains the full session fence.
-First allowed/team-less proofs, first account binding without a policy, and
-unchanged ready boot/focus proofs without failed cleanup do not advance the owner
-generation or refetch. Unchanged proofs still retry failed local cleanup.
+A first account binding does not advance the owner generation; any other new
+generation for the same account is adopted without a refetch.
 
-On web, a ready allowed mirror can open CRM UI before storage. With no mirror or
-owner snapshot, a short UI-only proof runs in parallel with initialization and
-may also open CRM. Login/host changes and owner observations fence its completion;
-denial, unfinished cleanup and mismatching accounts override it. Only a separate
-proof dispatched after reading the owner generation can commit durable policy.
-This successful missing-mirror launch makes two permission reads, versus one on
-a normal returning launch with a valid mirror. Native uses neither early UI
-path: CRM email lists can restore independently from native Soup persistence
-before the owner finishes interrupted cleanup. A ready allowed local owner still opens
-native CRM without waiting for a network proof.
+CRM UI waits on each start for one `/crm/member-access` read.
 
-A proven denial or change away from a known team clears every cached record and derived table in
+For a bundle that still asks the owner (an older desktop bundle on a newer
+binary), a proven denial or change away from a known team clears every cached record and derived table in
 one durable transaction with the new ready policy and generation. Identity
 metadata and queued commands survive; copied overlays retire without decoding
 queued request or normalized-update blobs. A definite rollback leaves the prior cache and authority intact. An uncertain
@@ -1457,8 +1444,8 @@ regrant keeps data fetched while denied; an unchanged ready policy needs no owne
 transition. Client snapshots may still need cleanup after an earlier failure.
 
 Every request and subscription source captures one owner-issued generation.
-The TS exchange and response observer discard older query results and frames;
-active queries refetch after transition. Cache writes compare that generation
+The TS exchange discards older query results and frames; active queries
+refetch after an account change. Cache writes compare that generation
 under the native owner lock or browser worker, so a delayed write from another
 window cannot restore retired content. Reads need no proof or readiness token.
 This fence supplements the existing account-switch wipe and queue lease fence.

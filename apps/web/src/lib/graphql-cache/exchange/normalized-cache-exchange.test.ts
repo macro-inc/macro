@@ -887,7 +887,6 @@ describe('normalizedCacheExchange', () => {
             current: vi.fn().mockRejectedValue(new Error('owner unavailable')),
             snapshot: () => undefined,
             onChanged: () => () => {},
-            transition: vi.fn(),
           },
         };
       const first = deferred<OperationResult>();

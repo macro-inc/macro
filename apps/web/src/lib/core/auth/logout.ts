@@ -34,6 +34,7 @@ import { clearSyncDebug } from '@queries/soup/sync/sync-debug';
 import { clearDocumentQueryCache } from '@queries/storage/document-cache';
 import { clearOfflineDocumentContexts } from '@queries/storage/documentLoad/offline-context-runtime';
 import { authServiceClient } from '@service-auth/client';
+import { forgetCrmAccess } from '@service-storage/crm-access-authority';
 import {
   closeGraphqlSoupWebSockets,
   recordGraphqlMutationQueueCleared,
@@ -108,6 +109,7 @@ function clearLocalSession(
       'login=false; expires=Thu, 01 Jan 1970 00:00:00 UTC; max-age=0; path=/; SameSite=Lax';
     setEmailOutboxSession(undefined);
     syncLoginStorage(false);
+    forgetCrmAccess();
     // After the login marker is gone: the sync debug view records nothing
     // from here on, even from a sync the cache wipe below restarts.
     clearSyncDebug();

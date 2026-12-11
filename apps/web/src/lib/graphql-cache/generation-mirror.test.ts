@@ -106,9 +106,9 @@ it.each([
   ],
   ['the start had no record of the owner', undefined],
 ] as const)(
-  'retires what a start restored for a recorded denial when %s',
+  'retires nothing for a CRM denial recorded since the start when %s',
   (_case, hint) => {
-    expect(initialCacheRetirement(hint, denied)).toBe('permission');
+    expect(initialCacheRetirement(hint, denied)).toBeUndefined();
   }
 );
 
@@ -145,60 +145,56 @@ it.each([
     'another account at the same generation',
     { ...bound, account: 'someone-else' },
     bound,
-    'session',
   ],
   [
     'no account at an earlier generation',
     { ...unbound, generation: OTHER_GENERATION },
     bound,
-    'session',
   ],
+] as const)('still retires when the mirror names %s', (_case, hint, owner) => {
+  expect(initialCacheRetirement(hint, owner)).toBe('session');
+});
+
+it.each([
   [
     'another team at the same generation',
     { ...granted, policy: '00000000-0000-4000-8000-000000000009:allowed' },
     granted,
-    'permission',
   ],
   [
     'a team when the owner now records none',
     granted,
     { ...granted, policy: 'none' },
-    'permission',
   ],
   [
     'no policy at an earlier generation',
     { ...bound, generation: OTHER_GENERATION },
     granted,
-    'permission',
   ],
   [
     'a grant the owner has since revoked',
     granted,
     { ...granted, policy: `${TEAM}:denied`, generation: OTHER_GENERATION },
-    'permission',
   ],
   [
     'no policy where the owner records a denial, even at one generation',
     bound,
     { ...granted, policy: `${TEAM}:denied` },
-    'permission',
   ],
   [
-    'no account where the owner records a denial, even at one generation',
+    'no account where the owner records a denial, at one generation',
     { ...granted, account: null, policy: `${TEAM}:denied` },
     { ...granted, policy: `${TEAM}:denied` },
-    'session',
   ],
   [
     'no policy where the owner has an unfinished transition',
     bound,
     { ...granted, ready: false },
-    'permission',
   ],
 ] as const)(
-  'still retires when the mirror names %s',
-  (_case, hint, owner, scope) => {
-    expect(initialCacheRetirement(hint, owner)).toBe(scope);
+  'retires nothing when the mirror names %s: only another account retires',
+  (_case, hint, owner) => {
+    expect(initialCacheRetirement(hint, owner)).toBeUndefined();
   }
 );
 
