@@ -13,6 +13,9 @@ use crate::{
 use entity_access_core::models::{EditAccessLevel, ViewAccessLevel};
 use std::sync::Arc;
 
+/// People read per page when a company's visibility change is told.
+const PEOPLE_PAGE: i64 = 200;
+
 impl<CR, R> CrmServiceImpl<CR, R>
 where
     CR: CompaniesRepository + RecordVisibilityRepository + Clone,
@@ -25,6 +28,36 @@ where
             self.companies_repository.clone(),
             self.private_records_gate.clone(),
         )
+    }
+
+    /// The Team people of `company`, whose visibility just changed with it:
+    /// every one, a page at a time. When a page fails, those read before it;
+    /// none when no one is told.
+    async fn people_following(&self, team: uuid::Uuid, company: uuid::Uuid) -> Vec<uuid::Uuid> {
+        let mut people = Vec::new();
+        if self.record_changes.is_none() {
+            return people;
+        }
+        loop {
+            let after = people.last().copied();
+            match self
+                .companies_repository
+                .company_people_page(team, company, after, PEOPLE_PAGE)
+                .await
+            {
+                Ok(page) => {
+                    let done = page.len() < PEOPLE_PAGE as usize;
+                    people.extend(page);
+                    if done {
+                        return people;
+                    }
+                }
+                Err(error) => {
+                    tracing::warn!(error = ?error, "failed to list a company's people");
+                    return people;
+                }
+            }
+        }
     }
 }
 
@@ -48,7 +81,8 @@ where
     }
 
     // Like an archive or restore, a change tells whoever loses the record to
-    // drop it and whoever gains it to read it.
+    // drop it and whoever gains it to read it. Its people follow the company,
+    // so the company's viewers stand for theirs and every one is told.
     async fn set_company_visibility(
         &self,
         access: &CrmCompanyReceipt<EditAccessLevel>,
@@ -58,17 +92,19 @@ where
         let (view, changed) = self
             .record_visibility()
             .set_company(access, to, async {
-                let records = self
-                    .company_and_its_people(&access.team_id(), company, access.member_user())
-                    .await;
-                let viewers_before = self
-                    .viewers_before(&records, to == RecordVisibility::Private)
-                    .await;
-                (records, viewers_before)
+                self.viewers_before(
+                    &[ChangedRecord::Company(company)],
+                    to == RecordVisibility::Private,
+                )
+                .await
+                .into_iter()
+                .flat_map(|viewers| viewers.users)
+                .collect::<Vec<_>>()
             })
             .await?;
-        if let Some((records, viewers_before)) = changed {
-            self.visibility_changed(records, viewers_before);
+        if let Some(viewers_before) = changed {
+            let people = self.people_following(access.team_id(), company).await;
+            self.company_visibility_changed(company, people, viewers_before);
         }
         Ok(view)
     }

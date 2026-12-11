@@ -54,6 +54,17 @@ pub trait RecordChanges: std::fmt::Debug + Send + Sync {
     /// changed: those who can see them now get them as they are, and those
     /// in `viewers_before` who no longer can are told to drop them.
     fn visibility_changed(&self, records: Vec<ChangedRecord>, viewers_before: Vec<RecordViewers>);
+
+    /// Tell the viewers of `company`, whose visibility just changed, and of
+    /// its `people`, who follow it: those who can see them now get them as
+    /// they are, and those in `viewers_before`, the company's, who no longer
+    /// can see the company are told to drop it and its people.
+    fn company_visibility_changed(
+        &self,
+        company: uuid::Uuid,
+        people: Vec<uuid::Uuid>,
+        viewers_before: Vec<MacroUserIdStr<'static>>,
+    );
 }
 
 impl<CR, R> CrmServiceImpl<CR, R>
@@ -126,6 +137,18 @@ where
         match &self.record_changes {
             Some(changes) if hidden && !records.is_empty() => changes.viewers(records).await,
             _ => Vec::new(),
+        }
+    }
+
+    /// Call after a change of `company`'s visibility committed.
+    pub(crate) fn company_visibility_changed(
+        &self,
+        company: uuid::Uuid,
+        people: Vec<uuid::Uuid>,
+        viewers_before: Vec<MacroUserIdStr<'static>>,
+    ) {
+        if let Some(changes) = &self.record_changes {
+            changes.company_visibility_changed(company, people, viewers_before);
         }
     }
 

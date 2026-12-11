@@ -10,13 +10,14 @@ use std::sync::Arc;
 use crm_core::record_changes::{ChangedRecord, RecordChanges, RecordViewers};
 use entity_kind::{Entity, EntityType};
 use futures::{StreamExt as _, stream};
+use macro_user_id::user_id::MacroUserIdStr;
 use soup_realtime_core::models::{Patch, SoupRealtimePatch};
 use soup_realtime_core::ports::{SoupRealtimeService, UserAccessExpander};
 use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;
 
-/// Records per `notify_users` call when an archive or restore patches a
-/// company and its people: each record takes up to two patches, and the
+/// Records per `notify_users` call when an archive, restore or visibility
+/// change patches a company and its people: each record takes up to two patches, and the
 /// Soup consumer bounds its own batches at 500.
 const VISIBILITY_RECORDS_PER_BATCH: usize = 200;
 
@@ -126,6 +127,59 @@ impl<S: SoupRealtimeService, A: UserAccessExpander> RecordChanges for SoupCrmRec
     }
 
     fn visibility_changed(&self, records: Vec<ChangedRecord>, viewers_before: Vec<RecordViewers>) {
+        let former_viewer_count = viewers_before
+            .iter()
+            .map(|viewers| viewers.users.len())
+            .sum::<usize>();
+        let mut before = viewers_before
+            .into_iter()
+            .map(|viewers| (viewers.record, viewers.users))
+            .collect::<HashMap<_, _>>();
+        self.publish_visibility(records, former_viewer_count, move |record| {
+            before
+                .remove(&record)
+                .filter(|users| !users.is_empty())
+                .map(|users| {
+                    SoupRealtimePatch::only_for_former_accessors(
+                        Patch::Deleted(record_entity(record)),
+                        users,
+                    )
+                })
+        });
+    }
+
+    fn company_visibility_changed(
+        &self,
+        company: uuid::Uuid,
+        people: Vec<uuid::Uuid>,
+        viewers_before: Vec<MacroUserIdStr<'static>>,
+    ) {
+        let records = std::iter::once(ChangedRecord::Company(company))
+            .chain(people.into_iter().map(ChangedRecord::Contact))
+            .collect();
+        let parent = record_entity(ChangedRecord::Company(company));
+        self.publish_visibility(records, viewers_before.len(), move |record| {
+            (!viewers_before.is_empty()).then(|| {
+                SoupRealtimePatch::only_for_former_accessors_of(
+                    Patch::Deleted(record_entity(record)),
+                    viewers_before.clone(),
+                    parent.clone(),
+                )
+            })
+        });
+    }
+}
+
+impl<S: SoupRealtimeService, A> SoupCrmRecordChanges<S, A> {
+    /// Patch `records` for whoever sees them now, after the `Deleted` that
+    /// `dropped` makes for those who no longer do, in batches off the
+    /// caller's task.
+    fn publish_visibility(
+        &self,
+        records: Vec<ChangedRecord>,
+        former_viewer_count: usize,
+        mut dropped: impl FnMut(ChangedRecord) -> Option<SoupRealtimePatch> + Send + 'static,
+    ) {
         let Some(first) = records.first().copied().map(record_entity) else {
             return;
         };
@@ -134,40 +188,27 @@ impl<S: SoupRealtimeService, A: UserAccessExpander> RecordChanges for SoupCrmRec
             crm.record_type = %first.entity_type,
             crm.record_id = %first.entity_id,
             crm.record_count = records.len(),
-            former_viewer_count = viewers_before
-                .iter()
-                .map(|viewers| viewers.users.len())
-                .sum::<usize>(),
+            former_viewer_count,
             publish_count = tracing::field::Empty,
             outcome = tracing::field::Empty,
         );
         let soup = Arc::clone(&self.soup);
         self.tasks.spawn(
             async move {
-                let mut before = viewers_before
-                    .into_iter()
-                    .map(|viewers| (viewers.record, viewers.users))
-                    .collect::<HashMap<_, _>>();
                 let span = tracing::Span::current();
                 let mut publish_count = 0;
                 for batch in records.chunks(VISIBILITY_RECORDS_PER_BATCH) {
                     let mut patches = Vec::with_capacity(batch.len() * 2);
                     for record in batch {
-                        let entity = record_entity(*record);
-                        if let Some(users) = before.remove(record)
-                            && !users.is_empty()
-                        {
-                            patches.push(SoupRealtimePatch::only_for_former_accessors(
-                                Patch::Deleted(entity.clone()),
-                                users,
-                            ));
-                        }
-                        patches.push(SoupRealtimePatch::for_entity(Patch::Updated(entity)));
+                        patches.extend(dropped(*record));
+                        patches.push(SoupRealtimePatch::for_entity(Patch::Updated(
+                            record_entity(*record),
+                        )));
                     }
                     match soup.notify_users(patches).await {
                         Ok(delivery) => publish_count += delivery.publish_count,
                         Err(error) => {
-                            tracing::warn!(error = ?error, "failed to tell CRM records' viewers of an archive or restore");
+                            tracing::warn!(error = ?error, "failed to tell CRM records' viewers of a change in who sees them");
                             span.record("publish_count", publish_count);
                             span.record("outcome", "failed");
                             return;

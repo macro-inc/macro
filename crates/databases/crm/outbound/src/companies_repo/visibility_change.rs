@@ -321,4 +321,31 @@ impl RecordVisibilityRepository for CompaniesRepositoryImpl {
     ) -> Result<Option<VisibilitySet>, CrmError> {
         Self::change_contact_visibility(&self.pool, team, contact, actor, to).await
     }
+
+    #[tracing::instrument(
+        name = "crm.company_people.page",
+        skip_all,
+        fields(company_id = %company, continued = after.is_some(), limit, people = tracing::field::Empty),
+        err
+    )]
+    async fn company_people_page(
+        &self,
+        team: Uuid,
+        company: Uuid,
+        after: Option<Uuid>,
+        limit: i64,
+    ) -> Result<Vec<Uuid>, CrmError> {
+        let people = sqlx::query_file_scalar!(
+            "src/record_visibility/company_people.sql",
+            company,
+            team,
+            after,
+            limit
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tracing::Span::current().record("people", people.len());
+        Ok(people)
+    }
 }

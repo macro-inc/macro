@@ -622,7 +622,13 @@ them again, so it needs the same session and rollout. `GET` and `PUT` on `/crm/c
 (`private_records_unavailable`, `inherited`, `shared_with_others`,
 `no_ownership_evidence`). Like an archive or restore, a change tells the people
 who lose the record to drop it and those who gain it to read it; a request for
-the visibility it already has tells no one. The Team/Private
+the visibility it already has tells no one. A company's Team people follow it,
+so its viewers before the change stand for theirs: one viewer read, then a
+deletion of the company and of every one of its Team people, however many (read
+by id a page at a time), for each former viewer who can't see the company when
+it is delivered. A person private on their own never reached those viewers and
+isn't named to them. Moving a person under a private company tells their former
+viewers the same way. The Team/Private
 UI ships with the completed flow.
 
 A member's private companies and people become Team when their membership ends.

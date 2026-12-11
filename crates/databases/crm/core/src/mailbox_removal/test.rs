@@ -765,6 +765,16 @@ impl crate::record_changes::RecordChanges for Changes {
     ) {
         self.0.log(format!("tell {records:?}"));
     }
+
+    fn company_visibility_changed(
+        &self,
+        company: uuid::Uuid,
+        people: Vec<uuid::Uuid>,
+        _: Vec<macro_user_id::user_id::MacroUserIdStr<'static>>,
+    ) {
+        self.0
+            .log(format!("tell company {company} and people {people:?}"));
+    }
 }
 
 #[tokio::test]

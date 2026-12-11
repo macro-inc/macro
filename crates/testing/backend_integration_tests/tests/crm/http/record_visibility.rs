@@ -158,6 +158,19 @@ impl RecordChanges for RecordedChanges {
             .unwrap()
             .push(Told::VisibilityChanged(records));
     }
+
+    fn company_visibility_changed(
+        &self,
+        company: uuid::Uuid,
+        people: Vec<uuid::Uuid>,
+        _: Vec<MacroUserIdStr<'static>>,
+    ) {
+        self.0.lock().unwrap().push(Told::VisibilityChanged(
+            std::iter::once(ChangedRecord::Company(company))
+                .chain(people.into_iter().map(ChangedRecord::Contact))
+                .collect(),
+        ));
+    }
 }
 
 fn app(pool: &PgPool) -> Router {
@@ -651,10 +664,11 @@ async fn a_change_tells_its_viewers_and_a_repeat_or_a_refusal_tells_no_one(pool:
         .0,
         StatusCode::OK
     );
+    // The company's viewers stand for its people's, who follow it.
     assert_eq!(
         changes.take(),
         [
-            Told::ReadViewers(company_and_person.clone()),
+            Told::ReadViewers(vec![ChangedRecord::Company(ADDED_COMPANY)]),
             Told::VisibilityChanged(company_and_person.clone()),
         ]
     );
@@ -673,7 +687,9 @@ async fn a_change_tells_its_viewers_and_a_repeat_or_a_refusal_tells_no_one(pool:
     );
     assert_eq!(
         changes.take(),
-        [Told::ReadViewers(company_and_person.clone())],
+        [Told::ReadViewers(vec![ChangedRecord::Company(
+            ADDED_COMPANY
+        )])],
         "asking again changes nothing, so no one is told"
     );
     assert_eq!(

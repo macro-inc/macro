@@ -1847,24 +1847,30 @@ where
     ) -> Result<CrmContact, CrmError> {
         // Moving a Team person under the caller's private company makes them
         // private, and moving them out shares them again: the authorization of
-        // changing their visibility directly.
+        // changing their visibility directly. Like making them private, the
+        // move tells whoever loses them to drop them.
         let may_change_visibility = super::record_visibility::authoring_actor(
             &self.private_records_gate,
             access.receipt().auth(),
         )
         .await
         .is_ok();
-        self.companies_repository
+        let contact_id = access.contact_id()?;
+        let records = vec![ChangedRecord::Contact(contact_id)];
+        let viewers_before = self.viewers_before(&records, may_change_visibility).await;
+        let contact = self
+            .companies_repository
             .update_contact_for_viewer(
                 &access.team_id(),
-                &access.contact_id()?,
+                &contact_id,
                 &super::contact_update::ContactFieldUpdate::Company(company_id),
                 access.include_hidden(),
                 access.member_user(),
                 may_change_visibility,
             )
-            .await
-            .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
+            .await?;
+        self.visibility_changed(records, viewers_before);
+        Ok(contact)
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]

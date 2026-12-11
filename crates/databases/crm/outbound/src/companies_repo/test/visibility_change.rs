@@ -464,3 +464,75 @@ async fn a_person_turns_private_unless_their_company_decides(pool: PgPool) {
     }
     assert_eq!(stored(&pool, person(0x02, 1)).await, ("team".into(), None));
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_companys_team_people_are_listed_by_id_a_page_at_a_time(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let acme = company(0x7a);
+    let other = company(0x7b);
+    sqlx::query(
+        "INSERT INTO crm_companies (id, team_id, first_interaction, last_interaction)
+         VALUES ($1, $3, now(), now()), ($2, $3, now(), now())",
+    )
+    .bind(acme)
+    .bind(other)
+    .bind(TEAM)
+    .execute(&pool)
+    .await
+    .unwrap();
+    let people: Vec<Uuid> = (1..=5).map(|m| person(0x7a, m)).collect();
+    for (at, id) in people.iter().enumerate() {
+        sqlx::query(
+            "INSERT INTO crm_contacts (id, team_id, company_id, first_interaction, last_interaction, hidden)
+             VALUES ($1, $2, $3, now(), now(), $4)",
+        )
+        .bind(id)
+        .bind(TEAM)
+        .bind(acme)
+        .bind(at == 3)
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+    sqlx::query("UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1")
+        .bind(people[4])
+        .bind(SAM)
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO crm_contacts (id, team_id, company_id, first_interaction, last_interaction)
+         VALUES ($1, $2, $3, now(), now())",
+    )
+    .bind(person(0x7b, 1))
+    .bind(TEAM)
+    .bind(other)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let first = repo.company_people_page(TEAM, acme, None, 2).await.unwrap();
+    let second = repo
+        .company_people_page(TEAM, acme, first.last().copied(), 2)
+        .await
+        .unwrap();
+    let third = repo
+        .company_people_page(TEAM, acme, second.last().copied(), 2)
+        .await
+        .unwrap();
+
+    // The archived fourth person follows the company; Sam's private fifth
+    // never did, and the other company's person isn't its.
+    assert_eq!(first, people[..2]);
+    assert_eq!(second, people[2..4]);
+    assert!(third.is_empty());
+    assert!(
+        repo.company_people_page(Uuid::from_u128(1), acme, None, 10)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}

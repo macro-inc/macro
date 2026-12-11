@@ -93,6 +93,15 @@ impl RecordVisibilityRepository for VisibilityStorage {
             .push((contact, actor.to_string(), to));
         Ok(self.set())
     }
+    async fn company_people_page(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: Option<Uuid>,
+        _: i64,
+    ) -> Result<Vec<Uuid>, CrmError> {
+        Ok(Vec::new())
+    }
 }
 impl VisibilityStorage {
     fn set(&self) -> Option<VisibilitySet> {

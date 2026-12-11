@@ -96,11 +96,23 @@ impl SoupRealtimePatch {
         users: Vec<MacroUserIdStr<'static>>,
     ) -> Self {
         let entity = patch.value().clone();
+        Self::only_for_former_accessors_of(patch, users, entity)
+    }
+
+    /// [`Self::only_for_former_accessors`] for an entity whose access follows
+    /// `parent`'s, as a private company's people follow it: those who can see
+    /// `parent` again when the patch is delivered are left out, and one read
+    /// of its accessors serves every child in the batch.
+    pub fn only_for_former_accessors_of(
+        patch: Patch<Entity<'static>>,
+        users: Vec<MacroUserIdStr<'static>>,
+        parent: Entity<'static>,
+    ) -> Self {
         Self {
             patch,
             access_source: None,
             named_recipients: users,
-            named_unless_accessor_of: Some(entity),
+            named_unless_accessor_of: Some(parent),
         }
     }
 

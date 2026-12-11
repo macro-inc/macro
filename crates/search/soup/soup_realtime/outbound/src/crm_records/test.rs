@@ -17,9 +17,13 @@ fn user(name: &str) -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from(format!("macro|{name}@example.com")).expect("valid user id")
 }
 
-/// Who can see each record; a test changes it as a write would.
+/// Who can see each record; a test changes it as a write would. Also keeps
+/// whose current accessors were read, in order.
 #[derive(Clone, Default)]
-struct Audiences(Arc<Mutex<HashMap<Entity<'static>, Vec<MacroUserIdStr<'static>>>>>);
+struct Audiences(
+    Arc<Mutex<HashMap<Entity<'static>, Vec<MacroUserIdStr<'static>>>>>,
+    Arc<Mutex<Vec<Entity<'static>>>>,
+);
 
 impl Audiences {
     fn set(&self, record: ChangedRecord, users: &[&str]) {
@@ -58,6 +62,7 @@ impl UserAccessExpander for Audiences {
         &self,
         entity: &Entity<'static>,
     ) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
+        self.1.lock().expect("reads lock").push(entity.clone());
         Ok(self.of(entity))
     }
 }
@@ -232,4 +237,67 @@ async fn an_archive_of_more_records_than_one_batch_tells_every_one() {
         assert!(published.contains(&sent("member", Patch::Deleted(record_entity(*record)))));
         assert!(published.contains(&sent("admin", Patch::Updated(record_entity(*record)))));
     }
+}
+
+#[tokio::test]
+async fn a_company_made_private_tells_who_lost_it_to_drop_it_and_all_its_people() {
+    let company_id = Uuid::from_u128(8);
+    let company = ChangedRecord::Company(company_id);
+    let people = (0..450)
+        .map(|n| Uuid::from_u128(2_000 + n))
+        .collect::<Vec<_>>();
+    let harness = Harness::new();
+    let audiences = harness.audiences.clone();
+    harness.audiences.set(company, &["owner"]);
+    for person in &people {
+        harness
+            .audiences
+            .set(ChangedRecord::Contact(*person), &["owner"]);
+    }
+
+    harness.changes.company_visibility_changed(
+        company_id,
+        people.clone(),
+        vec![user("owner"), user("member")],
+    );
+
+    let published = harness.published().await;
+    assert_eq!(published.len(), (people.len() + 1) * 2);
+    assert!(published.contains(&sent("member", Patch::Deleted(record_entity(company)))));
+    assert!(published.contains(&sent("owner", Patch::Updated(record_entity(company)))));
+    for person in &people {
+        let person = record_entity(ChangedRecord::Contact(*person));
+        assert!(published.contains(&sent("member", Patch::Deleted(person.clone()))));
+        assert!(published.contains(&sent("owner", Patch::Updated(person))));
+    }
+    // Its people follow the company, so only the company's access is read.
+    let reads = audiences.1.lock().expect("reads lock").clone();
+    assert!(!reads.is_empty());
+    assert!(reads.iter().all(|entity| *entity == record_entity(company)));
+}
+
+#[tokio::test]
+async fn a_company_shared_again_before_delivery_takes_nothing_from_its_former_viewers() {
+    let company_id = Uuid::from_u128(9);
+    let company = ChangedRecord::Company(company_id);
+    let person = ChangedRecord::Contact(Uuid::from_u128(10));
+    let harness = Harness::new();
+    harness.audiences.set(company, &["owner", "member"]);
+    harness.audiences.set(person, &["owner", "member"]);
+
+    harness.changes.company_visibility_changed(
+        company_id,
+        vec![Uuid::from_u128(10)],
+        vec![user("owner"), user("member")],
+    );
+
+    assert_eq!(
+        harness.published().await,
+        sorted(vec![
+            sent("member", Patch::Updated(record_entity(company))),
+            sent("member", Patch::Updated(record_entity(person))),
+            sent("owner", Patch::Updated(record_entity(company))),
+            sent("owner", Patch::Updated(record_entity(person))),
+        ])
+    );
 }

@@ -164,6 +164,15 @@ pub trait RecordVisibilityRepository: Send + Sync {
         actor: &str,
         to: RecordVisibility,
     ) -> impl Future<Output = Result<Option<VisibilitySet>, CrmError>> + Send;
+    /// Up to `limit` ids of `company`'s Team people, archived or not, after
+    /// `after` in id order: the people whose visibility follows the company's.
+    fn company_people_page(
+        &self,
+        team: Uuid,
+        company: Uuid,
+        after: Option<Uuid>,
+        limit: i64,
+    ) -> impl Future<Output = Result<Vec<Uuid>, CrmError>> + Send;
 }
 
 /// Per-user rollout gate. It never grants access to a stored private record.

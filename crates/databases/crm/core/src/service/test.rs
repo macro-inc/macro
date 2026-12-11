@@ -44,6 +44,8 @@ struct StubRepo {
     told: Arc<Mutex<Vec<Told>>>,
     /// Whether each contact update could change the person's visibility.
     contact_updates_may_change_visibility: Arc<Mutex<Vec<bool>>>,
+    /// Contact updates succeed instead of finding no one.
+    contact_updates_succeed: bool,
 }
 
 /// What reached the record-change port, and archive writes, in order.
@@ -56,6 +58,7 @@ enum Told {
         Vec<crate::record_changes::ChangedRecord>,
         Vec<crate::record_changes::RecordViewers>,
     ),
+    CompanyVisibilityChanged(uuid::Uuid, Vec<uuid::Uuid>, Vec<MacroUserIdStr<'static>>),
 }
 
 impl StubRepo {
@@ -567,7 +570,7 @@ impl CompaniesRepository for StubRepo {
     async fn update_contact_for_viewer(
         &self,
         _team_id: &uuid::Uuid,
-        _contact_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
         _update: &crate::contact_update::ContactFieldUpdate,
         _include_hidden: bool,
         _actor: Option<&str>,
@@ -577,7 +580,11 @@ impl CompaniesRepository for StubRepo {
             .lock()
             .unwrap()
             .push(may_change_visibility);
-        Err(CrmError::ContactNotFoundForTeam)
+        if self.contact_updates_succeed {
+            Ok(bare_contact(*contact_id, None))
+        } else {
+            Err(CrmError::ContactNotFoundForTeam)
+        }
     }
 
     async fn update_company_domains(
@@ -1563,6 +1570,19 @@ impl crate::record_changes::RecordChanges for RecordedChanges {
             .lock()
             .unwrap()
             .push(Told::VisibilityChanged(records, viewers_before));
+    }
+
+    fn company_visibility_changed(
+        &self,
+        company: uuid::Uuid,
+        people: Vec<uuid::Uuid>,
+        viewers_before: Vec<MacroUserIdStr<'static>>,
+    ) {
+        self.0.lock().unwrap().push(Told::CompanyVisibilityChanged(
+            company,
+            people,
+            viewers_before,
+        ));
     }
 }
 
@@ -2586,6 +2606,198 @@ struct PrivateRecordsOn;
 impl crate::record_visibility::PrivateRecordsGate for PrivateRecordsOn {
     async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> bool {
         true
+    }
+}
+
+impl crate::record_visibility::RecordVisibilityRepository for StubRepo {
+    async fn company_visibility(
+        &self,
+        _team: uuid::Uuid,
+        _company: uuid::Uuid,
+        _actor: &str,
+    ) -> Result<Option<crate::record_visibility::RecordVisibilityFacts>, CrmError> {
+        Ok(Some(owned_facts(false)))
+    }
+
+    async fn contact_visibility(
+        &self,
+        _team: uuid::Uuid,
+        _contact: uuid::Uuid,
+        _actor: &str,
+    ) -> Result<Option<crate::record_visibility::RecordVisibilityFacts>, CrmError> {
+        Ok(Some(owned_facts(false)))
+    }
+
+    async fn set_company_visibility(
+        &self,
+        _team: uuid::Uuid,
+        _company: uuid::Uuid,
+        _actor: &str,
+        to: crate::record_visibility::RecordVisibility,
+    ) -> Result<Option<crate::record_visibility::VisibilitySet>, CrmError> {
+        Ok(Some(crate::record_visibility::VisibilitySet {
+            facts: owned_facts(to == crate::record_visibility::RecordVisibility::Private),
+            changed: true,
+        }))
+    }
+
+    async fn set_contact_visibility(
+        &self,
+        _team: uuid::Uuid,
+        _contact: uuid::Uuid,
+        _actor: &str,
+        to: crate::record_visibility::RecordVisibility,
+    ) -> Result<Option<crate::record_visibility::VisibilitySet>, CrmError> {
+        Ok(Some(crate::record_visibility::VisibilitySet {
+            facts: owned_facts(to == crate::record_visibility::RecordVisibility::Private),
+            changed: true,
+        }))
+    }
+
+    async fn company_people_page(
+        &self,
+        _team: uuid::Uuid,
+        _company: uuid::Uuid,
+        after: Option<uuid::Uuid>,
+        limit: i64,
+    ) -> Result<Vec<uuid::Uuid>, CrmError> {
+        let people: Vec<uuid::Uuid> = self
+            .company_people
+            .iter()
+            .chain(&self.archived_company_people)
+            .copied()
+            .collect();
+        let start = after.map_or(0, |after| {
+            people
+                .iter()
+                .position(|id| *id == after)
+                .map_or(people.len(), |at| at + 1)
+        });
+        Ok(people
+            .into_iter()
+            .skip(start)
+            .take(usize::try_from(limit).unwrap())
+            .collect())
+    }
+}
+
+/// Facts of a record its caller added and owns.
+fn owned_facts(private: bool) -> crate::record_visibility::RecordVisibilityFacts {
+    crate::record_visibility::RecordVisibilityFacts {
+        private,
+        is_owner: true,
+        is_creator: true,
+        own_mail: false,
+        other_mail: false,
+        inherited_private: false,
+        other_private_child: false,
+    }
+}
+
+fn session(user: &str) -> MacroUserIdStr<'static> {
+    MacroUserIdStr::parse_from_str(user).unwrap().into_owned()
+}
+
+#[tokio::test]
+async fn a_company_made_private_or_shared_again_tells_all_its_people_with_the_companys_viewers() {
+    use crate::record_changes::ChangedRecord;
+    use crate::record_visibility::{RecordVisibility, RecordVisibilityApi};
+    use entity_access_core::models::EditAccessLevel;
+    let people: Vec<uuid::Uuid> = (0..450).map(|_| uuid::Uuid::now_v7()).collect();
+    let archived: Vec<uuid::Uuid> = (0..3).map(|_| uuid::Uuid::now_v7()).collect();
+    let repo = StubRepo {
+        company_people: people.clone(),
+        archived_company_people: archived.clone(),
+        ..StubRepo::default()
+    };
+    let told = repo.told.clone();
+    let svc = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver)
+        .with_private_records_gate(Arc::new(PrivateRecordsOn))
+        .with_record_changes(Arc::new(RecordedChanges(told.clone())));
+    let company_id = uuid::Uuid::from_u128(9);
+    let access = CrmCompanyReceipt::new(
+        EntityAccessReceipt::<EditAccessLevel>::dangerously_assert_authenticated_user(
+            session("macro|owner@example.com"),
+            &company_id.to_string(),
+            EntityType::CrmCompany,
+        ),
+        uuid::Uuid::from_u128(42),
+        TeamRole::Member,
+    );
+
+    svc.set_company_visibility(&access, RecordVisibility::Private)
+        .await
+        .unwrap();
+    svc.set_company_visibility(&access, RecordVisibility::Team)
+        .await
+        .unwrap();
+
+    let everyone: Vec<uuid::Uuid> = people.iter().chain(&archived).copied().collect();
+    assert_eq!(
+        *told.lock().unwrap(),
+        vec![
+            Told::ReadViewers(vec![ChangedRecord::Company(company_id)]),
+            Told::CompanyVisibilityChanged(company_id, everyone.clone(), vec![record_viewer()]),
+            Told::CompanyVisibilityChanged(company_id, everyone, vec![]),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn moving_a_person_tells_whoever_saw_them_before_once_it_commits() {
+    use crate::record_changes::{ChangedRecord, RecordViewers};
+    use entity_access_core::models::EditAccessLevel;
+    let contact_id = uuid::Uuid::from_u128(7);
+    let access = CrmContactReceipt::new(
+        EntityAccessReceipt::<EditAccessLevel>::dangerously_assert_authenticated_user(
+            session("macro|user@example.com"),
+            &contact_id.to_string(),
+            EntityType::CrmContact,
+        ),
+        uuid::Uuid::from_u128(42),
+        TeamRole::Member,
+    );
+    let record = ChangedRecord::Contact(contact_id);
+    for (gated, succeeds, expected) in [
+        (
+            true,
+            true,
+            vec![
+                Told::ReadViewers(vec![record]),
+                Told::VisibilityChanged(
+                    vec![record],
+                    vec![RecordViewers {
+                        record,
+                        users: vec![record_viewer()],
+                    }],
+                ),
+            ],
+        ),
+        (
+            false,
+            true,
+            vec![Told::VisibilityChanged(vec![record], vec![])],
+        ),
+        (true, false, vec![Told::ReadViewers(vec![record])]),
+    ] {
+        let repo = StubRepo {
+            contact_updates_succeed: succeeds,
+            ..StubRepo::default()
+        };
+        let told = repo.told.clone();
+        let mut svc = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver)
+            .with_record_changes(Arc::new(RecordedChanges(told.clone())));
+        if gated {
+            svc = svc.with_private_records_gate(Arc::new(PrivateRecordsOn));
+        }
+        let _ = svc
+            .set_contact_company(&access, uuid::Uuid::from_u128(9))
+            .await;
+        assert_eq!(
+            *told.lock().unwrap(),
+            expected,
+            "gated {gated}, succeeds {succeeds}"
+        );
     }
 }
 
