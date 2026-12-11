@@ -851,6 +851,9 @@ const BILLED: u64 = 30_000;
 const BACKLOG: usize = 80;
 /// What the worker logs when TypeSafe pushes back.
 const PUSHED_BACK: &str = "TypeSafe pushed back";
+/// How soon after the model turns a question away Jev may still retry it: it
+/// waits at most a second between tries.
+const JEV_RETRIES_WITHIN: Duration = Duration::from_secs(2);
 
 /// The tokens of the requests answered between the `first` and `last`
 /// (inclusive) of `requests`.
@@ -954,15 +957,28 @@ async fn gmail_a_backfill_keeps_to_its_token_budget_and_never_holds_up_new_mail(
 
     let requests = classifier.requests_about("Quarterly figures");
     let backfill: Vec<&ModelRequest> = requests.iter().filter(|request| request.about).collect();
-    let refused_at = backfill
+    let refused: Vec<&ModelRequest> = backfill
         .iter()
+        .copied()
         .filter(|request| request.rate_limited)
+        .collect();
+    let refused_at = refused
+        .iter()
         .map(|request| request.at)
         .max()
         .ok_or_else(|| rootcause::report!("no question was turned away"))?;
+    // A question out when the refusal ends was paced when the worker first
+    // asked it, and Jev's retries of it come right after, so they don't count.
     let (before, after): (Vec<&ModelRequest>, Vec<&ModelRequest>) = backfill
         .iter()
         .filter(|request| !request.rate_limited)
+        .filter(|request| {
+            !refused.iter().any(|turned| {
+                turned.same_question(request)
+                    && request.at > turned.at
+                    && request.at - turned.at < JEV_RETRIES_WITHIN
+            })
+        })
         .partition(|request| request.at < refused_at);
     // Never more than the budget, before TypeSafe pushed back or after.
     assert_within(&before, BUDGET, "before the push back");

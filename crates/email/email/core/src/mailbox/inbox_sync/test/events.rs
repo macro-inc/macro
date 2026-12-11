@@ -79,11 +79,7 @@ fn assert_event(
         .collect();
     assert_eq!(matching.len(), 1, "{records:?}");
     assert_eq!(matching[0].level, level);
-    assert!(
-        matching[0].spans.iter().any(|name| *name == span),
-        "{:?}",
-        matching[0]
-    );
+    assert!(matching[0].spans.contains(&span), "{:?}", matching[0]);
     assert_eq!(
         matching[0].fields,
         fields
@@ -430,7 +426,7 @@ async fn own_sender_filter_keeps_its_debug_event_and_thread_identity() {
     assert_event(
         &output,
         tracing::Level::DEBUG,
-        "skipping new-email notification for Macro's own notification sender",
+        "skipping new-email notification for a Macro system or sign-in sender",
         "send_notifications",
         [("thread_id", THREAD.to_string())],
     );

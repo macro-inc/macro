@@ -229,11 +229,12 @@ async fn a_label_added_at_the_provider_is_published_as_gained(
     assert!(gained(&received[0]).is_empty(), "{received:?}");
 
     match provider {
-        Provider::Gmail => {
-            stack
-                .gmail()
-                .modify_labels(inbox.email(), &first.id, &[on_message.clone()], &[])?
-        }
+        Provider::Gmail => stack.gmail().modify_labels(
+            inbox.email(),
+            &first.id,
+            std::slice::from_ref(&on_message),
+            &[],
+        )?,
         Provider::Outlook => stack.outlook().update_message(
             inbox.email(),
             &first.id,
@@ -346,7 +347,7 @@ async fn outlook_labels_an_agent_adds_are_marked_automated() -> Result<(), Repor
         .await?
         .ok()?;
     let owners = wait_for_gain(&stack, &inbox, &by_hand).await?;
-    assert_eq!(gained(&owners), [label.clone()], "{owners}");
+    assert_eq!(gained(&owners), std::slice::from_ref(&label), "{owners}");
     assert_eq!(owners.get("automated"), None, "{owners}");
 
     let done = stack

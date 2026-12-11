@@ -80,7 +80,7 @@ impl ImapConnectionGateway for Fake {
         if let Some(error) = &state.promotion_error
             && state.successful_link != Some(link)
         {
-            return Err(error.clone().into());
+            return Err((*error).into());
         }
         if state.fail_next_promotion {
             state.fail_next_promotion = false;

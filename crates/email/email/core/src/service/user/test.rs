@@ -238,7 +238,7 @@ fn own_address_and_domain_overrides_apply_to_offline_drafts() {
     let noise = filter(None, Some("EXAMPLE.COM"), false);
     assert!(!draft_sender_is_signal(
         "sender@example.com",
-        &[noise.clone()]
+        std::slice::from_ref(&noise)
     ));
     assert!(draft_sender_is_signal(
         "sender@example.com",

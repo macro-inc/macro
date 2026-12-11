@@ -431,7 +431,7 @@ mod test {
         assert_eq!(targets[0].pending.is_read, Some(true));
         assert!(
             MailboxAction::Read(true)
-                .targets(&[read.clone()])
+                .targets(std::slice::from_ref(&read))
                 .is_empty(),
             "opening an already-read thread queues no provider work"
         );
@@ -459,7 +459,7 @@ mod restore_test {
             in_junk: true,
             is_present: true,
         };
-        let targets = MailboxAction::Junk(false).targets(&[draft.clone()]);
+        let targets = MailboxAction::Junk(false).targets(std::slice::from_ref(&draft));
         assert_eq!(targets.len(), 1);
         assert_eq!(targets[0].pending.in_junk, Some(false));
         assert_eq!(targets[0].pending.in_inbox, Some(false));
@@ -487,7 +487,7 @@ mod restore_test {
             in_junk: false,
             is_present: true,
         };
-        let targets = MailboxAction::Trashed(false).targets(&[sent.clone()]);
+        let targets = MailboxAction::Trashed(false).targets(std::slice::from_ref(&sent));
         assert_eq!(targets[0].pending.in_inbox, Some(true));
         assert_eq!(targets[0].pending.in_trash, Some(false));
         let archived = MailboxActionMessage {

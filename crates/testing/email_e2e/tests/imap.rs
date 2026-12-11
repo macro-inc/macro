@@ -541,6 +541,10 @@ async fn a_pre_rollout_schedule_routes_and_submits_once() -> Result<(), Report> 
 /// exactly once. Fails when the claimed send is left unconfirmed with nothing
 /// delivered, or when it is delivered twice.
 #[tokio::test(flavor = "multi_thread")]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the scenario brings its own send due and expires the killed worker's leases"
+)]
 async fn a_send_killed_before_its_terminator_is_submitted_once_after_restart() -> Result<(), Report>
 {
     let mut stack = Stack::start_with(StackOptions {

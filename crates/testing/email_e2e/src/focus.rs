@@ -115,6 +115,14 @@ pub struct ModelRequest {
     input: String,
 }
 
+impl ModelRequest {
+    /// Whether `other` asked about the same mail: Jev's retries of a question
+    /// the model turned away repeat its request.
+    pub fn same_question(&self, other: &ModelRequest) -> bool {
+        self.input == other.input
+    }
+}
+
 /// The model, the due date reader and the Focus flag the Focus worker asks,
 /// as a scenario sets them
 /// ([`Stack::focus_classifier`](crate::Stack::focus_classifier)). Until told
@@ -197,7 +205,8 @@ impl FocusClassifier {
     /// Many Requests, as TypeSafe does while the account is over its rate
     /// limit. Jev tries a question three times within about a second and a
     /// half, so a question first asked in the period is turned away for good
-    /// when the period is longer than that.
+    /// when the period is longer than that, unless it was asked in the
+    /// period's last second and a half: a retry after the period is answered.
     pub fn rate_limit_for(&self, period: std::time::Duration) {
         self.answers().rate_limited_until = Some(Instant::now() + period);
     }
