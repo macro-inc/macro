@@ -22,8 +22,11 @@ export type ResolvedColumn<Spec extends ColumnSpec = ColumnSpec> = {
   sized: boolean;
 };
 
+/** Column widths by column id, in CSS pixels. */
+export type ColumnWidths = Readonly<Record<string, number>>;
+
 const MAX_COLUMNS = 40;
-const MIN_WIDTH = 48;
+const MIN_WIDTH = 32;
 const MAX_WIDTH = 960;
 
 /**
@@ -44,9 +47,14 @@ export const columnLayoutSchema = z
     (layout) => new Set(layout.map((entry) => entry.id)).size === layout.length
   );
 
+/** The narrowest and the widest width a column can be given, in CSS pixels. */
+export function columnWidthLimits(spec: ColumnSpec) {
+  return { minWidth: Math.max(spec.minWidth, MIN_WIDTH), maxWidth: MAX_WIDTH };
+}
+
 function clampWidth(spec: ColumnSpec, width: number): number {
-  const min = Math.max(spec.minWidth, MIN_WIDTH);
-  return Math.min(Math.max(Math.round(width), min), MAX_WIDTH);
+  const { minWidth, maxWidth } = columnWidthLimits(spec);
+  return Math.min(Math.max(Math.round(width), minWidth), maxWidth);
 }
 
 /**
@@ -142,6 +150,20 @@ export function withColumnWidth(
   const clamped = clampWidth(spec, width);
   return current.map((entry) =>
     entry.id === id ? { id, width: clamped } : entry
+  );
+}
+
+/** The layout with each shown column that `widths` names at its width there. */
+export function withColumnWidths(
+  layout: ColumnLayout | undefined,
+  available: readonly ColumnSpec[],
+  defaultIds: readonly string[],
+  widths: ColumnWidths
+): ColumnLayout {
+  return Object.entries(widths).reduce(
+    (sized, [id, width]) =>
+      withColumnWidth(sized, available, defaultIds, id, width),
+    explicitColumnLayout(layout, available, defaultIds)
   );
 }
 

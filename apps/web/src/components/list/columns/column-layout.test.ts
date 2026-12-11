@@ -162,10 +162,10 @@ it('accepts a stored layout only within its limits', () => {
   const accepts = (layout: unknown) =>
     columnLayoutSchema.safeParse(layout).success;
 
-  expect(accepts([{ id: 'name' }, { id: 'due', width: 48 }])).toBe(true);
+  expect(accepts([{ id: 'name' }, { id: 'due', width: 32 }])).toBe(true);
   expect(accepts([{ id: 'name' }, { id: 'name' }])).toBe(false);
   expect(accepts([{ id: 'a'.repeat(129) }])).toBe(false);
-  expect(accepts([{ id: 'name', width: 47 }])).toBe(false);
+  expect(accepts([{ id: 'name', width: 31 }])).toBe(false);
   expect(accepts([{ id: 'name', width: 961 }])).toBe(false);
   expect(accepts([{ id: 'name', width: 100.5 }])).toBe(false);
   expect(accepts([{ id: 'name', pinned: true }])).toBe(false);

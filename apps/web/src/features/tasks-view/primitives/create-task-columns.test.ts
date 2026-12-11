@@ -77,11 +77,15 @@ function setup(
       Pick<TasksViewState, 'layout' | 'columns'>
     >({ layout: options.layout ?? 'list', columns: options.columns });
     let definitionsRead: Accessor<boolean> = () => false;
+    let columnWrites = 0;
 
     const columns = createTaskColumns({
       layout: () => state.layout,
       columns: () => state.columns,
-      setColumns: (next) => setState('columns', next),
+      setColumns: (next) => {
+        columnWrites += 1;
+        setState('columns', next);
+      },
       host: options.host ?? {},
       flag,
       builtins: options.builtins,
@@ -95,6 +99,8 @@ function setup(
       columns,
       state,
       setFlag,
+      /** How many times the controller stored a layout. */
+      columnWrites: () => columnWrites,
       definitionsStarted: () => definitionsRead(),
     };
   });
@@ -213,6 +219,60 @@ it('stores a clamped width, and draws a previewed width without storing it', () 
 
   expect(state.columns?.[0]).toEqual({ id: 'dueDate', width: 64 });
   expect(columns.shown()[0]).toMatchObject({ width: 64, sized: true });
+});
+
+it('gives the other columns their widths on screen in the first resize of an unmodified list, and stores them once', () => {
+  const { columns, state, columnWrites } = setup();
+  const drawn = { dueDate: 40, initiative: 34.4, assignees: 52, timestamp: 0 };
+
+  columns.previewWidth('dueDate', 200, drawn);
+
+  // A width on screen is clamped like any other; Created by had none.
+  expect(columns.shown().map((column) => column.width)).toEqual([
+    200, 64, 64, 56, 96,
+  ]);
+  expect(state.columns).toBeUndefined();
+
+  columns.previewWidth('dueDate', undefined);
+
+  expect(columns.shown().every((column) => !column.sized)).toBe(true);
+
+  columns.previewWidth('dueDate', 200, drawn);
+  columns.setWidth('dueDate', 210, drawn);
+
+  expect(state.columns).toEqual([
+    { id: 'dueDate', width: 210 },
+    { id: 'initiative', width: 64 },
+    { id: 'assignees', width: 64 },
+    { id: 'timestamp', width: 56 },
+    { id: 'createdBy' },
+  ]);
+  expect(columnWrites()).toBe(1);
+});
+
+it('ignores the widths on screen once the list is modified, and for a column it does not show', () => {
+  const { columns, state } = setup();
+  const drawn = { dueDate: 100, initiative: 100 };
+
+  columns.setWidth('no-such-column', 200, drawn);
+
+  expect(state.columns).toBeUndefined();
+
+  columns.toggle('createdBy');
+  columns.previewWidth('dueDate', 200, drawn);
+
+  expect(columns.shown().map((column) => column.width)).toEqual([
+    200, 136, 152, 80,
+  ]);
+
+  columns.setWidth('dueDate', 200, drawn);
+
+  expect(state.columns).toEqual([
+    { id: 'dueDate', width: 200 },
+    { id: 'initiative' },
+    { id: 'assignees' },
+    { id: 'timestamp' },
+  ]);
 });
 
 it('moves a column beside another', () => {

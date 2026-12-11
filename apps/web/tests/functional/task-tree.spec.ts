@@ -903,6 +903,169 @@ test("changing a card's Status moves the card, and the board keeps working", asy
   expect(errors).toEqual([]);
 });
 
+/** Where a column's cell is in each task row: its left edge and its width. */
+const columnCells = (page: Page, column: string) =>
+  page
+    .locator(`[role="row"][id^="row:"] [data-column="${column}"]`)
+    .evaluateAll((cells) =>
+      cells.map((cell) => {
+        const box = cell.getBoundingClientRect();
+        return { left: Math.round(box.left), width: Math.round(box.width) };
+      })
+    );
+
+// A person with the task columns flag. The fixture's default layout is the
+// list, which needs no other flag.
+const TASK_COLUMNS_ON = { 'enable-task-columns': true };
+
+/** The left edge of the Due date column's resize handle. */
+async function dueDateHandleLeft(page: Page) {
+  const box = await page
+    .getByRole('separator', { name: 'Resize Due date' })
+    .boundingBox();
+  if (!box) throw new Error('The Due date header has no resize handle');
+  return Math.round(box.x);
+}
+
+test('dragging the edge of the Due date header resizes the column in every row, with the edge under the pointer, and moves no other column', async ({
+  page,
+}) => {
+  await openFixture(page, '', TASK_COLUMNS_ON);
+  await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
+  const dueDateBefore = await columnCells(page, 'dueDate');
+  const assigneesBefore = await columnCells(page, 'assignees');
+  const createdByBefore = await columnCells(page, 'createdBy');
+  const handle = page.getByRole('separator', { name: 'Resize Due date' });
+  const edge = await handle.boundingBox();
+  if (!edge) throw new Error('The Due date header has no resize handle');
+  // Every column's handle takes the pointer: none is cut off by its header.
+  expect(
+    await page.getByRole('separator').evaluateAll((handles) =>
+      handles.map((each) => {
+        const box = each.getBoundingClientRect();
+        const hit = document.elementFromPoint(
+          box.left + box.width / 2,
+          box.top + box.height / 2
+        );
+        return hit === each ? 'takes the pointer' : each.ariaLabel;
+      })
+    )
+  ).toEqual(Array(5).fill('takes the pointer'));
+  // The title has room to give, so the column's left side is the one that
+  // moves, and the handle is there.
+  const startsAt = Math.round(edge.x);
+  expect(Math.abs(startsAt - dueDateBefore[0].left)).toBeLessThan(12);
+
+  await page.mouse.move(edge.x + 3, edge.y + edge.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(edge.x - 37, edge.y + 80, { steps: 8 });
+
+  // Mid-drag every row has the new width, and the edge went left with the
+  // pointer. The list was unmodified, so this is its first resize: the
+  // columns after Due date stay where they were.
+  const wider = dueDateBefore.map((cell) => ({
+    left: cell.left - 40,
+    width: cell.width + 40,
+  }));
+  await expect.poll(() => columnCells(page, 'dueDate')).toEqual(wider);
+  expect(await dueDateHandleLeft(page)).toBe(startsAt - 40);
+  expect(await columnCells(page, 'assignees')).toEqual(assigneesBefore);
+  expect(await columnCells(page, 'createdBy')).toEqual(createdByBefore);
+
+  await page.mouse.up();
+  expect(await columnCells(page, 'dueDate')).toEqual(wider);
+  expect(await columnCells(page, 'assignees')).toEqual(assigneesBefore);
+  expect(await columnCells(page, 'createdBy')).toEqual(createdByBefore);
+
+  // Escape puts a second drag back. Right on the handle makes the column
+  // 8px wider, and Left makes it 8px narrower again.
+  await page.mouse.move(startsAt - 37, edge.y + edge.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(startsAt + 20, edge.y, { steps: 4 });
+  await page.keyboard.press('Escape');
+  await page.mouse.up();
+  expect(await columnCells(page, 'dueDate')).toEqual(wider);
+  const reported = Number(await handle.getAttribute('aria-valuenow'));
+  await handle.press('ArrowRight');
+  await expect(handle).toHaveAttribute('aria-valuenow', String(reported + 8));
+  await expect.poll(() => dueDateHandleLeft(page)).toBe(startsAt - 48);
+  await handle.press('ArrowLeft');
+  await expect(handle).toHaveAttribute('aria-valuenow', String(reported));
+  await expect.poll(() => dueDateHandleLeft(page)).toBe(startsAt - 40);
+
+  // A double-click gives the column its default width.
+  await handle.dblclick();
+  await expect(handle).toHaveAttribute('aria-valuenow', '144');
+});
+
+test("once the title has no room to give, a column's right edge is the one that follows the pointer", async ({
+  page,
+}) => {
+  await openFixture(page, '', TASK_COLUMNS_ON);
+  await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
+  const handle = page.getByRole('separator', { name: 'Resize Due date' });
+  const titleRoom = () =>
+    page
+      .locator('[role="row"] > [role="columnheader"][data-column="content"]')
+      .evaluate((title) => {
+        const rem = Number.parseFloat(
+          getComputedStyle(document.documentElement).fontSize
+        );
+        // The header's cell starts half a rem into its 16rem track. A width
+        // is whole pixels: the title gives up only whole pixels of room.
+        return Math.floor(title.getBoundingClientRect().width - 15.5 * rem);
+      });
+  const room = await titleRoom();
+  expect(room).toBeGreaterThan(100);
+  const before = await columnCells(page, 'dueDate');
+  const edge = await handle.boundingBox();
+  if (!edge) throw new Error('The Due date header has no resize handle');
+  const y = edge.y + edge.height / 2;
+
+  // A drag left 30px past all of the title's room. The left edge follows
+  // the pointer until the title has no room left, then stays: the column
+  // does not grow on its right side, away from the pointer.
+  await page.mouse.move(edge.x + 3, y);
+  await page.mouse.down();
+  await page.mouse.move(edge.x + 3 - room + 20, y, { steps: 10 });
+  await expect
+    .poll(async () => (await columnCells(page, 'dueDate'))[0].left)
+    .toBe(before[0].left - room + 20);
+  await page.mouse.move(edge.x + 3 - room - 30, y, { steps: 5 });
+  const capped = before.map((cell) => ({
+    left: cell.left - room,
+    width: cell.width + room,
+  }));
+  await expect.poll(() => columnCells(page, 'dueDate')).toEqual(capped);
+  await page.mouse.up();
+  expect(await columnCells(page, 'dueDate')).toEqual(capped);
+  expect(await titleRoom()).toBe(0);
+
+  // The list now grows past its right edge, so the handle is on the
+  // column's right side.
+  const wide = await columnCells(page, 'dueDate');
+  await expect
+    .poll(async () => {
+      const box = await handle.boundingBox();
+      return box && Math.round(box.x + box.width);
+    })
+    .toBe(wide[0].left + wide[0].width);
+  const rightEdge = await handle.boundingBox();
+  if (!rightEdge) throw new Error('The Due date header has no resize handle');
+
+  // The left side stays, and the right edge goes right with the pointer.
+  await page.mouse.move(rightEdge.x + 3, y);
+  await page.mouse.down();
+  await page.mouse.move(rightEdge.x + 3 + 40, y, { steps: 4 });
+  await expect
+    .poll(() => columnCells(page, 'dueDate'))
+    .toEqual(wide.map((cell) => ({ ...cell, width: cell.width + 40 })));
+  await page.mouse.up();
+  expect(await columnCells(page, 'dueDate')).toEqual(
+    wide.map((cell) => ({ ...cell, width: cell.width + 40 }))
+  );
+});
+
 test.describe('on a phone', () => {
   test.use({
     viewport: { width: 390, height: 844 },

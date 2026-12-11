@@ -97,6 +97,7 @@ export default {
   searchColumns: 'Search columns…',
   searchColumnsLabel: 'Search columns',
   resetColumns: 'Reset to default',
+  resizeColumn: 'Resize {{label}}',
   layout: 'Layout',
   layoutList: 'List',
   layoutBoard: 'Board',

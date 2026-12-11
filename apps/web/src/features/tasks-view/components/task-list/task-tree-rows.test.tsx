@@ -56,7 +56,7 @@ import {
   within,
 } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createRoot } from 'solid-js';
+import { createEffect, createRoot, on } from 'solid-js';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
 import {
   isTaskListColumn,
@@ -531,6 +531,57 @@ async function mountTaskList(
     /** Sets the stored column layout, as a restored one arrives. */
     storeColumns: (layout: ColumnLayout) =>
       tasksView.setState('columns', layout),
+    storedColumns: () => tasksView.state.columns,
+    sort: () => tasksView.state.sort.map((item) => ({ ...item })),
+    /** Counts the times the stored column layout changes from now on. */
+    countColumnWrites: () => {
+      let writes = 0;
+      const stop = createRoot((disposeCount) => {
+        createEffect(
+          on(
+            () => tasksView.state.columns,
+            () => {
+              writes += 1;
+            },
+            { defer: true }
+          )
+        );
+        return disposeCount;
+      });
+      return () => {
+        stop();
+        return writes;
+      };
+    },
+    /**
+     * Presses a column's resize handle with the mouse, moves the pointer
+     * left one pixel at a time, and lets go. jsdom lays nothing out, so the
+     * handle is where a list with room in its title has it: on the left.
+     */
+    dragResizeHandleLeft: (columnLabel: string, pixels: number) => {
+      const handle = view.getByRole('separator', {
+        name: `Resize ${columnLabel}`,
+      });
+      // jsdom has no pointer capture and no PointerEvent: a mouse event with
+      // the pointer's id stands in.
+      handle.setPointerCapture = () => {};
+      handle.hasPointerCapture = () => false;
+      const pointer = (type: string, clientX: number) =>
+        fireEvent(
+          handle,
+          Object.assign(
+            new MouseEvent(type, { bubbles: true, button: 0, clientX }),
+            { pointerId: 1 }
+          )
+        );
+      pointer('pointerdown', 500);
+      fireEvent.mouseDown(handle, { button: 0, clientX: 500 });
+      for (let moved = 1; moved <= pixels; moved += 1)
+        pointer('pointermove', 500 - moved);
+      pointer('pointerup', 500 - pixels);
+      fireEvent.mouseUp(handle, { button: 0, clientX: 500 - pixels });
+      fireEvent.click(handle, { button: 0, clientX: 500 - pixels });
+    },
     /** The grid a header and a row would get for the columns the list drew. */
     gridTemplate: (table: boolean) =>
       taskListGridTemplate(
@@ -542,9 +593,9 @@ async function mountTaskList(
     row: (taskId: string) => rows().find((row) => row.id === rowOf(taskId))!,
     /**
      * Records every DOM change in the list from now on. `stop` gives each
-     * as where it happened: the list root, or the column of the cell it
-     * built, removed or changed inside; `null` for any other place, such as
-     * a row.
+     * as where it happened: the list root, a column's resize handle in the
+     * header, or the column of the cell it built, removed or changed inside;
+     * `null` for any other place, such as a row.
      */
     watchChanges: () => {
       const records: MutationRecord[] = [];
@@ -558,6 +609,12 @@ async function mountTaskList(
         (node instanceof Element ? node : node.parentElement)
           ?.closest('[data-column]')
           ?.getAttribute('data-column') ?? null;
+      const placeOf = (node: Node) => {
+        if (node === grid) return 'list';
+        const isHandle =
+          node instanceof Element && node.getAttribute('role') === 'separator';
+        return isHandle ? `${cellOf(node)} resize handle` : cellOf(node);
+      };
       return {
         stop: () => {
           records.push(...observer.takeRecords());
@@ -566,7 +623,7 @@ async function mountTaskList(
             attributes: records
               .filter((record) => record.type === 'attributes')
               .map((record) => ({
-                on: record.target === grid ? 'list' : cellOf(record.target),
+                on: placeOf(record.target),
                 name: record.attributeName,
               })),
             built: records.flatMap((record) =>
@@ -1046,6 +1103,8 @@ it.each([
     expect(list.columns('only')).toEqual({ header: columns, row: columns });
     expect(list.chosenColumns.enabled()).toBe(flag);
     expect(list.chosenColumns.modified()).toBe(false);
+    // One resize handle per column, and none without the flag.
+    expect(list.view.queryAllByRole('separator')).toHaveLength(flag ? 5 : 0);
     // The grid as it was before a person could choose columns.
     expect(list.gridTemplate(false)).toEqual({
       'grid-template-columns':
@@ -1110,7 +1169,7 @@ it("draws the chosen columns in their order, a custom property among them under 
   });
 });
 
-it('redraws no row and no cell for a width preview: only the list root changes', async () => {
+it('redraws no row and no cell for a width preview: the list root changes, and the handle reports the width', async () => {
   await setTaskColumnsFlag(true);
   const list = await mountTaskList(FAMILY, 'tree');
   list.storeColumns([{ id: 'dueDate' }, { id: 'assignees' }]);
@@ -1130,13 +1189,40 @@ it('redraws no row and no cell for a width preview: only the list root changes',
   expect(list.chosenColumns.shown().map((column) => column.width)).toEqual([
     240, 152,
   ]);
-  expect(changes.stop()).toEqual({
-    attributes: [
-      { on: 'list', name: 'style' },
-      { on: 'list', name: 'style' },
-    ],
-    built: [],
-  });
+  const { attributes, built } = changes.stop();
+  expect(built).toEqual([]);
+  expect(attributes.filter((change) => change.on === 'list')).toEqual([
+    { on: 'list', name: 'style' },
+    { on: 'list', name: 'style' },
+  ]);
+  expect(attributes.filter((change) => change.on !== 'list')).toEqual([
+    { on: 'dueDate resize handle', name: 'aria-valuenow' },
+    { on: 'dueDate resize handle', name: 'aria-valuenow' },
+  ]);
+});
+
+it('resizes a column from the handle on its header: 50 pointer moves store one layout, redraw no row and sort nothing', async () => {
+  await setTaskColumnsFlag(true);
+  const list = await mountTaskList(FAMILY, 'tree');
+  list.storeColumns([{ id: 'dueDate' }, { id: 'assignees' }]);
+  await waitFor(() => expect(list.columns('parent').row).toHaveLength(4));
+  const sortBefore = list.sort();
+  const columnWrites = list.countColumnWrites();
+  const changes = list.watchChanges();
+
+  list.dragResizeHandleLeft('Due date', 50);
+
+  expect(list.storedColumns()).toEqual([
+    { id: 'dueDate', width: 194 },
+    { id: 'assignees' },
+  ]);
+  expect(columnWrites()).toBe(1);
+  const { attributes, built } = changes.stop();
+  expect(built).toEqual([]);
+  expect(new Set(attributes.map((change) => change.on))).toEqual(
+    new Set(['list', 'dueDate resize handle'])
+  );
+  expect(list.sort()).toEqual(sortBefore);
 });
 
 it("builds only the new column's cells when one more column shows, and rebuilds no row", async () => {

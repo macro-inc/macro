@@ -1,5 +1,6 @@
 import {
   type ColumnLayout,
+  type ColumnWidths,
   explicitColumnLayout,
   type ResolvedColumn,
   resolveColumnLayout,
@@ -7,6 +8,7 @@ import {
   withColumnMoved,
   withColumnShown,
   withColumnWidth,
+  withColumnWidths,
 } from '@app/components/list/columns/column-layout';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { enableTaskColumns } from '@app/lib/core/constant/featureFlags';
@@ -45,10 +47,20 @@ export type TaskColumns = {
   /** The columns to draw, left to right. A previewed width wins over the stored one. */
   shown: Accessor<ResolvedColumn<TaskColumn>[]>;
   toggle: (id: string) => void;
-  /** Stores the width and ends that column's preview. */
-  setWidth: (id: string, width: number) => void;
-  /** Draws a width during a drag without storing it; `undefined` ends it. */
-  previewWidth: (id: string, width: number | undefined) => void;
+  /** Stores the width and ends that column's preview. `drawn` is as for `previewWidth`. */
+  setWidth: (id: string, width: number, drawn?: ColumnWidths) => void;
+  /**
+   * Draws a width during a drag without storing it; `undefined` ends it.
+   *
+   * `drawn` is each column's width on screen. The first resize makes an
+   * unmodified list a table: its other columns take these widths, so none
+   * moves. A modified list ignores them.
+   */
+  previewWidth: (
+    id: string,
+    width: number | undefined,
+    drawn?: ColumnWidths
+  ) => void;
   move: (id: string, targetId: string, edge: 'before' | 'after') => void;
   /** Removes the layout, so the list is unmodified again. */
   reset: () => void;
@@ -123,18 +135,34 @@ export function createTaskColumns(options: {
     return offered();
   };
 
-  const [preview, setPreview] = createSignal<{ id: string; width: number }>();
+  // The layout after a resize of column `id` to `width`. On an unmodified
+  // list every other column takes its width on screen (`drawn`), so the
+  // resized one alone changes.
+  const resized = (
+    current: ColumnLayout | undefined,
+    id: string,
+    width: number,
+    drawn: ColumnWidths | undefined
+  ) => {
+    const start = explicitColumnLayout(current, offered(), defaultIds);
+    const next = withColumnWidth(start, offered(), defaultIds, id, width);
+    // The same layout back: `id` is not a shown column, so nothing is resized.
+    if (next === start || modified() || !drawn) return next;
+
+    const widths = { ...drawn, [id]: width };
+    return withColumnWidths(next, offered(), defaultIds, widths);
+  };
+
+  const [preview, setPreview] = createSignal<{
+    id: string;
+    width: number;
+    drawn?: ColumnWidths;
+  }>();
   const shown = createMemo(() => {
     const previewed = preview();
     const drawn =
       previewed && enabled()
-        ? withColumnWidth(
-            layout(),
-            offered(),
-            defaultIds,
-            previewed.id,
-            previewed.width
-          )
+        ? resized(layout(), previewed.id, previewed.width, previewed.drawn)
         : layout();
     return resolveColumnLayout(drawn, offered(), defaultIds);
   });
@@ -161,20 +189,22 @@ export function createTaskColumns(options: {
       return change(current, columns, ids, id);
     });
 
-  const setWidth = (id: string, width: number) =>
+  const setWidth = (id: string, width: number, drawn?: ColumnWidths) =>
     batch(() => {
       if (preview()?.id === id) setPreview(undefined);
-      edit((current, columns, ids) =>
-        withColumnWidth(current, columns, ids, id, width)
-      );
+      edit((current) => resized(current, id, width, drawn));
     });
 
-  const previewWidth = (id: string, width: number | undefined) => {
+  const previewWidth = (
+    id: string,
+    width: number | undefined,
+    drawn?: ColumnWidths
+  ) => {
     if (width === undefined) {
       if (preview()?.id === id) setPreview(undefined);
       return;
     }
-    if (enabled()) setPreview({ id, width });
+    if (enabled()) setPreview({ id, width, drawn });
   };
 
   const move = (id: string, targetId: string, edge: 'before' | 'after') =>

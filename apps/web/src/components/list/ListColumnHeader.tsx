@@ -1,7 +1,72 @@
+import { t } from '@app/lib/i18n';
 import ArrowDownIcon from '@icon/system/regular/arrow-down.svg';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { cn, Tooltip } from '@ui';
 import { type JSX, Match, Show, Switch } from 'solid-js';
+import {
+  type ColumnResizeOptions,
+  createColumnResize,
+} from './columns/create-column-resize';
+
+/** What a header's resize handle does, and the width it reports. */
+export type ListColumnResize = ColumnResizeOptions & {
+  /** The column's width in the layout, in CSS pixels, for assistive technology. */
+  width: number;
+  /** A double-click: the column takes its default width. */
+  onReset: () => void;
+};
+
+/**
+ * The strip that resizes a header's column, on the side of the column that
+ * a resize moves (`side`): drag it, press Left or Right on it, or
+ * double-click it.
+ *
+ * It fills the height of its header, so the header is `relative` and as tall
+ * as its row. The header also keeps its gap from the column before it as
+ * padding, not as a margin: its box then starts where the column does, and
+ * a header that clips its overflow does not cut off a handle on the left.
+ */
+export function ListColumnResizeHandle(
+  props: ListColumnResize & { label: string }
+) {
+  const resize = createColumnResize(props);
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      aria-label={t('viewMenus.resizeColumn', { label: props.label })}
+      aria-valuenow={props.width}
+      aria-valuemin={props.minWidth}
+      aria-valuemax={props.maxWidth}
+      tabIndex={0}
+      // With the focus here, Left and Right resize: an app hotkey on those
+      // keys, such as the list's collapse and expand, must not run first.
+      data-owns-keyboard
+      class={cn(
+        'absolute inset-y-0 z-1 w-1.5 cursor-col-resize touch-none select-none outline-none hover:bg-accent/40 focus-visible:bg-accent/40',
+        props.side === 'left' ? 'left-0' : 'right-0'
+      )}
+      // Native listeners: what they stop also never reaches a native listener
+      // of the header, so a resize is no sort click and no header drag.
+      on:pointerdown={resize.onPointerDown}
+      on:pointermove={resize.onPointerMove}
+      on:pointerup={resize.onPointerUp}
+      on:pointercancel={resize.onPointerLost}
+      on:lostpointercapture={resize.onPointerLost}
+      on:keydown={resize.onKeyDown}
+      // A mouse press leaves the keyboard focus where it is, in the list.
+      on:mousedown={(event) => {
+        event.stopPropagation();
+        event.preventDefault();
+      }}
+      on:click={(event) => event.stopPropagation()}
+      on:dblclick={(event) => {
+        event.stopPropagation();
+        props.onReset();
+      }}
+    />
+  );
+}
 
 export type ListColumnHeaderProps = {
   label: string;
@@ -12,6 +77,8 @@ export type ListColumnHeaderProps = {
   class?: string;
   narrowIcon?: JSX.Element;
   onWidthChange?: (width: number) => void;
+  /** Draws a resize handle on the side of the header that a resize moves. */
+  resize?: ListColumnResize;
   onClick?: () => void;
   active?: boolean;
   reversed?: boolean;
@@ -59,11 +126,12 @@ export function ListColumnHeader(props: ListColumnHeaderProps) {
       aria-label={props.label}
       data-column={props.column}
       class={cn(
-        'ms-2 flex min-w-0 items-center',
+        'flex min-w-0 items-center',
         alignment(),
         props.narrowIcon &&
           props.align !== 'end' &&
           '@max-[840px]/u-list:justify-center',
+        props.resize ? 'relative self-stretch ps-2' : 'ms-2',
         props.class
       )}
       style={{ 'grid-area': props.area }}
@@ -100,6 +168,11 @@ export function ListColumnHeader(props: ListColumnHeaderProps) {
           <span class="truncate">{label()}</span>
         </Match>
       </Switch>
+      <Show when={props.resize}>
+        {(resize) => (
+          <ListColumnResizeHandle label={props.label} {...resize()} />
+        )}
+      </Show>
     </div>
   );
 }

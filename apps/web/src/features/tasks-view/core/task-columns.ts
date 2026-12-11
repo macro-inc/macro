@@ -55,7 +55,8 @@ export const TASK_BUILTIN_COLUMNS = [
     id: 'createdBy',
     label: 'Created by',
     defaultWidth: 96,
-    minWidth: 48,
+    // As wide as an unmodified list draws it, so its first resize leaves it be.
+    minWidth: 32,
     defaultShown: true,
   },
 ] as const satisfies readonly TaskBuiltinColumn[];

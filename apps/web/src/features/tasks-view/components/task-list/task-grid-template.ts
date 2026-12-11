@@ -1,4 +1,7 @@
-import type { ResolvedColumn } from '@app/components/list/columns/column-layout';
+import type {
+  ColumnWidths,
+  ResolvedColumn,
+} from '@app/components/list/columns/column-layout';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { DataType } from '@service-storage/generated/schemas/dataType';
 import { EntityType } from '@service-storage/generated/schemas/entityType';
@@ -130,7 +133,8 @@ export function taskColumnWidthVariables(
   );
 }
 
-const TABLE_TITLE_TRACK = 'minmax(16rem, 1fr)';
+const TABLE_TITLE_MIN_REM = 16;
+const TABLE_TITLE_TRACK = `minmax(${TABLE_TITLE_MIN_REM}rem, 1fr)`;
 
 /**
  * A task list's grid: the checkbox unless the row hides it, the title, then
@@ -177,3 +181,80 @@ export const taskContentFlipKey = (rowKey: string) => `${rowKey}:content`;
 
 /** The FLIP key of the part of a drop line that a task row draws. */
 export const taskDropLineFlipKey = (rowKey: string) => `${rowKey}:line`;
+
+// A task list header's grid starts with the checkbox and the title.
+const LEADING_TRACKS = 2;
+const TITLE_TRACK = 1;
+
+/**
+ * The width of each grid track of a task list header row, in CSS pixels.
+ * `undefined` while the row is not laid out.
+ */
+function headerTrackWidths(
+  headerRow: HTMLElement,
+  columnCount: number
+): number[] | undefined {
+  // A laid-out grid reports each track as a pixel length.
+  const tracks = getComputedStyle(headerRow).gridTemplateColumns.split(' ');
+  const laidOut =
+    tracks.length === LEADING_TRACKS + columnCount &&
+    tracks.every((track) => /^[\d.]+px$/.test(track));
+  return laidOut ? tracks.map(Number.parseFloat) : undefined;
+}
+
+/**
+ * Each column's width on screen in CSS pixels, read from a task list header
+ * row's grid tracks. Empty while the row is not laid out.
+ *
+ * It tells an unmodified list, which sizes its columns in CSS, how wide each
+ * one is drawn.
+ */
+export function taskColumnTrackWidths(
+  headerRow: HTMLElement,
+  columns: readonly TaskListColumn[]
+): ColumnWidths {
+  const tracks = headerTrackWidths(headerRow, columns.length);
+  if (!tracks) return {};
+
+  return Object.fromEntries(
+    columns.map((column, index) => [column.id, tracks[LEADING_TRACKS + index]])
+  );
+}
+
+/**
+ * How many whole CSS pixels wider than table mode's minimum the title is,
+ * read from a task list header row's grid tracks: the room a column can take
+ * from the title. `undefined` while the row is not laid out.
+ */
+export function taskTitleSlack(
+  headerRow: HTMLElement,
+  columns: readonly TaskListColumn[]
+): number | undefined {
+  const title = headerTrackWidths(headerRow, columns.length)?.[TITLE_TRACK];
+  if (title === undefined) return undefined;
+
+  const rem = Number.parseFloat(
+    getComputedStyle(document.documentElement).fontSize
+  );
+  return Math.max(0, Math.floor(title - TABLE_TITLE_MIN_REM * rem));
+}
+
+/**
+ * Which side of a column moves when its width changes, read from a task list
+ * header row's grid tracks.
+ *
+ * The title takes the room the columns leave, and they end at the list's
+ * right edge. So a wider column moves its left side, and the title gives up
+ * the room. Once the title is at table mode's minimum the list grows past
+ * its right edge instead, and the column's right side moves.
+ */
+export function taskColumnMovingSide(
+  headerRow: HTMLElement,
+  columns: readonly TaskListColumn[]
+): 'left' | 'right' {
+  const slack = taskTitleSlack(headerRow, columns);
+  if (slack === undefined) return 'left';
+
+  // Less than a pixel of room is none: a width is a whole number of pixels.
+  return slack >= 1 ? 'left' : 'right';
+}
