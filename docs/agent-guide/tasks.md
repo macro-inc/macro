@@ -948,26 +948,28 @@ What to check in Tree:
   level, with thread lines from the parent's Priority icon down to its
   subtasks' Priority icons. Nesting is inside each group: with **Group** set,
   a subtask nests only under a parent in the same group. Top-level tasks and the subtasks of one parent keep the sort order.
-- **Spacing.** A row reads selection checkbox, Priority, status icon, name.
-  The indent starts at Priority: Priority, the status icon and the name are
-  indented together, one step (28px) for each level, so the status icon is
-  right after Priority at every level. The checkbox stays in its column,
-  and the Due date, Project, Assignees and Updated cells stay under the
-  column headers, as in List. No row keeps room for a caret: a task with
-  subtasks and one without line up at the same level, and a top-level task
-  starts where it does in List.
+- **Spacing.** A row reads selection checkbox, toggle slot, Priority, status
+  icon, name. The toggle slot is one indent step (28px): a 24px slot and 4px
+  to Priority. Every tree row has it, empty on a task without subtasks, so a
+  task with subtasks and one without line up at the same level. The indent
+  starts at the slot: the slot, Priority, the status icon and the name are
+  indented together, one step for each level, so a subtask's slot is under
+  its parent's Priority and the status icon is right after Priority at every
+  level. A top-level Priority is one step further right than in List. The
+  checkbox stays in its column, and the Due date, Project, Assignees and
+  Updated cells stay under the column headers, as in List.
 - **Parent name.** A subtask whose parent is not a row of its group is a
   top-level row with no thread line. It shows its parent's name in a pill on
   the row. A subtask under its parent shows no pill.
 - **Expand and collapse.** A task with subtasks has a caret, a round 24px
-  button named `Subtasks of <task>`, as large as the Priority control. It
-  floats one indent step before the task's Priority and takes no room: a
-  subtask's is over its indent, under its parent's Priority, and a top-level
-  task's is over the checkbox column. It shows only on the row under the
-  pointer and on the row with the list's keyboard focus; a collapsed task's
-  caret is hidden like any other. While a top-level task's caret shows, it
-  stands in for the row's unread dot and checkbox: select that row with
-  **Cmd**-click. Click the caret to hide or show the
+  ghost button named `Subtasks of <task>`, as large as the Priority control,
+  in the row's toggle slot. Its container is opaque, the row's own color
+  (the panel with the row's hover, focus or selected tint on top), so the
+  thread lines under it do not show through. It shows only on the row under
+  the pointer and on the row with the list's keyboard focus; a collapsed
+  task's caret is hidden like any other. The checkbox stays in its column
+  beside it. A toggle changes only which rows show: it sends no request and
+  does not rebuild the other rows. Click the caret to hide or show the
   subtasks; the click does not open the task. With the row focused, **←**
   collapses it, and **→** or **L** expands it. **←** on a collapsed task, or
   on a task without subtasks, collapses its group. A collapsed task is collapsed in every group. It stays
@@ -978,8 +980,8 @@ What to check in Tree:
   paragraph under [Task status icons](#task-status-icons) says where.
 - **Drag.** Drag a task to give it another parent. The row under the pointer
   and the indent column under the pointer pick the place. The first column is
-  where a top-level Priority is, and each level's column is one step
-  further. Right of the row's own column, a subtask of that row's task; in the row's column, a task
+  where a top-level Priority is, after the toggle slot, and each level's
+  column is one step further. Right of the row's own column, a subtask of that row's task; in the row's column, a task
   beside it, under the same parent; one column left for each level further
   out; in the first column, a top-level task. That drop clears **Parent
   task**. A drop changes only the parent. The sort order decides where the

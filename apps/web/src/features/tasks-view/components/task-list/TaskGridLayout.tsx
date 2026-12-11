@@ -110,15 +110,15 @@ const TASK_TREE_RAIL_GEOMETRY: TreeRailGeometry = {
 
 /**
  * The tree layout's thread lines for one row, from its parents' Priority
- * icons to its own. The box has no `left`, so it starts where the row's
- * content starts: at the tree's first indent column, where a top-level
- * row's Priority is. It spans the whole row's height, so the lines of rows
- * that touch join, and it sits outside the content's overflow clip.
+ * icons to its own. The box starts one indent step after the row's content
+ * starts, past the toggle slot: at the tree's first indent column, where a
+ * top-level row's Priority is. It spans the whole row's height, so the lines
+ * of rows that touch join, and it sits outside the content's overflow clip.
  */
 function TaskTreeRails(props: { rails: TreeRowRails }) {
   return (
     <div
-      class="task-tree-rails pointer-events-none absolute inset-y-0 isolate w-0"
+      class="task-tree-rails pointer-events-none absolute inset-y-0 isolate ms-(--task-tree-step) w-0"
       aria-hidden="true"
     >
       <TreeRails
@@ -143,7 +143,7 @@ function TaskTreeRails(props: { rails: TreeRowRails }) {
 function TaskTreeDropColumn(props: { line?: TaskDropLine; flipKey?: string }) {
   return (
     <div
-      class="task-tree-drop-column pointer-events-none absolute inset-y-0 w-(--task-tree-step)"
+      class="task-tree-drop-column pointer-events-none absolute inset-y-0 ms-(--task-tree-step) w-(--task-tree-step)"
       aria-hidden="true"
       data-task-tree-column
     >
@@ -173,48 +173,48 @@ function TaskTreeDropColumn(props: { line?: TaskDropLine; flipKey?: string }) {
 }
 
 /**
- * The tree layout's caret, which shows or hides a task's subtasks. It takes
- * no room in the row, so a task with subtasks and one without lay out the
- * same. It floats in the indent step before the task's Priority: a subtask's
- * is over its own indent, and a top-level task's is over the checkbox
- * column. It has no `left` or `top`, so it counts from the start of the
- * row's content, which puts it level with Priority. Like the thread lines'
- * box it sits outside the content's overflow clip. It shows while the
- * pointer is on the row, while the list's keyboard focus is on the row, and
- * while it has focus itself.
+ * The tree layout's caret, which shows or hides a task's subtasks. It sits
+ * in the row's toggle slot. Its container has the panel's background with
+ * the row's fill, so the thread lines under it don't show through the ghost
+ * button. It shows while the pointer is on the row, while the list's
+ * keyboard focus is on the row, and while it has focus itself.
  */
 function TaskTreeCaret(props: {
-  depth: number;
   expanded: boolean;
   taskName: string;
   rowFocused?: boolean;
   onToggle?: () => void;
 }) {
   return (
-    <Button
-      variant="ghost"
-      size="icon-xs"
+    <span
       class={cn(
-        'task-tree-caret absolute z-1 opacity-0 group-hover/task-row:opacity-100 focus-visible:opacity-100',
+        'task-tree-caret flex size-full items-center justify-center opacity-0 group-hover/task-row:opacity-100 has-focus-visible:opacity-100',
         props.rowFocused && 'opacity-100'
       )}
-      style={{ '--task-tree-depth': props.depth }}
-      tabIndex={-1}
-      aria-expanded={props.expanded}
-      aria-label={t('viewMenus.subtasksOf', {
-        name: props.taskName || t('entityActions.taskUntitled'),
-      })}
-      onMouseDown={(event) => event.stopPropagation()}
-      onClick={(event) => {
-        // The row's own click opens the task.
-        event.stopPropagation();
-        props.onToggle?.();
-      }}
     >
-      <CaretRightIcon
-        class={cn('size-4 transition-transform', props.expanded && 'rotate-90')}
-      />
-    </Button>
+      <Button
+        variant="ghost"
+        size="icon-xs"
+        tabIndex={-1}
+        aria-expanded={props.expanded}
+        aria-label={t('viewMenus.subtasksOf', {
+          name: props.taskName || t('entityActions.taskUntitled'),
+        })}
+        onMouseDown={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          // The row's own click opens the task.
+          event.stopPropagation();
+          props.onToggle?.();
+        }}
+      >
+        <CaretRightIcon
+          class={cn(
+            'size-4 transition-transform duration-100 motion-reduce:transition-none',
+            props.expanded && 'rotate-90'
+          )}
+        />
+      </Button>
+    </span>
   );
 }
 
@@ -224,12 +224,6 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
     props.treeFlipKey === undefined
       ? undefined
       : taskContentFlipKey(props.treeFlipKey);
-  /**
-   * A top-level task's caret floats over the checkbox column. While it
-   * shows, the row's unread dot and checkbox make way for it.
-   */
-  const caretCoversIndicator = () =>
-    props.treeDepth === 0 && props.treeExpanded !== undefined;
 
   const propertyMap = createMemo(() => {
     const map = new Map<string, Property>();
@@ -331,11 +325,7 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                 <Entity.Slot
                   placement="indicator"
                   data-column="indicator"
-                  class={cn(
-                    'relative size-full group',
-                    caretCoversIndicator() && 'group-hover/task-row:invisible',
-                    caretCoversIndicator() && props.treeFocused && 'invisible'
-                  )}
+                  class="relative size-full group"
                 >
                   <div class="absolute inset-0 grid place-items-center group-hover:opacity-0">
                     <UnreadIndicator active={props.unread} />
@@ -374,15 +364,6 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                     flipKey={props.treeFlipKey}
                   />
                 </Show>
-                <Show when={props.treeExpanded !== undefined}>
-                  <TaskTreeCaret
-                    depth={props.treeDepth ?? 0}
-                    expanded={props.treeExpanded === true}
-                    taskName={props.entity.name}
-                    rowFocused={props.treeFocused}
-                    onToggle={props.onTreeToggle}
-                  />
-                </Show>
                 <PriorityCollapseOverflowSensor
                   controller={collapseController}
                   truncateAsLastResort
@@ -397,10 +378,30 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                     style={{ '--task-tree-depth': props.treeDepth }}
                     data-flip-key={contentFlipKey()}
                   >
-                    <TaskPropertyControl
-                      entity={props.entity}
-                      property="priority"
-                    />
+                    <div class="flex shrink-0 items-start gap-1">
+                      {/* The tree layout's toggle slot: with its gap, one
+                          indent step. A top-level row reads checkbox, toggle,
+                          Priority, and a subtask's slot is under its parent's
+                          Priority. Every tree row has it, so rows with and
+                          without subtasks line up; one without leaves it
+                          empty. */}
+                      <Show when={props.treeDepth !== undefined}>
+                        <span class="flex size-6 shrink-0 items-center justify-center">
+                          <Show when={props.treeExpanded !== undefined}>
+                            <TaskTreeCaret
+                              expanded={props.treeExpanded === true}
+                              taskName={props.entity.name}
+                              rowFocused={props.treeFocused}
+                              onToggle={props.onTreeToggle}
+                            />
+                          </Show>
+                        </span>
+                      </Show>
+                      <TaskPropertyControl
+                        entity={props.entity}
+                        property="priority"
+                      />
+                    </div>
                     <div class="-mr-1 flex shrink-0 items-center touch:-mr-2">
                       <TaskPropertyControl
                         entity={props.entity}

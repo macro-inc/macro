@@ -57,9 +57,17 @@ export function createTaskSavedViewDraft(options: {
 }) {
   const draft = createSavedViewDraft({
     ...options,
+    // Each field by name: a spread of the view's store would read every field
+    // in it, so collapsing a task would capture the view again.
     capture: () =>
       captureTaskSavedView({
-        ...options.state,
+        tab: options.state.tab,
+        facets: options.state.facets,
+        layout: options.state.layout,
+        groupBy: options.state.groupBy,
+        sort: options.state.sort,
+        dueDate: options.state.dueDate,
+        startDate: options.state.startDate,
         columns: options.columns(),
         context: options.facetContext(),
       }),

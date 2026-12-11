@@ -1,5 +1,10 @@
 import { makePersistedState } from '@app/lib/persistence';
-import { type Accessor, createRoot, createSignal } from 'solid-js';
+import {
+  type Accessor,
+  createComputed,
+  createRoot,
+  createSignal,
+} from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import type { SavedView } from '../../saved-views/core/saved-view';
@@ -889,4 +894,57 @@ it('sets the direction it is given, and never reverses a date sort', () => {
     sort: 'due_date_latest',
     sortReversed: 'false',
   });
+});
+
+it('keeps the saved view selection when a task collapses, so the task query is not read again', () => {
+  const fixture = createRoot((dispose) => {
+    disposers.push(dispose);
+    const [state, setState] = createStore<TasksViewState>({
+      layout: 'tree',
+      tab: 'team-tasks',
+      search: '',
+      groupBy: 'none',
+      sort: [{ id: 'updated_at' }],
+      facets: {},
+      collapsedGroupIds: [],
+      collapsedTaskIds: [],
+      collapsedSidebarSectionIds: [],
+    });
+    const draft = createTaskSavedViewDraft({
+      source: {
+        data: () => undefined,
+        viewerId: () => 'viewer',
+        error: () => undefined,
+        loading: () => false,
+        refresh: async () => undefined,
+      },
+      selectedId: () => undefined,
+      viewerId: () => 'viewer',
+      creating: () => false,
+      state,
+      columns: () => state.columns,
+      deviceColumns: () => undefined,
+      facetContext: () => ({ tagPropertyDefinitionByOptionId: new Map() }),
+      apply: (settings) => setState(settings),
+    });
+    // A reader of the selection, as the tasks query's `enabled` is.
+    let reads = 0;
+    createComputed(() => {
+      draft.view();
+      reads += 1;
+    });
+    return { setState, draft, reads: () => reads };
+  });
+  const before = fixture.draft.view();
+  const readsBefore = fixture.reads();
+
+  fixture.setState('collapsedTaskIds', ['parent']);
+  fixture.setState('collapsedGroupIds', ['group']);
+
+  expect(fixture.draft.view()).toBe(before);
+  expect(fixture.reads()).toBe(readsBefore);
+
+  // A captured setting still changes it.
+  fixture.setState('groupBy', 'priority');
+  expect(fixture.reads()).toBe(readsBefore + 1);
 });

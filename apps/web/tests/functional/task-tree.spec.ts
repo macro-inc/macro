@@ -877,7 +877,7 @@ test('a tree row with subtasks and one without lay out the same, one indent step
   );
 });
 
-test('the tree indents a row from Priority on, with the status icon beside it, and nothing else', async ({
+test('the tree puts a toggle slot between the checkbox and Priority, and indents a row from the slot on', async ({
   page,
 }) => {
   await openFixture(page);
@@ -889,9 +889,11 @@ test('the tree indents a row from Priority on, with the status icon beside it, a
 
   await layoutButton(page, 'Tree').click();
   await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
-  // A top-level task starts where it does in the list, with subtasks or not.
-  expect(await priorityLeft(page, 'parent')).toBe(priorityLeftInList);
-  expect(await priorityLeft(page, 'orphan')).toBe(priorityLeftInList);
+  const { width: step } = await indentColumn(page);
+  // A top-level task's Priority is one step, the toggle slot, further than in
+  // the list, with subtasks or not.
+  expect(await priorityLeft(page, 'parent')).toBe(priorityLeftInList + step);
+  expect(await priorityLeft(page, 'orphan')).toBe(priorityLeftInList + step);
   for (const task of ['parent', 'child-one', 'grandchild', 'orphan']) {
     // At every level the status icon is as close to Priority as in the list.
     expect(
@@ -904,7 +906,7 @@ test('the tree indents a row from Priority on, with the status icon beside it, a
   }
 });
 
-test('a caret shows on the row under the pointer or with the keyboard focus, just before its Priority', async ({
+test('a caret shows on the row under the pointer or with the keyboard focus, in its slot just before its Priority', async ({
   page,
 }) => {
   await openFixture(page, '?layout=tree');
@@ -912,13 +914,14 @@ test('a caret shows on the row under the pointer or with the keyboard focus, jus
   const { width: step } = await indentColumn(page);
   const shown = { parent: '1', childOne: '0' };
   const hidden = { parent: '0', childOne: '0' };
+  /** '1' while a caret shows, '0' while it or its container is see-through. */
+  const shows = (task: string) =>
+    caret(page, task).evaluate((button) =>
+      button.checkVisibility({ opacityProperty: true }) ? '1' : '0'
+    );
   const carets = async () => ({
-    parent: await caret(page, 'parent').evaluate(
-      (button) => getComputedStyle(button).opacity
-    ),
-    childOne: await caret(page, 'child-one').evaluate(
-      (button) => getComputedStyle(button).opacity
-    ),
+    parent: await shows('parent'),
+    childOne: await shows('child-one'),
   });
   /** A task's caret and its Priority control, both on the page. */
   const caretAndPriority = async (task: string) => {
@@ -935,7 +938,7 @@ test('a caret shows on the row under the pointer or with the keyboard focus, jus
   await expect.poll(carets).toEqual(hidden);
 
   // On a row with subtasks: only that row's caret. It is as large as the
-  // Priority control and sits in the indent step before it.
+  // Priority control and sits in the toggle slot, one step before it.
   await taskRow(page, 'child-one').hover();
   await expect.poll(carets).toEqual({ parent: '0', childOne: '1' });
   for (const task of ['child-one', 'parent']) {
@@ -946,13 +949,42 @@ test('a caret shows on the row under the pointer or with the keyboard focus, jus
     expect(caretBox.x + caretBox.width).toBeLessThanOrEqual(priority.x);
   }
 
-  // A top-level task's caret is over the checkbox column: the row's checkbox
-  // makes way for it while it shows, and is back when it hides.
-  await taskRow(page, 'parent').hover();
+  // The caret is a ghost button on an opaque container, so the thread line
+  // under a subtask's caret does not show through it. The container paints
+  // the hovered row's fill over the panel, so it has the row's color.
+  await page.getByText('child-one', { exact: true }).hover();
+  const fills = await caret(page, 'child-one').evaluate((button) => {
+    const container = getComputedStyle(button.parentElement as Element);
+    const row = button.closest('[data-fill]');
+    return {
+      container: container.backgroundColor,
+      containerTint: container.getPropertyValue('--task-row-fill'),
+      row: row ? getComputedStyle(row).backgroundColor : undefined,
+      button: getComputedStyle(button).backgroundColor,
+    };
+  });
+  expect(fills.container).not.toMatch(/rgba\(.*, 0\)|transparent|\/ 0\)/);
+  expect(fills.container).toMatch(/^rgb\(|^oklch\([^/]*\)$|^#/);
+  expect(fills.containerTint).not.toBe('rgba(0, 0, 0, 0)');
+  expect(fills.containerTint).toBe(fills.row);
+  expect(fills.button).toBe('rgba(0, 0, 0, 0)');
+
+  // A top-level task's caret is in its own slot after the checkbox column, so
+  // the checkbox shows beside it.
+  const checkbox = taskRow(page, 'parent').getByRole('checkbox');
+  await checkbox.hover();
   await expect.poll(carets).toEqual(shown);
-  await expect(taskRow(page, 'parent').getByRole('checkbox')).toBeHidden();
-  await taskRow(page, 'child-one').hover();
-  await expect(taskRow(page, 'parent').getByRole('checkbox')).toBeVisible();
+  await expect
+    .poll(() =>
+      checkbox.evaluate((box) => box.checkVisibility({ opacityProperty: true }))
+    )
+    .toBe(true);
+  const checkboxBox = await checkbox.boundingBox();
+  const parentCaret = await caret(page, 'parent').boundingBox();
+  if (!checkboxBox || !parentCaret) throw new Error('No checkbox or caret');
+  expect(parentCaret.x).toBeGreaterThanOrEqual(
+    checkboxBox.x + checkboxBox.width
+  );
 
   // A click on it hides and shows the subtasks, and leaves the list's focus
   // on the row.

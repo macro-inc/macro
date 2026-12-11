@@ -100,8 +100,8 @@ test.describe('a layout of 8 columns in a pane too narrow for them', () => {
       atRest.assigneesHeader
     );
     expect(await headerOffset('Stage', stage)).toBe(atRest.stageHeader);
-    // The title gave up 8px of the row's 12px of padding (the rest holds a
-    // tree caret), and so did its header.
+    // The title gave up 8px of the row's 12px of padding (the pinned box
+    // keeps the rest), and so did its header.
     expect(await left(title)).toBe(atRest.title - 8);
     expect(await left(header('Task'))).toBe(atRest.taskHeader - 8);
     await expect(title).toBeInViewport({ ratio: 1 });

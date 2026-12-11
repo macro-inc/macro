@@ -8,8 +8,9 @@
   --task-col-initiative: 8rem;
 }
 
-/* Tree layout: one level's indent, the caret's width plus the gap after it,
-   so a subtask's caret sits under its parent's Priority. */
+/* Tree layout: one level's indent, the toggle slot's width (1.5rem) plus the
+   gap after it (0.25rem), so a subtask's toggle sits under its parent's
+   Priority. */
 .task-grid-row,
 .task-tree-content-hits {
   --task-tree-step: 1.75rem;
@@ -45,26 +46,45 @@
     visibility 160ms;
 }
 
-/* Tree layout: a row's content, from Priority on, is indented by the row's
-   depth. */
+/* Tree layout: a row's content, from its toggle slot on, is indented by the
+   row's depth. */
 .task-grid-row .task-tree-indented {
   margin-inline-start: calc(var(--task-tree-depth, 0) * var(--task-tree-step));
 }
 
-/* Tree layout: a row's caret is one indent step before its Priority. The
-   step is the caret's width (1.5rem) plus 0.25rem between it and Priority. */
+/* Tree layout: the toggle's container is opaque and has the row's own
+   color: the panel, under the fill the row's state gives it (`data-fill`,
+   `--task-row-fill` below). So the thread lines under it don't show through
+   the ghost button, and no box of another color shows. */
 .task-grid-row .task-tree-caret {
-  margin-inline-start: calc(
-    (var(--task-tree-depth, 0) - 1) * var(--task-tree-step)
-  );
+  background:
+    linear-gradient(var(--task-row-fill), var(--task-row-fill)),
+    var(--color-panel);
+}
+
+[data-fill='hover']:hover .task-tree-caret {
+  --task-row-fill: var(--color-list-hover);
+}
+
+[data-fill='highlighted'] .task-tree-caret {
+  --task-row-fill: var(--color-list-highlighted);
+}
+
+[data-fill='selected'] .task-tree-caret {
+  --task-row-fill: var(--color-list-selected);
+}
+
+[data-fill='selected-highlighted'] .task-tree-caret {
+  --task-row-fill: var(--color-list-selected-highlighted);
 }
 
 /* Tree layout: a row's search matches start under its name, so the thread
-   lines pass on their left. The name starts after the indent, Priority and
-   its gap (2rem), and the status icon and its gap (1.75rem). */
+   lines pass on their left. The name starts after the indent, the toggle slot
+   (one step), Priority and its gap (2rem), and the status icon and its gap
+   (1.75rem). */
 .task-tree-content-hits {
   padding-inline-start: calc(
-    3.75rem + var(--task-tree-depth, 0) * var(--task-tree-step)
+    3.75rem + (var(--task-tree-depth, 0) + 1) * var(--task-tree-step)
   );
 }
 
@@ -190,10 +210,9 @@
   grid-column: 1 / content-end;
 }
 
-/* A row's first pinned box reaches 0.25rem into the row's padding, where a
-   top-level task's tree caret overhangs the checkbox (one indent step back
-   from the title), so the caret stays whole at the list's edge. The header's
-   checkbox cell reaches as far, so its title stays over the rows' titles. */
+/* A row's first pinned box reaches 0.25rem into the row's padding, so a
+   pinned checkbox keeps 0.25rem from the list's edge. The header's checkbox
+   cell reaches as far, so its title stays over the rows' titles. */
 .task-list-sideways .task-pinned-cells,
 .task-list-sideways .task-grid-row > [data-column='indicator'] {
   margin-inline-start: -0.25rem;
