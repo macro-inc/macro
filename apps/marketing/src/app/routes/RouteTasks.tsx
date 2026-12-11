@@ -8,7 +8,7 @@ import {
   ProductPage,
 } from '../../features/marketing/components/product/ProductPage';
 import { TasksComparison } from '../../features/marketing/components/tasks/TasksComparison';
-import { DEMO_BOOKING_URL } from '../../features/marketing/core/navigation';
+import { DEMO_REQUEST_PATH } from '../../features/marketing/core/navigation';
 import '../../features/marketing/components/tasks/tasks-page.css';
 import { FeaturePhoneScreens } from '../../features/marketing/components/FeatureScreenshot';
 import {
@@ -39,7 +39,7 @@ const tasksFaq = [
       <>
         You can import Linear issues or task CSVs. See{' '}
         <a href="/docs/switch-to-macro">migration options</a> or{' '}
-        <a href={DEMO_BOOKING_URL}>talk to our team</a> about moving your
+        <a href={DEMO_REQUEST_PATH}>talk to our team</a> about moving your
         company’s work.
       </>
     ),

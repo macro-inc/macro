@@ -5,7 +5,7 @@ import {
   systemBrowserUrl,
 } from '../../features/marketing/core/in-app-browser';
 import {
-  DEMO_BOOKING_URL,
+  DEMO_REQUEST_PATH,
   journeyHref,
 } from '../../features/marketing/core/navigation';
 import { analytics } from './utilAnalytic';
@@ -36,12 +36,12 @@ export const isMobileWebDevice = (): boolean => mobileWebDevice;
 export const ctaHref = (): string => journeyHref();
 export const ctaLabel = (_webLabel: string): string => 'Get started';
 
-/** Booking page for a live Macro demo with the team. */
-export const demoHref = (): string => DEMO_BOOKING_URL;
+/** The Form that starts a demo request. */
+export const demoHref = (): string => DEMO_REQUEST_PATH;
 
 /**
- * Shared "Book Demo" click handler. Tracks the click and leaves the link to
- * `DemoBookingDialog`, which opens the booking page over the site on a plain
+ * Shared demo CTA click handler. Tracks the click and leaves the link to
+ * `DemoBookingDialog`, which opens the Form over the site on a plain
  * click; a new-tab click follows the link. Same event name the app uses for
  * its pricing-page demo CTA (`demo_booking_open`), so both show up together.
  */

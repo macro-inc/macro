@@ -14,18 +14,16 @@ import type { ParentProps } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { RoutePricing } from '../../../app/routes/RoutePricing';
 import { demoHref } from '../../../app/utils/utilCta';
-import { DEMO_BOOKING_URL } from '../core/navigation';
+import { DEMO_REQUEST_PATH } from '../core/navigation';
 import { DemoBookingDialog } from './DemoBookingDialog';
 
 const analytics = vi.hoisted(() => ({ track: vi.fn(), trackMeta: vi.fn() }));
 vi.mock('../../../app/utils/utilAnalytic', () => ({ analytics }));
 
-const BOOKING_PATH = new URL(DEMO_BOOKING_URL).pathname;
-
 function renderSite() {
   render(() => (
     <>
-      <a href={DEMO_BOOKING_URL} target="_blank" rel="noreferrer">
+      <a href={DEMO_REQUEST_PATH} target="_blank" rel="noreferrer">
         <span>Talk to us</span>
       </a>
       <a href="/pricing">Pricing</a>
@@ -57,7 +55,9 @@ function followsLink(element: HTMLElement, init?: MouseEventInit) {
 /** Opens the dialog from the link's inner text and returns its frame. */
 async function openDialog() {
   const followed = followsLink(screen.getByText('Talk to us'));
-  const frame = (await screen.findByTitle('Book a demo')) as HTMLIFrameElement;
+  const frame = (await screen.findByTitle(
+    'Request a demo'
+  )) as HTMLIFrameElement;
   return { frame, followed };
 }
 
@@ -117,14 +117,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-it('books in a dialog on the page and returns focus to the link when closed', async () => {
+it('opens the demo Form in a dialog on the page and returns focus to the link when closed', async () => {
   const link = renderSite();
   expect(document.querySelector('iframe')).toBeNull();
 
   const { frame, followed } = await openDialog();
   expect(followed).toBe(false);
-  expect(screen.getByRole('dialog', { name: 'Talk to us' })).toBeTruthy();
-  expect(frame.getAttribute('src')).toBe(BOOKING_PATH);
+  expect(screen.getByRole('dialog', { name: 'Request demo' })).toBeTruthy();
+  expect(frame.getAttribute('src')).toBe(DEMO_REQUEST_PATH);
   // The frame has no body yet, as while a real one loads; focus still lands.
   expect(frame.contentDocument?.body).toBeNull();
   await waitFor(() =>
@@ -132,7 +132,7 @@ it('books in a dialog on the page and returns focus to the link when closed', as
       screen.getByRole('button', { name: 'Close' })
     )
   );
-  finishLoading(frame, () => ({ pathname: BOOKING_PATH }));
+  finishLoading(frame, () => ({ pathname: DEMO_REQUEST_PATH }));
   expect(window.open).not.toHaveBeenCalled();
 
   fireEvent.click(screen.getByRole('button', { name: 'Close' }));
@@ -142,12 +142,12 @@ it('books in a dialog on the page and returns focus to the link when closed', as
 
 it('opens for a link an analytics script has added tracking parameters to', async () => {
   const link = renderSite() as HTMLAnchorElement;
-  link.href = `${DEMO_BOOKING_URL}?_gl=1*abc`;
+  link.href = `${DEMO_REQUEST_PATH}?_gl=1*abc`;
 
   const { frame, followed } = await openDialog();
 
   expect(followed).toBe(false);
-  expect(frame.getAttribute('src')).toBe(BOOKING_PATH);
+  expect(frame.getAttribute('src')).toBe(DEMO_REQUEST_PATH);
 });
 
 it('leaves new-tab clicks and other links to the browser', () => {
@@ -161,13 +161,13 @@ it('leaves new-tab clicks and other links to the browser', () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('lets both the label and arrow of a direct booking link open the hosted page', () => {
+it('lets both the label and arrow of a direct Form link open the hosted page', () => {
   renderSite();
   render(() => (
     <a
-      href={DEMO_BOOKING_URL}
+      href={DEMO_REQUEST_PATH}
       target="_blank"
-      data-booking-direct="true"
+      data-demo-form-direct="true"
       rel="noopener"
     >
       Get migration help <span aria-hidden="true">↗</span>
@@ -180,7 +180,7 @@ it('lets both the label and arrow of a direct booking link open the hosted page'
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
-it('sends the visitor to the booking page when the frame is refused', async () => {
+it('sends the visitor to the standalone Form when the frame is refused', async () => {
   renderSite();
   const { frame } = await openDialog();
 
@@ -189,7 +189,7 @@ it('sends the visitor to the booking page when the frame is refused', async () =
     throw new DOMException('Blocked a frame', 'SecurityError');
   });
 
-  expect(window.open).toHaveBeenCalledWith(DEMO_BOOKING_URL, '_self');
+  expect(window.open).toHaveBeenCalledWith(DEMO_REQUEST_PATH, '_self');
 });
 
 it('reports a demo booked in the dialog to Meta, and only from its own frame', async () => {
@@ -216,7 +216,7 @@ it('reports a demo booked in the dialog to Meta, and only from its own frame', a
   });
 });
 
-it('opens Talk to sales on /pricing after a client-side navigation', async () => {
+it('opens the Form from Talk to sales on /pricing after a client-side navigation', async () => {
   stubLayoutObservers();
   render(() => (
     <Routed>
@@ -237,13 +237,13 @@ it('opens Talk to sales on /pricing after a client-side navigation', async () =>
   const followed = followsLink(sales[1]);
   expect(followed).toBe(false);
   expect(
-    await screen.findByRole('dialog', { name: 'Talk to us' })
+    await screen.findByRole('dialog', { name: 'Request demo' })
   ).toBeTruthy();
   await settleRouter();
   expect(window.location.pathname).toBe('/pricing');
 });
 
-it('keeps a booking click a page handler already cancelled', async () => {
+it('keeps a demo click a page handler already cancelled', async () => {
   window.history.replaceState(null, '', '/tour');
   let scrolled = false;
   render(() => (
@@ -284,15 +284,15 @@ it('keeps a booking click a page handler already cancelled', async () => {
   expect(window.location.pathname).toBe('/tour');
 });
 
-it('follows a direct booking link instead of opening the dialog or client-navigating', async () => {
+it('follows a direct Form link instead of opening the dialog or client-navigating', async () => {
   window.history.replaceState(null, '', '/pricing');
   render(() => (
     <Routed>
       <Route
         path="/pricing"
         component={() => (
-          <a href={demoHref()} data-booking-direct="true">
-            Open the booking page
+          <a href={demoHref()} data-demo-form-direct="true">
+            Open the standalone Form
           </a>
         )}
       />
@@ -300,7 +300,7 @@ it('follows a direct booking link instead of opening the dialog or client-naviga
   ));
 
   const followed = followsLink(
-    screen.getByRole('link', { name: 'Open the booking page' })
+    screen.getByRole('link', { name: 'Open the standalone Form' })
   );
   await settleRouter();
 

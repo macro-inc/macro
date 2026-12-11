@@ -164,7 +164,7 @@ export function SalesCalculator(props: {
             href={demoHref()}
             onClick={(event) => props.onBook(event)}
           >
-            Book a demo
+            Request a demo
           </a>
         </div>
       </div>

@@ -1,11 +1,13 @@
 import { createSignal, onCleanup, onMount, Show } from 'solid-js';
 import { demoHref, handleDemoBooked } from '../../../../app/utils/utilCta';
-import { BOOKING_MADE, BOOKING_PATH, wasRefused } from '../DemoBookingDialog';
+import { sitePalette } from '../../../setup/sitePalette';
+import { DEMO_REQUEST_PATH } from '../../core/navigation';
+import { BOOKING_MADE, wasRefused } from '../DemoBookingDialog';
 
 /**
- * The Macro demo booking page, framed inline. Loads the frame only once the
+ * The Macro demo Form, framed inline. Loads the frame only once the
  * visitor nears it, so the ad landing page's first paint stays light. A
- * refused frame falls back to a link to the booking page.
+ * refused frame falls back to a link to the standalone Form.
  */
 export function DemoBookingInline() {
   let host!: HTMLDivElement;
@@ -13,6 +15,7 @@ export function DemoBookingInline() {
   const [near, setNear] = createSignal(false);
   const [loaded, setLoaded] = createSignal(false);
   const [refused, setRefused] = createSignal(false);
+  const colorScheme = () => (sitePalette() === 'cream' ? 'light' : 'dark');
 
   onMount(() => {
     const observer = new IntersectionObserver(
@@ -40,15 +43,12 @@ export function DemoBookingInline() {
     <Show
       when={!refused()}
       fallback={
-        // The dialog would open the refused frame again, so keep the click
-        // from reaching its document listener. Solid delegates `onClick` to
-        // the document, so only a native handler runs first.
         <a
           class="site-nav-start homepage-hero-cta tour-cta"
           href={demoHref()}
-          on:click={(event) => event.stopPropagation()}
+          data-demo-form-direct="true"
         >
-          Pick a time
+          Request a demo
         </a>
       }
     >
@@ -61,9 +61,11 @@ export function DemoBookingInline() {
         <Show when={near()}>
           <iframe
             ref={frame}
-            src={BOOKING_PATH}
-            title="Book a demo"
+            src={DEMO_REQUEST_PATH}
+            title="Request a demo"
             class="sales-booking-frame"
+            data-site-color-scheme={colorScheme()}
+            style={{ 'color-scheme': colorScheme() }}
             onLoad={(event) => {
               setLoaded(true);
               setRefused(wasRefused(event.currentTarget));

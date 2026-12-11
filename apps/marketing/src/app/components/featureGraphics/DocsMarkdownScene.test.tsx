@@ -1,6 +1,6 @@
 import { cleanup, render } from '@solidjs/testing-library';
 import { afterEach, expect, it } from 'vitest';
-import { DEMO_BOOKING_URL } from '../../../features/marketing/core/navigation';
+import { DEMO_REQUEST_PATH } from '../../../features/marketing/core/navigation';
 import { DocsMarkdownScene, REST_T } from './DocsMarkdownScene';
 
 afterEach(cleanup);
@@ -8,8 +8,8 @@ afterEach(cleanup);
 it('renders a named scheduling link instead of exposing its raw URL', () => {
   const view = render(() => <DocsMarkdownScene t={() => REST_T} />);
   const booking = view.getByRole('link', { name: 'Team check-in' });
-  expect(booking.getAttribute('href')).toBe(DEMO_BOOKING_URL);
-  expect(view.queryByText(DEMO_BOOKING_URL)).toBeNull();
+  expect(booking.getAttribute('href')).toBe(DEMO_REQUEST_PATH);
+  expect(view.queryByText(DEMO_REQUEST_PATH)).toBeNull();
 });
 
 it('anchors the date-check comment to the launch date and keeps the checklist heading plain', () => {

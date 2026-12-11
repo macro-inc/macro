@@ -40,7 +40,7 @@ function TourHeading(props: {
 }
 
 /**
- * Every demo CTA scrolls to the inline booker instead of opening the booking
+ * Every demo CTA scrolls to the inline Form instead of opening the
  * dialog. Cancelling the click keeps `DemoBookingDialog` from opening it; a
  * new-tab click still follows the link.
  */
@@ -58,7 +58,7 @@ export function RouteTour() {
   setPageSeo({
     title: 'Macro — Email, Docs, Tasks, and Agents in One App',
     description:
-      'Replace Notion, Linear, and Superhuman with one workspace for email, chat, documents, tasks, CRM, and agents. Book a demo.',
+      'Replace Notion, Linear, and Superhuman with one workspace for email, chat, documents, tasks, CRM, and agents. Request a demo.',
     path: '/tour',
     noindex: true,
   });
@@ -88,7 +88,7 @@ export function RouteTour() {
                         bookDemo(event, 'tour_hero_book_demo')
                       }
                     >
-                      Book a demo
+                      Request a demo
                     </a>
                   </div>
                 }
@@ -153,7 +153,7 @@ export function RouteTour() {
             <TourHeading
               id="book-title"
               title="See how to grow your business faster."
-              description="A 30-minute call with our CEO or a member of our team. Pick a time below."
+              description="Tell us about your team to request a 30-minute demo."
             />
             <DemoBookingInline />
           </section>

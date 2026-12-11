@@ -13,7 +13,7 @@ import {
   featureScreens,
   phoneScreens,
 } from '../../features/marketing/core/feature-screens';
-import { DEMO_BOOKING_URL } from '../../features/marketing/core/navigation';
+import { DEMO_REQUEST_PATH } from '../../features/marketing/core/navigation';
 import { setPageSeo } from '../utils/utilSeo';
 
 const faqItems = [
@@ -68,7 +68,7 @@ const faqItems = [
       <>
         See <a href="/pricing">Macro’s current plans and limits</a>. If you need
         help enabling CRM for your team,{' '}
-        <a href={DEMO_BOOKING_URL}>talk to us</a>.
+        <a href={DEMO_REQUEST_PATH}>talk to us</a>.
       </>
     ),
   },

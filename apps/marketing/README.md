@@ -45,7 +45,9 @@ Use a pale blue selection highlight (#b8d5ff) with dark text (#101820) in both w
 The homepage uses the feature-page hero.
 Let the H1 wrap naturally. Below 700px, left-align the hero, include “SaaS”
 before “apps” in the supporting H2, and cap its width at 360px. Keep Get
-Macro (signup) beside Request demo, which opens the published Macro Form in a dialog.
+Macro (signup) beside Request demo. Demo links across the website open the
+published Macro Form. The dialog starts narrow and widens on desktop for the
+calendar.
 `HomepageTour` follows in an 800px
 maximum desktop frame at 16:9. Each module
 (Home, Mail, Chat, Tasks, Calendar, Docs, CRM, Calls) has a tab showing its

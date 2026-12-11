@@ -1,8 +1,10 @@
 /* Follows the site palette, which follows the same OS scheme as the booking page. */
 .demo-booking-overlay { position: fixed; inset: 0; z-index: 10000; background: #000b; backdrop-filter: blur(12px); animation: demo-booking-fade 180ms ease-out; }
 /* The html zoom scales viewport units, so undo it to fit the real viewport. */
-.demo-booking-dialog { position: fixed; z-index: 10001; inset: 0; margin: auto; zoom: calc(1 / var(--site-scale, 1)); width: min(960px, calc(100vw - 32px)); height: min(760px, calc(100dvh - 32px)); display: flex; flex-direction: column; overflow: hidden; isolation: isolate; border: 1px solid var(--color-edge-muted); border-radius: 16px; background: var(--color-dialog); color: var(--color-ink); box-shadow: 0 32px 120px #0008; outline: none; animation: demo-booking-open 280ms cubic-bezier(.2,.8,.2,1); }
+.demo-booking-dialog { position: fixed; z-index: 10001; inset: 0; margin: auto; zoom: calc(1 / var(--site-scale, 1)); width: min(var(--demo-booking-width, 960px), calc(100vw - 32px)); height: min(760px, calc(100dvh - 32px)); display: flex; flex-direction: column; overflow: hidden; isolation: isolate; border: 1px solid var(--color-edge-muted); border-radius: 16px; background: var(--color-dialog); color: var(--color-ink); box-shadow: 0 32px 120px #0008; outline: none; animation: demo-booking-open 280ms cubic-bezier(.2,.8,.2,1); }
+.demo-request-dialog { --demo-booking-width: 720px; }
 .demo-booking-titlebar { display: flex; align-items: center; justify-content: space-between; flex-shrink: 0; height: 48px; padding: 0 12px 0 20px; border-bottom: 1px solid var(--color-edge-muted); }
+.demo-request-dialog .demo-booking-titlebar { position: absolute; top: 0; right: 0; z-index: 1; border: 0; }
 .demo-booking-titlebar h2 { margin: 0; font: 500 13px/1.4 'Inter Variable', Inter, sans-serif; color: var(--color-ink-muted); }
 .demo-booking-close { display: grid; place-items: center; width: 30px; height: 30px; padding: 6px; border: 0; border-radius: 50%; background: transparent; color: var(--color-ink-muted); }
 .demo-booking-close:hover { background: color-mix(in srgb, var(--color-ink) 8%, transparent); color: var(--color-ink); }

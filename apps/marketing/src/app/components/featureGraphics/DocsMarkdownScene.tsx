@@ -31,7 +31,7 @@ import { Dynamic } from 'solid-js/web';
 import avatarGabriel from '../../../assets/people/gabriel.webp';
 import avatarJacob from '../../../assets/people/jacob-work.webp';
 import avatarJulia from '../../../assets/people/julia.webp';
-import { DEMO_BOOKING_URL } from '../../../features/marketing/core/navigation';
+import { DEMO_REQUEST_PATH } from '../../../features/marketing/core/navigation';
 import { createVisible } from '../../utils/utilVisible';
 
 // ---------------------------------------------------------------------------
@@ -1790,7 +1790,7 @@ export function DocsMarkdownScene(props: { t: Accessor<number> }) {
                                   >
                                     <a
                                       class="mds-booking-link"
-                                      href={DEMO_BOOKING_URL}
+                                      href={DEMO_REQUEST_PATH}
                                       target="_blank"
                                       rel="noreferrer"
                                     >
