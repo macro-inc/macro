@@ -179,6 +179,12 @@ fn build_address_predicate_on_m(
 /// (e.g. `"c.email_address ILIKE "`), and `bind_value` is the string that
 /// gets bound at that position. `link_scope` keeps the match to those
 /// inboxes' contacts.
+///
+/// A recipient match reads the message's recipients by `message_id` alone
+/// behind `OFFSET 0` and tests the role outside that fence. With the role
+/// as an index condition, Postgres 18 skip-scans
+/// `idx_email_message_recipients_contact_id_message_id` once per contact
+/// value, hundreds of descents a message, instead of the primary key.
 fn build_address_text_match(
     kind: AddressKind,
     predicate_prefix: &str,
@@ -192,7 +198,7 @@ fn build_address_text_match(
                 "EXISTS (SELECT 1 FROM (SELECT email_address, link_id FROM email_contacts WHERE id = m.from_contact_id OFFSET 0) c WHERE {predicate_prefix}"
             )),
             Some(recipient_type) => SqlFragment::raw(format!(
-                "EXISTS (SELECT 1 FROM (SELECT contact_id FROM email_message_recipients WHERE message_id = m.id AND recipient_type = '{recipient_type}' OFFSET 0) matched CROSS JOIN LATERAL (SELECT email_address, link_id FROM email_contacts WHERE id = matched.contact_id OFFSET 0) c WHERE {predicate_prefix}"
+                "EXISTS (SELECT 1 FROM (SELECT contact_id, recipient_type FROM email_message_recipients WHERE message_id = m.id OFFSET 0) matched CROSS JOIN LATERAL (SELECT email_address, link_id FROM email_contacts WHERE id = matched.contact_id OFFSET 0) c WHERE matched.recipient_type = '{recipient_type}' AND {predicate_prefix}"
             )),
         };
         f.extend(SqlFragment::bind_string(bind_value));
@@ -217,10 +223,12 @@ fn build_address_text_match(
             let recipient_type = kind.recipient_type_sql().expect("non-sender kind");
             let mut f = SqlFragment::raw(format!(
                 r#"EXISTS (
-                    SELECT 1 FROM email_message_recipients mr
+                    SELECT 1 FROM (
+                        SELECT contact_id, recipient_type FROM email_message_recipients
+                        WHERE message_id = m.id OFFSET 0
+                    ) mr
                     JOIN email_contacts c ON mr.contact_id = c.id
-                    WHERE mr.message_id = m.id
-                    AND mr.recipient_type = '{recipient_type}'
+                    WHERE mr.recipient_type = '{recipient_type}'
                     AND {predicate_prefix}"#,
             ));
             f.extend(SqlFragment::bind_string(bind_value));

@@ -16,6 +16,7 @@ use tokio::sync::oneshot;
 pub(super) mod selected;
 mod stream_plan;
 mod viewed;
+mod withheld;
 
 const TEAM: Uuid = Uuid::from_u128(0xf1);
 const OWN: Uuid = Uuid::from_u128(1);

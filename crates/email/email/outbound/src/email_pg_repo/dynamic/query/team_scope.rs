@@ -9,7 +9,9 @@
 //! it is full:
 //!
 //! - A *stream* lists threads in `(effective_ts, id)` order after applying
-//!   the inbox, the filter's thread-level terms and the cursor. The *superset*
+//!   the inbox, the filter's thread-level terms and the cursor, and skips
+//!   threads a system rule withholds from every team read
+//!   (`NOT_WITHHELD`). The *superset*
 //!   stream fetches each distinct address-index match by primary key, then
 //!   filters and sorts those rows (`matching_threads`, without mailbox facts),
 //!   which is cheap when the record is rare in the team's mail. The *inbox*
@@ -224,6 +226,12 @@ const ALLOWED_HEAD: &str = r#"
                         AND NOT crm_email_thread_excluded(cb.team_id, cb.macro_id, cb.link_id, t.id)
 "#;
 const ALLOWED: &str = include_str!("team_scope/allowed.sql");
+
+/// Leaves out a thread `email_threads.hidden_reason` withholds from every
+/// team read, Macro's sign-in mail among them, before the message match
+/// walks it. The flag is set as its mail lands, so this reads only the row
+/// the stream already fetched.
+const NOT_WITHHELD: &str = " AND t.hidden_reason IS NULL";
 
 /// A thread whose own id is its dedupe key (it has no root Message-ID) is a
 /// copy of a conversation keyed by that id's text.
@@ -669,6 +677,7 @@ impl<'a> TeamRead<'a> {
         builder.push("\n                WHERE t.id <> ranked.id AND t.link_id = ANY(");
         builder.push_bind(self.inboxes.clone());
         builder.push(")");
+        builder.push(NOT_WITHHELD);
         self.thread_terms
             .clone()
             .push_into(&mut builder, &self.params.user_id);
@@ -913,6 +922,7 @@ impl<'a> TeamRead<'a> {
     /// The thread-level terms and, after the first page, the cursor. Inbox
     /// walks can use their index; matched threads apply them after the ID lookup.
     fn push_stream_filters(&self, builder: &mut QueryBuilder<'static, Postgres>, ts: &str) {
+        builder.push(NOT_WITHHELD);
         self.thread_terms
             .clone()
             .push_into(builder, &self.params.user_id);

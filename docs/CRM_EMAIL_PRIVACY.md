@@ -426,10 +426,20 @@ domain lists only its conversations with someone outside it. Interaction dates
 and counts on the record are unchanged.
 Macro's own sign-in mail, a thread with a message from or to one of
 `SIGN_IN_SENDERS` (`crates/types/models/email_types/src/sign_in_email.rs`), is
-never shared through the CRM: its code signs the recipient in. The Team read
-leaves it out for every reader, the recipient included, and the CRM grant in
-direct thread access refuses it. The recipient still reads it in Mail, and a
-share the recipient makes themselves still applies.
+never shared through the CRM: its code signs the recipient in. Database
+triggers on `email_messages` and `email_message_recipients` set the thread's
+`email_threads.hidden_reason` to `macro_sign_in` as such a message or recipient
+is written, by any writer (sync, backfills, sent mail and drafts), and the
+migration that added them flagged the threads already holding sign-in mail.
+`email_is_macro_sign_in_address` holds the database's copy of the sender list;
+a test keeps it equal to `SIGN_IN_SENDERS`. `crm_email_thread_allowed` refuses a
+flagged thread, so the general Team read, direct thread access (single, batch
+and explain) and the interaction scan all leave it out, and every stream of the
+optimized Team read skips it before matching its messages, for every reader,
+the recipient included. Nothing clears the flag: deleting the sign-in message
+leaves its thread out of team reads. The recipient still reads it in Mail, and
+a share the recipient makes themselves still applies. `hidden_reason` is an
+enum so that later system rules of the same kind can add their own reason.
 The Team view's read takes the inboxes that contributed when its filters resolved
 and rechecks each thread's consent and exclusions. Every Team reader uses
 one read-only repeatable-read snapshot for mode resolution, discovery and page, like

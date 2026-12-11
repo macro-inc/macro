@@ -8495,6 +8495,7 @@ dependencies = [
  "databases_core",
  "databases_outbound",
  "databases_types",
+ "email_types",
  "entity_access_core",
  "entity_access_db_utils",
  "entity_access_outbound",

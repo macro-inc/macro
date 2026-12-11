@@ -2,6 +2,7 @@
 //! with `crm_email_thread_allowed` returns.
 use super::*;
 use chrono::DateTime;
+use email_types::sign_in_email::SIGN_IN_SENDERS;
 
 mod cap_fallbacks;
 mod private_records;
@@ -137,6 +138,26 @@ async fn mail_deleted_at_the_provider_is_no_interaction(pool: PgPool) -> anyhow:
     assert_eq!(
         scan(&pool, team, link, "gone@acme.example.com").await?,
         (None, None, None)
+    );
+    Ok(())
+}
+
+/// Macro's sign-in mail is no interaction, even when it names the record
+/// only as a recipient: its thread is flagged as the mail lands
+/// (`email_threads.hidden_reason`) and the scan skips it, like
+/// `crm_email_thread_allowed`. When this fails a record's last contact
+/// comes from a sign-in code.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn macro_sign_in_mail_is_no_interaction(pool: PgPool) -> anyhow::Result<()> {
+    let (_repo, team, link) = setup(&pool).await?;
+    consent_to_mailbox(&pool, team, link).await?;
+    insert_interaction(&pool, link, "kept@acme.example.com", at(1), true).await?;
+    let sign_in = insert_interaction(&pool, link, "kept@acme.example.com", at(2), true).await?;
+    add_participant(&pool, link, sign_in, SIGN_IN_SENDERS[0], "CC", false).await?;
+
+    assert_eq!(
+        scan(&pool, team, link, "kept@acme.example.com").await?,
+        (Some(at(1)), Some(at(1)), Some(true))
     );
     Ok(())
 }

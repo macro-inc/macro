@@ -260,6 +260,46 @@ fn test_build_message_email_filter_bcc_domain() {
     assert!(result.has_bind_string("acme.com"));
 }
 
+/// A recipient literal matched on its own (here under NOT; an OR of address
+/// literals is grouped instead) reads the message's recipients by
+/// `message_id` alone, behind `OFFSET 0`, and tests the role after that
+/// fence, in both the fenced and the joined form. When this fails Postgres 18
+/// skip-scans the recipients' contact index once per contact value for every
+/// message, which timed out a record's Emails tab.
+#[test]
+fn recipient_roles_are_tested_after_the_recipient_fetch() {
+    let link = Uuid::new_v4();
+    for resolved in [
+        ResolvedFilters::empty(),
+        ResolvedFilters::empty().fenced_text_matches_within(&[link]),
+    ] {
+        for (literal, role) in [
+            (
+                EmailLiteral::Recipient(Email::Domain("acme.com".to_owned())),
+                "TO",
+            ),
+            (EmailLiteral::Cc(Email::Domain("acme.com".to_owned())), "CC"),
+            (
+                EmailLiteral::Bcc(Email::Domain("acme.com".to_owned())),
+                "BCC",
+            ),
+        ] {
+            let debug =
+                build_message_email_filter(&Expr::is_not(Expr::Literal(literal)), &resolved)
+                    .to_debug_sql();
+            assert!(
+                debug.contains("WHERE message_id = m.id OFFSET 0"),
+                "{debug}"
+            );
+            assert!(
+                debug.contains(&format!(".recipient_type = '{role}'")),
+                "{debug}"
+            );
+            assert!(!debug.contains("m.id AND recipient_type"), "{debug}");
+        }
+    }
+}
+
 #[test]
 fn test_partial_and_domain_emit_different_predicates_for_same_string() {
     // A regression test: before the split, `Email::Partial("acme.com")` and

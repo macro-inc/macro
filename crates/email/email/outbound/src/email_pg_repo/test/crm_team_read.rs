@@ -12,6 +12,7 @@ use crate::email_pg_repo::dynamic::TeamReadTuning;
 use macro_user_id::cowlike::CowLike;
 
 mod hidden;
+mod sign_in;
 mod viewed;
 
 const TEAM_GAMMA_ID: &str = "e0000003-0000-0000-0000-000000000003";

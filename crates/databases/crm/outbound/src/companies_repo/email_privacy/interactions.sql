@@ -973,10 +973,13 @@ WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
            OR stage_msg.thread_id = prev.last_thread
            OR stage_msg.thread_id = prev.sent_last_thread
            OR (
+               -- crm_email_thread_allowed refuses a thread a system rule
+               -- withholds (hidden_reason: Macro's sign-in mail).
                EXISTS (
                    SELECT 1 FROM (
-                       SELECT link_id FROM email_threads WHERE id = stage_msg.thread_id OFFSET 0
-                   ) t WHERE t.link_id = cb.link_id
+                       SELECT link_id, hidden_reason FROM email_threads
+                       WHERE id = stage_msg.thread_id OFFSET 0
+                   ) t WHERE t.link_id = cb.link_id AND t.hidden_reason IS NULL
                )
                AND NOT EXISTS (
                    SELECT 1 FROM (

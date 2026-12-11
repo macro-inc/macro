@@ -10,7 +10,6 @@ use crate::pg_access_repo::queries::list_entity_access_grants;
 use crate::pg_access_repo::queries::{PublicLinks, SourceIds};
 #[cfg(feature = "explain_binary")]
 use crate::sql_types::TeamRole;
-use email_types::sign_in_email::SIGN_IN_SENDERS;
 #[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
 use entity_access_core::models::AccessLevel as DomainAccessLevel;
@@ -278,9 +277,10 @@ async fn thread_access_with_crm(
 
 // Team CRM access: a teammate of the thread owner gets Comment access when
 // they share a team with the owner, that mailbox has explicit consent,
-// the thread has an external participant, no participant is excluded
-// by the team's or the contributor's domain blocks, and no participant is
-// one of Macro's sign-in senders.
+// the thread has an external participant, and no participant is excluded
+// by the team's or the contributor's domain blocks. A thread flagged by
+// `email_threads.hidden_reason` (Macro's sign-in mail) is never shared:
+// `crm_email_thread_allowed` refuses it.
 //
 // Opt-out signals are role-aware:
 //   * email_sync=false on a tracked company is a HARD opt-out — the
@@ -337,21 +337,12 @@ async fn crm_thread_access_grant(
         SELECT EXISTS (
             SELECT 1
             FROM shared_teams st
-            WHERE
-              -- Macro's sign-in mail carries a code that signs its recipient
-              -- in, so the team never shares a thread from or to a sign-in
-              -- sender (`hidden_veto` in the Team read).
-              NOT EXISTS (
-                  SELECT 1
-                  FROM participants p
-                  WHERE p.email = ANY($3::text[])
-              )
             -- Require at least one *external* participant (outside the
             -- requester's own email domain). A purely-internal thread
             -- shouldn't grant CRM access. An unsent draft's addresses don't
             -- make a thread external, but they still count toward the
             -- opt-outs below, as the Team reads' hidden veto does.
-              AND EXISTS (
+            WHERE EXISTS (
                 SELECT 1
                 FROM participants p
                 WHERE NOT p.is_draft
@@ -398,8 +389,7 @@ async fn crm_thread_access_grant(
         ) AS "granted!"
         "#,
         thread_id,
-        user_id_str,
-        &SIGN_IN_SENDERS[..] as &[&str],
+        user_id_str
     )
     .fetch_one(&mut *tx)
     .await?;
@@ -752,16 +742,7 @@ async fn threads_crm_granted(
             SELECT EXISTS (
                 SELECT 1
                 FROM shared_teams st
-                WHERE
-                  -- Macro's sign-in mail carries a code that signs its recipient
-                  -- in, so the team never shares a thread from or to a sign-in
-                  -- sender (`hidden_veto` in the Team read).
-                  NOT EXISTS (
-                      SELECT 1
-                      FROM participants p
-                      WHERE p.email = ANY($3::text[])
-                  )
-                  AND EXISTS (
+                WHERE EXISTS (
                     SELECT 1
                     FROM participants p
                     WHERE NOT p.is_draft
@@ -803,7 +784,6 @@ async fn threads_crm_granted(
         "#,
         thread_ids,
         user_id.as_ref(),
-        &SIGN_IN_SENDERS[..] as &[&str],
     )
     .fetch_all(&mut *transaction)
     .await?;
@@ -1023,16 +1003,7 @@ async fn explain_thread_crm(
         )
         SELECT st.team_id, st.team_role AS "team_role!: TeamRole"
         FROM shared_teams st
-        WHERE
-          -- Macro's sign-in mail carries a code that signs its recipient
-          -- in, so the team never shares a thread from or to a sign-in
-          -- sender (`hidden_veto` in the Team read).
-          NOT EXISTS (
-              SELECT 1
-              FROM participants p
-              WHERE p.email = ANY($3::text[])
-          )
-          AND EXISTS (
+        WHERE EXISTS (
             SELECT 1
             FROM participants p
             WHERE NOT p.is_draft
@@ -1072,8 +1043,7 @@ async fn explain_thread_crm(
           )
         "#,
         thread_id,
-        user_id_str,
-        &SIGN_IN_SENDERS[..] as &[&str],
+        user_id_str
     )
     .fetch_all(pool)
     .await?;

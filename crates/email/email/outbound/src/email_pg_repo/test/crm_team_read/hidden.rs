@@ -22,7 +22,7 @@ const SORTS: [SimpleSortMethod; 3] = [
 /// The threads `caller` lists in every way a Team list can be read, in
 /// pages of one and of a hundred, after checking that every way lists the
 /// same.
-async fn listed(
+pub(super) async fn listed(
     pool: &Pool<Postgres>,
     caller_link: &str,
     caller: &str,

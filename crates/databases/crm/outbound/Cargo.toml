@@ -73,6 +73,7 @@ databases_core = {workspace = true,  default-features = false}
 databases_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
+email_types = { workspace = true }
 wiremock = { workspace = true }
 databases_outbound = { workspace = true, features = ["postgres", "gateway"] }
 feature_flags_core = { workspace = true, features = ["test-utils"] }
