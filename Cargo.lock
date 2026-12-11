@@ -1100,6 +1100,7 @@ dependencies = [
  "agent_egress_core",
  "agent_fold_core",
  "agent_harness_core",
+ "agent_harness_rpc",
  "agent_loop",
  "agent_runtime_protocol_core",
  "agent_runtime_protocol_outbound",
@@ -1139,6 +1140,7 @@ dependencies = [
  "macro_db_migrator",
  "macro_env_var",
  "macro_kms",
+ "macro_rpc",
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
@@ -1164,6 +1166,27 @@ dependencies = [
  "url",
  "uuid",
  "wiremock",
+ "workspace-hack",
+]
+
+[[package]]
+name = "agent_harness_rpc"
+version = "0.1.0"
+dependencies = [
+ "agent_session_id",
+ "harness_id",
+ "hyper-util",
+ "macro_rpc",
+ "macro_rpc_build",
+ "macro_uuid",
+ "prost 0.14.3",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tower 0.5.3",
  "workspace-hack",
 ]
 
@@ -1199,6 +1222,7 @@ dependencies = [
  "agent_harness_core",
  "agent_harness_inbound",
  "agent_harness_outbound",
+ "agent_harness_rpc",
  "agent_inmem_core",
  "agent_inmem_inbound",
  "agent_inmem_outbound",

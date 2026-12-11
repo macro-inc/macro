@@ -3509,6 +3509,195 @@ async fn unmanaged_external_session_forwards_to_its_remote_harness() {
     );
 }
 
+#[tokio::test]
+async fn route_then_execute_retries_once_on_not_owner_and_succeeds_on_new_owner() {
+    use agent_session_core::model::ClaimOutcome;
+    use agent_session_core::ports::SessionOwnership as _;
+
+    struct ReroutingForwarder {
+        repo: InMemoryAgentSessionRepo,
+        stale_peer: ReplicaId,
+        new_peer: ReplicaId,
+        calls: Arc<Mutex<Vec<ForwardCall>>>,
+    }
+
+    impl crate::ports::CommandForwarder for ReroutingForwarder {
+        async fn forward(
+            &self,
+            session: AgentSessionId,
+            _command: HarnessCommand,
+            target: crate::ports::CommandTarget,
+        ) -> crate::error::Result<CommandOutcome> {
+            self.calls.lock().unwrap().push((target, session));
+            if target == crate::ports::CommandTarget::Replica(self.stale_peer) {
+                // Ownership moves from stale_peer to new_peer before retry re-reads.
+                self.repo
+                    .begin_draining(self.stale_peer)
+                    .await
+                    .expect("stale peer drains");
+                self.repo
+                    .heartbeat(self.new_peer, None)
+                    .await
+                    .expect("new peer heartbeats");
+                match self
+                    .repo
+                    .claim(session, self.new_peer)
+                    .await
+                    .expect("new peer claims")
+                {
+                    ClaimOutcome::Claimed(_) => {}
+                    ClaimOutcome::ManagedElsewhere(_) => panic!("new peer should claim session"),
+                }
+                return Err(crate::error::HarnessError::NotOwner(session));
+            }
+            Ok(CommandOutcome::Queued)
+        }
+    }
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = agent_session_core::testing::test_agent_session(AgentSessionId::new());
+    let id = session.id;
+    repo.insert_session(session);
+    let stale_claim = claim_as_peer(&repo, id).await;
+    let new_peer = ReplicaId::mint();
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let forwarder = ReroutingForwarder {
+        repo: repo.clone(),
+        stale_peer: stale_claim.replica,
+        new_peer,
+        calls: Arc::clone(&calls),
+    };
+    let service = AgentHarnessService::new(
+        None,
+        AgentSessionServiceImpl::new(
+            repo.clone(),
+            FoldedMessageService::new(repo.clone()),
+            NoOpRealtime,
+            NoOpAgentSessionNameGenerator,
+            Arc::new(NoOpTurnObserver),
+            Arc::new(NoopLifecyclePublisher),
+            ReplicaId::mint(),
+        ),
+        MockContainerManager::new(),
+        AnnouncerMock::new(),
+        TestConnections::new(
+            MirrorBindings::default(),
+            RuntimeRegistry::<ContainerSender>::new(),
+        ),
+        PromptContextMock::default(),
+        PromptComposerMock::default(),
+        EgressProvisionerMock::new(),
+        forwarder,
+        KindDefaultPolicies,
+        HarnessDefaultCodingAgents,
+        SessionDefaults {
+            bot_id: BotId::TEST_A,
+            model: "claude".to_owned(),
+            harness: "opencode".to_owned(),
+            repo_url: SessionRepository::parse("https://github.com/macro-inc/macro"),
+        },
+        NoopLifecyclePublisher,
+        crate::pending::PendingCommands::new(),
+        crate::ports::NoopAgentSessionNotifier,
+    )
+    .with_session_funding(admitting_funding());
+
+    let outcome = service
+        .execute(id, HarnessCommand::Delete)
+        .await
+        .expect("single retry after NotOwner should succeed on new owner");
+
+    assert_eq!(outcome, CommandOutcome::Queued);
+    assert_eq!(
+        *calls.lock().unwrap(),
+        vec![
+            (
+                crate::ports::CommandTarget::Replica(stale_claim.replica),
+                id
+            ),
+            (crate::ports::CommandTarget::Replica(new_peer), id),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn route_then_execute_bounds_not_owner_retries_to_one() {
+    struct AlwaysNotOwner {
+        calls: Arc<Mutex<Vec<ForwardCall>>>,
+    }
+
+    impl crate::ports::CommandForwarder for AlwaysNotOwner {
+        async fn forward(
+            &self,
+            session: AgentSessionId,
+            _command: HarnessCommand,
+            target: crate::ports::CommandTarget,
+        ) -> crate::error::Result<CommandOutcome> {
+            self.calls.lock().unwrap().push((target, session));
+            Err(crate::error::HarnessError::NotOwner(session))
+        }
+    }
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = agent_session_core::testing::test_agent_session(AgentSessionId::new());
+    let id = session.id;
+    repo.insert_session(session);
+    let claim = claim_as_peer(&repo, id).await;
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let service = AgentHarnessService::new(
+        None,
+        AgentSessionServiceImpl::new(
+            repo.clone(),
+            FoldedMessageService::new(repo.clone()),
+            NoOpRealtime,
+            NoOpAgentSessionNameGenerator,
+            Arc::new(NoOpTurnObserver),
+            Arc::new(NoopLifecyclePublisher),
+            ReplicaId::mint(),
+        ),
+        MockContainerManager::new(),
+        AnnouncerMock::new(),
+        TestConnections::new(
+            MirrorBindings::default(),
+            RuntimeRegistry::<ContainerSender>::new(),
+        ),
+        PromptContextMock::default(),
+        PromptComposerMock::default(),
+        EgressProvisionerMock::new(),
+        AlwaysNotOwner {
+            calls: Arc::clone(&calls),
+        },
+        KindDefaultPolicies,
+        HarnessDefaultCodingAgents,
+        SessionDefaults {
+            bot_id: BotId::TEST_A,
+            model: "claude".to_owned(),
+            harness: "opencode".to_owned(),
+            repo_url: SessionRepository::parse("https://github.com/macro-inc/macro"),
+        },
+        NoopLifecyclePublisher,
+        crate::pending::PendingCommands::new(),
+        crate::ports::NoopAgentSessionNotifier,
+    )
+    .with_session_funding(admitting_funding());
+
+    let err = service
+        .execute(id, HarnessCommand::Delete)
+        .await
+        .expect_err("repeated NotOwner must fail after one retry");
+
+    assert!(matches!(err, crate::error::HarnessError::NotOwner(s) if s == id));
+    assert_eq!(
+        calls.lock().unwrap().len(),
+        2,
+        "must execute initial attempt plus at most 1 retry (zero infinite loops)"
+    );
+    assert_eq!(
+        calls.lock().unwrap()[0],
+        (crate::ports::CommandTarget::Replica(claim.replica), id)
+    );
+}
+
 /// The lifecycle facts the harness publishes, end to end through a live
 /// session: the mock agent answers, asks, and dies; the recorder says what
 /// downstream would have heard.

@@ -88,12 +88,12 @@ type Args = {
 
 /**
  * The agent harness service. Replicated in every environment: each replica
- * claims the sessions whose live actors it holds through Postgres ownership,
- * and commands are broadcast through the shared Redis deployment so the
- * responsible replica can execute them. The Kafka consumer group splits
- * partitions across live tasks; ownership plus Redis routing is what makes
- * that split correct.
- *
+ * claims the sessions whose live actors it holds through Postgres ownership
+ * (`harness_replica.address`) and forwards session commands directly to peer
+ * tasks over private VPC mTLS gRPC on TCP `:8449` (no NLB or extra target
+ * group). The Kafka consumer group splits partitions across live tasks;
+ * ownership plus direct replica-addressed mTLS gRPC routing makes that split
+ * correct.
  */
 export class AgentHarnessService extends pulumi.ComponentResource {
   public role: aws.iam.Role;
@@ -660,6 +660,7 @@ export class AgentHarnessService extends pulumi.ComponentResource {
               portMappings: [
                 { containerPort: 8111, hostPort: 8111, protocol: 'tcp' },
                 { containerPort: 2222, hostPort: 2222, protocol: 'tcp' },
+                { containerPort: 8449, hostPort: 8449, protocol: 'tcp' },
                 {
                   appProtocol: 'http',
                   name: `${BASE_NAME}-tcp-${stack}`,
@@ -861,6 +862,20 @@ export class AgentHarnessService extends pulumi.ComponentResource {
         description: 'Allow all outbound traffic',
         cidrIpv4: '0.0.0.0/0',
         ipProtocol: '-1',
+        tags: this.tags,
+      },
+      { parent: this }
+    );
+
+    new aws.vpc.SecurityGroupIngressRule(
+      `${BASE_NAME}-internal-rpc-in`,
+      {
+        securityGroupId: serviceSg.id,
+        description: 'Internal replica-to-replica mTLS gRPC command forwarding',
+        referencedSecurityGroupId: serviceSg.id,
+        ipProtocol: 'tcp',
+        fromPort: 8449,
+        toPort: 8449,
         tags: this.tags,
       },
       { parent: this }

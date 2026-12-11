@@ -1,0 +1,31 @@
+[package]
+edition = "2024"
+name = "agent_harness_rpc"
+publish = false
+version = "0.1.0"
+description = "The agent harness service's internal replica-to-replica command-forwarding gRPC contract, mTLS client, and SPIFFE caller policy."
+
+[dependencies]
+agent_session_id = { workspace = true }
+harness_id = { workspace = true }
+macro_rpc = { workspace = true }
+macro_uuid = { workspace = true }
+prost = { workspace = true }
+strum = { workspace = true, features = ["derive"] }
+thiserror = { workspace = true }
+tonic = { workspace = true, features = ["codegen"] }
+tonic-prost = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[build-dependencies]
+macro_rpc_build = { workspace = true }
+
+[dev-dependencies]
+hyper-util = { workspace = true, features = ["tokio"] }
+tokio = { workspace = true, features = ["io-util", "macros", "rt"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tower = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Used by the code `build.rs` generates into `OUT_DIR`.
+ignored = ["prost", "tonic-prost"]

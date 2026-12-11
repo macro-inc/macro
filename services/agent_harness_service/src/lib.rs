@@ -42,6 +42,7 @@ mod external_session_requests;
 mod fireworks_gateway;
 mod harness_bindings;
 mod internal_mcp;
+mod internal_rpc;
 mod model_providers;
 mod operational_telemetry;
 mod permission_policy;
@@ -527,6 +528,42 @@ pub async fn run() -> anyhow::Result<()> {
         &internal_rpc_credentials,
     )
     .context("failed to build the email service client")?;
+    let (internal_rpc_listener, internal_rpc_local_addr) =
+        internal_rpc::InternalRpcServer::bind(config.agent_harness_internal_rpc_port).await?;
+    let peer_address_policy = if matches!(config.environment, Environment::Local) {
+        agent_harness_outbound::forward::PeerAddressPolicy::local(internal_rpc_local_addr.port())
+    } else {
+        agent_harness_outbound::forward::PeerAddressPolicy::deployed(internal_rpc_local_addr.port())
+    };
+    let internal_rpc_address = match config
+        .agent_harness_internal_rpc_advertise_addr
+        .as_deref()
+        .map(str::trim)
+        .filter(|addr| !addr.is_empty())
+    {
+        Some(explicit) => {
+            agent_harness_outbound::forward::validate_advertised_address_for_listener(
+                explicit,
+                internal_rpc_local_addr,
+                peer_address_policy,
+            )
+            .context("invalid AGENT_HARNESS_INTERNAL_RPC_ADVERTISE_ADDR")?
+        }
+        None => agent_harness_outbound::forward::discover_replica_address(
+            config.database_url.as_ref(),
+            internal_rpc_local_addr,
+            peer_address_policy,
+        )
+        .await
+        .map_err(|error| {
+            anyhow::anyhow!("failed to discover internal RPC peer address: {error}")
+        })?,
+    };
+    let peer_spiffe_identity = agent_harness_rpc::peer_identity(match config.environment {
+        Environment::Local => macro_rpc::server::SpiffeEnvironment::Local,
+        Environment::Develop => macro_rpc::server::SpiffeEnvironment::Dev,
+        Environment::Production => macro_rpc::server::SpiffeEnvironment::Prd,
+    });
 
     let admission = ai_billing_outbound::composition::pg_admission_service(
         pool.clone(),
@@ -2215,7 +2252,15 @@ pub async fn run() -> anyhow::Result<()> {
             prompt_composer,
             EgressProvisioner::new(Arc::clone(&connectors_service), egress_base_url)
                 .with_external_base_url(config.external_egress_base_url.clone()),
-            RedisCommandForwarder::new(redis.clone()),
+            agent_harness_outbound::forward::RpcCommandForwarder::new(
+                replica,
+                Some(internal_rpc_address.socket_addr()),
+                agent_harness_outbound::forward::PgPeerResolver::new(pool.clone()),
+                internal_rpc_credentials.clone(),
+                peer_spiffe_identity,
+                peer_address_policy,
+            )
+            .with_legacy_fallback(RedisCommandForwarder::new(redis.clone())),
             PgPermissionPolicySource::new(PgBotsRepo::new(pool.clone())),
             PgCodingAgentSource::new(PgBotsRepo::new(pool.clone())),
             defaults,
@@ -2263,6 +2308,30 @@ pub async fn run() -> anyhow::Result<()> {
         .with_repositories(open_repositories)
         .with_warm_sessions(Arc::new(session_repo.clone()), tool_catalog),
     );
+    let internal_rpc_draining = tokio_util::sync::CancellationToken::new();
+    let internal_rpc_server = internal_rpc::InternalRpcServer::start(
+        internal_rpc_listener,
+        &internal_rpc_credentials,
+        Arc::new(internal_rpc::CommandForwardingServer::new(
+            replica,
+            draining_sessions.clone(),
+            {
+                let runtimes = Arc::clone(&runtimes);
+                Arc::new(move |harness| runtimes.is_connected(harness))
+            },
+            Arc::clone(&harness),
+            internal_rpc_draining.clone(),
+        )),
+        internal_rpc_draining,
+    )
+    .await?;
+    // Publish this replica's mTLS gRPC address immediately after starting the
+    // listener, before any claim, HTTP traffic, or readiness probe can run.
+    let replica_rpc_address = internal_rpc_address.to_replica_address();
+    session_repo
+        .heartbeat(replica, Some(&replica_rpc_address))
+        .await
+        .context("failed to publish initial harness replica heartbeat")?;
     let reviews = agent_code_mode_core::reviews::ReviewService::new(
         Arc::new(agent_code_mode_outbound::reviews::PgReviewStore(
             pool.clone(),
@@ -3100,6 +3169,7 @@ pub async fn run() -> anyhow::Result<()> {
     // what covers the ungraceful ones.
     let heartbeat_repo = session_repo.clone();
     let heartbeat_readiness = runtime_commands_readiness.clone();
+    let heartbeat_rpc_address = replica_rpc_address.clone();
     let heartbeat = tokio::spawn(async move {
         let mut ticker =
             tokio::time::interval(agent_session_core::ports::REPLICA_HEARTBEAT_INTERVAL);
@@ -3108,7 +3178,10 @@ pub async fn run() -> anyhow::Result<()> {
             if !*heartbeat_readiness.borrow() {
                 continue;
             }
-            if let Err(error) = heartbeat_repo.heartbeat(replica, None).await {
+            if let Err(error) = heartbeat_repo
+                .heartbeat(replica, Some(&heartbeat_rpc_address))
+                .await
+            {
                 tracing::warn!(error = ?error, %replica, "failed to heartbeat harness replica");
             }
         }
@@ -3392,6 +3465,7 @@ pub async fn run() -> anyhow::Result<()> {
                 // 200, and is never seen again. Said here, before any
                 // teardown, so the work that follows goes to a replica that
                 // is staying.
+                internal_rpc_server.begin_draining();
                 match draining_sessions.begin_draining().await {
                     Ok(()) => tracing::info!(%replica, "harness replica is draining"),
                     Err(error) => tracing::error!(
@@ -3592,6 +3666,7 @@ pub async fn run() -> anyhow::Result<()> {
     }
 
     service_shutdown.cancel();
+    internal_rpc_server.stop().await;
     computer_tasks.close();
     computer_tasks.wait().await;
     // Solves under way get a while to finish and be recorded; past that

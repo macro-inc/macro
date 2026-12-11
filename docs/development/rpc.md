@@ -122,6 +122,13 @@ Serve through `InternalRpcLoadBalancer` on a dedicated port and allow ingress
 from the caller task security groups. Internal services switch directly to
 typed gRPC with `INTERNAL_RPC_*` credentials required unconditionally.
 
+Replica-to-replica services that dial a specific peer task by its advertised
+private VPC IP (such as `agent-harness-service` on TCP `:8449` via
+`agent_harness_rpc` and `harness_replica.address`) use a self-to-self security
+group ingress rule on `:8449` and container port mapping instead of an NLB
+target group, verifying the peer's SPIFFE URI SAN
+(`spiffe://macro.com/<env>/agent-harness-service`) over mTLS.
+
 ## Add an RPC
 
 The proto → `convert.rs` (+ a round trip and a refusal in its tests) → the

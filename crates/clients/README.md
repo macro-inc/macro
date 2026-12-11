@@ -17,6 +17,7 @@ lists what it may depend on. `cargo x deps` reports edges that break it.
 
 | Crate | What it is |
 | --- | --- |
+| [`services/agent_harness_rpc`](services/agent_harness_rpc/AGENTS.md) | Part of AI sessions: the internal replica-to-replica command-forwarding gRPC contract, mTLS client, and SPIFFE caller policy for `services/agent_harness_service`. |
 | [`services/authentication_service_rpc`](services/authentication_service_rpc/AGENTS.md) | Part of shared infrastructure: the internal gRPC contract, mTLS client, and authorization policy for `services/authentication_service` (provider tokens, account links, AI billing, and team agent operations). |
 | [`services/connection_gateway_client`](services/connection_gateway_client/) | Part of shared infrastructure: the HTTP client for `services/connection_gateway_service`, pushing best-effort realtime messages (invalidation events, channel messages … |
 | [`services/document_storage_rpc`](services/document_storage_rpc/AGENTS.md) | Part of shared infrastructure: the internal gRPC contract, mTLS client, and SPIFFE caller policy for `services/document_storage_service` (cleanup lifecycle and internal search). |

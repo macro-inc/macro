@@ -1,0 +1,52 @@
+syntax = "proto3";
+
+package agent_harness.v1;
+
+service CommandForwarding {
+  // Execute a forwarded session command on the target replica or harness holder.
+  // Non-idempotent at the transport layer; callers handle NotOwner re-routing once.
+  rpc ForwardCommand(ForwardCommandRequest) returns (ForwardCommandResponse);
+}
+
+message ForwardCommandRequest {
+  optional string request_id = 1;
+  optional string session_id = 2;
+  oneof target {
+    string replica_id = 3;
+    string harness_id = 4;
+  }
+  CommandEnvelope command = 5;
+}
+
+enum CommandKind {
+  COMMAND_KIND_UNSPECIFIED = 0;
+  COMMAND_KIND_DRAIN_NOTIFICATIONS = 1;
+  COMMAND_KIND_DISPATCH_WAITING = 2;
+  COMMAND_KIND_CONVERSATION_MESSAGE = 3;
+  COMMAND_KIND_PRESENT_TOOL = 4;
+  COMMAND_KIND_OPEN = 5;
+  COMMAND_KIND_DELIVER = 6;
+  COMMAND_KIND_EDIT_QUEUED = 7;
+  COMMAND_KIND_REMOVE_QUEUED = 8;
+  COMMAND_KIND_STEER_QUEUED = 9;
+  COMMAND_KIND_TOOL_APPROVAL = 10;
+  COMMAND_KIND_SET_SANDBOX_SIZE = 11;
+  COMMAND_KIND_DELETE = 12;
+  COMMAND_KIND_REATTACH = 13;
+}
+
+message CommandEnvelope {
+  CommandKind kind = 1;
+  // JSON-encoded HarnessCommand payload for structured commands; empty for unit commands.
+  bytes payload_json = 2;
+}
+
+enum CommandOutcome {
+  COMMAND_OUTCOME_UNSPECIFIED = 0;
+  COMMAND_OUTCOME_COMPLETED = 1;
+  COMMAND_OUTCOME_QUEUED = 2;
+}
+
+message ForwardCommandResponse {
+  CommandOutcome outcome = 1;
+}

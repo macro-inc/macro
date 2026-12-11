@@ -107,6 +107,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/local_cache/cache_schema": "not_hexagonal",
     "crates/local_cache/cache_turso": "not_hexagonal",
     "crates/local_cache/cache_wasm": "wasm",
+    "crates/clients/services/agent_harness_rpc": "client",
     "crates/clients/services/connection_gateway_client": "client",
     "crates/clients/services/document_storage_rpc": "client",
     "crates/clients/services/document_storage_service_client": "client",

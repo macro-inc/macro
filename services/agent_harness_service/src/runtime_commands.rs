@@ -510,12 +510,14 @@ where
                     RuntimeCommandTarget::Harness(_) => false,
                 };
                 if selected {
-                    // The forwarding replica answered its caller the moment it
-                    // published, so this is the only record that the command
-                    // arrived anywhere and what became of it. Logged on
-                    // success too: a session whose queue never drains is
-                    // debugged by asking whether its commands reached the
-                    // replica that manages it.
+                    // Legacy Redis rolling-deploy fallback (old -> new replicas).
+                    // Remove this arm and the `address == None` sender fallback in
+                    // a follow-up cleanup PR once one dev + prod rolling deploy completes.
+                    tracing::warn!(
+                        %session,
+                        request_id = %request_id,
+                        "received legacy redis forwarded command during rolling deploy"
+                    );
                     match harness_service
                         .execute_forwarded(session, request.into_command())
                         .await

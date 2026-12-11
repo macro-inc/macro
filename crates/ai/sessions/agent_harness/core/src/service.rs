@@ -1026,6 +1026,7 @@ fn into_session_error(error: HarnessError) -> AgentSessionError {
         HarnessError::Session(error) => error,
         HarnessError::Admission(error) => AgentSessionError::Admission(error),
         HarnessError::Disconnected(session) => AgentSessionError::Disconnected(session),
+        HarnessError::NotOwner(session) => AgentSessionError::ManagedElsewhere(session),
         other => AgentSessionError::Unknown(anyhow::anyhow!(other)),
     }
 }

@@ -286,6 +286,13 @@ pub struct Config {
     /// Port the control routes are served on.
     #[macro_config_default(8101)]
     pub port: u16,
+    /// Port the replica-to-replica mTLS gRPC command-forwarding server binds to.
+    #[macro_config_default(agent_harness_rpc::DEFAULT_INTERNAL_RPC_PORT)]
+    pub agent_harness_internal_rpc_port: u16,
+    /// Optional explicit peer-reachable mTLS gRPC URL (`https://<ip>:<port>`)
+    /// advertised in `harness_replica.address` instead of discovering the local
+    /// private IP via UDP connect to `DATABASE_URL`. Used by local stacks and tests.
+    pub agent_harness_internal_rpc_advertise_addr: Option<String>,
     /// Directory holding agent teammates' bare repos: the EFS volume every
     /// replica mounts in AWS, a compose volume locally. Must exist.
     pub repo_storage_root: std::path::PathBuf,

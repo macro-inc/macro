@@ -16,7 +16,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `egress`: Handing a sandbox its one secret, and telling opencode where to spend it.
 - `external_replies`: PostgreSQL persistence for external-runtime thread replies.
 - `fanout_slots`: PostgreSQL running slots for the agent teammates' fan-out cap.
-- `forward`: Redis implementation of `CommandForwarder`.
+- `forward`: Replica-addressed `macro_rpc` mTLS gRPC `RpcCommandForwarder` (`:8449`, private-IP anti-SSRF validation, channel pooling, rolling-deploy Redis fallback for `address IS NULL`) and legacy `RedisCommandForwarder`.
 - `github_branches`: The branches on a repository a user reaches through Macro's GitHub App.
 - also: `github_repositories`, `local`, `managed_containers`, `notifications`, `provision`, `routing`, `session_tasks`, `sidecar`, `tool_approvals`, `acp_pipe`, `codex`
 

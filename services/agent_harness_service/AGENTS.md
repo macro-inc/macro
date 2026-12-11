@@ -25,8 +25,8 @@ tables here.
 - Routine code-step tokens carry the routine id, so their events never start
   routines; dry runs also sign `dry_run`, so every SDK host refuses writes.
 - Firecracker boots `desired_image`; only Docker reads `COMPUTERS_*IMAGE`.
-- Keep two tasks, rolling replacement and preview self-ingress on TCP 8111:
-  one replica owns each SSH tunnel and peers forward browser traffic to it.
+- Keep two tasks, rolling replacement, preview self-ingress on TCP 8111, and
+  replica-to-replica mTLS gRPC forwarding on TCP 8449 (`agent_harness_rpc`).
 - The runtime update (10 s) and release rollout (30 s) passes run in every
   environment; release channel rows decide what rolls, and none rolls nothing.
   They need `TEAMMATE_RUNTIME_BUCKET` in the process's region, which the
