@@ -1,0 +1,15 @@
+[package]
+edition = "2024"
+name = "office_conformance"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+loro = { workspace = true }
+opc_core = { workspace = true }
+serde = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }
+serde_json = { workspace = true }

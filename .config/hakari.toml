@@ -166,6 +166,11 @@ workspace-members = [
     # font_db: the font code the document engines share, compiled into their
     # wasm modules, so it must stay wasm-safe.
     "font_db",
+    # opc_core: pure-Rust, zero-I/O OOXML/OPC foundation shared by browser wasm
+    # Office engines and backend services, so it must stay wasm-safe.
+    "opc_core",
+    # office_conformance: dev-only pure-Rust conformance harness for Office engines.
+    "office_conformance",
     # psd_engine and illustrator_engine: the Photoshop and Illustrator engines run in
     # the browser too (wasm32 modules in their editors' workers), on top of
     # fig_engine, so they must stay wasm-safe as well.

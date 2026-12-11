@@ -21025,6 +21025,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "office_conformance"
+version = "0.1.0"
+dependencies = [
+ "loro",
+ "opc_core",
+ "proptest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "oid-registry"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -21110,6 +21122,21 @@ name = "opaque-debug"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c08d65885ee38876c4f86fa503fb49d7b507c2b62552df7c70b2fce627e06381"
+
+[[package]]
+name = "opc_core"
+version = "0.1.0"
+dependencies = [
+ "crc32fast",
+ "hex",
+ "loro",
+ "miniz_oxide",
+ "proptest",
+ "quick-xml",
+ "serde",
+ "sha2 0.10.9",
+ "thiserror 2.0.18",
+]
 
 [[package]]
 name = "openbao_client"

@@ -1,0 +1,18 @@
+[package]
+edition = "2024"
+name = "opc_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+crc32fast = { workspace = true }
+hex = { workspace = true }
+loro = { workspace = true }
+miniz_oxide = { workspace = true }
+quick-xml = { workspace = true }
+serde = { workspace = true }
+sha2 = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+proptest = { workspace = true }

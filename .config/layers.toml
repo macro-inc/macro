@@ -55,6 +55,7 @@ may_depend_on = ["types", "platform", "aws", "clients"]
 name = "engines"
 paths = [
   "crates/engines/**",
+  "crates/office/opc_core",
 ]
 may_depend_on = ["types", "engines"]
 
@@ -206,6 +207,7 @@ may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "do
 name = "testing"
 paths = [
   "crates/testing/**",
+  "crates/office/conformance",
 ]
 may_depend_on = ["types", "platform", "aws", "clients", "engines", "client", "domain", "core", "inbound", "outbound", "graphql", "testing", "services"]
 dev_only = true

@@ -22398,6 +22398,10 @@
     "notification_state": [
       "crates/types/models/notification_state"
     ],
+    "office_conformance": [
+      "crates/office/conformance",
+      "crates/office/opc_core"
+    ],
     "onboarding_core": [
       "crates/accounts/onboarding",
       "crates/accounts/onboarding/core",
@@ -22464,6 +22468,9 @@
       "crates/types/models/ai_tool_annotations",
       "crates/types/primitives/cowlike",
       "crates/workspace_hack"
+    ],
+    "opc_core": [
+      "crates/office/opc_core"
     ],
     "openbao_client": [
       "crates/clients/vendors/openbao_client",
