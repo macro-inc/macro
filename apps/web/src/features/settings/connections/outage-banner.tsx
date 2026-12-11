@@ -204,7 +204,7 @@ function ConnectorsNotice(props: {
         <Button
           variant="ghost"
           size="icon-xs"
-          class="shrink-0 self-center"
+          class="shrink-0 self-center touch:before:absolute touch:before:-inset-1.5 touch:before:content-['']"
           aria-label={t('common.dismiss')}
           onClick={() => props.onDismiss?.()}
           onMouseDown={keepKeyboard}

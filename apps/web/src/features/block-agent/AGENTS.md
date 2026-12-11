@@ -30,7 +30,7 @@ composer. Workspace lists, model selection and that composer
 - **Live viewers:** Show live viewers via `BlockLiveIndicators` with the
   resolved session ID on `AgentSessionProvider`, never legacy placeholder block
   tracking.
-- **Session banners & layout:** Pass session-level banners (`AgentPreviewBanner`, `ConnectorsOutageBanner`) through `AgentBlockLayout`'s `banners` slot so they live inside `ChangesSplit`'s flex column above the transcript and composer. Never render sibling elements before `<ChangesSplit>` inside `<SidePanel.Layout>` — `Resize.Panel` is a block container, so siblings push the `h-full` `ChangesSplit` down and clip the bottom of the composer.
+- **Session banners & layout:** Pass session-level banners (`AgentPreviewBanner`, `ConnectorsOutageBanner`) through `AgentBlockLayout`'s `banners` slot so they live inside `ChangesSplit`'s flex column above the transcript and composer. Never render sibling elements before `<ChangesSplit>` inside `<SidePanel.Layout>` — `Resize.Panel` is a block container, so siblings push the `h-full` `ChangesSplit` down and clip the bottom of the composer. On touch the slot clears the floating header and zeroes `contentOffsetTop` for the transcript; hosts never pad either for the header.
 - **Subagent UI:** Strictly server-capability/transcript driven (no frontend
   flag branching). `AgentComposer` activates `useSessionSubagents` only when
   `detectSubagentActivity` sees a subagent tool call or `subagent.finished`

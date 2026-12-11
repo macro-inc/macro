@@ -23,6 +23,7 @@ import {
   SplitPanelContext,
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { ChannelDirectoryProvider } from '@core/context/channels';
 import { QuickAccessContextProvider } from '@core/context/quickAccess/context';
 import { UserContextProvider } from '@core/context/user';
@@ -46,6 +47,8 @@ const host = params.get('host') ?? 'home';
 const titlebar = params.get('titlebar') === '1';
 const banner = (params.get('banner') ?? 'outage') as BannerMode;
 const transcript = (params.get('transcript') ?? 'empty') as TranscriptMode;
+// The height of a floating touch header over the session, as SplitPanel measures it.
+const headerOffset = Number(params.get('offset') ?? 0);
 
 const SIDEBAR_ITEMS = [
   { label: 'Macro Agent Test', meta: '3d', active: true },
@@ -69,7 +72,7 @@ function createFixtureSplitPanel(
   splitHotkeyScope: string
 ): SplitPanelContextType {
   const [layoutRefs] = createStore<SplitPanelContextType['layoutRefs']>({});
-  const [contentOffsetTop, setContentOffsetTop] = createSignal(0);
+  const [contentOffsetTop, setContentOffsetTop] = createSignal(headerOffset);
   const navigationCollapsed = createSignal(false);
   const mobileHeaderOwner = createSignal<symbol>();
   const headerMdControls = createSignal(0);
@@ -128,6 +131,17 @@ function createFixtureSplitPanel(
   };
 }
 
+/** Where `Transcript` starts its first row on touch: below whatever header covers it. */
+function FixtureTranscriptStart() {
+  const splitPanel = useSplitPanel();
+  return (
+    <div
+      data-transcript-start
+      style={{ height: `${(splitPanel?.contentOffsetTop() ?? 0) + 16}px` }}
+    />
+  );
+}
+
 function SessionBlock() {
   const context = createMockChangesContext({
     summary: undefined,
@@ -177,6 +191,7 @@ function SessionBlock() {
         }
         transcript={
           <div class="relative min-h-0 flex-1 overflow-y-auto">
+            <FixtureTranscriptStart />
             <Show when={transcript === 'long'}>
               <div class="macro-message-width mx-auto flex flex-col gap-4 px-4 py-4">
                 <For each={LONG_TURNS}>

@@ -155,3 +155,84 @@ test('keeps composer anchored when dismissing the outage banner', async ({
   );
   expect(afterDismiss.sendBottomMargin).toBeGreaterThanOrEqual(10);
 });
+
+const HEADER_OFFSET = 112;
+const OUTAGE_UNDER_HEADER = `/tests/ui/agent-composer/index.html?theme=dark&host=split&banner=outage&transcript=long&offset=${HEADER_OFFSET}`;
+
+async function boxOf(page: Page, selector: string) {
+  const box = await page.locator(selector).first().boundingBox();
+  expect(box).not.toBeNull();
+  return box!;
+}
+
+test('leaves the header offset to the transcript on desktop', async ({
+  page,
+}) => {
+  await stubExternalNetwork(page);
+  await page.goto(OUTAGE_UNDER_HEADER);
+  const host = await boxOf(page, '[data-session-host]');
+  const notice = await boxOf(page, '[role="status"]');
+  const start = await boxOf(page, '[data-transcript-start]');
+
+  expect(notice.y - host.y).toBeLessThan(HEADER_OFFSET);
+  expect(start.height).toBe(HEADER_OFFSET + 16);
+});
+
+test.describe('phone', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test('puts the outage notice below the floating header and starts the transcript below it', async ({
+    page,
+  }) => {
+    await stubExternalNetwork(page);
+    const pageErrors: string[] = [];
+    page.on('pageerror', (error) => pageErrors.push(error.message));
+
+    await page.goto(OUTAGE_UNDER_HEADER);
+    const host = await boxOf(page, '[data-session-host]');
+    const notice = await boxOf(page, '[role="status"]');
+    const start = await boxOf(page, '[data-transcript-start]');
+
+    expect(pageErrors).toEqual([]);
+    expect(notice.y - host.y).toBeGreaterThanOrEqual(HEADER_OFFSET);
+    // Below the notice the header is already cleared: the transcript only
+    // keeps its own top padding.
+    expect(start.y).toBeGreaterThanOrEqual(notice.y + notice.height);
+    expect(start.height).toBe(16);
+
+    const dismiss = page.getByRole('button', { name: 'Dismiss' });
+    const button = await dismiss.boundingBox();
+    expect(button).not.toBeNull();
+    // A touch target of at least 44px: 4px outside each corner of the 36px
+    // button still hits it.
+    const corners = [
+      { x: button!.x - 4, y: button!.y - 4 },
+      { x: button!.x + button!.width + 4, y: button!.y - 4 },
+      { x: button!.x - 4, y: button!.y + button!.height + 4 },
+      { x: button!.x + button!.width + 4, y: button!.y + button!.height + 4 },
+    ];
+    const hits = await page.evaluate(
+      (points) =>
+        points.map((point) =>
+          document
+            .elementFromPoint(point.x, point.y)
+            ?.closest('button')
+            ?.getAttribute('aria-label')
+        ),
+      corners
+    );
+    expect(hits).toEqual(['Dismiss', 'Dismiss', 'Dismiss', 'Dismiss']);
+
+    await dismiss.tap();
+    await expect(page.locator('[role="status"]')).toHaveCount(0);
+    await expect
+      .poll(async () => (await boxOf(page, '[data-transcript-start]')).height)
+      .toBe(HEADER_OFFSET + 16);
+    const after = await boxOf(page, '[data-transcript-start]');
+    expect(after.y).toBe(host.y);
+  });
+});

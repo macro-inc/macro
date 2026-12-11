@@ -1,7 +1,10 @@
 import { ChangesSplit } from '@app/features/changes/changes';
 import { SidePanel, useSidePanel } from '@components/app/side-panel';
+import { SplitPanelContext } from '@components/app/split-layout/context';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import type { JSX, ParentProps } from 'solid-js';
+import { createElementSize } from '@solid-primitives/resize-observer';
+import { createSignal, type JSX, type ParentProps, Show } from 'solid-js';
 import { AgentComposerRegion } from './AgentComposerRegion';
 
 function AgentPanelClearance(
@@ -21,6 +24,47 @@ function AgentPanelClearance(
     >
       {props.children}
     </div>
+  );
+}
+
+/**
+ * On touch the split header floats over the session, so banners start below
+ * it. The transcript then starts below the banners and must not clear the
+ * header again, or its first rows and pinned prompt sit a header lower.
+ */
+function SessionBanners(props: ParentProps<{ banners?: JSX.Element }>) {
+  const panel = useSplitPanel();
+  const [stack, setStack] = createSignal<HTMLElement>();
+  const size = createElementSize(stack);
+  const clearsHeader = () => isTouchDevice() && (size.height ?? 0) > 0;
+  return (
+    <>
+      <div
+        class="flex shrink-0 flex-col"
+        style={
+          clearsHeader()
+            ? { 'padding-top': `${panel?.contentOffsetTop() ?? 0}px` }
+            : undefined
+        }
+      >
+        <div ref={setStack} class="flex flex-col">
+          {props.banners}
+        </div>
+      </div>
+      <Show when={panel} fallback={props.children}>
+        {(current) => (
+          <SplitPanelContext.Provider
+            value={{
+              ...current(),
+              contentOffsetTop: () =>
+                clearsHeader() ? 0 : current().contentOffsetTop(),
+            }}
+          >
+            {props.children}
+          </SplitPanelContext.Provider>
+        )}
+      </Show>
+    </>
   );
 }
 
@@ -54,10 +98,11 @@ export function AgentBlockLayout(props: {
         {/* The Changes pane opens beside the transcript; closed, the
             transcript keeps the whole width. */}
         <ChangesSplit>
-          {props.banners}
-          <AgentPanelClearance class="flex min-h-0 flex-1 @min-[900px]/agent-session:pr-(--details-clearance)">
-            {props.transcript}
-          </AgentPanelClearance>
+          <SessionBanners banners={props.banners}>
+            <AgentPanelClearance class="flex min-h-0 flex-1 @min-[900px]/agent-session:pr-(--details-clearance)">
+              {props.transcript}
+            </AgentPanelClearance>
+          </SessionBanners>
           {/* The mobile composer owns the bottom accessory; the session
               suppresses app navigation while retaining safe-area padding. */}
           <AgentComposerRegion>
