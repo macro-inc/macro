@@ -705,8 +705,10 @@ pub trait TeamService<Provider: stripe_provider::StripeTypes>:
     /// added to the team directly (no invite), with the same billing /
     /// roles / channel side effects as `join_team`.
     ///
-    /// Returns the new team member, or None when no team matched or the
-    /// user is already on a team. Membership is not capped by plan or team size.
+    /// Returns the new team member, or None when no team matched, the
+    /// user's domain is a generic email provider (whatever a team stored),
+    /// or the user is already on a team. Membership is not capped by plan
+    /// or team size.
     fn try_join_team_by_domain(
         &self,
         user_id: &MacroUserIdStr<'_>,

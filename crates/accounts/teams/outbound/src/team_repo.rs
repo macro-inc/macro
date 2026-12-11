@@ -2156,7 +2156,7 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for TeamRepositoryImpl {
         .map_err(team_error)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip_all, err)]
     async fn get_team_id_by_domain(
         &self,
         user_id: &MacroUserIdStr<'_>,
