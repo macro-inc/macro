@@ -1281,6 +1281,9 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
       listInput,
     ]);
   });
+  const serviceRowIds = createMemo(() =>
+    search.serviceSearchResults().map((entity) => entity.id)
+  );
   const searchPages = advanceEmptyPages({
     scope: searchPagesScope,
     enabled: () =>
@@ -1298,10 +1301,9 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
     // The server's own rows: a page client filters empty is not one the
     // service cut short.
     rows: () =>
-      (search.isSearching()
-        ? search.serviceSearchResults()
-        : (itemsQueryData()?.entities ?? [])
-      ).map((entity) => entity.id),
+      search.isSearching()
+        ? serviceRowIds()
+        : (itemsQueryData()?.entities ?? []).map((entity) => entity.id),
     hasNextPage: () => searchPagesLeft(),
     loadMore: () =>
       search.isSearching()
@@ -1327,11 +1329,15 @@ export const createSoupViewState = (props: SoupViewContextProviderProps) => {
 
   // While a new search reads on through pages that held none of its rows,
   // the last search's rows stay on screen, as they do while it loads.
-  const readsOnWithoutRows = () =>
-    readsOnEmptyPages() &&
-    search.isSearching() &&
-    searchPages.isFetching() &&
-    search.serviceSearchResults().length === 0;
+  // A memo: every page read flips `isFetching`, and without one the whole
+  // list is rebuilt on each flip while this stays false.
+  const readsOnWithoutRows = createMemo(
+    () =>
+      readsOnEmptyPages() &&
+      search.isSearching() &&
+      searchPages.isFetching() &&
+      search.serviceSearchResults().length === 0
+  );
   // The operators and the request of the search whose rows are on screen,
   // set below once a search's rows are current.
   const [foundWith, setFoundWith] = createSignal(untrack(searchParts));
