@@ -300,6 +300,7 @@ export class Suggestion {
    * changed since it was read: read it again. For the user's own agent; a
    * generation session gets a 403.
    *
+   * @experimental enable-suggestions
    * @write
    */
   async accept(): Promise<void> {
@@ -316,6 +317,7 @@ export class Suggestion {
    * suggestion is dismissed with it. For the user's own agent; a generation
    * session gets a 403.
    *
+   * @experimental enable-suggestions
    * @write
    */
   async dismiss(): Promise<void> {
@@ -335,6 +337,7 @@ export class Suggestion {
    * has, then the user runs it again from the app. For the user's own agent; a
    * generation session gets a 403.
    *
+   * @experimental enable-suggestions
    * @write
    */
   async restore(): Promise<void> {
@@ -351,6 +354,7 @@ export class Suggestion {
    * for the user to run again from the app. With no run under way nothing
    * changes. For the user's own agent; a generation session gets a 403.
    *
+   * @experimental enable-suggestions
    * @destructive
    */
   async stopRun(): Promise<void> {
@@ -366,6 +370,7 @@ export class Suggestion {
    * topic or items, with a `reason`. Only a suggestions generation session may; its kind,
    * run mode and action never change. Routine suggestions aren't rewritten.
    *
+   * @experimental enable-suggestions
    * @write
    */
   async rewrite(changes: SuggestionChanges): Promise<SuggestionWriteOutcome> {
@@ -388,6 +393,7 @@ export class Suggestion {
    * `macro.email.createDraft({thread, replyingTo, ...}, await thread.link())`.
    * Nothing is sent.
    *
+   * @experimental enable-suggestions
    * @write
    */
   async attachDraft(
@@ -410,6 +416,7 @@ export class Suggestion {
    * a suggestions generation session may. Suggesting its `dedupKey` again brings
    * it back.
    *
+   * @experimental enable-suggestions
    * @write
    */
   async retire(reason: string): Promise<SuggestionWriteOutcome> {

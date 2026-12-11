@@ -30,6 +30,7 @@ export class ArtifactNamespace {
   /**
    * Create an artifact with its first version, shared with nobody.
    *
+   * @experimental enable-artifacts
    * @write
    */
   create(

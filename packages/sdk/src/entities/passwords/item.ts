@@ -213,6 +213,8 @@ export class PasswordItem<Attribution extends AgentAttribution = AgentWake> {
   /**
    * Disclose one field for copying. Values never belong in model context.
    *
+   * @experimental enable-passwords-v1
+   * @experimental enable-agent-teammates
    * @readonly
    */
   async disclose(
@@ -239,6 +241,8 @@ export class PasswordItem<Attribution extends AgentAttribution = AgentWake> {
   /**
    * The current verification code of a login or verification-code item.
    *
+   * @experimental enable-passwords-v1
+   * @experimental enable-agent-teammates
    * @readonly
    */
   async verificationCode(
@@ -258,6 +262,8 @@ export class PasswordItem<Attribution extends AgentAttribution = AgentWake> {
    * Notes and custom fields are kept exactly. A retry with the same
    * `operationId` returns the accepted result.
    *
+   * @experimental enable-passwords-v1
+   * @experimental enable-agent-teammates
    * @destructive
    */
   async update(
@@ -302,6 +308,8 @@ export class PasswordItem<Attribution extends AgentAttribution = AgentWake> {
   /**
    * Enroll a base32 verification-code seed on a login item this agent created.
    *
+   * @experimental enable-passwords-v1
+   * @experimental enable-agent-teammates
    * @write
    */
   async setVerificationSeed(
@@ -329,6 +337,8 @@ export class PasswordItem<Attribution extends AgentAttribution = AgentWake> {
   /**
    * Ask the item's managers for access; deduplicated while pending.
    *
+   * @experimental enable-passwords-v1
+   * @experimental enable-agent-teammates
    * @write
    */
   async requestAccess(
@@ -349,6 +359,8 @@ export class PasswordItem<Attribution extends AgentAttribution = AgentWake> {
   /**
    * This agent's own request state for the item.
    *
+   * @experimental enable-passwords-v1
+   * @experimental enable-agent-teammates
    * @readonly
    */
   async accessRequest(

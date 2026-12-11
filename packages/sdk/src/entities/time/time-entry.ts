@@ -139,6 +139,7 @@ export class TimeEntry extends MacroEntity<TimeEntryRecord> {
    * follows. Fields left out stay; `note: null` removes the note. Throws
    * `NotTimeEntryAuthorError` on someone else's entry.
    *
+   * @experimental enable-time-tracking
    * @write
    * @idempotent
    */
@@ -176,6 +177,7 @@ export class TimeEntry extends MacroEntity<TimeEntryRecord> {
    * Delete your own entry: only its author can, and the task's Time logged
    * drops by its length. Throws `NotTimeEntryAuthorError` on someone else's.
    *
+   * @experimental enable-time-tracking
    * @destructive
    * @idempotent
    */

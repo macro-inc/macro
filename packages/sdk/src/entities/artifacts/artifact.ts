@@ -141,7 +141,11 @@ export class Artifact extends Document {
     return new Artifact(client, id);
   }
 
-  /** Create an artifact with its first version, shared with nobody. */
+  /**
+   * Create an artifact with its first version, shared with nobody.
+   *
+   * @experimental enable-artifacts
+   */
   static async create(
     client: MacroClient,
     opts: ArtifactPageOptions & { name: string; project?: Project },
@@ -260,6 +264,7 @@ export class Artifact extends Document {
    * version the change was made from (the current one when omitted); if
    * someone saved after it, the publish is refused and nothing changes.
    *
+   * @experimental enable-artifacts
    * @write
    */
   async publish(
@@ -287,6 +292,7 @@ export class Artifact extends Document {
   /**
    * Save an old version again as the newest. History is kept.
    *
+   * @experimental enable-artifacts
    * @write
    */
   async restoreVersion(

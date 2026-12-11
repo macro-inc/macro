@@ -155,6 +155,12 @@ const owner = await doc.owner();
 const email = await owner.email();
 ```
 
+### Experimental APIs
+
+Methods, classes, and types annotated with `@experimental <feature-flag-name>` in their JSDoc are gated behind that feature flag on Macro's backend.
+
+APIs marked `@experimental` might not show up on the frontend or be generally available yet, can fail with `403`/`404` when the flag is off for your account, and may change or be removed before general availability. Use them with caution.
+
 ### Forms
 
 Forms collect answers into a table. Respondents can read questions and submit
@@ -1345,6 +1351,10 @@ support by adding a wrapper to the appropriate model. Every wrapped generated
 method also needs a hand-assigned display verb in `src/utils/verbs.ts`; choose a
 read verb for a POST that only reads. Coverage fails for missing or stale verb
 entries as well as uncovered endpoints.
+
+## Feature-flagged APIs (`@experimental`)
+
+Tag any SDK method, class, property, or type that is gated behind a feature flag with `@experimental <feature-flag-name>` in its JSDoc (repeat the tag if multiple flags apply). Every `<feature-flag-name>` must match a key declared in the repository's root `feature-flags.json` (the source of truth served locally by flagPig and checked against PostHog in CI). `checks/checks/python/sdk_experimental_flags.py` (run by `just check` and CI) and `tests/experimental-flags.test.ts` fail on missing, malformed, or undeclared flags, and flagPig surfaces SDK-annotated methods alongside each flag in its dashboard and `just flagpig list` / `get`. Remove the `@experimental` tag in the same change that removes a flag from `feature-flags.json`.
 
 ## Events
 

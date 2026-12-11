@@ -149,3 +149,35 @@ test('the @readonly read hint never marks members readonly that the source does 
   expect(definition.match(/readonly/gi)).toEqual(['readonly']);
   expect(definition).toMatch(/`id` \| `readonly` \|/);
 });
+
+test('@experimental <flag> tags render clearly in Markdown and HTML without warnings', async () => {
+  const notificationsMd = await readFile(
+    new URL(
+      'src/entities/notifications/namespace/classes/NotificationNamespace.md',
+      pages
+    ),
+    'utf8'
+  );
+  expect(notificationsMd).toContain('#### Experimental');
+  expect(notificationsMd).toContain(
+    'Gated behind feature flag `enable-agent-notifications`. May not appear in the frontend or be generally available yet; use with caution.'
+  );
+
+  const notificationsHtml = await readFile(
+    new URL(
+      'html/classes/src_entities_notifications_namespace.NotificationNamespace.html',
+      output
+    ),
+    'utf8'
+  );
+  expect(notificationsHtml).toContain('Experimental');
+  expect(notificationsHtml).toContain('enable-agent-notifications');
+
+  const passwordsMd = await readFile(
+    new URL('src/entities/passwords/namespace/classes/AgentVault.md', pages),
+    'utf8'
+  );
+  expect(passwordsMd).toContain(
+    'Gated behind feature flags `enable-passwords-v1`, `enable-agent-teammates`.'
+  );
+});

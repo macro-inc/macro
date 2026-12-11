@@ -169,6 +169,7 @@ export class NotificationNamespace {
    * tell the user so, and do not request access to `link`, which is not what
    * is missing.
    *
+   * @experimental enable-agent-notifications
    * @write
    *
    * @example

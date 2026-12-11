@@ -399,7 +399,9 @@ cohorts, per-user targeting or variants.
 - **CLI** (for agents too: non-interactive, `--json` on every command):
   `just flagpig list | get <key> | set <key> on|off | unset <key> | status |
   url`, plus `--instance <name>` for a named stack. `unset` returns a flag to
-  its declared `local` value. Exit codes: 0 done, 1 refused (undeclared flag),
+  its declared `local` value. `list`, `get`, and the dashboard also surface any
+  SDK methods annotated with `@experimental <key>` (as `sdkExperimental` in
+  `--json` output). Exit codes: 0 done, 1 refused (undeclared flag),
   2 usage, 3 flagPig not answering (stack down).
 - **No PostHog:** flagPig serves `feature-flags.json`'s `local` values and
   your local edits, nothing else; it never reads or writes PostHog. Drift

@@ -63,7 +63,13 @@ export function parse(args: string[]): Command {
 }
 
 type Json = Record<string, unknown>;
-type FlagDetail = { enabled: boolean; source: string; local?: boolean; description?: string };
+type FlagDetail = {
+  enabled: boolean;
+  source: string;
+  local?: boolean;
+  description?: string;
+  sdkExperimental?: string[];
+};
 
 async function call(base: string, method: string, path: string, body?: unknown): Promise<Json> {
   const response = await fetch(new URL(path, base), {
@@ -95,16 +101,23 @@ export async function run(
     case 'list': {
       const data = await flags(base);
       const width = Math.max(4, ...Object.keys(data.flags).map((key) => key.length));
-      const lines = Object.entries(data.flags).map(
-        ([key, f]) => `${key.padEnd(width)}  ${onOffText(f.enabled).padEnd(3)}  ${f.source.padEnd(8)}  local ${onOffText(f.local)}`
-      );
+      const lines = Object.entries(data.flags).map(([key, f]) => {
+        const sdk = f.sdkExperimental?.length
+          ? `  sdk @experimental (${f.sdkExperimental.length})`
+          : '';
+        return `${key.padEnd(width)}  ${onOffText(f.enabled).padEnd(3)}  ${f.source.padEnd(8)}  local ${onOffText(f.local)}${sdk}`;
+      });
       return { json: data, text: lines.join('\n') };
     }
     case 'get': {
       const found = (await flags(base)).flags[command.key];
       if (!found) throw new CliError(`${command.key} is not declared in feature-flags.json`, EXIT.refused);
       const json = { key: command.key, ...found };
-      return { json, text: `${command.key} ${onOffText(found.enabled)} (${found.source}; local ${onOffText(found.local)})` };
+      const summary = `${command.key} ${onOffText(found.enabled)} (${found.source}; local ${onOffText(found.local)})`;
+      const text = found.sdkExperimental?.length
+        ? `${summary}\nsdk @experimental: ${found.sdkExperimental.join(', ')}`
+        : summary;
+      return { json, text };
     }
     case 'set': {
       const json = await call(base, 'PUT', flag(command.key), { enabled: command.enabled });

@@ -5,6 +5,8 @@ import type { Store } from './store';
 export type ServerOptions = {
   store: Store;
   dashboard: string;
+  /** SDK symbols annotated with `@experimental <flag>`, keyed by flag name. */
+  sdkExperimental?: Readonly<Record<string, readonly string[]>>;
 };
 
 const CORS = {
@@ -55,13 +57,24 @@ export function createHandler(options: ServerOptions): (request: Request) => Pro
     if (path === '/healthz' && method === 'GET') return json({ ok: true });
 
     if (path === '/api/flags' && method === 'GET') {
-      // `?detail=1` (the dashboard, the CLI) adds each flag's source, local value
-      // and description.
+      // `?detail=1` (the dashboard, the CLI) adds each flag's source, local
+      // value, description, and any SDK `@experimental` symbols referencing it.
       const detail = url.searchParams.get('detail') === '1';
       const flags = Object.fromEntries(
         Object.entries(store.flags()).map(([key, flag]) => {
           const { local, description } = store.declared[key];
-          return [key, detail ? { ...flag, local, description } : flag.enabled];
+          const sdk = options.sdkExperimental?.[key];
+          return [
+            key,
+            detail
+              ? {
+                  ...flag,
+                  local,
+                  description,
+                  ...(sdk?.length ? { sdkExperimental: [...sdk] } : {}),
+                }
+              : flag.enabled,
+          ];
         })
       );
       return json({ flags });

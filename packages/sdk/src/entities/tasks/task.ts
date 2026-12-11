@@ -470,6 +470,7 @@ export class Task extends Document {
    * @example
    * await task.logTime({ minutes: 90, date: '2026-11-20', note: 'Review' });
    *
+   * @experimental enable-time-tracking
    * @write
    */
   logTime(opts: LogTimeOptions): Promise<TimeEntry> {
@@ -504,6 +505,7 @@ export class Task extends Document {
    * work from one of your planned sessions, start it from the session
    * (`plannedSession.startTimer()`), so the entry replaces it.
    *
+   * @experimental enable-time-tracking
    * @write
    */
   startTimer(opts?: StartTimerOptions): Promise<TimerStart> {
@@ -524,6 +526,7 @@ export class Task extends Document {
    *   end: new Date('2026-12-04T16:00:00-05:00'),
    * });
    *
+   * @experimental enable-time-tracking
    * @write
    */
   planTime(opts: PlanTimeOptions): Promise<PlannedSession> {

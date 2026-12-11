@@ -142,6 +142,7 @@ export class CrmMergeNamespace {
    * Review merging companies into the one that stays, without changing
    * anything.
    *
+   * @experimental enable-crm-merge
    * @readonly
    */
   async previewCompanies(merge: CrmCompanyMerge): Promise<CrmMergePreview> {
@@ -183,6 +184,7 @@ export class CrmMergeNamespace {
    * companies into the one that stays, exactly as reviewed, with `people`
    * when the review listed `peopleMerges`. It can't be undone.
    *
+   * @experimental enable-crm-merge
    * @destructive
    * @idempotent
    */
@@ -222,6 +224,7 @@ export class CrmMergeNamespace {
    * Review merging people (contacts) into the one that stays, without
    * changing anything.
    *
+   * @experimental enable-crm-merge
    * @readonly
    */
   async previewContacts(merge: CrmContactMerge): Promise<CrmMergePreview> {
@@ -241,6 +244,7 @@ export class CrmMergeNamespace {
    * (contacts) into the one that stays, exactly as reviewed. It can't be
    * undone.
    *
+   * @experimental enable-crm-merge
    * @destructive
    * @idempotent
    */

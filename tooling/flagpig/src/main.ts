@@ -6,7 +6,9 @@
 // or off on every start, as local values.
 
 import { readFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { DEFAULT_PATH, readDeclarations } from './declared';
+import { readSdkExperimental } from '../../../packages/sdk/scripts/experimental-flags';
 import { createHandler } from './server';
 import { Store, startupFlags } from './store';
 
@@ -22,6 +24,18 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 const declaredPath = process.env.FLAGPIG_DECLARED || DEFAULT_PATH;
 const declared = readDeclarations(declaredPath);
+const sdkSrcPath = process.env.FLAGPIG_SDK_SRC || join(dirname(declaredPath), 'packages/sdk/src');
+const allSdkExperimental = readSdkExperimental(sdkSrcPath);
+const sdkExperimental: Record<string, string[]> = {};
+for (const [key, symbols] of Object.entries(allSdkExperimental)) {
+  if (key in declared) {
+    sdkExperimental[key] = symbols;
+  } else {
+    console.warn(
+      `flagpig: SDK @experimental references undeclared flag ${key} (${symbols.join(', ')})`
+    );
+  }
+}
 
 const store = new Store(statePath, declared);
 store.putLocal(startupFlags(process.env));
@@ -35,7 +49,11 @@ const dashboard = readFileSync(new URL('../dashboard.html', import.meta.url), 'u
 // default bridge is off) and isn't reliably discoverable from here. The API
 // is unauthenticated, so this assumes a dev machine whose LAN or tailnet
 // peers are trusted, as with the stack's other host ports.
-const server = Bun.serve({ port, hostname: '0.0.0.0', fetch: createHandler({ store, dashboard }) });
+const server = Bun.serve({
+  port,
+  hostname: '0.0.0.0',
+  fetch: createHandler({ store, dashboard, sdkExperimental }),
+});
 console.log(
   `flagpig: listening on :${server.port}, state ${statePath}, ${Object.keys(declared).length} declared flags from ${declaredPath}`
 );

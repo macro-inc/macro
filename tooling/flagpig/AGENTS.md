@@ -7,11 +7,12 @@ instead of PostHog. Design and user guide: the Feature flags section of
 
 ## Scope
 
-- Owns: the HTTP API (`src/server.ts`), persisted state and precedence
-  (`src/store.ts`), the declared flags reader (`src/declared.ts`, over the
-  root `feature-flags.json`), the dashboard (`dashboard.html`, no build step) and
-  `just flagpig` (`src/cli.ts`; its commands, `--json` and exit codes are in
-  the `feature-flags` skill, section 7).
+- Owns: HTTP API (`src/server.ts`), persisted state (`src/store.ts`),
+  declared flags (`src/declared.ts`, root `feature-flags.json`), SDK
+  `@experimental` surfacing (reads `packages/sdk/scripts/experimental-flags.ts`,
+  shown on `?detail=1`, dashboard, and `just flagpig list`/`get`), dashboard
+  (`dashboard.html`, no build step), and `just flagpig` (`src/cli.ts`; contract
+  in `feature-flags` skill §7).
 - Not here: the stack wiring (a host process, not a container) →
   `tooling/xtask/crates/xtask_local/src/local/flagpig.rs`; the frontend-only
   dev server's own flagPig → `apps/web/scripts/standalone-flagpig.ts`;

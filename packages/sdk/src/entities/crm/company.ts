@@ -296,6 +296,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
    * Refused (403) while private records are off for you.
    *
    * @internal
+   * @experimental enable-crm-private-records
    * @write
    * @idempotent
    * @mcp-exclude Only the person's own request may change who sees a record; the server refuses programs acting for them.

@@ -142,6 +142,7 @@ export class PlannedSession extends MacroEntity<PlannedSessionRecord> {
    * Move or resize the session: give its new `start` and `end`, both in the
    * user's time zone when they name a time of day.
    *
+   * @experimental enable-time-tracking
    * @write
    * @idempotent
    */
@@ -171,6 +172,7 @@ export class PlannedSession extends MacroEntity<PlannedSessionRecord> {
   /**
    * Remove the session, undoing `task.planTime`. No logged time changes.
    *
+   * @experimental enable-time-tracking
    * @destructive
    * @idempotent
    */
@@ -189,6 +191,7 @@ export class PlannedSession extends MacroEntity<PlannedSessionRecord> {
    * entry with its span and length replaces it. Needs edit access to the
    * task. Logging it again returns the same entry.
    *
+   * @experimental enable-time-tracking
    * @write
    * @idempotent
    */
@@ -216,6 +219,7 @@ export class PlannedSession extends MacroEntity<PlannedSessionRecord> {
    * entry the timer saves when stopped replaces the session. Otherwise as
    * `task.startTimer`, which stops and saves any timer already running.
    *
+   * @experimental enable-time-tracking
    * @write
    */
   async startTimer(opts?: StartTimerOptions): Promise<TimerStart> {

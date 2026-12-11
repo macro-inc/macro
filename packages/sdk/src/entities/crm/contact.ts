@@ -278,6 +278,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /** Replace phone numbers; include country codes.
+   * @experimental enable-crm-phone-numbers
    * @write
    * @idempotent
    */
@@ -291,6 +292,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /** Clear phone numbers.
+   * @experimental enable-crm-phone-numbers
    * @destructive
    * @idempotent
    */
@@ -322,6 +324,7 @@ export class Contact extends PropertiedEntity<ContactDetail> {
    * Refused (403) while private records are off for you.
    *
    * @internal
+   * @experimental enable-crm-private-records
    * @write
    * @idempotent
    * @mcp-exclude Only the person's own request may change who sees a record; the server refuses programs acting for them.

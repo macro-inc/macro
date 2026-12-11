@@ -1,9 +1,13 @@
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { EXIT, options, parse, run } from './cli';
 import type { Declarations } from './declared';
+import {
+  parseSdkExperimentalFromSource,
+  readSdkExperimental,
+} from '../../../packages/sdk/scripts/experimental-flags';
 import { createHandler } from './server';
 import { readLocal, Store, startupFlags } from './store';
 
@@ -171,6 +175,103 @@ describe('CLI', () => {
       await expect(run(base, '', { kind: 'set', key: 'nope', enabled: true })).rejects.toMatchObject({ code: EXIT.refused });
       await run(base, '', { kind: 'set', key: 'enable-b', enabled: true });
       expect((await run(base, '', { kind: 'get', key: 'enable-b' })).json).toMatchObject({ key: 'enable-b', enabled: true, source: 'local' });
+    } finally {
+      server.stop(true);
+    }
+  });
+});
+
+describe('SDK @experimental integration', () => {
+  test('extracts @experimental symbols from SDK sources and ignores tests and non-tags', () => {
+    const sdkSrc = join(dir, 'sdk-src');
+    mkdirSync(join(sdkSrc, 'entities/example'), { recursive: true });
+    writeFileSync(
+      join(sdkSrc, 'entities/example/namespace.ts'),
+      `export class ExampleNamespace {
+        /**
+         * First method.
+         * @experimental enable-a
+         */
+        async first() {}
+
+        /**
+         * Two flags.
+         * @experimental enable-a
+         * @experimental enable-b
+         */
+        async both() {}
+      }
+      // @experimental enable-a
+      export const str = "/** @experimental enable-b */";`
+    );
+    writeFileSync(
+      join(sdkSrc, 'entities/example/namespace.test.ts'),
+      `/** @experimental enable-b */\nexport const ignored = 1;`
+    );
+
+    expect(readSdkExperimental(sdkSrc)).toEqual({
+      'enable-a': ['ExampleNamespace.both', 'ExampleNamespace.first'],
+      'enable-b': ['ExampleNamespace.both'],
+    });
+    expect(readSdkExperimental(join(dir, 'missing'))).toEqual({});
+    expect(
+      parseSdkExperimentalFromSource('/** @experimental */\nexport function f() {}', 'f.ts')
+    ).toEqual([]);
+    expect(
+      parseSdkExperimentalFromSource(
+        `export class Closed { a() {} }
+        export interface LaterOptions {
+          /** @experimental enable-a */
+          optionalField?: string;
+        }
+        /** @experimental enable-b */
+        export async function topHelper() {}`,
+        'fallback.ts'
+      )
+    ).toEqual([
+      { flag: 'enable-a', symbol: 'LaterOptions.optionalField' },
+      { flag: 'enable-b', symbol: 'topHelper' },
+    ]);
+  });
+
+  test('exposes sdkExperimental only on ?detail=1 and surfaces it in CLI list and get', async () => {
+    const sdkExperimental = { 'enable-a': ['ExampleNamespace.first', 'ExampleNamespace.second'] };
+    const server = Bun.serve({
+      port: 0,
+      fetch: createHandler({
+        store: new Store(statePath, declared),
+        dashboard: '',
+        sdkExperimental,
+      }),
+    });
+    try {
+      const base = `http://localhost:${server.port}/`;
+      const plain = await fetch(`${base}api/flags`).then((r) => r.json());
+      expect(plain).toEqual({ flags: { 'connect-v2': false, 'enable-a': true, 'enable-b': false } });
+
+      const detailed = await fetch(`${base}api/flags?detail=1`).then((r) => r.json());
+      expect(detailed.flags['enable-a']).toEqual({
+        enabled: true,
+        source: 'declared',
+        local: true,
+        description: 'A.',
+        sdkExperimental: ['ExampleNamespace.first', 'ExampleNamespace.second'],
+      });
+      expect(detailed.flags['enable-b']).toEqual({
+        enabled: false,
+        source: 'declared',
+        local: false,
+        description: 'B.',
+      });
+
+      const listRes = await run(base, '', { kind: 'list' });
+      expect(listRes.text).toContain('sdk @experimental (2)');
+      const getRes = await run(base, '', { kind: 'get', key: 'enable-a' });
+      expect(getRes.text).toContain('sdk @experimental: ExampleNamespace.first, ExampleNamespace.second');
+      expect(getRes.json).toMatchObject({
+        key: 'enable-a',
+        sdkExperimental: ['ExampleNamespace.first', 'ExampleNamespace.second'],
+      });
     } finally {
       server.stop(true);
     }

@@ -155,6 +155,7 @@ export class SuggestionNamespace {
    * most that many open ones and no done ones. For the user's own agent; a
    * generation session gets a 403.
    *
+   * @experimental enable-suggestions
    * @readonly
    * @example
    * const suggestions = await macro.suggestions.list({ limit: 5 });
@@ -178,6 +179,7 @@ export class SuggestionNamespace {
   /**
    * Every suggestion of the user's, open or not, and how many more may be added. Only a suggestions generation session may.
    *
+   * @experimental enable-suggestions
    * @readonly
    */
   async review(): Promise<SuggestionsReview> {
@@ -204,6 +206,7 @@ export class SuggestionNamespace {
    * open one is updated in place, a retired one comes back, and a dismissed
    * one comes back only with a `reason`. Its kind never changes.
    *
+   * @experimental enable-suggestions
    * @write
    * @example
    * const outcome = await macro.suggestions.suggest({
@@ -235,6 +238,7 @@ export class SuggestionNamespace {
    * or replace the name and reason of the one with the same `key`. Then give suggestions its key as `topic`.
    * Only a suggestions generation session may.
    *
+   * @experimental enable-suggestions
    * @write
    * @example
    * const outcome = await macro.suggestions.nameTopic({
@@ -287,6 +291,7 @@ export class SuggestionNamespace {
    * address. A later call replaces it. When `ok` is false, fix what `problems`
    * says and call it again. Any other session gets a 403.
    *
+   * @experimental enable-suggestions
    * @write
    * @example
    * const outcome = await macro.suggestions.reportRun('Compared 3 quotes · Nothing was sent');

@@ -89,6 +89,8 @@ export class CredentialRequest {
   /**
    * Read the request's current state; only the asking agent may.
    *
+   * @experimental enable-passwords-v1
+   * @experimental enable-agent-teammates
    * @readonly
    */
   async refresh(): Promise<CredentialRequest> {

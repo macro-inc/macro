@@ -27,3 +27,6 @@ bundles, tool catalogs and backend artifacts in their own build packages.
 - Keep `expandObjects` enabled so object alias declarations show concrete fields.
 - TypeDoc consumes `@readonly` (the SDK's read hint for agent permissions) and sets the
   readonly flag; `renderSdkDocs` clears that flag on anything not `readonly` in source.
+- `@experimental <feature-flag-name>` is configured as a block tag (removed from TypeDoc's
+  default `modifierTags`); `renderSdkDocs` validates its flag key syntax and formats the
+  experimental warning for both the public reference and `packages/code-mode-sdk`.

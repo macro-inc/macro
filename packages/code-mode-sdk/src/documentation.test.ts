@@ -339,3 +339,37 @@ it('external chats and WhatsApp are their own entities without pairing methods',
   expect(index('whatsapp')).not.toContain('whatsappConnect');
   expect(index('channels')).not.toContain('WhatsAppNamespace');
 });
+
+describe('@experimental feature flag documentation', () => {
+  it('preserves full experimental notices on symbols without bloating compact entity indexes', () => {
+    const pages = fixturePages();
+    pages.set(
+      'src/entities/example/namespace/classes/ExampleNamespace.md',
+      NAMESPACE.replace(
+        'Create an example. It is shared.',
+        'Create an example. It is shared.\n\n#### Experimental\n\nGated behind feature flags `enable-alpha`, `enable-beta`. May not appear in the frontend or be generally available yet; use with caution.'
+      )
+    );
+    const { entities, symbols } = pack(pages);
+    expect(entities[0]?.index).toContain(
+      '- `ExampleNamespace.create`: create(opts): Promise<Example> — Create an example.'
+    );
+    expect(symbols['ExampleNamespace.create']).toContain('#### Experimental');
+    expect(symbols['ExampleNamespace.create']).toContain(
+      'Gated behind feature flags `enable-alpha`, `enable-beta`.'
+    );
+  });
+
+  it('preserves real @experimental flag notices on generated code-mode symbols', async () => {
+    const docs = JSON.parse(await readFile(artifact, 'utf8')) as SdkDocs;
+    expect(docs.symbols['NotificationNamespace.send']).toContain(
+      '#### Experimental'
+    );
+    expect(docs.symbols['NotificationNamespace.send']).toContain(
+      'Gated behind feature flag `enable-agent-notifications`.'
+    );
+    expect(docs.symbols['Label.rename']).toContain(
+      'Gated behind feature flag `enable-email-label-management`.'
+    );
+  });
+});

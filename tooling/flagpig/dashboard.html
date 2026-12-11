@@ -57,6 +57,7 @@
   .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 9px; border-radius: 99px; background: color-mix(in oklch, var(--c) 14%, transparent); color: var(--c); }
   .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
   .local { --c: var(--violet); } .declared { --c: var(--green); }
+  .sdk-tag { display: inline-block; margin-left: 8px; font: 11px var(--mono); padding: 1px 6px; border-radius: 99px; background: color-mix(in oklch, var(--amber) 14%, transparent); color: var(--amber); vertical-align: 1px; }
   .icon[hidden] { display: none; }
   .icon.reset:hover { color: var(--accent); background: color-mix(in oklch, var(--accent) 12%, transparent); }
   .desc { display: block; font: 12px var(--sans); color: var(--ink-subtle); word-break: normal; }
@@ -195,9 +196,12 @@
     $('n-local').textContent = all.filter((f) => f.source === 'local').length;
     renderChips();
     const query = $('search').value.trim().toLowerCase();
-    const keys = Object.keys(flags).filter((key) =>
-      (key.toLowerCase().includes(query) || (flags[key].description ?? '').toLowerCase().includes(query))
-      && matches(flags[key], filters.state, filters.source));
+    const keys = Object.keys(flags).filter((key) => {
+      const f = flags[key];
+      const sdkText = f.sdkExperimental?.length ? `sdk @experimental ${f.sdkExperimental.join(' ')}` : '';
+      return (key.toLowerCase().includes(query) || (f.description ?? '').toLowerCase().includes(query) || sdkText.toLowerCase().includes(query))
+        && matches(f, filters.state, filters.source);
+    });
     $('empty').hidden = keys.length > 0;
     $('empty-text').textContent = all.length
       ? 'No flags match. Clear the search or filters.'
@@ -209,12 +213,25 @@
         <span class="state">${flag.enabled ? 'on' : 'off'}</span>
         <span style="display:flex;gap:6px;align-items:center"><button class="switch" role="switch"></button>
         <button class="icon reset" title="Back to the declared local value" aria-label="Reset ${key}" ${flag.source === 'local' ? '' : 'hidden'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5"/></svg></button></span>`;
-      li.querySelector('.key').textContent = key;
+      const keyEl = li.querySelector('.key');
+      keyEl.textContent = key;
+      if (flag.sdkExperimental?.length) {
+        const tag = document.createElement('span');
+        tag.className = 'sdk-tag';
+        tag.textContent = `SDK @experimental (${flag.sdkExperimental.length})`;
+        keyEl.append(tag);
+      }
       if (flag.description) {
         const desc = document.createElement('span');
         desc.className = 'desc';
         desc.textContent = `${flag.description} Local value ${flag.local ? 'on' : 'off'}.`;
-        li.querySelector('.key').append(desc);
+        keyEl.append(desc);
+      }
+      if (flag.sdkExperimental?.length) {
+        const sdk = document.createElement('span');
+        sdk.className = 'desc';
+        sdk.textContent = `SDK: ${flag.sdkExperimental.join(', ')}`;
+        keyEl.append(sdk);
       }
       li.querySelector('.reset').addEventListener('click', () =>
         act(() => call('POST', `api/flags/${encodeURIComponent(key)}/reset`), (r) => `${key} back to its local value, ${r.enabled ? 'on' : 'off'}`));

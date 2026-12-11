@@ -287,12 +287,14 @@ in CI and in the hourly drift run on `main`.
 
 ## 6. Remove it: the file and PostHog, in one change
 
-When a flag is fully rolled out, delete the `defineFlag`, every reader, the
-off path and its `feature-flags.json` entry (and its line in
-`feature_flag_readers.py`'s `UNREAD`, if it is there) in one change, and
-delete the PostHog flag with the same key when that change merges (before,
-every other PR's PostHog check fails; after, the drift run alerts until both
-are gone). An agent deletes it with the admin key:
+When a flag is fully rolled out, delete the `defineFlag`, every reader, any
+`@experimental <key>` JSDoc tags in `packages/sdk/src/` (checked by
+`checks/checks/python/sdk_experimental_flags.py`), the off path and its
+`feature-flags.json` entry (and its line in `feature_flag_readers.py`'s
+`UNREAD`, if it is there) in one change, and delete the PostHog flag with the
+same key when that change merges (before, every other PR's PostHog check fails;
+after, the drift run alerts until both are gone). An agent deletes it with the
+admin key:
 
 ```sh
 key=enable-foo
@@ -317,7 +319,7 @@ dashboard: every command is non-interactive, takes `--instance <name>` and
 as section 2 says (a running stack picks it up on its next start).
 
 ```sh
-just flagpig --json get enable-foo        # {"key","enabled","source","local","description"}
+just flagpig --json get enable-foo        # {"key","enabled","source","local","description","sdkExperimental"?}
 just flagpig set enable-foo on            # your value wins until unset or a fresh state file
 just flagpig unset enable-foo             # back to feature-flags.json's local value
 just flagpig list                         # every flag; add --json to parse

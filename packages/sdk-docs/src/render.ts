@@ -23,6 +23,8 @@ export interface AgentNotes {
 
 const AGENT_TAGS: readonly `@${string}`[] = ['@routing', '@agent'];
 
+const FLAG_KEY_RE = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
 /**
  * The hint tags `packages/sdk-mcp` turns methods into MCP operations with,
  * also omitted from the public reference. `@readonly` is one of them too,
@@ -89,8 +91,16 @@ export async function renderSdkDocs(
     basePath: sdk,
     tsconfig: join(sdk, 'tsconfig.json'),
     plugin: ['typedoc-plugin-markdown'],
-    blockTags: [...OptionDefaults.blockTags, ...AGENT_TAGS, ...MCP_BLOCK_TAGS],
-    modifierTags: [...OptionDefaults.modifierTags, ...MCP_MODIFIER_TAGS],
+    blockTags: [
+      ...OptionDefaults.blockTags,
+      '@experimental',
+      ...AGENT_TAGS,
+      ...MCP_BLOCK_TAGS,
+    ],
+    modifierTags: [
+      ...OptionDefaults.modifierTags.filter((tag) => tag !== '@experimental'),
+      ...MCP_MODIFIER_TAGS,
+    ],
     name: 'Macro SDK',
     readme: join(root, 'packages/sdk-docs/pages/home.md'),
     exclude: ['**/*.test.ts', '**/*.spec.ts', '**/__tests__/**'],
@@ -122,6 +132,7 @@ export async function renderSdkDocs(
   if (!project) throw new Error('TypeDoc could not convert the public SDK.');
   const notes = takeAgentNotes(project, Comment, ReflectionKind);
   removeMcpTags(project);
+  formatExperimentalTags(project, Comment);
   keepSourceReadonly(project, readonlyInSource, ReflectionFlag);
   // TypeDoc only warns when it cannot clear old output. Fail here so callers
   // never consume stale files left behind by a failed render.
@@ -139,6 +150,71 @@ function removeMcpTags(project: TypeDoc.ProjectReflection) {
     for (const tag of MCP_MODIFIER_TAGS) own.modifierTags.delete(tag);
     own.blockTags = own.blockTags.filter(
       (block) => !MCP_BLOCK_TAGS.includes(block.tag)
+    );
+  }
+}
+
+/**
+ * Validate and format `@experimental <feature-flag-name>` block tags so both
+ * the public reference and code-mode documentation surface the flag key and
+ * availability warning clearly.
+ */
+function formatExperimentalTags(
+  project: TypeDoc.ProjectReflection,
+  comment: typeof TypeDoc.Comment
+) {
+  for (const reflection of Object.values(project.reflections)) {
+    const own = reflection.comment;
+    if (!own) continue;
+    const experimental = own.blockTags.filter(
+      (block) => block.tag === '@experimental'
+    );
+    if (!experimental.length) continue;
+
+    const flags: string[] = [];
+    for (const block of experimental) {
+      const raw = comment.combineDisplayParts(block.content).trim();
+      if (!raw) {
+        throw new Error(
+          `${reflection.getFullName()}: @experimental tag requires a feature flag name`
+        );
+      }
+      if (!FLAG_KEY_RE.test(raw)) {
+        throw new Error(
+          `${reflection.getFullName()}: @experimental tag must name a single kebab-case feature flag key, got ${JSON.stringify(raw)}`
+        );
+      }
+      if (flags.includes(raw)) {
+        throw new Error(
+          `${reflection.getFullName()}: duplicate @experimental flag ${JSON.stringify(raw)}`
+        );
+      }
+      flags.push(raw);
+    }
+
+    const parts: TypeDoc.CommentDisplayPart[] = [
+      {
+        kind: 'text',
+        text:
+          flags.length === 1
+            ? 'Gated behind feature flag '
+            : 'Gated behind feature flags ',
+      },
+    ];
+    flags.forEach((flag, index) => {
+      if (index > 0) parts.push({ kind: 'text', text: ', ' });
+      parts.push({ kind: 'code', text: `\`${flag}\`` });
+    });
+    parts.push({
+      kind: 'text',
+      text: '. May not appear in the frontend or be generally available yet; use with caution.',
+    });
+
+    const first = experimental[0];
+    if (!first) continue;
+    first.content = parts;
+    own.blockTags = own.blockTags.filter(
+      (block) => block.tag !== '@experimental' || block === first
     );
   }
 }

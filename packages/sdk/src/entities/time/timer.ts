@@ -76,6 +76,7 @@ export class Timer extends MacroEntity<RunningTimer> {
    * and pass `endedAt`, or pass `logAll: true`. The entry of a timer started
    * from a planned session replaces that session.
    *
+   * @experimental enable-time-tracking
    * @write
    * @idempotent
    */
@@ -107,6 +108,7 @@ export class Timer extends MacroEntity<RunningTimer> {
   /**
    * Throw the timer away without logging any time.
    *
+   * @experimental enable-time-tracking
    * @destructive
    * @idempotent
    */
