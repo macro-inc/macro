@@ -2,6 +2,7 @@ import { createReorder } from './create-reorder';
 import {
   horizontalInsertion,
   type InsertionEdge,
+  type InsertionRect,
 } from './horizontal-insertion';
 
 export type HorizontalReorderDrop = {
@@ -17,6 +18,11 @@ export function createHorizontalReorder(options: {
   order: () => readonly string[];
   getViewport: () => HTMLElement | undefined;
   enabled: () => boolean;
+  /**
+   * The box a drop can land in, when it is smaller than the viewport: a row
+   * that pins an item over its start takes no drop there.
+   */
+  bounds?: (viewport: HTMLElement) => InsertionRect;
   verticalSlack?: number;
   boundaryInViewport?: boolean;
   previewMarker: string;
@@ -28,7 +34,8 @@ export function createHorizontalReorder(options: {
     locate: ({ pointer, viewport, items, draggedId }) => {
       const insertion = horizontalInsertion({
         pointer,
-        viewport: viewport.getBoundingClientRect(),
+        viewport:
+          options.bounds?.(viewport) ?? viewport.getBoundingClientRect(),
         verticalSlack: options.verticalSlack,
         boundaryInViewport: options.boundaryInViewport,
         items,

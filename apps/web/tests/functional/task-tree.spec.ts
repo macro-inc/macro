@@ -1066,6 +1066,62 @@ test("once the title has no room to give, a column's right edge is the one that 
   );
 });
 
+/** The columns of the header and of each task row, as they are on screen left to right. */
+const columnOrders = (page: Page) =>
+  page.locator('[role="row"]:has([data-column])').evaluateAll((rows) =>
+    rows.map((row) =>
+      Array.from(row.querySelectorAll<HTMLElement>('[data-column]'))
+        .sort(
+          (a, b) =>
+            a.getBoundingClientRect().left - b.getBoundingClientRect().left
+        )
+        .map((cell) => cell.dataset.column)
+    )
+  );
+
+test('dragging the Assignees header before Due date moves the column in the header and in every row', async ({
+  page,
+}) => {
+  await openFixture(page, '', TASK_COLUMNS_ON);
+  await expect.poll(() => taskRows(page)).toEqual(LIST_ROWS);
+  const assignees = await page
+    .getByRole('columnheader', { name: 'Assignees' })
+    .boundingBox();
+  const dueDate = await page
+    .getByRole('columnheader', { name: 'Due date' })
+    .boundingBox();
+  if (!assignees || !dueDate) throw new Error('A column header is missing');
+  const middle = dueDate.y + dueDate.height / 2;
+
+  await page.mouse.move(assignees.x + assignees.width / 2, middle);
+  await page.mouse.down();
+  await page.mouse.move(dueDate.x + 10, middle, { steps: 8 });
+
+  // The line shows the landing place: in the 8px gap that the Due date
+  // column starts with, down the header and the rows.
+  const line = await page
+    .locator('[data-drop-target="dueDate"][data-drop-edge="before"]')
+    .boundingBox();
+  if (!line) throw new Error('No insertion line');
+  expect(Math.round(line.x + line.width / 2)).toBe(Math.round(dueDate.x + 4));
+  expect(line.height).toBeGreaterThan(5 * 44);
+
+  await page.mouse.up();
+  const moved = [
+    'indicator',
+    'content',
+    'assignees',
+    'dueDate',
+    'initiative',
+    'timestamp',
+    'createdBy',
+  ];
+  // The header, then the five task rows.
+  await expect
+    .poll(() => columnOrders(page))
+    .toEqual(Array.from({ length: 6 }, () => moved));
+});
+
 test.describe('on a phone', () => {
   test.use({
     viewport: { width: 390, height: 844 },

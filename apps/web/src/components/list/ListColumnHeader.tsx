@@ -68,6 +68,19 @@ export function ListColumnResizeHandle(
   );
 }
 
+/**
+ * A header that a person moves to a new place in its row: by a drag, or with
+ * the keyboard while the focus is inside it.
+ */
+export type ListColumnDrag = {
+  /** Takes the header's element: what the pointer drags and drops beside. */
+  ref: (element: HTMLElement) => void;
+  onMouseDown: (event: MouseEvent) => void;
+  onKeyDown: (event: KeyboardEvent) => void;
+  /** This header is the one a person is dragging. */
+  dragging: boolean;
+};
+
 export type ListColumnHeaderProps = {
   label: string;
   area: string;
@@ -79,6 +92,8 @@ export type ListColumnHeaderProps = {
   onWidthChange?: (width: number) => void;
   /** Draws a resize handle on the side of the header that a resize moves. */
   resize?: ListColumnResize;
+  /** Lets a person move the header's column. */
+  drag?: ListColumnDrag;
   onClick?: () => void;
   active?: boolean;
   reversed?: boolean;
@@ -122,6 +137,7 @@ export function ListColumnHeader(props: ListColumnHeaderProps) {
   );
   return (
     <div
+      ref={(element) => props.drag?.ref(element)}
       role="columnheader"
       aria-label={props.label}
       data-column={props.column}
@@ -132,9 +148,14 @@ export function ListColumnHeader(props: ListColumnHeaderProps) {
           props.align !== 'end' &&
           '@max-[840px]/u-list:justify-center',
         props.resize ? 'relative self-stretch ps-2' : 'ms-2',
+        props.drag?.dragging && 'opacity-40',
         props.class
       )}
       style={{ 'grid-area': props.area }}
+      onMouseDown={(event) => props.drag?.onMouseDown(event)}
+      // A native listener, so a key that moves the column stops here: no
+      // ancestor's native listener takes it for a key of its own.
+      on:keydown={(event) => props.drag?.onKeyDown(event)}
     >
       <Switch>
         <Match when={props.onClick}>

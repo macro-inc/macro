@@ -582,6 +582,39 @@ async function mountTaskList(
       fireEvent.mouseUp(handle, { button: 0, clientX: 500 - pixels });
       fireEvent.click(handle, { button: 0, clientX: 500 - pixels });
     },
+    /**
+     * Presses a column's header with the mouse, moves the pointer to `toX`
+     * and lets go. Gives where the insertion line showed the column would
+     * land. jsdom lays nothing out, so every header cell is 200px wide: the
+     * title from 200px, then each shown column.
+     */
+    dragHeader: async (columnLabel: string, toX: number) => {
+      const lefts: Record<string, number> = { content: 200 };
+      tasksView.columns.shown().forEach(({ spec }, index) => {
+        lefts[spec.id] = 400 + 200 * index;
+      });
+      const layout = vi
+        .spyOn(HTMLElement.prototype, 'getBoundingClientRect')
+        .mockImplementation(function (this: HTMLElement) {
+          const left = lefts[this.dataset.column ?? ''];
+          return left === undefined
+            ? new DOMRect(0, 0, 1000, 400)
+            : new DOMRect(left, 0, 200, 40);
+        });
+      const header = view.getByRole('columnheader', { name: columnLabel });
+      const from = lefts[header.dataset.column ?? ''] + 100;
+      fireEvent.mouseDown(header, { button: 0, clientX: from, clientY: 20 });
+      fireEvent.mouseMove(document, { buttons: 1, clientX: toX, clientY: 20 });
+      await Promise.resolve();
+      const line = grid.querySelector<HTMLElement>('[data-drop-target]');
+      const landing = line && {
+        targetId: line.dataset.dropTarget,
+        edge: line.dataset.dropEdge,
+      };
+      fireEvent.mouseUp(document, { button: 0, clientX: toX, clientY: 20 });
+      layout.mockRestore();
+      return landing;
+    },
     /** The grid a header and a row would get for the columns the list drew. */
     gridTemplate: (table: boolean) =>
       taskListGridTemplate(
@@ -1248,4 +1281,86 @@ it("builds only the new column's cells when one more column shows, and rebuilds 
   expect(new Set(changes.stop().built)).toEqual(new Set([STAGE_COLUMN]));
   expect([list.row('staged'), list.row('plain')]).toEqual(rowsBefore);
   expect(list.row('staged')).toBe(rowsBefore[0]);
+});
+
+it('moves a column to where its dragged header is dropped, in the header and in every row', async () => {
+  await setTaskColumnsFlag(true);
+  const list = await mountTaskList(FAMILY, 'tree');
+  list.storeColumns([
+    { id: 'dueDate' },
+    { id: 'initiative' },
+    { id: 'assignees' },
+  ]);
+  await waitFor(() => expect(list.columns('parent').row).toHaveLength(5));
+  const sortBefore = list.sort();
+
+  // The left half of Due date, 400px to 600px.
+  const landing = await list.dragHeader('Assignees', 450);
+
+  expect(landing).toEqual({ targetId: 'dueDate', edge: 'before' });
+  expect(list.storedColumns()).toEqual([
+    { id: 'assignees' },
+    { id: 'dueDate' },
+    { id: 'initiative' },
+  ]);
+  const columns = [
+    'indicator',
+    'content',
+    'assignees',
+    'dueDate',
+    'initiative',
+  ];
+  expect(list.columns('parent')).toEqual({ header: columns, row: columns });
+  expect(list.columns('child').row).toEqual(columns);
+  expect(list.sort()).toEqual(sortBefore);
+});
+
+it('takes no dropped column on the title: no insertion line, and the order stays', async () => {
+  await setTaskColumnsFlag(true);
+  const list = await mountTaskList(FAMILY, 'tree');
+  const stored = [{ id: 'dueDate' }, { id: 'initiative' }, { id: 'assignees' }];
+  list.storeColumns(stored);
+  await waitFor(() => expect(list.columns('parent').row).toHaveLength(5));
+
+  // The title, 200px to 400px.
+  const landing = await list.dragHeader('Assignees', 300);
+
+  expect(landing).toBeNull();
+  expect(list.storedColumns()).toEqual(stored);
+});
+
+it('moves the focused column one place on Alt+Right and keeps the focus, which sets the layout of an unmodified list', async () => {
+  await setTaskColumnsFlag(true);
+  const list = await mountTaskList(FAMILY, 'tree');
+  expect(list.storedColumns()).toBeUndefined();
+  const sortButton = within(
+    list.view.getByRole('columnheader', { name: 'Due date' })
+  ).getByRole('button', { name: 'Due date' });
+  sortButton.focus();
+
+  fireEvent.keyDown(sortButton, { key: 'ArrowRight', altKey: true });
+
+  expect(list.storedColumns()).toEqual([
+    { id: 'initiative' },
+    { id: 'dueDate' },
+    { id: 'assignees' },
+    { id: 'timestamp' },
+    { id: 'createdBy' },
+  ]);
+
+  // The focus is still in the moved header, so the next press moves it again.
+  fireEvent.keyDown(document.activeElement!, {
+    key: 'ArrowRight',
+    altKey: true,
+  });
+
+  expect(list.columns('parent').header).toEqual([
+    'indicator',
+    'content',
+    'initiative',
+    'assignees',
+    'dueDate',
+    'timestamp',
+    'createdBy',
+  ]);
 });
