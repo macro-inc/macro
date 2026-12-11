@@ -5,7 +5,13 @@ on:
   release:
     types:
       - released
-  workflow_dispatch: {}
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Build and verify the APK from any ref without attaching or publishing it
+        required: false
+        type: boolean
+        default: false
 jobs:
   build:
     name: Build signed Android APK
@@ -20,6 +26,12 @@ jobs:
       - name: Require a published production release
         run: |
           set -euo pipefail
+          if [[ "$DRY_RUN" == "true" ]]; then
+            tag="v$(date -u +%Y.%-m.%-d)"
+            echo "Dry run from ${GITHUB_REF_NAME}: building as ${tag}; nothing is published."
+            echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+            exit 0
+          fi
           if [[ "$GITHUB_REF_TYPE" != "tag" || ! "$RELEASE_TAG" =~ ^v20[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]{1,2})?$ ]]; then
             echo "Run this from a production release tag vYYYY.M.D[.N] (\"Use workflow from\": the tag), not ${GITHUB_REF_NAME}." >&2
             exit 1
@@ -32,6 +44,7 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          DRY_RUN: ${{ inputs.dry_run }}
       - name: Checkout Repo
         uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
         with:
@@ -187,6 +200,7 @@ jobs:
   publish:
     needs:
       - build
+    if: '!inputs.dry_run'
     name: Attach the APK to the release
     runs-on: namespace-profile-linux-tiny-no-cache;job.priority=10
     permissions:
@@ -216,7 +230,7 @@ jobs:
   publish-s3:
     needs:
       - build
-    if: vars.RELEASES_S3_PUBLISH_ENABLED == 'true' && github.repository == 'macro-inc/macro-internal' && startsWith(github.ref, 'refs/tags/v')
+    if: vars.RELEASES_S3_PUBLISH_ENABLED == 'true' && github.repository == 'macro-inc/macro-internal' && startsWith(github.ref, 'refs/tags/v') && !inputs.dry_run
     name: Publish android to S3
     runs-on: ubuntu-latest
     permissions:

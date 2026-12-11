@@ -407,6 +407,11 @@ version for release; `publish` releases only the committed version + build,
 so a held version whose build number was moved by a hand release must be
 released from App Store Connect.
 
+To check the signed release build without uploading it, run the `iOS App Store
+Release` workflow by hand (`workflow_dispatch`) from any branch: its
+`build-only` job runs `just ios-release --no-bump --no-upload` and keeps the
+IPA as a workflow artifact.
+
 `just ios-build` and `just ios-release` export frontend traces and logs to the
 production OTLP proxy
 (`ios_production_telemetry` in `scripts/ios-native-env.sh`); set

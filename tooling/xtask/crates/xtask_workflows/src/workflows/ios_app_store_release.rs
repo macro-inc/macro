@@ -29,28 +29,76 @@
 //! `macos-release/prd`): the App Store Connect team API key (App Manager
 //! role) and optionally an Apple Distribution certificate; without the
 //! certificate xcodebuild uses cloud signing through the API key.
+//!
+//! A `workflow_dispatch` run builds the signed IPA from the selected ref
+//! instead, and keeps it as a workflow artifact: nothing is uploaded to App
+//! Store Connect or submitted, so it checks the release build between
+//! releases.
 
 use gh_workflow::expr::typed::{
     Expr, Flag, StepHandle, StepOutput, Str, failure, github, job_status, success,
 };
 use gh_workflow::{
     Concurrency, Event, Job, Level, Permissions, PullRequest, PullRequestType, Run, Step, Use,
-    Workflow,
+    Workflow, WorkflowDispatch,
 };
 
-use crate::workflows::actions::{ActionsCheckout, ActionsGithubScript};
+use crate::workflows::actions::{ActionsCheckout, ActionsGithubScript, ActionsUploadArtifact};
 use crate::workflows::{runners, steps, vars};
 
 /// Build the workflow.
 pub fn ios_app_store_release() -> Workflow {
     Workflow::new("iOS App Store Release")
         .on(Event::default()
-            .pull_request(PullRequest::default().add_type(PullRequestType::Labeled)))
+            .pull_request(PullRequest::default().add_type(PullRequestType::Labeled))
+            .workflow_dispatch(WorkflowDispatch::default()))
         .concurrency(Concurrency::new(format!(
             "ios-app-store-release-{}",
             pr_number()
         )))
         .add_job("release", release_job())
+        .add_job("build-only", build_only_job())
+}
+
+/// The dispatch-only build: the release build of the selected ref, signed,
+/// without the App Store Connect upload, submission or PR steps.
+fn build_only_job() -> Job {
+    Job::default()
+        .name("Build signed IPA (no upload)")
+        .cond(github().event_name().eq("workflow_dispatch"))
+        .runs_on(runners::Runner::MacOsTahoeArm.to_string())
+        .timeout_minutes(90u32)
+        .permissions(Permissions::default().contents(Level::Read))
+        .add_step(
+            ActionsCheckout::new("Checkout")
+                .persist_credentials(false)
+                .step(),
+        )
+        .add_step(steps::select_ios_xcode())
+        .add_step(steps::install_nix_macos())
+        .add_step(fetch_credentials())
+        .add_step(configure_signing())
+        .add_step(build_without_upload())
+        .add_step(
+            ActionsUploadArtifact::new(
+                "Upload IPA",
+                "apps/web/tauri/src-tauri/gen/apple/build/arm64/*.ipa",
+            )
+            .name("macro-ios-ipa")
+            .if_no_files_found("error")
+            .retention_days(7)
+            .step(),
+        )
+}
+
+/// `--no-upload` stops `ios-release.sh` once the IPA is exported.
+fn build_without_upload() -> Step<Run> {
+    Step::new("Build signed IPA")
+        .run(dev_shell_script(
+            "  bun install --frozen-lockfile\n  cd apps/web\n  just ios-release --no-bump --no-upload\n",
+        ))
+        .shell("bash")
+        .add_env(("VITE_POSTHOG_API_KEY", vars::POSTHOG_API_KEY))
 }
 
 fn release_job() -> Job {

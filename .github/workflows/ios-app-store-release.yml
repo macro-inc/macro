@@ -5,6 +5,7 @@ on:
   pull_request:
     types:
       - labeled
+  workflow_dispatch: {}
 jobs:
   release:
     if: github.event.label.name == 'ios-update' && github.event.pull_request.head.repo.full_name == github.repository
@@ -850,5 +851,225 @@ jobs:
           github-token: ${{ secrets.GITHUB_TOKEN }}
         env:
           JOB_STATUS: ${{ job.status }}
+  build-only:
+    if: github.event_name == 'workflow_dispatch'
+    name: Build signed IPA (no upload)
+    runs-on: nscloud-macos-tahoe-slim-arm64-6x14
+    permissions:
+      contents: read
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Select Xcode 27.1
+        run: |
+          printf '%s\n' "$LOGGED_STEP" > "$RUNNER_TEMP/last-step.name"
+          exec > >(tee "$RUNNER_TEMP/last-step.log") 2>&1
+          set -euo pipefail
+          # Namespace macOS images install several Xcodes side by side under
+          # /Applications and select one by default, which moves when the image adds a
+          # newer Xcode. Find $XCODE_VERSION (any patch release, never a beta) by the
+          # version each bundle reports, and select it for every later step: the iOS
+          # toolchain split (ios-native-env.sh, build_ios_simulator_app.sh) reads
+          # `xcode-select -p` because nix develop overrides DEVELOPER_DIR.
+          #
+          # An image-level DEVELOPER_DIR would outrank that selection for xcodebuild,
+          # xcrun and `xcode-select -p` alike, so drop it here and pin it for later steps.
+          unset DEVELOPER_DIR
+          plist_value() {
+            /usr/libexec/PlistBuddy -c "Print :$2" "$1/Contents/version.plist" 2>/dev/null
+          }
+
+          installed=""
+          best=""
+          best_version=""
+          best_patch=-1
+          for app in /Applications/Xcode*.app; do
+            [[ -f "$app/Contents/version.plist" ]] || continue
+            version=$(plist_value "$app" CFBundleShortVersionString) || continue
+            build=$(plist_value "$app" ProductBuildVersion) || build="?"
+            installed+="  $app: Xcode $version ($build)"$'\n'
+            [[ "$app" == *[Bb]eta* ]] && continue
+            [[ "$version" == "$XCODE_VERSION" || "$version" == "$XCODE_VERSION".* ]] || continue
+            # Prefer the newest patch release: 27.1.1 over 27.1.
+            patch=${version#"$XCODE_VERSION"}
+            patch=${patch#.}
+            if (( ${patch:-0} > best_patch )); then
+              best="$app"
+              best_version="$version"
+              best_patch=${patch:-0}
+            fi
+          done
+
+          if [[ -z "$best" ]]; then
+            echo "::error::This runner has no Xcode ${XCODE_VERSION}; iOS builds need it for the iOS ${XCODE_VERSION} SDK. Move the job to a runner image that ships it (see runners.rs) or change the pinned version in steps.rs."
+            echo "Installed Xcodes:"
+            printf '%s' "${installed:-  none}"
+            exit 1
+          fi
+
+          echo "Installed Xcodes:"
+          printf '%s' "$installed"
+          echo "Selecting $best (Xcode $best_version)."
+          sudo xcode-select --switch "$best/Contents/Developer"
+          echo "DEVELOPER_DIR=$best/Contents/Developer" >> "$GITHUB_ENV"
+          # Installs the system components a non-default Xcode may still lack; a no-op
+          # once they match.
+          sudo xcodebuild -runFirstLaunch
+
+          xcodebuild -version
+          for sdk in iphoneos iphonesimulator; do
+            sdk_version=$(xcrun --sdk "$sdk" --show-sdk-version 2>/dev/null || true)
+            if [[ "$sdk_version" != "$XCODE_VERSION" && "$sdk_version" != "$XCODE_VERSION".* ]]; then
+              echo "::error::Xcode ${best_version} at $best has the ${sdk} SDK '${sdk_version:-missing}', not ${XCODE_VERSION}."
+              xcodebuild -showsdks || true
+              exit 1
+            fi
+            echo "${sdk} SDK ${sdk_version}"
+          done
+        shell: bash
+        env:
+          LOGGED_STEP: Select Xcode 27.1
+          XCODE_VERSION: '27.1'
+      - name: Install Nix
+        run: |
+          set -euo pipefail
+          if ! command -v nix >/dev/null 2>&1; then
+            curl --http1.1 --retry 5 --retry-delay 5 --retry-all-errors \
+              --proto '=https' --tlsv1.2 -sSf -L https://install.determinate.systems/nix | \
+              sh -s -- install macos --no-confirm \
+              --extra-conf "experimental-features = nix-command flakes" \
+              --extra-conf "sandbox = false" \
+              --extra-conf "trusted-users = root runner"
+          fi
+          echo "/nix/var/nix/profiles/default/bin" >> "$GITHUB_PATH"
+          echo "NIX_REMOTE=daemon" >> "$GITHUB_ENV"
+          export PATH="/nix/var/nix/profiles/default/bin:$PATH"
+          export NIX_REMOTE=daemon
+          nix --version
+        shell: bash
+      - name: Fetch App Store Connect credentials from Doppler
+        run: |
+          set -euo pipefail
+          # Fetch the App Store Connect credentials from Doppler (ios-release/prd) —
+          # the same shape as the DMG workflow's notarization step — and hand them to
+          # later steps the way the iOS scripts expect them:
+          #   APPLE_API_KEY / APPLE_API_ISSUER            exported via GITHUB_ENV
+          #   ~/.appstoreconnect/private_keys/AuthKey_<ID>.p8   the private key, where
+          #     altool, tauri (APPLE_API_KEY_PATH default) and ios-app-store.mjs look
+          # With IOS_DISTRIBUTION_CERTIFICATE=1 the optional Apple Distribution .p12 is
+          # decoded to $RUNNER_TEMP and exported as APPLE_DISTRIBUTION_CERTIFICATE_PATH
+          # / _PASSWORD for the signing step.
+          if [ -z "${DOPPLER_TOKEN:-}" ]; then
+            echo "DOPPLER_TOKEN is empty: the IOS_RELEASE_DOPPLER_TOKEN secret is missing, or this is a fork PR (secrets are not available to forks; a maintainer must run the release from a branch in this repository, or add skip-ios-update if the change is non-breaking)." >&2
+            exit 1
+          fi
+
+          umask 077
+          secrets=$(mktemp)
+          trap 'rm -f "$secrets"' EXIT
+          curl --fail --silent --show-error --retry 3 \
+            --header "Authorization: Bearer $DOPPLER_TOKEN" \
+            'https://api.doppler.com/v3/configs/config/secrets/download?project=ios-release&config=prd&format=json' \
+            > "$secrets"
+
+          required() {
+            jq -er --arg name "$1" '.[$name] | strings | select(length > 0)' "$secrets" \
+              || { echo "ios-release/prd is missing $1" >&2; exit 1; }
+          }
+          key_id=$(required APPLE_API_KEY_ID)
+          issuer=$(required APPLE_API_ISSUER)
+
+          key_dir="$HOME/.appstoreconnect/private_keys"
+          mkdir -p "$key_dir"
+          key_path="$key_dir/AuthKey_${key_id}.p8"
+          required APPLE_API_PRIVATE_KEY > "$key_path"
+          echo "::add-mask::$issuer"
+          {
+            echo "APPLE_API_KEY=$key_id"
+            echo "APPLE_API_ISSUER=$issuer"
+          } >> "$GITHUB_ENV"
+          echo "Wrote App Store Connect API key $key_id to $key_path"
+
+          if [ "${IOS_DISTRIBUTION_CERTIFICATE:-}" = "1" ]; then
+            certificate=$(jq -r '.APPLE_DISTRIBUTION_CERTIFICATE_BASE64 // empty' "$secrets")
+            if [ -z "$certificate" ]; then
+              echo "No APPLE_DISTRIBUTION_CERTIFICATE_BASE64 in ios-release/prd; the build will" \
+                "rely on Xcode cloud signing via the API key."
+              exit 0
+            fi
+            certificate_path="$RUNNER_TEMP/apple-distribution.p12"
+            printf '%s' "$certificate" | base64 --decode > "$certificate_path" 2>/dev/null \
+              || printf '%s' "$certificate" | base64 -D > "$certificate_path"
+            password=$(jq -r '.APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD // empty' "$secrets")
+            [ -z "$password" ] || echo "::add-mask::$password"
+            {
+              echo "APPLE_DISTRIBUTION_CERTIFICATE_PATH=$certificate_path"
+              echo "APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD=$password"
+            } >> "$GITHUB_ENV"
+            echo "Wrote Apple Distribution certificate to $certificate_path"
+          fi
+        shell: bash
+        env:
+          DOPPLER_TOKEN: ${{ secrets.IOS_RELEASE_DOPPLER_TOKEN }}
+          IOS_DISTRIBUTION_CERTIFICATE: '1'
+      - name: Configure signing identity
+        run: |
+          set -euo pipefail
+          # The credentials step decodes the optional .p12 from Doppler and exports its
+          # path; without one, xcodebuild uses cloud signing through the API key
+          # (-allowProvisioningUpdates).
+          certificate_path="${APPLE_DISTRIBUTION_CERTIFICATE_PATH:-}"
+          if [ -z "$certificate_path" ]; then
+            echo "No Apple Distribution certificate; relying on Xcode cloud signing" \
+              "via the App Store Connect API key."
+            exit 0
+          fi
+
+          # Mirror configure_signing_identity.sh (DMG builds): the System keychain keeps
+          # the identity visible to xcodebuild without per-user keychain unlocking.
+          sudo security import "$certificate_path" \
+            -k /Library/Keychains/System.keychain \
+            -P "${APPLE_DISTRIBUTION_CERTIFICATE_PASSWORD:-}" \
+            -A \
+            -T /usr/bin/codesign \
+            -T /usr/bin/security
+          sudo security set-key-partition-list \
+            -S apple-tool:,apple:,codesign: \
+            -s \
+            -k "" \
+            /Library/Keychains/System.keychain || true
+
+          identity=$(security find-identity -v -p codesigning /Library/Keychains/System.keychain \
+            | awk -F '"' '/Apple Distribution/ { print $2; exit }')
+          if [ -z "$identity" ]; then
+            echo "No Apple Distribution identity found in System.keychain after import" >&2
+            security find-identity -v -p codesigning /Library/Keychains/System.keychain >&2 || true
+            exit 1
+          fi
+          echo "Using signing identity: $identity"
+        shell: bash
+      - name: Build signed IPA
+        run: |-
+          nix develop --command bash -euo pipefail -c '
+            bun install --frozen-lockfile
+            cd apps/web
+            just ios-release --no-bump --no-upload
+          '
+        shell: bash
+        env:
+          VITE_POSTHOG_API_KEY: ${{ secrets.POSTHOG_API_KEY }}
+      - name: Upload IPA
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: apps/web/tauri/src-tauri/gen/apple/build/arm64/*.ipa
+          name: macro-ios-ipa
+          if-no-files-found: error
+          retention-days: '7'
 concurrency:
   group: ios-app-store-release-${{ github.event.pull_request.number }}

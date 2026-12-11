@@ -166,6 +166,7 @@ check	firecracker-image-rollout.yml	build	Build and publish the image
 check	firecracker-image-rollout.yml	roll-out	Roll out (${{ needs.validate.outputs.environment }})
 check	ios-app-store-publish.yml	publish	Release the approved iOS version on the App Store
 check	ios-app-store-release.yml	release	iOS App Store Release
+check	ios-app-store-release.yml	build-only	Build signed IPA (no upload)
 check	ios-release-drift.yml	drift	iOS Release Drift
 check	ios-release-watch.yml	watch	Re-run the iOS Native Check once Apple approves the App Store release
 check	ios_preview.yml	preview	Build iOS simulator app and publish to Appetize

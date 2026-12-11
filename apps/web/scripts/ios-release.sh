@@ -16,6 +16,9 @@
 #   6. Polls the App Store Connect API until the build finishes processing
 #      and confirms export compliance is set                     (--no-wait)
 #
+# --no-upload stops after step 4: a signed IPA that never reaches App Store
+# Connect, for checking that the release build still works.
+#
 # The encryption questionnaire is answered at build time by
 # ITSAppUsesNonExemptEncryption=false in src-tauri/Info.ios.plist (exempt
 # encryption only); step 6 fails if App Store Connect reports the question as
@@ -36,7 +39,7 @@
 # which handles the runner setup and passes --no-bump — the PR carries the
 # version bump (`just ios-bump`).
 #
-# Usage: scripts/ios-release.sh [--no-bump] [--skip-validate] [--no-wait]
+# Usage: scripts/ios-release.sh [--no-bump] [--skip-validate] [--no-wait] [--no-upload]
 
 set -euo pipefail
 
@@ -51,11 +54,13 @@ IPA_DIR="tauri/src-tauri/gen/apple/build/arm64"
 BUMP=1
 VALIDATE=1
 WAIT=1
+UPLOAD=1
 for arg in "$@"; do
   case "$arg" in
     --no-bump) BUMP=0 ;;
     --skip-validate) VALIDATE=0 ;;
     --no-wait) WAIT=0 ;;
+    --no-upload) UPLOAD=0 ;;
     *) echo "Unknown argument: $arg" >&2; exit 2 ;;
   esac
 done
@@ -147,6 +152,12 @@ restore_signing
 IPA="$(ls -t "$IPA_DIR"/*.ipa 2>/dev/null | head -1 || true)"
 [[ -n "$IPA" ]] || fail "No IPA found in $IPA_DIR after build."
 echo "IPA: $IPA"
+
+if [[ "$UPLOAD" == 0 ]]; then
+  printf "\n\033[1;32m✓ %s %s (%s) built; not uploaded (--no-upload).\033[0m\n" \
+    "$BUNDLE_ID" "$MARKETING_VERSION" "$BUILD_NUMBER"
+  exit 0
+fi
 
 if [[ "$VALIDATE" == 1 ]]; then
   step "Validating with App Store Connect"

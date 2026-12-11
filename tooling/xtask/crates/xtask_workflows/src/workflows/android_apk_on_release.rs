@@ -17,13 +17,17 @@
 //! To rebuild a release's APK, re-run the failed job, or dispatch this
 //! workflow with "Use workflow from" set to that release's tag.
 //!
+//! A dispatch with `dry_run` builds and verifies the APK from any ref (versioned
+//! as today's release tag) and keeps it only as a workflow artifact: nothing is
+//! attached to a release or published to S3.
+//!
 //! Credentials: the signing keystore and Firebase config come from Doppler
 //! (`android-release/prd` via `ANDROID_RELEASE_DOPPLER_TOKEN`).
 
-use gh_workflow::expr::typed::{JobHandle, StepHandle, StepOutput, Str, github};
+use gh_workflow::expr::typed::{Bool, Expr, JobHandle, StepHandle, StepOutput, Str, github, input};
 use gh_workflow::{
     Concurrency, Event, Job, Level, Permissions, Release, ReleaseType, Run, Step, Use, Workflow,
-    WorkflowDispatch,
+    WorkflowDispatch, WorkflowInput,
 };
 
 use crate::workflows::actions::{ActionsDownloadArtifact, ActionsUploadArtifact};
@@ -41,12 +45,25 @@ const APK_ARTIFACT: &str = "android-apk";
 /// The job that builds the APK, which `publish` waits for.
 const BUILD: JobHandle<()> = JobHandle::new("build", ());
 
+/// `inputs.dry_run` is unset on `release` events, so releases publish.
+fn dry_run() -> Expr<Bool> {
+    input::<Bool>("dry_run")
+}
+
 /// Build the workflow.
 pub fn android_apk_on_release() -> Workflow {
     Workflow::new("Android APK on Release")
         .on(Event::default()
             .release(Release::default().add_type(ReleaseType::Released))
-            .workflow_dispatch(WorkflowDispatch::default()))
+            .workflow_dispatch(WorkflowDispatch::default().add_input(
+                "dry_run",
+                WorkflowInput::boolean()
+                    .description(
+                        "Build and verify the APK from any ref without attaching or publishing it",
+                    )
+                    .required(false)
+                    .default(false),
+            )))
         .concurrency(Concurrency::new(format!(
             "android-apk-on-release-{}",
             github().ref_name()
@@ -90,6 +107,7 @@ fn publish_job() -> Job {
     Job::default()
         .name("Attach the APK to the release")
         .add_needs(BUILD)
+        .cond(!dry_run())
         .runs_on(runners::Runner::TinyNoCache.with_priority(runners::JobPriority::Production))
         .timeout_minutes(10u32)
         .permissions(Permissions::default().contents(Level::Write))
@@ -103,7 +121,7 @@ fn publish_s3_job() -> Job {
     let job = product
         .job()
         .add_needs(BUILD)
-        .cond(product.condition())
+        .cond(product.condition().and(!dry_run()))
         .add_step(steps::checkout_ref(github().git_ref()))
         .add_step(download_workflow_artifact());
     product.publish(job, github().ref_name(), "android-artifacts")
@@ -112,11 +130,18 @@ fn publish_s3_job() -> Job {
 /// A dispatch can run from any ref; only a published, non-prerelease
 /// `vYYYY.M.D[.N]` release gets an APK. `android-release.ts metadata` also
 /// accepts the `vc<versionCode>` names of pull-request Play builds, so the tag
-/// shape is checked here.
+/// shape is checked here. A dry run versions the build as today's release
+/// tag instead, which only names and numbers the unpublished APK.
 fn require_release() -> Step<Run> {
     Step::new("Require a published production release")
         .run(indoc::indoc! {r#"
             set -euo pipefail
+            if [[ "$DRY_RUN" == "true" ]]; then
+              tag="v$(date -u +%Y.%-m.%-d)"
+              echo "Dry run from ${GITHUB_REF_NAME}: building as ${tag}; nothing is published."
+              echo "RELEASE_TAG=$tag" >> "$GITHUB_ENV"
+              exit 0
+            fi
             if [[ "$GITHUB_REF_TYPE" != "tag" || ! "$RELEASE_TAG" =~ ^v20[0-9]{2}\.[0-9]{1,2}\.[0-9]{1,2}(\.[0-9]{1,2})?$ ]]; then
               echo "Run this from a production release tag vYYYY.M.D[.N] (\"Use workflow from\": the tag), not ${GITHUB_REF_NAME}." >&2
               exit 1
@@ -129,6 +154,7 @@ fn require_release() -> Step<Run> {
         "#})
         .shell("bash")
         .add_env(("GH_TOKEN", github().token()))
+        .add_env(("DRY_RUN", dry_run()))
 }
 
 struct PrepareOutputs {

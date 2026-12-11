@@ -195,6 +195,9 @@ waits on it, and a failed APK build leaves the release in place.
   "Use workflow from" set to the release tag. Only tags that contain the
   workflow can be picked, so releases cut before it have no APK build. Assets
   stay with their release; nothing prunes them.
+- To check the APK build without publishing, run the workflow from any branch
+  with `dry_run`: it builds and verifies the APK as today's release tag and
+  keeps it only as a workflow artifact.
 
 ### Releasing to Google Play from a pull request
 
