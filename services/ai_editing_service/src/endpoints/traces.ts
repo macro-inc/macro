@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { type Bindings, getEnv } from '../env';
+import { sameSecret } from '../same-secret';
 import { deleteEditTracesByDocumentId, listEditTraces } from '../traces-db';
 
 const traces = new Hono<{ Bindings: Bindings }>();
@@ -15,11 +16,12 @@ traces.use('*', async (c, next) => {
     ? (c.req.header('Authorization') ?? '').slice('Bearer '.length)
     : '';
   const adminOk =
-    Boolean(env.TRACE_ADMIN_KEY) && bearer === env.TRACE_ADMIN_KEY;
+    Boolean(env.TRACE_ADMIN_KEY) && sameSecret(bearer, env.TRACE_ADMIN_KEY);
 
   const internalKey = c.req.header('x-internal-auth-key') ?? '';
   const internalOk =
-    Boolean(env.INTERNAL_API_KEY) && internalKey === env.INTERNAL_API_KEY;
+    Boolean(env.INTERNAL_API_KEY) &&
+    sameSecret(internalKey, env.INTERNAL_API_KEY);
 
   if (!env.TRACE_ADMIN_KEY && !env.INTERNAL_API_KEY) {
     return c.json({ error: 'traces endpoint not configured' }, 503);

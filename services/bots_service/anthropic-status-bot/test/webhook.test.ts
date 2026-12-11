@@ -131,8 +131,10 @@ describe('anthropic-status-bot webhook', () => {
   test('rejects wrong secret without posting', async () => {
     const poster = mock(async () => {});
     const app = makeApp(poster);
-    const res = await postWebhook(app, INCIDENT_PAYLOAD, 'wrong-secret');
-    expect(res.status).toBe(401);
+    for (const secret of ['wrong-secret', 'test-secre', 'test-secretx']) {
+      const res = await postWebhook(app, INCIDENT_PAYLOAD, secret);
+      expect(res.status).toBe(401);
+    }
     expect(poster).not.toHaveBeenCalled();
   });
 

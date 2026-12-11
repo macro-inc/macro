@@ -1,6 +1,7 @@
 import { Hono } from 'hono';
 import type { ChannelPoster } from './channel';
 import { formatComponentMessage, formatIncidentMessage } from './format';
+import { sameSecret } from './same-secret';
 import { parseWebhookPayload } from './statuspage';
 
 export type AppConfig = {
@@ -26,7 +27,10 @@ export function createApp(config: AppConfig) {
   app.get('/health', (c) => c.json({ ok: true }));
 
   app.post('/webhook/:secret', async (c) => {
-    if (c.req.param('secret') !== config.webhookSecret) {
+    if (
+      !config.webhookSecret ||
+      !(await sameSecret(c.req.param('secret'), config.webhookSecret))
+    ) {
       return c.json({ error: 'unauthorized' }, 401);
     }
 

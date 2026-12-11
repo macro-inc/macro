@@ -21,6 +21,7 @@ import { PlaintextEndpoint } from './endpoints/plaintext';
 import { SearchTextEndpoint } from './endpoints/search-text';
 import { TextMaskEndpoint, TextUnmaskEndpoint } from './endpoints/text-mask';
 import { XmlEndpoint } from './endpoints/xml';
+import { sameSecret } from './lib/same-secret';
 
 type Bindings = {
   INTERNAL_AUTH_KEY: string;
@@ -36,7 +37,8 @@ const internalAuth: MiddlewareHandler<{ Bindings: Bindings }> = async (
   next
 ) => {
   const authKey = c.req.header('x-internal-auth-key');
-  if (!authKey || authKey !== c.env.INTERNAL_AUTH_KEY) {
+  const expected = c.env.INTERNAL_AUTH_KEY;
+  if (!authKey || !expected || !sameSecret(authKey, expected)) {
     return c.json({ error: 'Unauthorized' }, 401);
   }
   await next();

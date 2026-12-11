@@ -734,4 +734,31 @@ describe('MacroEvents', () => {
       ),
     ).rejects.toThrow('invalid webhook signature');
   });
+
+  test('webhook() rejects a well-formed signature off by one digit', async () => {
+    const rawBody = JSON.stringify(created);
+    const timestamp = '1710000000';
+    const valid = await sign('whsec_test', timestamp, rawBody);
+    const last = valid.at(-1) === '0' ? '1' : '0';
+    const macro = new Macro({
+      token: 'user-token',
+      webhookSecret: 'whsec_test',
+      hosts: { storage: 'https://storage.example.test' },
+    });
+
+    for (const signature of [`${valid.slice(0, -1)}${last}`, `${valid}0`]) {
+      await expect(
+        macro.events.webhook()(
+          new Request('https://example.test/webhook', {
+            method: 'POST',
+            body: rawBody,
+            headers: {
+              'x-macro-timestamp': timestamp,
+              'x-macro-signature': signature,
+            },
+          }),
+        ),
+      ).rejects.toThrow('invalid webhook signature');
+    }
+  });
 });

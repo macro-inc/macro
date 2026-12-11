@@ -11,22 +11,35 @@ export async function verifySignature(opts: {
   rawBody: string;
   signature: string;
 }): Promise<boolean> {
+  const presented = signatureBytes(opts.signature);
+  if (!presented) return false;
+
   const enc = new TextEncoder();
   const key = await crypto.subtle.importKey(
     'raw',
     enc.encode(opts.secret),
     { name: 'HMAC', hash: 'SHA-256' },
     false,
-    ['sign'],
+    ['verify'],
   );
 
-  const digest = await crypto.subtle.sign(
+  // `verify` compares in constant time; comparing hex strings would not.
+  return crypto.subtle.verify(
     'HMAC',
     key,
+    presented,
     enc.encode(`${opts.timestamp}.${opts.rawBody}`),
   );
+}
 
-  const hexDigest = new Uint8Array(digest).toHex();
-
-  return `v1=${hexDigest}` === opts.signature;
+/** The 32 digest bytes of a `v1=<64 hex>` header, or undefined if malformed. */
+function signatureBytes(
+  signature: string,
+): Uint8Array<ArrayBuffer> | undefined {
+  const hex = /^v1=([0-9a-f]{64})$/.exec(signature)?.[1];
+  if (!hex) return undefined;
+  const bytes = new Uint8Array(32);
+  for (let index = 0; index < bytes.length; index++)
+    bytes[index] = Number.parseInt(hex.slice(index * 2, index * 2 + 2), 16);
+  return bytes;
 }
