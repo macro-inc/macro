@@ -1,7 +1,5 @@
 use super::*;
-use crate::service::test::{
-    TestService, USER, configuration, inbox_service, service, stored_actions, user,
-};
+use crate::service::test::{TestService, USER, configuration, inbox_service, service, user};
 use entity_access_core::models::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;

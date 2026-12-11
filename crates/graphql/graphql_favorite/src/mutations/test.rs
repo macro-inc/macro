@@ -259,6 +259,7 @@ fn schema(
     .data(EntityMutationActor {
         user_id,
         organization_id: Some(42),
+        account_manager: false,
     })
     .finish()
 }
