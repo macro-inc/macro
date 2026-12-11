@@ -1,13 +1,16 @@
-//! The `sources` and `integrations` tables: read through a short
-//! process-wide cache ([`PgCatalogStore`]), written only through
-//! [`PgCatalogWriter`] behind the catalog admin service, with history in
-//! `integration_catalog_history`.
+//! The `sources`, `integration_sources` and `integration_apps` tables: read
+//! through a short process-wide cache ([`PgCatalogStore`]), written only
+//! through [`PgCatalogWriter`] behind the catalog admin service, with history
+//! in `integration_catalog_history`. (The view `integrations` is
+//! `integration_sources` under its old name, for code still running that
+//! reads it; nothing here does.)
 
 use chrono::{DateTime, Utc};
 use integrations_core::models::ConnectorId;
 use integrations_core::ports::{CatalogChange, CatalogChanged, CatalogStore, CatalogWriter};
 use integrations_core::serving::{
-    CatalogTable, EndpointName, IntegrationRow, ServingStatus, SourceAppId, SourceState,
+    CatalogTable, EndpointName, Icon, IntegrationApp, IntegrationRow, ServingStatus, SourceAppId,
+    SourceState,
 };
 use integrations_core::source::SourceId;
 use rootcause::Report;
@@ -55,7 +58,7 @@ impl PgCatalogStore {
         }
     }
 
-    /// Both tables, in one snapshot.
+    /// The tables, in one snapshot.
     #[tracing::instrument(
         name = "connectors.catalog.read",
         skip_all,
@@ -123,7 +126,7 @@ fn log_unregistered(unregistered: &BTreeSet<String>) {
     }
 }
 
-/// Both tables as `connection` sees them now, checked.
+/// The tables as `connection` sees them now, checked.
 async fn load_tables(
     connection: &mut sqlx::PgConnection,
     known: &KnownSources,
@@ -138,11 +141,35 @@ async fn load_tables(
     let rows = sqlx::query!(
         r#"SELECT integration_id, source, source_app, status::text AS "status!", user_copy,
                   part_of, endpoints, status_since, status_set_by
-           FROM integrations ORDER BY integration_id, source"#
+           FROM integration_sources ORDER BY integration_id, source"#
     )
     .fetch_all(&mut *connection)
     .await
     .map_err(Report::new)?;
+    let apps = sqlx::query!(
+        "SELECT id, name, description, icon_url, set_at, set_by FROM integration_apps ORDER BY id"
+    )
+    .fetch_all(&mut *connection)
+    .await
+    .map_err(Report::new)?;
+    let apps = apps
+        .into_iter()
+        .map(|row| {
+            Ok(IntegrationApp {
+                id: ConnectorId::parse(&row.id).map_err(Report::new)?,
+                name: row.name,
+                description: row.description,
+                icon: row
+                    .icon_url
+                    .as_deref()
+                    .map(Icon::parse)
+                    .transpose()
+                    .map_err(Report::new)?,
+                set_at: row.set_at,
+                set_by: row.set_by,
+            })
+        })
+        .collect::<Result<Vec<_>, Report>>()?;
 
     // A source this process has no handler for is left out with its rows,
     // never a failed read: the seed names every source, a process builds
@@ -192,6 +219,7 @@ async fn load_tables(
     }
 
     let table = CatalogTable::new(sources, rows)
+        .map(|table| table.with_apps(apps))
         .inspect_err(|error| {
             tracing::error!(error = %error, "the catalog tables break the catalog's rules; fix them through the write path");
         })
@@ -217,7 +245,7 @@ impl CatalogStore for PgCatalogStore {
     }
 }
 
-/// An `integrations` row as stored.
+/// An `integration_sources` row as stored.
 struct DbRow {
     integration_id: String,
     source_app: String,
@@ -321,6 +349,10 @@ impl CatalogWriter for PgCatalogWriter {
                 span.record("rows", rows.len());
                 write_rows(&mut transaction, rows, set_by, reason).await?;
             }
+            CatalogChange::App(app) => {
+                tracing::Span::current().record("kind", "app");
+                write_app(&mut transaction, app, set_by, reason).await?;
+            }
         }
         transaction.commit().await.map_err(Report::new)?;
         Ok(())
@@ -393,7 +425,7 @@ async fn write_rows(
         .into_iter()
         .collect();
     sqlx::query!(
-        "SELECT integration_id FROM integrations
+        "SELECT integration_id FROM integration_sources
          WHERE integration_id = ANY($1)
          ORDER BY integration_id, source
          FOR UPDATE",
@@ -414,7 +446,7 @@ async fn write_rows(
         )
         .map_err(Report::new)?;
         let before = sqlx::query_scalar!(
-            r#"SELECT to_jsonb(integrations) AS "row!" FROM integrations
+            r#"SELECT to_jsonb(integration_sources) AS "row!" FROM integration_sources
                WHERE integration_id = $1 AND source = $2"#,
             row.integration.as_str(),
             row.source.as_str(),
@@ -424,7 +456,7 @@ async fn write_rows(
         .map_err(Report::new)?;
 
         let after = sqlx::query_scalar!(
-            r#"INSERT INTO integrations
+            r#"INSERT INTO integration_sources
                    (integration_id, source, source_app, status, user_copy, part_of, endpoints, status_set_by)
                VALUES ($1, $2, $3, $4::text::serving_status, $5, $6, $7, $8)
                ON CONFLICT (integration_id, source) DO UPDATE SET
@@ -433,11 +465,11 @@ async fn write_rows(
                    user_copy = EXCLUDED.user_copy,
                    part_of = EXCLUDED.part_of,
                    endpoints = EXCLUDED.endpoints,
-                   status_since = CASE WHEN integrations.status = EXCLUDED.status
-                                       THEN integrations.status_since ELSE now() END,
-                   status_set_by = CASE WHEN integrations.status = EXCLUDED.status
-                                        THEN integrations.status_set_by ELSE EXCLUDED.status_set_by END
-               RETURNING to_jsonb(integrations) AS "row!""#,
+                   status_since = CASE WHEN integration_sources.status = EXCLUDED.status
+                                       THEN integration_sources.status_since ELSE now() END,
+                   status_set_by = CASE WHEN integration_sources.status = EXCLUDED.status
+                                        THEN integration_sources.status_set_by ELSE EXCLUDED.status_set_by END
+               RETURNING to_jsonb(integration_sources) AS "row!""#,
             row.integration.as_str(),
             row.source.as_str(),
             row.source_app.as_str(),
@@ -466,5 +498,59 @@ async fn write_rows(
         .await
         .map_err(Report::new)?;
     }
+    Ok(())
+}
+
+/// Insert or replace an `integration_apps` row, with its history (kind
+/// `app`, no source). Its search vector is the table's to keep, never
+/// recorded.
+async fn write_app(
+    transaction: &mut sqlx::PgConnection,
+    app: IntegrationApp,
+    set_by: &str,
+    reason: &str,
+) -> Result<(), Report> {
+    let before = sqlx::query_scalar!(
+        r#"SELECT to_jsonb(integration_apps) - 'search' AS "row!" FROM integration_apps
+           WHERE id = $1 FOR UPDATE"#,
+        app.id.as_str(),
+    )
+    .fetch_optional(&mut *transaction)
+    .await
+    .map_err(Report::new)?;
+
+    let after = sqlx::query_scalar!(
+        r#"INSERT INTO integration_apps (id, name, description, icon_url, set_by)
+           VALUES ($1, $2, $3, $4, $5)
+           ON CONFLICT (id) DO UPDATE SET
+               name = EXCLUDED.name,
+               description = EXCLUDED.description,
+               icon_url = EXCLUDED.icon_url,
+               set_at = now(),
+               set_by = EXCLUDED.set_by
+           RETURNING to_jsonb(integration_apps) - 'search' AS "row!""#,
+        app.id.as_str(),
+        app.name,
+        app.description,
+        app.icon.as_ref().map(Icon::as_str),
+        set_by,
+    )
+    .fetch_one(&mut *transaction)
+    .await
+    .map_err(Report::new)?;
+
+    sqlx::query!(
+        "INSERT INTO integration_catalog_history
+             (set_by, reason, kind, integration_id, before, after)
+         VALUES ($1, $2, 'app', $3, $4, $5)",
+        set_by,
+        reason,
+        app.id.as_str(),
+        before,
+        after,
+    )
+    .execute(&mut *transaction)
+    .await
+    .map_err(Report::new)?;
     Ok(())
 }

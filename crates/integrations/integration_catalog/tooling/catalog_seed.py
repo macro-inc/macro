@@ -36,7 +36,17 @@ name (two tiles for one app), unless `SAME_NAME` lists the name, and when
 two Connect providers fold onto one integration.
 
 A deployed migration never changes: once it has run anywhere, this script
-documents it.
+documents it. (Since `catalog_split_integration_apps` the per-source table it
+seeds is `integration_sources`, read by old code through the `integrations`
+view.)
+
+With `--apps`, it writes instead the VALUES list of
+`catalog_split_integration_apps`: one (id, name, description) per integration
+it can name, for `integration_apps`. The name is `APP_OVERRIDES`', else
+Connect's provider name, else the vendor server's, else Pipedream's; the
+description `APP_OVERRIDES`', else the vendor server's, else Pipedream's.
+The migration names the integrations it lists no row for by their id in
+words.
 """
 
 import argparse
@@ -88,6 +98,22 @@ FOLDS = {
 SAME_NAME = {"Apify", "Klaviyo", "Mixpanel", "Neon", "Voluum"}
 
 SEED_BY = "migration:create_integration_catalog"
+
+# Integrations whose name and description no source has right: Connect's
+# multi-server providers, one grant each, named for what the grant reaches
+# (Connect apps/google and apps/microsoft manifests, `[[mcp]]`).
+APP_OVERRIDES = {
+    "google": (
+        "Google Drive, Docs & Sheets",
+        "Files in Google Drive, documents in Google Docs and spreadsheets in Google Sheets, "
+        "through one Google account.",
+    ),
+    "microsoft": (
+        "Microsoft OneDrive, Excel & SharePoint",
+        "Files in OneDrive and SharePoint, Excel workbooks, OneNote notebooks, Bookings "
+        "calendars and Entra ID directory users, through one Microsoft work or school account.",
+    ),
+}
 
 # What users are told while Pipedream's connections can't be used; never
 # names it (apps/web settings-integrations `pipedreamOutage`).
@@ -141,6 +167,34 @@ def overlays():
 def native_names():
     with open(find_one("native_apps.json"), "rb") as f:
         return {slug: meta.get("name") for slug, meta in json.load(f).items()}
+
+
+def app_metadata(name):
+    """An app_metadata JSON file: slug -> (name, description), blanks dropped."""
+    with open(find_one(name), "rb") as f:
+        apps = json.load(f)
+    clean = lambda text: (text or "").strip() or None
+    return {slug: (clean(meta.get("name")), clean(meta.get("description"))) for slug, meta in apps.items()}
+
+
+def app_rows(registry, folded):
+    """(id, name, description) for every integration the inputs name."""
+    native = app_metadata("native_apps.json")
+    pipedream = app_metadata("pipedream_apps.json")
+    connect = {
+        folded[provider]: ((definition.get("name") or "").strip() or None, None)
+        for provider, definition in registry.items()
+    }
+    rows = []
+    for app in sorted(set(native) | set(pipedream) | set(connect) | set(APP_OVERRIDES)):
+        if not SLUG.match(app):
+            continue
+        layers = [APP_OVERRIDES.get(app), connect.get(app), native.get(app), pipedream.get(app)]
+        name = next((layer[0] for layer in layers if layer and layer[0]), None)
+        description = next((layer[1] for layer in layers if layer and layer[1]), None)
+        if name:
+            rows.append((app, name, description))
+    return rows
 
 
 def pipedream_slugs():
@@ -550,6 +604,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--connect", required=True, help="a git checkout of Macro Connect (read at CONNECT_REV)")
     parser.add_argument("--fixture", help="write Connect's prod-enabled providers here")
+    parser.add_argument(
+        "--apps", action="store_true", help="write the VALUES list of integration_apps names instead of the seed"
+    )
     args = parser.parse_args()
 
     live = overlays()
@@ -558,6 +615,9 @@ def main():
     known = set(snapshot) | set(names)
     registry = connect_registry(os.path.expanduser(args.connect))
     folded = fold(registry, live)
+    if args.apps:
+        sys.stdout.write(values(app_rows(registry, folded)) + "\n")
+        return
     product_rows = products(registry, folded, known)
     check_names(registry, folded, product_rows, live, names)
 

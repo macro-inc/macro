@@ -314,6 +314,63 @@ async fn an_unserved_integration_is_listed_to_its_holders() {
     assert_eq!(inspected.app.availability, Availability::Unavailable);
 }
 
+/// The catalog's name and description of an integration win over its
+/// source's, and search finds it by a word of the description, after the
+/// apps found by name.
+#[tokio::test]
+async fn browsing_names_an_integration_as_the_catalog_does() {
+    let world = world();
+    let catalog = CatalogFixture::default()
+        .serving("one", ALPHA, "one-a")
+        .serving("suite", GAMMA, "suite")
+        .serving("files", GAMMA, "suite/files")
+        .part_of("suite")
+        .named(
+            "suite",
+            "Suite Files & Sheets",
+            Some("Spreadsheets and files in one account."),
+        )
+        .named("one", "Uno", Some("Works with Suite."))
+        .build();
+    let connectors = world.connectors(catalog);
+
+    let page = connectors.search(&user(), None, None, None).await.unwrap();
+    let names: Vec<(&str, Option<&str>)> = page
+        .apps
+        .iter()
+        .map(|entry| (entry.name.as_str(), entry.description.as_deref()))
+        .collect();
+    assert_eq!(
+        names,
+        vec![
+            (
+                "Suite Files & Sheets",
+                Some("Spreadsheets and files in one account.")
+            ),
+            ("Uno", Some("Works with Suite.")),
+        ]
+    );
+    // Its source's icon, as Macro sets none.
+    assert!(page.apps[0].icon_url.is_some());
+
+    let found = |query: &'static str| {
+        let connectors = &connectors;
+        async move {
+            connectors
+                .search(&user(), Some(query), None, None)
+                .await
+                .unwrap()
+                .apps
+                .into_iter()
+                .map(|entry| entry.id.to_string())
+                .collect::<Vec<_>>()
+        }
+    };
+    assert_eq!(found("spreadsheet").await, vec!["suite"]);
+    assert_eq!(found("suite").await, vec!["suite", "one"]);
+    assert!(found("readsheet").await.is_empty());
+}
+
 /// One integration served on a degraded source, a suite with an endpoint,
 /// and one served nowhere.
 fn browsed() -> CatalogTable {

@@ -4,8 +4,14 @@
 //! serves in prod, every Pipedream row deprecated), every connection keeps a
 //! row through its own source, agents pinned to a re-keyed Connect id follow
 //! it, the seed takes no lock beyond reads on existing tables but the agent
-//! pins it rewrites, and it is quick. Then the later migration narrowing what
-//! serves to Connect, GitHub and Composio's list, and its down migration.
+//! pins it rewrites, and it is quick. Then the later migrations changing what
+//! serves, each with its down migration, and the split of the catalog into
+//! integration_sources and integration_apps, which code from before it still
+//! reads and writes through the view `integrations`.
+//!
+//! The tests of the migrations before the split query `integrations` while it
+//! is still the table; the checked macros see today's schema, where it is a
+//! view whose columns all read as nullable, hence the `!` overrides.
 
 use super::{EMPTY_PUBLIC_SCHEMA, MACRO_DB_MIGRATIONS};
 use sqlx::{PgPool, migrate::Migrator};
@@ -24,6 +30,10 @@ const META_ADS: i64 = 20261211190139;
 /// `catalog_composio_slack_is_slackbot`, which moves Composio's Slack row to
 /// its `slackbot` toolkit.
 const SLACKBOT: i64 = 20261211193951;
+/// `catalog_split_integration_apps`, which renames `integrations` to
+/// `integration_sources` behind a view of the old name and adds
+/// `integration_apps`.
+const SPLIT: i64 = 20261211225537;
 const MIGRATION: &str = include_str!(
     "../../../macro_db_client/migrations/20261210231201_create_integration_catalog.sql"
 );
@@ -167,7 +177,7 @@ async fn assert_target_state(pool: &PgPool) {
 
     // Connect serves exactly what it serves in prod at the pinned revision.
     let serving: BTreeSet<String> = sqlx::query_scalar!(
-        r#"SELECT source_app FROM integrations
+        r#"SELECT source_app AS "source_app!" FROM integrations
            WHERE source = 'macro_connect' AND status = 'healthy' AND part_of IS NULL"#
     )
     .fetch_all(pool)
@@ -186,7 +196,7 @@ async fn assert_target_state(pool: &PgPool) {
 
     // GitHub is the native link's alone.
     let github = sqlx::query!(
-        r#"SELECT source, status::text AS "status!" FROM integrations
+        r#"SELECT source AS "source!", status::text AS "status!" FROM integrations
            WHERE integration_id = 'github' AND status IN ('healthy', 'degraded')"#
     )
     .fetch_all(pool)
@@ -198,7 +208,8 @@ async fn assert_target_state(pool: &PgPool) {
     // Connect's ids folded onto Macro's: `x-mcp` onto the vendor server `x`,
     // Connect's API-only Notion beside the MCP one.
     let folded = sqlx::query!(
-        r#"SELECT source_app, integration_id, status::text AS "status!" FROM integrations
+        r#"SELECT source_app AS "source_app!", integration_id AS "integration_id!", status::text AS "status!"
+           FROM integrations
            WHERE source = 'macro_connect' AND source_app IN ('notion', 'notion-mcp', 'coda-mcp', 'linear')
            ORDER BY source_app"#
     )
@@ -340,7 +351,7 @@ async fn every_held_connection_keeps_a_row_through_its_source(pool: PgPool) {
     // Slack has one Pipedream row, at the slug Pipedream lists, and no
     // integration is named by the alias.
     let slack = sqlx::query_scalar!(
-        "SELECT source_app FROM integrations WHERE integration_id = 'slack' AND source = 'pipedream'"
+        r#"SELECT source_app AS "source_app!" FROM integrations WHERE integration_id = 'slack' AND source = 'pipedream'"#
     )
     .fetch_all(&pool)
     .await
@@ -358,7 +369,8 @@ async fn every_held_connection_keeps_a_row_through_its_source(pool: PgPool) {
     // toolkit is its own slug. Nango serves Slack (nothing above it does),
     // but its source is deprecating until turned on.
     let keys = sqlx::query!(
-        r#"SELECT integration_id, source, source_app, status::text AS "status!"
+        r#"SELECT integration_id AS "integration_id!", source AS "source!", source_app AS "source_app!",
+                  status::text AS "status!"
            FROM integrations
            WHERE (source = 'nango' AND integration_id IN ('gmail', 'slack', 'nango_only_app'))
               OR (source = 'composio' AND integration_id IN ('google_drive', 'linear', 'slack'))
@@ -588,6 +600,47 @@ async fn composio_slack_then_names_slackbot(pool: PgPool) {
 
     through.undo(&pool, SLACKBOT - 1).await.unwrap();
     sqlx::raw_sql(include_str!("catalog_slackbot_reverted.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+/// Over production-shaped data, the split keeps every row as it was (in
+/// integration_sources, and through the view `integrations`), names every
+/// integration but a product once in integration_apps, recorded; code from
+/// before it still reads and writes the catalog through the view; the down
+/// migration restores the table, and the split runs again.
+#[sqlx::test(migrations = false)]
+async fn the_catalog_splits_into_integrations_and_their_sources(pool: PgPool) {
+    before_the_catalog(&pool).await;
+    migrator_before(SPLIT).run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_split_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let through = migrator_through(SPLIT);
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_split_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mut transaction = pool.begin().await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_split_old_code.sql"))
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    transaction.rollback().await.unwrap();
+
+    through.undo(&pool, SPLIT - 1).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_split_reverted.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_split_after.sql"))
         .execute(&pool)
         .await
         .unwrap();

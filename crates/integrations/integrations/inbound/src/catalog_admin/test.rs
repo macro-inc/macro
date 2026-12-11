@@ -38,6 +38,10 @@ fn table() -> CatalogTable {
         ],
     )
     .unwrap()
+    .with_apps([
+        IntegrationApp::named(ConnectorId::parse("linear").unwrap(), "Linear")
+            .described("Issue tracking."),
+    ])
 }
 
 /// A source listing Linear with fixed endpoints; nothing else is asked.
@@ -227,6 +231,12 @@ async fn the_tables_are_read_whole() {
     assert_eq!(rows[0]["partOf"], Value::Null);
     assert_eq!(rows[1]["source"], "old_broker");
     assert_eq!(rows[1]["status"], "deprecated");
+    let apps = body["apps"].as_array().unwrap();
+    assert_eq!(apps.len(), 1);
+    assert_eq!(apps[0]["integration"], "linear");
+    assert_eq!(apps[0]["name"], "Linear");
+    assert_eq!(apps[0]["description"], "Issue tracking.");
+    assert_eq!(apps[0]["iconUrl"], Value::Null);
 }
 
 #[tokio::test]
@@ -401,4 +411,65 @@ async fn an_integration_outage_is_written_as_its_row() {
         rows[0].endpoints[&EndpointName::parse("tools").unwrap()],
         "mcp"
     );
+}
+
+#[tokio::test]
+async fn an_app_is_named_with_who_and_why() {
+    let harness = harness();
+
+    let (status, _) = harness
+        .send(
+            "PUT",
+            "/internal/connectors/catalog/apps/linear",
+            Some(INTERNAL_KEY),
+            Some(json!({
+                "name": "Linear",
+                "description": "Issues, projects and cycles.",
+                "iconUrl": "https://linear.app/icon.png",
+                "setBy": "operator",
+                "reason": "describe it",
+            })),
+        )
+        .await;
+
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let changes = harness.changes();
+    let [(CatalogChange::App(app), set_by, reason)] = changes.as_slice() else {
+        panic!("one app change: {changes:?}");
+    };
+    assert_eq!(app.id.as_str(), "linear");
+    assert_eq!(
+        app.description.as_deref(),
+        Some("Issues, projects and cycles.")
+    );
+    assert_eq!(
+        app.icon.as_ref().map(Icon::as_str),
+        Some("https://linear.app/icon.png")
+    );
+    assert_eq!(
+        (set_by.as_str(), reason.as_str()),
+        ("operator", "describe it")
+    );
+}
+
+#[tokio::test]
+async fn an_app_with_a_bad_icon_or_no_name_is_a_bad_request() {
+    let harness = harness();
+
+    for body in [
+        json!({"name": "Linear", "iconUrl": "http://linear.app/icon.png", "setBy": "o", "reason": "r"}),
+        json!({"name": " ", "setBy": "o", "reason": "r"}),
+        json!({"setBy": "o", "reason": "r"}),
+    ] {
+        let (status, _) = harness
+            .send(
+                "PUT",
+                "/internal/connectors/catalog/apps/linear",
+                Some(INTERNAL_KEY),
+                Some(body.clone()),
+            )
+            .await;
+        assert!(status.is_client_error(), "{body}: {status}");
+    }
+    assert!(harness.changes().is_empty());
 }

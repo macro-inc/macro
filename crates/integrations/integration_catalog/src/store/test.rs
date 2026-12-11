@@ -336,7 +336,7 @@ async fn a_move_is_one_change_with_its_history(pool: PgPool) {
     assert_eq!(after.row(&linear, NATIVE), before.row(&linear, NATIVE));
 
     let history = sqlx::query!(
-        r#"SELECT source, before IS NULL AS "inserted!", after->>'status' AS status, reason
+        r#"SELECT source AS "source!", before IS NULL AS "inserted!", after->>'status' AS status, reason
            FROM integration_catalog_history
            WHERE integration_id = 'linear' AND set_by = 'operator@test'
            ORDER BY id"#
@@ -387,7 +387,7 @@ async fn the_index_refuses_a_second_serving_row(pool: PgPool) {
 
     // Nothing of the change stays.
     let rows: i64 = sqlx::query_scalar!(
-        r#"SELECT count(*) AS "n!" FROM integrations WHERE source = 'nango' AND integration_id = 'linear'"#
+        r#"SELECT count(*) AS "n!" FROM integration_sources WHERE source = 'nango' AND integration_id = 'linear'"#
     )
     .fetch_one(&pool)
     .await
@@ -624,4 +624,136 @@ async fn a_change_checked_against_stale_tables_is_refused(pool: PgPool) {
         )
         .await
         .unwrap();
+}
+
+/// `catalog_split_integration_apps`: every integration a user connects is
+/// named once, Connect's products are not, and each name is in the history.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn every_integration_but_a_product_has_its_name(pool: PgPool) {
+    let table = store(&pool).read().await.unwrap();
+
+    let google = table.app(&app("google")).unwrap();
+    assert_eq!(google.name, "Google Drive, Docs & Sheets");
+    for product in ["Drive", "Docs", "Sheets"] {
+        assert!(google.description.as_deref().unwrap().contains(product));
+    }
+    let microsoft = table.app(&app("microsoft")).unwrap();
+    for product in [
+        "OneDrive",
+        "Excel",
+        "OneNote",
+        "SharePoint",
+        "Bookings",
+        "Entra ID",
+    ] {
+        assert!(
+            microsoft.description.as_deref().unwrap().contains(product),
+            "{product}"
+        );
+    }
+    assert_eq!(table.app(&app("slack")).unwrap().name, "Slack");
+    assert_eq!(table.app(&app("github")).unwrap().name, "GitHub");
+
+    let unnamed: Vec<&ConnectorId> = table
+        .integrations()
+        .filter(|integration| {
+            (table.part_of(integration).is_none()) == table.app(integration).is_none()
+        })
+        .collect();
+    assert!(
+        unnamed.is_empty(),
+        "products named, or integrations unnamed: {unnamed:?}"
+    );
+    for product in [
+        "google_docs",
+        "google_drive",
+        "google_sheets",
+        "microsoft_bookings",
+        "microsoft_entra-id",
+        "microsoft_excel",
+        "microsoft_onedrive",
+        "microsoft_onenote",
+        "microsoft_sharepoint",
+    ] {
+        assert!(table.app(&app(product)).is_none(), "{product}");
+    }
+
+    let recorded: i64 = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM integration_catalog_history AS history
+           JOIN integration_apps AS named ON named.id = history.integration_id
+           WHERE history.kind = 'app' AND history.source IS NULL
+             AND history.after = to_jsonb(named) - 'search'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(usize::try_from(recorded).unwrap(), table.apps().count());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_app_is_written_with_its_history_and_found_by_its_words(pool: PgPool) {
+    let before = store(&pool).read().await.unwrap();
+    let mut linear = before.app(&app("linear")).unwrap().clone();
+    linear.name = "Linear Issues".to_owned();
+    linear.description = Some("Issue tracking for product teams.".to_owned());
+    linear.icon = Some(Icon::parse("https://linear.app/icon.png").unwrap());
+    writer(&pool)
+        .write(
+            CatalogChange::App(linear),
+            Some(&before),
+            "operator@test",
+            "rename",
+        )
+        .await
+        .unwrap();
+
+    let after = store(&pool).read().await.unwrap();
+    let written = after.app(&app("linear")).unwrap();
+    assert_eq!(written.name, "Linear Issues");
+    assert_eq!(
+        written.icon.as_ref().map(Icon::as_str),
+        Some("https://linear.app/icon.png")
+    );
+    assert_eq!(written.set_by, "operator@test");
+    // Every other part of the catalog is as it was.
+    assert_eq!(after.rows(), before.rows());
+
+    let history = sqlx::query!(
+        r#"SELECT before->>'name' AS before_name, after->>'name' AS after_name,
+                  after ? 'search' AS "has_search!"
+           FROM integration_catalog_history
+           WHERE kind = 'app' AND integration_id = 'linear' AND set_by = 'operator@test'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(history.before_name.as_deref(), Some("Linear"));
+    assert_eq!(history.after_name.as_deref(), Some("Linear Issues"));
+    assert!(!history.has_search);
+
+    // The search vector follows the row.
+    let found = sqlx::query_scalar!(
+        r#"SELECT id FROM integration_apps
+           WHERE search @@ plainto_tsquery('simple', 'tracking product')"#
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert!(found.contains(&"linear".to_owned()), "{found:?}");
+
+    // A change checked against the tables before this one is refused.
+    let refused = writer(&pool)
+        .write(
+            CatalogChange::App(IntegrationApp::named(app("linear"), "Stale")),
+            Some(&before),
+            "operator@test",
+            "stale",
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        refused
+            .downcast_current_context::<CatalogChanged>()
+            .is_some()
+    );
 }

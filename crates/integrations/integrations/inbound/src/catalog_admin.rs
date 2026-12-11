@@ -15,11 +15,12 @@ use axum::{
 };
 use chrono::{DateTime, Utc};
 use integrations_core::catalog_admin::{
-    CatalogAdminError, CatalogAdminService, ChangeNote, MoveTarget,
+    AppNames, CatalogAdminError, CatalogAdminService, ChangeNote, MoveTarget,
 };
 use integrations_core::models::ConnectorId;
 use integrations_core::serving::{
-    CatalogTable, EndpointName, IntegrationRow, ServingStatus, SourceAppId, SourceState,
+    CatalogTable, EndpointName, Icon, IntegrationApp, IntegrationRow, ServingStatus, SourceAppId,
+    SourceState,
 };
 use integrations_core::source::SourceId;
 use model_error_response::ErrorResponse;
@@ -90,6 +91,10 @@ where
             "/internal/connectors/catalog/integrations/{integration}/move",
             post(move_integration::<Auth>),
         )
+        .route(
+            "/internal/connectors/catalog/apps/{integration}",
+            put(put_app::<Auth>),
+        )
         .with_state(state)
 }
 
@@ -109,7 +114,7 @@ pub struct SourceRowResponse {
     pub status_set_by: String,
 }
 
-/// An `integrations` row.
+/// An `integration_sources` row.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct IntegrationRowResponse {
@@ -134,14 +139,35 @@ pub struct IntegrationRowResponse {
     pub status_set_by: String,
 }
 
-/// Both tables.
+/// An `integration_apps` row: what users call an integration.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct IntegrationAppResponse {
+    /// Macro's id for the integration.
+    pub integration: String,
+    /// Its name.
+    pub name: String,
+    /// One line on what connecting it reaches.
+    pub description: Option<String>,
+    /// Its icon over its source's, if set.
+    pub icon_url: Option<String>,
+    /// When it was last set.
+    pub set_at: DateTime<Utc>,
+    /// Who set it.
+    pub set_by: String,
+}
+
+/// The catalog tables.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CatalogTablesResponse {
     /// Every source.
     pub sources: Vec<SourceRowResponse>,
-    /// Every row, by integration then source.
+    /// Every `integration_sources` row, by integration then source.
     pub integrations: Vec<IntegrationRowResponse>,
+    /// Every `integration_apps` row, by integration.
+    #[serde(default)]
+    pub apps: Vec<IntegrationAppResponse>,
 }
 
 /// `PUT /internal/connectors/catalog/sources/{source}`.
@@ -219,6 +245,26 @@ pub struct MoveRequest {
     pub reason: String,
 }
 
+/// `PUT /internal/connectors/catalog/apps/{integration}`: what users call
+/// it, replacing what was set.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct PutAppRequest {
+    /// Its name.
+    pub name: String,
+    /// One line on what connecting it reaches; none when absent or blank.
+    #[serde(default)]
+    pub description: Option<String>,
+    /// Its icon (`https:` or `data:image/`) over its source's; its
+    /// source's when absent.
+    #[serde(default)]
+    pub icon_url: Option<String>,
+    /// Who sets it.
+    pub set_by: String,
+    /// Why.
+    pub reason: String,
+}
+
 /// Why a catalog request failed.
 #[derive(Debug, thiserror::Error)]
 pub enum CatalogHttpError {
@@ -243,6 +289,7 @@ impl IntoResponse for CatalogHttpError {
                 CatalogAdminError::MissingEndpoints { .. }
                 | CatalogAdminError::NestedPartOf { .. }
                 | CatalogAdminError::PartOfNotServing { .. }
+                | CatalogAdminError::AppIsPartOf { .. }
                 | CatalogAdminError::Invalid(_)
                 | CatalogAdminError::Changed,
             ) => StatusCode::CONFLICT,
@@ -340,6 +387,19 @@ impl From<&IntegrationRow> for IntegrationRowResponse {
     }
 }
 
+impl From<&IntegrationApp> for IntegrationAppResponse {
+    fn from(app: &IntegrationApp) -> Self {
+        Self {
+            integration: app.id.to_string(),
+            name: app.name.clone(),
+            description: app.description.clone(),
+            icon_url: app.icon.as_ref().map(ToString::to_string),
+            set_at: app.set_at,
+            set_by: app.set_by.clone(),
+        }
+    }
+}
+
 impl From<&CatalogTable> for CatalogTablesResponse {
     fn from(table: &CatalogTable) -> Self {
         let mut integrations: Vec<IntegrationRowResponse> =
@@ -350,11 +410,12 @@ impl From<&CatalogTable> for CatalogTablesResponse {
         Self {
             sources: table.sources().map(Into::into).collect(),
             integrations,
+            apps: table.apps().map(Into::into).collect(),
         }
     }
 }
 
-/// Both tables as they stand, read afresh.
+/// The catalog tables as they stand, read afresh.
 #[tracing::instrument(skip_all, err)]
 async fn read_catalog<Auth: MacroAuthorizationService>(
     State(state): State<CatalogAdminRouterState<Auth>>,
@@ -438,6 +499,35 @@ async fn move_integration<Auth: MacroAuthorizationService>(
     state
         .admin
         .move_integration(&integration, target, &note(request.set_by, request.reason))
+        .await?;
+    Ok(StatusCode::NO_CONTENT)
+}
+
+/// Set what users call an integration: its name, description and icon.
+#[tracing::instrument(skip_all, fields(integration = %integration), err)]
+async fn put_app<Auth: MacroAuthorizationService>(
+    State(state): State<CatalogAdminRouterState<Auth>>,
+    _internal: MacroAuthorizationExtractor<Auth, InternalOnly>,
+    Path(integration): Path<String>,
+    Json(request): Json<PutAppRequest>,
+) -> Result<StatusCode, CatalogHttpError> {
+    let integration = integration_id(&integration)?;
+    let icon = request
+        .icon_url
+        .as_deref()
+        .map(str::trim)
+        .filter(|url| !url.is_empty())
+        .map(Icon::parse)
+        .transpose()
+        .map_err(|error| CatalogHttpError::Invalid(error.to_string()))?;
+    let names = AppNames {
+        name: request.name,
+        description: request.description,
+        icon,
+    };
+    state
+        .admin
+        .put_app(&integration, names, &note(request.set_by, request.reason))
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }

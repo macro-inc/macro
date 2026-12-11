@@ -15,7 +15,9 @@
 //!   not (its connections are made through the parent's);
 //! - the tables it leaves break the catalog's rules (two serving rows of one
 //!   integration, two integrations on one source app, a `part_of` with no
-//!   row on its source).
+//!   row on its source);
+//! - it names a product (an integration `part_of` another): only the
+//!   integration a user connects has a name of its own.
 //!
 //! Writes are serialized on one lock, and a checked change is written only
 //! if the tables still equal the ones it was checked against (else
@@ -25,8 +27,8 @@
 use crate::models::ConnectorId;
 use crate::ports::{CatalogChange, CatalogChanged, CatalogStore, CatalogWriter};
 use crate::serving::{
-    CatalogInvalid, CatalogTable, EndpointName, IntegrationRow, ServingStatus, SourceApp,
-    SourceAppId,
+    CatalogInvalid, CatalogTable, EndpointName, Icon, IntegrationApp, IntegrationRow,
+    ServingStatus, SourceApp, SourceAppId,
 };
 use crate::source::{SourceId, SourceSet};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
@@ -92,6 +94,15 @@ pub enum CatalogAdminError {
     /// The tables the change leaves break the catalog's rules.
     #[error(transparent)]
     Invalid(#[from] CatalogInvalid),
+    /// The change names a product: an integration reached through another's
+    /// connection has no name of its own.
+    #[error("{integration} is part of {part_of}: name {part_of} instead")]
+    AppIsPartOf {
+        /// The integration named.
+        integration: ConnectorId,
+        /// The integration it is part of.
+        part_of: ConnectorId,
+    },
     /// Another change was written between this one's checks and its write;
     /// nothing was written. Sending it again checks it against the new
     /// tables.
@@ -119,6 +130,17 @@ pub struct MoveTarget {
     pub endpoints: BTreeMap<EndpointName, String>,
     /// What users of the old row are told (the nudge); none when `None`.
     pub user_copy: Option<String>,
+}
+
+/// What users are to call an integration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AppNames {
+    /// Its name.
+    pub name: String,
+    /// One line on what connecting it reaches; none when absent or blank.
+    pub description: Option<String>,
+    /// Its icon over its source's; its source's when `None`.
+    pub icon: Option<Icon>,
 }
 
 /// Who made a change, and why; both recorded in the history.
@@ -283,6 +305,49 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
         self.writer
             .write(
                 CatalogChange::Rows(rows),
+                Some(&table),
+                &note.set_by,
+                &note.reason,
+            )
+            .await
+            .map_err(write_error)
+    }
+
+    /// Set what users call `integration` (name, description, icon), which
+    /// browsing shows over its source's and catalog search matches.
+    #[tracing::instrument(name = "connectors.catalog.put_app", skip(self, names, note), fields(integration = %integration), err)]
+    pub async fn put_app(
+        &self,
+        integration: &ConnectorId,
+        names: AppNames,
+        note: &ChangeNote,
+    ) -> Result<(), CatalogAdminError> {
+        check_note(note)?;
+        let name = names.name.trim();
+        if name.is_empty() {
+            return Err(CatalogAdminError::BadRequest(
+                "say what it is called (name)",
+            ));
+        }
+        let table = self.table().await?;
+        if let Some(part_of) = table.part_of(integration) {
+            return Err(CatalogAdminError::AppIsPartOf {
+                integration: integration.clone(),
+                part_of: part_of.clone(),
+            });
+        }
+        let app = IntegrationApp {
+            id: integration.clone(),
+            name: name.to_owned(),
+            description: clean_copy(names.description),
+            icon: names.icon,
+            // The writer sets both.
+            set_at: chrono::Utc::now(),
+            set_by: note.set_by.clone(),
+        };
+        self.writer
+            .write(
+                CatalogChange::App(app),
                 Some(&table),
                 &note.set_by,
                 &note.reason,
@@ -526,6 +591,14 @@ pub trait CatalogAdminService: Send + Sync {
         target: MoveTarget,
         note: &ChangeNote,
     ) -> Result<(), CatalogAdminError>;
+
+    /// See [`CatalogAdmin::put_app`].
+    async fn put_app(
+        &self,
+        integration: &ConnectorId,
+        names: AppNames,
+        note: &ChangeNote,
+    ) -> Result<(), CatalogAdminError>;
 }
 
 #[async_trait::async_trait]
@@ -563,5 +636,14 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdminService for Catalog
         note: &ChangeNote,
     ) -> Result<(), CatalogAdminError> {
         Self::move_integration(self, integration, target, note).await
+    }
+
+    async fn put_app(
+        &self,
+        integration: &ConnectorId,
+        names: AppNames,
+        note: &ChangeNote,
+    ) -> Result<(), CatalogAdminError> {
+        Self::put_app(self, integration, names, note).await
     }
 }

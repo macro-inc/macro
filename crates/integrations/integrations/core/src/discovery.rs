@@ -1,8 +1,11 @@
 //! The catalog of connectable apps: browsing it, and what one app offers to
 //! a user who has not connected it yet.
 //!
-//! One entry per integration in the catalog tables, shown with what its
-//! source's own catalog says about it ([`Source::apps`](crate::source::Source::apps));
+//! One entry per integration in the catalog tables, named and described as
+//! the catalog names it ([`IntegrationApp`](crate::serving::IntegrationApp)),
+//! else as its source's own catalog lists it
+//! ([`Source::apps`](crate::source::Source::apps)), with that catalog's icon
+//! and categories;
 //! an endpoint of another integration (`part_of`) is never listed alone. A
 //! catalog entry names an app, never a source. Whether the user holds the
 //! app comes from the same resolution chat and agents get, never from a
@@ -84,8 +87,8 @@ pub struct CatalogPage {
     pub incomplete: bool,
 }
 
-/// The page of `apps` (in display order) matching `search` (by name, id or
-/// product, as [`search_matches`] says),
+/// The page of `apps` (in display order) matching `search` (by name, id,
+/// description or product, as [`search_matches`] says),
 /// from `cursor` (an offset), at most `limit` long.
 pub(crate) fn page(
     apps: Vec<CatalogApp>,
@@ -99,12 +102,24 @@ pub(crate) fn page(
             .map_err(|_| rootcause::report!("not a catalog cursor"))?,
         None => 0,
     };
-    let matching: Vec<CatalogApp> = apps
+    // Apps found by name, id or product first, then those found only by
+    // their description, each in display order.
+    let mut matching: Vec<(SearchMatch, CatalogApp)> = apps
         .into_iter()
-        .filter(|app| {
-            search.is_none_or(|search| search_matches(&app.id, &app.name, &app.products, search))
+        .filter_map(|app| match search {
+            None => Some((SearchMatch::Name, app)),
+            Some(search) => search_match(
+                &app.id,
+                &app.name,
+                app.description.as_deref(),
+                &app.products,
+                search,
+            )
+            .map(|found| (found, app)),
         })
         .collect();
+    matching.sort_by_key(|(found, _)| *found);
+    let matching: Vec<CatalogApp> = matching.into_iter().map(|(_, app)| app).collect();
 
     let limit = usize::try_from(limit).unwrap_or(usize::MAX);
     let end = offset.saturating_add(limit);
@@ -138,16 +153,43 @@ pub fn product_name(server: &str) -> String {
         .join(" ")
 }
 
-/// Whether a catalog search for `query` finds the app `app` named `name`
-/// whose grant reaches `products`. Letters and digits only, case ignored,
-/// are compared, so spacing and punctuation never matter. It finds the app
-/// by any part of its name or slug, by any product ("drive"), by the app
-/// and product together ("google drive"), and by the product after the
-/// app's initial, the usual shorthand ("gdrive").
-pub fn search_matches(app: &ConnectorId, name: &str, products: &[String], query: &str) -> bool {
+/// How a catalog search found an app, best first.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum SearchMatch {
+    /// By its name, id or a product.
+    Name,
+    /// Only by its description.
+    Description,
+}
+
+/// Whether a catalog search for `query` finds the app `app` named `name`,
+/// described by `description`, whose grant reaches `products`. Letters and
+/// digits only, case ignored, are compared, so spacing and punctuation never
+/// matter. It finds the app by any part of its name or slug, by any product
+/// ("drive"), by the app and product together ("google drive"), by the
+/// product after the app's initial, the usual shorthand ("gdrive"), and from
+/// the start of any word of its description ("spreadsheets").
+pub fn search_matches(
+    app: &ConnectorId,
+    name: &str,
+    description: Option<&str>,
+    products: &[String],
+    query: &str,
+) -> bool {
+    search_match(app, name, description, products, query).is_some()
+}
+
+/// How [`search_matches`] finds the app, if it does.
+pub fn search_match(
+    app: &ConnectorId,
+    name: &str,
+    description: Option<&str>,
+    products: &[String],
+    query: &str,
+) -> Option<SearchMatch> {
     let query = search_key(query);
     if query.is_empty() {
-        return true;
+        return Some(SearchMatch::Name);
     }
     let name_key = search_key(name);
     let initial: String = name_key.chars().take(1).collect();
@@ -158,7 +200,25 @@ pub fn search_matches(app: &ConnectorId, name: &str, products: &[String], query:
         keys.push(format!("{initial}{product}"));
         keys.push(product);
     }
-    keys.iter().any(|key| key.contains(&query))
+    if keys.iter().any(|key| key.contains(&query)) {
+        return Some(SearchMatch::Name);
+    }
+    description
+        .is_some_and(|description| description_matches(description, &query))
+        .then_some(SearchMatch::Description)
+}
+
+/// Whether `query` (a search key) starts at the start of a word of
+/// `description`, running on over the words after it: "docs" and "google
+/// docs" find "documents in Google Docs", "sheet" finds "Sheets", but "eet"
+/// finds nothing, so a short query does not match the middle of a word.
+fn description_matches(description: &str, query: &str) -> bool {
+    let words: Vec<String> = description
+        .split(|c: char| !c.is_alphanumeric())
+        .map(search_key)
+        .filter(|word| !word.is_empty())
+        .collect();
+    (0..words.len()).any(|start| words[start..].concat().starts_with(query))
 }
 
 /// `text` as search compares it: its letters and digits, lowercased.

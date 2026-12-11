@@ -1,11 +1,12 @@
-//! Macro's catalog of who serves what: the `sources` and `integrations`
-//! tables, as the domain reads them.
+//! Macro's catalog of who serves what: the `sources`, `integration_sources`
+//! and `integration_apps` tables, as the domain reads them.
 //!
-//! An integration is Macro's own app identity ([`ConnectorId`]). A source is
-//! a provider that runs sign-in, holds the vendor's token and proxies calls
-//! ([`SourceId`]). One row per integration × source that can serve it
-//! ([`IntegrationRow`]); each row and each source has a [`ServingStatus`].
-//! The tables are the same for every user.
+//! An integration is Macro's own app identity ([`ConnectorId`]), named and
+//! described once ([`IntegrationApp`]). A source is a provider that runs
+//! sign-in, holds the vendor's token and proxies calls ([`SourceId`]). One
+//! row per integration × source that can serve it ([`IntegrationRow`]); each
+//! row and each source has a [`ServingStatus`]. The tables are the same for
+//! every user.
 //!
 //! - **Resolve** (an existing connection): a connection held at a source
 //!   resolves through that source's row for its source app, whatever the
@@ -369,7 +370,48 @@ impl SourceState {
     }
 }
 
-/// An `integrations` row: one integration × one source that can serve it.
+/// An `integration_apps` row: what users call an integration, whatever
+/// serves it. Browsing shows it over its source's display data, and catalog
+/// search matches its name and description.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct IntegrationApp {
+    /// Macro's id for the integration.
+    pub id: ConnectorId,
+    /// What users call it.
+    pub name: String,
+    /// One line on what connecting it reaches.
+    pub description: Option<String>,
+    /// Its icon, where Macro sets one over its source's.
+    pub icon: Option<Icon>,
+    /// When it was last set.
+    pub set_at: DateTime<Utc>,
+    /// Who set it.
+    pub set_by: String,
+}
+
+impl IntegrationApp {
+    /// `id` named `name`, with no description or icon.
+    pub fn named(id: ConnectorId, name: &str) -> Self {
+        Self {
+            id,
+            name: name.to_owned(),
+            description: None,
+            icon: None,
+            set_at: DateTime::<Utc>::UNIX_EPOCH,
+            set_by: "test".to_owned(),
+        }
+    }
+
+    /// The same app, described.
+    #[must_use]
+    pub fn described(mut self, description: &str) -> Self {
+        self.description = Some(description.to_owned());
+        self
+    }
+}
+
+/// An `integration_sources` row: one integration × one source that can
+/// serve it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IntegrationRow {
     /// Macro's id for the integration, stable forever.
@@ -494,11 +536,13 @@ pub enum CatalogInvalid {
     },
 }
 
-/// The `sources` and `integrations` tables, checked.
+/// The `sources`, `integration_sources` and `integration_apps` tables,
+/// checked.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct CatalogTable {
     sources: BTreeMap<SourceId, SourceState>,
     rows: Vec<IntegrationRow>,
+    apps: BTreeMap<ConnectorId, IntegrationApp>,
     by_integration: BTreeMap<ConnectorId, Vec<usize>>,
     by_source_app: HashMap<(SourceId, SourceAppId), usize>,
 }
@@ -579,9 +623,29 @@ impl CatalogTable {
         Ok(Self {
             sources,
             rows,
+            apps: BTreeMap::new(),
             by_integration,
             by_source_app,
         })
+    }
+
+    /// The same tables with `apps` as the integrations' names. An app may
+    /// name an integration with no row (nothing lists it), and a row's
+    /// integration may have no app (browsing names it from its source).
+    #[must_use]
+    pub fn with_apps(mut self, apps: impl IntoIterator<Item = IntegrationApp>) -> Self {
+        self.apps = apps.into_iter().map(|app| (app.id.clone(), app)).collect();
+        self
+    }
+
+    /// What users call `integration`, where the catalog names it.
+    pub fn app(&self, integration: &ConnectorId) -> Option<&IntegrationApp> {
+        self.apps.get(integration)
+    }
+
+    /// Every `integration_apps` row, in id order.
+    pub fn apps(&self) -> impl Iterator<Item = &IntegrationApp> {
+        self.apps.values()
     }
 
     /// Every row, in the order read.

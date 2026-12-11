@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT to_jsonb(integrations) AS \"row!\" FROM integrations\n               WHERE integration_id = $1 AND source = $2",
+  "query": "SELECT to_jsonb(integration_apps) - 'search' AS \"row!\" FROM integration_apps\n           WHERE id = $1 FOR UPDATE",
   "describe": {
     "columns": [
       {
@@ -11,7 +11,6 @@
     ],
     "parameters": {
       "Left": [
-        "Text",
         "Text"
       ]
     },
@@ -19,5 +18,5 @@
       null
     ]
   },
-  "hash": "0f559337220d977d4190d65eee06513fad48b16ab210445b9fff906b544b58f8"
+  "hash": "76e1bf144660185037a57d8099c4ae36459b4c8a17941ffbd656cac9b5a864e2"
 }

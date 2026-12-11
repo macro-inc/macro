@@ -25,7 +25,9 @@ use crate::resolve::{self, Held, Resolution};
 use crate::served::{
     Actor, AuditSink, CallScope, CallStatus, Endpoint, Served, ServedBy, api_path,
 };
-use crate::serving::{CatalogTable, IntegrationRow, Notice, Offer, SourceApp, SourceAppId};
+use crate::serving::{
+    CatalogTable, IntegrationApp, IntegrationRow, Notice, Offer, SourceApp, SourceAppId,
+};
 use crate::source::{
     ConnectRequest, ConnectTarget, ConnectionChange, Finish, Provider, Registered, RemoveMode,
     SourceId, SourceInfo, SourceSet, UserId,
@@ -731,10 +733,13 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         }
     }
 
-    /// The catalog entry for `integration` through `row`, with its source's
-    /// display data where its catalog lists it.
+    /// The catalog entry for `integration` through `row`: named as the
+    /// catalog names it (`named`), else as its source's catalog lists it,
+    /// else by its id in words; with its source's other display data where
+    /// that catalog lists it.
     fn entry(
         integration: &ConnectorId,
+        named: Option<&IntegrationApp>,
         info: SourceInfo,
         listed: Option<&SourceApp>,
         availability: Availability,
@@ -742,11 +747,17 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
     ) -> CatalogApp {
         CatalogApp {
             id: integration.clone(),
-            name: listed
-                .and_then(|app| app.name.clone())
+            name: named
+                .map(|app| app.name.clone())
+                .or_else(|| listed.and_then(|app| app.name.clone()))
                 .unwrap_or_else(|| integration.display_name()),
-            description: listed.and_then(|app| app.description.clone()),
-            icon_url: listed.map(SourceApp::shown_icon),
+            description: named
+                .and_then(|app| app.description.clone())
+                .or_else(|| listed.and_then(|app| app.description.clone())),
+            icon_url: named
+                .and_then(|app| app.icon.as_ref())
+                .map(|icon| icon.as_str().to_owned())
+                .or_else(|| listed.map(SourceApp::shown_icon)),
             categories: listed.map(|app| app.categories.clone()).unwrap_or_default(),
             products: listed.map(|app| app.products.clone()).unwrap_or_default(),
             surfaces: listed.map(|app| app.surfaces(info.api)),
@@ -817,6 +828,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             }
             apps.push(Self::entry(
                 integration,
+                table.app(integration),
                 info,
                 source_app,
                 availability,

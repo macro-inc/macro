@@ -1,26 +1,42 @@
 # Connector catalog
 
-Which source serves each connector integration, and how each is doing, is
-two MacroDB tables Macro owns: `sources` and `integrations`. They are the
-same for every user: no rollout flag decides serving. Operators change them
-only through the internal catalog routes below, which check every change and
-record it in `integration_catalog_history`. Code:
+Which source serves each connector integration, how each is doing, and
+what users call it, is three MacroDB tables Macro owns: `sources`,
+`integration_sources` and `integration_apps`. They are the same for every
+user: no rollout flag decides serving. Operators change them only through
+the internal catalog routes below, which check every change and record it in
+`integration_catalog_history`. Code:
 `crates/integrations/integrations/core/src/{serving,catalog_admin}.rs`,
-`inbound/src/catalog_admin.rs`, `crates/integrations/integration_catalog/src/store.rs`; migration
-`20261210231201_create_integration_catalog.sql`.
+`inbound/src/catalog_admin.rs`, `crates/integrations/integration_catalog/src/store.rs`; migrations
+`20261210231201_create_integration_catalog.sql` and
+`20261211225537_catalog_split_integration_apps`.
+
+`integration_sources` was named `integrations` until the split; the view
+`integrations` (every column of `integration_sources`) keeps code released
+before it working, and goes once no running code reads it. `integration_apps`
+becomes `integrations` then. Read and write the tables, never the view.
 
 ## What the tables mean
 
-- **Integration** (`integrations.integration_id`): Macro's own id for an app
-  (`linear`, `google_drive`), stable forever. Users and importers only ever
-  name integrations.
+- **Integration** (`integration_sources.integration_id`,
+  `integration_apps.id`): Macro's own id for an app (`linear`, `google`),
+  stable forever. Users and importers only ever name integrations.
+- **App** (`integration_apps`): one row per integration a user connects:
+  its `name`, `description` and `icon_url` (over its source's icon, where
+  set). Browsing shows them over the source's own display data, and catalog
+  search matches the name and the start of any word of the description
+  (`search` is a `simple` tsvector of both, GIN-indexed, for SQL). Connect's
+  Google is "Google Drive, Docs & Sheets", its Microsoft "Microsoft
+  OneDrive, Excel & SharePoint", each described by everything its grant
+  reaches. A product (below) has none. An integration with no app is named
+  by its source, else by its id in words.
 - **Source** (`sources.id`): who runs sign-in, holds the vendor's token and
   serves calls: `native` (Macro's own apps: the GitHub account link and the
   built-in directory of vendors' MCP servers, `mcp_overlays`, dialed with
   Macro's OAuth client), `custom` (servers users add by URL, which need no
   row), `macro_connect` (Macro Connect), `nango`, `composio` and
   `pipedream`.
-- **Row** (`integrations`): one per integration × source. `source_app` is
+- **Row** (`integration_sources`): one per integration × source. `source_app` is
   the source's own id for the app (a Connect provider, `google/drive` for
   one of a provider's MCP servers, a Nango integration key, a Composio
   toolkit, a Pipedream slug, a vendor server's slug). `endpoints` renames
@@ -33,7 +49,7 @@ record it in `integration_catalog_history`. Code:
   does, and is never the parent of another.
 - **Serving row**: a row in `healthy` or `degraded`, on a source that is
   `healthy` or `degraded`. New connections go there. An integration has at
-  most one row in `healthy` or `degraded` (`integrations_one_serving`, and
+  most one row in `healthy` or `degraded` (`integration_sources_one_serving`, and
   the write path). Rows are never deleted.
 - **A source this process has no handler for** (no credentials, such as
   `nango` without `NANGO_SECRET_KEY`): its `sources` row and its rows are
@@ -140,6 +156,24 @@ Connect's apps, GitHub on `native`, Slack and Meta Ads on `composio`. Tests:
 `composio_then_serves_only_slack`, `composio_then_serves_meta_ads` and
 `composio_slack_then_names_slackbot`.
 
+## The split into apps and their sources
+
+`catalog_split_integration_apps` renamed `integrations` to
+`integration_sources` (its indexes and constraints too, `part_of` kept) with
+the view `integrations` over it, and created `integration_apps`, seeded with
+one row per integration but Connect's products (any integration with a row
+`part_of` another): named from Connect's registry, else the vendor server's
+or Pipedream's metadata, else its id in words; described from the vendor
+server's or Pipedream's metadata. The names and descriptions are written by
+`catalog_seed.py --apps`. Every seeded app is in the history (kind `app`, no
+source). The product rows of other sources (Composio's `google_docs`,
+`google_drive`, `google_sheets`; Pipedream's `google_*` and `microsoft_*`)
+are left as they were. No foreign key ties `integration_sources` to
+`integration_apps` yet. Its down migration drops `integration_apps` and its
+history and renames everything back. Test: `macro_db_migrator`'s
+`the_catalog_splits_into_integrations_and_their_sources`, which also runs the
+statements code from before the split runs against the view.
+
 ## Per-environment data operations
 
 Each is a write-path change (curl examples below), never a flag or SQL.
@@ -178,6 +212,9 @@ Each is a write-path change (curl examples below), never a flag or SQL.
 - Tables that break the rules (409): two serving rows of one integration,
   two integrations on one source app, a `part_of` with no row on its source.
 - A move to where the integration already serves (400).
+- A name for a product (409, "is part of"): name its parent.
+- An app with no `name`, or an `iconUrl` that is not `https:` or
+  `data:image/` (400).
 - A change raced by another (409, "the catalog changed while this change
   was checked"): writes take one lock, and a change is written only if the
   tables still equal the ones it was checked against. Nothing was written;
@@ -195,8 +232,14 @@ Doppler config. Never point these at prod without the change agreed first.
 base=https://dev-gateway.macro.com/cognition/internal/connectors/catalog
 key=(-H "x-internal-auth-key: $INTERNAL_API_KEY" -H 'content-type: application/json')
 
-# Both tables.
+# The tables: sources, integrations (integration_sources rows) and apps.
 curl -sS "${key[@]}" "$base" | jq '.integrations[] | select(.integration == "linear")'
+curl -sS "${key[@]}" "$base" | jq '.apps[] | select(.integration == "linear")'
+
+# What users call an integration (replaces name, description and icon).
+curl -sS -X PUT "${key[@]}" "$base/apps/linear" -d '{
+  "name": "Linear", "description": "Issues, projects and cycles.",
+  "setBy": "<you>", "reason": "<why>"}'
 
 # A source is down, or turned on.
 curl -sS -X PUT "${key[@]}" "$base/sources/nango" -d '{
@@ -228,14 +271,17 @@ them first). The status's `statusSince` and `statusSetBy` change only when
 the status does. History:
 
 ```sql
-SELECT changed_at, set_by, reason, source, before->>'status', after->>'status'
+SELECT changed_at, set_by, reason, kind, source, before->>'status', after->>'status'
 FROM integration_catalog_history
 WHERE integration_id = 'linear' ORDER BY changed_at DESC LIMIT 20;
 ```
 
+App changes are kind `app`, with no source; their `before` and `after` are
+the `integration_apps` row without `search`.
+
 ## Why hand-edited SQL is a bug
 
-An `UPDATE integrations` skips every check above and writes no history:
+An `UPDATE integration_sources` skips every check above and writes no history:
 nothing then says who changed what, when or why, and nothing stops a row
 that drops an endpoint importers read (the overlay migration that moved
 Notion's and Linear's imports off their API went in this way). The services

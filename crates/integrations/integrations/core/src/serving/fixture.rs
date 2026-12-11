@@ -2,7 +2,8 @@
 //! `test-fakes`): `CatalogFixture::default().serving(..).deprecating(..)`.
 
 use super::{
-    CatalogInvalid, CatalogTable, Icon, IntegrationRow, ServingStatus, SourceAppId, SourceState,
+    CatalogInvalid, CatalogTable, Icon, IntegrationApp, IntegrationRow, ServingStatus, SourceAppId,
+    SourceState,
 };
 use crate::models::ConnectorId;
 use crate::source::SourceId;
@@ -18,6 +19,7 @@ pub fn icon(name: &str) -> Icon {
 pub struct CatalogFixture {
     sources: Vec<SourceState>,
     rows: Vec<IntegrationRow>,
+    apps: Vec<IntegrationApp>,
 }
 
 impl CatalogFixture {
@@ -81,9 +83,18 @@ impl CatalogFixture {
         self
     }
 
+    /// With `integration` named `name`, described by `description`.
+    #[must_use]
+    pub fn named(mut self, integration: &str, name: &str, description: Option<&str>) -> Self {
+        let mut named = IntegrationApp::named(id(integration), name);
+        named.description = description.map(str::to_owned);
+        self.apps.push(named);
+        self
+    }
+
     /// The table, checked.
     pub fn try_build(self) -> Result<CatalogTable, CatalogInvalid> {
-        CatalogTable::new(self.sources, self.rows)
+        CatalogTable::new(self.sources, self.rows).map(|table| table.with_apps(self.apps))
     }
 
     /// The table; panics on a table that breaks the catalog's rules (a

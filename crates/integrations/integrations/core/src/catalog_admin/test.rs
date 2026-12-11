@@ -583,3 +583,85 @@ fn a_change_raced_by_another_is_refused_as_changed() {
 
     assert!(matches!(error, CatalogAdminError::Changed), "{error:?}");
 }
+
+fn names(name: &str, description: Option<&str>) -> AppNames {
+    AppNames {
+        name: name.to_owned(),
+        description: description.map(str::to_owned),
+        icon: None,
+    }
+}
+
+#[test]
+fn an_app_is_named_trimmed_with_a_blank_description_dropped() {
+    let (admin, writer) = admin(vec![row("google", HOSTED)]);
+
+    block_on(admin.put_app(
+        &app("google"),
+        names("  Google Drive, Docs & Sheets ", Some("   ")),
+        &note(),
+    ))
+    .unwrap();
+
+    let changes = written(&writer);
+    let [CatalogChange::App(named)] = changes.as_slice() else {
+        panic!("one app change: {changes:?}");
+    };
+    assert_eq!(named.id, app("google"));
+    assert_eq!(named.name, "Google Drive, Docs & Sheets");
+    assert_eq!(named.description, None);
+    assert_eq!(named.set_by, "operator");
+}
+
+#[test]
+fn an_app_needs_a_name_and_a_note() {
+    let (admin, writer) = admin(vec![row("google", HOSTED)]);
+
+    let blank = block_on(admin.put_app(&app("google"), names(" ", None), &note()));
+    assert!(
+        matches!(blank, Err(CatalogAdminError::BadRequest(_))),
+        "{blank:?}"
+    );
+    let unexplained = block_on(admin.put_app(
+        &app("google"),
+        names("Google", None),
+        &ChangeNote {
+            set_by: "operator".to_owned(),
+            reason: " ".to_owned(),
+        },
+    ));
+    assert!(
+        matches!(unexplained, Err(CatalogAdminError::BadRequest(_))),
+        "{unexplained:?}"
+    );
+    assert!(written(&writer).is_empty());
+}
+
+#[test]
+fn a_product_is_never_named() {
+    let (admin, writer) = admin(vec![row("google", HOSTED), drive(ServingStatus::Healthy)]);
+
+    let refused = block_on(admin.put_app(&app("google_drive"), names("Drive", None), &note()));
+
+    assert!(
+        matches!(
+            &refused,
+            Err(CatalogAdminError::AppIsPartOf { integration, part_of })
+                if *integration == app("google_drive") && *part_of == app("google")
+        ),
+        "{refused:?}"
+    );
+    assert!(written(&writer).is_empty());
+}
+
+#[test]
+fn naming_an_app_another_change_raced_is_refused_as_changed() {
+    let admin = admin_over(sources(), Arc::new(Raced), vec![row("google", HOSTED)]);
+
+    let raced = block_on(admin.put_app(&app("google"), names("Google", None), &note()));
+
+    assert!(
+        matches!(raced, Err(CatalogAdminError::Changed)),
+        "{raced:?}"
+    );
+}

@@ -12,7 +12,7 @@ The domain: models, the source contract, the connection rules, the services and 
 - `resolve`: The rules over a user's held connections: which one counts for each app, and what it may be used for.
 - `served`: Who served a call (`ServedBy`, `Served`), who made it (`Actor`), and the one record per call (`ServedCall`) an `AuditSink` takes.
 - `service`: The service traits, and `Connectors`, their one implementation over a `SourceSet`.
-- `serving`: The `sources` and `integrations` tables (`CatalogTable`): serving rows, `part_of`, notices; `fixture` (tests and feature `test-fakes`) builds tables row by row.
+- `serving`: The `sources`, `integration_sources` and `integration_apps` tables (`CatalogTable`): serving rows, `part_of`, apps' names, notices; `fixture` (tests and feature `test-fakes`) builds tables row by row.
 - `source`: The source contract: `SourceId`, `SourceInfo`, the seven-method `Source`, the capabilities (`Holders`, `AddressUnconnected`, `ServerDirectory`), `SourceSet`.
 - `tools`: The connector tools' request and response types, which agents and Code Mode exchange.
 

@@ -114,7 +114,8 @@ pub struct DialedServer<Server> {
     pub by: ServedBy,
 }
 
-/// The `sources` and `integrations` tables, read through a short cache.
+/// The catalog tables (`sources`, `integration_sources`,
+/// `integration_apps`), read through a short cache.
 /// A failed read fails the caller: the catalog is never guessed.
 pub trait CatalogStore: Send + Sync + 'static {
     /// The tables as they stand.
@@ -147,6 +148,8 @@ pub enum CatalogChange {
     /// row going deprecating and its new row coming in healthy, in that
     /// order (the one-serving-row index refuses the other).
     Rows(Vec<crate::serving::IntegrationRow>),
+    /// Insert or replace what users call an integration.
+    App(crate::serving::IntegrationApp),
 }
 
 /// The tables changed between a change's checks and its write: another

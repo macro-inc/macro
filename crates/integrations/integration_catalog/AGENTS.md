@@ -17,7 +17,7 @@ Postgres, and has the services' fake for other crates' tests.
   `fake` (`FakeConnectors`, feature `test-fakes`), `tooling/catalog_seed.py`
   (generates the catalog seed migration from the repo and Connect's registry
   at a pinned revision, plus the prod-enabled fixture the migrator test
-  reads).
+  reads; `--apps`: the split's `integration_apps` names; never read the view `integrations`).
 - Not here: the rules → `../integrations/core`; each source →
   `../sources/source_*`.
 
