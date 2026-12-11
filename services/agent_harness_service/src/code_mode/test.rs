@@ -607,6 +607,32 @@ fn a_run_that_sends_nothing_starts_no_work_with_the_persons_access() {
     }
 }
 
+/// A run that sends nothing, and a page at "Can use", may set a company's
+/// logo from an image it uploaded or reset it, so the logo route stays inside
+/// both by path. Importing one from a URL has the server fetch that URL, which
+/// carries data to a host the run chooses: no scope may, and the CRM service
+/// refuses the `public_url` source to any scope (`crm_core`'s
+/// `a_scoped_run_imports_no_logo_from_a_url`), since a path can't tell.
+#[test]
+fn a_scoped_run_sets_company_logos_only_from_uploads() {
+    let operation = code_execution_core::operations()
+        .get("storage.setCrmCompanyLogo")
+        .expect("storage.setCrmCompanyLogo is not in the SDK");
+    let path = concrete(&operation.path);
+    for scope in [SessionScope::NoSend, SessionScope::ArtifactUse] {
+        assert!(scope.allows(&operation.method, &path), "{scope:?}");
+    }
+    for scope in [
+        SessionScope::Generation,
+        SessionScope::NoSend,
+        SessionScope::DryRun,
+        SessionScope::ArtifactView,
+        SessionScope::ArtifactUse,
+    ] {
+        assert!(!scope.allows_url_fetches(), "{scope:?}");
+    }
+}
+
 /// How a host's service holds a scoped session's credential to its scope.
 enum ScopeEnforcement {
     /// `agent_correlation_inbound::propagate`: the scope stored with the

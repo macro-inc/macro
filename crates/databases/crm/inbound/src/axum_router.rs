@@ -454,6 +454,12 @@ impl IntoResponse for CrmHttpError {
                             .into(),
                 }),
             ),
+            CrmError::LogoUrlImportRefused => (
+                StatusCode::FORBIDDEN,
+                Json(ErrorResponse {
+                    message: CrmError::LogoUrlImportRefused.to_string().into(),
+                }),
+            ),
             CrmError::EmailPolicySharingRefused => (
                 StatusCode::FORBIDDEN,
                 Json(ErrorResponse {

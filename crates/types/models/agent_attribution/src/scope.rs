@@ -492,6 +492,22 @@ impl SessionScope {
             | Self::ArtifactUse => false,
         }
     }
+
+    /// Whether the scope may have a server fetch a URL the request names,
+    /// such as importing an image from a link. None may: the fetch carries
+    /// whatever the URL holds to a host the caller chooses, as a web fetch
+    /// ([`SENDS`]) does. Routes that fetch for one body field among others
+    /// check it with [`crate::context::may_fetch_urls`], since a path can't
+    /// tell.
+    pub fn allows_url_fetches(self) -> bool {
+        match self {
+            Self::Generation
+            | Self::NoSend
+            | Self::DryRun
+            | Self::ArtifactView
+            | Self::ArtifactUse => false,
+        }
+    }
 }
 
 /// The scope a credential signs (`agent_scope`), for a service that has no

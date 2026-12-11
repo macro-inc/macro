@@ -246,6 +246,8 @@ export class Company extends PropertiedEntity<CompanyDetail> {
    * Import a public PNG/JPEG/GIF/WebP logo (<= 2 MiB).
    *
    * Copies the image into Macro; available in MCP and code mode without local file access.
+   * Refused (403) to a scoped run, such as a background run that sends nothing or an
+   * artifact page, since the server would fetch a URL it chose; upload and use `setLogo` there.
    * @write
    * @openworld
    */

@@ -39,6 +39,34 @@ async fn a_scoped_request_changes_no_sharing() {
     }
 }
 
+/// A scoped run never has a server fetch a URL it names: the fetch would
+/// carry what the URL holds to a host it chooses.
+#[tokio::test]
+async fn a_scoped_request_fetches_no_url() {
+    assert!(may_fetch_urls());
+    let program = Attribution {
+        program: true,
+        ..Attribution::default()
+    };
+    scope_attribution(program, async { assert!(may_fetch_urls()) }).await;
+    for scope in [
+        SessionScope::Generation,
+        SessionScope::NoSend,
+        SessionScope::DryRun,
+        SessionScope::ArtifactView,
+        SessionScope::ArtifactUse,
+    ] {
+        let scoped = Attribution {
+            scope: Some(scope),
+            ..Attribution::default()
+        };
+        scope_attribution(scoped, async {
+            assert!(!may_fetch_urls(), "{scope:?}");
+        })
+        .await;
+    }
+}
+
 #[tokio::test]
 async fn a_refusal_is_recorded_with_the_request_that_made_it() {
     let no_send = Attribution {

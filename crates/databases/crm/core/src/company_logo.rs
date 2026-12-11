@@ -66,6 +66,19 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> 
         let EntityAccessAuth::Authenticated(actor) = access.receipt().auth() else {
             return Err(CrmError::AccessDenied);
         };
+        // An import fetches whatever URL the caller names, so a scoped run
+        // could carry data to a host of its choosing in the URL itself. Refuse
+        // it before any fetch; uploads and the automatic logo fetch nothing.
+        if matches!(update, CompanyLogoUpdate::PublicUrl(_))
+            && !agent_attribution::context::may_fetch_urls()
+        {
+            tracing::warn!(
+                scope = agent_attribution::context::current_scope()
+                    .map(agent_attribution::scope::SessionScope::as_str),
+                "refused a scoped logo import from a URL"
+            );
+            return Err(CrmError::LogoUrlImportRefused);
+        }
         let team_id = access.team_id();
         let company_id = access.company_id()?;
         if !self

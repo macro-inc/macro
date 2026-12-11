@@ -2198,6 +2198,83 @@ async fn company_logo_rechecks_access_after_public_image_import() {
     assert!(repo.logo_writes.lock().unwrap().is_empty());
 }
 
+/// A scoped run (one that sends nothing, or an artifact page) never has the
+/// server fetch a URL it names, which would carry data to a host it chooses
+/// in the URL itself. Its uploads and the automatic logo still save.
+#[tokio::test]
+async fn a_scoped_run_imports_no_logo_from_a_url() {
+    use crate::company_logo::CompanyLogoUpdate;
+    use agent_attribution::{
+        context::{Attribution, scope_attribution},
+        scope::SessionScope,
+    };
+    let access = CrmCompanyReceipt::<ViewAccessLevel>::new(
+        EntityAccessReceipt::try_new_authenticated_user(
+            MacroUserIdStr::parse_from_str("macro|user@example.com")
+                .unwrap()
+                .into_owned(),
+            Entity {
+                entity_id: uuid::Uuid::from_u128(1).to_string(),
+                entity_type: EntityType::CrmCompany,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access_core::models::AccessLevel::Edit,
+            },
+        )
+        .unwrap(),
+        uuid::Uuid::from_u128(2),
+        TeamRole::Member,
+    );
+    for scope in [SessionScope::NoSend, SessionScope::ArtifactUse] {
+        let repo = StubRepo::default();
+        let fetched = Arc::new(std::sync::atomic::AtomicBool::new(false));
+        let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
+            .with_company_logo_images(Arc::new(LogoImages {
+                exists: true,
+                owner: "macro|user@example.com",
+                content_type: "image/png",
+                valid_bytes: true,
+                revoke_on_copy: Some(fetched.clone()),
+            }));
+        let scoped = Attribution {
+            scope: Some(scope),
+            program: true,
+            ..Attribution::default()
+        };
+        scope_attribution(scoped, async {
+            assert!(
+                matches!(
+                    svc.set_company_logo(
+                        &access,
+                        CompanyLogoUpdate::PublicUrl("https://example.test/?d=secret".into()),
+                    )
+                    .await,
+                    Err(CrmError::LogoUrlImportRefused)
+                ),
+                "{scope:?}"
+            );
+            assert!(
+                !fetched.load(std::sync::atomic::Ordering::SeqCst),
+                "{scope:?} fetched the URL"
+            );
+            assert!(repo.logo_writes.lock().unwrap().is_empty(), "{scope:?}");
+
+            svc.set_company_logo(&access, CompanyLogoUpdate::File(uuid::Uuid::from_u128(3)))
+                .await
+                .unwrap();
+            svc.set_company_logo(&access, CompanyLogoUpdate::Automatic)
+                .await
+                .unwrap();
+        })
+        .await;
+        assert_eq!(
+            *repo.logo_writes.lock().unwrap(),
+            [Some(uuid::Uuid::from_u128(33)), None],
+            "{scope:?}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn soup_company_hidden_policy_matches_single_company_role_rules() {
     let svc = service();

@@ -616,6 +616,10 @@ pub enum CrmError {
     /// A scoped credential is not permitted to change sharing.
     #[error("this credential cannot enable email contribution")]
     EmailPolicySharingRefused,
+    /// A scoped session asked to import a logo from a URL: the server's fetch
+    /// would carry what the URL holds to a host the session chooses.
+    #[error("this session can't import a logo from a URL; upload the image instead")]
+    LogoUrlImportRefused,
     /// Preview work is limited to one new request per member per thirty seconds.
     #[error("wait before starting another email contribution preview")]
     EmailPreviewRateLimited,

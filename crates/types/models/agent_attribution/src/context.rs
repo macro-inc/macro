@@ -96,6 +96,12 @@ pub fn may_share() -> bool {
     current_scope().is_none_or(SessionScope::allows_sharing)
 }
 
+/// Whether the current request may have a server fetch a URL it names:
+/// false under any scope (see [`SessionScope::allows_url_fetches`]).
+pub fn may_fetch_urls() -> bool {
+    current_scope().is_none_or(SessionScope::allows_url_fetches)
+}
+
 /// Refuses a change to who can see an item (`changes_sharing`) when the
 /// current request's scope may not share, and records the refusal for the
 /// request's boundary (see [`recording_sharing_refusals`]). The writes that

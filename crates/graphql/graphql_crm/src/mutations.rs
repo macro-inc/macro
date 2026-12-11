@@ -601,7 +601,8 @@ pub(crate) fn write_error(error: CrmError) -> async_graphql::Error {
     let code = match &error {
         CrmError::CrmDisabledForTeam
         | CrmError::AccessDenied
-        | CrmError::CompanyDomainAdminRequired => "FORBIDDEN",
+        | CrmError::CompanyDomainAdminRequired
+        | CrmError::LogoUrlImportRefused => "FORBIDDEN",
         CrmError::CompanyNotFoundForTeam | CrmError::ContactNotFoundForTeam => "NOT_FOUND",
         CrmError::InvalidRequest(_) => "BAD_REQUEST",
         CrmError::CompanyAlreadyExistsForTeam

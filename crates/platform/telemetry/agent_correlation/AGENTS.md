@@ -27,6 +27,8 @@ changes the acting user. A signed `agent_scope` (`SessionScope`: `generation`,
 - A new sharing field or edit route that isn't an access grant calls
   `refuse_sharing`; grants are checked by
   `entity_access_db_utils::scoped_grants`.
+- A body field that has the server fetch a URL checks `may_fetch_urls`
+  (CRM logo import): the URL can carry data out.
 - A new delete route updates `PERMANENT_DELETES` or the harness's reviewed
   list. A page's token with no scope reads only (`pattern-scoped-jwt`).
 - A token signing `agent_scope` or `artifact_id` is `ScopedMacroApiJwt`, which
