@@ -1,6 +1,7 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { invoke } from '@app/lib/tauri/invoke';
+import { performBundleUpdate } from '@app/lib/tauri/perform-bundle-update';
 import { disableAutoUpdateUi } from '@core/constant/featureFlags';
 import { NATIVE_APP_TAB_ITEM } from '@core/constant/settingsTabsConfig';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -82,7 +83,7 @@ function runBundleUpdateAction(action: BundleUpdateAction) {
     .with('download', 'downloadAnyway', () =>
       invoke('grant_bundle_update', { approved: true })
     )
-    .with('reload', 'update', () => invoke('perform_update'))
+    .with('reload', 'update', () => performBundleUpdate('settings'))
     .exhaustive();
   fireAndForget(command, 'bundle-update');
 }

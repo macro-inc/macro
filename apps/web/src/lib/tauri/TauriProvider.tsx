@@ -45,6 +45,7 @@ import {
 } from './native-updates';
 import { useTauriNavigationEffect } from './navigation';
 import { MaybePushNotificationRegistration } from './PushNotification';
+import { performBundleUpdate } from './perform-bundle-update';
 import { ShareTargetProvider } from './ShareTargetProvider';
 import {
   createWaitingForWifiPrompt,
@@ -138,8 +139,14 @@ function TauriProvider(props: { children: JSX.Element }) {
   let hasShownNativeAppUpdateRequiredDialog = false;
   let hasShownNativeUpdateReason = false;
 
-  function performBundleUpdate() {
-    invoke<boolean>('perform_update').catch((e) =>
+  // Sent on every background in case native finished a download unseen;
+  // only a ready bundle is a switch worth tracing.
+  function applyBundleUpdate() {
+    const update =
+      bundleUpdateStatus().status === 'Completed'
+        ? performBundleUpdate('backgrounded')
+        : invoke<boolean>('perform_update');
+    update.catch((e) =>
       console.error('[bundle-update] perform_update failed', e)
     );
   }
@@ -222,7 +229,7 @@ function TauriProvider(props: { children: JSX.Element }) {
         !hasAutomaticReloadHolds() &&
         !nativeUpdates.preparing()
       ) {
-        performBundleUpdate();
+        applyBundleUpdate();
       }
     };
     document.addEventListener(

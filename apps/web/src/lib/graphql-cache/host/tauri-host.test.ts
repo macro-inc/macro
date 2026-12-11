@@ -1,4 +1,4 @@
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { TEST_AUTHORITY_GENERATION, testAuthority } from '../authority-fixture';
 
@@ -82,8 +82,10 @@ describe('createTauriCacheHost', () => {
     const span = vi.spyOn(Telemetry, 'span');
     const host = createTauriCacheHost({ scope: 'scope-1' });
     await host.readQuery({ query: '{ x }' });
-    // Initialization, initial authority, and read; stable reads need no recheck.
+    // The traced open, then initialization, initial authority, and read;
+    // stable reads need no recheck.
     expect(span.mock.calls).toEqual([
+      ['graphql_cache.native.init', expect.any(Function)],
       ['graphql_cache.ipc.request', { sampling: 'perf' }],
       ['graphql_cache.ipc.request', { sampling: 'perf' }],
       ['graphql_cache.ipc.request', { sampling: 'perf' }],
@@ -92,7 +94,7 @@ describe('createTauriCacheHost', () => {
     for (let revision = 1; revision <= 100; revision++) {
       notify({ payload: { revision: String(revision) } });
     }
-    expect(span).toHaveBeenCalledTimes(3);
+    expect(span).toHaveBeenCalledTimes(4);
     host.dispose();
   });
 
@@ -678,6 +680,40 @@ describe('createTauriCacheHost', () => {
     // A failed engine never opens, but its readiness waiters settle.
     await expect(host.whenReady?.()).resolves.toBeUndefined();
     expect(host.isReady?.()).toBe(false);
+    host.dispose();
+  });
+
+  it('traces the native open with the outcome a stalled launch is judged by', async () => {
+    const outcomes: unknown[] = [];
+    const real = Telemetry.span.bind(Telemetry);
+    // The open is the first span a host starts.
+    vi.spyOn(Telemetry, 'span').mockImplementationOnce(((
+      name: string,
+      operation: (span: Span) => Promise<unknown>
+    ) =>
+      real(name, (span) => {
+        vi.spyOn(span, 'setAttr').mockImplementation((key, value) => {
+          if (key === 'graphql_cache.native.init.outcome')
+            outcomes.push([name, value]);
+        });
+        return operation(span);
+      })) as typeof Telemetry.span);
+    const failed = Promise.withResolvers<Error>();
+    invokeMock.mockImplementation((command: string) =>
+      command === 'graphql_cache_init_with_schema'
+        ? Promise.reject(
+            new Error(
+              'graphql cache ipc timeout: graphql_cache_init_with_schema'
+            )
+          )
+        : Promise.resolve(null)
+    );
+    const host = createTauriCacheHost({
+      scope: 'scope-1',
+      onInitializationError: failed.resolve,
+    });
+    await failed.promise;
+    expect(outcomes).toEqual([['graphql_cache.native.init', 'timeout']]);
     host.dispose();
   });
 

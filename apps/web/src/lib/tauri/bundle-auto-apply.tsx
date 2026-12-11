@@ -9,7 +9,7 @@ import {
 import MacroLogo from '@icon/macro-logo.svg';
 import { Telemetry } from '@macro-inc/observability';
 import { onCleanup } from 'solid-js';
-import { invoke } from './invoke';
+import { performBundleUpdate } from './perform-bundle-update';
 import type { BundleUpdateStatus } from './TauriProvider';
 
 /**
@@ -246,7 +246,7 @@ export function useDesktopBundleAutoApply(options: {
     },
     markApplying,
     clearApplying,
-    apply: () => invoke<boolean>('perform_update'),
+    apply: () => performBundleUpdate('auto_apply'),
   });
   const input = (event: Event) => {
     lastInputAt = Date.now();

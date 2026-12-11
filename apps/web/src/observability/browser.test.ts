@@ -14,6 +14,7 @@ const startupSpan = vi.hoisted(() => ({
 
 vi.mock('@core/util/platform', () => ({
   getPlatform: () => 'desktop',
+  getNativeMobilePlatform: () => undefined,
   isTauri: () => true,
 }));
 vi.mock('@graphql-cache/rollout-observability', () => ({

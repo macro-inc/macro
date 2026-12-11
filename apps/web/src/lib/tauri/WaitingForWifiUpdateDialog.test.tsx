@@ -20,7 +20,11 @@ import {
 
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 vi.mock('@macro-inc/observability', () => ({
-  Telemetry: { error: vi.fn() },
+  Telemetry: {
+    error: vi.fn(),
+    span: (_name: string, run: (span: unknown) => unknown) =>
+      run({ setAttr: vi.fn(), error: vi.fn() }),
+  },
 }));
 // The phone drawer never finishes its transitions in jsdom; the desktop
 // dialog marks itself closed, so closing is observable.

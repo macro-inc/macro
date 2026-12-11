@@ -2,7 +2,11 @@ import { devtoolsActive, devtoolsEvent } from '@app/lib/devtools';
 import { DEVELOPMENT_PROXY_PREFIX } from '@core/constant/developmentProxy';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isIgnorableError } from '@core/util/ignorableErrors';
-import { getPlatform, isTauri } from '@core/util/platform';
+import {
+  getNativeMobilePlatform,
+  getPlatform,
+  isTauri,
+} from '@core/util/platform';
 import { webviewFetch } from '@core/util/platformFetch';
 import { recordBrowserTursoCacheNavigation } from '@graphql-cache/rollout-observability';
 import type { HiddenStart } from '@macro/tauri/hidden-start';
@@ -11,6 +15,7 @@ import {
   createWebTracingProvider,
   StackContextManager,
 } from '@macro-inc/observability/web';
+import { Result } from 'neverthrow';
 import { startBootTrace } from './boot';
 import {
   createDesktopMemoryRecording,
@@ -22,6 +27,7 @@ import {
 } from './desktop';
 import { startDocumentLifecycle } from './document-lifecycle';
 import { frontendInstanceId } from './frontend-instance';
+import { startLaunchCheckpoint } from './launch-checkpoint';
 import { configureNativeCallTracing } from './native-call-tracing';
 import { startNativeDiagnostics } from './native-diagnostics';
 import { recordNativeWebviewStart } from './native-lifecycle';
@@ -96,6 +102,14 @@ export async function initializeBrowserObservability({
 } = {}): Promise<void> {
   const lifecycle = isTauri() ? startDocumentLifecycle() : undefined;
   import.meta.hot?.dispose(() => lifecycle?.dispose());
+  // One webview per app on phones; desktop windows would share the record.
+  const launch =
+    isTauri() && getNativeMobilePlatform()
+      ? Result.fromThrowable(startLaunchCheckpoint, () => undefined)().unwrapOr(
+          undefined
+        )
+      : undefined;
+  import.meta.hot?.dispose(() => launch?.dispose());
   let browserEnabled = false;
   const native = isTauri();
   const desktopReady = native
@@ -194,7 +208,8 @@ export async function initializeBrowserObservability({
     tracesUrl,
     environment: telemetryConfig.environment,
   }).catch(() => Telemetry.warn('Native call tracing configuration failed'));
-  if (isTauri()) recordNativeWebviewStart(desktop, lifecycle?.attributes);
+  if (isTauri())
+    recordNativeWebviewStart(desktop, lifecycle?.attributes, launch);
   const memoryRecording = recording;
   if (memoryRecording && desktop) {
     memoryRecording.accept(desktop);

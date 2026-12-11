@@ -10,9 +10,11 @@ import type { MutationInspection } from '../protocol';
  */
 
 import { invoke } from '@app/lib/tauri/invoke';
+import { perfMark } from '@app/observability/perf-marks';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { emit, listen, type UnlistenFn } from '@tauri-apps/api/event';
+import { ResultAsync } from 'neverthrow';
 import {
   type AuthorityTransition,
   authorityClearedStorage,
@@ -200,6 +202,15 @@ function returnsCachedContent(command: string): boolean {
 // occluded or napping window, a long task): the engine's answer may already be
 // queued behind it. Time out only after a window the page ran through on time.
 const PAGE_STALL_MS = 1_000;
+const IPC_TIMEOUT = 'graphql cache ipc timeout';
+
+function initFailure(error: unknown): 'upgrade_required' | 'timeout' | 'error' {
+  if (error instanceof NativeCacheUpgradeRequiredError)
+    return 'upgrade_required';
+  if (error instanceof Error && error.message.startsWith(IPC_TIMEOUT))
+    return 'timeout';
+  return 'error';
+}
 
 type RequestDeadlineState = { timedOut: boolean; pageStallMs: number };
 
@@ -221,7 +232,7 @@ function withRequestDeadline<T>(
           return;
         }
         state.timedOut = true;
-        reject(new Error(`graphql cache ipc timeout: ${command}`));
+        reject(new Error(`${IPC_TIMEOUT}: ${command}`));
       }, timeoutMs);
     };
     arm();
@@ -685,7 +696,33 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   }
   const unlistenHydration = listenForHydration();
 
+  /**
+   * Opening the native cache is the boundary a stalled launch is most often
+   * blamed on, so it is always traced with its outcome, and its phase is
+   * kept for the next launch to report.
+   */
   async function initialize(): Promise<void> {
+    perfMark('cache.native-open-start');
+    await Telemetry.span('graphql_cache.native.init', async (span) => {
+      const opened = await ResultAsync.fromPromise(
+        openNative(span),
+        (error: unknown) => error
+      );
+      if (opened.isErr()) {
+        span.setAttr(
+          'graphql_cache.native.init.outcome',
+          initFailure(opened.error)
+        );
+        span.error('Native cache failed to open');
+        perfMark('cache.native-open-failed');
+        throw opened.error;
+      }
+      span.setAttr('graphql_cache.native.init.outcome', 'ok');
+      perfMark('cache.native-open-ok');
+    });
+  }
+
+  async function openNative(span: Span): Promise<void> {
     // Authority notifications fence replies already in flight. Without the
     // listener this host cannot safely publish cached content.
     await unlistenAuthority;
@@ -698,13 +735,12 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     // fields this bundle reads, so the bundle stays uncached instead.
     let opened: NativeSchemaInit | null | undefined;
     try {
-      opened = await request<NativeSchemaInit | null | undefined>(
-        INIT_COMMAND,
-        {
+      opened = await span.run(() =>
+        request<NativeSchemaInit | null | undefined>(INIT_COMMAND, {
           scope: options.scope,
           hotCapacity: options.hotCapacity,
           schemaSdl,
-        }
+        })
       );
     } catch (error) {
       if (isMissingCommand(error, INIT_COMMAND)) {
@@ -714,11 +750,16 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     }
     // Null when another webview opened the cache first; binaries from
     // before the report resolve with nothing.
-    if (opened) emitNativeSchemaInit(opened);
+    span.setAttr('graphql_cache.native.init.opened_here', Boolean(opened));
+    if (opened) {
+      span.setAttr('graphql_cache.native.init.schema_change', opened.change);
+      span.setAttr('graphql_cache.native.init.adopt_ms', opened.adoptMs);
+      emitNativeSchemaInit(opened);
+    }
     // Probe before any enqueue/claim. Older binaries silently ignore new
     // metadata arguments, so waiting until a draft fails would lose correlation.
     try {
-      await currentAuthority();
+      await span.run(currentAuthority);
     } catch (error) {
       if (isMissingCommand(error, 'graphql_cache_current_authority')) {
         throw new NativeCacheUpgradeRequiredError(CACHE_NEEDS_UPDATE);

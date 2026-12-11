@@ -7,6 +7,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { isTauri } from '@core/util/platform';
 import { Telemetry } from '@macro-inc/observability';
 import type { FrontendEvent } from './generated/native-diagnostics';
+import { recordLaunchRoute } from './launch-checkpoint';
 import { recordNativeDiagnostic } from './native-diagnostics';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -59,7 +60,10 @@ export function recordNavigationBreadcrumb(
   if (!isTauri()) return;
   try {
     const breadcrumb = navigationBreadcrumb(context);
-    if (breadcrumb) recordNativeDiagnostic(breadcrumb);
+    if (breadcrumb) {
+      recordLaunchRoute(breadcrumb.route);
+      recordNativeDiagnostic(breadcrumb);
+    }
   } catch (error) {
     Telemetry.error(error, { surface: 'navigation-breadcrumb' });
   }

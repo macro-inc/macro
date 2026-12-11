@@ -1,8 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { DesktopSnapshot } from './desktop';
 import { frontendInstanceId } from './frontend-instance';
+import type { LaunchRecord } from './launch-checkpoint';
 import {
   previousDocumentAttributes,
+  previousLaunchAttributes,
   recordNativeWebviewStart,
   reportRecoveredEvents,
 } from './native-lifecycle';
@@ -276,5 +278,57 @@ describe('native WebView startup diagnostics', () => {
         native_web_content_terminations: undefined,
       })
     );
+  });
+});
+
+it('says how far the previous launch got and whether its WebContent died', () => {
+  const nativeInstanceId = '33333333-3333-4333-8333-333333333333';
+  const previous: LaunchRecord = {
+    id: '11111111-1111-4111-8111-111111111111',
+    nativeInstanceId,
+    startedAtMs: 1_000,
+    seenAtMs: 5_000,
+    visible: true,
+    exited: false,
+    phase: 'route.mounted',
+    phaseAtMs: 4_500,
+    cacheOpen: 'cache.native-open-start',
+    cacheOpenAtMs: 4_000,
+  };
+  const current = { ...previous, id: frontendInstanceId };
+  expect(
+    previousLaunchAttributes(previous, {
+      current,
+      now: 9_000,
+      webContentTerminatedAtMs: 6_000,
+    })
+  ).toMatchObject({
+    previous_launch_ended_on_screen: true,
+    previous_launch_same_native_instance: true,
+    previous_launch_web_content_terminated: true,
+    previous_launch_cache_open: 'cache.native-open-start',
+    previous_launch_last_seen_after_cache_open_ms: 1_000,
+    previous_launch_alive_ms: 4_000,
+    previous_launch_silent_ms: 4_000,
+  });
+  expect(
+    previousLaunchAttributes(previous, {
+      current,
+      now: 9_000,
+      webContentTerminatedAtMs: 3_000,
+    }).previous_launch_web_content_terminated
+  ).toBe(false);
+  expect(
+    previousLaunchAttributes(previous, {
+      current: {
+        ...current,
+        nativeInstanceId: '44444444-4444-4444-8444-444444444444',
+      },
+      now: 9_000,
+      webContentTerminatedAtMs: 6_000,
+    })
+  ).toMatchObject({
+    previous_launch_same_native_instance: false,
+    previous_launch_web_content_terminated: undefined,
   });
 });

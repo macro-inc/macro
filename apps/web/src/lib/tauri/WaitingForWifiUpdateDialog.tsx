@@ -15,6 +15,7 @@ import {
 import { match } from 'ts-pattern';
 import { z } from 'zod';
 import { invoke } from './invoke';
+import { performBundleUpdate } from './perform-bundle-update';
 import type { BundleUpdateStatus } from './TauriProvider';
 
 /** Device-wide: the update waiting for Wi-Fi belongs to the install. */
@@ -156,7 +157,7 @@ export function createWaitingForWifiPrompt(
 
   async function restart() {
     const applied = await ResultAsync.fromPromise(
-      invoke<boolean>('perform_update'),
+      performBundleUpdate('wifi_dialog'),
       (error: unknown) => error
     );
     if (applied.isErr()) {

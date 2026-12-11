@@ -4,6 +4,11 @@ import { type Attributes, Telemetry } from '@macro-inc/observability';
 import type { DesktopSnapshot } from './desktop';
 import { frontendInstanceId } from './frontend-instance';
 import type { BundleStartup } from './generated/bundle-updater';
+import {
+  endedOnScreen,
+  type LaunchCheckpoint,
+  type LaunchRecord,
+} from './launch-checkpoint';
 import { reportNativeCrashes } from './native-crashes';
 import {
   nativeDiagnosticsRetired,
@@ -14,7 +19,8 @@ import { consumeReloadIntent } from './reload';
 /** Called once per document, including recovery after a WebContent termination. */
 export function recordNativeWebviewStart(
   snapshot: DesktopSnapshot | undefined,
-  documentLifecycle?: Attributes
+  documentLifecycle?: Attributes,
+  launch?: LaunchCheckpoint
 ) {
   const bundleBuild = document
     .querySelector('meta[name="macro-bundle-build"]')
@@ -55,12 +61,16 @@ export function recordNativeWebviewStart(
   // Include the native launch and termination count on subsequent exceptions.
   // These are runtime identifiers, not account data.
   analytics.posthog.register(attributes);
+  const launchStart =
+    launch &&
+    startLaunch(launch, snapshot, attributes.navigation_type === 'reload');
   const startupAttributes = {
     ...attributes,
     ...documentLifecycle,
     ...consumeReloadIntent(),
     ...previousDocumentAttributes(snapshot, recoverableNativeFrontend()),
     ...bundleStartupAttributes(snapshot?.bundleStartup),
+    ...launchStart?.attributes,
   };
   analytics.track('native_webview_started', startupAttributes);
   const span = Telemetry.span('native.webview.start');
@@ -68,10 +78,141 @@ export function recordNativeWebviewStart(
     if (value !== undefined) span.setAttr(key, value);
   }
   span.end();
+  launchStart?.finish();
   if (snapshot && !nativeDiagnosticsRetired())
     reportRecoveredEvents(snapshot, recoverableNativeFrontend());
   // After `register`, so the crashes carry this launch's native attributes.
   fireAndForget(reportNativeCrashes(), 'native-crash-reports');
+}
+
+type NativeEnd = {
+  current: LaunchRecord;
+  now: number;
+  webContentTerminatedAtMs: number | undefined;
+};
+
+/**
+ * Ties this launch's record to its native process: the attributes say where
+ * the previous launch stopped, and `finish` reports what the start span
+ * should not wait for.
+ */
+function startLaunch(
+  launch: LaunchCheckpoint,
+  snapshot: DesktopSnapshot | undefined,
+  reloaded: boolean
+) {
+  const reloads = snapshot?.bundleReloads;
+  const end: NativeEnd = {
+    current: launch.noteNativeStart({
+      nativeInstanceId: snapshot?.identity.instanceId,
+      bundleReloadId: reloads?.lastReloadId ?? undefined,
+      bundleReloadSource: reloads?.lastSource ?? undefined,
+      reloaded,
+    }),
+    now: Date.now(),
+    webContentTerminatedAtMs:
+      snapshot?.webContent?.lastTerminationMs ?? undefined,
+  };
+  return {
+    attributes: {
+      ...(launch.previous && previousLaunchAttributes(launch.previous, end)),
+      launch_unclean_exits_unreported: launch.unreported().length,
+    },
+    finish() {
+      const source = end.current.bundleReloadSource;
+      if (source)
+        recordBundleReload(
+          end.current,
+          source,
+          reloads?.lastDispatchMs ?? undefined
+        );
+      reportUncleanLaunches(launch, end);
+    },
+  };
+}
+
+/** Where an earlier launch last was, as code names and times. */
+export function previousLaunchAttributes(
+  previous: LaunchRecord,
+  { current, now, webContentTerminatedAtMs }: NativeEnd
+) {
+  const sameNativeInstance =
+    previous.nativeInstanceId !== undefined &&
+    current.nativeInstanceId !== undefined
+      ? previous.nativeInstanceId === current.nativeInstanceId
+      : undefined;
+  return {
+    previous_launch_id: previous.id,
+    previous_launch_ended_on_screen: endedOnScreen(previous),
+    previous_launch_focused: previous.focused,
+    previous_launch_same_native_instance: sameNativeInstance,
+    // The process's WebContent died after this launch was last seen.
+    previous_launch_web_content_terminated: sameNativeInstance
+      ? webContentTerminatedAtMs !== undefined &&
+        webContentTerminatedAtMs >= previous.seenAtMs
+      : undefined,
+    previous_launch_native_instance_id: previous.nativeInstanceId,
+    previous_launch_web_version: previous.webVersion,
+    previous_launch_route: previous.route,
+    previous_launch_phase: previous.phase,
+    previous_launch_cache_open: previous.cacheOpen,
+    previous_launch_alive_ms: previous.seenAtMs - previous.startedAtMs,
+    previous_launch_last_seen_after_phase_ms:
+      previous.phaseAtMs === undefined
+        ? undefined
+        : previous.seenAtMs - previous.phaseAtMs,
+    previous_launch_last_seen_after_cache_open_ms:
+      previous.cacheOpenAtMs === undefined
+        ? undefined
+        : previous.seenAtMs - previous.cacheOpenAtMs,
+    previous_launch_silent_ms: now - previous.seenAtMs,
+    previous_launch_longest_stall_ms: previous.longestStallMs,
+    previous_launch_bundle_reload_source: previous.bundleReloadSource,
+    previous_launch_bundle_reload_from_version:
+      previous.bundleReloadFromVersion,
+  };
+}
+
+/**
+ * Reports launches that ended on screen. Each keeps its id, so a launch that
+ * stalls again before the record settles reports duplicates a query can drop.
+ * Dated now: trace backends drop spans days old.
+ */
+function reportUncleanLaunches(launch: LaunchCheckpoint, end: NativeEnd) {
+  const unreported = launch.unreported();
+  for (const previous of unreported) {
+    const attributes = previousLaunchAttributes(previous, end);
+    analytics.track('native_previous_launch_unclean_exit', attributes);
+    Telemetry.recordSample(
+      'native.previous_launch.unclean_exit',
+      attributes,
+      end.now
+    );
+  }
+  launch.markReported(unreported.map((previous) => previous.id));
+}
+
+/**
+ * The bundle switch landed: this document loaded after the native reload,
+ * timed from its dispatch.
+ */
+function recordBundleReload(
+  current: LaunchRecord,
+  source: string,
+  dispatchedAtMs: number | undefined
+) {
+  const span = Telemetry.span('native.bundle.reload', {
+    startTime: dispatchedAtMs,
+  });
+  span.setAttr('bundle.reload.outcome', 'loaded');
+  span.setAttr('bundle.reload.source', source);
+  if (current.bundleReloadFromVersion)
+    span.setAttr('bundle.reload.from_version', current.bundleReloadFromVersion);
+  if (current.webVersion)
+    span.setAttr('bundle.reload.to_version', current.webVersion);
+  if (current.nativeReloadId)
+    span.setAttr('bundle.reload.id', current.nativeReloadId);
+  span.end();
 }
 
 /** How the native updater chose this launch's bundle, the same for every document in it. */
