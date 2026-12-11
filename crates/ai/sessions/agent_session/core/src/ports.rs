@@ -99,6 +99,17 @@ pub trait BotDirectory: Send + Sync + 'static {
         user: MacroUserIdStr<'static>,
         bot_id: BotId,
     ) -> impl Future<Output = Result<bool>> + Send;
+
+    /// Resolve a personal coding bot owned by `owner` and bound to `harness`,
+    /// idempotently provisioning and binding a default one if none exists yet.
+    ///
+    /// Used when a paired harness omits `botId` on an external session create
+    /// (for example, adopting a local session on a freshly paired machine).
+    fn resolve_or_create_harness_default_bot(
+        &self,
+        harness: harness_id::HarnessId,
+        owner: MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<BotId>> + Send;
 }
 
 /// A persona selected for a session started from Macro, by whoever runs it.
@@ -316,6 +327,11 @@ pub struct OpenExternalAgentSession {
     /// It never decides visibility; an assignment's makes the owner, who can
     /// already open the session, follow it (`SessionPurpose::owner_follows`).
     pub origin: trigger_context::TriggerOrigin,
+    /// Existing ACP session id on the runtime to adopt immediately via
+    /// `session/load`, when a harness adopts an already-running local session.
+    pub acp_session_id: Option<SessionId>,
+    /// Initial user-facing session name supplied at creation, when any.
+    pub name: Option<String>,
 }
 
 /// Everything needed to open a session the server hosts itself.

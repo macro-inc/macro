@@ -246,6 +246,7 @@ async fn typed_domain_errors_round_trip_over_wire() {
         ErrorCode::ElicitationNotPending,
         ErrorCode::NoRuntimeAccess,
         ErrorCode::RuntimeUnavailable,
+        ErrorCode::Handshake,
         ErrorCode::CursorNotConnected,
         ErrorCode::RepositoryUnavailable,
         ErrorCode::Failed,

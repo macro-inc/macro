@@ -101,6 +101,14 @@ impl BotDirectory for Directory {
     ) -> super::Result<bool> {
         Ok(self.channel_members.contains(&user.as_ref()))
     }
+
+    async fn resolve_or_create_harness_default_bot(
+        &self,
+        _harness: harness_id::HarnessId,
+        _owner: MacroUserIdStr<'static>,
+    ) -> super::Result<BotId> {
+        Ok(BotId::TEST_A)
+    }
 }
 
 #[tokio::test]

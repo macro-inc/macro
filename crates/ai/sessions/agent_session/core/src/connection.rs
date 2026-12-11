@@ -205,6 +205,9 @@ pub struct RuntimeAttachment<Connector> {
     pub(crate) permission_policy: PermissionPolicy,
     /// Model to select after creating a fresh ACP session, before any prompt.
     pub(crate) initial_model: Option<String>,
+    /// Prefer `session/load` over `session/resume` on the initial opening so an
+    /// adopted session replays its prior history into Macro's empty log.
+    pub(crate) prefer_load: bool,
     /// The shared runtime connection this attachment rides on; `None` for a
     /// transport of its own ([`Self::solo`]).
     pub(crate) connection: Option<RuntimeConnectionId>,
@@ -229,6 +232,7 @@ impl<Connector> RuntimeAttachment<Connector> {
             closed: None,
             permission_policy: PermissionPolicy::default(),
             initial_model: None,
+            prefer_load: false,
             connection: None,
         }
     }
@@ -261,6 +265,7 @@ impl<Connector> RuntimeAttachment<Connector> {
             closed: self.closed,
             permission_policy: self.permission_policy,
             initial_model: self.initial_model,
+            prefer_load: self.prefer_load,
             connection: self.connection,
         }
     }
@@ -285,6 +290,14 @@ impl<Connector> RuntimeAttachment<Connector> {
     #[must_use]
     pub fn permission_policy(mut self, permission_policy: PermissionPolicy) -> Self {
         self.permission_policy = permission_policy;
+        self
+    }
+
+    /// Prefer `session/load` over `session/resume` on the opening handshake so
+    /// an adopted session replays its prior history into an empty log.
+    #[must_use]
+    pub fn prefer_load(mut self) -> Self {
+        self.prefer_load = true;
         self
     }
 }
@@ -702,6 +715,7 @@ where
             // The caller knows whose agent this is; the connection does not.
             permission_policy: PermissionPolicy::default(),
             initial_model: None,
+            prefer_load: false,
             connection: Some(self.id),
         }
     }

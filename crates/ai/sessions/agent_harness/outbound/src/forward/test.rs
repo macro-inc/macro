@@ -307,6 +307,7 @@ fn command_codec_round_trips_every_forwardable_command_and_rejects_internal_only
         HarnessCommand::SetSandboxSize(SandboxSize::Large),
         HarnessCommand::Delete,
         HarnessCommand::Reattach,
+        HarnessCommand::AttachAdopted,
     ];
 
     for command in commands {
@@ -439,6 +440,16 @@ fn error_codec_preserves_every_typed_domain_error() {
             ErrorCode::RuntimeUnavailable,
         ),
         (
+            HarnessError::Handshake("the runtime did not load the adopted session".to_owned()),
+            ErrorCode::Handshake,
+        ),
+        (
+            HarnessError::Session(AgentSessionError::Handshake(
+                "timed out waiting for the runtime to load the adopted session".to_owned(),
+            )),
+            ErrorCode::Handshake,
+        ),
+        (
             HarnessError::CursorNotConnected,
             ErrorCode::CursorNotConnected,
         ),
@@ -519,6 +530,31 @@ fn error_codec_preserves_every_typed_domain_error() {
         ),
         "expected unrecognized RuntimeUnavailable reason to fall back to static default, got {unknown_unavailable:?}"
     );
+
+    // Verify Handshake preserves known adopt reasons verbatim and sanitizes unknown reasons.
+    for reason in [
+        "the runtime did not load the adopted session",
+        "timed out waiting for the runtime to load the adopted session",
+    ] {
+        let rpc_response = error_to_rpc(&HarnessError::Handshake(reason.to_owned()));
+        assert_eq!(rpc_response.code, ErrorCode::Handshake);
+        let mapped_back = rpc_error_to_harness(
+            session,
+            agent_harness_rpc::AgentHarnessRpcError::Service {
+                code: rpc_response.code,
+                message: rpc_response.message.into_owned(),
+            },
+        );
+        assert!(
+            matches!(mapped_back, HarnessError::Handshake(ref msg) if msg == reason),
+            "expected Handshake reason {reason:?} to round-trip, got {mapped_back:?}"
+        );
+    }
+    let sanitized_handshake = error_to_rpc(&HarnessError::Handshake(
+        "internal detail with secret".to_owned(),
+    ));
+    assert_eq!(sanitized_handshake.code, ErrorCode::Handshake);
+    assert_eq!(sanitized_handshake.message, "the runtime handshake failed");
 }
 
 #[derive(Clone, Default)]
@@ -1105,6 +1141,129 @@ async fn peer_client_cache_eviction_above_max_peers_does_not_deadlock() {
         super::rpc::MAX_CACHED_PEERS
     );
     assert_eq!(final_count, super::rpc::MAX_CACHED_PEERS);
+}
+
+#[tokio::test]
+async fn two_replica_mtls_attach_adopted_succeeds_and_propagates_disconnected_and_handshake_errors()
+{
+    let ca = InternalRpcAuthority::generate().unwrap();
+    let identity = agent_harness_rpc::peer_identity(SpiffeEnvironment::Local);
+    let creds_a = ca.issue(&identity).unwrap();
+    let creds_b = ca.issue(&identity).unwrap();
+
+    let replica_a = ReplicaId::mint();
+    let replica_b = ReplicaId::mint();
+    let live_harness = HarnessId::new_from_uuid(macro_uuid::Uuid::new_v4());
+    let offline_harness = HarnessId::new_from_uuid(macro_uuid::Uuid::new_v4());
+    let fail_handshake = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let fail_flag = Arc::clone(&fail_handshake);
+    let seen_kinds = Arc::new(Mutex::new(Vec::<CommandKind>::new()));
+    let seen_clone = Arc::clone(&seen_kinds);
+
+    let server_b = spawn_mtls_replica(
+        &creds_b,
+        Arc::new(move |_req, cmd| {
+            let fail = fail_flag.load(Ordering::SeqCst);
+            let seen = Arc::clone(&seen_clone);
+            Box::pin(async move {
+                let kind = command_kind(&cmd).unwrap();
+                seen.lock().unwrap().push(kind);
+                if fail {
+                    Err(ErrorResponse::new(
+                        ErrorCode::Handshake,
+                        "the runtime did not load the adopted session",
+                    ))
+                } else {
+                    Ok(RpcOutcome::Completed)
+                }
+            })
+        }),
+    )
+    .await;
+
+    let peers = InMemoryPeers::default();
+    let addr_b = format_replica_address(server_b.addr);
+    peers.set_harness(live_harness, replica_b, Some(addr_b));
+
+    let forwarder = RpcCommandForwarder::<_, CountingFallback>::new(
+        replica_a,
+        None,
+        peers,
+        creds_a,
+        identity,
+        PeerAddressPolicy::test_any_port(),
+    );
+
+    // 1. Offline harness -> Disconnected (never falsely Completed).
+    let offline_err = forwarder
+        .forward(
+            AgentSessionId::TEST_A,
+            HarnessCommand::AttachAdopted,
+            CommandTarget::Harness(offline_harness),
+        )
+        .await
+        .expect_err("offline harness must fail AttachAdopted");
+    assert!(
+        matches!(offline_err, HarnessError::Disconnected(id) if id == AgentSessionId::TEST_A),
+        "expected Disconnected, got {offline_err:?}"
+    );
+
+    // 2. Connected harness on Replica B -> synchronous Completed via AttachAdopted RPC.
+    let outcome = forwarder
+        .forward(
+            AgentSessionId::TEST_A,
+            HarnessCommand::AttachAdopted,
+            CommandTarget::Harness(live_harness),
+        )
+        .await
+        .expect("connected peer must execute AttachAdopted synchronously");
+    assert_eq!(outcome, CommandOutcome::Completed);
+
+    // 3. Remote session/load failure on Replica B -> propagates typed Handshake error.
+    fail_handshake.store(true, Ordering::SeqCst);
+    let handshake_err = forwarder
+        .forward(
+            AgentSessionId::TEST_B,
+            HarnessCommand::AttachAdopted,
+            CommandTarget::Harness(live_harness),
+        )
+        .await
+        .expect_err("remote handshake refusal must propagate");
+    assert!(
+        matches!(
+            handshake_err,
+            HarnessError::Handshake(ref msg) if msg == "the runtime did not load the adopted session"
+        ),
+        "expected Handshake error, got {handshake_err:?}"
+    );
+    assert_eq!(
+        *seen_kinds.lock().unwrap(),
+        vec![CommandKind::AttachAdopted, CommandKind::AttachAdopted]
+    );
+
+    server_b.shutdown.cancel();
+    server_b.tasks.wait().await;
+}
+
+#[tokio::test]
+async fn redis_command_forwarder_refuses_attach_adopted_instead_of_false_success() {
+    let redis = redis::Client::open("redis://127.0.0.1:6379").unwrap();
+    let forwarder = RedisCommandForwarder::new(redis);
+    let error = forwarder
+        .forward(
+            AgentSessionId::TEST_A,
+            HarnessCommand::AttachAdopted,
+            CommandTarget::Harness(HarnessId::TEST_A),
+        )
+        .await
+        .expect_err("Redis pub/sub must refuse AttachAdopted");
+    assert!(
+        matches!(
+            error,
+            HarnessError::Session(AgentSessionError::RuntimeUnavailable(_))
+        ),
+        "expected RuntimeUnavailable, got {error:?}"
+    );
 }
 
 #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]

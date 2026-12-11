@@ -1068,3 +1068,434 @@ async fn a_redial_restores_every_session_with_waiting_work_past_its_cap() {
         "every session with waiting work is restored"
     );
 }
+
+#[tokio::test]
+async fn adopting_an_external_session_persists_acp_id_and_name_and_hydrates_history_via_session_load()
+ {
+    let (service, repo, containers, _announcer, runtimes) = harness();
+    let bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let runtime = ContainerMock::default();
+    runtimes.attach(harness_for_bot(bot_id), runtime.clone());
+
+    let mut request = open_external_request("/srv/adopted");
+    request.bot_id = bot_id;
+    request.acp_session_id = Some(SessionId::new("adopted:local-session-1"));
+    request.name = Some("Investigate payment webhook".to_owned());
+
+    // Even when the runtime advertises BOTH `session/resume` and `session/load`,
+    // adopting an existing local session must send `session/load` (never
+    // `session/new` or `session/resume`) so full prior transcript history
+    // replays into Macro's empty log before `open_external_session` returns.
+    let drive = async {
+        let agent = runtime.agent();
+        runtime.sends_ready();
+        agent.wait_for_requests(1).await;
+        agent.completes_initialize(
+            InitializeResponse::new(PROTOCOL_VERSION).agent_capabilities(
+                AgentCapabilities::new()
+                    .load_session(true)
+                    .session_capabilities(
+                        SessionCapabilities::new().resume(SessionResumeCapabilities::new()),
+                    ),
+            ),
+        );
+        agent.wait_for_requests(2).await;
+        agent.sends_raw(
+            RawJsonRpcMessage::notification(
+                "session/update".to_owned(),
+                serde_json::json!({
+                    "sessionId": "adopted:local-session-1",
+                    "update": {
+                        "sessionUpdate": "user_message_chunk",
+                        "content": {"type": "text", "text": "Why are webhooks retrying?"}
+                    }
+                }),
+            )
+            .expect("notification params are an object"),
+        );
+        agent.sends_raw(
+            RawJsonRpcMessage::notification(
+                "session/update".to_owned(),
+                serde_json::json!({
+                    "sessionId": "adopted:local-session-1",
+                    "update": {
+                        "sessionUpdate": "agent_message_chunk",
+                        "content": {"type": "text", "text": "Found a 504 timeout on the handler."}
+                    }
+                }),
+            )
+            .expect("notification params are an object"),
+        );
+        agent.loads_session(LoadSessionResponse::new());
+    };
+
+    let (opened, ()) = tokio::join!(service.open_external_session(request), drive);
+    let session = opened.expect("adopt open should succeed");
+
+    assert_eq!(
+        session.acp_session_id.as_ref().map(ToString::to_string),
+        Some("adopted:local-session-1".to_owned())
+    );
+    assert_eq!(session.name, "Investigate payment webhook");
+    assert_eq!(containers.spawned(), 0);
+    assert_eq!(containers.resumed(), 0);
+
+    let agent = runtime.agent();
+    assert_eq!(loaded(&agent), ["adopted:local-session-1"]);
+    assert!(
+        agent.received_requests().iter().all(|req| !matches!(
+            req,
+            ClientRequest::NewSessionRequest(_) | ClientRequest::ResumeSessionRequest(_)
+        )),
+        "adopting must issue session/load, never session/new or session/resume: {:?}",
+        agent.received_requests()
+    );
+
+    // History updates replayed during `session/load` are already flushed to
+    // storage before `open_external_session` returns.
+    let log = repo.list_by_session(session.id).await.unwrap();
+    let serialized = serde_json::to_string(
+        &log.iter()
+            .map(|entry| &entry.entry.content)
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    assert!(
+        serialized.contains("Why are webhooks retrying?"),
+        "replayed user turn must be in log: {serialized}"
+    );
+    assert!(
+        serialized.contains("Found a 504 timeout on the handler."),
+        "replayed agent turn must be in log: {serialized}"
+    );
+}
+
+#[tokio::test]
+async fn adopting_cleans_up_when_runtime_refuses_session_load() {
+    let (service, repo, _containers, _announcer, runtimes) = harness();
+    let bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let runtime = ContainerMock::default();
+    runtimes.attach(harness_for_bot(bot_id), runtime.clone());
+
+    let session_id = AgentSessionId::new();
+    let mut request = open_external_request("/srv/adopted");
+    request.id = Some(session_id);
+    request.bot_id = bot_id;
+    request.acp_session_id = Some(SessionId::new("adopted:missing"));
+
+    let drive = async {
+        initializes_loading(&runtime).await;
+        let agent = runtime.agent();
+        agent.wait_for_requests(2).await;
+        agent.refuses_session(agent_client_protocol::Error::invalid_params());
+    };
+
+    let (result, ()) = tokio::join!(service.open_external_session(request), drive);
+    let error = result.expect_err("refused session/load must fail adopt");
+    assert!(
+        matches!(error, AgentSessionError::Handshake(_)),
+        "expected Handshake error, got: {error:?}"
+    );
+    assert!(
+        repo.get(session_id).await.is_err(),
+        "failed adopt must not leave an orphan session row"
+    );
+}
+
+#[tokio::test]
+async fn adopting_when_runtime_is_disconnected_fails_cleanly_without_orphans() {
+    let (service, repo, _containers, _announcer, _runtimes) = harness();
+    let bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let session_id = AgentSessionId::new();
+    let mut request = open_external_request("/srv/adopted");
+    request.id = Some(session_id);
+    request.bot_id = bot_id;
+    request.acp_session_id = Some(SessionId::new("adopted:offline"));
+
+    let error = service
+        .open_external_session(request)
+        .await
+        .expect_err("offline runtime must fail adopt");
+    assert!(
+        matches!(error, AgentSessionError::RuntimeUnavailable(_)),
+        "expected RuntimeUnavailable, got: {error:?}"
+    );
+    assert!(
+        repo.get(session_id).await.is_err(),
+        "failed adopt must not leave an orphan session row"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn adopting_times_out_and_cleans_up_when_runtime_never_answers_session_load() {
+    let (service, repo, _containers, _announcer, runtimes) = harness();
+    let bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let runtime = ContainerMock::default();
+    runtimes.attach(harness_for_bot(bot_id), runtime.clone());
+
+    let session_id = AgentSessionId::new();
+    let mut request = open_external_request("/srv/adopted");
+    request.id = Some(session_id);
+    request.bot_id = bot_id;
+    request.acp_session_id = Some(SessionId::new("adopted:stalled"));
+
+    // Runtime completes initialize and receives `session/load`, then stalls forever.
+    let drive = async {
+        initializes_loading(&runtime).await;
+        runtime.agent().wait_for_requests(2).await;
+    };
+
+    let (result, ()) = tokio::join!(service.open_external_session(request), drive);
+    let error = result.expect_err("stalled session/load must time out");
+    assert!(
+        matches!(error, AgentSessionError::Handshake(ref msg) if msg.contains("timed out")),
+        "expected Handshake timeout error, got: {error:?}"
+    );
+    assert!(
+        agent_session_core::service::AgentSessionService::attached_mcp_servers(
+            &service.inner.sessions,
+            session_id
+        )
+        .is_none(),
+        "timed-out adopt must close the local session actor"
+    );
+    assert!(
+        repo.get(session_id).await.is_err(),
+        "timed-out adopt must not leave an orphan session row"
+    );
+}
+
+/// Synchronous peer forwarder mirroring `RpcCommandForwarder` +
+/// `CommandForwardingServer`: routes `CommandTarget::Harness` to the peer
+/// replica holding the WebSocket, or returns `HarnessError::Disconnected` when
+/// no replica holds it.
+struct PeerReplicaForwarder {
+    peer: TestHarness,
+    peer_runtimes: Arc<RuntimeRegistry<ContainerSender>>,
+}
+
+impl crate::ports::CommandForwarder for PeerReplicaForwarder {
+    async fn forward(
+        &self,
+        session: AgentSessionId,
+        command: HarnessCommand,
+        target: crate::ports::CommandTarget,
+    ) -> crate::error::Result<CommandOutcome> {
+        use crate::service::ForwardedCommands as _;
+        match target {
+            crate::ports::CommandTarget::Harness(harness)
+                if self.peer_runtimes.is_connected(harness) =>
+            {
+                self.peer.execute_forwarded(session, command).await
+            }
+            crate::ports::CommandTarget::Harness(_) => Err(HarnessError::Disconnected(session)),
+            crate::ports::CommandTarget::Replica(_) => {
+                self.peer.execute_forwarded(session, command).await
+            }
+        }
+    }
+}
+
+fn replica_pair() -> (
+    TestHarness,
+    TestHarness,
+    InMemoryAgentSessionRepo,
+    Arc<RuntimeRegistry<ContainerSender>>,
+) {
+    let repo = InMemoryAgentSessionRepo::new();
+    let runtimes_b = RuntimeRegistry::new();
+    let replica_b = {
+        let turn_observer = Arc::new(agent_session_core::ports::LateBoundTurnObserver::new());
+        let service = AgentHarnessService::new(
+            None,
+            AgentSessionServiceImpl::new(
+                repo.clone(),
+                FoldedMessageService::new(repo.clone()),
+                FollowersAtPublish::new(repo.clone()),
+                NoOpAgentSessionNameGenerator,
+                turn_observer.clone(),
+                Arc::new(RecordingLifecyclePublisher::new()),
+                ReplicaId::mint(),
+            ),
+            MockContainerManager::new(),
+            AnnouncerMock::new(),
+            TestConnections::new(MirrorBindings::default(), Arc::clone(&runtimes_b)),
+            PromptContextMock::default(),
+            PromptComposerMock::default(),
+            EgressProvisionerMock::new(),
+            NoPeers,
+            KindDefaultPolicies,
+            HarnessDefaultCodingAgents,
+            HarnessDefaults::new(SessionDefaults {
+                bot_id: BotId::TEST_A,
+                model: "claude".to_owned(),
+                harness: "opencode".to_owned(),
+                repo_url: SessionRepository::parse("https://github.com/macro-inc/macro"),
+            }),
+            RecordingLifecyclePublisher::new(),
+            crate::pending::PendingCommands::new(),
+            NotifierMock::new(),
+        )
+        .with_session_funding(admitting_funding());
+        turn_observer.bind(NoOpTurnObserver);
+        service
+    };
+
+    let runtimes_a = RuntimeRegistry::new();
+    let replica_a = {
+        let turn_observer = Arc::new(agent_session_core::ports::LateBoundTurnObserver::new());
+        let service = AgentHarnessService::new(
+            None,
+            AgentSessionServiceImpl::new(
+                repo.clone(),
+                FoldedMessageService::new(repo.clone()),
+                FollowersAtPublish::new(repo.clone()),
+                NoOpAgentSessionNameGenerator,
+                turn_observer.clone(),
+                Arc::new(RecordingLifecyclePublisher::new()),
+                ReplicaId::mint(),
+            ),
+            MockContainerManager::new(),
+            AnnouncerMock::new(),
+            TestConnections::new(MirrorBindings::default(), Arc::clone(&runtimes_a)),
+            PromptContextMock::default(),
+            PromptComposerMock::default(),
+            EgressProvisionerMock::new(),
+            PeerReplicaForwarder {
+                peer: replica_b.clone(),
+                peer_runtimes: Arc::clone(&runtimes_b),
+            },
+            KindDefaultPolicies,
+            HarnessDefaultCodingAgents,
+            HarnessDefaults::new(SessionDefaults {
+                bot_id: BotId::TEST_A,
+                model: "claude".to_owned(),
+                harness: "opencode".to_owned(),
+                repo_url: SessionRepository::parse("https://github.com/macro-inc/macro"),
+            }),
+            RecordingLifecyclePublisher::new(),
+            crate::pending::PendingCommands::new(),
+            NotifierMock::new(),
+        )
+        .with_session_funding(admitting_funding());
+        turn_observer.bind(NoOpTurnObserver);
+        service
+    };
+
+    (replica_a, replica_b, repo, runtimes_b)
+}
+
+#[tokio::test]
+async fn adopting_forwards_attach_adopted_across_replicas_and_hydrates_history() {
+    let (replica_a, _replica_b, repo, runtimes_b) = replica_pair();
+    let bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let runtime = ContainerMock::default();
+    // Only Replica B holds the runtime WebSocket; Replica A serves the HTTP open.
+    runtimes_b.attach(harness_for_bot(bot_id), runtime.clone());
+
+    let mut request = open_external_request("/srv/adopted-remote");
+    request.bot_id = bot_id;
+    request.acp_session_id = Some(SessionId::new("adopted:remote-1"));
+    request.name = Some("Remote adopted session".to_owned());
+
+    let drive = async {
+        initializes_loading(&runtime).await;
+        let agent = runtime.agent();
+        agent.wait_for_requests(2).await;
+        agent.sends_raw(
+            RawJsonRpcMessage::notification(
+                "session/update".to_owned(),
+                serde_json::json!({
+                    "sessionId": "adopted:remote-1",
+                    "update": {
+                        "sessionUpdate": "agent_message_chunk",
+                        "content": {"type": "text", "text": "Replayed from peer replica."}
+                    }
+                }),
+            )
+            .expect("notification params are an object"),
+        );
+        agent.loads_session(LoadSessionResponse::new());
+    };
+
+    let (opened, ()) = tokio::join!(replica_a.open_external_session(request), drive);
+    let session = opened.expect("cross-replica adopt must succeed");
+    assert_eq!(session.name, "Remote adopted session");
+    assert_eq!(loaded(&runtime.agent()), ["adopted:remote-1"]);
+
+    let log = repo.list_by_session(session.id).await.unwrap();
+    let serialized = serde_json::to_string(
+        &log.iter()
+            .map(|entry| &entry.entry.content)
+            .collect::<Vec<_>>(),
+    )
+    .unwrap();
+    assert!(
+        serialized.contains("Replayed from peer replica."),
+        "history replayed on peer replica must be durable before open returns: {serialized}"
+    );
+}
+
+#[tokio::test]
+async fn adopting_across_replicas_closes_remote_actor_and_deletes_row_on_refusal() {
+    let (replica_a, replica_b, repo, runtimes_b) = replica_pair();
+    let bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let runtime = ContainerMock::default();
+    runtimes_b.attach(harness_for_bot(bot_id), runtime.clone());
+
+    let session_id = AgentSessionId::new();
+    let mut request = open_external_request("/srv/adopted-remote");
+    request.id = Some(session_id);
+    request.bot_id = bot_id;
+    request.acp_session_id = Some(SessionId::new("adopted:remote-missing"));
+
+    let drive = async {
+        initializes_loading(&runtime).await;
+        let agent = runtime.agent();
+        agent.wait_for_requests(2).await;
+        agent.refuses_session(agent_client_protocol::Error::invalid_params());
+    };
+
+    let (result, ()) = tokio::join!(replica_a.open_external_session(request), drive);
+    let error = result.expect_err("remote session/load refusal must fail adopt");
+    assert!(
+        matches!(error, AgentSessionError::Handshake(_)),
+        "expected Handshake, got {error:?}"
+    );
+    assert!(
+        agent_session_core::service::AgentSessionService::attached_mcp_servers(
+            &replica_b.inner.sessions,
+            session_id
+        )
+        .is_none(),
+        "remote replica must close its session actor on attach_adopted failure"
+    );
+    assert!(
+        repo.get(session_id).await.is_err(),
+        "HTTP replica must delete the session row on remote attach_adopted failure"
+    );
+}
+
+#[tokio::test]
+async fn adopting_with_forwarding_peer_offline_fails_with_runtime_unavailable_and_no_orphans() {
+    let (replica_a, _replica_b, repo, _runtimes_b) = replica_pair();
+    let bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    let session_id = AgentSessionId::new();
+    let mut request = open_external_request("/srv/adopted-offline");
+    request.id = Some(session_id);
+    request.bot_id = bot_id;
+    request.acp_session_id = Some(SessionId::new("adopted:offline-peer"));
+
+    let error = replica_a
+        .open_external_session(request)
+        .await
+        .expect_err("offline forwarded harness must fail adopt");
+    assert!(
+        matches!(error, AgentSessionError::RuntimeUnavailable(_)),
+        "expected RuntimeUnavailable, got {error:?}"
+    );
+    assert!(
+        repo.get(session_id).await.is_err(),
+        "offline forwarded adopt must not leave an orphan session row"
+    );
+}

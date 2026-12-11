@@ -763,6 +763,8 @@ pub fn open_external_request(workspace: &str) -> OpenExternalAgentSession {
         repo_url: None,
         owner: model_owner::Owner::User(sender()),
         thread: None,
+        acp_session_id: None,
+        name: None,
     }
 }
 

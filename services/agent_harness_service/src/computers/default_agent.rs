@@ -24,7 +24,7 @@ use {
 /// Bots' handle limit.
 const MAX_HANDLE_LENGTH: usize = 64;
 /// Claude Code's own model choice, as macrod lists it first.
-const DEFAULT_MODEL: &str = "default";
+pub(crate) const DEFAULT_MODEL: &str = "default";
 
 /// The name a computer's agent gets when its buyer has no first name.
 const FALLBACK_NAME: &str = "Agent";
@@ -178,7 +178,7 @@ where
 
 /// The settings editor's slug of `name` (lowercase; runs of anything else
 /// become `-`), suffixed `-2`, `-3`, … past handles the buyer already sees.
-fn unique_handle(name: &str, taken: &HashSet<String>) -> String {
+pub(crate) fn unique_handle(name: &str, taken: &HashSet<String>) -> String {
     let mut slug = String::new();
     for character in name.to_lowercase().chars() {
         if character.is_ascii_lowercase()
@@ -192,6 +192,7 @@ fn unique_handle(name: &str, taken: &HashSet<String>) -> String {
         }
     }
     let slug = slug.trim_matches('-');
+    let slug = if slug.is_empty() { "agent" } else { slug };
 
     let mut suffix = 1;
     loop {

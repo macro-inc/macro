@@ -89,6 +89,8 @@ pub enum CommandKind {
     Delete,
     /// Load an external session on a redialed runtime.
     Reattach,
+    /// Attach an adopted external session via `session/load` and wait for history replay.
+    AttachAdopted,
 }
 
 impl CommandKind {
@@ -107,6 +109,7 @@ impl CommandKind {
         Self::SetSandboxSize,
         Self::Delete,
         Self::Reattach,
+        Self::AttachAdopted,
     ];
 
     /// Whether this command carries no structured payload.
@@ -114,7 +117,11 @@ impl CommandKind {
     pub const fn is_unit(self) -> bool {
         matches!(
             self,
-            Self::DrainNotifications | Self::DispatchWaiting | Self::Delete | Self::Reattach
+            Self::DrainNotifications
+                | Self::DispatchWaiting
+                | Self::Delete
+                | Self::Reattach
+                | Self::AttachAdopted
         )
     }
 }

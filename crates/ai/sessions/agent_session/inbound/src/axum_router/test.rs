@@ -251,7 +251,9 @@ impl SessionOpener for RecordingOpener {
             pull_request_url: None,
             task_id: None,
             id: AgentSessionId::TEST_A,
-            name: agent_session_core::model::DEFAULT_AGENT_SESSION_NAME.to_owned(),
+            name: request.name.clone().unwrap_or_else(|| {
+                agent_session_core::model::DEFAULT_AGENT_SESSION_NAME.to_owned()
+            }),
             archived: None,
             owner_id: request.owner.clone(),
             thread_id: request.thread.as_ref().map(|thread| thread.thread_id),
@@ -265,7 +267,7 @@ impl SessionOpener for RecordingOpener {
             sandbox_size: agent_session_core::model::SandboxSize::Default,
             instructions: request.instructions.clone(),
             mcp_servers: Default::default(),
-            acp_session_id: None,
+            acp_session_id: request.acp_session_id.clone(),
             external: None,
             status: SessionStatus::NoMessages,
             runtime_credential_stale: false,
@@ -339,12 +341,16 @@ impl SessionOpener for RecordingOpener {
 struct OneBotDirectory {
     facts: BotFacts,
     shares_channel_with: Vec<&'static str>,
+    default_bot_resolutions: Arc<Mutex<Vec<(harness_id::HarnessId, String)>>>,
+    default_bot_forbidden: bool,
 }
 
 impl OneBotDirectory {
     fn external_agent() -> Self {
         Self {
             shares_channel_with: Vec::new(),
+            default_bot_resolutions: Arc::new(Mutex::new(Vec::new())),
+            default_bot_forbidden: false,
             facts: BotFacts {
                 has_agent: true,
                 is_managed: false,
@@ -363,6 +369,8 @@ impl OneBotDirectory {
     fn macrod_agent() -> Self {
         Self {
             shares_channel_with: Vec::new(),
+            default_bot_resolutions: Arc::new(Mutex::new(Vec::new())),
+            default_bot_forbidden: false,
             facts: BotFacts {
                 has_agent: true,
                 is_managed: false,
@@ -385,6 +393,8 @@ impl OneBotDirectory {
     fn managed_agent() -> Self {
         Self {
             shares_channel_with: Vec::new(),
+            default_bot_resolutions: Arc::new(Mutex::new(Vec::new())),
+            default_bot_forbidden: false,
             facts: BotFacts {
                 has_agent: true,
                 is_managed: true,
@@ -407,6 +417,8 @@ impl OneBotDirectory {
     fn managed_selected_channel_agent() -> Self {
         Self {
             shares_channel_with: vec![STRANGER],
+            default_bot_resolutions: Arc::new(Mutex::new(Vec::new())),
+            default_bot_forbidden: false,
             facts: BotFacts {
                 has_agent: true,
                 is_managed: true,
@@ -429,6 +441,8 @@ impl OneBotDirectory {
     fn plain_bot() -> Self {
         Self {
             shares_channel_with: Vec::new(),
+            default_bot_resolutions: Arc::new(Mutex::new(Vec::new())),
+            default_bot_forbidden: false,
             facts: BotFacts {
                 has_agent: false,
                 is_managed: false,
@@ -448,6 +462,8 @@ impl OneBotDirectory {
     fn system_coder() -> Self {
         Self {
             shares_channel_with: Vec::new(),
+            default_bot_resolutions: Arc::new(Mutex::new(Vec::new())),
+            default_bot_forbidden: false,
             facts: BotFacts {
                 has_agent: true,
                 is_managed: true,
@@ -482,6 +498,21 @@ impl BotDirectory for OneBotDirectory {
         _bot_id: BotId,
     ) -> agent_session_core::error::Result<bool> {
         Ok(self.shares_channel_with.contains(&user.as_ref()))
+    }
+
+    async fn resolve_or_create_harness_default_bot(
+        &self,
+        harness: harness_id::HarnessId,
+        owner: MacroUserIdStr<'static>,
+    ) -> agent_session_core::error::Result<BotId> {
+        self.default_bot_resolutions
+            .lock()
+            .unwrap()
+            .push((harness, owner.as_ref().to_owned()));
+        if self.default_bot_forbidden {
+            return Err(AgentSessionError::Forbidden);
+        }
+        Ok(BotId::TEST_A)
     }
 }
 
@@ -959,13 +990,112 @@ async fn no_session_opens_on_an_agent_teammates_computer() {
 }
 
 #[tokio::test]
-async fn a_harness_caller_must_name_a_bot() {
+async fn a_harness_caller_omitting_bot_id_resolves_its_default_personal_bot() {
     let opener = Arc::new(RecordingOpener::default());
+    let bots = OneBotDirectory::external_agent();
+    let resolutions = Arc::clone(&bots.default_bot_resolutions);
     let request = as_harness(body(None, "/srv/agent", Some(OWNER)));
 
-    let response = router(opener.clone()).oneshot(request).await.unwrap();
+    let response = router_for(opener.clone(), bots)
+        .oneshot(request)
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    assert_eq!(
+        *resolutions.lock().unwrap(),
+        vec![(harness_id::HarnessId::TEST_A, OWNER.to_owned())]
+    );
+    let opened = opener.opened.lock().unwrap();
+    assert_eq!(opened.len(), 1);
+    assert_eq!(opened[0].bot_id, BotId::TEST_A);
+}
+
+#[tokio::test]
+async fn a_harness_passing_an_unbound_bot_id_does_not_auto_provision() {
+    let opener = Arc::new(RecordingOpener::default());
+    let mut bots = OneBotDirectory::external_agent();
+    bots.facts.harness_id = Some(harness_id::HarnessId::TEST_B);
+    let resolutions = Arc::clone(&bots.default_bot_resolutions);
+    let request = as_harness(body(
+        Some(BotId::TEST_A.as_uuid()),
+        "/srv/agent",
+        Some(OWNER),
+    ));
+
+    let response = router_for(opener.clone(), bots)
+        .oneshot(request)
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    assert!(resolutions.lock().unwrap().is_empty());
+    assert!(opener.opened.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn invalid_workspace_or_thread_rejects_before_resolving_harness_default_bot() {
+    let opener = Arc::new(RecordingOpener::default());
+    let bots = OneBotDirectory::external_agent();
+    let resolutions = Arc::clone(&bots.default_bot_resolutions);
+    let request = as_harness(body(None, "relative/path", Some(OWNER)));
+
+    let response = router_for(opener.clone(), bots)
+        .oneshot(request)
+        .await
+        .unwrap();
 
     assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        resolutions.lock().unwrap().is_empty(),
+        "invalid workspace must never trigger default bot provisioning"
+    );
+    assert!(opener.opened.lock().unwrap().is_empty());
+
+    let bots = OneBotDirectory::external_agent();
+    let resolutions = Arc::clone(&bots.default_bot_resolutions);
+    let invalid_thread = serde_json::json!({
+        "workspace": "/srv/agent",
+        "owner": OWNER,
+        "thread": {
+            "messageId": Uuid::new_v4(),
+            "content": "hello"
+        }
+    })
+    .to_string();
+    let response = router_for(opener.clone(), bots)
+        .oneshot(as_harness(invalid_thread))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(
+        resolutions.lock().unwrap().is_empty(),
+        "invalid thread must never trigger default bot provisioning"
+    );
+    assert!(opener.opened.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn forbidden_harness_default_bot_returns_harness_error_not_repository_error() {
+    let opener = Arc::new(RecordingOpener::default());
+    let mut bots = OneBotDirectory::external_agent();
+    bots.default_bot_forbidden = true;
+    let request = as_harness(body(None, "/srv/agent", Some(OWNER)));
+
+    let response = router_for(opener.clone(), bots)
+        .oneshot(request)
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+    let bytes = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    assert_eq!(
+        bytes.as_ref(),
+        b"this harness is not authorized to open sessions"
+    );
     assert!(opener.opened.lock().unwrap().is_empty());
 }
 
@@ -2094,4 +2224,159 @@ async fn an_allowance_refusal_leaves_the_create_span_without_error_status() {
             span.status
         );
     }
+}
+
+#[tokio::test]
+async fn a_harness_adopts_an_external_session_with_acp_session_id_and_name() {
+    let opener = Arc::new(RecordingOpener::default());
+    let payload = serde_json::json!({
+        "workspace": "/srv/agent",
+        "acpSessionId": "  adopted:local-123  ",
+        "name": "  Fix auth bug  ",
+    })
+    .to_string();
+
+    let response = router(opener.clone())
+        .oneshot(as_harness(payload))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let body = axum::body::to_bytes(response.into_body(), usize::MAX)
+        .await
+        .unwrap();
+    let created: CreateAgentSessionResponse = serde_json::from_slice(&body).unwrap();
+    assert_eq!(
+        created.session.acp_session_id.as_deref(),
+        Some("adopted:local-123")
+    );
+    assert_eq!(created.session.name, "Fix auth bug");
+
+    let opened = opener.opened.lock().unwrap();
+    assert_eq!(opened.len(), 1);
+    assert_eq!(
+        opened[0].acp_session_id.as_ref().map(ToString::to_string),
+        Some("adopted:local-123".to_owned())
+    );
+    assert_eq!(opened[0].name.as_deref(), Some("Fix auth bug"));
+}
+
+#[tokio::test]
+async fn blank_initial_name_on_adopt_is_ignored() {
+    let opener = Arc::new(RecordingOpener::default());
+    let payload = serde_json::json!({
+        "workspace": "/srv/agent",
+        "acpSessionId": "adopted:local-456",
+        "name": "   ",
+    })
+    .to_string();
+
+    let response = router(opener.clone())
+        .oneshot(as_harness(payload))
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::CREATED);
+    let opened = opener.opened.lock().unwrap();
+    assert_eq!(opened[0].name, None);
+}
+
+#[tokio::test]
+async fn user_and_bot_callers_cannot_supply_acp_session_id() {
+    let payload = serde_json::json!({
+        "botId": BotId::TEST_A.as_uuid(),
+        "workspace": "/srv/agent",
+        "acpSessionId": "adopted:local-1",
+    })
+    .to_string();
+
+    let opener = Arc::new(RecordingOpener::default());
+    let user_response = router(opener.clone())
+        .oneshot(as_user(OWNER, payload.clone()))
+        .await
+        .unwrap();
+    assert_eq!(user_response.status(), StatusCode::BAD_REQUEST);
+
+    let bot_response = router(opener.clone())
+        .oneshot(as_bot(payload))
+        .await
+        .unwrap();
+    assert_eq!(bot_response.status(), StatusCode::BAD_REQUEST);
+    assert!(opener.opened.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn managed_session_cannot_supply_acp_session_id_or_name() {
+    let opener = Arc::new(RecordingOpener::default());
+    let with_acp = serde_json::json!({
+        "acpSessionId": "adopted:local-1",
+    })
+    .to_string();
+    let response = router(opener.clone())
+        .oneshot(as_harness(with_acp))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::BAD_REQUEST);
+
+    let with_name = serde_json::json!({
+        "name": "Managed session",
+    })
+    .to_string();
+    let response = router(opener.clone())
+        .oneshot(as_user(OWNER, with_name))
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::UNPROCESSABLE_ENTITY);
+    assert!(opener.opened.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn invalid_acp_session_id_or_name_is_rejected_with_bad_request() {
+    let opener = Arc::new(RecordingOpener::default());
+    let too_long_acp = "a".repeat(agent_session_core::model::MAX_ACP_SESSION_ID_BYTES + 1);
+    for bad_acp in [
+        "",
+        "   ",
+        "adopted:line\nbreak",
+        "adopted:nul\0char",
+        &too_long_acp,
+    ] {
+        let payload = serde_json::json!({
+            "workspace": "/srv/agent",
+            "acpSessionId": bad_acp,
+        })
+        .to_string();
+        let response = router(opener.clone())
+            .oneshot(as_harness(payload))
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "expected 400 for acpSessionId={bad_acp:?}"
+        );
+    }
+
+    let too_long_name = "x".repeat(agent_session_core::model::MAX_AGENT_SESSION_NAME_CHARS + 1);
+    for bad_name in [
+        agent_session_core::model::DEFAULT_AGENT_SESSION_NAME,
+        too_long_name.as_str(),
+    ] {
+        let payload = serde_json::json!({
+            "workspace": "/srv/agent",
+            "acpSessionId": "adopted:valid",
+            "name": bad_name,
+        })
+        .to_string();
+        let response = router(opener.clone())
+            .oneshot(as_harness(payload))
+            .await
+            .unwrap();
+        assert_eq!(
+            response.status(),
+            StatusCode::BAD_REQUEST,
+            "expected 400 for name={bad_name:?}"
+        );
+    }
+    assert!(opener.opened.lock().unwrap().is_empty());
 }

@@ -2401,6 +2401,13 @@ pub async fn run() -> anyhow::Result<()> {
     let bots_directory = Arc::new(PgBotDirectory::new(
         PgBotsRepo::new(pool.clone()),
         computers::harness_service(&pool),
+        PgHarnessRepo::new(pool.clone()),
+        bots_core::service::BotServiceImpl::new(
+            PgBotsRepo::new(pool.clone()),
+            broker.clone(),
+            computers::harness_service(&pool),
+        ),
+        redis.clone(),
     ));
     let routine_sessions = Arc::new(agent_session_core::routines::RoutineSessionsService::new(
         (*bots_directory).clone(),
@@ -3628,6 +3635,7 @@ pub async fn run() -> anyhow::Result<()> {
                                 | HarnessCommand::SessionStopped { .. }
                                 | HarnessCommand::RuntimeCredential { .. }
                                 | HarnessCommand::Reattach
+                                | HarnessCommand::AttachAdopted
                                 | HarnessCommand::DrainNotifications
                                 | HarnessCommand::DispatchWaiting => "agent_trigger.unexpected",
                             };

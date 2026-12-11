@@ -283,6 +283,8 @@ impl WorkExecutor for Dispatcher {
                     // whatever this runtime is configured with.
                     model: None,
                     origin: *origin,
+                    acp_session_id: None,
+                    name: None,
                 };
                 let created = match phase(
                     "create_ms",
@@ -371,6 +373,8 @@ impl WorkExecutor for Dispatcher {
                     instructions: None,
                     model: None,
                     origin,
+                    acp_session_id: None,
+                    name: None,
                 };
                 phase(
                     "create_ms",

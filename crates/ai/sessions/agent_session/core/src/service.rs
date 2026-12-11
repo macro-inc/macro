@@ -66,10 +66,9 @@ use super::lifecycle::session_identity;
 use super::model::{
     AgentSession, AgentSessionId, AgentSessionLog, AgentSessionPreview, AgentSessionRenamed,
     AuthorKind, ClaimOutcome, CreateAgentSessionParams, FoldedSessionLog, LogAppended,
-    MAX_AGENT_SESSION_NAME_CHARS, MAX_PREVIEW_SESSION_IDS, Message, MessageId, ReplicaId,
-    SandboxSize, SessionClaim, SessionLog, SessionManagement, SessionPreviewCandidate,
-    SessionRelease, StoredAgentSessionLog, StoredQueuedAction, ThreadSession,
-    cursor_run_checkpoint,
+    MAX_PREVIEW_SESSION_IDS, Message, MessageId, ReplicaId, SandboxSize, SessionClaim, SessionLog,
+    SessionManagement, SessionPreviewCandidate, SessionRelease, StoredAgentSessionLog,
+    StoredQueuedAction, ThreadSession, cursor_run_checkpoint, validate_agent_session_name,
 };
 use super::model::{SessionBot, SessionSource, SessionVisibility, TurnPrompter};
 use super::ports::{
@@ -204,6 +203,20 @@ pub trait AgentSessionService: Send + Sync + 'static {
         &self,
         params: CreateAgentSessionParams,
     ) -> impl Future<Output = Result<AgentSession>> + Send;
+
+    /// Record the ACP session id of a session being adopted from a live runtime.
+    fn set_acp_session_id(
+        &self,
+        id: AgentSessionId,
+        acp_session_id: SessionId,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// Set a validated initial user-facing name on a newly created session.
+    fn set_initial_name(
+        &self,
+        id: AgentSessionId,
+        name: &str,
+    ) -> impl Future<Output = Result<()>> + Send;
 
     /// Rotate the credential provided to an authenticated runtime attachment.
     fn set_egress_token_hash(
@@ -786,6 +799,7 @@ impl<R, Folds, Rt, Namer> AgentSessionServiceImpl<R, Folds, Rt, Namer> {
             Arc::clone(&self.tool_catalog),
         )
         .with_initial_model(initial_model)
+        .with_prefer_load(attachment.prefer_load)
         .with_opened(opened)
         .with_handshaking_until(handshaking_until);
         self.tasks.spawn(
@@ -1041,6 +1055,19 @@ where
             params.thread_id.is_some() || params.originating_message_id.is_some(),
         )?;
         AgentSessionRepo::create(&self.repo, params).await
+    }
+
+    async fn set_acp_session_id(
+        &self,
+        id: AgentSessionId,
+        acp_session_id: SessionId,
+    ) -> Result<()> {
+        self.repo.set_acp_session_id(id, acp_session_id).await
+    }
+
+    async fn set_initial_name(&self, id: AgentSessionId, name: &str) -> Result<()> {
+        let name = validate_agent_session_name(name)?;
+        self.repo.set_name(id, name).await
     }
 
     async fn rename_session(
@@ -1952,24 +1979,6 @@ fn frame_telemetry(content: &Message) -> (&'static str, Option<&str>) {
         Message::ToRuntime(_) => ("acp_to_runtime", None),
         Message::Notification(_) => ("notification", None),
     }
-}
-
-fn validate_agent_session_name(raw: &str) -> Result<&str> {
-    let name = raw.trim();
-    if name.is_empty() {
-        return Err(AgentSessionError::InvalidName("name must not be blank"));
-    }
-    if name == crate::model::DEFAULT_AGENT_SESSION_NAME {
-        return Err(AgentSessionError::InvalidName(
-            "name must be more specific than the default",
-        ));
-    }
-    if name.chars().count() > MAX_AGENT_SESSION_NAME_CHARS {
-        return Err(AgentSessionError::InvalidName(
-            "name must be at most 100 characters",
-        ));
-    }
-    Ok(name)
 }
 
 fn owner_access_session_id(

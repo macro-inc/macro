@@ -148,6 +148,54 @@ pub const DEFAULT_AGENT_SESSION_NAME: &str = "Agent Session";
 /// Maximum number of Unicode scalar values in a session name.
 pub const MAX_AGENT_SESSION_NAME_CHARS: usize = 100;
 
+/// Maximum byte length of a caller-supplied ACP session id when adopting a live
+/// session from a harness.
+pub const MAX_ACP_SESSION_ID_BYTES: usize = 256;
+
+/// Validate and trim a user-facing session name.
+///
+/// Shared by session rename and initial-name assignment on creation so both
+/// enforce identical length and default-name rules.
+pub fn validate_agent_session_name(raw: &str) -> crate::error::Result<&str> {
+    let name = raw.trim();
+    if name.is_empty() {
+        return Err(crate::error::AgentSessionError::InvalidName(
+            "name must not be blank",
+        ));
+    }
+    if name == DEFAULT_AGENT_SESSION_NAME {
+        return Err(crate::error::AgentSessionError::InvalidName(
+            "name must be more specific than the default",
+        ));
+    }
+    if name.chars().count() > MAX_AGENT_SESSION_NAME_CHARS {
+        return Err(crate::error::AgentSessionError::InvalidName(
+            "name must be at most 100 characters",
+        ));
+    }
+    Ok(name)
+}
+
+/// Validate and trim an ACP session id supplied by a harness adopting a live
+/// local session.
+pub fn validate_acp_session_id(
+    raw: &str,
+) -> std::result::Result<agent_client_protocol::schema::v1::SessionId, &'static str> {
+    if raw.chars().any(char::is_control) {
+        return Err("acpSessionId must not contain control characters");
+    }
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        return Err("acpSessionId must not be empty");
+    }
+    if trimmed.len() > MAX_ACP_SESSION_ID_BYTES {
+        return Err("acpSessionId must be at most 256 bytes");
+    }
+    Ok(agent_client_protocol::schema::v1::SessionId::from(
+        trimmed.to_owned(),
+    ))
+}
+
 /// The most recent reported state of a session connection.
 #[derive(Debug, Clone, Default, PartialEq, Eq, strum::AsRefStr)]
 #[strum(serialize_all = "snake_case")]

@@ -55,6 +55,8 @@ pub enum ErrorCode {
     NoRuntimeAccess,
     /// The agent's runtime or conversation context is temporarily unavailable.
     RuntimeUnavailable,
+    /// Runtime ACP handshake or session load failed or timed out.
+    Handshake,
     /// Session owner has no Cursor account connected.
     CursorNotConnected,
     /// Requested repository is not reachable for this user.
@@ -85,6 +87,7 @@ impl ErrorCodes for AgentHarnessErrors {
             | ErrorCode::PermissionRequestNotFound
             | ErrorCode::ElicitationNotPending
             | ErrorCode::RuntimeUnavailable
+            | ErrorCode::Handshake
             | ErrorCode::CursorNotConnected
             | ErrorCode::RepositoryUnavailable => Code::FailedPrecondition,
             ErrorCode::Draining | ErrorCode::Disconnected | ErrorCode::AdmissionUnavailable => {

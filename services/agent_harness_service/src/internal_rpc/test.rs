@@ -224,3 +224,57 @@ async fn draining_server_rejects_new_forwarded_commands() {
     assert_eq!(err.code, ErrorCode::Draining);
     assert_eq!(harness.calls.load(Ordering::SeqCst), 0);
 }
+
+struct HandshakeFailingHarness;
+
+impl ForwardedCommands for HandshakeFailingHarness {
+    async fn execute_forwarded(
+        &self,
+        _session_id: AgentSessionId,
+        _command: HarnessCommand,
+    ) -> HarnessResult<DomainOutcome> {
+        Err(HarnessError::Handshake(
+            "the runtime did not load the adopted session".to_owned(),
+        ))
+    }
+}
+
+#[tokio::test]
+async fn attach_adopted_executes_synchronously_and_propagates_handshake_errors() {
+    let repo = InMemoryAgentSessionRepo::new();
+    let own_replica = ReplicaId::mint();
+    let harness_id = HarnessId::new_from_uuid(macro_uuid::Uuid::new_v4());
+
+    let request = || ForwardCommandRequest {
+        request_id: macro_uuid::Uuid::new_v4(),
+        session_id: AgentSessionId::TEST_A,
+        target: ForwardTarget::Harness(harness_id),
+        command: CommandEnvelope {
+            kind: CommandKind::AttachAdopted,
+            payload_json: Vec::new(),
+        },
+    };
+
+    let ok_harness = Arc::new(StubHarness::returning(DomainOutcome::Completed));
+    let ok_server = CommandForwardingServer::new(
+        own_replica,
+        sessions_for(repo.clone(), own_replica),
+        Arc::new(move |id| id == harness_id),
+        Arc::clone(&ok_harness),
+        CancellationToken::new(),
+    );
+    let outcome = ok_server.forward_command(request()).await.unwrap();
+    assert_eq!(outcome, CommandOutcome::Completed);
+    assert_eq!(ok_harness.calls.load(Ordering::SeqCst), 1);
+
+    let err_server = CommandForwardingServer::new(
+        own_replica,
+        sessions_for(repo, own_replica),
+        Arc::new(move |id| id == harness_id),
+        Arc::new(HandshakeFailingHarness),
+        CancellationToken::new(),
+    );
+    let err = err_server.forward_command(request()).await.unwrap_err();
+    assert_eq!(err.code, ErrorCode::Handshake);
+    assert_eq!(err.message, "the runtime did not load the adopted session");
+}

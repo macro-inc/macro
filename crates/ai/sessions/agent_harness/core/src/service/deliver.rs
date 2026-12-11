@@ -8,6 +8,10 @@ use crate::model::SandboxEgress;
 /// dial stops restoring it.
 const IDLE_SESSION_AFTER: chrono::TimeDelta = chrono::TimeDelta::hours(1);
 
+/// How long adopting a live session waits for the runtime's `session/load`
+/// handshake and history replay to complete before failing the open.
+const ADOPT_ATTACH_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
+
 /// When Macro or the runtime last saw activity in `session`. `modified_at`
 /// moves when a turn starts, runs, is stopped or blocks, never when it ends,
 /// so an unfinished turn is read from the turn projection instead.
@@ -84,6 +88,18 @@ where
     /// coder's staff gate is asked here, before its sandbox is brought back:
     /// the backstop behind the earlier refusals at dispatch and recovery.
     pub(super) async fn reconnect(&self, session_id: AgentSessionId) -> Result<AgentSession> {
+        self.reconnect_with(session_id, false).await
+    }
+
+    /// Restore the runtime transport without starting a new invocation. When
+    /// `prefer_load` is true, an external runtime that supports `session/load`
+    /// is asked to load (replaying history) even if it also supports
+    /// `session/resume`.
+    async fn reconnect_with(
+        &self,
+        session_id: AgentSessionId,
+        prefer_load: bool,
+    ) -> Result<AgentSession> {
         let session = self.sessions.get_session(session_id).await?;
         let kind = AgentKind::for_session(session.bot_id, &session.harness)?;
         super::admission::hold_coder_to_staff(kind, session.bot_id, session.owner_id.as_user())?;
@@ -147,6 +163,9 @@ where
             if session.harness == harness_id::MACROD_HARNESS_SLUG {
                 attachment = attachment.initial_model(session.model.clone());
             }
+            if prefer_load {
+                attachment = attachment.prefer_load();
+            }
             let egress = self.external_egress(&session, presented).await?;
             self.sessions
                 .attach_session(
@@ -159,6 +178,40 @@ where
             self.restore_queue(session_id).await?;
         }
         Ok(session)
+    }
+
+    /// Attach a freshly adopted external session to its live runtime via
+    /// `session/load` and wait (bounded by [`ADOPT_ATTACH_TIMEOUT`]) for the
+    /// load and history replay to finish.
+    ///
+    /// This does not deadlock with `macrod`: `macrod` issues
+    /// `POST /agent-sessions` from an HTTP task independent of the WebSocket
+    /// task that answers `session/load`, and here `AttachAdopted` routes to the
+    /// replica holding `RuntimeRegistry`'s WebSocket connection while the
+    /// session actor runs on its own spawned task.
+    #[tracing::instrument(err, skip(self), fields(agent.session.id = %session_id))]
+    pub(super) async fn attach_adopted(&self, session_id: AgentSessionId) -> Result<()> {
+        if let Err(error) = self.reconnect_with(session_id, true).await {
+            let _ = self.sessions.close_session(session_id).await;
+            return Err(error);
+        }
+        match tokio::time::timeout(ADOPT_ATTACH_TIMEOUT, self.sessions.wait_opened(session_id))
+            .await
+        {
+            Ok(Ok(true)) => Ok(()),
+            Ok(Ok(false)) | Ok(Err(_)) => {
+                let _ = self.sessions.close_session(session_id).await;
+                Err(HarnessError::Handshake(
+                    "the runtime did not load the adopted session".to_owned(),
+                ))
+            }
+            Err(_) => {
+                let _ = self.sessions.close_session(session_id).await;
+                Err(HarnessError::Handshake(
+                    "timed out waiting for the runtime to load the adopted session".to_owned(),
+                ))
+            }
+        }
     }
 
     /// The egress environment an external session binds with.

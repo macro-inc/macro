@@ -55,6 +55,13 @@ impl BotDirectory for Directory {
     ) -> SessionResult<bool> {
         Ok(false)
     }
+    async fn resolve_or_create_harness_default_bot(
+        &self,
+        _: harness_id::HarnessId,
+        _: MacroUserIdStr<'static>,
+    ) -> SessionResult<BotId> {
+        Ok(BotId::TEST_A)
+    }
 }
 
 #[derive(Clone, Default)]

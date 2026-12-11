@@ -34,6 +34,7 @@ impl From<CommandKind> for proto::CommandKind {
             CommandKind::SetSandboxSize => Self::SetSandboxSize,
             CommandKind::Delete => Self::Delete,
             CommandKind::Reattach => Self::Reattach,
+            CommandKind::AttachAdopted => Self::AttachAdopted,
         }
     }
 }
@@ -60,6 +61,7 @@ impl TryFrom<i32> for CommandKind {
                 proto::CommandKind::SetSandboxSize => Some(Self::SetSandboxSize),
                 proto::CommandKind::Delete => Some(Self::Delete),
                 proto::CommandKind::Reattach => Some(Self::Reattach),
+                proto::CommandKind::AttachAdopted => Some(Self::AttachAdopted),
             },
         )
     }

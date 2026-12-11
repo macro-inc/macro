@@ -56,6 +56,7 @@ pub const fn command_kind(command: &HarnessCommand) -> Option<CommandKind> {
         HarnessCommand::SetSandboxSize(_) => Some(CommandKind::SetSandboxSize),
         HarnessCommand::Delete => Some(CommandKind::Delete),
         HarnessCommand::Reattach => Some(CommandKind::Reattach),
+        HarnessCommand::AttachAdopted => Some(CommandKind::AttachAdopted),
         HarnessCommand::Turn(_)
         | HarnessCommand::SessionStopped { .. }
         | HarnessCommand::RuntimeCredential { .. } => None,
@@ -103,6 +104,7 @@ pub fn decode_command(envelope: &CommandEnvelope) -> Result<HarnessCommand, Erro
             CommandKind::DispatchWaiting => HarnessCommand::DispatchWaiting,
             CommandKind::Delete => HarnessCommand::Delete,
             CommandKind::Reattach => HarnessCommand::Reattach,
+            CommandKind::AttachAdopted => HarnessCommand::AttachAdopted,
             _ => unreachable!("is_unit covers only unit variants"),
         });
     }
@@ -170,6 +172,9 @@ pub fn error_to_rpc(error: &HarnessError) -> ErrorResponse {
         HarnessError::Disconnected(_) => {
             ErrorResponse::new(ErrorCode::Disconnected, "agent session is disconnected")
         }
+        HarnessError::Handshake(reason) => {
+            ErrorResponse::new(ErrorCode::Handshake, handshake_reason(reason))
+        }
         HarnessError::Admission(admission) => admission_to_rpc(*admission),
         HarnessError::CursorNotConnected => ErrorResponse::new(
             ErrorCode::CursorNotConnected,
@@ -196,6 +201,21 @@ fn runtime_unavailable_reason(message: &str) -> &'static str {
         RUNTIME_UNAVAILABLE_CONTEXT_BUSY => RUNTIME_UNAVAILABLE_CONTEXT_BUSY,
         RUNTIME_UNAVAILABLE_NO_OPEN => RUNTIME_UNAVAILABLE_NO_OPEN,
         _ => RUNTIME_UNAVAILABLE_DEFAULT,
+    }
+}
+
+/// Known static messages carried by [`HarnessError::Handshake`] and
+/// [`AgentSessionError::Handshake`] across replicas.
+const HANDSHAKE_ADOPT_FAILED: &str = "the runtime did not load the adopted session";
+const HANDSHAKE_ADOPT_TIMED_OUT: &str =
+    "timed out waiting for the runtime to load the adopted session";
+const HANDSHAKE_DEFAULT: &str = "the runtime handshake failed";
+
+fn handshake_reason(message: &str) -> &'static str {
+    match message {
+        HANDSHAKE_ADOPT_FAILED => HANDSHAKE_ADOPT_FAILED,
+        HANDSHAKE_ADOPT_TIMED_OUT => HANDSHAKE_ADOPT_TIMED_OUT,
+        _ => HANDSHAKE_DEFAULT,
     }
 }
 
@@ -259,6 +279,9 @@ fn session_error_to_rpc(error: &AgentSessionError) -> ErrorResponse {
         AgentSessionError::RuntimeUnavailable(reason) => {
             ErrorResponse::new(ErrorCode::RuntimeUnavailable, reason)
         }
+        AgentSessionError::Handshake(reason) => {
+            ErrorResponse::new(ErrorCode::Handshake, handshake_reason(reason))
+        }
         _ => ErrorResponse::new(ErrorCode::Failed, "session command failed on peer replica"),
     }
 }
@@ -321,6 +344,7 @@ pub fn rpc_error_to_harness(session: AgentSessionId, error: AgentHarnessRpcError
             ErrorCode::RuntimeUnavailable => HarnessError::Session(
                 AgentSessionError::RuntimeUnavailable(runtime_unavailable_reason(&message)),
             ),
+            ErrorCode::Handshake => HarnessError::Handshake(handshake_reason(&message).to_owned()),
             ErrorCode::CursorNotConnected => HarnessError::CursorNotConnected,
             ErrorCode::RepositoryUnavailable => HarnessError::RepositoryUnavailable,
             ErrorCode::InvalidArgument | ErrorCode::Failed => HarnessError::Forward(

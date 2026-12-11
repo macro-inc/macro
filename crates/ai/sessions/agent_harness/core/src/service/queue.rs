@@ -520,6 +520,7 @@ where
             | HarnessCommand::SessionStopped { .. }
             | HarnessCommand::RuntimeCredential { .. }
             | HarnessCommand::Reattach
+            | HarnessCommand::AttachAdopted
             | HarnessCommand::Delete => {}
             HarnessCommand::SetSandboxSize(_) => {
                 if self.sessions.get_session(session_id).await?.is_archived() {
@@ -1013,6 +1014,10 @@ where
                 if self.reattach(session_id).await? && !self.busy.is_pending(session_id) {
                     self.dispatch_next(session_id).await?;
                 }
+                Ok(CommandOutcome::Completed)
+            }
+            HarnessCommand::AttachAdopted => {
+                self.attach_adopted(session_id).await?;
                 Ok(CommandOutcome::Completed)
             }
             HarnessCommand::Delete => {

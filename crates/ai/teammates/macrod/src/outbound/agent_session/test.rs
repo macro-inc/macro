@@ -60,6 +60,8 @@ async fn transient_create_retries_keep_identity_and_trigger_controls_keep_source
         owner: Some(sender.to_string()),
         instructions: None,
         model: None,
+        acp_session_id: None,
+        name: None,
         thread: Some(CreateSessionThread {
             reuse_origin_message: false,
             channel_id: None,

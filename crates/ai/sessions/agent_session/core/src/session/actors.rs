@@ -240,6 +240,12 @@ where
         self
     }
 
+    /// Prefer `session/load` over `session/resume` on the opening handshake.
+    pub(crate) fn with_prefer_load(mut self, prefer_load: bool) -> Self {
+        self.machine = self.machine.with_prefer_load(prefer_load);
+        self
+    }
+
     /// The session this actor's connection belongs to.
     pub(crate) fn id(&self) -> AgentSessionId {
         self.machine.id()
@@ -687,6 +693,7 @@ where
         }
 
         self.publish_handshaking_until();
+        self.publish_opened_if_complete();
         stepped
     }
 
@@ -846,8 +853,25 @@ where
         match self.machine.status() {
             RuntimeStatus::Live { .. } => {
                 self.handshake_span.take();
-                self.opened.send_replace(Some(true));
                 self.list_tools_once();
+            }
+            RuntimeStatus::Dead => {
+                if let Some(span) = self.handshake_span.take() {
+                    span.record("otel.status_code", "ERROR");
+                    span.record("otel.status_description", "ACP handshake failed");
+                }
+            }
+            RuntimeStatus::Booting | RuntimeStatus::Handshaking => {}
+        }
+    }
+
+    /// Notify waiters on [`AgentSessionService::wait_opened`] once the batch's
+    /// persistence effects (including `session/load` history replay and
+    /// boundary commit) have completed.
+    fn publish_opened_if_complete(&mut self) {
+        match self.machine.status() {
+            RuntimeStatus::Live { .. } => {
+                self.opened.send_replace(Some(true));
             }
             RuntimeStatus::Dead => {
                 self.opened.send_if_modified(|opened| {
@@ -857,10 +881,6 @@ where
                     }
                     first
                 });
-                if let Some(span) = self.handshake_span.take() {
-                    span.record("otel.status_code", "ERROR");
-                    span.record("otel.status_description", "ACP handshake failed");
-                }
             }
             RuntimeStatus::Booting | RuntimeStatus::Handshaking => {}
         }

@@ -54,6 +54,14 @@ where
         request: agent_session_core::ports::OpenExternalAgentSession,
     ) -> agent_session_core::error::Result<AgentSession> {
         let owner_user = session_owner_user(&request.owner)?;
+        let initial_name = request
+            .name
+            .as_deref()
+            .map(str::trim)
+            .filter(|value| !value.is_empty())
+            .map(agent_session_core::model::validate_agent_session_name)
+            .transpose()?
+            .map(str::to_owned);
         // The thread linkage is the caller's claim: it is honoured only when
         // the owner can write to that parent and the message sits in it.
         if let Some(thread) = &request.thread {
@@ -130,7 +138,7 @@ where
                 // mention; it must not grant the channel anything.
             })
             .await;
-        let (session, existing) = match created {
+        let (mut session, existing) = match created {
             Ok(session) => (session, false),
             Err(AgentSessionError::SessionIdTaken(id))
                 if self.inner.external_replies.is_some() && request.thread.is_some() =>
@@ -168,6 +176,44 @@ where
             Err(error) => return Err(error),
         };
         if !existing {
+            if let Some(acp_session_id) = request.acp_session_id.as_ref() {
+                if let Err(error) = self
+                    .inner
+                    .sessions
+                    .set_acp_session_id(session.id, acp_session_id.clone())
+                    .await
+                {
+                    let _ = self.inner.sessions.delete_session(session.id).await;
+                    return Err(error);
+                }
+                session.acp_session_id = Some(acp_session_id.clone());
+            }
+            if let Some(name) = initial_name.as_deref() {
+                if let Err(error) = self.inner.sessions.set_initial_name(session.id, name).await {
+                    let _ = self.inner.sessions.delete_session(session.id).await;
+                    return Err(error);
+                }
+                session.name = name.to_owned();
+            }
+            if request.acp_session_id.is_some() {
+                if let Err(error) = self
+                    .execute(session.id, HarnessCommand::AttachAdopted)
+                    .await
+                {
+                    let _ = self.inner.sessions.close_session(session.id).await;
+                    let _ = self.inner.sessions.delete_session(session.id).await;
+                    return Err(match error {
+                        HarnessError::Disconnected(_)
+                        | HarnessError::Session(AgentSessionError::Disconnected(_)) => {
+                            AgentSessionError::RuntimeUnavailable(
+                                "the agent's runtime is not connected",
+                            )
+                        }
+                        other => into_session_error(other),
+                    });
+                }
+                session = self.inner.sessions.get_session(session.id).await?;
+            }
             self.inner.publish_opened(&session).await;
         }
 

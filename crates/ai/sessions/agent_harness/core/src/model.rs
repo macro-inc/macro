@@ -726,6 +726,10 @@ pub enum HarnessCommand {
     /// that dialed in again, so its local activity reaches Macro without a
     /// prompt. Internal: the runtime registry asks for these on each dial.
     Reattach,
+    /// Attach a freshly adopted external session to its live runtime using
+    /// `session/load` and wait (bounded) for history replay to complete before
+    /// `POST /agent-sessions` returns.
+    AttachAdopted,
 }
 
 /// What executing a command did with it, beyond succeeding.

@@ -30,6 +30,7 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 use agent_harness_core::error::{HarnessError, Result};
 use agent_harness_core::model::{CommandOutcome, HarnessCommand};
 use agent_harness_core::ports::{CommandForwarder, CommandTarget};
+use agent_session_core::error::AgentSessionError;
 
 /// Broadcasts commands to the responsible harness replica over Redis.
 #[derive(Clone)]
@@ -51,6 +52,21 @@ impl CommandForwarder for RedisCommandForwarder {
         command: HarnessCommand,
         target: CommandTarget,
     ) -> Result<CommandOutcome> {
+        // Fire-and-forget PubSub cannot wait for `session/load` history replay
+        // or surface remote errors; refusing it here ensures callers never get
+        // a false `Completed` with an unattached orphan session.
+        if matches!(command, HarnessCommand::AttachAdopted) {
+            tracing::warn!(
+                %session,
+                ?target,
+                "refusing fire-and-forget Redis forwarding for AttachAdopted"
+            );
+            return Err(HarnessError::Session(
+                AgentSessionError::RuntimeUnavailable(
+                    "the agent runtime is temporarily unavailable; please retry",
+                ),
+            ));
+        }
         let request = RuntimeCommandRequest {
             request_id: macro_uuid::Uuid::new_v4(),
             target: RuntimeCommandTarget::from(target),
