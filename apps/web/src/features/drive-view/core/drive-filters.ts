@@ -1,6 +1,22 @@
 import type { DateRangeFilter } from '@app/features/soup/filters';
 import { startOfDay, startOfYear, subDays, subYears } from 'date-fns';
 import { DRIVE_SHARE_SOURCE_FACET_ID } from './drive-share-provenance';
+import type { DriveState } from './types';
+
+/**
+ * Which documents a Drive list keeps by email origin: `false` leaves out
+ * files that came from email, `true` keeps only them, and undefined keeps
+ * both. The default scope keeps auto-saved attachments out of the tabs and
+ * their search, but a folder lists every file someone filed in it.
+ */
+export function driveEmailAttachmentFilter(
+  selection: Pick<DriveState, 'location' | 'scope'>
+): boolean | undefined {
+  if (selection.scope === 'attachments') return true;
+  if (selection.scope === 'all' || selection.location.kind === 'folder')
+    return undefined;
+  return false;
+}
 
 export const DRIVE_CREATOR_PRESET_ME = '__me__';
 export const DRIVE_CREATOR_PRESET_MY_AGENTS = '__my_agents__';

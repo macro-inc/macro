@@ -6,7 +6,10 @@ import type {
   EntityFilters,
 } from '@service-search/generated/models';
 import type { DriveSelection } from '../context/drive-source';
-import { resolveCreatorOptionIds } from '../core/drive-filters';
+import {
+  driveEmailAttachmentFilter,
+  resolveCreatorOptionIds,
+} from '../core/drive-filters';
 import {
   type DriveFacetContext,
   driveSearchFileTypes,
@@ -43,13 +46,6 @@ function excludedEntityFilters(): EntityFilters {
     foreign_entity_filters: { ids: [NIL_UUID] },
     project_filters: { project_ids: [NIL_UUID] },
   };
-}
-
-function attachmentFilter(selection: DriveSelection): boolean | undefined {
-  if (selection.scope === 'default') return false;
-  if (selection.scope === 'attachments') return true;
-
-  return undefined;
 }
 
 /**
@@ -103,7 +99,7 @@ function documentFilters(scope: SearchScope): DocumentFilters {
   const { selection } = scope;
   const filters: DocumentFilters = {};
 
-  const attachment = attachmentFilter(selection);
+  const attachment = driveEmailAttachmentFilter(selection);
 
   if (attachment !== undefined) {
     filters.is_email_attachment = attachment;

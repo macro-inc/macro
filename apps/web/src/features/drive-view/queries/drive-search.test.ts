@@ -35,7 +35,36 @@ function documentOwners(
   }).body.filters?.document_filters?.owners;
 }
 
+function emailAttachmentFilter(selection: DriveSelection) {
+  return buildDriveSearchRequest({
+    selection,
+    userId: viewer,
+    facetContext,
+    query: 'plan',
+    matchType: 'partial',
+  }).body.filters?.document_filters?.is_email_attachment;
+}
+
 describe('buildDriveSearchRequest', () => {
+  it('searches every file in a folder, and keeps auto-saved attachments out of the tabs', () => {
+    const folder: DriveSelection = {
+      ...owned,
+      location: { kind: 'folder', id: 'folder-1' },
+    };
+
+    expect(emailAttachmentFilter(folder)).toBeUndefined();
+    expect(emailAttachmentFilter({ ...folder, scope: 'attachments' })).toBe(
+      true
+    );
+    expect(emailAttachmentFilter(owned)).toBe(false);
+    expect(
+      emailAttachmentFilter({
+        ...owned,
+        location: { kind: 'tab', tab: 'recent' },
+      })
+    ).toBe(false);
+  });
+
   it('expands creator presets on My files across owners in the redesign', () => {
     expect(
       documentOwners(

@@ -455,6 +455,48 @@ describe('Drive local search attachment scoping', () => {
     expect(source.items()).toHaveLength(0);
   });
 
+  it('matches files filed into a folder from email without asking the cache, and only those under Email attachments', async () => {
+    const folderId = uuidForIndex(30);
+    const regular = {
+      ...doc(uuidForIndex(31), 'Harbor Ledger'),
+      projectId: folderId,
+    };
+    const filed = {
+      ...doc(
+        uuidForIndex(32),
+        'Harbor Invoice',
+        'me',
+        '2026-09-02T00:00:00Z',
+        'pdf'
+      ),
+      projectId: folderId,
+    };
+    mocks.entityPool = [{ data: regular }, { data: filed }];
+    const fakeCache = createFakeSearchCacheHost({
+      [regular.id]: { kind: 'complete', isEmailAttachment: false },
+      [filed.id]: { kind: 'complete', isEmailAttachment: true },
+    });
+
+    const { source, setSelection, selection } = setup(() => fakeCache.host);
+    setSelection({
+      ...selection(),
+      location: { kind: 'folder', id: folderId },
+      search: 'Harbor',
+    });
+    await flushMicrotasks();
+    expect(
+      source
+        .items()
+        .map((row) => row.entity.id)
+        .sort()
+    ).toEqual([regular.id, filed.id].sort());
+    expect(fakeCache.calls).toHaveLength(0);
+
+    setSelection({ ...selection(), scope: 'attachments' });
+    await flushMicrotasks();
+    expect(source.items().map((row) => row.entity.id)).toEqual([filed.id]);
+  });
+
   it('excludes a Mail-opened attachment whose cache projection is incomplete until projection facts hydrate', async () => {
     const mailAttachId = uuidForIndex(10);
     const mailOpenedAttachment = doc(

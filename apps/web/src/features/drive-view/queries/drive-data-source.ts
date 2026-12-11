@@ -45,6 +45,7 @@ import type {
   DriveSelection,
   DriveSharedSection,
 } from '../context/drive-source';
+import { driveEmailAttachmentFilter } from '../core/drive-filters';
 import {
   DRIVE_SHARE_SOURCE_FACET_ID,
   driveShareScopeFromFacet,
@@ -566,8 +567,9 @@ export function createDriveDataSource(options: {
 
   const attachmentScope = createMemo<AttachmentScope | undefined>(() => {
     if (!isSearching()) return undefined;
-    const currentScope = selection().scope;
-    return currentScope === 'all' ? undefined : currentScope;
+    const isEmailAttachment = driveEmailAttachmentFilter(selection());
+    if (isEmailAttachment === undefined) return undefined;
+    return isEmailAttachment ? 'attachments' : 'default';
   });
 
   const matchedDocumentIds = createMemo<readonly string[]>(
@@ -608,7 +610,7 @@ export function createDriveDataSource(options: {
 
   const localPool = createMemo(() => {
     const inLocation = locationPool();
-    if (selection().scope === 'all') return inLocation;
+    if (!attachmentScope()) return inLocation;
     const admitted = admittedScopedDocuments();
     return inLocation.filter(
       ({ data: entity }) =>

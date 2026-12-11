@@ -246,9 +246,7 @@ describe('buildDriveSoupInput', () => {
     });
     const { filters } = folder;
 
-    expect(filters?.documentFilter).toEqual(
-      and(lit({ projectId: 'folder-1' }), lit({ isEmailAttachment: false }))
-    );
+    expect(filters?.documentFilter).toEqual(lit({ projectId: 'folder-1' }));
     expect(filters?.chatFilter).toEqual(lit({ projectId: 'folder-1' }));
     expect(filters?.projectFilter).toEqual(lit({ projectId: 'folder-1' }));
     expect(filters?.emailFilter).toEqual({
@@ -270,12 +268,28 @@ describe('buildDriveSoupInput', () => {
     });
 
     expect(folder.filters?.documentFilter).toEqual(
-      and(
-        lit({ projectId: 'folder-1' }),
-        NOT_TASK,
-        lit({ isEmailAttachment: false })
-      )
+      and(lit({ projectId: 'folder-1' }), NOT_TASK)
     );
+  });
+
+  it('lists files filed into a folder from email, and only those under Email attachments', () => {
+    const folder: DriveSelection = {
+      ...selection,
+      location: { kind: 'folder', id: 'folder-1' },
+    };
+    const filed = lit({ projectId: 'folder-1' });
+
+    expect(request(folder).filters?.documentFilter).toEqual(filed);
+    expect(
+      request({ ...folder, scope: 'all' }).filters?.documentFilter
+    ).toEqual(filed);
+    expect(
+      request({ ...folder, scope: 'attachments' }).filters?.documentFilter
+    ).toEqual(and(filed, lit({ isEmailAttachment: true })));
+    expect(
+      request({ ...selection, location: { kind: 'tab', tab: 'recent' } })
+        .filters?.documentFilter
+    ).toEqual(and(NOT_TASK, lit({ isEmailAttachment: false })));
   });
 
   it('combines type and tag facets with the base scope', () => {

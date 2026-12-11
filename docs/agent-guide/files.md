@@ -107,7 +107,10 @@ then checking that the document is in neither **Email attachments** nor
 Drive search leaves email attachments out of its results in **My Files**,
 **Shared with me** and **Recent**, and searching **Email attachments** finds
 only them; verify by searching an opened attachment's name in **My Files**
-and in **Email attachments**.
+and in **Email attachments**. A folder lists, and its search finds, every file
+filed in it, email attachments included; there **Email attachments** narrows
+the folder to them and the other two Source options list everything. Verify
+by moving an opened attachment into a folder and opening the folder.
 
 Above 720px of pane width on touch, Drive keeps its list on the left and opens
 selected files in the right preview. Before selection, that preview is empty.

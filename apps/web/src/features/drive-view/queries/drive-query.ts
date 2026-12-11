@@ -22,7 +22,10 @@ import type {
   SoupInitialInput,
 } from '@service-storage/graphql/generated/graphql';
 import type { DriveSelection } from '../context/drive-source';
-import { resolveCreatorOptionIds } from '../core/drive-filters';
+import {
+  driveEmailAttachmentFilter,
+  resolveCreatorOptionIds,
+} from '../core/drive-filters';
 import {
   DRIVE_SHARE_SOURCE_FACET_ID,
   isDriveShareSourceFilter,
@@ -105,16 +108,13 @@ const documentTree = (literal: GraphqlDocumentLiteral): DocumentTree =>
 const andAll = (trees: DocumentTree[]): DocumentTree =>
   trees.reduce((left, right) => joinTrees('and', left, right));
 
-/** Whether a scope lists email attachments, files, or both. */
+/** Whether a list keeps email attachments, other files, or both. */
 function attachmentScopeTree(
   selection: DriveSelection
 ): DocumentTree | undefined {
-  if (selection.scope === 'default')
-    return documentTree({ isEmailAttachment: false });
-  if (selection.scope === 'attachments')
-    return documentTree({ isEmailAttachment: true });
-
-  return undefined;
+  const isEmailAttachment = driveEmailAttachmentFilter(selection);
+  if (isEmailAttachment === undefined) return undefined;
+  return documentTree({ isEmailAttachment });
 }
 
 /** The documents a Drive tab lists. */
