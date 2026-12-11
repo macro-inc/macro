@@ -28,8 +28,10 @@ platforms = [
     "aarch64-apple-darwin",
 ]
 
-# Write out exact versions rather than a semver range. (Defaults to false.)
-# exact-versions = true
+# Write out full major.minor.patch versions (rather than truncated semver
+# prefixes like "0.32") so Dependabot's manifest SBOM matches Cargo.lock
+# instead of flagging patched crates on their lower bound.
+exact-versions = true
 
 # The xtask is a dev-only automation tool (it *runs* hakari); folding its
 # dependencies (guppy, hakari, ...) into workspace-hack would drag them into

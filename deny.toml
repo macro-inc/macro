@@ -70,7 +70,7 @@ feature-depth = 1
 # A list of advisory IDs to ignore. Note that ignored advisories will still
 # output a note when they are encountered.
 ignore = [
-  { id = "RUSTSEC-2023-0071", reason = "At the time of writing there is no patch for this" },
+  { id = "RUSTSEC-2023-0071", reason = "rsa 0.9.10 remains in Cargo.lock because cloudfront_sign (0.3.0; latest 0.4.1) still requires rsa ^0.9 with no rsa 0.10-compatible release yet, and jsonwebtoken (10.3 git fork and 10.4 via livekit-api 0.4) plus sqlx-mysql 0.8.6 (optional dep in Cargo.lock) require major-version migrations to reach rsa 0.10; workspace callers only generate/encode keys or sign/verify tokens and do not perform RSA PKCS#1 v1.5 decryption" },
   { id = "RUSTSEC-2023-0089", reason = "Dependency from heapless 0.7, showing up in Cargo.lock but not used on std platforms. " },
   { id = "RUSTSEC-2024-0384", reason = "Cannot yet switch to web-time, due to a 3rd party openai dependency" },
   { id = "RUSTSEC-2024-0436", reason = "Paste is a 'finished' crate which is heavily depended on" },

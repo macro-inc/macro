@@ -1,5 +1,5 @@
 use ratatui::Frame;
-use ratatui::style::{Color, Style, Stylize as _};
+use ratatui::style::{Color, Style};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Borders, Padding};
 

@@ -23,12 +23,12 @@ impl SpanExporter for GrafanaSpanExporter {
         self.0.set_resource(resource);
     }
 
-    fn shutdown_with_timeout(&mut self, timeout: Duration) -> OTelSdkResult {
+    fn shutdown_with_timeout(&self, timeout: Duration) -> OTelSdkResult {
         let _ = self.0.shutdown_with_timeout(timeout);
         Ok(())
     }
 
-    fn force_flush(&mut self) -> OTelSdkResult {
+    fn force_flush(&self) -> OTelSdkResult {
         let _ = self.0.force_flush();
         Ok(())
     }

@@ -713,7 +713,7 @@ cfb = "0.7.3"
 constant_time_eq = "0.3.1"
 console_error_panic_hook = "0.1.7"
 crc32fast = "1.5"
-crossterm = "0.28"
+crossterm = "0.29"
 cookie = "0.18.1"
 cron = "0.16.0"
 csv = "1"
@@ -806,17 +806,17 @@ mockall = "0.13"
 nutype = { version = "0.8.0", features = ["serde", "derive_unchecked"] }
 nom = "8"
 opus-pure = "0.2.1"
-opentelemetry = { version = "0.31.0", default-features = false }
-opentelemetry-appender-tracing = { version = "0.31.1", default-features = false }
-opentelemetry-http = { version = "0.31.0", default-features = false }
-opentelemetry-otlp = { version = "0.31.0", default-features = false, features = [
+opentelemetry = { version = "0.32.0", default-features = false }
+opentelemetry-appender-tracing = { version = "0.32.0", default-features = false }
+opentelemetry-http = { version = "0.32.0", default-features = false }
+opentelemetry-otlp = { version = "0.32.0", default-features = false, features = [
   "grpc-tonic",
   "internal-logs",
   "logs",
   "metrics",
   "trace",
 ] }
-opentelemetry_sdk = { version = "0.31.0", default-features = false }
+opentelemetry_sdk = { version = "0.32.1", default-features = false }
 ordered-float = "5"
 p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "pem", "pkcs8", "std"] }
 paste = "1"
@@ -841,7 +841,7 @@ protox = "0.10"
 quote = "1"
 pulldown-cmark = { version = "0.13", default-features = false }
 rand = "0.9.0"
-ratatui = "0.29"
+ratatui = "0.30"
 # uses vendored to fix lambda builds failing.
 rdkafka = { version = "0.37", default-features = false, features = [
   "cmake-build",
@@ -951,7 +951,7 @@ tower-http = { version = "0.6.1", features = [
 toml = "0.8"
 toml_edit = "0.22"
 tracing = "0.1.44"
-tracing-opentelemetry = "0.32.1"
+tracing-opentelemetry = "0.33.0"
 tracing-subscriber = { version = "0.3.22", features = ["env-filter", "json"] }
 tracing-tree = "0.4.0"
 tui-input = { version = "0.14.0", default-features = false }

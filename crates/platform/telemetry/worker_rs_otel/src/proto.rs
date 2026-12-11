@@ -20,6 +20,7 @@ fn string_kv(key: &str, value: &str) -> KeyValue {
     KeyValue {
         key: key.to_string(),
         value: Some(string_value(value)),
+        ..Default::default()
     }
 }
 
@@ -40,6 +41,7 @@ fn span_proto(span: ClosedSpan) -> Span {
             value: Some(AnyValue {
                 value: Some(any_value::Value::IntValue(i64::from(line))),
             }),
+            ..Default::default()
         });
     }
     let events = data
@@ -137,6 +139,7 @@ fn log_proto(log: ClosedLog) -> LogRecord {
             value: Some(AnyValue {
                 value: Some(any_value::Value::IntValue(i64::from(line))),
             }),
+            ..Default::default()
         });
     }
     LogRecord {
