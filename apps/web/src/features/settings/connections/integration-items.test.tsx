@@ -180,6 +180,7 @@ describe('a featured row the user holds', () => {
     needsMoreAccess: false,
     surfaces: { mcp: true, api: false },
     notices: [{ kind: 'upgradeAvailable' }],
+    connectable: true,
     source: 'composio',
   };
 

@@ -43,6 +43,11 @@ export type Capability = {
   needsMoreAccess: boolean;
   /** What the catalog says about the connection; empty when nothing. */
   notices: ConnectionNotice[];
+  /**
+   * Whether connecting the app again goes anywhere, as the server says:
+   * false when no source can make a new connection to it.
+   */
+  connectable: boolean;
   /** Who serves the connection, as the server says. */
   source: ConnectorSource;
 };
@@ -201,6 +206,7 @@ export function toConnectionsModel(
             needsMoreAccess: connector.needsMoreAccess ?? false,
             surfaces: { mcp: connector.mcp, api: connector.api },
             notices,
+            connectable: connector.connectable,
             source: connector.source,
           });
           return;

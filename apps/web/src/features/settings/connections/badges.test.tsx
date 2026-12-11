@@ -54,6 +54,7 @@ function held(account: string, surfaces: Capability['surfaces']): Capability {
     needsMoreAccess: false,
     surfaces,
     notices: [],
+    connectable: true,
     source: 'macro',
   };
 }

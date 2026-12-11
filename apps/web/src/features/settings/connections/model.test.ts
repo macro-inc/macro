@@ -70,6 +70,15 @@ describe('toConnectionsModel', () => {
     expect(model.leftovers).toEqual([]);
   });
 
+  it('keeps whether a featured connection can be connected again', () => {
+    const model = toConnectionsModel([
+      app('slack', 'needsReauth', { connectable: false }),
+    ]);
+    expect(model.capabilities).toEqual([
+      expect.objectContaining({ provider: 'slack', connectable: false }),
+    ]);
+  });
+
   it('lists featured apps as capabilities and everything else as leftovers', () => {
     const model = toConnectionsModel([
       app('github'),

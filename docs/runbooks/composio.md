@@ -94,7 +94,10 @@ first: the seed already wrote rows for the toolkits Composio served then
   reconnect through the serving row) or `deprecated` (they must reconnect),
   through the same route. New connections stop at once; nothing is deleted.
   Deleting or disabling the auth config instead stops offering it within a
-  minute, and its connections then provide nothing.
+  minute, and its connections then provide nothing. To bring them back,
+  enable that same auth config again (connections are bound to it; a new
+  config for the toolkit doesn't restore them). Composio's `slackbot`
+  toolkit is not `slack`: a `slackbot` config never serves the `slack` row.
 - Existing connections always resolve through their own `composio` row,
   whatever its status. One with no row at all (a toolkit enabled after the
   seed) is not counted and is logged as `catalog drift` until the row is
@@ -108,7 +111,9 @@ app's scopes cover what Macro uses.
 ## How a connection works
 
 - Connect: `POST /api/v3.1/connected_accounts/link` for the user's Composio
-  id and the app's auth config; the app opens the returned page in a tab
+  id and the app's auth config (a serving row whose toolkit has no enabled
+  auth config is refused as misconfigured, 502 `connectMisconfigured`, and
+  logged with the toolkit); the app opens the returned page in a tab
   (`ConnectStep::OpenUrl`, no web change) and polls `complete`. The account
   Composio made for the link (`connected_account_id` in its answer) is kept
   in Redis for an hour as the user's latest link for the app

@@ -327,6 +327,25 @@ impl ComposioSource {
             .ok_or_else(|| unsupported(toolkit))
     }
 
+    /// The app a new connection to `toolkit` is made for. The catalog only
+    /// sends a connect here for a toolkit it has Composio serve, so a toolkit
+    /// with no enabled auth config is the project's setup, not the user's
+    /// doing: logged by name and refused as misconfigured.
+    async fn connectable_app(&self, toolkit: &SourceAppId) -> Result<ComposioApp, Report> {
+        if let Some(app) = self.apps.by_toolkit(toolkit).await {
+            return Ok(app);
+        }
+        tracing::warn!(
+            toolkit = toolkit.as_str(),
+            "connecting a Composio toolkit with no enabled auth config in the project (or Composio's list could not be read)"
+        );
+        Err(
+            rootcause::report!("Composio has no enabled auth config for toolkit `{toolkit}`")
+                .context(SourceRefusal::Misconfigured)
+                .into_dynamic(),
+        )
+    }
+
     /// The user's account statuses, cached; `None` when Composio can't be
     /// read, so an outage there never hides a connection.
     async fn statuses(
@@ -570,7 +589,7 @@ impl Source<McpServer> for ComposioSource {
     #[tracing::instrument(name = "composio.connect", skip_all, fields(account_named = tracing::field::Empty), err)]
     async fn connect(&self, request: ConnectRequest<'_>) -> Result<ConnectStep, Report> {
         let app = match request.target {
-            ConnectTarget::App(toolkit) => self.app(toolkit).await?,
+            ConnectTarget::App(toolkit) => self.connectable_app(toolkit).await?,
             ConnectTarget::Server(url) => {
                 return Err(refusal(SourceRefusal::Unsupported(ConnectorKey::Server(
                     url.clone(),

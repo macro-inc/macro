@@ -78,6 +78,9 @@ export function AiProviderPage(props: {
   // and what it says about it.
   const notHeld = () => status() === 'not-connected';
   const connectable = () => !notHeld() || offer().connectable;
+  // A held connection can be connected again only where the server says a
+  // new connection goes somewhere; otherwise Reconnect would only fail.
+  const reconnectable = () => row()?.connectable ?? true;
   const notices = () => (notHeld() ? offer().notices : (row()?.notices ?? []));
   // Who serves the held connection; before connecting, who connecting it
   // would go through, as the catalog says.
@@ -164,6 +167,7 @@ export function AiProviderPage(props: {
               status={status()}
               held={row() !== undefined}
               connectable={connectable()}
+              reconnectable={reconnectable()}
               needsMoreAccess={row()?.needsMoreAccess ?? false}
               reconnectOffered={reconnectAsked(row()?.notices ?? [])}
               onConnect={startFirstConnect}

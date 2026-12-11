@@ -312,6 +312,7 @@ async fn connecting_opens_composios_link_for_an_app_it_serves_only(pool: PgPool)
     let composio = source(pool, Arc::default());
 
     let step = connect(&composio, "notion").await.unwrap();
+    // A toolkit with no enabled auth config is the project's setup.
     let refused = connect(&composio, "figma").await.unwrap_err();
 
     assert_eq!(
@@ -320,7 +321,7 @@ async fn connecting_opens_composios_link_for_an_app_it_serves_only(pool: PgPool)
     );
     assert!(matches!(
         refused.downcast_current_context::<SourceRefusal>(),
-        Some(SourceRefusal::Unsupported(_))
+        Some(SourceRefusal::Misconfigured)
     ));
 }
 

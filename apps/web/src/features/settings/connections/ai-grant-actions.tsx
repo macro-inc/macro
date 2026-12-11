@@ -14,6 +14,11 @@ export function AiGrantActions(props: {
   held?: boolean;
   /** False when the catalog offers no way to connect: no Connect. */
   connectable?: boolean;
+  /**
+   * False when connecting a held connection again goes nowhere: no
+   * Reconnect or Grant access, which could only fail.
+   */
+  reconnectable?: boolean;
   /** A connected app that needs more access: offer to grant it. */
   needsMoreAccess?: boolean;
   /**
@@ -31,6 +36,9 @@ export function AiGrantActions(props: {
   updatePending?: boolean;
   removePending?: boolean;
 }): JSX.Element {
+  const canReconnect = () => props.reconnectable !== false;
+  const reconnectItems = (): ConnectionMenuItem[] =>
+    canReconnect() ? [reconnectItem()] : [];
   const reconnectItem = (): ConnectionMenuItem => ({
     label: 'Reconnect',
     onSelect: props.onReconnect,
@@ -46,6 +54,7 @@ export function AiGrantActions(props: {
   });
 
   const connectedPrimary = (): JSX.Element | undefined => {
+    if (!canReconnect()) return undefined;
     if (props.reconnectOffered)
       return (
         <ConnectAction
@@ -85,13 +94,15 @@ export function AiGrantActions(props: {
         .with('action-required', () => (
           <ConnectionRowActions
             primary={
-              <ConnectAction
-                label="Reconnect"
-                onClick={props.onReconnect}
-                disabled={props.authPending || props.connectBusy}
-              />
+              canReconnect() ? (
+                <ConnectAction
+                  label="Reconnect"
+                  onClick={props.onReconnect}
+                  disabled={props.authPending || props.connectBusy}
+                />
+              ) : undefined
             }
-            items={[reconnectItem(), disconnectItem()]}
+            items={[...reconnectItems(), disconnectItem()]}
           />
         ))
         .with('connected', () => (
@@ -104,7 +115,7 @@ export function AiGrantActions(props: {
                 disabled: props.updatePending,
                 icon: 'disable',
               },
-              reconnectItem(),
+              ...reconnectItems(),
               disconnectItem(),
             ]}
           />
@@ -119,7 +130,7 @@ export function AiGrantActions(props: {
                 disabled={props.updatePending}
               />
             }
-            items={[reconnectItem(), disconnectItem()]}
+            items={[...reconnectItems(), disconnectItem()]}
           />
         ))
         .exhaustive()}
