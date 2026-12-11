@@ -37,6 +37,9 @@ the Soup-backed thread list, mail search, and `kind: "email"` saved views.
   drags via `onWidthChangeEnd` so resizes don't snap back.
 - Pass `photo_url` to `InboxAvatar`: inbox addresses often lack Macro profiles.
   Unread dots use presence in a tiny first unread page, never counts.
+- The reader's hotkeys sit in a deeper scope than the list's, so list keys
+  never reach a row while the thread has the keyboard; `e` over a hovered row
+  is claimed by `EmailList`'s hotkey interceptor before scope lookup.
 - `Cmd+F` yields to browser find while a thread or compose replaces the list
   header; `/` stays global Search.
 

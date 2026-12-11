@@ -1237,7 +1237,11 @@ the reader takes the rest. In a window too tight for both, the list gives way
 before the sidebar does and returns when there is room. Verify that
 list `e` still works after switching threads in the pane (the reader's `e` must
 not replace it), and that after j/k the grid still has focus: the next Enter
-moves into the reader without opening a reply.
+moves into the reader without opening a reply. While the thread has the
+keyboard, `e` with the pointer over another row (the highlighted row under the
+pointer) marks that row done, as its hover Done button does, and leaves the
+open thread where it is; over the open thread's own row, or after j/k moved the
+cursor off the hovered row, `e` marks the open thread done as before.
 
 In the new Email view, ordinary row activation opens the thread inside
 `/app/component/mail`. On desktop the thread's header has a Back arrow instead
