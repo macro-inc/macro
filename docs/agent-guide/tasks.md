@@ -599,10 +599,10 @@ queue; the entry id is the replay key.
 
 ### Timer
 
-One timer per person, stored on the server. Start timer is in a desktop task's
-header (beside Dispatch Agent, for people who can edit), the first control of
+One timer per person, stored on the server. Start timer is the first control of
 the Time popover and sheet, and a row in the phone title menu; while the task
-is timed each of them shows the live count and stops it. The running timer
+is timed each of them shows the live count and stops it. A desktop task's
+header has no timer button. The running timer
 shows in the desktop rail (a card with Stop and log, Open task, Discard) and
 above the phone dock (`timer` float region; the name opens the task, the square
 stops it), on every screen, and its count shows beside the task on its row,
