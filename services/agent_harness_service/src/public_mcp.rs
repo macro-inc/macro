@@ -15,6 +15,7 @@ use anyhow::Context;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use mcp_auth_proxy::{
     domain::{
+        models::MicrosoftSignIn,
         redirect_uri::RedirectUriPolicy,
         resource::McpResources,
         service::{McpAuthProxyService, McpAuthProxyServiceDeps, McpAuthProxyServiceImpl},
@@ -65,6 +66,7 @@ pub async fn router(
     background_tasks: tokio_util::task::TaskTracker,
     cancellation: tokio_util::sync::CancellationToken,
     code_mode: Option<PublicCodeMode>,
+    microsoft_sign_in: MicrosoftSignIn,
     rollout: crate::anthropic_gateway::brain::BrainRollout,
 ) -> anyhow::Result<axum::Router> {
     let public_url = service_urls::McpPublicUrl::new()?;
@@ -75,6 +77,7 @@ pub async fn router(
         db.clone(),
         kms,
         jwt_args.clone(),
+        microsoft_sign_in,
     )
     .await?;
     // Agent teammates' brains authenticate with their own Macro API key; no
@@ -174,6 +177,7 @@ async fn build_auth_proxy(
     db: sqlx::PgPool,
     kms: Arc<dyn macro_kms::Kms>,
     jwt_args: JwtValidationArgs,
+    microsoft_sign_in: MicrosoftSignIn,
 ) -> anyhow::Result<(
     McpAuthProxyServiceImpl<RedisCutoverAuthStore>,
     impl Future<Output = ()> + Send + 'static,
@@ -278,6 +282,7 @@ async fn build_auth_proxy(
         sign_in_budgets: Arc::new(sign_in_budgets),
         resources,
         macro_api_tokens: Arc::new(macro_api_tokens),
+        microsoft_sign_in,
     })?;
     Ok((auth_proxy, backfill))
 }

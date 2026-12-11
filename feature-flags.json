@@ -131,6 +131,7 @@
   "enable-machines-cutover": {"description": "Machines and models replace custom agents and Auto/Chat/Code in the composer.", "local": false},
   "enable-macro-computers": {"description": "Macro computers: new hosted computer surfaces, per user, fail-closed.", "local": false},
   "enable-mailbox-action-chunks": {"description": "Chunks mailbox actions into bounded commands; missing or unreadable keeps chunking off.", "local": false},
+  "enable-mcp-microsoft-sign-in": {"description": "Continue with Microsoft on the sign-in page MCP clients open; off or unreadable leaves it off.", "local": true, "dev": true},
   "enable-message-translation": {"description": "Translate channel messages and emails in place.", "local": false},
   "enable-microsoft-signup": {"description": "Continue with Microsoft on sign-up, sign-in and the onboarding work step, including the Outlook connect that follows a Microsoft sign-up.", "local": true, "dev": true},
   "enable-multi-inbox": {"description": "Email multi-inbox.", "local": true},

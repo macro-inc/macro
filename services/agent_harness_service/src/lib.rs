@@ -1093,6 +1093,23 @@ pub async fn run() -> anyhow::Result<()> {
         }),
         None => None,
     };
+    let mcp_microsoft_sign_in = mcp_auth_proxy::domain::models::MicrosoftSignIn::default();
+    if let Some(flags) = feature_flags.clone() {
+        event_broker_tracker.spawn(feature_flags_core::polling::run(
+            flags,
+            feature_flags_core::polling::DefaultOffFlag {
+                key: feature_flags_core::flags::ENABLE_MCP_MICROSOFT_SIGN_IN,
+                name: "MCP Microsoft sign-in",
+                context: feature_flags_core::ServiceContext::new("mcp-microsoft-sign-in"),
+                set: {
+                    let switch = mcp_microsoft_sign_in.clone();
+                    move |enabled| switch.set(enabled)
+                },
+            },
+            flag_refresh,
+            service_shutdown.clone().cancelled_owned(),
+        ));
+    }
     let public_mcp_router = public_mcp::router(
         &config,
         &secrets,
@@ -1107,6 +1124,7 @@ pub async fn run() -> anyhow::Result<()> {
         event_broker_tracker.clone(),
         service_shutdown.clone(),
         public_code_mode,
+        mcp_microsoft_sign_in,
         feature_flags
             .clone()
             .map(|flags| {

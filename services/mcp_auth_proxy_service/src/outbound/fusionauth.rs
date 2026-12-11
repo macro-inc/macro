@@ -19,10 +19,24 @@ use crate::domain::{
 pub struct FusionAuthOAuthProvider {
     client: Arc<fusionauth::FusionAuthClient>,
     google_idp_id: String,
+    /// `None` where FusionAuth has no Microsoft provider (a local stack
+    /// without its credentials): the chooser then leaves Microsoft out.
+    microsoft_idp_id: Option<String>,
 }
 
+/// FusionAuth's name for Sign in with Microsoft
+/// (`infra/stacks/fusionauth-instance`), the provider Macro's own login uses.
+const MICROSOFT_IDP_NAME: &str = "microsoft";
+
+/// The OpenID Connect `prompt` Macro's own login sends with Microsoft, so a
+/// browser signed in to several Microsoft accounts is asked which one.
+const MICROSOFT_PROMPT: &str = "select_account";
+
 impl FusionAuthOAuthProvider {
-    /// Creates a provider and resolves the Google identity provider ID.
+    /// Creates a provider and resolves the Google and Microsoft identity
+    /// provider IDs. A missing Microsoft provider leaves Microsoft out; any
+    /// other failure to look one up fails, so an outage at startup doesn't
+    /// quietly drop an option until the next restart.
     #[tracing::instrument(skip(client), err)]
     pub async fn new(client: fusionauth::FusionAuthClient) -> anyhow::Result<Self> {
         let google_idp_id = client
@@ -31,10 +45,38 @@ impl FusionAuthOAuthProvider {
             .context("failed to look up Google Gmail identity provider in FusionAuth")?;
         tracing::debug!(%google_idp_id, "resolved Google IDP ID from FusionAuth");
 
+        let microsoft_idp_id = optional_idp(
+            client
+                .get_identity_provider_id_by_name(MICROSOFT_IDP_NAME)
+                .await,
+        )
+        .context("failed to look up Microsoft identity provider in FusionAuth")?;
+        match &microsoft_idp_id {
+            Some(id) => {
+                tracing::debug!(microsoft_idp_id = %id, "resolved Microsoft IDP ID from FusionAuth")
+            }
+            None => tracing::warn!(
+                "FusionAuth has no Microsoft identity provider; the MCP sign-in won't offer it"
+            ),
+        }
+
         Ok(Self {
             client: Arc::new(client),
             google_idp_id,
+            microsoft_idp_id,
         })
+    }
+}
+
+/// An identity provider lookup where "no such provider" is an answer, not a
+/// failure.
+fn optional_idp(
+    lookup: Result<String, FusionAuthClientError>,
+) -> Result<Option<String>, FusionAuthClientError> {
+    match lookup {
+        Ok(id) => Ok(Some(id)),
+        Err(FusionAuthClientError::NoIdentityProviderFound) => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
@@ -60,6 +102,10 @@ fn grant_error(error: FusionAuthClientError) -> UpstreamGrantError {
 }
 
 impl OAuthProvider for FusionAuthOAuthProvider {
+    fn offers_microsoft(&self) -> bool {
+        self.microsoft_idp_id.is_some()
+    }
+
     #[tracing::instrument(skip_all, err)]
     fn construct_authorize_url(
         &self,
@@ -70,6 +116,16 @@ impl OAuthProvider for FusionAuthOAuthProvider {
             UpstreamLogin::Google => self.client.construct_oauth2_authorize_url(
                 &self.google_idp_id,
                 None,
+                Some(state.to_owned()),
+            ),
+            // `SignInMethod::upstream_login` sends Microsoft to the login page
+            // when there is no provider, so this has one.
+            UpstreamLogin::Microsoft => self.client.construct_oauth2_authorize_url_with_prompt(
+                self.microsoft_idp_id
+                    .as_deref()
+                    .context("FusionAuth has no Microsoft identity provider")?,
+                None,
+                MICROSOFT_PROMPT,
                 Some(state.to_owned()),
             ),
             UpstreamLogin::LoginPage => self

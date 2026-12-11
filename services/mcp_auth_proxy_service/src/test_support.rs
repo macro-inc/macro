@@ -14,8 +14,9 @@ use crate::domain::{
     browser_binding::BrowserBinding,
     models::{
         AccessToken, AuthorizeRequest, CallbackRequest, ClientRegistrationRequest,
-        EmailCodeRequest, IssuedAuthorizationCode, PendingAuthorization, RefreshToken,
-        RefreshTokenBinding, RegisteredClient, UpstreamLogin, UpstreamTokens, UserConsent,
+        EmailCodeRequest, IssuedAuthorizationCode, MicrosoftSignIn, PendingAuthorization,
+        RefreshToken, RefreshTokenBinding, RegisteredClient, UpstreamLogin, UpstreamTokens,
+        UserConsent,
     },
     ports::{
         ClientRegistrationStore, EmailCodeError, EmailCodeProvider, EmailCodeRequestFuture,
@@ -290,6 +291,7 @@ pub struct FakeOAuthProvider {
     revoked_refresh_tokens: Mutex<HashSet<String>>,
     refresh_failure: Option<GrantFailure>,
     code_exchange_failure: Option<GrantFailure>,
+    without_microsoft: bool,
 }
 
 impl FakeOAuthProvider {
@@ -301,7 +303,14 @@ impl FakeOAuthProvider {
             revoked_refresh_tokens: Mutex::default(),
             refresh_failure: None,
             code_exchange_failure: None,
+            without_microsoft: false,
         }
+    }
+
+    /// This provider, as an upstream with no Microsoft identity provider.
+    pub fn without_microsoft(mut self) -> Self {
+        self.without_microsoft = true;
+        self
     }
 
     /// This provider, with every refresh grant failing with `failure()`.
@@ -341,6 +350,10 @@ impl FakeOAuthProvider {
 }
 
 impl OAuthProvider for FakeOAuthProvider {
+    fn offers_microsoft(&self) -> bool {
+        !self.without_microsoft
+    }
+
     fn construct_authorize_url(
         &self,
         state: &str,
@@ -348,6 +361,7 @@ impl OAuthProvider for FakeOAuthProvider {
     ) -> anyhow::Result<String> {
         let page = match login {
             UpstreamLogin::Google => "authorize",
+            UpstreamLogin::Microsoft => "microsoft",
             UpstreamLogin::LoginPage => "login",
             UpstreamLogin::Sso { .. } => "sso",
         };
@@ -521,6 +535,8 @@ pub struct Harness {
     pub email_codes: Arc<FakeEmailCodes>,
     /// The code request budgets the service was built with.
     pub sign_in_budgets: Arc<FakeSignInBudgets>,
+    /// The Microsoft sign-in switch the service was built with, on.
+    pub microsoft_sign_in: MicrosoftSignIn,
     /// The secret cookie of the browser the tests drive flows from.
     pub browser: BrowserBinding,
 }
@@ -547,6 +563,8 @@ impl Harness {
         let provider = Arc::new(provider);
         let email_codes = Arc::new(FakeEmailCodes::default());
         let sign_in_budgets = Arc::new(FakeSignInBudgets::default());
+        let microsoft_sign_in = MicrosoftSignIn::default();
+        microsoft_sign_in.set(true);
         let service = McpAuthProxyServiceImpl::new(McpAuthProxyServiceDeps {
             public_url: public_url.to_owned(),
             redirect_uri_policy: RedirectUriPolicy::new(["claude.ai", "chatgpt.com"]),
@@ -558,6 +576,7 @@ impl Harness {
             sign_in_budgets: Arc::clone(&sign_in_budgets) as Arc<dyn SignInBudgets>,
             resources: McpResources::new(HARNESS_RESOURCE.to_owned(), CHATGPT_RESOURCE.to_owned()),
             macro_api_tokens: Arc::new(FakeMacroApiTokens),
+            microsoft_sign_in: microsoft_sign_in.clone(),
         })
         .expect("test public URL parses");
 
@@ -568,6 +587,7 @@ impl Harness {
             provider,
             email_codes,
             sign_in_budgets,
+            microsoft_sign_in,
             browser: BrowserBinding::generate(),
         }
     }

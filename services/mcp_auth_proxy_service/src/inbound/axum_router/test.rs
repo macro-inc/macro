@@ -603,7 +603,7 @@ async fn every_client_gets_the_sign_in_choice() {
             !harness.inflight.has_pending(),
             "the chooser stores nothing"
         );
-        for method in ["google", "email", "login"] {
+        for method in ["google", "microsoft", "email", "login"] {
             assert!(
                 choice
                     .body
@@ -620,15 +620,91 @@ async fn every_client_gets_the_sign_in_choice() {
     }
 }
 
+/// An upstream with no Microsoft provider, or Microsoft sign-in switched off,
+/// gets a chooser without it.
+#[tokio::test]
+async fn the_sign_in_choice_leaves_out_an_unavailable_microsoft() {
+    for (harness, switched_on) in [
+        (
+            Harness::with_provider(FakeOAuthProvider::new().without_microsoft()),
+            true,
+        ),
+        (Harness::new(), false),
+    ] {
+        harness.microsoft_sign_in.set(switched_on);
+        assert_chooser_without_microsoft(&harness).await;
+    }
+}
+
+async fn assert_chooser_without_microsoft(harness: &Harness) {
+    let client_id = register_client(harness, LOOPBACK_REDIRECT_URI).await;
+
+    let choice = send(
+        harness,
+        get_page(
+            &unchosen_authorize_uri(&client_id, LOOPBACK_REDIRECT_URI, ""),
+            None,
+        ),
+    )
+    .await;
+
+    assert_eq!(choice.status, StatusCode::OK);
+    assert!(
+        !choice.body.contains(r#"value="microsoft""#),
+        "{}",
+        choice.body
+    );
+    assert!(
+        choice.body.contains(r#"name="sign_in" value="google""#),
+        "{}",
+        choice.body
+    );
+}
+
+/// Choosing Microsoft sends the browser straight to Microsoft upstream, or to
+/// the upstream's login page (which lists every provider) when it has none or
+/// Microsoft sign-in is switched off.
+#[tokio::test]
+async fn choosing_microsoft_goes_to_microsoft() {
+    for (provider, switched_on, page) in [
+        (FakeOAuthProvider::new(), true, "microsoft"),
+        (FakeOAuthProvider::new().without_microsoft(), true, "login"),
+        (FakeOAuthProvider::new(), false, "login"),
+    ] {
+        let harness = Harness::with_provider(provider);
+        harness.microsoft_sign_in.set(switched_on);
+        let client_id = register_client(&harness, LOOPBACK_REDIRECT_URI).await;
+
+        let authorize = send(
+            &harness,
+            get_page(
+                &unchosen_authorize_uri(&client_id, LOOPBACK_REDIRECT_URI, "&sign_in=microsoft"),
+                None,
+            ),
+        )
+        .await;
+
+        assert_eq!(authorize.status, StatusCode::TEMPORARY_REDIRECT);
+        let upstream = authorize.location.expect("authorize redirects upstream");
+        assert!(
+            upstream.starts_with(&format!("https://upstream.example/{page}?")),
+            "unexpected upstream redirect: {upstream}"
+        );
+        assert!(harness.inflight.has_pending(), "the flow is under way");
+    }
+}
+
 /// Whatever the query holds is escaped before it reaches the page.
 #[tokio::test]
 async fn the_sign_in_choice_escapes_the_query() {
-    let response = super::sign_in_choice(Some("state=%22%3E%3Cscript%3E&a=1"), false);
+    let response = super::sign_in_choice(Some("state=%22%3E%3Cscript%3E&a=1"), false, true);
     let csp = response.headers()[axum::http::header::CONTENT_SECURITY_POLICY]
         .to_str()
         .expect("the policy is ascii")
         .to_owned();
     assert!(csp.contains("default-src 'none'"), "{csp}");
+    // The embedded heading font, and no font from anywhere else.
+    assert!(csp.contains("font-src data:;"), "{csp}");
     let body = axum::body::to_bytes(response.into_body(), 64 * 1024)
         .await
         .expect("page should read");
@@ -900,6 +976,30 @@ async fn email_sign_in_delivers_a_code_the_client_can_redeem() {
     assert_eq!(token.status, StatusCode::OK, "{}", token.body);
     assert_eq!(token.json()["access_token"], UPSTREAM_ACCESS_TOKEN);
     assert_eq!(token.json()["refresh_token"], UPSTREAM_REFRESH_TOKEN);
+}
+
+/// Codes mix capital letters and digits, so the field must not open a
+/// digits-only phone keypad, and it stops at a code's length.
+#[tokio::test]
+async fn the_code_field_takes_letters_up_to_a_code_s_length() {
+    let flow = EmailSignIn::start(LOOPBACK_REDIRECT_URI).await;
+
+    let sent = flow.submit(EMAIL_ADDRESS, None).await;
+
+    assert_eq!(sent.status, StatusCode::OK);
+    for attribute in [
+        r#"inputmode="text""#,
+        r#"autocapitalize="characters""#,
+        r#"autocomplete="one-time-code""#,
+        r#"spellcheck="false""#,
+        r#"maxlength="8""#,
+    ] {
+        assert!(
+            sent.body.contains(attribute),
+            "code field lacks {attribute}"
+        );
+    }
+    assert!(!sent.body.contains(r#"inputmode="numeric""#));
 }
 
 /// An address on a single sign-on domain goes to its provider, on the same

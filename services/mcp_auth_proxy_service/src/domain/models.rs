@@ -1,5 +1,15 @@
+#[cfg(test)]
+mod test;
+
 use serde::{Deserialize, Serialize};
-use std::{fmt, time::SystemTime};
+use std::{
+    fmt,
+    sync::{
+        Arc,
+        atomic::{AtomicBool, Ordering},
+    },
+    time::SystemTime,
+};
 
 /// Upstream OAuth access token.
 #[derive(Clone, Deserialize, Eq, Hash, PartialEq, Serialize)]
@@ -255,17 +265,57 @@ pub enum SignInMethod {
     /// Straight to Google.
     #[default]
     Google,
+    /// Straight to Microsoft (work, school or personal accounts).
+    Microsoft,
     /// A one-time code sent by email, the way the Macro app signs users in.
     Email,
     /// FusionAuth's login page: password and every other provider.
     Login,
 }
 
-/// The upstream page a browser is sent to.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+impl SignInMethod {
+    /// The upstream page this choice sends the browser to, or `None` for the
+    /// broker's own email sign-in. Microsoft falls back to the login page,
+    /// which lists every provider the upstream has, when the chooser doesn't
+    /// offer it (no upstream Microsoft provider, Microsoft sign-in switched
+    /// off, or a chooser rendered before either changed).
+    pub fn upstream_login(self, offers_microsoft: bool) -> Option<UpstreamLogin<'static>> {
+        match self {
+            Self::Google => Some(UpstreamLogin::Google),
+            Self::Microsoft if offers_microsoft => Some(UpstreamLogin::Microsoft),
+            Self::Microsoft | Self::Login => Some(UpstreamLogin::LoginPage),
+            Self::Email => None,
+        }
+    }
+}
+
+/// Whether Microsoft sign-in is switched on for MCP clients, independently of
+/// whether the upstream has a Microsoft provider. Off until the composition
+/// root's rollout read sets it.
+#[derive(Clone, Debug, Default)]
+pub struct MicrosoftSignIn(Arc<AtomicBool>);
+
+impl MicrosoftSignIn {
+    /// Whether the chooser may offer Microsoft.
+    pub fn enabled(&self) -> bool {
+        self.0.load(Ordering::Relaxed)
+    }
+
+    /// Applies a rollout read and returns the previous value.
+    pub fn set(&self, enabled: bool) -> bool {
+        self.0.swap(enabled, Ordering::Relaxed)
+    }
+}
+
+/// The upstream page a browser is sent to. Its static string names the page
+/// alone, never the address an `Sso` login carries.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum UpstreamLogin<'a> {
     /// Straight to Google.
     Google,
+    /// Straight to Microsoft.
+    Microsoft,
     /// FusionAuth's login page.
     LoginPage,
     /// The single sign-on provider an email address's domain requires.

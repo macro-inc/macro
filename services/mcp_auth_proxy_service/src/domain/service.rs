@@ -18,9 +18,9 @@ use super::{
     models::{
         AccessToken, AuthorizationStart, AuthorizeRequest, CallbackRequest, ClientDelivery,
         ClientRegistrationRequest, ClientRegistrationResponse, CodeDelivery, ConsentPrompt,
-        EmailCodeRequest, EmailSignInStep, IssuedAuthorizationCode, PendingAuthorization,
-        RefreshToken, RefreshTokenBinding, RegisteredClient, RevocationRequest, SignInMethod,
-        TokenRequest, TokenResponse, UpstreamLogin, UpstreamTokens, UserConsent,
+        EmailCodeRequest, EmailSignInStep, IssuedAuthorizationCode, MicrosoftSignIn,
+        PendingAuthorization, RefreshToken, RefreshTokenBinding, RegisteredClient,
+        RevocationRequest, TokenRequest, TokenResponse, UpstreamLogin, UpstreamTokens, UserConsent,
     },
     ports::{
         ClientRegistrationStore, EmailCodeError, EmailCodeProvider, MacroApiTokenMinter,
@@ -80,6 +80,8 @@ pub trait McpAuthProxyService: Clone + Send + Sync + 'static {
     /// Returns whether the user may carry the callback URL to the client
     /// themselves, because the client may be on another machine.
     fn allows_manual_delivery(&self, redirect_uri: &str) -> bool;
+    /// Returns whether the sign-in chooser offers Microsoft.
+    fn offers_microsoft(&self) -> bool;
     /// Completes the upstream callback in the browser that started the flow
     /// and returns the client callback URL.
     fn complete_callback(
@@ -186,6 +188,8 @@ pub struct McpAuthProxyServiceDeps<I> {
     pub resources: McpResources,
     /// Mints the tokens of the resources that call Macro's APIs directly.
     pub macro_api_tokens: Arc<dyn MacroApiTokenMinter>,
+    /// Whether the chooser may offer Microsoft, with an upstream provider.
+    pub microsoft_sign_in: MicrosoftSignIn,
 }
 
 /// Domain service backing the MCP OAuth broker.
@@ -202,6 +206,7 @@ pub struct McpAuthProxyServiceImpl<I> {
     served_path: String,
     resources: McpResources,
     macro_api_tokens: Arc<dyn MacroApiTokenMinter>,
+    microsoft_sign_in: MicrosoftSignIn,
 }
 
 impl<I> Clone for McpAuthProxyServiceImpl<I> {
@@ -219,6 +224,7 @@ impl<I> Clone for McpAuthProxyServiceImpl<I> {
             served_path: self.served_path.clone(),
             resources: self.resources.clone(),
             macro_api_tokens: Arc::clone(&self.macro_api_tokens),
+            microsoft_sign_in: self.microsoft_sign_in.clone(),
         }
     }
 }
@@ -240,6 +246,7 @@ where
             sign_in_budgets,
             resources,
             macro_api_tokens,
+            microsoft_sign_in,
         } = deps;
         let parsed = url::Url::parse(&public_url)
             .map_err(|source| InvalidPublicUrl::Unparseable(public_url.clone(), source))?;
@@ -267,7 +274,13 @@ where
             served_path,
             resources,
             macro_api_tokens,
+            microsoft_sign_in,
         })
+    }
+
+    /// Whether Microsoft sign-in is switched on and the upstream can do it.
+    fn microsoft_available(&self) -> bool {
+        self.microsoft_sign_in.enabled() && self.oauth_provider.offers_microsoft()
     }
 
     /// The path the broker's endpoints sit under: its public URL's, without a
@@ -766,10 +779,12 @@ where
 
             let session_id = uuid::Uuid::new_v4().to_string();
             let sign_in = params.sign_in.unwrap_or_default();
+            let login = sign_in.upstream_login(service.microsoft_available());
             tracing::info!(
                 %session_id,
                 client_id = %client.client_id,
                 %sign_in,
+                upstream = login.map_or("email_sign_in", <&'static str>::from),
                 %delivery,
                 "starting OAuth authorize flow"
             );
@@ -790,12 +805,8 @@ where
                 .await
                 .map_err(StartAuthorizationError::InflightStore)?;
 
-            let login = match sign_in {
-                SignInMethod::Email => {
-                    return Ok(AuthorizationStart::EmailSignIn { session_id });
-                }
-                SignInMethod::Google => UpstreamLogin::Google,
-                SignInMethod::Login => UpstreamLogin::LoginPage,
+            let Some(login) = login else {
+                return Ok(AuthorizationStart::EmailSignIn { session_id });
             };
 
             service
@@ -809,6 +820,10 @@ where
     fn allows_manual_delivery(&self, redirect_uri: &str) -> bool {
         self.redirect_uri_policy
             .allows_manual_delivery(redirect_uri)
+    }
+
+    fn offers_microsoft(&self) -> bool {
+        self.microsoft_available()
     }
 
     /// Completes the upstream OAuth callback and returns the URL of the MCP

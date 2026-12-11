@@ -46,6 +46,13 @@ know how that user's account signs in. The chooser stores nothing; its form is
 the same `/authorize` request with `sign_in` added.
 
 - **Google** goes straight to Google through FusionAuth.
+- **Microsoft** goes straight to Microsoft through FusionAuth's `microsoft`
+  identity provider, the one Macro's own login uses, with `prompt=select_account`
+  as the app sends it. The chooser offers it only while the
+  `enable-mcp-microsoft-sign-in` flag is on (read by the harness for one
+  global service context, off until the first read and on a failed one) and
+  FusionAuth has that provider (local stacks without its credentials don't).
+  A stale chooser's Microsoft choice lands on FusionAuth's login page instead.
 - **Email** is the one-time code the Macro app uses. `/authorize` records the
   pending flow and redirects to `email-sign-in`, the broker's own form. The form
   calls the authentication service's public endpoints
@@ -156,7 +163,8 @@ which `/authorize` sets on every flow past the chooser
   cannot read the token, and a `Sec-Fetch-Site` other than `same-origin` is
   refused outright, so no other page can approve on the user's behalf. The page
   sets `frame-ancestors 'none'` and `X-Frame-Options: DENY`, so it cannot be
-  framed for clickjacking, and loads and runs nothing.
+  framed for clickjacking, and runs nothing and loads nothing but the font
+  embedded in it.
 - **Only the browser that started a flow can finish it.** The pending
   authorization stores a digest of the secret, and `/oauth/callback` refuses a
   callback whose cookie does not match. Without this, someone could approve
