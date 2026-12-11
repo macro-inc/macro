@@ -180,6 +180,6 @@ impl OnboardingRepo for PgOnboardingRepo {
 
 // The domain error stays sqlx-free; this adapter owns the mapping. The raw
 // sqlx error travels inside the report.
-fn db_error(e: sqlx::Error) -> onboarding_core::ports::OnboardingError {
+pub(crate) fn db_error(e: sqlx::Error) -> onboarding_core::ports::OnboardingError {
     onboarding_core::ports::OnboardingError::Db(rootcause::report!(e).into_dynamic())
 }

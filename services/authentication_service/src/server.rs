@@ -1074,6 +1074,10 @@ async fn run_server() -> anyhow::Result<()> {
                 std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
             ),
         )),
+        mobile_welcome_email_claims:
+            onboarding_outbound::pg_mobile_welcome_email_claims::PgMobileWelcomeEmailClaims::new(
+                db.clone(),
+            ),
         db,
         github_link_service,
         auth_client,
