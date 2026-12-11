@@ -5,7 +5,7 @@ import type { CrmCompanyEntity } from '@entity';
 import CheckSquareIcon from '@icon/system/regular/check-square.svg';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import { Show } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
 import { RecordHeadingButton } from '../components/record-heading-button';
 import { useCrmContext } from '../context/crm-context';
 import { type CrmContact, teamEmailRecipients } from '../core/contact';
@@ -103,11 +103,15 @@ export function CompanyHeadingActions(props: { company: CrmCompanyEntity }) {
 /** Beside a person's name: email them and add a task about them. */
 export function ContactHeadingActions(props: { contact: CrmContact }) {
   const email = () => props.contact.email?.trim() || undefined;
+  const recipients = createMemo(() => {
+    const address = email();
+    return address ? [address] : [];
+  });
   return (
     <>
       <EmailAction
         label={t('crmRecord.email')}
-        recipients={email() ? [email() as string] : []}
+        recipients={recipients()}
         disabledReason={email() ? undefined : t('crmRecord.noEmailAddress')}
       />
       <TaskAction

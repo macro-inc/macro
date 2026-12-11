@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
-import { For, Show } from 'solid-js';
+import { createMemo, For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import {
   type CompanyMoveCheck,
@@ -234,6 +234,14 @@ export function ContactCompanyField(props: {
   const sharedOnLeaving = () =>
     !!summary()?.private && props.contact.ownPrivate !== true;
   const heldByPrivateCompany = () => !privateRecords() && sharedOnLeaving();
+  const editable = createMemo(
+    () =>
+      independent() &&
+      !heldByPrivateCompany() &&
+      (props.contact.personalEmail === true || !props.contact.companyId)
+  );
+  const removable = createMemo(() => independent() && !heldByPrivateCompany());
+  const removalShares = createMemo(() => privateRecords() && sharedOnLeaving());
   const checkMove = async (companyId: string): Promise<CompanyMoveCheck> => {
     if (!privateRecords()) return { kind: 'save' };
     if (props.contact.private && !sharedOnLeaving()) return { kind: 'save' };
@@ -267,13 +275,9 @@ export function ContactCompanyField(props: {
       {(_id) => (
         <ContactCompanyProperty
           surface={props.surface}
-          editable={
-            independent() &&
-            !heldByPrivateCompany() &&
-            (props.contact.personalEmail === true || !props.contact.companyId)
-          }
-          removable={independent() && !heldByPrivateCompany()}
-          removalShares={privateRecords() && sharedOnLeaving()}
+          editable={editable()}
+          removable={removable()}
+          removalShares={removalShares()}
           lockedReason={(() => {
             if (props.contact.companyDomain)
               return t('crm.contactCompanyLinkedByEmail');

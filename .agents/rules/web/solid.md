@@ -57,4 +57,4 @@ Contracts and incidents:
   (`source={useX()}` reruns the hook on every read).
 - Gate `query.data` in a body or eager `createMemo` on `isSuccess` or `queryReadyGate`:
   a pending query, even disabled, suspends the nearest `<Suspense>`.
-- `createMemo` only for identity or expensive work. No `Set` or `Map` in a signal.
+- `createMemo` only for identity, expensive work, or a prop a handler reads (an `&&` or ternary prop builds an unowned memo per read: `Stale read from <Show>`, #661). No `Set`/`Map` in a signal.

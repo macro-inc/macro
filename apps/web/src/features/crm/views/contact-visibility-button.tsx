@@ -1,6 +1,6 @@
 import { t } from '@app/lib/i18n';
 import { Button } from '@ui';
-import { Show } from 'solid-js';
+import { createMemo, Show } from 'solid-js';
 import { RecordArchivedStatus } from '../components/record-archived-status';
 import { RecordVisibilityAction } from '../components/record-visibility-action';
 import { useCrmContext } from '../context/crm-context';
@@ -38,6 +38,9 @@ export function ContactVisibilityButton(props: {
   const parentPending = () =>
     !summary() && (parent.query.isLoading || parent.query.isError);
   const hidden = () => !!contactQuery.data?.hidden || !!parentHidden();
+  const companyPending = createMemo(
+    () => hidden() && !!contactQuery.data?.companyId && parentPending()
+  );
   const navigation = context.createNavigation();
   const openCompany = () => {
     const id = contactQuery.data?.companyId;
@@ -54,7 +57,7 @@ export function ContactVisibilityButton(props: {
           name={current().name ?? current().email ?? 'Contact'}
           hidden={hidden()}
           parentArchived={parentHidden()}
-          parentPending={hidden() && !!current().companyId && parentPending()}
+          parentPending={companyPending()}
           onOpenParent={openCompany}
           canManage={isTeamAdmin()}
         />

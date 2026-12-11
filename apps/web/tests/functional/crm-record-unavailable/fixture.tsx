@@ -72,6 +72,7 @@ import { createNotificationSource } from '@notifications';
 import { authKeys } from '@queries/auth/keys';
 import type { UserInfoData } from '@queries/auth/user-info';
 import { staticChannelDirectory } from '@queries/channel/directory';
+import { setupQueryPersistence } from '@queries/persistence';
 import type { storageServiceClient } from '@service-storage/client';
 import type { CrmRecordVisibilityErrorCode } from '@service-storage/crm-errors';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
@@ -484,6 +485,14 @@ function CrmRecordUnavailableFixture() {
     nextBehavior = 'UNAUTHORIZED';
   };
 
+  const retireCache = async () => {
+    const persistence = setupQueryPersistence({ queryClient, scopes: [] });
+    await persistence.retire(() => true);
+    persistence.dispose();
+    await queryClient.refetchQueries({ type: 'active' });
+    setRefetchSettledCount((count) => count + 1);
+  };
+
   const reopenRecord = () => {
     setRecordShown(false);
     setRecordShown(true);
@@ -851,6 +860,12 @@ function CrmRecordUnavailableFixture() {
                       </button>
                       <button type="button" onClick={loseAccess}>
                         Lose access
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => fireAndForget(retireCache(), 'crm')}
+                      >
+                        Retire cache
                       </button>
                       <button type="button" onClick={answerWrites}>
                         Answer write

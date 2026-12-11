@@ -13,7 +13,7 @@ import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEnti
 import { PropertyEmpty } from '@property/extractors/PropertyEmpty';
 import { propertyPillClasses } from '@property/extractors/property-pill-classes';
 import { Button, ButtonGroup, ConfirmDialog, Dialog, Dropdown } from '@ui';
-import { createSignal, onCleanup, Show, Suspense } from 'solid-js';
+import { createMemo, createSignal, onCleanup, Show, Suspense } from 'solid-js';
 import { contactPropertyTouchTarget } from './contact-property-styles';
 import { DialogEscape } from './dialog-escape';
 import { CrmListSkeleton } from './list-state';
@@ -69,6 +69,7 @@ export function ContactCompanyProperty(props: {
   removalShares?: boolean;
 }) {
   const [open, setOpen] = createSignal(false);
+  const sheetOpen = createMemo(() => open() && props.editable);
   const [draft, setDraft] = createSignal<string | null>(null);
   const [confirmingRemoval, setConfirmingRemoval] = createSignal(false);
   const [confirmingMove, setConfirmingMove] = createSignal<string>();
@@ -446,7 +447,7 @@ export function ContactCompanyProperty(props: {
             </DialogEscape>
           </Show>
           <PickerSheet.Root
-            open={open() && props.editable}
+            open={sheetOpen()}
             onCancel={() => changeOpen(false)}
           >
             <div on:keydown={(event) => event.stopPropagation()}>

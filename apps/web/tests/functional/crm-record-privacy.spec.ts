@@ -271,6 +271,53 @@ test('moving a person under a private company marks it and asks first', async ({
   await expect.poll(() => companySaves(page)).toBe(1);
 });
 
+async function emptyCacheAfterCompanyPicker(page: Page, touch: boolean) {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await openRecord(page, {
+    record: 'contact',
+    touch,
+    extra: { pick: 'private' },
+  });
+  const company = page.getByRole('button', { name: 'Add company' });
+  await (touch ? company : company.filter({ hasText: 'No company' })).click();
+  const picker = page.getByRole(touch ? 'dialog' : 'menu');
+  await expect(picker).toBeVisible();
+  if (touch) await picker.getByRole('button', { name: 'Cancel' }).click();
+  else await page.keyboard.press('Escape');
+  await expect(picker).toBeHidden();
+
+  const settled = Number(await output(page, 'refetch-settled').textContent());
+  await page.getByRole('button', { name: 'Retire cache' }).click();
+  await expect(output(page, 'refetch-settled')).toHaveText(`${settled + 1}`);
+  await expect(control(page)).toBeVisible();
+  await control(page).click();
+  await expect(
+    page.getByRole('menu', { name: 'Who can see this' })
+  ).toBeVisible();
+  expect(errors).toEqual([]);
+}
+
+test('mouse: who can see a person still opens after the cache is emptied', async ({
+  page,
+}) => {
+  await emptyCacheAfterCompanyPicker(page, false);
+});
+
+test.describe('on a phone', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test('who can see a person still opens after the cache is emptied', async ({
+    page,
+  }) => {
+    await emptyCacheAfterCompanyPicker(page, true);
+  });
+});
+
 test('a person who can’t be private is told why before the move is sent', async ({
   page,
 }) => {
