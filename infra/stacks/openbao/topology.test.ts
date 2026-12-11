@@ -80,6 +80,7 @@ describe('node server config', () => {
   });
 
   test('serves TLS on the node and joins peers by tag over verified TLS', () => {
+    expect(config).toContain('disable_standby_reads = true');
     expect(config).toContain('node_id = "openbao-dev-1"');
     expect(config).toContain('tls_cert_file = "/openbao/tls/node.pem"');
     expect(config).not.toContain('tls_disable');

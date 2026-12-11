@@ -173,7 +173,7 @@ describe('account vault', () => {
     });
     expect(targetGroup.inputs.healthCheck).toMatchObject({
       protocol: 'HTTPS',
-      path: '/v1/sys/health?standbyok=true',
+      path: '/v1/sys/health',
     });
   });
 
@@ -186,11 +186,11 @@ describe('account vault', () => {
     }
   });
 
-  test('alarms when fewer nodes than the node count are healthy', () => {
+  test('alarms when no active leader is healthy behind the NLB', () => {
     const alarm = ofType('aws:cloudwatch/metricAlarm:MetricAlarm').find(
       (candidate) => candidate.inputs.metricName === 'HealthyHostCount'
     );
-    expect(alarm?.inputs.threshold).toBe(3);
+    expect(alarm?.inputs.threshold).toBe(1);
   });
 
   test('gives every node its own network interface in its zone', () => {

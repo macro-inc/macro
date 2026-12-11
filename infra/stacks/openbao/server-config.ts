@@ -69,6 +69,9 @@ export function renderClusterServerConfig(args: {
 }): string {
   return `ui = false
 disable_mlock = true
+# OpenBao 2.5+ enables read-enabled standbys by default, which re-sync every
+# namespace and identity on each commit and reject write paths on standbys.
+disable_standby_reads = true
 log_format = "json"
 default_max_request_duration = "90s"
 

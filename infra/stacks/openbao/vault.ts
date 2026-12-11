@@ -441,10 +441,12 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       deregistrationDelay: 15,
       healthCheck: {
         protocol: 'HTTPS',
-        // Active and standby answer 200 (standbys forward to the active node).
-        // Sealed (503) and not yet initialized or joined (501) stay out of
-        // rotation; before init every node is out, and the NLB fails open.
-        path: '/v1/sys/health?standbyok=true',
+        // Only the active leader answers 200; standbys (429), sealed (503), and
+        // uninitialized or unjoined nodes (501) stay out of rotation. Routing
+        // active-only prevents traffic from hitting a leaderless standby during
+        // quorum loss or a standby rejecting writes. Before init every node is
+        // out, and the NLB fails open.
+        path: '/v1/sys/health',
         matcher: '200',
         interval: 10,
         timeout: 5,
@@ -991,7 +993,6 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     name,
     clusterName,
     stack,
-    nodeCount: topology.nodeCount,
     sealKeyArn: sealKey.arn,
     backupVaultName: backupVault.name,
     loadBalancerArnSuffix: loadBalancer.arnSuffix,

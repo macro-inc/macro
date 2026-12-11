@@ -14,14 +14,13 @@ const SEAL_KEY_ALARM_EVENTS = [
   'DisableKey',
   'DisableKeyRotation',
 ];
-/** A node that is down or sealed for this long raises an alarm. */
+/** Losing the active leader or an in-service node for this long raises an alarm. */
 const ALARM_MINUTES = 5;
 
 export function createAlarms(args: {
   name: string;
   clusterName: string;
   stack: string;
-  nodeCount: number;
   sealKeyArn: pulumi.Input<string>;
   backupVaultName: pulumi.Input<string>;
   loadBalancerArnSuffix: pulumi.Input<string>;
@@ -122,7 +121,7 @@ export function createAlarms(args: {
       statistic: 'Minimum',
       period: 60,
       evaluationPeriods: ALARM_MINUTES,
-      threshold: args.nodeCount,
+      threshold: 1,
       comparisonOperator: 'LessThanThreshold',
       treatMissingData: 'breaching',
       dimensions: {
@@ -130,7 +129,7 @@ export function createAlarms(args: {
         TargetGroup: args.targetGroupArnSuffix,
       },
       alarmDescription:
-        'An OpenBao node is down, sealed, or not joined (healthy means active or standby).',
+        'No active OpenBao leader is healthy behind the NLB (leader loss, Raft quorum loss, or all nodes down or sealed).',
       alarmActions: [alarmTopic.arn],
       okActions: [alarmTopic.arn],
       tags,

@@ -40,8 +40,8 @@ snapshots to an Object-Locked bucket); dev keeps the legacy Fargate vault
   (applied by hand): never write to it here.
 - The KMS seal plugin is copied by digest (`image/Dockerfile`) and checked by sha256
   (`server-config.ts`): bump both; never set `plugin_auto_download`.
-- No `withTelemetry` (its sidecars reach the internet). Health: legacy `uninitcode=200`;
-  account vault `standbyok=true` with EC2 health, so sealed nodes leave rotation unreplaced.
+- No `withTelemetry` (sidecars reach the internet). Health: legacy `uninitcode=200`;
+  account vault active-only `/v1/sys/health` (`disable_standby_reads`) + EC2 health.
 - Keep `server-config.ts`'s request duration, Raft layout and audit device in step with
   Passwords' local OpenBao config. Never add the hand-made `openbao` Doppler project to
   `doppler-projects`.

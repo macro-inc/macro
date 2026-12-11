@@ -537,13 +537,15 @@ test('failed bulk items alert only when they last, on complete buckets', () => {
   expect(failed?.inputs.evaluationDelay).toBe(420);
 });
 
-test('OpenBao watches leader churn, snapshot age and signing, paging only prod signing', () => {
+test('OpenBao watches leader churn, quorum loss, snapshot age and signing, paging only prod quorum and signing', () => {
   const openbao = monitors().filter((r) => r.name.startsWith('openbao-'));
   expect(openbao.map((r) => r.name).sort()).toEqual([
     'openbao-jwt-sign-errors-dev',
     'openbao-jwt-sign-errors-prod',
     'openbao-leader-churn-dev',
     'openbao-leader-churn-prod',
+    'openbao-quorum-lost-dev',
+    'openbao-quorum-lost-prod',
     'openbao-snapshot-missing-dev',
     'openbao-snapshot-missing-prod',
   ]);
@@ -555,10 +557,16 @@ test('OpenBao watches leader churn, snapshot age and signing, paging only prod s
   expect(query('openbao-leader-churn-prod')).toBe(
     'logs("service:openbao-prod \\"acquired lock, enabling active operation\\"").index("*").rollup("count").last("1h") > 2'
   );
-  const signing = openbao.find(
-    (r) => r.name === 'openbao-jwt-sign-errors-prod'
+  expect(query('openbao-quorum-lost-prod')).toBe(
+    'logs("service:openbao-prod (\\"failed to contact quorum of nodes, stepping down\\" OR \\"pre-vote campaign failed\\")").index("*").rollup("count").last("5m") > 0'
   );
-  expect(signing?.inputs.message).toContain('@webhook-goalert{{/is_alert}}');
+  for (const name of [
+    'openbao-jwt-sign-errors-prod',
+    'openbao-quorum-lost-prod',
+  ]) {
+    const monitor = openbao.find((r) => r.name === name);
+    expect(monitor?.inputs.message).toContain('@webhook-goalert{{/is_alert}}');
+  }
   for (const dev of openbao.filter((r) => r.name.endsWith('-dev'))) {
     expect(handles(dev.inputs.message)).toEqual([]);
   }

@@ -8,6 +8,9 @@
 //   `service:openbao-<env>`, with no `env` tag.
 //   - `acquired lock, enabling active operation`: OpenBao's core logs it each
 //     time a node becomes the active node.
+//   - `failed to contact quorum of nodes, stepping down` /
+//     `pre-vote campaign failed`: Raft logs these when the leader loses quorum
+//     or a node cannot elect a leader.
 //   - `openbao raft snapshot saved` (`SNAPSHOT_SAVED_MESSAGE` in
 //     infra/stacks/openbao/node-bootstrap.ts): the active node uploaded its
 //     hourly snapshot. Fields in the message: `key`, `bytes`.
@@ -53,6 +56,22 @@ for (const environment of ['dev', 'prod'] as const) {
 
 ${notify({ pages: false, environment })}`,
       monitorThresholds: { critical: '2' },
+      onMissingData: 'resolve',
+    },
+    { dependsOn: goalertWebhooks }
+  );
+
+  new datadog.Monitor(
+    `openbao-quorum-lost-${environment}`,
+    {
+      ...common,
+      name: `${prefix}: Raft quorum lost or election failing`,
+      type: 'log alert',
+      query: `logs("${service} (\\"failed to contact quorum of nodes, stepping down\\" OR \\"pre-vote campaign failed\\")").index("*").rollup("count").last("5m") > 0`,
+      message: `An OpenBao node lost Raft quorum or failed a pre-vote election, so the cluster may have no active leader and write/login requests will fail. Check peer health and logs in Datadog (${service}) and roll any down node one at a time without wiping its EBS volume (${RUNBOOK}, "Rolling the nodes").
+
+${notify({ pages, environment })}`,
+      monitorThresholds: { critical: '0' },
       onMissingData: 'resolve',
     },
     { dependsOn: goalertWebhooks }

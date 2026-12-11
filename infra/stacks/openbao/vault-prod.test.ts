@@ -13,7 +13,7 @@ beforeAll(async () => {
     'aws:region': 'us-east-1',
     'openbao:deployRoleArn': DEPLOY_ROLE,
     'openbao:nodeCount': '3',
-    'openbao:instanceType': 't3.small',
+    'openbao:instanceType': 'm6i.large',
     'openbao:hostname': 'openbao.macro-internal.com',
     'openbao:vpcCidr': '10.90.0.0/16',
     'openbao:replicaRegion': 'us-west-2',
@@ -108,7 +108,7 @@ describe('prod account vault', () => {
       )
     ).toEqual(['use1-az6', 'use1-az1', 'use1-az2']);
     for (const template of ofType('aws:ec2/launchTemplate:LaunchTemplate')) {
-      expect(template.inputs.instanceType).toBe('t3.small');
+      expect(template.inputs.instanceType).toBe('m6i.large');
     }
     expect(
       ofType('aws:ec2/networkInterface:NetworkInterface').map(
