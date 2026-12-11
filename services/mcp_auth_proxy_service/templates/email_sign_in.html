@@ -56,6 +56,10 @@
           <button class="approve" type="submit">Send code</button>
         </div>
       </form>
+      {% if entered_email.is_some() %}
+      {# Autofocus leaves the caret before a kept address. Setting the value again moves it to the end, since an email field has no setSelectionRange. EMAIL_SIGN_IN_PAGE_CSP allows this script by its hash. #}
+      <script>{const field = document.getElementById("email"); const entered = field.value; field.focus(); field.value = ""; field.value = entered;}</script>
+      {% endif %}
       {% endif %}
     </main>
   </body>

@@ -1033,6 +1033,47 @@ async fn a_refused_address_stays_in_the_email_field() {
     );
 }
 
+/// A kept address gets the caret after it, from the one script the email
+/// step's policy allows by its hash; the first visit runs nothing.
+#[tokio::test]
+async fn the_caret_goes_after_a_kept_address() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    use sha2::{Digest, Sha256};
+
+    let flow = EmailSignIn::start(LOOPBACK_REDIRECT_URI).await;
+    let first = send(
+        &flow.harness,
+        get_page(
+            &format!("/email-sign-in?session={}", flow.session),
+            Some(&flow.cookie),
+        ),
+    )
+    .await;
+    let refused = flow.submit("someone@example.com", None).await;
+
+    assert_eq!(first.status, StatusCode::OK);
+    assert!(!first.body.contains("<script"), "{}", first.body);
+    assert_eq!(
+        refused.body.matches("<script").count(),
+        1,
+        "{}",
+        refused.body
+    );
+    let script = refused
+        .body
+        .split_once("<script>")
+        .and_then(|(_, rest)| rest.split_once("</script>"))
+        .map(|(script, _)| script)
+        .expect("a kept address brings the caret script");
+    let hash = STANDARD.encode(Sha256::digest(script.as_bytes()));
+    let csp = refused.csp.expect("the page has a policy");
+    assert_eq!(
+        csp.replacen(&format!("script-src 'sha256-{hash}'; "), "", 1),
+        super::CONSENT_PAGE_CSP,
+        "the policy must be the other pages' plus the script as rendered"
+    );
+}
+
 /// An address on a single sign-on domain goes to its provider, on the same
 /// session, so the upstream callback still finishes the flow.
 #[tokio::test]

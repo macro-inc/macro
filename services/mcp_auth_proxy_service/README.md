@@ -164,7 +164,8 @@ which `/authorize` sets on every flow past the chooser
   refused outright, so no other page can approve on the user's behalf. The page
   sets `frame-ancestors 'none'` and `X-Frame-Options: DENY`, so it cannot be
   framed for clickjacking, and runs nothing and loads nothing but the font
-  embedded in it.
+  embedded in it. The email form runs one script, allowed by its hash, that
+  moves the caret after an address kept from a refused request.
 - **Only the browser that started a flow can finish it.** The pending
   authorization stores a digest of the secret, and `/oauth/callback` refuses a
   callback whose cookie does not match. Without this, someone could approve

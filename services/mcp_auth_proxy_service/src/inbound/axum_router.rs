@@ -113,6 +113,10 @@ const BROWSER_BINDING_COOKIE: &str = "__Host-macro_mcp_oauth";
 /// cannot be framed, so a page that overlays it cannot trick a click onto Allow.
 const CONSENT_PAGE_CSP: &str = "default-src 'none'; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'; base-uri 'none'";
 
+/// The email step's policy is the consent screen's plus one script, allowed by
+/// its hash, that moves the caret after an address kept from a refused request.
+const EMAIL_SIGN_IN_PAGE_CSP: &str = "default-src 'none'; script-src 'sha256-2pTGxaVQ0qJD4ecnUFMjyU7gu8Op138cmjf1epN4oJQ='; style-src 'unsafe-inline'; font-src data:; frame-ancestors 'none'; base-uri 'none'";
+
 #[derive(Template)]
 #[template(path = "consent.html")]
 struct ConsentPage<'a> {
@@ -189,8 +193,17 @@ fn browser_binding_cookie(browser: &BrowserBinding) -> Cookie<'static> {
 
 /// Renders a template as a broker page, naming it in the log if it cannot be.
 fn render_page(page: &impl Template, name: &'static str) -> Response {
+    render_page_with_csp(page, name, CONSENT_PAGE_CSP)
+}
+
+/// Renders a template as a broker page served under `policy`.
+fn render_page_with_csp(
+    page: &impl Template,
+    name: &'static str,
+    policy: &'static str,
+) -> Response {
     match page.render() {
-        Ok(body) => html_page(body),
+        Ok(body) => html_page(body, policy),
         Err(error) => {
             tracing::error!(error=?error, page = name, "failed to render a broker page");
             (
@@ -204,11 +217,11 @@ fn render_page(page: &impl Template, name: &'static str) -> Response {
 
 /// A broker-rendered page with the headers that keep it from being framed,
 /// cached, or leaking its URL.
-fn html_page(body: String) -> Response {
+fn html_page(body: String, policy: &'static str) -> Response {
     (
         [
             (header::CONTENT_TYPE, "text/html; charset=utf-8"),
-            (header::CONTENT_SECURITY_POLICY, CONSENT_PAGE_CSP),
+            (header::CONTENT_SECURITY_POLICY, policy),
             (header::X_FRAME_OPTIONS, "DENY"),
             (header::X_CONTENT_TYPE_OPTIONS, "nosniff"),
             (header::CACHE_CONTROL, "no-store"),
@@ -424,7 +437,7 @@ fn email_sign_in_page(
     entered_email: Option<&str>,
     error: Option<&str>,
 ) -> Response {
-    render_page(
+    render_page_with_csp(
         &EmailSignInPage {
             session,
             form_token: &browser.form_token(),
@@ -433,6 +446,7 @@ fn email_sign_in_page(
             error,
         },
         "email_sign_in",
+        EMAIL_SIGN_IN_PAGE_CSP,
     )
 }
 
