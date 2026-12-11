@@ -149,6 +149,7 @@ export function RecordSearch(props: {
         <Combobox.Input
           aria-label={`Find or add a ${noun()}`}
           placeholder={`Find or add a ${noun()}…`}
+          data-picker-focus
           autocomplete="off"
           data-1p-ignore
           class="ph-no-capture w-full min-w-0 bg-transparent text-xl/7 font-medium text-ink outline-none placeholder:text-ink-placeholder"

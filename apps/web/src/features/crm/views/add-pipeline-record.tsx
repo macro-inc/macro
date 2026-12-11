@@ -1,4 +1,5 @@
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import GlobeIcon from '@icon/system/regular/globe.svg';
@@ -32,6 +33,7 @@ import type {
   DatabaseCellValue,
   DatabaseViewColumn,
 } from '../../database/core/database-view';
+import type { GridCellControl } from '../../database/core/grid-cell-editor';
 import { canEditCell, titleColumn } from '../../database/core/table';
 import type { RecordCreation } from '../../database/primitives/record-actions';
 import {
@@ -244,6 +246,41 @@ export function AddPipelineRecordDialog(
     setChoice(next);
     setError(undefined);
   };
+  // Choosing a record, going back to the search, or a submit that creates the
+  // record replaces the control that had focus, which would leave it on the
+  // page behind the dialog. A choice moves focus on to the next field (not to
+  // Change, which a second Enter would press), going back focuses the search,
+  // and a failed submit focuses the submit button for another try. Phones
+  // leave focus alone, as the other CRM pickers do.
+  const focusLost = () => {
+    const active = document.activeElement;
+    return !active || active === document.body || active === dialog();
+  };
+  /** Tries each target in turn while focus is still lost. */
+  const focusReplacement = (...targets: (() => void)[]) => {
+    if (isTouchDevice()) return;
+    queueMicrotask(() => {
+      for (const focus of targets) {
+        if (!focusLost()) return;
+        focus();
+      }
+    });
+  };
+  const cellControls = new Map<string, GridCellControl>();
+  const focusFirstField = () => {
+    const first = fields()[0];
+    if (first) cellControls.get(first.id)?.focus();
+  };
+  const focusPicker = () =>
+    dialog()
+      ?.querySelector<HTMLElement>('[data-picker-focus]:not(:disabled)')
+      ?.focus();
+  const choose = (next: RecordChoice | undefined) => {
+    changeChoice(next);
+    if (next) focusReplacement(focusFirstField, focusPicker);
+    else focusReplacement(focusPicker);
+  };
+  const companySelectId = createUniqueId();
   const write = (columnId: string, value: DatabaseCellValue) => {
     setDraftValues((current) => ({ ...current, [columnId]: value }));
     setSelectedOptions((current) => {
@@ -364,6 +401,7 @@ export function AddPipelineRecordDialog(
     }
     setError(undefined);
     setPending(true);
+    let failed = false;
     try {
       const recordId = await savedRecordId(current);
       const saved = await props.onCreate({
@@ -373,8 +411,12 @@ export function AddPipelineRecordDialog(
         option: newOption(),
       });
       if (saved) props.onClose();
-      else setError(`Could not add this ${noun}. Try again.`);
+      else {
+        failed = true;
+        setError(`Could not add this ${noun}. Try again.`);
+      }
     } catch (cause) {
+      failed = true;
       console.error(`Failed to add a pipeline ${noun}`, cause);
       setError(
         company
@@ -384,6 +426,12 @@ export function AddPipelineRecordDialog(
     } finally {
       setPending(false);
     }
+    if (failed)
+      focusReplacement(() =>
+        dialog()
+          ?.querySelector<HTMLElement>('button[type="submit"]:not(:disabled)')
+          ?.focus()
+      );
   }
 
   function close() {
@@ -398,7 +446,7 @@ export function AddPipelineRecordDialog(
           options={options()}
           loading={(contacts ?? companies)?.query.isLoading ?? false}
           mount={dialog()}
-          onPick={(record) => changeChoice({ kind: 'existing', record })}
+          onPick={(record) => choose({ kind: 'existing', record })}
           onCreate={(search) =>
             changeChoice(newRecordChoice(props.pipeline.recordType, search))
           }
@@ -411,7 +459,7 @@ export function AddPipelineRecordDialog(
             recordType={props.pipeline.recordType}
             record={record()}
             disabled={pending()}
-            onChange={props.record ? undefined : () => changeChoice(undefined)}
+            onChange={props.record ? undefined : () => choose(undefined)}
           />
         )}
       </Match>
@@ -422,7 +470,7 @@ export function AddPipelineRecordDialog(
             namePlaceholder="Company name"
             disabled={pending()}
             onName={(name) => changeChoice({ ...draft(), name })}
-            onCancel={() => changeChoice(undefined)}
+            onCancel={() => choose(undefined)}
             cancelLabel="Choose an existing company"
           >
             <GlobeIcon
@@ -484,7 +532,7 @@ export function AddPipelineRecordDialog(
               namePlaceholder="Contact name"
               disabled={pending()}
               onName={(name) => changeChoice({ ...draft(), name })}
-              onCancel={() => changeChoice(undefined)}
+              onCancel={() => choose(undefined)}
               cancelLabel="Choose an existing contact"
             >
               <EnvelopeIcon
@@ -510,6 +558,7 @@ export function AddPipelineRecordDialog(
               />
             </NewRecordFields>
             <CompanySelect
+              id={companySelectId}
               companies={companyOptions()}
               search={companySearch}
               value={companyOptions().find(
@@ -532,9 +581,12 @@ export function AddPipelineRecordDialog(
                   class="max-w-full self-start"
                   tooltip={suggestion.name}
                   disabled={pending()}
-                  onClick={() =>
-                    changeChoice({ ...draft(), companyId: suggestion.id })
-                  }
+                  onClick={() => {
+                    changeChoice({ ...draft(), companyId: suggestion.id });
+                    focusReplacement(focusFirstField, () =>
+                      document.getElementById(companySelectId)?.focus()
+                    );
+                  }}
                 >
                   <span class="truncate">
                     Use suggested company: {suggestion.name}
@@ -561,6 +613,10 @@ export function AddPipelineRecordDialog(
       renderMentionPicker={props.renderMentionPicker}
       renderMentionValue={props.renderMentionValue}
       popupMount={dialog()}
+      onReady={(control) => {
+        if (control) cellControls.set(column().id, control);
+        else cellControls.delete(column().id);
+      }}
       onMention={(mention) => write(column().id, mention.id)}
       onWrite={(value) => write(column().id, value)}
       onAddOption={(label, value) => {
@@ -753,6 +809,7 @@ function PickedRecord(props: {
             variant="ghost"
             size="xs"
             class="ml-auto shrink-0"
+            data-picker-focus
             disabled={props.disabled}
             onClick={change()}
           >
