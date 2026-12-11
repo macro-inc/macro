@@ -125,8 +125,9 @@ async fn a_manager_credential_resolves_to_the_managed_account_until_revoked(pool
     sqlx::query!(
         r#"
         INSERT INTO account_manager_grants
-            (id, managed_user_id, manager_user_id, requested_by, status, key_hash)
-        VALUES ($1, $2, $3, 'manager', 'active', $4)
+            (id, managed_user_id, manager_user_id, requested_by, status, key_hash,
+             claimed_at, access_expires_at)
+        VALUES ($1, $2, $3, 'manager', 'active', $4, now(), now() + interval '30 days')
         "#,
         grant_id,
         USER_ID,
@@ -174,6 +175,136 @@ async fn a_manager_credential_resolves_to_the_managed_account_until_revoked(pool
 
     sqlx::query!(
         "UPDATE account_manager_grants SET status = 'revoked', key_hash = NULL WHERE id = $1",
+        grant_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert!(repo.find_key_owner(MANAGER_KEY).await.unwrap().is_none());
+}
+
+const MANAGER_KEY: &str = "mak_manager_expiry_secret";
+const MANAGER_ID: &str = "macro|manager-expiry@example.com";
+
+/// An active grant between teammates, claimed `claimed_days_ago`, unused
+/// since, expiring in `expires_in_days`.
+async fn insert_active_grant(pool: &PgPool, claimed_days_ago: i32, expires_in_days: i32) -> Uuid {
+    insert_user_and_key(pool, USER_ID, USER_EMAIL, API_KEY).await;
+    insert_user_and_key(
+        pool,
+        MANAGER_ID,
+        "manager-expiry@example.com",
+        "mak_own_expiry",
+    )
+    .await;
+    let grant_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"
+        INSERT INTO account_manager_grants
+            (id, managed_user_id, manager_user_id, requested_by, status, key_hash,
+             claimed_at, access_expires_at)
+        VALUES ($1, $2, $3, 'manager', 'active', $4,
+            now() - make_interval(days => $5),
+            now() + make_interval(days => $6))
+        "#,
+        grant_id,
+        USER_ID,
+        MANAGER_ID,
+        &hash_user_api_key(MANAGER_KEY)[..],
+        claimed_days_ago,
+        expires_in_days,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+    put_on_one_team(pool, MANAGER_ID, USER_ID).await;
+    grant_id
+}
+
+/// What `account_manager`'s renew writes.
+async fn renew(pool: &PgPool, grant_id: Uuid) {
+    sqlx::query!(
+        r#"
+        UPDATE account_manager_grants
+        SET access_expires_at = now() + interval '30 days', renewed_at = now()
+        WHERE id = $1 AND status = 'active'
+        "#,
+        grant_id,
+    )
+    .execute(pool)
+    .await
+    .unwrap();
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_expired_manager_credential_stops_resolving_until_renewed(pool: PgPool) {
+    let grant_id = insert_active_grant(&pool, 1, -1).await;
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
+
+    assert!(repo.find_key_owner(MANAGER_KEY).await.unwrap().is_none());
+    assert!(
+        repo.find_key_owner("mak_own_expiry")
+            .await
+            .unwrap()
+            .is_some(),
+        "the manager's own key is unaffected"
+    );
+
+    renew(&pool, grant_id).await;
+
+    let owner = repo.find_key_owner(MANAGER_KEY).await.unwrap().unwrap();
+    assert_eq!(owner.account_manager.unwrap().grant_id, grant_id);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_idle_manager_credential_stops_resolving_until_renewed(pool: PgPool) {
+    let grant_id = insert_active_grant(&pool, 8, 20).await;
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
+
+    assert!(repo.find_key_owner(MANAGER_KEY).await.unwrap().is_none());
+
+    renew(&pool, grant_id).await;
+
+    assert!(repo.find_key_owner(MANAGER_KEY).await.unwrap().is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn recent_use_keeps_a_manager_credential_from_going_idle(pool: PgPool) {
+    let grant_id = insert_active_grant(&pool, 8, 20).await;
+    sqlx::query!(
+        "UPDATE account_manager_grants SET last_used_at = now() - interval '1 day' WHERE id = $1",
+        grant_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool);
+
+    assert!(repo.find_key_owner(MANAGER_KEY).await.unwrap().is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_manager_credential_without_an_expiry_lasts_30_days_from_its_claim(pool: PgPool) {
+    // Claimed by code from before expiry, after the migration's backfill.
+    let grant_id = insert_active_grant(&pool, 1, 20).await;
+    sqlx::query!(
+        r#"
+        UPDATE account_manager_grants
+        SET access_expires_at = NULL, last_used_at = now()
+        WHERE id = $1
+        "#,
+        grant_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
+
+    assert!(repo.find_key_owner(MANAGER_KEY).await.unwrap().is_some());
+
+    sqlx::query!(
+        "UPDATE account_manager_grants SET claimed_at = now() - interval '31 days' WHERE id = $1",
         grant_id,
     )
     .execute(&pool)

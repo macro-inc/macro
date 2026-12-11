@@ -6,6 +6,7 @@
  */
 
 /**
- * When the pending request or unclaimed approval stops being usable.
+ * When this stops being usable: a pending request's or an unclaimed
+approval's window, or active access's absolute expiry.
  */
 export type AccountManagerGrantExpiresAt = string | null;

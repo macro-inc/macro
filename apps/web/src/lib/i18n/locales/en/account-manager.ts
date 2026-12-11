@@ -4,7 +4,7 @@ export default {
   requestDialogTitle: 'Account manager',
   askToBeManaged: 'Ask {{name}} to manage my account',
   askToBeManagedWarning:
-    '{{name}} will get full access to your account until you revoke it in Settings → Account Managers.',
+    '{{name}} will get full access to your account for 30 days, or until a week goes by unused. Renew or revoke it in Settings → Account Managers.',
   askToManage: 'Ask to manage {{name}}’s account',
   askToManageWarning:
     'If {{name}} approves, this account gets a token with full access to theirs.',
@@ -23,9 +23,12 @@ export default {
   cardDeclined: 'This request was declined',
   cardRevoked: 'This access has ended',
   cardExpired: 'This request expired',
+  cardAccessExpiredManaged: '{{name}}’s access to your account expired',
+  cardAccessExpiredManager: 'Your access to {{name}}’s account expired',
+  cardAccessExpiredHint: 'Ask them to renew it',
   cardUnavailable: 'This request isn’t available',
   cardWaiting: 'Waiting for a response',
-  cardFullAccess: 'Full access until revoked',
+  cardFullAccess: 'Full access until {{date}}',
   /** A teammate's Access pane, when it doesn't manage the viewer's account. */
   rowNone: 'Doesn’t manage your account',
   request: 'Ask',
@@ -34,12 +37,14 @@ export default {
   approve: 'Approve',
   decline: 'Decline',
   withdraw: 'Withdraw',
+  renew: 'Renew',
+  renewFailed: 'Couldn’t renew access',
   revealToken: 'Reveal token',
   actionFailed: 'Something went wrong. Try again.',
 
   confirmTitle: 'Approve account manager',
   confirmManaged:
-    '{{name}} will get a token with full access to your account: your documents, messages, and everything else except its managers, API keys, sign-in, and deleting the account. It lasts until you revoke it in Settings → Account Managers.',
+    '{{name}} will get a token with full access to your account: your documents, messages, and everything else except its managers, API keys, sign-in, and deleting the account. It lasts 30 days, or until a week goes by unused; renew or revoke it in Settings → Account Managers.',
   confirmManager: 'You’ll get a token with full access to {{name}}’s account.',
 
   /** Who the agent is, beyond the display name it chose. */
@@ -60,13 +65,15 @@ export default {
   pageTitle: 'Account manager access',
   settingsTitle: 'Account Managers',
   settingsDescription:
-    'Agent accounts with full access to your account. Revoking stops their token immediately; anything they already created stays.',
+    'Agent accounts with full access to your account. Access lasts 30 days and stops after a week unused; renew it to keep it going. Revoking stops their token immediately; anything they already created stays.',
   settingsEmpty: 'No one manages your account.',
   settingsLoadFailed: 'Couldn’t load account managers.',
   settingsGranted: 'Token revealed {{time}}',
   settingsLastUsed: 'Last used {{time}}',
   settingsNeverUsed: 'Not used yet',
   settingsAwaitingClaim: 'Approved. Token not revealed yet.',
+  settingsExpires: 'Expires {{date}}',
+  settingsExpired: 'Expired. Renew to let it act for you again.',
   revoke: 'Revoke',
   revokeTitle: 'Revoke account manager',
   revokeConfirm:

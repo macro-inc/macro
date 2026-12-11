@@ -752,6 +752,7 @@ impl Modify for StableTags {
         account_manager_inbound::axum_router::get_account_manager_pair_handler,
         account_manager_inbound::axum_router::respond_to_account_manager_request_handler,
         account_manager_inbound::axum_router::claim_account_manager_token_handler,
+        account_manager_inbound::axum_router::renew_account_manager_grant_handler,
         account_manager_inbound::axum_router::revoke_account_manager_grant_handler,
         user_api_key_inbound::axum_router::create_user_api_key_handler,
         user_api_key_inbound::axum_router::list_user_api_keys_handler,

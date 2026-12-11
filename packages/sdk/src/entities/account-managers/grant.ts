@@ -36,8 +36,21 @@ export class AccountManagerGrant extends MacroEntity<AccountManagerGrantRecord> 
   /** When the request was made. */
   readonly createdAt = this.field('createdAt');
 
-  /** When the pending request or unclaimed approval stops being usable. */
+  /**
+   * When the grant stops being usable: a pending request's or an unclaimed
+   * approval's window, or active access's expiry (30 days from approval;
+   * the managed person can renew it in Macro).
+   */
   readonly expiresAt = this.field('expiresAt');
+
+  /** When active access stops working if its token goes unused until then. */
+  readonly idleExpiresAt = this.field('idleExpiresAt');
+
+  /** When the request was approved. */
+  readonly approvedAt = this.field('approvedAt');
+
+  /** When the managed person last renewed the access. */
+  readonly renewedAt = this.field('renewedAt');
 
   /** When the manager claimed the token. */
   readonly claimedAt = this.field('claimedAt');

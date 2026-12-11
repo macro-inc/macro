@@ -9,8 +9,9 @@ use user_api_key_core::models::UserApiKey;
 use uuid::Uuid;
 
 use crate::models::{
-    AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerGrantStatus,
-    AccountManagerRole, CallerSignIn, RESPONSE_WINDOW,
+    ACCESS_WINDOW, AccountManagerDecision, AccountManagerError, AccountManagerGrant,
+    AccountManagerGrantStatus, AccountManagerRole, CLAIM_WINDOW, CallerSignIn, REQUEST_WINDOW,
+    RESPONSE_WINDOW,
 };
 use crate::ports::{
     AccountManagerDelivery, AccountManagerRepo, AccountManagerService, ClaimedCredential,
@@ -174,6 +175,20 @@ where
         }
 
         let now = Utc::now();
+        let load = self
+            .repo
+            .request_load(caller, counterparty, now - REQUEST_WINDOW, now)
+            .await
+            .map_err(internal)?;
+        if let Some(refusal) = load.refusal() {
+            tracing::warn!(
+                recent_by_requester = load.recent_by_requester,
+                pending_for_target = load.pending_for_target,
+                "refused an account manager request over its rate limit"
+            );
+            return Err(AccountManagerError::RateLimited(refusal));
+        }
+
         let expires_at = now + RESPONSE_WINDOW;
         let opened = self
             .repo
@@ -217,13 +232,19 @@ where
     ) -> Result<Vec<AccountManagerGrant>, AccountManagerError> {
         let grants = self.repo.list_for_managed(caller).await.map_err(internal)?;
         let now = Utc::now();
+        // Lapsed access stays listed so its owner can renew it; a lapsed
+        // approval nobody claimed is gone.
         let mut managers = Vec::with_capacity(grants.len());
         for grant in grants {
             let (grant, _) = self.settle(grant.at(now)).await?;
-            if matches!(
-                grant.status,
-                AccountManagerGrantStatus::Approved | AccountManagerGrantStatus::Active
-            ) {
+            let listed = match grant.status {
+                AccountManagerGrantStatus::Approved | AccountManagerGrantStatus::Active => true,
+                AccountManagerGrantStatus::Expired => grant.is_renewable(),
+                AccountManagerGrantStatus::Pending
+                | AccountManagerGrantStatus::Declined
+                | AccountManagerGrantStatus::Revoked => false,
+            };
+            if listed {
                 managers.push(self.with_profile(grant).await?);
             }
         }
@@ -280,12 +301,13 @@ where
         let now = Utc::now();
         let responded = self
             .repo
-            .respond(id, decision, now + RESPONSE_WINDOW, now)
+            .respond(id, decision, now + CLAIM_WINDOW, now)
             .await
             .map_err(internal)?
             .ok_or(AccountManagerError::Conflict(
                 "this request is no longer open",
-            ))?;
+            ))?
+            .at(now);
 
         if decision == AccountManagerDecision::Approve {
             let recipient = match role {
@@ -316,22 +338,65 @@ where
         }
 
         // The pair may have parted between approval and claim.
-        let (_, ended) = self.settle(grant).await?;
+        let (grant, ended) = self.settle(grant).await?;
         if ended {
             return Err(AccountManagerError::Forbidden(NOT_TEAMMATES));
         }
 
+        let now = Utc::now();
+        // Access runs from the approval, so a late claim doesn't stretch it.
+        let access_expires_at = grant.approved_at.unwrap_or(now) + ACCESS_WINDOW;
         let key = UserApiKey::generate();
         let grant = self
             .repo
-            .claim(id, &key.hash(), Utc::now())
+            .claim(id, &key.hash(), access_expires_at, now)
             .await
             .map_err(internal)?
             .ok_or(AccountManagerError::Conflict(
                 "this token link has already been used or expired",
-            ))?;
+            ))?
+            .at(now);
 
         Ok(ClaimedCredential { grant, key })
+    }
+
+    #[tracing::instrument(err, skip(self, caller))]
+    async fn renew(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        id: Uuid,
+        sign_in: CallerSignIn,
+    ) -> Result<AccountManagerGrant, AccountManagerError> {
+        let (grant, role) = self.load(caller, id).await?;
+        if role != AccountManagerRole::Managed {
+            return Err(AccountManagerError::Forbidden(
+                "only the managed account can renew its manager's access",
+            ));
+        }
+        // Renewing hands the account over again, so it is the person's own
+        // decision, made signed in.
+        if sign_in != CallerSignIn::PersonalSession {
+            return Err(AccountManagerError::Forbidden(NEEDS_SESSION));
+        }
+        // Lapsed access isn't settled on read, so check the pair here.
+        if !self
+            .repo
+            .share_team(&grant.manager_user_id, &grant.managed_user_id)
+            .await
+            .map_err(internal)?
+        {
+            return Err(AccountManagerError::Forbidden(NOT_TEAMMATES));
+        }
+
+        let now = Utc::now();
+        self.repo
+            .renew(id, now + ACCESS_WINDOW, now)
+            .await
+            .map_err(internal)?
+            .map(|grant| grant.at(now))
+            .ok_or(AccountManagerError::Conflict(
+                "only access the manager has claimed and nobody revoked can be renewed",
+            ))
     }
 
     #[tracing::instrument(err, skip(self, caller))]
@@ -345,6 +410,7 @@ where
             .revoke(id)
             .await
             .map_err(internal)?
+            .map(|grant| grant.at(Utc::now()))
             .ok_or(AccountManagerError::Conflict(
                 "this access has already ended",
             ))

@@ -31,8 +31,8 @@ an entity is an entity-access receipt in the calling domain, not this crate. Lay
   on anything that outlasts a manager's revocation (webhooks, public links,
   access grants, invites, devices, connectors, bots, owner routines), moves
   money, or can't be undone: 403 by origin. Other routes serve a manager.
-- A manager credential resolves only while its grant is active and the agent
-  shares a team with the person (`find_key_owner`).
+- A manager credential resolves only while its grant is active, unexpired,
+  used in 7 days and the agent shares a team with the person (`find_key_owner`).
 - Read the credential only through `macro_auth::credential::request_credential`;
   conflicting explicit credentials are 400 (an ambient cookie isn't one).
 - A valid principal the policy doesn't admit is 403, not 401.

@@ -28,6 +28,12 @@ export const ManagedAccountGrantSchema = z.object({
   lastUsedAt: z.string().nullable(),
   /** True when this teammate holds the claimed token for this grant and can call `managedMacro`. */
   ready: z.boolean(),
+  /**
+   * True when access you claimed has expired (30 days from approval, or a week
+   * unused). Ask the person to renew it in Macro; a stored token works again
+   * once they do.
+   */
+  accessExpired: z.boolean(),
 });
 export type ManagedAccountGrant = z.infer<typeof ManagedAccountGrantSchema>;
 

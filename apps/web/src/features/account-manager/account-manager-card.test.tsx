@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   respond: vi.fn(),
   claim: vi.fn(),
   revoke: vi.fn(),
+  renew: vi.fn(),
 }));
 
 vi.mock('@core/context/user', async (importOriginal) => ({
@@ -35,6 +36,7 @@ vi.mock('@service-storage/client', () => ({
     respondToAccountManagerRequest: mocks.respond,
     claimAccountManagerToken: mocks.claim,
     revokeAccountManagerGrant: mocks.revoke,
+    renewAccountManagerGrant: mocks.renew,
   },
 }));
 
@@ -57,7 +59,20 @@ function grant(status: string, requestedBy: 'managed' | 'manager') {
   };
 }
 
-async function showCard(viewer: string, shown: ReturnType<typeof grant>) {
+/** Access the manager claimed: active until a date, or lapsed. */
+function access(status: 'active' | 'expired') {
+  return {
+    ...grant(status, 'manager'),
+    expiresAt: '2027-01-09T12:00:00Z',
+    idleExpiresAt: status === 'active' ? '2026-12-17T12:00:00Z' : null,
+    claimedAt: '2026-12-10T00:00:00Z',
+  };
+}
+
+async function showCard(
+  viewer: string,
+  shown: ReturnType<typeof grant> | ReturnType<typeof access>
+) {
   mocks.viewer = viewer;
   mocks.getGrant.mockResolvedValue(ok(shown));
   render(() => (
@@ -171,6 +186,42 @@ describe('AccountManagerCard', () => {
       expect(screen.queryAllByRole('button')).toEqual([]);
     }
   );
+
+  it('shows the person when active access ends and lets them renew it', async () => {
+    await showCard(MANAGED, access('active'));
+    mocks.renew.mockResolvedValue(ok(access('active')));
+
+    await screen.findByText(/^Full access until Dec 17, 2026$/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Renew' }));
+
+    await waitFor(() =>
+      expect(mocks.renew).toHaveBeenCalledWith({ id: GRANT_ID })
+    );
+  });
+
+  it('the manager sees when its access ends but cannot renew it', async () => {
+    await showCard(MANAGER, access('active'));
+
+    await screen.findByText(/^Full access until/);
+
+    expect(screen.queryByRole('button', { name: 'Renew' })).toBeNull();
+  });
+
+  it('offers the person a renewal once access lapses', async () => {
+    await showCard(MANAGED, access('expired'));
+
+    await screen.findByText(/access to your account expired$/);
+
+    expect(screen.getByRole('button', { name: 'Renew' })).toBeTruthy();
+  });
+
+  it('tells the manager to ask for a renewal once access lapses', async () => {
+    await showCard(MANAGER, access('expired'));
+
+    await screen.findByText('Ask them to renew it');
+
+    expect(screen.queryAllByRole('button')).toEqual([]);
+  });
 
   it('shows the unavailable label for a status it does not know', async () => {
     await showCard(MANAGER, grant('suspended', 'manager'));

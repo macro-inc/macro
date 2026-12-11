@@ -6,6 +6,7 @@ import XIcon from '@icon/system/regular/x.svg';
 import {
   useAccountManagerGrantQuery,
   useClaimAccountManagerTokenMutation,
+  useRenewAccountManagerGrantMutation,
   useRespondToAccountManagerRequestMutation,
   useRevokeAccountManagerGrantMutation,
 } from '@queries/account-managers/account-managers';
@@ -15,6 +16,7 @@ import { Button, Dialog, Panel } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, Show, Suspense } from 'solid-js';
 import { match, P } from 'ts-pattern';
+import { accessEndsAt, isLapsedAccess, isRenewable } from './access-expiry';
 import { AccountManagerCardFrame } from './account-manager-card-frame';
 
 /**
@@ -55,6 +57,7 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
   const respond = useRespondToAccountManagerRequestMutation();
   const claim = useClaimAccountManagerTokenMutation();
   const revoke = useRevokeAccountManagerGrantMutation();
+  const renew = useRenewAccountManagerGrantMutation();
 
   const isManager = () => userId() === props.grant.managerUserId;
   const otherName = () => {
@@ -72,15 +75,17 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
     getShownEmail(tryMacroId(props.grant.managerUserId));
   const askedByViewer = () =>
     props.grant.requestedBy === (isManager() ? 'manager' : 'managed');
-  const expiryDate = () => {
-    const expiresAt = props.grant.expiresAt;
-    if (!expiresAt) return undefined;
-
-    return new Intl.DateTimeFormat(formatLocale(), {
-      dateStyle: 'medium',
-    }).format(new Date(expiresAt));
-  };
-  const busy = () => respond.isPending || claim.isPending || revoke.isPending;
+  const formatDate = (at: string | null | undefined) =>
+    at
+      ? new Intl.DateTimeFormat(formatLocale(), { dateStyle: 'medium' }).format(
+          new Date(at)
+        )
+      : undefined;
+  const expiryDate = () => formatDate(props.grant.expiresAt);
+  const accessUntil = () => formatDate(accessEndsAt(props.grant));
+  const lapsed = () => isLapsedAccess(props.grant);
+  const busy = () =>
+    respond.isPending || claim.isPending || revoke.isPending || renew.isPending;
 
   const title = () => {
     const name = otherName();
@@ -111,7 +116,16 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
       )
       .with(['declined', P._, P._], () => t('accountManager.cardDeclined'))
       .with(['revoked', P._, P._], () => t('accountManager.cardRevoked'))
-      .with(['expired', P._, P._], () => t('accountManager.cardExpired'))
+      .with(['expired', P._, true], () =>
+        lapsed()
+          ? t('accountManager.cardAccessExpiredManager', { name })
+          : t('accountManager.cardExpired')
+      )
+      .with(['expired', P._, false], () =>
+        lapsed()
+          ? t('accountManager.cardAccessExpiredManaged', { name })
+          : t('accountManager.cardExpired')
+      )
       .exhaustive(() => t('accountManager.cardUnavailable'));
   };
 
@@ -203,10 +217,27 @@ function GrantContent(props: { grant: AccountManagerGrant }) {
             {t('accountManager.revealToken')}
           </Button>
         </Show>
-        <Show when={props.grant.status === 'active'}>
-          <span class="text-xs text-ink-muted">
-            {t('accountManager.cardFullAccess')}
+        <Show when={accessUntil()}>
+          {(date) => (
+            <span class="truncate text-xs text-ink-muted">
+              {t('accountManager.cardFullAccess', { date: date() })}
+            </span>
+          )}
+        </Show>
+        <Show when={lapsed() && isManager()}>
+          <span class="truncate text-xs text-ink-muted">
+            {t('accountManager.cardAccessExpiredHint')}
           </span>
+        </Show>
+        <Show when={!isManager() && isRenewable(props.grant)}>
+          <Button
+            size="sm"
+            variant={lapsed() ? 'secondary' : 'ghost'}
+            disabled={busy()}
+            onClick={() => run(() => renew.mutateAsync({ id: props.grant.id }))}
+          >
+            {t('accountManager.renew')}
+          </Button>
         </Show>
         <Show when={props.grant.status === 'approved' && expiryDate()}>
           {(date) => (

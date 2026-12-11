@@ -4,10 +4,13 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { AccountManagerGrantApprovedAt } from './accountManagerGrantApprovedAt';
 import type { AccountManagerGrantClaimedAt } from './accountManagerGrantClaimedAt';
 import type { AccountManagerGrantExpiresAt } from './accountManagerGrantExpiresAt';
+import type { AccountManagerGrantIdleExpiresAt } from './accountManagerGrantIdleExpiresAt';
 import type { AccountManagerGrantLastUsedAt } from './accountManagerGrantLastUsedAt';
 import type { AccountManagerGrantManagerProfile } from './accountManagerGrantManagerProfile';
+import type { AccountManagerGrantRenewedAt } from './accountManagerGrantRenewedAt';
 import type { AccountManagerGrantStatus } from './accountManagerGrantStatus';
 import type { AccountManagerRole } from './accountManagerRole';
 
@@ -15,14 +18,20 @@ import type { AccountManagerRole } from './accountManagerRole';
  * A request for manager access and what became of it.
  */
 export interface AccountManagerGrant {
+  /** When the request was approved. */
+  approvedAt?: AccountManagerGrantApprovedAt;
   /** When the manager claimed the credential. */
   claimedAt?: AccountManagerGrantClaimedAt;
   /** When the request was made. */
   createdAt: string;
-  /** When the pending request or unclaimed approval stops being usable. */
+  /** When this stops being usable: a pending request's or an unclaimed
+approval's window, or active access's absolute expiry. */
   expiresAt?: AccountManagerGrantExpiresAt;
   /** Grant id. */
   id: string;
+  /** When active access stops working if nobody uses it first; `null`
+unless the grant is active. */
+  idleExpiresAt?: AccountManagerGrantIdleExpiresAt;
   /** When the credential was last used, to the minute. */
   lastUsedAt?: AccountManagerGrantLastUsedAt;
   /** The account being managed. */
@@ -30,6 +39,8 @@ export interface AccountManagerGrant {
   managerProfile?: AccountManagerGrantManagerProfile;
   /** The agent account doing the managing. */
   managerUserId: string;
+  /** When the managed account last renewed the access. */
+  renewedAt?: AccountManagerGrantRenewedAt;
   /** The side that asked. */
   requestedBy: AccountManagerRole;
   /** Lifecycle status. */

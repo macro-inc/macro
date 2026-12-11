@@ -1,5 +1,8 @@
 //! Domain models for account managers.
 
+#[cfg(test)]
+mod test;
+
 use std::time::Duration;
 
 use chrono::{DateTime, Utc};
@@ -7,8 +10,30 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-/// How long a request can wait for a response, and an approval for its claim.
-pub const RESPONSE_WINDOW: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+const HOUR: Duration = Duration::from_secs(60 * 60);
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
+
+/// How long a request can wait for a response.
+pub const RESPONSE_WINDOW: Duration = Duration::from_secs(7 * DAY.as_secs());
+
+/// How long an approval can wait for the manager to claim its credential.
+pub const CLAIM_WINDOW: Duration = DAY;
+
+/// How long access lasts from its approval, or from its latest renewal.
+pub const ACCESS_WINDOW: Duration = Duration::from_secs(30 * DAY.as_secs());
+
+/// How long active access may go unused before it stops working. Mirrored by
+/// the `interval '7 days'` in `macro_authorization`'s `find_key_owner`.
+pub const IDLE_WINDOW: Duration = Duration::from_secs(7 * DAY.as_secs());
+
+/// The window [`REQUESTS_PER_WINDOW`] counts over.
+pub const REQUEST_WINDOW: Duration = HOUR;
+
+/// How many requests one account may make in [`REQUEST_WINDOW`].
+pub const REQUESTS_PER_WINDOW: u32 = 5;
+
+/// How many open requests may wait on one account's answer at once.
+pub const PENDING_PER_TARGET: u32 = 3;
 
 /// Message tag that renders a grant's card. Mirrors `ACCOUNT_MANAGER_REQUEST_TAG`
 /// in `packages/lexical-core`.
@@ -82,10 +107,18 @@ pub struct AccountManagerGrant {
     pub requested_by: AccountManagerRole,
     /// Lifecycle status.
     pub status: AccountManagerGrantStatus,
-    /// When the pending request or unclaimed approval stops being usable.
+    /// When this stops being usable: a pending request's or an unclaimed
+    /// approval's window, or active access's absolute expiry.
     pub expires_at: Option<DateTime<Utc>>,
+    /// When active access stops working if nobody uses it first; `null`
+    /// unless the grant is active.
+    pub idle_expires_at: Option<DateTime<Utc>>,
     /// When the request was made.
     pub created_at: DateTime<Utc>,
+    /// When the request was approved.
+    pub approved_at: Option<DateTime<Utc>>,
+    /// When the managed account last renewed the access.
+    pub renewed_at: Option<DateTime<Utc>>,
     /// When the manager claimed the credential.
     pub claimed_at: Option<DateTime<Utc>>,
     /// When the credential was last used, to the minute.
@@ -142,20 +175,80 @@ impl AccountManagerGrant {
         }
     }
 
-    /// Show a lapsed request or approval as expired, before anything has
-    /// written that down.
-    pub fn at(mut self, now: DateTime<Utc>) -> Self {
-        let lapsed = self.expires_at.is_some_and(|expires_at| expires_at <= now);
-        let open = matches!(
-            self.status,
-            AccountManagerGrantStatus::Pending | AccountManagerGrantStatus::Approved
-        );
+    /// When active access stops working unless it is used: [`IDLE_WINDOW`]
+    /// after the latest of its claim, last use and renewal.
+    pub fn idle_deadline(&self) -> Option<DateTime<Utc>> {
+        if self.status != AccountManagerGrantStatus::Active {
+            return None;
+        }
+        let idle_since = [self.claimed_at, self.last_used_at, self.renewed_at]
+            .into_iter()
+            .flatten()
+            .max()?;
+        Some(idle_since + IDLE_WINDOW)
+    }
 
-        if lapsed && open {
+    /// Show the grant as it stands at `now`: a lapsed request, approval or
+    /// access reads as expired before anything has written that down, and
+    /// active access carries its idle deadline. Expiry is never stored for
+    /// active access; the key lookup refuses it by the same rules.
+    pub fn at(mut self, now: DateTime<Utc>) -> Self {
+        self.idle_expires_at = self.idle_deadline();
+        let lapsed = |deadline: Option<DateTime<Utc>>| deadline.is_some_and(|at| at <= now);
+        let expired = match self.status {
+            AccountManagerGrantStatus::Pending | AccountManagerGrantStatus::Approved => {
+                lapsed(self.expires_at)
+            }
+            // Access from before expiry existed has no deadline: the key
+            // lookup refuses it, so it reads as expired until renewed.
+            AccountManagerGrantStatus::Active => {
+                self.expires_at.is_none_or(|at| at <= now) || lapsed(self.idle_expires_at)
+            }
+            _ => false,
+        };
+
+        if expired {
             self.status = AccountManagerGrantStatus::Expired;
         }
 
         self
+    }
+
+    /// Whether this is access the manager claimed that has since lapsed, which
+    /// the managed account can renew.
+    pub fn is_renewable(&self) -> bool {
+        self.status == AccountManagerGrantStatus::Expired && self.claimed_at.is_some()
+    }
+}
+
+/// How many requests are already in flight around a new one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct RequestLoad {
+    /// Requests the asking account made in the last [`REQUEST_WINDOW`].
+    pub recent_by_requester: u32,
+    /// Open requests from anyone waiting on the other account's answer.
+    pub pending_for_target: u32,
+    /// The pair already has a pending request, which asking again returns.
+    pub pair_pending: bool,
+}
+
+impl RequestLoad {
+    /// Why a new request must wait, or `None` when it may go ahead. Asking
+    /// again for the pair's pending request always goes ahead: it posts
+    /// nothing new.
+    pub fn refusal(&self) -> Option<&'static str> {
+        if self.pair_pending {
+            return None;
+        }
+        if self.recent_by_requester >= REQUESTS_PER_WINDOW {
+            return Some("too many account manager requests in the last hour; try again later");
+        }
+        if self.pending_for_target >= PENDING_PER_TARGET {
+            return Some(
+                "this account already has too many account manager requests waiting for an answer",
+            );
+        }
+        None
     }
 }
 
@@ -184,6 +277,9 @@ pub enum AccountManagerError {
     /// The request was invalid.
     #[error("{0}")]
     BadRequest(&'static str),
+    /// Too many requests; try again later.
+    #[error("{0}")]
+    RateLimited(&'static str),
     /// Any other internal error.
     #[error("internal account manager error: {0:?}")]
     Internal(rootcause::Report),

@@ -7,7 +7,7 @@ use uuid::Uuid;
 
 use crate::models::{
     AccountManagerDecision, AccountManagerError, AccountManagerGrant, AccountManagerProfile,
-    AccountManagerRole, CallerSignIn,
+    AccountManagerRole, CallerSignIn, RequestLoad,
 };
 
 /// Outbound persistence port for grants. Every status change is one conditional
@@ -21,6 +21,17 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<bool>, Self::Err>> + Send;
+
+    /// Count the requests around a new one from `requester` to `target`:
+    /// those `requester` made since `since`, and those pending on `target`'s
+    /// answer at `now`.
+    fn request_load(
+        &self,
+        requester: &MacroUserIdStr<'_>,
+        target: &MacroUserIdStr<'_>,
+        since: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<RequestLoad, Self::Err>> + Send;
 
     /// Whether `manager` is an agent teammate on a team `managed` belongs to,
     /// with both still members.
@@ -67,7 +78,7 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
         counterparty: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
-    /// Resolve an unexpired pending request.
+    /// Resolve an unexpired pending request; an approval is stamped `now`.
     fn respond(
         &self,
         id: Uuid,
@@ -77,11 +88,22 @@ pub trait AccountManagerRepo: Send + Sync + 'static {
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
     /// Activate an unclaimed, unexpired approval with this credential hash,
-    /// revoking any earlier active grant for the same pair.
+    /// until `access_expires_at`, revoking any earlier active grant for the
+    /// same pair.
     fn claim(
         &self,
         id: Uuid,
         key_hash: &[u8; 32],
+        access_expires_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
+
+    /// Extend active access, lapsed or not, to `access_expires_at` and
+    /// restart its idle clock at `now`.
+    fn renew(
+        &self,
+        id: Uuid,
+        access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<Option<AccountManagerGrant>, Self::Err>> + Send;
 
@@ -178,6 +200,16 @@ pub trait AccountManagerService: Send + Sync + 'static {
         caller: &MacroUserIdStr<'static>,
         id: Uuid,
     ) -> impl Future<Output = Result<ClaimedCredential, AccountManagerError>> + Send;
+
+    /// Extend the caller's access by a manager for another
+    /// [`crate::models::ACCESS_WINDOW`], restoring it if it lapsed. Only the
+    /// managed account renews, from a [`CallerSignIn::PersonalSession`].
+    fn renew(
+        &self,
+        caller: &MacroUserIdStr<'static>,
+        id: Uuid,
+        sign_in: CallerSignIn,
+    ) -> impl Future<Output = Result<AccountManagerGrant, AccountManagerError>> + Send;
 
     /// End a grant: either side may withdraw it at any point.
     fn revoke(

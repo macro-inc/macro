@@ -18,5 +18,12 @@ export const routeName = 'account-manager';
 /** Header set on 401 answers when a managed account's token was revoked and dropped. */
 export const revokedHeader = 'x-muppet-account-manager-revoked';
 
+/**
+ * Header set on 401 answers when the managed account's access expired (30 days
+ * from approval, or a week unused). The token is kept: it works again once the
+ * person renews the access.
+ */
+export const expiredHeader = 'x-muppet-account-manager-expired';
+
 /** Header set on 401 answers when no stored token exists for the requested managed account. */
 export const missingTokenHeader = 'x-muppet-account-manager-missing';

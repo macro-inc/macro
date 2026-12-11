@@ -15,6 +15,10 @@ export const listAccountManagersResponse = zod
       .array(
         zod
           .object({
+            approvedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the request was approved.'),
             claimedAt: zod.iso
               .datetime({})
               .nullish()
@@ -26,9 +30,15 @@ export const listAccountManagersResponse = zod
               .datetime({})
               .nullish()
               .describe(
-                'When the pending request or unclaimed approval stops being usable.'
+                "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
               ),
             id: zod.uuid().describe('Grant id.'),
+            idleExpiresAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+              ),
             lastUsedAt: zod.iso
               .datetime({})
               .nullish()
@@ -58,6 +68,10 @@ export const listAccountManagersResponse = zod
             managerUserId: zod
               .string()
               .describe('The agent account doing the managing.'),
+            renewedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the managed account last renewed the access.'),
             requestedBy: zod
               .enum(['managed', 'manager'])
               .describe('One side of a grant.'),
@@ -92,6 +106,10 @@ export const requestAccountManagerBody = zod
 
 export const requestAccountManagerResponse = zod
   .object({
+    approvedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the request was approved.'),
     claimedAt: zod.iso
       .datetime({})
       .nullish()
@@ -101,9 +119,15 @@ export const requestAccountManagerResponse = zod
       .datetime({})
       .nullish()
       .describe(
-        'When the pending request or unclaimed approval stops being usable.'
+        "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
       ),
     id: zod.uuid().describe('Grant id.'),
+    idleExpiresAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+      ),
     lastUsedAt: zod.iso
       .datetime({})
       .nullish()
@@ -131,6 +155,10 @@ export const requestAccountManagerResponse = zod
     managerUserId: zod
       .string()
       .describe('The agent account doing the managing.'),
+    renewedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the managed account last renewed the access.'),
     requestedBy: zod
       .enum(['managed', 'manager'])
       .describe('One side of a grant.'),
@@ -155,6 +183,10 @@ export const getAccountManagerPairResponse = zod
         zod.null(),
         zod
           .object({
+            approvedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the request was approved.'),
             claimedAt: zod.iso
               .datetime({})
               .nullish()
@@ -166,9 +198,15 @@ export const getAccountManagerPairResponse = zod
               .datetime({})
               .nullish()
               .describe(
-                'When the pending request or unclaimed approval stops being usable.'
+                "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
               ),
             id: zod.uuid().describe('Grant id.'),
+            idleExpiresAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe(
+                'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+              ),
             lastUsedAt: zod.iso
               .datetime({})
               .nullish()
@@ -198,6 +236,10 @@ export const getAccountManagerPairResponse = zod
             managerUserId: zod
               .string()
               .describe('The agent account doing the managing.'),
+            renewedAt: zod.iso
+              .datetime({})
+              .nullish()
+              .describe('When the managed account last renewed the access.'),
             requestedBy: zod
               .enum(['managed', 'manager'])
               .describe('One side of a grant.'),
@@ -227,6 +269,10 @@ export const getAccountManagerGrantParams = zod.object({
 
 export const getAccountManagerGrantResponse = zod
   .object({
+    approvedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the request was approved.'),
     claimedAt: zod.iso
       .datetime({})
       .nullish()
@@ -236,9 +282,15 @@ export const getAccountManagerGrantResponse = zod
       .datetime({})
       .nullish()
       .describe(
-        'When the pending request or unclaimed approval stops being usable.'
+        "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
       ),
     id: zod.uuid().describe('Grant id.'),
+    idleExpiresAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+      ),
     lastUsedAt: zod.iso
       .datetime({})
       .nullish()
@@ -266,6 +318,10 @@ export const getAccountManagerGrantResponse = zod
     managerUserId: zod
       .string()
       .describe('The agent account doing the managing.'),
+    renewedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the managed account last renewed the access.'),
     requestedBy: zod
       .enum(['managed', 'manager'])
       .describe('One side of a grant.'),
@@ -284,6 +340,10 @@ export const revokeAccountManagerGrantParams = zod.object({
 
 export const revokeAccountManagerGrantResponse = zod
   .object({
+    approvedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the request was approved.'),
     claimedAt: zod.iso
       .datetime({})
       .nullish()
@@ -293,9 +353,15 @@ export const revokeAccountManagerGrantResponse = zod
       .datetime({})
       .nullish()
       .describe(
-        'When the pending request or unclaimed approval stops being usable.'
+        "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
       ),
     id: zod.uuid().describe('Grant id.'),
+    idleExpiresAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+      ),
     lastUsedAt: zod.iso
       .datetime({})
       .nullish()
@@ -323,6 +389,83 @@ export const revokeAccountManagerGrantResponse = zod
     managerUserId: zod
       .string()
       .describe('The agent account doing the managing.'),
+    renewedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the managed account last renewed the access.'),
+    requestedBy: zod
+      .enum(['managed', 'manager'])
+      .describe('One side of a grant.'),
+    status: zod
+      .enum(['pending', 'approved', 'declined', 'active', 'revoked', 'expired'])
+      .describe('Where a grant is in its lifecycle.'),
+  })
+  .describe('A request for manager access and what became of it.');
+
+/**
+ * @summary Extend a manager's access to the caller's account for another 30 days,
+restoring it if it expired or went idle. Only the managed account renews,
+signed in with a personal session.
+ */
+export const renewAccountManagerGrantParams = zod.object({
+  id: zod.uuid().describe('Grant id.'),
+});
+
+export const renewAccountManagerGrantResponse = zod
+  .object({
+    approvedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the request was approved.'),
+    claimedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the manager claimed the credential.'),
+    createdAt: zod.iso.datetime({}).describe('When the request was made.'),
+    expiresAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
+      ),
+    id: zod.uuid().describe('Grant id.'),
+    idleExpiresAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+      ),
+    lastUsedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the credential was last used, to the minute.'),
+    managedUserId: zod.string().describe('The account being managed.'),
+    managerProfile: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            createdByUserId: zod
+              .string()
+              .nullish()
+              .describe(
+                'The account that created the agent, when it still exists.'
+              ),
+            teamId: zod.uuid().describe('The team the agent is a teammate on.'),
+            teamName: zod.string().describe("That team's name."),
+          })
+          .describe(
+            "Who an agent teammate is, so a person can tell it apart from an account\nthat only borrowed its display name. Its address is its mailbox's, which\nthe app reads with every account's name."
+          ),
+      ])
+      .optional(),
+    managerUserId: zod
+      .string()
+      .describe('The agent account doing the managing.'),
+    renewedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the managed account last renewed the access.'),
     requestedBy: zod
       .enum(['managed', 'manager'])
       .describe('One side of a grant.'),
@@ -349,6 +492,10 @@ export const respondToAccountManagerRequestBody = zod
 
 export const respondToAccountManagerRequestResponse = zod
   .object({
+    approvedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the request was approved.'),
     claimedAt: zod.iso
       .datetime({})
       .nullish()
@@ -358,9 +505,15 @@ export const respondToAccountManagerRequestResponse = zod
       .datetime({})
       .nullish()
       .describe(
-        'When the pending request or unclaimed approval stops being usable.'
+        "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
       ),
     id: zod.uuid().describe('Grant id.'),
+    idleExpiresAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe(
+        'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+      ),
     lastUsedAt: zod.iso
       .datetime({})
       .nullish()
@@ -388,6 +541,10 @@ export const respondToAccountManagerRequestResponse = zod
     managerUserId: zod
       .string()
       .describe('The agent account doing the managing.'),
+    renewedAt: zod.iso
+      .datetime({})
+      .nullish()
+      .describe('When the managed account last renewed the access.'),
     requestedBy: zod
       .enum(['managed', 'manager'])
       .describe('One side of a grant.'),
@@ -409,6 +566,10 @@ export const claimAccountManagerTokenResponse = zod
   .object({
     grant: zod
       .object({
+        approvedAt: zod.iso
+          .datetime({})
+          .nullish()
+          .describe('When the request was approved.'),
         claimedAt: zod.iso
           .datetime({})
           .nullish()
@@ -418,9 +579,15 @@ export const claimAccountManagerTokenResponse = zod
           .datetime({})
           .nullish()
           .describe(
-            'When the pending request or unclaimed approval stops being usable.'
+            "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
           ),
         id: zod.uuid().describe('Grant id.'),
+        idleExpiresAt: zod.iso
+          .datetime({})
+          .nullish()
+          .describe(
+            'When active access stops working if nobody uses it first; `null`\nunless the grant is active.'
+          ),
         lastUsedAt: zod.iso
           .datetime({})
           .nullish()
@@ -450,6 +617,10 @@ export const claimAccountManagerTokenResponse = zod
         managerUserId: zod
           .string()
           .describe('The agent account doing the managing.'),
+        renewedAt: zod.iso
+          .datetime({})
+          .nullish()
+          .describe('When the managed account last renewed the access.'),
         requestedBy: zod
           .enum(['managed', 'manager'])
           .describe('One side of a grant.'),

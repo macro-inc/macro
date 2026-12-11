@@ -11,7 +11,12 @@ import {
 } from '../../../context/relay.ts';
 import { MacroUserId } from '../../../context/user-id.ts';
 import { accountManagerClient, accountManagerHandler } from '../bridge.ts';
-import { missingTokenHeader, revokedHeader, routeName } from '../config.ts';
+import {
+  expiredHeader,
+  missingTokenHeader,
+  revokedHeader,
+  routeName,
+} from '../config.ts';
 import {
   accountAccessStatus,
   approveAccountAccess,
@@ -221,6 +226,7 @@ describe('accountManager capability: request & inspect', () => {
       claimedAt: null,
       lastUsedAt: null,
       ready: false,
+      accessExpired: false,
     });
     expect(await accountAccessStatus(needs, { person: owner })).toEqual(
       requested
@@ -251,6 +257,82 @@ describe('accountManager capability: request & inspect', () => {
     expect(checked?.ready).toBe(false);
     expect(await store.get(owner)).toBeUndefined();
     expect(await listManagedAccounts(needs)).toEqual([]);
+  });
+});
+
+describe('accountManager capability: expired access', () => {
+  const lapsed = baseGrant({
+    status: 'expired',
+    expiresAt: '2026-12-31T10:05:00Z',
+    claimedAt: '2026-12-01T10:05:00Z',
+  });
+
+  const claimedHarness = async () => {
+    const harness = makeHarness({
+      initial: [baseGrant({ status: 'approved', requestedBy: 'manager' })],
+    });
+    await claimAccountAccess(harness.needs, { person: owner });
+    harness.grants.set('grant-1', lapsed);
+    return harness;
+  };
+
+  test('status keeps the token of lapsed access and says it expired', async () => {
+    const { needs, store } = await claimedHarness();
+
+    const checked = await accountAccessStatus(needs, { person: owner });
+
+    expect(checked?.status).toBe('expired');
+    expect(checked?.accessExpired).toBe(true);
+    expect(checked?.ready).toBe(false);
+    expect(await store.get(owner)).toBeDefined();
+  });
+
+  test('claiming lapsed access asks for a renewal', async () => {
+    const { needs } = await claimedHarness();
+
+    await expect(claimAccountAccess(needs, { person: owner })).rejects.toThrow(
+      /expired.*renew/
+    );
+  });
+
+  test('a 401 on lapsed access keeps the token and says to renew', async () => {
+    const harness = makeHarness({
+      initial: [baseGrant({ status: 'approved', requestedBy: 'manager' })],
+      send: async () =>
+        Response.json({ message: 'invalid api key' }, { status: 401 }),
+    });
+    await claimAccountAccess(harness.needs, { person: owner });
+    harness.grants.set('grant-1', lapsed);
+
+    const response = await harness.runtime.proxy({
+      person: owner,
+      service: 'storage',
+      rest: ['documents'],
+      search: '',
+      request: new Request('http://127.0.0.1/documents'),
+    });
+
+    expect(response.status).toBe(401);
+    expect(response.headers.get(expiredHeader)).toBe('1');
+    expect(response.headers.get(revokedHeader)).toBeNull();
+    expect(await response.text()).toContain('renew');
+    expect(await harness.store.get(owner)).toBeDefined();
+
+    // Once renewed, the same stored token is ready again.
+    harness.grants.set('grant-1', { ...lapsed, status: 'active' });
+    const renewed = await accountAccessStatus(harness.needs, { person: owner });
+    expect(renewed?.ready).toBe(true);
+    expect(renewed?.accessExpired).toBe(false);
+  });
+
+  test('an unclaimed request that expired is not lapsed access', async () => {
+    const { needs } = makeHarness({
+      initial: [baseGrant({ status: 'expired' })],
+    });
+
+    const checked = await accountAccessStatus(needs, { person: owner });
+
+    expect(checked?.accessExpired).toBe(false);
   });
 });
 

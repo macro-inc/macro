@@ -97,6 +97,14 @@ impl AccountManagerService for Reached {
     ) -> Result<ClaimedCredential, AccountManagerError> {
         self.reached()
     }
+    async fn renew(
+        &self,
+        _: &MacroUserIdStr<'static>,
+        _: Uuid,
+        sign_in: CallerSignIn,
+    ) -> Result<AccountManagerGrant, AccountManagerError> {
+        self.signed_in(sign_in)
+    }
     async fn revoke(
         &self,
         _: &MacroUserIdStr<'static>,
@@ -425,4 +433,97 @@ async fn a_pair_needs_a_user_id() {
 
     assert_eq!(response.status(), axum::http::StatusCode::BAD_REQUEST);
     assert_eq!(service.0.load(Ordering::SeqCst), 0);
+}
+
+fn renew(credential: (&str, &str)) -> Request<Body> {
+    let (header, value) = credential;
+    Request::post(format!("/{}/renewal", Uuid::now_v7()))
+        .header(header, value)
+        .body(Body::empty())
+        .unwrap()
+}
+
+/// Renewing keeps another account in this one: a program and the manager
+/// never reach the service, and the core hears whether the person is in
+/// their own session (it refuses anything else).
+#[tokio::test]
+async fn renewing_is_refused_to_programs_and_tells_the_core_the_sign_in() {
+    let bearer = |token: String| ("authorization", format!("Bearer {token}"));
+    for (who, (header, value)) in [
+        (
+            "the manager's key",
+            ("x-macro-user-api-key", MANAGER_KEY.to_owned()),
+        ),
+        ("an agent run", bearer(format!("agent:{PERSON}"))),
+        ("an owner routine run", bearer(format!("routine:{PERSON}"))),
+    ] {
+        let service = Arc::new(Reached::default());
+
+        let response = router(service.clone())
+            .oneshot(renew((header, &value)))
+            .await
+            .unwrap();
+
+        assert_eq!(
+            response.status(),
+            axum::http::StatusCode::FORBIDDEN,
+            "{who}"
+        );
+        assert_eq!(service.0.load(Ordering::SeqCst), 0, "{who}");
+    }
+
+    for (who, (header, value), expected) in [
+        (
+            "a session",
+            bearer(PERSON.to_owned()),
+            CallerSignIn::PersonalSession,
+        ),
+        (
+            "the person's API key",
+            ("x-macro-user-api-key", OWN_KEY.to_owned()),
+            CallerSignIn::Other,
+        ),
+    ] {
+        let service = Arc::new(Reached::default());
+        let response = router(service.clone())
+            .oneshot(renew((header, &value)))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), axum::http::StatusCode::CONFLICT, "{who}");
+        assert_eq!(service.sign_ins(), vec![expected], "{who}");
+    }
+}
+
+#[tokio::test]
+async fn a_rate_limited_request_is_429() {
+    let response =
+        AccountManagerApiError(AccountManagerError::RateLimited("slow down")).into_response();
+
+    assert_eq!(response.status(), axum::http::StatusCode::TOO_MANY_REQUESTS);
+}
+
+/// The manager's key is refused everywhere here, the person's own key isn't.
+#[tokio::test]
+async fn a_manager_key_cannot_ask_but_the_persons_key_can() {
+    let ask = |key: &str| {
+        Request::post("/")
+            .header("x-macro-user-api-key", key)
+            .header("content-type", "application/json")
+            .body(Body::from(
+                r#"{"counterpartyId": "macro|agent2@example.com", "callerRole": "managed"}"#,
+            ))
+            .unwrap()
+    };
+
+    let service = Arc::new(Reached::default());
+    let refused = router(service.clone())
+        .oneshot(ask(MANAGER_KEY))
+        .await
+        .unwrap();
+    assert_eq!(refused.status(), axum::http::StatusCode::FORBIDDEN);
+    assert_eq!(service.0.load(Ordering::SeqCst), 0);
+
+    let allowed = router(service.clone()).oneshot(ask(OWN_KEY)).await.unwrap();
+    assert_eq!(allowed.status(), axum::http::StatusCode::CONFLICT);
+    assert_eq!(service.0.load(Ordering::SeqCst), 1);
 }

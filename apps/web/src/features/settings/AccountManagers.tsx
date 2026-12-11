@@ -1,9 +1,16 @@
+import {
+  accessEndsAt,
+  isLapsedAccess,
+  isRenewable,
+} from '@app/features/account-manager/access-expiry';
 import { formatLocale, t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { getDisplayName, tryMacroId } from '@core/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import XIcon from '@icon/system/regular/x.svg';
 import {
   useAccountManagersQuery,
+  useRenewAccountManagerGrantMutation,
   useRevokeAccountManagerGrantMutation,
 } from '@queries/account-managers/account-managers';
 import type { AccountManagerGrant } from '@service-storage/generated/schemas/accountManagerGrant';
@@ -18,6 +25,7 @@ const managerName = (grant: AccountManagerGrant) =>
 export function AccountManagers() {
   const grantsQuery = useAccountManagersQuery();
   const revoke = useRevokeAccountManagerGrantMutation();
+  const renew = useRenewAccountManagerGrantMutation();
   const [pending, setPending] = createSignal<AccountManagerGrant | null>(null);
 
   const grants = () => grantsQuery.data ?? [];
@@ -31,6 +39,14 @@ export function AccountManagers() {
       setPending(null);
     } catch {
       toast.failure(t('accountManager.revokeFailed'));
+    }
+  };
+
+  const renewGrant = async (grant: AccountManagerGrant) => {
+    try {
+      await renew.mutateAsync({ id: grant.id });
+    } catch {
+      toast.failure(t('accountManager.renewFailed'));
     }
   };
 
@@ -75,7 +91,35 @@ export function AccountManagers() {
                       <div class="mt-0.5 text-xs text-ink-extra-muted">
                         {grantDetail(grant)}
                       </div>
+                      <Show when={grantExpiry(grant)}>
+                        {(expiry) => (
+                          <div
+                            class={
+                              isLapsedAccess(grant)
+                                ? 'mt-0.5 text-xs text-alert-ink'
+                                : 'mt-0.5 text-xs text-ink-extra-muted'
+                            }
+                          >
+                            {expiry()}
+                          </div>
+                        )}
+                      </Show>
                     </div>
+                    <Show when={isRenewable(grant)}>
+                      <Button
+                        variant={isLapsedAccess(grant) ? 'secondary' : 'ghost'}
+                        size="sm"
+                        disabled={renew.isPending}
+                        onClick={() =>
+                          fireAndForget(
+                            renewGrant(grant),
+                            'account-manager.renew'
+                          )
+                        }
+                      >
+                        {t('accountManager.renew')}
+                      </Button>
+                    </Show>
                     <Button
                       variant="ghost"
                       size="sm"
@@ -147,6 +191,18 @@ function formatTime(timestamp: string) {
     dateStyle: 'medium',
     timeStyle: 'short',
   }).format(new Date(timestamp));
+}
+
+function grantExpiry(grant: AccountManagerGrant) {
+  if (isLapsedAccess(grant)) return t('accountManager.settingsExpired');
+
+  const endsAt = accessEndsAt(grant);
+  if (!endsAt) return undefined;
+  return t('accountManager.settingsExpires', {
+    date: new Intl.DateTimeFormat(formatLocale(), {
+      dateStyle: 'medium',
+    }).format(new Date(endsAt)),
+  });
 }
 
 function grantDetail(grant: AccountManagerGrant) {

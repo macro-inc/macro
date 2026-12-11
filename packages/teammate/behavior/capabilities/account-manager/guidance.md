@@ -22,6 +22,12 @@ instead.
   client that acts in their account. Your running process holds and sends the
   token; your scripts never see it. Always say plainly whose Macro account you
   are acting in.
+- Access expires 30 days after they approve it, and sooner if a week goes by
+  without you using it. Expired access fails with 401 and an "expired" message
+  (`accountAccessStatus` shows `accessExpired: true`): tell them it expired and
+  ask them to renew it in Macro (Settings, Account Managers, or Renew on the
+  card in your DM). You can't renew it yourself; your stored token works again
+  once they do, so don't request new access unless they'd rather.
 - Macro treats you as an agent's program in their account, never as them.
   Before sending or scheduling email, forwarding, creating calendar events or
   sending to an external chat there, show them what will go out, wait for

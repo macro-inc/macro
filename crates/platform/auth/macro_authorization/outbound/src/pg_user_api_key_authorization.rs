@@ -91,6 +91,11 @@ impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
     type Err = PgUserApiKeyAuthorizationRepoError;
 
     async fn find_key_owner(&self, api_key: &str) -> Result<Option<ResolvedApiKeyUser>, Self::Err> {
+        // A manager's credential stops at its absolute expiry and after 7 days
+        // unused (`account_manager_core::models::IDLE_WINDOW`), counted from
+        // the latest of its claim, last use and renewal. A claim written by
+        // code from before expiry has no expiry: it gets the default 30 days
+        // (`ACCESS_WINDOW`) from the claim, as the migration gave older ones.
         let key_hash = hash_user_api_key(api_key);
         let row = sqlx::query_as!(
             ApiKeyUserRow,
@@ -115,6 +120,9 @@ impl UserApiKeyAuthorizationRepo for PgUserApiKeyAuthorizationRepo {
             JOIN "User" u ON u.id = g.managed_user_id
             WHERE g.key_hash = $1
               AND g.status = 'active'
+              AND COALESCE(g.access_expires_at, g.claimed_at + interval '30 days') > now()
+              AND GREATEST(g.claimed_at, g.last_used_at, g.renewed_at)
+                  > now() - interval '7 days'
               -- A manager works only while it is an agent teammate on a team
               -- the person is on: leaving the team stops the credential.
               AND EXISTS (

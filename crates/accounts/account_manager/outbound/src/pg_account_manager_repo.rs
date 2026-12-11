@@ -9,8 +9,8 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use account_manager_core::models::{
-    AccountManagerDecision, AccountManagerGrant, AccountManagerGrantStatus, AccountManagerProfile,
-    AccountManagerRole,
+    ACCESS_WINDOW, AccountManagerDecision, AccountManagerGrant, AccountManagerGrantStatus,
+    AccountManagerProfile, AccountManagerRole, RequestLoad,
 };
 use account_manager_core::ports::{AccountManagerRepo, OpenedRequest};
 
@@ -48,6 +48,9 @@ struct GrantRow {
     created_at: DateTime<Utc>,
     claimed_at: Option<DateTime<Utc>>,
     last_used_at: Option<DateTime<Utc>>,
+    approved_at: Option<DateTime<Utc>>,
+    access_expires_at: Option<DateTime<Utc>>,
+    renewed_at: Option<DateTime<Utc>>,
 }
 
 impl TryFrom<GrantRow> for AccountManagerGrant {
@@ -55,8 +58,22 @@ impl TryFrom<GrantRow> for AccountManagerGrant {
 
     fn try_from(row: GrantRow) -> Result<Self, Self::Error> {
         let invalid = |_| PgAccountManagerRepoError::InvalidRow;
+        let status = row
+            .status
+            .parse::<AccountManagerGrantStatus>()
+            .map_err(invalid)?;
+        // `expires_at` holds a request's or approval's window; active access
+        // keeps its own deadline in `access_expires_at`, defaulting to
+        // `ACCESS_WINDOW` from the claim like `find_key_owner` does, for a
+        // claim written by code from before expiry.
+        let expires_at = match status {
+            AccountManagerGrantStatus::Active => row
+                .access_expires_at
+                .or_else(|| row.claimed_at.map(|claimed| claimed + ACCESS_WINDOW)),
+            _ => row.expires_at,
+        };
 
-        Ok(Self {
+        let mut grant = Self {
             id: row.id,
             managed_user_id: MacroUserIdStr::try_from(row.managed_user_id)
                 .map_err(|_| PgAccountManagerRepoError::InvalidRow)?,
@@ -66,16 +83,18 @@ impl TryFrom<GrantRow> for AccountManagerGrant {
                 .requested_by
                 .parse::<AccountManagerRole>()
                 .map_err(invalid)?,
-            status: row
-                .status
-                .parse::<AccountManagerGrantStatus>()
-                .map_err(invalid)?,
-            expires_at: row.expires_at,
+            status,
+            expires_at,
+            idle_expires_at: None,
             created_at: row.created_at,
+            approved_at: row.approved_at,
+            renewed_at: row.renewed_at,
             claimed_at: row.claimed_at,
             last_used_at: row.last_used_at,
             manager_profile: None,
-        })
+        };
+        grant.idle_expires_at = grant.idle_deadline();
+        Ok(grant)
     }
 }
 
@@ -95,6 +114,57 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         .await?;
 
         Ok(is_agent)
+    }
+
+    async fn request_load(
+        &self,
+        requester: &MacroUserIdStr<'_>,
+        target: &MacroUserIdStr<'_>,
+        since: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<RequestLoad, Self::Err> {
+        // Each count reads one account's rows through its user id index.
+        let load = sqlx::query!(
+            r#"
+            SELECT
+                (
+                    SELECT count(*)
+                    FROM account_manager_grants
+                    WHERE ((managed_user_id = $1 AND requested_by = 'managed')
+                        OR (manager_user_id = $1 AND requested_by = 'manager'))
+                      AND created_at > $3
+                ) AS "recent_by_requester!",
+                (
+                    SELECT count(*)
+                    FROM account_manager_grants
+                    WHERE ((managed_user_id = $2 AND requested_by = 'manager')
+                        OR (manager_user_id = $2 AND requested_by = 'managed'))
+                      AND status = 'pending'
+                      AND expires_at > $4
+                ) AS "pending_for_target!",
+                EXISTS (
+                    SELECT 1
+                    FROM account_manager_grants
+                    WHERE ((managed_user_id = $1 AND manager_user_id = $2)
+                        OR (managed_user_id = $2 AND manager_user_id = $1))
+                      AND status = 'pending'
+                      AND expires_at > $4
+                ) AS "pair_pending!"
+            "#,
+            requester.as_ref(),
+            target.as_ref(),
+            since,
+            now,
+        )
+        .fetch_one(&self.pool)
+        .await?;
+
+        let count = |n: i64| u32::try_from(n).unwrap_or(u32::MAX);
+        Ok(RequestLoad {
+            recent_by_requester: count(load.recent_by_requester),
+            pending_for_target: count(load.pending_for_target),
+            pair_pending: load.pair_pending,
+        })
     }
 
     async fn share_team(
@@ -191,7 +261,7 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             VALUES ($1, $2, $3, $4, 'pending', $5)
             ON CONFLICT (managed_user_id, manager_user_id) WHERE status = 'pending' DO NOTHING
             RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
             "#,
             id,
             managed.as_ref(),
@@ -209,7 +279,8 @@ impl AccountManagerRepo for PgAccountManagerRepo {
                     GrantRow,
                     r#"
                     SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                        created_at, claimed_at, last_used_at
+                        created_at, claimed_at, last_used_at, approved_at, access_expires_at,
+                        renewed_at
                     FROM account_manager_grants
                     WHERE managed_user_id = $1
                       AND manager_user_id = $2
@@ -237,7 +308,7 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             GrantRow,
             r#"
             SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
             FROM account_manager_grants
             WHERE id = $1
             "#,
@@ -257,7 +328,7 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             GrantRow,
             r#"
             SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
             FROM account_manager_grants
             WHERE managed_user_id = $1
               AND status IN ('approved', 'active')
@@ -282,7 +353,7 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             GrantRow,
             r#"
             SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
             FROM account_manager_grants
             WHERE (managed_user_id = $1 AND manager_user_id = $2)
                OR (managed_user_id = $2 AND manager_user_id = $1)
@@ -315,12 +386,14 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             GrantRow,
             r#"
             UPDATE account_manager_grants
-            SET status = $2, expires_at = $3
+            SET status = $2,
+                expires_at = $3,
+                approved_at = CASE WHEN $2 = 'approved' THEN $4 END
             WHERE id = $1
               AND status = 'pending'
               AND expires_at > $4
             RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
             "#,
             id,
             status.to_string(),
@@ -337,6 +410,7 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         &self,
         id: Uuid,
         key_hash: &[u8; 32],
+        access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> Result<Option<AccountManagerGrant>, Self::Err> {
         let mut tx = self.pool.begin().await?;
@@ -380,14 +454,19 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             GrantRow,
             r#"
             UPDATE account_manager_grants
-            SET status = 'active', key_hash = $2, expires_at = NULL, claimed_at = $3
+            SET status = 'active',
+                key_hash = $2,
+                expires_at = NULL,
+                claimed_at = $3,
+                access_expires_at = $4
             WHERE id = $1
             RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
             "#,
             id,
             &key_hash[..],
             now,
+            access_expires_at,
         )
         .fetch_one(&mut *tx)
         .await?;
@@ -395,6 +474,32 @@ impl AccountManagerRepo for PgAccountManagerRepo {
         tx.commit().await?;
 
         grant(Some(row))
+    }
+
+    async fn renew(
+        &self,
+        id: Uuid,
+        access_expires_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<AccountManagerGrant>, Self::Err> {
+        let row = sqlx::query_as!(
+            GrantRow,
+            r#"
+            UPDATE account_manager_grants
+            SET access_expires_at = $2, renewed_at = $3
+            WHERE id = $1
+              AND status = 'active'
+            RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
+            "#,
+            id,
+            access_expires_at,
+            now,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+
+        grant(row)
     }
 
     async fn revoke(&self, id: Uuid) -> Result<Option<AccountManagerGrant>, Self::Err> {
@@ -406,7 +511,7 @@ impl AccountManagerRepo for PgAccountManagerRepo {
             WHERE id = $1
               AND status IN ('pending', 'approved', 'active')
             RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,
-                created_at, claimed_at, last_used_at
+                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at
             "#,
             id,
         )

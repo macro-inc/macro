@@ -1018,6 +1018,14 @@ export const storageServiceClient = {
     );
   },
 
+  /** Extend a manager's access for another 30 days; needs the person's own session. */
+  async renewAccountManagerGrant(args: { id: string }) {
+    return await dssFetch<AccountManagerGrant>(
+      `/account-managers/${encodeURIComponent(args.id)}/renewal`,
+      { method: 'POST' }
+    );
+  },
+
   async revokeAccountManagerGrant(args: { id: string }) {
     return await dssFetch<AccountManagerGrant>(
       `/account-managers/${encodeURIComponent(args.id)}`,

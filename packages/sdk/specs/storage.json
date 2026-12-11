@@ -113,6 +113,16 @@
               }
             }
           },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
           "500": {
             "description": "",
             "content": {
@@ -270,6 +280,87 @@
         "tags": ["account-managers"],
         "summary": "End a grant. Either side may withdraw it.",
         "operationId": "revoke_account_manager_grant",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "Grant id.",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AccountManagerGrant"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/account-managers/{id}/renewal": {
+      "post": {
+        "tags": ["account-managers"],
+        "summary": "Extend a manager's access to the caller's account for another 30 days,\nrestoring it if it expired or went idle. Only the managed account renews,\nsigned in with a personal session.",
+        "operationId": "renew_account_manager_grant",
         "parameters": [
           {
             "name": "id",
@@ -38197,6 +38288,11 @@
           "createdAt"
         ],
         "properties": {
+          "approvedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the request was approved."
+          },
           "claimedAt": {
             "type": ["string", "null"],
             "format": "date-time",
@@ -38210,12 +38306,17 @@
           "expiresAt": {
             "type": ["string", "null"],
             "format": "date-time",
-            "description": "When the pending request or unclaimed approval stops being usable."
+            "description": "When this stops being usable: a pending request's or an unclaimed\napproval's window, or active access's absolute expiry."
           },
           "id": {
             "type": "string",
             "format": "uuid",
             "description": "Grant id."
+          },
+          "idleExpiresAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When active access stops working if nobody uses it first; `null`\nunless the grant is active."
           },
           "lastUsedAt": {
             "type": ["string", "null"],
@@ -38240,6 +38341,11 @@
           "managerUserId": {
             "type": "string",
             "description": "The agent account doing the managing."
+          },
+          "renewedAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the managed account last renewed the access."
           },
           "requestedBy": {
             "$ref": "#/components/schemas/AccountManagerRole",

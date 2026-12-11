@@ -131,16 +131,26 @@ async fn a_claim_works_once_and_replaces_the_pairs_earlier_credential(pool: PgPo
     let earlier = open(&repo, Utc::now() + Duration::days(7)).await.grant;
     approve(&repo, earlier.id).await;
     let active = repo
-        .claim(earlier.id, &[1; 32], Utc::now())
+        .claim(
+            earlier.id,
+            &[1; 32],
+            Utc::now() + Duration::days(30),
+            Utc::now(),
+        )
         .await
         .unwrap()
         .unwrap();
     assert_eq!(active.status, AccountManagerGrantStatus::Active);
     assert!(
-        repo.claim(earlier.id, &[2; 32], Utc::now())
-            .await
-            .unwrap()
-            .is_none()
+        repo.claim(
+            earlier.id,
+            &[2; 32],
+            Utc::now() + Duration::days(30),
+            Utc::now()
+        )
+        .await
+        .unwrap()
+        .is_none()
     );
 
     let later = open(&repo, Utc::now() + Duration::days(7)).await.grant;
@@ -150,10 +160,15 @@ async fn a_claim_works_once_and_replaces_the_pairs_earlier_credential(pool: PgPo
     let before_claim = repo.get(earlier.id).await.unwrap().unwrap();
     assert_eq!(before_claim.status, AccountManagerGrantStatus::Active);
 
-    repo.claim(later.id, &[3; 32], Utc::now())
-        .await
-        .unwrap()
-        .unwrap();
+    repo.claim(
+        later.id,
+        &[3; 32],
+        Utc::now() + Duration::days(30),
+        Utc::now(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
 
     let replaced = repo.get(earlier.id).await.unwrap().unwrap();
     assert_eq!(replaced.status, AccountManagerGrantStatus::Revoked);
@@ -168,8 +183,8 @@ async fn racing_claims_issue_exactly_one_credential(pool: PgPool) {
 
     let now = Utc::now();
     let (first, second) = tokio::join!(
-        repo.claim(grant.id, &[5; 32], now),
-        repo.claim(grant.id, &[6; 32], now),
+        repo.claim(grant.id, &[5; 32], now + Duration::days(30), now),
+        repo.claim(grant.id, &[6; 32], now + Duration::days(30), now),
     );
     let first = first.unwrap();
     let second = second.unwrap();
@@ -192,10 +207,15 @@ async fn revoking_clears_the_credential_hash_and_list_hides_it(pool: PgPool) {
     let repo = PgAccountManagerRepo::new(pool.clone());
     let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
     approve(&repo, grant.id).await;
-    repo.claim(grant.id, &[4; 32], Utc::now())
-        .await
-        .unwrap()
-        .unwrap();
+    repo.claim(
+        grant.id,
+        &[4; 32],
+        Utc::now() + Duration::days(30),
+        Utc::now(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
     assert_eq!(repo.list_for_managed(&user(PERSON)).await.unwrap().len(), 1);
 
     repo.revoke(grant.id).await.unwrap().unwrap();
@@ -293,6 +313,130 @@ async fn the_pair_reads_the_newest_grant_from_either_side(pool: PgPool) {
             .unwrap()
             .is_none()
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn approval_is_stamped_and_claimed_access_carries_its_deadlines(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    approve(&repo, grant.id).await;
+    let approved = repo.get(grant.id).await.unwrap().unwrap();
+    assert!(approved.approved_at.is_some());
+
+    let access_expires_at = Utc::now() + Duration::days(30);
+    let claimed = repo
+        .claim(grant.id, &[7; 32], access_expires_at, Utc::now())
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(claimed.status, AccountManagerGrantStatus::Active);
+    assert_eq!(
+        claimed.expires_at.map(|at| at.timestamp_micros()),
+        Some(access_expires_at.timestamp_micros())
+    );
+    assert!(claimed.idle_expires_at.is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn renewing_extends_only_active_access(pool: PgPool) {
+    seed_users(&pool).await;
+    let repo = PgAccountManagerRepo::new(pool);
+    let grant = open(&repo, Utc::now() + Duration::days(7)).await.grant;
+    assert!(
+        repo.renew(grant.id, Utc::now() + Duration::days(30), Utc::now())
+            .await
+            .unwrap()
+            .is_none(),
+        "a pending request isn't renewable"
+    );
+    approve(&repo, grant.id).await;
+    repo.claim(
+        grant.id,
+        &[8; 32],
+        Utc::now() - Duration::days(1),
+        Utc::now(),
+    )
+    .await
+    .unwrap()
+    .unwrap();
+
+    let now = Utc::now();
+    let renewed = repo
+        .renew(grant.id, now + Duration::days(30), now)
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert!(renewed.expires_at.unwrap() > now);
+    assert_eq!(
+        renewed.renewed_at.map(|at| at.timestamp_micros()),
+        Some(now.timestamp_micros())
+    );
+    repo.revoke(grant.id).await.unwrap().unwrap();
+    assert!(
+        repo.renew(grant.id, now + Duration::days(30), now)
+            .await
+            .unwrap()
+            .is_none()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn request_load_counts_recent_requests_and_open_ones_waiting_on_the_target(pool: PgPool) {
+    const OTHER_AGENT: &str = "macro|other-agent@example.com";
+    seed_users(&pool).await;
+    seed(&pool, &[(OTHER_AGENT, true), (OTHER_PERSON, false)]).await;
+    let repo = PgAccountManagerRepo::new(pool);
+    let now = Utc::now();
+    let since = now - Duration::hours(1);
+
+    // The agent asks the person; another agent also asks the person; the
+    // person asks the other agent. A lapsed request to the person counts for
+    // neither the target nor the pair.
+    open(&repo, now + Duration::days(7)).await;
+    repo.open_request(
+        Uuid::now_v7(),
+        &user(PERSON),
+        &user(OTHER_AGENT),
+        AccountManagerRole::Manager,
+        now + Duration::days(7),
+    )
+    .await
+    .unwrap();
+    repo.open_request(
+        Uuid::now_v7(),
+        &user(OTHER_PERSON),
+        &user(AGENT),
+        AccountManagerRole::Managed,
+        now - Duration::minutes(1),
+    )
+    .await
+    .unwrap();
+
+    let agent_to_person = repo
+        .request_load(&user(AGENT), &user(PERSON), since, now)
+        .await
+        .unwrap();
+    assert_eq!(agent_to_person.recent_by_requester, 1);
+    assert_eq!(agent_to_person.pending_for_target, 2);
+    assert!(agent_to_person.pair_pending);
+
+    // The other person's request to the agent lapsed, so it waits on nobody.
+    let person_to_agent = repo
+        .request_load(&user(OTHER_PERSON), &user(AGENT), since, now)
+        .await
+        .unwrap();
+    assert_eq!(person_to_agent.recent_by_requester, 1);
+    assert_eq!(person_to_agent.pending_for_target, 0);
+    assert!(!person_to_agent.pair_pending);
+
+    let later = repo
+        .request_load(&user(AGENT), &user(PERSON), now + Duration::minutes(1), now)
+        .await
+        .unwrap();
+    assert_eq!(later.recent_by_requester, 0);
 }
 
 const OTHER_PERSON: &str = "macro|other-person@example.com";

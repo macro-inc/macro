@@ -95,6 +95,10 @@ where
             "/{id}/token",
             post(claim_account_manager_token_handler::<S, Auth>),
         )
+        .route(
+            "/{id}/renewal",
+            post(renew_account_manager_grant_handler::<S, Auth>),
+        )
         .with_state(state)
 }
 
@@ -124,7 +128,7 @@ fn refuse_program(
 
 /// Whether the caller is a person in their own signed-in session, the only
 /// credential that may make a person's side of a grant (ask to be managed,
-/// approve a manager): not their API key, an API or scoped JWT, a manager's
+/// approve or renew a manager): not their API key, an API or scoped JWT, a manager's
 /// credential or a program. The core decides which side needs it.
 fn sign_in(user: &MacroUserAuthentication) -> CallerSignIn {
     if user.is_human_session() && user.attribution() == CredentialAttribution::Person {
@@ -200,6 +204,7 @@ pub struct AccountManagerGrantParams {
         (status = 400, body = ErrorResponse),
         (status = 401, body = ErrorResponse),
         (status = 403, body = ErrorResponse),
+        (status = 429, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
 )]
@@ -417,6 +422,47 @@ where
     }))
 }
 
+/// Extend a manager's access to the caller's account for another 30 days,
+/// restoring it if it expired or went idle. Only the managed account renews,
+/// signed in with a personal session.
+#[utoipa::path(
+    post,
+    tag = "account-managers",
+    operation_id = "renew_account_manager_grant",
+    path = "/account-managers/{id}/renewal",
+    params(AccountManagerGrantParams),
+    responses(
+        (status = 200, body = AccountManagerGrant),
+        (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
+        (status = 404, body = ErrorResponse),
+        (status = 409, body = ErrorResponse),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+#[tracing::instrument(err, skip_all, fields(grant_id = %params.id))]
+pub async fn renew_account_manager_grant_handler<S, Auth>(
+    State(state): State<AccountManagerRouterState<S, Auth>>,
+    user: MacroAuthorizationExtractor<Auth, AccountHolderOrInternal>,
+    headers: HeaderMap,
+    Path(params): Path<AccountManagerGrantParams>,
+) -> Result<Json<AccountManagerGrant>, AccountManagerApiError>
+where
+    S: AccountManagerService,
+    Auth: MacroAuthorizationService,
+{
+    refuse_program(&user.authorization.user, &headers, Some(params.id))?;
+    let grant = state
+        .service
+        .renew(
+            &user.authorization.user.macro_user_id,
+            params.id,
+            sign_in(&user.authorization.user),
+        )
+        .await?;
+    Ok(Json(grant))
+}
+
 /// End a grant. Either side may withdraw it.
 #[utoipa::path(
     delete,
@@ -463,6 +509,7 @@ impl IntoResponse for AccountManagerApiError {
             AccountManagerError::Forbidden(_) => StatusCode::FORBIDDEN,
             AccountManagerError::Conflict(_) => StatusCode::CONFLICT,
             AccountManagerError::BadRequest(_) => StatusCode::BAD_REQUEST,
+            AccountManagerError::RateLimited(_) => StatusCode::TOO_MANY_REQUESTS,
             AccountManagerError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 

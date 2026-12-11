@@ -24,7 +24,7 @@ import {
   relayRefusalHeader,
 } from '../../context/relay.ts';
 import { maskSecrets } from '../../redaction/index.ts';
-import { missingTokenHeader, revokedHeader } from './config.ts';
+import { expiredHeader, missingTokenHeader, revokedHeader } from './config.ts';
 import type { TokenStore } from './store.ts';
 import {
   checkPerson,
@@ -166,6 +166,18 @@ const scrubbedResponseHeaders = (upstream: Headers, token: string): Headers => {
 const isTerminal = (status: GrantStatus): boolean =>
   status === 'declined' || status === 'revoked' || status === 'expired';
 
+/**
+ * Claimed access that expired (30 days from approval, or a week unused). Unlike
+ * a revocation it isn't over: once the person renews it, the same token works
+ * again, so its stored token is kept.
+ */
+const isLapsedAccess = (grant: GrantSnapshot): boolean =>
+  grant.status === 'expired' && grant.claimedAt !== null;
+
+/** What the person does to bring lapsed access back. */
+const renewHint = (person: string): string =>
+  `Ask ${person} to renew it in Macro (Settings → Account Managers, or Renew on the account manager card in your DM); the stored token works again once they do. Access lasts 30 days from approval and stops after a week unused.`;
+
 /** Whether any path segment could climb out of the target service's own base URL. */
 const hasPathTraversal = (segments: readonly string[]): boolean =>
   segments.some(
@@ -183,6 +195,7 @@ const toView = (grant: GrantSnapshot, ready: boolean): ManagedAccountGrant => ({
   claimedAt: grant.claimedAt,
   lastUsedAt: grant.lastUsedAt,
   ready,
+  accessExpired: isLapsedAccess(grant),
 });
 
 const safeError = (error: unknown, token?: string): Error => {
@@ -290,6 +303,7 @@ export const accountManagerRuntime = ({
   /** Syncs local store against a grant snapshot and returns whether this process holds a usable token for it. */
   const readyFor = async (grant: GrantSnapshot): Promise<boolean> => {
     const stored = await heldToken(grant.managedUserId);
+    if (isLapsedAccess(grant)) return false;
     if (isTerminal(grant.status)) {
       if (stored !== undefined && stored.grantId === grant.id) {
         await store.remove(grant.managedUserId, grant.id);
@@ -589,6 +603,10 @@ export const accountManagerRuntime = ({
             })
             .with('declined', 'revoked', 'expired', async (ended) => {
               await readyFor(grant);
+              if (isLapsedAccess(grant))
+                throw new Error(
+                  `your access to ${grant.managedUserId}'s account (grant ${grant.id}) expired. ${renewHint(grant.managedUserId)}`
+                );
               throw new Error(
                 `this account-manager grant for ${grant.managedUserId} is ${ended} and cannot be claimed`
               );
@@ -757,6 +775,31 @@ export const accountManagerRuntime = ({
     });
   };
 
+  /**
+   * Why Macro refused a managed call with 401, checked against the grant under
+   * the person's lock: still `active` (an operation-level 401, or a status
+   * lookup that failed), `expired` (kept: renewal revives the token), or
+   * `revoked` (the stored token is dropped).
+   */
+  const settleUnauthorized = (
+    person: string,
+    grantId: string
+  ): Promise<'active' | 'expired' | 'revoked'> =>
+    withPersonLock(person, async () => {
+      try {
+        const grant = await backend.byId(grantId);
+        if (grant !== undefined && grant.status === 'active') return 'active';
+        if (grant !== undefined && isLapsedAccess(grant)) return 'expired';
+        await store.remove(person, grantId);
+        clearPending(person, grantId);
+        return 'revoked';
+      } catch {
+        // Transient status lookup failure: preserve the token rather than
+        // permanently losing an active one-time credential.
+        return 'active';
+      }
+    });
+
   const proxy = async ({
     person,
     service,
@@ -858,21 +901,24 @@ export const accountManagerRuntime = ({
         // downstream endpoints return 401 for operation-level authorization
         // even while the managed account's grant is still active.
         if (upstream.status === 401) {
-          const confirmedRevoked = await withPersonLock(checked, async () => {
-            try {
-              const grant = await backend.byId(stored.grantId);
-              if (grant !== undefined && grant.status === 'active')
-                return false;
-              await store.remove(checked, stored.grantId);
-              clearPending(checked, stored.grantId);
-              return true;
-            } catch {
-              // Transient status lookup failure: preserve the token rather than
-              // permanently losing an active one-time credential.
-              return false;
-            }
-          });
-          if (confirmedRevoked) {
+          const ended = await settleUnauthorized(checked, stored.grantId);
+          if (ended === 'expired') {
+            span.set('account_manager.outcome', 'expired_401');
+            log({
+              op: 'proxy',
+              person: checked,
+              grantId: stored.grantId,
+              service,
+              outcome: 'expired_401',
+            });
+            return Response.json(
+              {
+                message: `Your access to ${checked}'s Macro account expired. ${renewHint(checked)}`,
+              },
+              { status: 401, headers: { [expiredHeader]: '1' } }
+            );
+          }
+          if (ended === 'revoked') {
             span.set('account_manager.outcome', 'revoked_401');
             log({
               op: 'proxy',

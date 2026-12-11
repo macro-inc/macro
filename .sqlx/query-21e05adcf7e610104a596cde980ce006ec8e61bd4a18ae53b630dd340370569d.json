@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE account_manager_grants\n            SET status = 'revoked', key_hash = NULL, expires_at = NULL\n            WHERE id = $1\n              AND status IN ('pending', 'approved', 'active')\n            RETURNING id, managed_user_id, manager_user_id, requested_by, status, expires_at,\n                created_at, claimed_at, last_used_at\n            ",
+  "query": "\n            SELECT id, managed_user_id, manager_user_id, requested_by, status, expires_at,\n                created_at, claimed_at, last_used_at, approved_at, access_expires_at, renewed_at\n            FROM account_manager_grants\n            WHERE (managed_user_id = $1 AND manager_user_id = $2)\n               OR (managed_user_id = $2 AND manager_user_id = $1)\n            ORDER BY created_at DESC, id DESC\n            LIMIT 1\n            ",
   "describe": {
     "columns": [
       {
@@ -47,11 +47,27 @@
         "ordinal": 8,
         "name": "last_used_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "approved_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 10,
+        "name": "access_expires_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 11,
+        "name": "renewed_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
@@ -63,8 +79,11 @@
       true,
       false,
       true,
+      true,
+      true,
+      true,
       true
     ]
   },
-  "hash": "686866c771d5515d3619ac9201bdd6db3f78ec66cabf2a4642b713142848ed0e"
+  "hash": "21e05adcf7e610104a596cde980ce006ec8e61bd4a18ae53b630dd340370569d"
 }

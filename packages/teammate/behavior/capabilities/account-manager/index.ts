@@ -113,6 +113,8 @@ export const revokeAccountAccess = async (
  * (`macro|...`). Your running process holds and attaches the claimed token on
  * each request; your script never sees it. If access was revoked (HTTP 401),
  * the stored token is dropped automatically and the call throws a clear error.
+ * If access expired (HTTP 401 saying so), the token is kept: ask the person to
+ * renew it in Macro, and it works again.
  * Always tell people plainly whose Macro account you acted in.
  */
 export const managedMacro = async (

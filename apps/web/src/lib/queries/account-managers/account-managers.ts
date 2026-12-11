@@ -94,6 +94,14 @@ export function useClaimAccountManagerTokenMutation() {
   }));
 }
 
+export function useRenewAccountManagerGrantMutation() {
+  return useMutation(() => ({
+    mutationFn: (vars: { id: string }) =>
+      throwOnErr(() => storageServiceClient.renewAccountManagerGrant(vars)),
+    onSuccess: storeGrant,
+  }));
+}
+
 export function useRevokeAccountManagerGrantMutation() {
   return useMutation(() => ({
     mutationFn: (vars: { id: string }) =>

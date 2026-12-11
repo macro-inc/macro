@@ -26,8 +26,8 @@ Not here: authenticating with a manager credential → `macro_authorization`
 - The manager is always an agent and the managed account always a person:
   no chains, and no message can talk an agent into giving up its own account.
   Whichever side didn't ask responds; a manager may accept with its API key.
-- The person's side (asking to be managed, approving) needs their own
-  signed-in session (`CallerSignIn::PersonalSession`: `Session` origin, no
+- The person's side (asking to be managed, approving, renewing) needs
+  their session (`CallerSignIn::PersonalSession`: `Session` origin, no
   program attribution); their API key, an API JWT or a program can't. The
   agent's side (asking, accepting, claiming) uses its own API key. Declining
   stays open to any credential.
@@ -46,4 +46,4 @@ Not here: authenticating with a manager credential → `macro_authorization`
 - Revocation stops the credential at once (open streams and gateway sockets
   re-check every minute) but undoes nothing, so lasting, money-moving or
   permanent routes refuse a manager (`NotAccountManager`; see
-  `macro_authorization`).
+  `macro_authorization`). Expiry, renewal, request limits: [`core`](core/AGENTS.md).

@@ -141,6 +141,10 @@ export type AccountManagerDecision = 'approve' | 'decline';
  */
 export type AccountManagerGrant = {
     /**
+     * When the request was approved.
+     */
+    approvedAt?: string | null;
+    /**
      * When the manager claimed the credential.
      */
     claimedAt?: string | null;
@@ -149,13 +153,19 @@ export type AccountManagerGrant = {
      */
     createdAt: string;
     /**
-     * When the pending request or unclaimed approval stops being usable.
+     * When this stops being usable: a pending request's or an unclaimed
+     * approval's window, or active access's absolute expiry.
      */
     expiresAt?: string | null;
     /**
      * Grant id.
      */
     id: string;
+    /**
+     * When active access stops working if nobody uses it first; `null`
+     * unless the grant is active.
+     */
+    idleExpiresAt?: string | null;
     /**
      * When the credential was last used, to the minute.
      */
@@ -169,6 +179,10 @@ export type AccountManagerGrant = {
      * The agent account doing the managing.
      */
     managerUserId: string;
+    /**
+     * When the managed account last renewed the access.
+     */
+    renewedAt?: string | null;
     /**
      * The side that asked.
      */
@@ -31649,6 +31663,7 @@ export type RequestAccountManagerErrors = {
     400: ErrorResponse;
     401: ErrorResponse;
     403: ErrorResponse;
+    429: ErrorResponse;
     500: ErrorResponse;
 };
 
@@ -31741,6 +31756,34 @@ export type GetAccountManagerGrantResponses = {
 };
 
 export type GetAccountManagerGrantResponse = GetAccountManagerGrantResponses[keyof GetAccountManagerGrantResponses];
+
+export type RenewAccountManagerGrantData = {
+    body?: never;
+    path: {
+        /**
+         * Grant id.
+         */
+        id: string;
+    };
+    query?: never;
+    url: '/account-managers/{id}/renewal';
+};
+
+export type RenewAccountManagerGrantErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    409: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type RenewAccountManagerGrantError = RenewAccountManagerGrantErrors[keyof RenewAccountManagerGrantErrors];
+
+export type RenewAccountManagerGrantResponses = {
+    200: AccountManagerGrant;
+};
+
+export type RenewAccountManagerGrantResponse = RenewAccountManagerGrantResponses[keyof RenewAccountManagerGrantResponses];
 
 export type RespondToAccountManagerRequestData = {
     body: RespondToAccountManagerRequestBody;

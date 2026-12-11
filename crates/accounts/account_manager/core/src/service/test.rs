@@ -6,7 +6,10 @@ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use uuid::Uuid;
 
 use super::*;
-use crate::models::AccountManagerProfile;
+use crate::models::{
+    AccountManagerProfile, IDLE_WINDOW, PENDING_PER_TARGET, REQUEST_WINDOW, REQUESTS_PER_WINDOW,
+    RequestLoad,
+};
 use crate::ports::OpenedRequest;
 
 fn user(id: &'static str) -> MacroUserIdStr<'static> {
@@ -40,10 +43,23 @@ impl FakeRepo {
     }
 
     fn expire(&self, id: Uuid) {
-        let mut grants = self.grants.lock().unwrap();
-        let grant = grants.iter_mut().find(|grant| grant.id == id).unwrap();
-        grant.expires_at = Some(Utc::now() - Duration::minutes(1));
+        self.edit(id, |grant| {
+            grant.expires_at = Some(Utc::now() - Duration::minutes(1));
+        });
     }
+
+    fn edit(&self, id: Uuid, change: impl FnOnce(&mut AccountManagerGrant)) {
+        let mut grants = self.grants.lock().unwrap();
+        change(grants.iter_mut().find(|grant| grant.id == id).unwrap());
+    }
+
+    fn insert(&self, grant: AccountManagerGrant) {
+        self.grants.lock().unwrap().push(grant);
+    }
+}
+
+fn is_requester(grant: &AccountManagerGrant, user: &MacroUserIdStr<'_>) -> bool {
+    grant.role_of(user) == Some(grant.requested_by)
 }
 
 impl AccountManagerRepo for FakeRepo {
@@ -54,6 +70,35 @@ impl AccountManagerRepo for FakeRepo {
             "macro|agent@example.com" | "macro|agent2@example.com" => Some(true),
             "macro|person@example.com" | "macro|person2@example.com" => Some(false),
             _ => None,
+        })
+    }
+
+    async fn request_load(
+        &self,
+        requester: &MacroUserIdStr<'_>,
+        target: &MacroUserIdStr<'_>,
+        since: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<RequestLoad, FakeError> {
+        let grants = self.grants.lock().unwrap();
+        let pending = |grant: &&AccountManagerGrant| {
+            grant.status == AccountManagerGrantStatus::Pending
+                && grant.expires_at.is_some_and(|at| at > now)
+        };
+        Ok(RequestLoad {
+            recent_by_requester: grants
+                .iter()
+                .filter(|grant| is_requester(grant, requester) && grant.created_at > since)
+                .count() as u32,
+            pending_for_target: grants
+                .iter()
+                .filter(pending)
+                .filter(|grant| grant.responder().as_ref() == target.as_ref())
+                .count() as u32,
+            pair_pending: grants
+                .iter()
+                .filter(pending)
+                .any(|grant| grant.role_of(requester).is_some() && grant.role_of(target).is_some()),
         })
     }
 
@@ -112,7 +157,10 @@ impl AccountManagerRepo for FakeRepo {
             requested_by,
             status: AccountManagerGrantStatus::Pending,
             expires_at: Some(expires_at),
+            idle_expires_at: None,
             created_at: Utc::now(),
+            approved_at: None,
+            renewed_at: None,
             claimed_at: None,
             last_used_at: None,
             manager_profile: None,
@@ -183,6 +231,7 @@ impl AccountManagerRepo for FakeRepo {
             AccountManagerDecision::Approve => {
                 grant.status = AccountManagerGrantStatus::Approved;
                 grant.expires_at = Some(claim_expires_at);
+                grant.approved_at = Some(now);
             }
             AccountManagerDecision::Decline => {
                 grant.status = AccountManagerGrantStatus::Declined;
@@ -196,6 +245,7 @@ impl AccountManagerRepo for FakeRepo {
         &self,
         id: Uuid,
         _key_hash: &[u8; 32],
+        access_expires_at: DateTime<Utc>,
         now: DateTime<Utc>,
     ) -> Result<Option<AccountManagerGrant>, FakeError> {
         let mut grants = self.grants.lock().unwrap();
@@ -207,8 +257,26 @@ impl AccountManagerRepo for FakeRepo {
             return Ok(None);
         };
         grant.status = AccountManagerGrantStatus::Active;
-        grant.expires_at = None;
+        grant.expires_at = Some(access_expires_at);
         grant.claimed_at = Some(now);
+        Ok(Some(grant.clone()))
+    }
+
+    async fn renew(
+        &self,
+        id: Uuid,
+        access_expires_at: DateTime<Utc>,
+        now: DateTime<Utc>,
+    ) -> Result<Option<AccountManagerGrant>, FakeError> {
+        let mut grants = self.grants.lock().unwrap();
+        let Some(grant) = grants
+            .iter_mut()
+            .find(|grant| grant.id == id && grant.status == AccountManagerGrantStatus::Active)
+        else {
+            return Ok(None);
+        };
+        grant.expires_at = Some(access_expires_at);
+        grant.renewed_at = Some(now);
         Ok(Some(grant.clone()))
     }
 
@@ -734,6 +802,299 @@ async fn a_lapsed_request_reads_as_expired_in_the_pair() {
         .unwrap();
 
     assert_eq!(pair.status, AccountManagerGrantStatus::Expired);
+}
+
+fn past_request(
+    manager: &'static str,
+    managed: &'static str,
+    status: AccountManagerGrantStatus,
+) -> AccountManagerGrant {
+    AccountManagerGrant {
+        id: Uuid::now_v7(),
+        managed_user_id: user(managed),
+        manager_user_id: user(manager),
+        requested_by: AccountManagerRole::Manager,
+        status,
+        expires_at: (status == AccountManagerGrantStatus::Pending)
+            .then(|| Utc::now() + Duration::days(1)),
+        idle_expires_at: None,
+        created_at: Utc::now() - Duration::minutes(5),
+        approved_at: None,
+        renewed_at: None,
+        claimed_at: None,
+        last_used_at: None,
+        manager_profile: None,
+    }
+}
+
+async fn active_grant() -> (
+    AccountManagerServiceImpl<FakeRepo, FakeDelivery>,
+    FakeRepo,
+    AccountManagerGrant,
+) {
+    let (service, repo, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+    service
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
+        .await
+        .unwrap();
+    let claimed = service.claim(&user(AGENT), grant.id).await.unwrap();
+    (service, repo, claimed.grant)
+}
+
+#[tokio::test]
+async fn an_approval_waits_a_day_for_its_claim() {
+    let (service, _, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    let approved = service
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
+        .await
+        .unwrap();
+
+    let window = approved.expires_at.unwrap() - approved.approved_at.unwrap();
+    assert_eq!(window, Duration::hours(24));
+}
+
+#[tokio::test]
+async fn claimed_access_lasts_thirty_days_from_approval_and_carries_an_idle_deadline() {
+    let (_, _, grant) = active_grant().await;
+
+    assert_eq!(grant.status, AccountManagerGrantStatus::Active);
+    assert_eq!(
+        grant.expires_at.unwrap() - grant.approved_at.unwrap(),
+        Duration::days(30)
+    );
+    assert_eq!(
+        grant.idle_expires_at.unwrap() - grant.claimed_at.unwrap(),
+        Duration::days(7)
+    );
+}
+
+#[tokio::test]
+async fn lapsed_access_reads_as_expired_stays_listed_and_its_owner_renews_it() {
+    let (service, repo, grant) = active_grant().await;
+    repo.expire(grant.id);
+
+    let listed = service.list_managers(&user(PERSON)).await.unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].status, AccountManagerGrantStatus::Expired);
+
+    let by_manager = service.renew(&user(AGENT), grant.id, SESSION).await;
+    let by_stranger = service.renew(&user(PERSON_2), grant.id, SESSION).await;
+    assert!(matches!(by_manager, Err(AccountManagerError::Forbidden(_))));
+    assert!(matches!(by_stranger, Err(AccountManagerError::NotFound)));
+
+    let renewed = service
+        .renew(&user(PERSON), grant.id, SESSION)
+        .await
+        .unwrap();
+    assert_eq!(renewed.status, AccountManagerGrantStatus::Active);
+    assert!(renewed.expires_at.unwrap() > Utc::now() + Duration::days(29));
+}
+
+#[tokio::test]
+async fn idle_access_reads_as_expired_until_renewed() {
+    let (service, repo, grant) = active_grant().await;
+    let long_ago = Utc::now() - IDLE_WINDOW - Duration::minutes(1);
+    repo.edit(grant.id, |grant| {
+        grant.claimed_at = Some(long_ago);
+        grant.last_used_at = Some(long_ago);
+    });
+
+    let idle = service.get(&user(PERSON), grant.id).await.unwrap();
+    assert_eq!(idle.status, AccountManagerGrantStatus::Expired);
+
+    let renewed = service
+        .renew(&user(PERSON), grant.id, SESSION)
+        .await
+        .unwrap();
+    assert_eq!(renewed.status, AccountManagerGrantStatus::Active);
+    assert!(renewed.idle_expires_at.unwrap() > Utc::now() + Duration::days(6));
+}
+
+#[tokio::test]
+async fn revoked_access_cannot_be_renewed() {
+    let (service, _, grant) = active_grant().await;
+    service.revoke(&user(PERSON), grant.id).await.unwrap();
+
+    let renewed = service.renew(&user(PERSON), grant.id, SESSION).await;
+
+    assert!(matches!(renewed, Err(AccountManagerError::Conflict(_))));
+}
+
+#[tokio::test]
+async fn renewing_needs_the_persons_session_and_a_shared_team() {
+    let (service, repo, grant) = active_grant().await;
+    repo.expire(grant.id);
+
+    let by_key = service.renew(&user(PERSON), grant.id, KEY).await;
+    assert!(matches!(
+        by_key,
+        Err(AccountManagerError::Forbidden(NEEDS_SESSION))
+    ));
+
+    repo.part(AGENT, PERSON);
+    let parted = service.renew(&user(PERSON), grant.id, SESSION).await;
+    assert!(matches!(
+        parted,
+        Err(AccountManagerError::Forbidden(NOT_TEAMMATES))
+    ));
+    assert_eq!(repo.status(grant.id), AccountManagerGrantStatus::Active);
+}
+
+#[tokio::test]
+async fn a_lapsed_unclaimed_approval_drops_off_the_list() {
+    let (service, repo, _) = service();
+    let grant = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+    service
+        .respond(
+            &user(PERSON),
+            grant.id,
+            AccountManagerDecision::Approve,
+            SESSION,
+        )
+        .await
+        .unwrap();
+    repo.expire(grant.id);
+
+    let listed = service.list_managers(&user(PERSON)).await.unwrap();
+
+    assert!(listed.is_empty());
+}
+
+#[tokio::test]
+async fn a_requester_over_its_hourly_limit_is_refused_without_a_post() {
+    let (service, repo, delivery) = service();
+    for _ in 0..REQUESTS_PER_WINDOW {
+        repo.insert(past_request(
+            AGENT,
+            PERSON_2,
+            AccountManagerGrantStatus::Revoked,
+        ));
+    }
+
+    let refused = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await;
+
+    assert!(matches!(refused, Err(AccountManagerError::RateLimited(_))));
+    assert!(delivery.posts.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn requests_older_than_the_window_do_not_count() {
+    let (service, repo, _) = service();
+    for _ in 0..REQUESTS_PER_WINDOW {
+        let mut old = past_request(AGENT, PERSON_2, AccountManagerGrantStatus::Revoked);
+        old.created_at = Utc::now() - REQUEST_WINDOW - Duration::minutes(1);
+        repo.insert(old);
+    }
+
+    service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_target_with_too_many_waiting_requests_is_refused() {
+    let (service, repo, _) = service();
+    for _ in 0..PENDING_PER_TARGET {
+        repo.insert(past_request(
+            AGENT_2,
+            PERSON,
+            AccountManagerGrantStatus::Pending,
+        ));
+    }
+
+    let refused = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await;
+
+    assert!(matches!(refused, Err(AccountManagerError::RateLimited(_))));
+}
+
+#[tokio::test]
+async fn asking_again_for_a_pending_request_is_never_limited() {
+    let (service, repo, _) = service();
+    let first = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+    for _ in 0..REQUESTS_PER_WINDOW {
+        repo.insert(past_request(
+            AGENT,
+            PERSON_2,
+            AccountManagerGrantStatus::Revoked,
+        ));
+    }
+
+    let again = service
+        .request(
+            &user(AGENT),
+            &user(PERSON),
+            AccountManagerRole::Manager,
+            KEY,
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(again.id, first.id);
 }
 
 #[tokio::test]
