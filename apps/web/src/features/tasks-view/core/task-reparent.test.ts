@@ -7,6 +7,7 @@ import { describe, expect, it } from 'vitest';
 import { boardEntity, boardProperty } from '../tests/task-board-fixture';
 import {
   type TaskDropRow,
+  taskDropColumn,
   taskDropLines,
   taskDropPlace,
   taskGhosts,
@@ -177,6 +178,41 @@ describe('taskDropPlace', () => {
       parentId: 'elsewhere',
       depth: 0,
     });
+  });
+});
+
+describe('taskDropColumn', () => {
+  // Columns 40px wide from x = 100: column 1 runs from 140 to 180.
+  const column = (pointerX: number, previous?: number) =>
+    taskDropColumn(pointerX, 100, 40, previous);
+
+  it('picks the column under the pointer when none was picked', () => {
+    expect(column(100)).toBe(0);
+    expect(column(139)).toBe(0);
+    expect(column(140)).toBe(1);
+    expect(column(90)).toBe(-1);
+  });
+
+  it('keeps the picked column until the pointer is a quarter column past its border', () => {
+    // Column 1's borders are at 140 and 180; a quarter column is 10px.
+    expect(column(131, 1)).toBe(1);
+    expect(column(189, 1)).toBe(1);
+    expect(column(129, 1)).toBe(0);
+    expect(column(190, 1)).toBe(2);
+  });
+
+  it('does not flip between two columns while the pointer wobbles on their border', () => {
+    let picked = column(141);
+    const picks = [138, 142, 136, 144, 139].map((x) => {
+      picked = column(x, picked);
+      return picked;
+    });
+    expect(picks).toEqual([1, 1, 1, 1, 1]);
+  });
+
+  it('moves straight to a column far from the picked one', () => {
+    expect(column(300, 1)).toBe(5);
+    expect(column(100, 5)).toBe(0);
   });
 });
 

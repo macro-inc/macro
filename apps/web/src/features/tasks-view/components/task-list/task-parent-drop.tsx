@@ -1,5 +1,6 @@
 import { removeValue } from '@app/lib/signals/store-array-updaters';
 import { createFlip } from '@app/util/flip';
+import { settledDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   draggedSelectionClearer,
@@ -24,6 +25,7 @@ import {
 } from 'solid-js';
 import {
   type TaskDropLine,
+  taskDropColumn,
   taskDropLines,
   taskDropPlace,
   taskGhosts,
@@ -95,6 +97,12 @@ const sameGhosts = (a: readonly Ghost[], b: readonly Ghost[]) =>
       })
     );
   });
+
+/**
+ * How long, in milliseconds, the pointer rests on a drop before the list
+ * shows it: longer than the pointer takes to cross a row in a fast move.
+ */
+const DROP_SETTLE_MS = 100;
 
 const ghostRow = (
   entity: TaskRow['entity'],
@@ -169,14 +177,22 @@ function createTaskParentDrop(): TaskParentDrop | undefined {
     });
   });
 
-  /** The indent column under the pointer: 0 is the top level's. */
-  const columnAt = (over: HoveredRow | undefined) => {
+  /**
+   * The indent column under the pointer: 0 is the top level's. `previous`
+   * is the column picked before, which the pick keeps near its border.
+   */
+  const columnAt = (over: HoveredRow | undefined, previous?: number) => {
     const pointerX = dnd.active.sensor?.coordinates.current.x;
     // Without a measured column the pick is the row itself, as the parent.
     if (!over || pointerX === undefined || over.columnWidth <= 0) {
       return Number.POSITIVE_INFINITY;
     }
-    return Math.floor((pointerX - over.columnsLeft) / over.columnWidth);
+    return taskDropColumn(
+      pointerX,
+      over.columnsLeft,
+      over.columnWidth,
+      previous !== undefined && Number.isFinite(previous) ? previous : undefined
+    );
   };
 
   /** What a drop of `data` does while the pointer is over `over`, in `column`. */
@@ -209,23 +225,44 @@ function createTaskParentDrop(): TaskParentDrop | undefined {
     };
   };
   type Drop = NonNullable<ReturnType<typeof dropAt>>;
+  /** Two drops of the same tasks that put them in the same place. */
+  const sameDrop = (a: Drop, b: Drop) =>
+    a.parentId === b.parentId &&
+    a.depth === b.depth &&
+    a.hoveredIndex === b.hoveredIndex &&
+    a.moved.length === b.moved.length &&
+    a.moved.every((task, at) => task === b.moved[at]) &&
+    a.dragged.size === b.dragged.size &&
+    [...a.dragged].every(([id, task]) => b.dragged.get(id) === task);
 
   // Its own memo: the pending drop changes only when the pointer crosses
   // into another column, not on every move.
-  const column = createMemo(() => columnAt(hovered()));
-  const pendingDrop = createMemo<Drop | undefined>((shown) => {
-    // Released: the drop shows as it was until `onDragEnd` has handled it.
-    if (!dnd.active.draggable && hovered()) return shown;
-    return dropAt(dnd.active.draggable?.data, hovered(), column());
-  });
+  const column = createMemo((previous: number | undefined) =>
+    columnAt(hovered(), previous)
+  );
+  const pendingDrop = createMemo<Drop | undefined>(
+    (shown) => {
+      // Released: the drop shows as it was until `onDragEnd` has handled it.
+      if (!dnd.active.draggable && hovered()) return shown;
+      return dropAt(dnd.active.draggable?.data, hovered(), column());
+    },
+    undefined,
+    { equals: (a, b) => a === b || (!!a && !!b && sameDrop(a, b)) }
+  );
   /**
-   * The drop the list shows: the one where the pointer is, or the one that
-   * was just made, until the list shows its tasks under their new parent.
-   * So a ghost stays until its task takes its place.
+   * The pending drop once the pointer has rested on it. While the pointer
+   * crosses rows or columns fast, the ghosts and the rows stay where they
+   * are. A release does not wait: `onDragEnd` drops where the pointer is.
+   */
+  const settledDrop = settledDependent(pendingDrop, DROP_SETTLE_MS, sameDrop);
+  /**
+   * The drop the list shows: the settled one, or the one that was just made,
+   * until the list shows its tasks under their new parent. So a ghost stays
+   * until its task takes its place.
    */
   const shownDrop = createMemo(() => {
-    const pending = pendingDrop();
-    if (pending) return pending;
+    const settled = settledDrop();
+    if (settled) return settled;
     const drop = landing();
     const hasLanded = drop?.moved.every((task) => {
       const shown = loadedTasks().get(task.id);
@@ -238,7 +275,7 @@ function createTaskParentDrop(): TaskParentDrop | undefined {
     // The drag is over, so the drop is worked out again from where it ended.
     const over = hovered();
     const data = draggable.data;
-    const dropped = dropAt(data, over, columnAt(over));
+    const dropped = dropAt(data, over, columnAt(over, column()));
     if (!dropped || dropped.moved.length === 0 || !isEntityDragData(data)) {
       setHovered(undefined);
       return;

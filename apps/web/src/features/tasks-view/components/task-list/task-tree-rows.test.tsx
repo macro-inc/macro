@@ -1031,25 +1031,30 @@ it('shows a ghost of the dragged task right under the row the pointer is on, not
   );
 
   await list.drag('late', 'parent', { hold: true });
-  expect(list.rowsAndGhosts()).toEqual([
-    rowOf('early'),
-    rowOf('parent'),
-    'ghost of late',
-    rowOf('child'),
-    rowOf('late'),
-  ]);
+  // The list shows a drop once the pointer rests on it.
+  await waitFor(() =>
+    expect(list.rowsAndGhosts()).toEqual([
+      rowOf('early'),
+      rowOf('parent'),
+      'ghost of late',
+      rowOf('child'),
+      rowOf('late'),
+    ])
+  );
   expect(list.dropLine()).toBe('moves on ghost of late');
   fireEvent.mouseUp(window, { button: 0 });
 
   // In the first column of `parent`: a top-level task, after all of `parent`.
   await list.drag('child', 'parent', { column: 0, hold: true });
-  expect(list.rowsAndGhosts()).toEqual([
-    rowOf('early'),
-    rowOf('parent'),
-    rowOf('child'),
-    'ghost of child',
-    rowOf('late'),
-  ]);
+  await waitFor(() =>
+    expect(list.rowsAndGhosts()).toEqual([
+      rowOf('early'),
+      rowOf('parent'),
+      rowOf('child'),
+      'ghost of child',
+      rowOf('late'),
+    ])
+  );
 });
 
 it('marks the dragged row, with no ghost, while a drop would change nothing', async () => {
@@ -1058,7 +1063,9 @@ it('marks the dragged row, with no ghost, while a drop would change nothing', as
   // Right of every column on its own subtask: it stays under its parent.
   await list.drag('child', 'grandchild', { hold: true });
 
-  expect(list.rowsAndGhosts()).toEqual(FAMILY_ROWS.slice(1));
+  await waitFor(() =>
+    expect(list.rowsAndGhosts()).toEqual(FAMILY_ROWS.slice(1))
+  );
   // The line runs down the dragged task and the subtask under it.
   expect(list.dropLine()).toBe(
     `stays on ${rowOf('child')}, ${rowOf('grandchild')}`
@@ -1070,11 +1077,13 @@ it('shows the subtasks of a dragged task under its ghost, with one line down all
 
   await list.drag('child', 'other', { hold: true });
 
-  expect(list.rowsAndGhosts()).toEqual([
-    ...FAMILY_ROWS.slice(1),
-    'ghost of child',
-    'ghost of grandchild',
-  ]);
+  await waitFor(() =>
+    expect(list.rowsAndGhosts()).toEqual([
+      ...FAMILY_ROWS.slice(1),
+      'ghost of child',
+      'ghost of grandchild',
+    ])
+  );
   expect(list.dropLine()).toBe('moves on ghost of child, ghost of grandchild');
   fireEvent.mouseUp(window, { button: 0 });
 
@@ -1103,11 +1112,13 @@ it('makes a subtask a top-level task when it is dropped in the first column', as
   const list = await mountTaskList(FAMILY, 'tree');
 
   await list.drag('grandchild', 'child', { column: 0, hold: true });
-  expect(list.rowsAndGhosts()).toEqual([
-    ...FAMILY_ROWS.slice(1, 4),
-    'ghost of grandchild',
-    rowOf('other'),
-  ]);
+  await waitFor(() =>
+    expect(list.rowsAndGhosts()).toEqual([
+      ...FAMILY_ROWS.slice(1, 4),
+      'ghost of grandchild',
+      rowOf('other'),
+    ])
+  );
   fireEvent.mouseUp(window, { button: 0 });
 
   await waitFor(() =>

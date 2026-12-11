@@ -79,6 +79,34 @@ export function taskDropPlace(
   return { parentId: depth === 0 ? undefined : chain[depth - 1], depth };
 }
 
+/**
+ * How far past the border between two indent columns, as a share of a
+ * column, the pointer goes before the pick moves to the other column.
+ */
+const COLUMN_HYSTERESIS = 0.25;
+
+/**
+ * The indent column under the pointer at `pointerX`, for columns that start
+ * at `columnsLeft` and are `columnWidth` wide. Column 0 is the top level's.
+ *
+ * `previous` is the column picked last. The pick stays on it until the
+ * pointer is a quarter column past its border, so a pointer that rests on a
+ * border does not flip the drop between two depths.
+ */
+export function taskDropColumn(
+  pointerX: number,
+  columnsLeft: number,
+  columnWidth: number,
+  previous?: number
+): number {
+  const at = (pointerX - columnsLeft) / columnWidth;
+  const keepsPrevious =
+    previous !== undefined &&
+    at >= previous - COLUMN_HYSTERESIS &&
+    at < previous + 1 + COLUMN_HYSTERESIS;
+  return keepsPrevious ? previous : Math.floor(at);
+}
+
 /** A task row of the tree layout, as a drop reads it. */
 export type TaskDropRow = { taskId: string; depth: number };
 

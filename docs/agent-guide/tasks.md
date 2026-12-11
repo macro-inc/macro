@@ -973,7 +973,12 @@ What to check in Tree:
   was on still counts. A drop outside the list, or **Esc**, moves nothing.
 - **Motion.** A ghost glides from one place to the next when the pointer
   picks another place, and its content and line slide sideways when only the
-  depth changes. After a drop the ghost stays until the list shows the task
+  depth changes. The list shows a new place only once the pointer has rested
+  on it for 100ms, so while the pointer crosses rows or columns fast, no row
+  moves. A pointer must be a quarter column past the border between two
+  indent columns before the depth changes. A release does not wait: the drop
+  is where the pointer is, even when the ghost is still elsewhere. After a
+  drop the ghost stays until the list shows the task
   under its new parent. The task's rows then start where the ghost was and
   glide to where the sort order puts them, and the rows around them glide to
   their new places. A glide takes 120ms and changes only a transform. A move

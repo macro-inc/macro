@@ -253,6 +253,13 @@ declare global {
     taskTreeLongestGlide?: number;
     /** What `watchFrames` saw in the frames since the page opened. */
     taskTreeFrames?: { mostGhosts: number; seeThroughGlides: number };
+    /** What `watchMoves` counted since it started; `on` until it stops. */
+    taskTreeMoves?: {
+      ghostMoves: number;
+      rowMoves: number;
+      frames: number;
+      on: boolean;
+    };
   }
 }
 
@@ -619,6 +626,160 @@ test('fast moves over many rows keep one ghost under the pointer, and gliding ro
 
   await page.keyboard.press('Escape');
   await expect(dropLine(page)).toHaveCount(0);
+});
+
+/**
+ * Notes, in every frame, where the list's rows and ghosts are. Returns a
+ * function that stops and gives the number of frames in which the ghosts
+ * changed place, and the number in which a row of the list moved.
+ */
+async function watchMoves(page: Page) {
+  await page.evaluate(() => {
+    const seen = { ghostMoves: 0, rowMoves: 0, frames: 0, on: true };
+    window.taskTreeMoves = seen;
+    let ghosts = '';
+    let tops = '';
+    const look = () => {
+      if (!seen.on) return;
+      const shown = [
+        ...document.querySelectorAll<HTMLElement>(
+          '[role="row"][id^="row:"], [data-task-drop-ghost]'
+        ),
+      ];
+      const nowGhosts = shown
+        .map((row, index) =>
+          row.dataset.taskDropGhost
+            ? `${index}:${row.querySelector('[data-task-drop-line]')?.getBoundingClientRect().left ?? ''}`
+            : ''
+        )
+        .join(',');
+      const nowTops = shown
+        .filter((row) => !row.dataset.taskDropGhost)
+        .map((row) => Math.round(row.getBoundingClientRect().top))
+        .join(',');
+      if (seen.frames > 0 && nowGhosts !== ghosts) seen.ghostMoves++;
+      if (seen.frames > 0 && nowTops !== tops) seen.rowMoves++;
+      ghosts = nowGhosts;
+      tops = nowTops;
+      seen.frames++;
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+  return () =>
+    page.evaluate(() => {
+      const seen = window.taskTreeMoves;
+      if (!seen) throw new Error('watchMoves did not start');
+      seen.on = false;
+      return seen;
+    });
+}
+
+test('a fast drag across rows and indent columns moves no row until the pointer rests, then shows the ghost there', async ({
+  page,
+}) => {
+  await recordGlides(page);
+  await openFixture(page, '?layout=tree&more=8');
+  await expect.poll(() => taskRows(page)).toHaveLength(13);
+  const { x: columnsLeft, width: step } = await indentColumn(page);
+  const centers = await page
+    .locator('[role="row"][id^="row:"]')
+    .evaluateAll((rows) =>
+      rows.map((row) => {
+        const { top, height } = row.getBoundingClientRect();
+        return top + height / 2;
+      })
+    );
+
+  await startDrag(page, 'child-one');
+  await glidesEnd(page);
+  await glides(page);
+  const stop = await watchMoves(page);
+  // Down and up the list twice, one row per move, each move in another of
+  // the first three indent columns: faster than a drop settles.
+  let move = 0;
+  for (let pass = 0; pass < 2; pass++) {
+    for (const y of [...centers, ...centers.toReversed()]) {
+      await page.mouse.move(columnsLeft + step * ((move++ % 3) + 0.5), y);
+    }
+  }
+  const moves = await stop();
+  // On the code before this change, the same sweep moved the ghost in more
+  // than 150 frames. A slow frame on a busy machine may let one drop settle.
+  expect(moves.ghostMoves).toBeLessThanOrEqual(2);
+  expect(moves.rowMoves).toBeLessThanOrEqual(2);
+
+  // At rest, the ghost shows under the row the pointer is on.
+  await dragTo(page, 'more-3', 8);
+  await expect
+    .poll(() => rowsAndGhosts(page))
+    .toEqual([
+      'parent',
+      'child-two',
+      'child-one',
+      'grandchild',
+      'orphan',
+      'more-1',
+      'more-2',
+      'more-3',
+      'ghost of child-one',
+      'ghost of grandchild',
+      'more-4',
+      'more-5',
+      'more-6',
+      'more-7',
+      'more-8',
+    ]);
+
+  await page.keyboard.press('Escape');
+  await expect(dropLine(page)).toHaveCount(0);
+});
+
+test('a release before the ghost catches up drops the task where the pointer is', async ({
+  page,
+}) => {
+  await openFixture(page, '?layout=tree');
+  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  const saves: unknown[] = [];
+  page.on('request', (request) => {
+    const body = request.postDataJSON();
+    if (body?.operationName === 'SetEntityProperty') {
+      saves.push(body.variables.input);
+    }
+  });
+
+  // The ghost rests under `orphan`, as its subtask.
+  await startDrag(page, 'grandchild');
+  await dragTo(page, 'orphan', 8);
+  await expect
+    .poll(() => rowsAndGhosts(page))
+    .toEqual([
+      'parent',
+      'child-two',
+      'child-one',
+      'grandchild',
+      'orphan',
+      'ghost of grandchild',
+    ]);
+
+  // A jump to the first column of `child-two`, let go at once: a top-level
+  // task, not a subtask of `orphan` where the ghost still is.
+  await dragTo(page, 'child-two', 0, 1);
+  await page.mouse.up();
+  await expect
+    .poll(() => saves)
+    .toEqual([
+      expect.objectContaining({ entityId: 'grandchild', value: null }),
+    ]);
+  await expect
+    .poll(() => taskRows(page))
+    .toEqual([
+      'grandchild 1',
+      'parent 1',
+      'child-two 2',
+      'child-one 2',
+      'orphan 1',
+    ]);
 });
 
 test('nothing glides for a person who prefers reduced motion', async ({
