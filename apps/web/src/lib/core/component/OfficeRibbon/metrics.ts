@@ -1,6 +1,6 @@
 /**
- * The ribbon's fixed heights, shared with the loading skeleton so the slide
- * doesn't move when the editor replaces it.
+ * The ribbon's fixed heights, shared with loading skeletons so documents
+ * don't shift when the editor replaces them.
  */
 
 /** The tab row. */

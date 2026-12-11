@@ -4,6 +4,15 @@
  * Animation Pane, timing, reordering, and preview.
  */
 
+import {
+  NumberField,
+  PopoverItem,
+  PopoverLabel,
+  RibbonGroup,
+  RibbonPopover,
+  RibbonStack,
+  RibbonTextButton,
+} from '@core/component/OfficeRibbon/controls';
 import type {
   AnimationClass,
   AnimationOutline,
@@ -24,15 +33,6 @@ import {
   effectInfo,
   effectLabel,
 } from '../../core/animation-catalog';
-import {
-  NumberField,
-  PopoverItem,
-  PopoverLabel,
-  RibbonGroup,
-  RibbonPopover,
-  RibbonStack,
-  RibbonTextButton,
-} from './controls';
 import { useRibbon } from './ribbon';
 
 const CLASS_COLORS: Record<string, string> = {

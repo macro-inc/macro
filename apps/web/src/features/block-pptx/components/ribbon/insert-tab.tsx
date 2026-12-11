@@ -3,6 +3,13 @@
  * boxes, links.
  */
 
+import {
+  PopoverItem,
+  RibbonGroup,
+  RibbonPopover,
+  RibbonSplitButton,
+  RibbonTextButton,
+} from '@core/component/OfficeRibbon/controls';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ChatText from '@icon/system/regular/chat-text.svg';
 import FilmStrip from '@icon/system/regular/film-strip.svg';
@@ -17,13 +24,6 @@ import TableIcon from '@icon/system/regular/table.svg';
 import TextT from '@icon/system/regular/text-t.svg';
 import { createSignal, For, Index, type JSX, Show } from 'solid-js';
 import { ACCEPT } from '../../core/media';
-import {
-  PopoverItem,
-  RibbonGroup,
-  RibbonPopover,
-  RibbonSplitButton,
-  RibbonTextButton,
-} from './controls';
 import { HeaderFooterButtons } from './deck-setup-controls';
 import { BuiltInEquations } from './equation-tab';
 import { useRibbon } from './ribbon';

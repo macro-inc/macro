@@ -4,6 +4,12 @@
  * Everything picked goes into the equation's linear text at its caret.
  */
 
+import {
+  RibbonGroup,
+  RibbonPopover,
+  RibbonStack,
+  RibbonTextButton,
+} from '@core/component/OfficeRibbon/controls';
 import { fireAndForget } from '@core/util/fireAndForget';
 import MathOperations from '@icon/system/regular/math-operations.svg';
 import TextAa from '@icon/system/regular/text-aa.svg';
@@ -23,12 +29,6 @@ import type {
   EquationPicture,
 } from '../../primitives/create-equation-editor';
 import { matchInk } from '../equation-editor';
-import {
-  RibbonGroup,
-  RibbonPopover,
-  RibbonStack,
-  RibbonTextButton,
-} from './controls';
 
 /** A rendered picture of linear text (the editor caches them). */
 export function EquationThumb(props: {

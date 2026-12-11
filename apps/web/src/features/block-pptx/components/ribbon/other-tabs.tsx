@@ -2,6 +2,20 @@
  * The Design, Slide Show, View, and Shape Format tabs.
  */
 
+import {
+  NumberField,
+  PopoverItem,
+  PopoverLabel,
+  PopoverRow,
+  PopoverSeparator,
+  RibbonButton,
+  RibbonGroup,
+  RibbonPopover,
+  RibbonRow,
+  RibbonStack,
+  RibbonTextButton,
+  SizeFields,
+} from '@core/component/OfficeRibbon/controls';
 import type { TransitionKind } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowDown from '@icon/system/regular/arrow-down.svg';
@@ -33,21 +47,7 @@ import { GRID_SPACINGS } from '../../core/rulers';
 import { unionBounds } from '../../core/selection';
 import { COLOR_SETS, type ColorSet, FONT_PAIRS } from '../../core/themes';
 import { GuidesIcon } from '../guides';
-import {
-  ColorPicker,
-  NumberField,
-  PopoverItem,
-  PopoverLabel,
-  PopoverRow,
-  PopoverSeparator,
-  RibbonButton,
-  RibbonGroup,
-  RibbonPopover,
-  RibbonRow,
-  RibbonStack,
-  RibbonTextButton,
-  SizeFields,
-} from './controls';
+import { ColorPicker } from './color-picker';
 import { SlideSizeGroup } from './deck-setup-controls';
 import { ShapeEffectsMenu, TextEffectsMenu } from './effects-menu';
 import { ArrangeMenu, FillMenu, OutlineMenu } from './home-tab';

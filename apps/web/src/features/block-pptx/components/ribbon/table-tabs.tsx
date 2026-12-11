@@ -3,6 +3,17 @@
  * Layout (rows, columns, merging, sizes, alignment).
  */
 
+import {
+  PopoverItem,
+  PopoverLabel,
+  RibbonButton,
+  RibbonGroup,
+  RibbonPopover,
+  RibbonRow,
+  RibbonStack,
+  RibbonTextButton,
+  SizeFields,
+} from '@core/component/OfficeRibbon/controls';
 import type { ShapeOutline, TableStyleInfo } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import AlignBottom from '@icon/system/regular/align-bottom.svg';
@@ -14,18 +25,7 @@ import TextAlignLeft from '@icon/system/regular/text-align-left.svg';
 import TextAlignRight from '@icon/system/regular/text-align-right.svg';
 import Trash from '@icon/system/regular/trash.svg';
 import { For, Show } from 'solid-js';
-import {
-  ColorPicker,
-  PopoverItem,
-  PopoverLabel,
-  RibbonButton,
-  RibbonGroup,
-  RibbonPopover,
-  RibbonRow,
-  RibbonStack,
-  RibbonTextButton,
-  SizeFields,
-} from './controls';
+import { ColorPicker } from './color-picker';
 import { useRibbon } from './ribbon';
 import { TextDirectionMenu } from './text-direction';
 

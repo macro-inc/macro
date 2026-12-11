@@ -3,6 +3,13 @@
  * spreadsheet of categories and series), and the Chart Design tab.
  */
 
+import {
+  PopoverItem,
+  PopoverLabel,
+  RibbonGroup,
+  RibbonPopover,
+  RibbonTextButton,
+} from '@core/component/OfficeRibbon/controls';
 import type {
   ChartGrouping,
   ChartOutline,
@@ -22,13 +29,6 @@ import { Button } from '@ui/components/Button';
 import { Dialog } from '@ui/components/Dialog';
 import { createSignal, For, Index, type JSX, Show } from 'solid-js';
 import { modulate } from '../core/palette';
-import {
-  PopoverItem,
-  PopoverLabel,
-  RibbonGroup,
-  RibbonPopover,
-  RibbonTextButton,
-} from './ribbon/controls';
 import { useRibbon } from './ribbon/ribbon';
 
 export interface ChartChoice {

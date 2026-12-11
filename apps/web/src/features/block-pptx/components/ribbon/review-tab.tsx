@@ -3,6 +3,13 @@
  * Previous, Next, Show Comments), as in PowerPoint.
  */
 
+import {
+  PopoverItem,
+  RibbonGroup,
+  RibbonPopover,
+  RibbonSplitButton,
+  RibbonTextButton,
+} from '@core/component/OfficeRibbon/controls';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowLeft from '@icon/system/regular/arrow-left.svg';
 import ArrowRight from '@icon/system/regular/arrow-right.svg';
@@ -12,13 +19,6 @@ import TextAUnderline from '@icon/system/regular/text-a-underline.svg';
 import Trash from '@icon/system/regular/trash.svg';
 import { Show } from 'solid-js';
 import type { CommentsState } from '../../primitives/create-comments';
-import {
-  PopoverItem,
-  RibbonGroup,
-  RibbonPopover,
-  RibbonSplitButton,
-  RibbonTextButton,
-} from './controls';
 import { useRibbon } from './ribbon';
 
 /** What the Review tab drives (Insert ▸ Comment uses it too). */

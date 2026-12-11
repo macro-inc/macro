@@ -6,6 +6,7 @@
  * label and their number box.
  */
 
+import { NumberField } from '@core/component/OfficeRibbon/controls';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import X from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
@@ -25,7 +26,7 @@ import {
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { type Swatch, swatchCss } from '../core/palette';
-import { ColorPicker, NumberField } from './ribbon/controls';
+import { ColorPicker } from './ribbon/color-picker';
 
 /** What a pane frame draws: a right-side pane's title, actions, tabs and body. */
 export interface PaneFrameProps {
