@@ -29,6 +29,7 @@ import {
 import { DEBUG_SETTING_KEYS, useDebugSetting } from '@app/lib/debugSettings';
 import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
+import { useHotkeyInterceptor } from '@app/signal/hotkeyRoot';
 import { PullToRefresh } from '@components/app/mobile/PullToRefresh';
 import { holdRowPress } from '@components/app/mobile/rowPress';
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
@@ -36,6 +37,7 @@ import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { createSplitAutofocus } from '@components/app/split-layout/utils/createSplitAutofocus';
 import { toast } from '@core/component/Toast/Toast';
 import { useAddInboxFlow } from '@core/email-link';
+import { hotkeyScopeTree } from '@core/hotkey/state';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
@@ -567,6 +569,44 @@ export function EmailList(props: EmailListProps) {
       }
     });
   }
+
+  // The row under the pointer, while it is also the list's cursor: a keyboard
+  // move since the pointer last moved takes the cursor, and E with it.
+  const hoveredRow = (): EmailActionRow | undefined => {
+    const element = grid()?.querySelector('[data-soup-entity]:hover');
+    if (!element || list.focus.key() !== element.id) return;
+    const row = rows().find((item) => item.id === element.id);
+    if (row?.kind !== 'entity') return;
+    return { entity: row.entity, rowId: row.id };
+  };
+
+  // Beside the reading pane the open thread keeps the keyboard, and its own E
+  // would mark it done. E over another row marks that row instead, as its
+  // hover Done button does, and never the open thread: a row that cannot be
+  // marked done takes the key and does nothing. A leader key (g, c) waiting
+  // for its second key activates a command scope under the reader's, and
+  // keeps its E.
+  useHotkeyInterceptor((context) => {
+    if (context.eventType !== 'keydown') return false;
+    if (context.pressedKeysString !== 'e' || context.isEditableFocused) {
+      return false;
+    }
+    if (isTouchDevice()) return false;
+    if (!props.pane?.readerHasKeyboard() || !panel.isPanelActive()) {
+      return false;
+    }
+    if (hotkeyScopeTree.get(context.activeScopeId)?.type === 'command') {
+      return false;
+    }
+
+    const row = hoveredRow();
+    if (!row || row.entity.id === selectedThread()?.id) return false;
+
+    if (!context.event.repeat) {
+      fireAndForget(runRowAction(row, 'mark-done'), 'email-view');
+    }
+    return true;
+  });
 
   function RowActions(props: { row: EmailActionRow }) {
     const archived = () =>
