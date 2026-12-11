@@ -397,11 +397,8 @@ fn api_router(
                                 if !uri.contains("/upload") {
                                     return next.run(req).await;
                                 }
-                                tokio::task::spawn(agent_attribution::context::capture(
-                                    next.run(req),
-                                ))
-                                .await
-                                .unwrap()
+                                macro_middleware::connection_drop_prevention_handler(req, next)
+                                    .await
                             }
                             _ => next.run(req).await,
                         }
