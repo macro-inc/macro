@@ -2694,6 +2694,15 @@
             }
           },
           {
+            "name": "completion_token",
+            "in": "query",
+            "description": "Required with `link_id`. The `token` the link's provider callback returned to the browser that consented.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "force_share",
             "in": "query",
             "description": "**OPTIONAL**. Confirms promoting a mailbox already connected by another user into a shared inbox.",

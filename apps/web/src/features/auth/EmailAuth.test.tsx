@@ -116,7 +116,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.linkId = 'oauth-link';
   mocks.tutorialComplete = true;
-  mocks.searchParams = { link_id: mocks.linkId };
+  mocks.searchParams = { link_id: mocks.linkId, token: 'consent-token' };
   mocks.fetchProviders.mockReturnValue({
     gmail: true,
     outlook: true,
@@ -146,6 +146,7 @@ describe('inbox consent callback', () => {
     );
     expect(mocks.init).toHaveBeenCalledExactlyOnceWith({
       linkId: 'oauth-link',
+      completionToken: 'consent-token',
       forceShare: false,
     });
     expect(mocks.refetch).toHaveBeenCalledOnce();
@@ -294,6 +295,7 @@ describe('inbox consent callback', () => {
     );
     expect(mocks.init).toHaveBeenLastCalledWith({
       linkId: 'oauth-link',
+      completionToken: 'consent-token',
       forceShare: true,
     });
     expect(mocks.navigate).toHaveBeenCalledOnce();

@@ -7,7 +7,9 @@
 
 use std::collections::BTreeSet;
 
-use email_e2e::{Inbox, Mail, Provider, Report, Stack, User};
+use email_e2e::{
+    Inbox, Mail, Provider, Report, Stack, User, finish_sign_in_path, sign_in_completion_digest,
+};
 use reqwest::Method;
 use rootcause::prelude::*;
 use serde_json::{Value, json};
@@ -34,19 +36,21 @@ async fn share_with(
     };
     sqlx::query(
         "INSERT INTO in_progress_user_link \
-             (id, macro_user_id, linked_email, email_provider, requested_google_scopes, granted_google_scopes) \
-         VALUES ($1, $2, $3, $4::email_user_provider_enum, $5, $5)",
+             (id, macro_user_id, linked_email, email_provider, requested_google_scopes, \
+              granted_google_scopes, completion_digest) \
+         VALUES ($1, $2, $3, $4::email_user_provider_enum, $5, $5, $6)",
     )
     .bind(attempt)
     .bind(delegate.fusion_id())
     .bind(address)
     .bind(provider.as_str())
     .bind(scopes)
+    .bind(sign_in_completion_digest(attempt)?)
     .execute(stack.db())
     .await
     .context("could not record the delegate's finished sign-in")?;
     delegate
-        .post(&format!("/email/init?link_id={attempt}"), None)
+        .post(&finish_sign_in_path(attempt)?, None)
         .await?
         .ok()
 }

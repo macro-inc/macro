@@ -14,6 +14,7 @@ use url::Url;
 use uuid::Uuid;
 
 use crate::api::context::ApiContext;
+use email_core::inbox_link_completion::LinkCompletionToken;
 
 #[cfg(test)]
 mod test;
@@ -165,12 +166,23 @@ const CALLBACK_QUERY_KEYS: [&str; 5] = [
 ];
 
 /// Builds the redirect back to an account-link caller with fresh link identifiers.
+///
+/// `token` is the completion token only this redirect carries: the browser
+/// that consented sends it to `/email/init` to prove it finished the attempt.
+/// Native auth sessions return the `token` parameter to the app, and the
+/// desktop return page forwards it, so it travels under that name.
 pub(super) fn build_callback_redirect(
     original_url: &str,
     link_id: &Uuid,
+    token: &LinkCompletionToken,
 ) -> Result<Response, CallbackRedirectError> {
-    let link_id = link_id.to_string();
-    build_return_redirect(original_url, &[("link_id", &link_id), ("token", &link_id)])
+    build_return_redirect(
+        original_url,
+        &[
+            ("link_id", &link_id.to_string()),
+            ("token", &token.encode()),
+        ],
+    )
 }
 
 /// Builds the redirect back to the caller's return URL carrying `outcome`

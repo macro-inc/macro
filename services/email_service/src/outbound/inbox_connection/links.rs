@@ -1,4 +1,5 @@
 use super::*;
+use email_core::inbox_link_completion::LinkCompletionDigest;
 use macro_user_id::user_id::MacroUserIdStr;
 
 pub struct PgConnectionLinks<R> {
@@ -17,6 +18,10 @@ impl<R: ConnectionLinkLookup> ConnectionLinks for PgConnectionLinks<R> {
             provider: attempt.email_provider,
             owner: attempt.macro_user_id,
             email: attempt.linked_email,
+            completion: attempt
+                .completion_digest
+                .as_deref()
+                .and_then(LinkCompletionDigest::from_stored),
             requested_scopes: attempt.requested_google_scopes,
             granted_scopes: attempt.granted_google_scopes,
         })

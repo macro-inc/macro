@@ -12,6 +12,7 @@ import {
 import type { Mailbox } from './fixtures';
 import { silenceGateway } from './gateway';
 import { emulatorUrl } from './journeys';
+import { signInCompletion } from './sign-in';
 import { MAIL_SCOPE } from './ways-settings-more';
 
 /**
@@ -193,15 +194,17 @@ export async function shareInbox(
   const teammate = await stack.user('bob@example.com');
   await stack.link(teammate, 'GMAIL', address);
   const attempt = crypto.randomUUID();
+  const completion = signInCompletion();
   await stack.sql(
     `INSERT INTO in_progress_user_link
-       (id, macro_user_id, linked_email, email_provider, requested_google_scopes, granted_google_scopes)
+       (id, macro_user_id, linked_email, email_provider, requested_google_scopes, granted_google_scopes, completion_digest)
      VALUES ('${attempt}', '${user.fusionUserId}', '${address}',
-             'GMAIL'::email_user_provider_enum, ARRAY['${MAIL_SCOPE}']::text[], ARRAY['${MAIL_SCOPE}']::text[])
+             'GMAIL'::email_user_provider_enum, ARRAY['${MAIL_SCOPE}']::text[], ARRAY['${MAIL_SCOPE}']::text[],
+             ${completion.digestSql})
      RETURNING id`
   );
   const shared = await mailbox.api(
-    `/email/email/init?link_id=${attempt}&force_share=true`,
+    `/email/email/init?link_id=${attempt}&completion_token=${completion.token}&force_share=true`,
     { method: 'POST' }
   );
   expect(shared.status, await shared.clone().text()).toBeLessThan(300);

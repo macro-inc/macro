@@ -205,6 +205,7 @@ fn calendar_intent_follows_the_consent_request_not_the_grant() {
         provider: "GMAIL".into(),
         owner: Uuid::now_v7(),
         email: None,
+        completion: None,
         requested_scopes: requested,
         granted_scopes: [vec![gmail_scope.clone()], calendar_scopes.clone()].concat(),
     };
@@ -240,6 +241,10 @@ async fn typed_refusals_keep_the_legacy_payload_status_and_body() {
         (
             ConnectionError::AttemptAuthenticationIncomplete,
             "link has not completed authentication yet",
+        ),
+        (
+            ConnectionError::AttemptCompletionMismatch,
+            "the link was not completed in this browser; connect again",
         ),
         (
             ConnectionError::LoginEmailUnavailable,

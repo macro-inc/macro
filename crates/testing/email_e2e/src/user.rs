@@ -282,23 +282,28 @@ impl User {
 
         sqlx::query(
             "INSERT INTO in_progress_user_link \
-                 (id, macro_user_id, linked_email, email_provider, requested_google_scopes, granted_google_scopes) \
-             VALUES ($1, $2, $3, $4::email_user_provider_enum, $5, $5)",
+                 (id, macro_user_id, linked_email, email_provider, requested_google_scopes, \
+                  granted_google_scopes, completion_digest) \
+             VALUES ($1, $2, $3, $4::email_user_provider_enum, $5, $5, $6)",
         )
         .bind(attempt)
         .bind(self.api.fusion_user_id)
         .bind(address)
         .bind(provider.as_str())
         .bind(match provider {
-            Provider::Gmail => google_scopes.iter().map(|scope| (*scope).to_owned()).collect(),
+            Provider::Gmail => google_scopes
+                .iter()
+                .map(|scope| (*scope).to_owned())
+                .collect(),
             Provider::Outlook => Vec::new(),
         })
+        .bind(crate::sign_in_completion_digest(attempt)?)
         .execute(&self.db)
         .await
         .context("could not record the finished sign-in")?;
 
         let linked = self
-            .post(&format!("/email/init?link_id={attempt}"), None)
+            .post(&crate::finish_sign_in_path(attempt)?, None)
             .await?
             .ok()
             .context(format!("could not link the {provider:?} mailbox {address}"))?;

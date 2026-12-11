@@ -6,6 +6,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { test as base, expect, type Mailbox } from './fixtures';
+import { signInCompletion } from './sign-in';
 
 /** What the app asked the authentication service when it started a connection. */
 export type LinkStart = {
@@ -111,13 +112,16 @@ async function startAuthService(
       const scopes = (GOOGLE_SCOPES[start.scopes ?? 'gmail'] ?? [])
         .map((scope) => `'${scope}'`)
         .join(',');
+      const completion = signInCompletion();
       await stack.sql(
         `INSERT INTO in_progress_user_link
-           (id, macro_user_id, linked_email, email_provider, requested_google_scopes, granted_google_scopes)
+           (id, macro_user_id, linked_email, email_provider, requested_google_scopes, granted_google_scopes, completion_digest)
          VALUES ('${start.linkId}', '${user.fusionUserId}', '${address}',
-                 'GMAIL'::email_user_provider_enum, ARRAY[${scopes}]::text[], ARRAY[${scopes}]::text[])
+                 'GMAIL'::email_user_provider_enum, ARRAY[${scopes}]::text[], ARRAY[${scopes}]::text[],
+                 ${completion.digestSql})
          RETURNING id`
       );
+      back.searchParams.set('token', completion.token);
     };
     try {
       await finish();

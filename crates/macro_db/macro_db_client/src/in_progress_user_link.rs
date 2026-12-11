@@ -306,6 +306,10 @@ pub struct InProgressUserLink {
     pub requested_google_scopes: Vec<String>,
     /// Actual scopes returned by Google's token exchange.
     pub granted_google_scopes: Vec<String>,
+    /// SHA-256 of the completion token the callback handed the consenting
+    /// browser, written with `linked_email`. Only the holder of that token
+    /// may finish the attempt.
+    pub completion_digest: Option<Vec<u8>>,
 }
 
 pub async fn get_in_progress_user_link(
@@ -319,7 +323,8 @@ pub async fn get_in_progress_user_link(
                 macro_user_id,
                 linked_email,
                 requested_google_scopes,
-                granted_google_scopes
+                granted_google_scopes,
+                completion_digest
             FROM
                 in_progress_user_link
             WHERE
@@ -336,6 +341,7 @@ pub async fn get_in_progress_user_link(
         linked_email: row.linked_email,
         requested_google_scopes: row.requested_google_scopes,
         granted_google_scopes: row.granted_google_scopes,
+        completion_digest: row.completion_digest,
     })
 }
 
@@ -428,26 +434,32 @@ pub async fn has_live_attempt_for_address(
 }
 
 /// Record the identity and actual scopes returned by Google's OAuth callback,
-/// and whether this attempt created the identity's FusionAuth link.
+/// whether this attempt created the identity's FusionAuth link, and the
+/// digest of the completion token the callback hands the consenting browser.
+/// One statement writes them together, so a reader never pairs one consent's
+/// address with another consent's token.
 pub async fn set_linked_google_grant(
     db: &sqlx::Pool<sqlx::Postgres>,
     link_id: &uuid::Uuid,
     linked_email: &str,
     granted_google_scopes: &[String],
     identity_link_created: bool,
+    completion_digest: &[u8; 32],
 ) -> anyhow::Result<()> {
     let result = sqlx::query!(
         r#"
             UPDATE in_progress_user_link
             SET linked_email = $1,
                 granted_google_scopes = $2,
-                identity_link_created = $4
+                identity_link_created = $4,
+                completion_digest = $5
             WHERE id = $3
         "#,
         linked_email,
         granted_google_scopes,
         link_id,
-        identity_link_created
+        identity_link_created,
+        completion_digest.as_slice()
     )
     .execute(db)
     .await?;

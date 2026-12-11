@@ -1,4 +1,5 @@
 use super::*;
+use crate::inbox_link_completion;
 use anyhow::Context;
 use email_types::service::link::{Link, UserProvider};
 use macro_user_id::{email::EmailStr, user_id::MacroUserIdStr};
@@ -35,6 +36,20 @@ where
         let linked_email = attempt
             .email
             .ok_or(ConnectionError::AttemptAuthenticationIncomplete)?;
+        // The owner started the consent, but anyone it was sent to can finish
+        // it. Only the browser that consented holds the token; the digest was
+        // read with `linked_email`, so a later consent cannot swap either.
+        if !inbox_link_completion::completes(
+            attempt.completion.as_ref(),
+            request.completion.as_ref(),
+        ) {
+            tracing::warn!(
+                %link_id,
+                presented = request.completion.is_some(),
+                "inbox connect refused without the consenting browser's token"
+            );
+            return Err(ConnectionError::AttemptCompletionMismatch);
+        }
         let existing_owner = service
             .links
             .account_for_email(&linked_email)

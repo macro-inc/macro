@@ -143,6 +143,7 @@ async fn a_retry_of_the_same_address_defers_the_release_until_it_ends(pool: sqlx
             "Retried@example.com",
             &scopes,
             created_link,
+            &[7; 32],
         )
         .await
         .unwrap();

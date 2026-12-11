@@ -26,6 +26,7 @@ mod macro_services;
 mod process;
 mod provider_catalog;
 mod recording_proxy;
+mod sign_in;
 mod stack;
 mod stack_server;
 mod tls;
@@ -51,6 +52,7 @@ pub use outlook_emulator;
 pub use redis;
 /// The error type every harness method returns.
 pub use rootcause::Report;
+pub use sign_in::{finish_sign_in_path, sign_in_completion_digest};
 pub use stack::{CalendarSignal, Stack, StackOptions};
 pub use stack_server::serve_stacks;
 pub use user::User;

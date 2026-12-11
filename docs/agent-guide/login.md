@@ -103,10 +103,12 @@ calendar opens the selected provider's consent in the system browser. The app
 stays open. The consent returns to `/app/inbox-link-return.html` on the web
 origin, which says how the connect ended (finished, canceled, expired, needs
 admin approval, email permissions not granted, or failed), opens
-`macro:///inbox-link-callback?link_id=...` itself and keeps **Return to Macro**
+`macro:///inbox-link-callback?link_id=...&token=...` itself and keeps **Return to Macro**
 for a browser that blocked or dismissed it. The deep link provisions the inbox
 using the existing app session and restores the saved layout, including its
-query and hash. Check that the browser ends on that page, not on the
+query and hash. Every platform finishes a connect only with the `token` the
+consent returned to the browser that approved it (`/email/init`'s
+`completion_token`), so a consent URL approved elsewhere connects nothing. Check that the browser ends on that page, not on the
 provider's last page, and that its link names the same `link_id`; clicking the
 link again after the app connected only brings the app forward.
 Verify each enabled provider, including reconnects with email-only and calendar

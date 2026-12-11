@@ -97,6 +97,8 @@ const { EmailLinkCallback } = makeEmailAuthComponents({
 });
 
 const LINK_ID = '0f9c1b9e-2a4d-4c55-9a77-1b2d3c4e5f60';
+/** The token the link's callback returns to the browser that consented. */
+const COMPLETION = 'consenting-browser-token-0123456789abcdefgg';
 
 type NavigatePayload = { path: string; query: string; fragment?: string };
 let deliver: (event: { payload: NavigatePayload }) => void;
@@ -163,13 +165,13 @@ describe('inbox consent return', () => {
     // What `useAddInboxFlow` stashes before opening the system browser.
     rememberInboxLinkReturn(LINK_ID, { url: '/home', scopes: 'gmail' });
 
-    // What the shell emits for macro:///inbox-link-callback?link_id=<id>&token=<id>,
+    // What the shell emits for macro:///inbox-link-callback?link_id=<id>&token=<token>,
     // the auth service's redirect (`emit_navigate_for_deep_link` in
     // tauri/src-tauri/src/lib.rs).
     deliver({
       payload: {
         path: '/inbox-link-callback',
-        query: `link_id=${LINK_ID}&token=${LINK_ID}`,
+        query: `link_id=${LINK_ID}&token=${COMPLETION}`,
       },
     });
 
@@ -180,6 +182,7 @@ describe('inbox consent return', () => {
     );
     expect(mocks.init).toHaveBeenCalledExactlyOnceWith({
       linkId: LINK_ID,
+      completionToken: COMPLETION,
       forceShare: false,
     });
     expect(mocks.failure).not.toHaveBeenCalled();
@@ -196,7 +199,7 @@ describe('inbox consent return', () => {
     const callback = {
       payload: {
         path: '/inbox-link-callback',
-        query: `link_id=${LINK_ID}&token=${LINK_ID}`,
+        query: `link_id=${LINK_ID}&token=${COMPLETION}`,
       },
     };
     deliver(callback);
@@ -221,7 +224,7 @@ describe('inbox consent return', () => {
     window.history.replaceState(
       null,
       '',
-      `/app/inbox-link-callback?link_id=${LINK_ID}&token=${LINK_ID}`
+      `/app/inbox-link-callback?link_id=${LINK_ID}&token=${COMPLETION}`
     );
     render(() => (
       <Router
@@ -237,6 +240,7 @@ describe('inbox consent return', () => {
     );
     expect(mocks.init).toHaveBeenCalledExactlyOnceWith({
       linkId: LINK_ID,
+      completionToken: COMPLETION,
       forceShare: false,
     });
   });

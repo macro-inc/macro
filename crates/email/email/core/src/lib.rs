@@ -64,6 +64,9 @@ pub mod message_source;
 /// Provider-neutral mailbox connection entitlements.
 pub mod inbox_entitlement;
 
+/// The token that binds finishing an inbox connect to the browser that consented.
+pub mod inbox_link_completion;
+
 /// Atomic sender changes and retirement of the original draft.
 #[cfg(feature = "mailbox")]
 pub mod draft_transfer;

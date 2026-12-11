@@ -1,5 +1,6 @@
 //! Verified-grant adoption and Macro sharing policy, separate from provider sync.
 
+use crate::inbox_link_completion::{self, LinkCompletionDigest, LinkCompletionToken};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::future::Future;
 use uuid::Uuid;
@@ -50,6 +51,8 @@ pub struct InitializeMailbox {
     pub attempt: Uuid,
     pub actor: MacroUserIdStr<'static>,
     pub actor_fusion_id: Uuid,
+    /// The token the attempt's callback handed the browser that consented.
+    pub completion: Option<LinkCompletionToken>,
     pub force_share: bool,
 }
 
@@ -109,6 +112,13 @@ pub trait MailboxInitializationRepository: Send + Sync + 'static {
         &self,
         request: &InitializeMailbox,
     ) -> impl Future<Output = Result<Option<Uuid>, InitializationError>> + Send;
+    /// The digest of the token the attempt's callback handed the browser that
+    /// consented, when the actor owns the attempt and the callback stored one.
+    /// The callback completes an attempt once, so it never changes after.
+    fn completion(
+        &self,
+        request: &InitializeMailbox,
+    ) -> impl Future<Output = Result<Option<LinkCompletionDigest>, InitializationError>> + Send;
     fn inspect(
         &self,
         request: &InitializeMailbox,
@@ -161,6 +171,17 @@ impl<R: MailboxInitializationRepository, G: CompletedMailboxGrantSource>
     ) -> Result<Uuid, InitializationError> {
         if let Some(id) = self.repo.completed(&request).await? {
             return Ok(id);
+        }
+        // The actor started the consent, but anyone it was sent to can finish
+        // it; only the browser that consented holds the token.
+        let stored = self.repo.completion(&request).await?;
+        if !inbox_link_completion::completes(stored.as_ref(), request.completion.as_ref()) {
+            tracing::warn!(
+                link_id = %request.attempt,
+                presented = request.completion.is_some(),
+                "inbox connect refused without the consenting browser's token"
+            );
+            return Err(InitializationError::InvalidAttempt);
         }
         let grant = self
             .grants

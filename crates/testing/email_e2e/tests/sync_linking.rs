@@ -9,7 +9,7 @@
 
 use email_e2e::{
     ApiResponse, DEFAULT_TIMEOUT, Inbox, Mail, Provider, Report, Stack, User, eventually,
-    gmail_emulator, outlook_emulator,
+    finish_sign_in_path, gmail_emulator, outlook_emulator, sign_in_completion_digest,
 };
 use serde_json::{Value, json};
 use uuid::Uuid;
@@ -119,14 +119,16 @@ async fn sign_in(
         .collect();
     sqlx::query(
         "INSERT INTO in_progress_user_link \
-             (id, macro_user_id, linked_email, email_provider, requested_google_scopes, granted_google_scopes) \
-         VALUES ($1, $2, $3, $4::email_user_provider_enum, $5, $5)",
+             (id, macro_user_id, linked_email, email_provider, requested_google_scopes, \
+              granted_google_scopes, completion_digest) \
+         VALUES ($1, $2, $3, $4::email_user_provider_enum, $5, $5, $6)",
     )
     .bind(attempt)
     .bind(user.fusion_id())
     .bind(address)
     .bind(provider.as_str())
     .bind(scopes)
+    .bind(sign_in_completion_digest(attempt)?)
     .execute(stack.db())
     .await?;
     Ok(attempt)
@@ -142,8 +144,7 @@ fn mail_scopes(provider: Provider) -> &'static [&'static str] {
 
 /// `POST /email/init` for a finished sign-in, as the client calls it.
 async fn init(user: &User, attempt: Uuid) -> Result<ApiResponse, Report> {
-    user.post(&format!("/email/init?link_id={attempt}"), None)
-        .await
+    user.post(&finish_sign_in_path(attempt)?, None).await
 }
 
 /// The user consents again at the provider, as a reconnect makes them do: a
@@ -976,7 +977,7 @@ async fn confirming_the_share_gives_both_users_the_inbox(provider: Provider) -> 
     assert_eq!(refused.status, 409, "{}", refused.text);
     let shared = bob
         .post(
-            &format!("/email/init?link_id={attempt}&force_share=true"),
+            &format!("{}&force_share=true", finish_sign_in_path(attempt)?),
             None,
         )
         .await?;

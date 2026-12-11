@@ -429,9 +429,15 @@ export const emailClient = {
       `/email/threads/${threadId}/read-receipts`
     );
   },
-  async init(args?: { linkId?: string; forceShare?: boolean }) {
+  async init(args?: {
+    linkId?: string;
+    completionToken?: string;
+    forceShare?: boolean;
+  }) {
     const params = new URLSearchParams();
     if (args?.linkId) params.set('link_id', args.linkId);
+    if (args?.completionToken)
+      params.set('completion_token', args.completionToken);
     if (args?.forceShare) params.set('force_share', 'true');
     const query = params.toString();
     const path = query ? `/email/init?${query}` : '/email/init';

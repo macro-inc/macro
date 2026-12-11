@@ -234,7 +234,7 @@ impl MicrosoftAuth for FakeMicrosoft {
         _id: Uuid,
         _identity_provider_id: &str,
         _code: &str,
-    ) -> Result<Option<String>, MicrosoftAuthError> {
+    ) -> Result<crate::domain::microsoft::CompletedLink, MicrosoftAuthError> {
         Err(MicrosoftAuthError::NotConfigured)
     }
 

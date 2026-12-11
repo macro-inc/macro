@@ -10,6 +10,7 @@ import type { AddressInfo } from 'node:net';
 import type { Locator, Page } from '@playwright/test';
 import type { Mailbox } from './fixtures';
 import { test as linking } from './linking';
+import { signInCompletion } from './sign-in';
 import type { Provider } from './stack';
 
 /** Desktop Home's list, which holds its empty state. */
@@ -161,13 +162,16 @@ async function standInForMicrosoft(
       ) as { email: string };
       start.address = email;
       await bind(email, start.linkId);
+      const completion = signInCompletion();
       await stack.sql(
         `INSERT INTO in_progress_user_link
-           (id, macro_user_id, linked_email, email_provider, requested_google_scopes, granted_google_scopes)
+           (id, macro_user_id, linked_email, email_provider, requested_google_scopes, granted_google_scopes, completion_digest)
          VALUES ('${start.linkId}', '${user.fusionUserId}', '${email}',
-                 'OUTLOOK'::email_user_provider_enum, ARRAY[]::text[], ARRAY[]::text[])
+                 'OUTLOOK'::email_user_provider_enum, ARRAY[]::text[], ARRAY[]::text[],
+                 ${completion.digestSql})
          RETURNING id`
       );
+      back.searchParams.set('token', completion.token);
     };
     try {
       await finish();

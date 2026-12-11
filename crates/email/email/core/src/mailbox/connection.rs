@@ -51,6 +51,7 @@ where
                     .actor_fusion_id
                     .parse()
                     .map_err(|_| ConnectionError::InvalidUserIdentity)?,
+                completion: request.completion.clone(),
                 force_share: request.force_share,
             };
             if self

@@ -4218,6 +4218,10 @@ export type InitUserData = {
          */
         link_id?: string;
         /**
+         * Required with `link_id`. The `token` the link's provider callback returned to the browser that consented.
+         */
+        completion_token?: string;
+        /**
          * **OPTIONAL**. Confirms promoting a mailbox already connected by another user into a shared inbox.
          */
         force_share?: boolean;

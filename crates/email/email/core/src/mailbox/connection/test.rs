@@ -78,6 +78,36 @@ async fn unowned_incomplete_and_non_gmail_attempts_are_rejected_before_account_l
     }
 }
 
+/// Someone else can consent on the URL an owner started; only the browser
+/// that consented gets the token, so the owner alone never gets the mailbox.
+#[tokio::test]
+async fn an_owner_without_the_consenting_browsers_token_gets_no_mailbox() {
+    for case in ["missing", "wrong", "never_issued"] {
+        let mut data = Data::default();
+        let mut request = request(true);
+        match case {
+            "missing" => request.completion = None,
+            "wrong" => {
+                request.completion =
+                    Some(crate::inbox_link_completion::LinkCompletionToken::generate())
+            }
+            _ => data.attempt.completion = None,
+        }
+        let (service, fake) = service(data);
+        let error = service.connect(request).await.unwrap_err();
+        assert!(
+            matches!(error, ConnectionError::AttemptCompletionMismatch),
+            "{case}: {error:?}"
+        );
+        assert!(error.should_cleanup_attempt());
+        assert_eq!(
+            fake.0.lock().unwrap().calls,
+            ["recognizes", "attempt", "failure", "cleanup"],
+            "{case}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn delegation_commits_before_grant_and_never_starts_a_second_backfill() {
     let (service, fake) = service(Data {

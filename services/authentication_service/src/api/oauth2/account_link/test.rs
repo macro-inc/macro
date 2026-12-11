@@ -7,6 +7,7 @@ use wiremock::matchers::{body_json, method, path, query_param};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 use super::{build_callback_redirect, build_return_redirect, replace_identity_provider_grant};
+use email_core::inbox_link_completion::LinkCompletionToken;
 
 #[tokio::test]
 async fn reconnect_replaces_the_matching_grant_despite_email_capitalization() {
@@ -95,7 +96,9 @@ fn callback_redirect_appends_link_identifiers_and_preserves_query_parameters() {
     let link_id = Uuid::parse_str("694d20f7-ff85-46fd-b17d-5f68ff2d3707").unwrap();
     let original_url = urlencoding::encode("https://app.macro.com/inbox?view=shared&sort=newest");
 
-    let response = build_callback_redirect(&original_url, &link_id).unwrap();
+    let token = LinkCompletionToken::generate();
+
+    let response = build_callback_redirect(&original_url, &link_id, &token).unwrap();
     let redirect_url = Url::parse(response.headers()[LOCATION].to_str().unwrap()).unwrap();
     let query_pairs: Vec<_> = redirect_url.query_pairs().collect();
 
@@ -106,7 +109,7 @@ fn callback_redirect_appends_link_identifiers_and_preserves_query_parameters() {
             ("view".into(), "shared".into()),
             ("sort".into(), "newest".into()),
             ("link_id".into(), link_id.to_string().into()),
-            ("token".into(), link_id.to_string().into()),
+            ("token".into(), token.encode().into()),
         ]
     );
 }
@@ -152,7 +155,9 @@ fn callback_redirect_replaces_stale_link_identifiers() {
         "https://app.macro.com/inbox?link_id=stale-link&view=shared&token=stale-token",
     );
 
-    let response = build_callback_redirect(&original_url, &link_id).unwrap();
+    let token = LinkCompletionToken::generate();
+
+    let response = build_callback_redirect(&original_url, &link_id, &token).unwrap();
     let redirect_url = Url::parse(response.headers()[LOCATION].to_str().unwrap()).unwrap();
     let query_pairs: Vec<_> = redirect_url.query_pairs().collect();
 
@@ -161,7 +166,7 @@ fn callback_redirect_replaces_stale_link_identifiers() {
         vec![
             ("view".into(), "shared".into()),
             ("link_id".into(), link_id.to_string().into()),
-            ("token".into(), link_id.to_string().into()),
+            ("token".into(), token.encode().into()),
         ]
     );
 }

@@ -374,6 +374,9 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
   const userInfoQuery = useUserInfoQuery();
 
   const linkId = stringParam(searchParams.link_id);
+  // What the provider callback handed the browser that consented; init
+  // refuses the link without it.
+  const completionToken = stringParam(searchParams.token) ?? undefined;
   // What the flow stashed against this attempt, if it stashed anything: the
   // layout it left from (the callback replaced the layout URL) and, for a
   // plain add, the inboxes already connected when it started. It is cleared
@@ -417,13 +420,18 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
   // callback's flow, or the Share answer's interaction.
   const completeLink = async (
     linkId: string,
+    completionToken: string | undefined,
     forceShare: boolean,
     span: Span
   ) => {
     const track = (
       outcome: AppEvents['email_link_callback_result']['outcome']
     ) => trackOutcome(outcome, span);
-    const initResult = await initEmailLink({ linkId, forceShare });
+    const initResult = await initEmailLink({
+      linkId,
+      completionToken,
+      forceShare,
+    });
     await initResult.match(
       async (connectedLinkId) => {
         // Pull the newly-provisioned link into the cache before leaving the
@@ -450,7 +458,8 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
           requestShareInboxConfirmation({
             emailAddress: err.emailAddress,
             ownerEmail: err.ownerEmail,
-            onShare: () => fireAndForget(shareInbox(linkId), 'email-auth'),
+            onShare: () =>
+              fireAndForget(shareInbox(linkId, completionToken), 'email-auth'),
           });
           return;
         }
@@ -498,10 +507,13 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
   };
 
   // A task of the view flow, so the flow stays open until the outcome is on it.
-  const runInit = async (linkId: string) => {
+  const runInit = async (
+    linkId: string,
+    completionToken: string | undefined
+  ) => {
     try {
       await flow.task('email.link.callback.init', () =>
-        completeLink(linkId, false, flow.span)
+        completeLink(linkId, completionToken, false, flow.span)
       );
     } catch {
       trackOutcome('exception');
@@ -513,13 +525,16 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
 
   // Share is answered in the dialog over the app, after the callback has
   // handed off, so it traces as an interaction of its own.
-  const shareInbox = async (linkId: string) => {
+  const shareInbox = async (
+    linkId: string,
+    completionToken: string | undefined
+  ) => {
     const interaction = beginInteraction('email.link.share_inbox', {
       attributes: { 'email.link.id': linkId },
     });
     try {
       await interaction.span.run(() =>
-        completeLink(linkId, true, interaction.span)
+        completeLink(linkId, completionToken, true, interaction.span)
       );
     } catch (error) {
       interaction.span.error(error);
@@ -577,7 +592,7 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
     span.setAttr('email.link.callback.has_link_id', linkId !== null);
     span.setAttr(
       'email.link.callback.has_token',
-      stringParam(searchParams.token) !== null
+      completionToken !== undefined
     );
     if (linkId) {
       span.setAttr('email.link.id', linkId);
@@ -609,7 +624,7 @@ function EmailLinkCallbackHandler(props: Pick<EmailAuthParams, 'successPath'>) {
       return;
     }
 
-    fireAndForget(runInit(linkId), 'email-auth');
+    fireAndForget(runInit(linkId, completionToken), 'email-auth');
   });
 
   return (

@@ -2,6 +2,7 @@
 
 use authentication_service_rpc::client::AuthRpcClient;
 use authentication_service_rpc::{AccountLinks, ErrorCode};
+use email_core::inbox_link_completion::LinkCompletionDigest;
 use email_core::mailbox::initialization::*;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::{PgConnection, PgPool};
@@ -275,6 +276,27 @@ impl MailboxInitializationRepository for PgMailboxInitialization {
                 SELECT 1 FROM macro_user_links e WHERE e.link_id = l.id
                     AND e.primary_macro_id = $2 AND e.child_macro_id = l.macro_id))
         "#,request.attempt,request.actor.as_ref()).fetch_optional(&self.0).await.map_err(unavailable)
+    }
+
+    async fn completion(
+        &self,
+        request: &InitializeMailbox,
+    ) -> Result<Option<LinkCompletionDigest>, InitializationError> {
+        let stored = sqlx::query_scalar!(
+            r#"
+            SELECT completion_digest FROM in_progress_user_link
+            WHERE id = $1 AND macro_user_id = $2 AND email_provider = 'OUTLOOK'
+        "#,
+            request.attempt,
+            request.actor_fusion_id
+        )
+        .fetch_optional(&self.0)
+        .await
+        .map_err(unavailable)?
+        .flatten();
+        Ok(stored
+            .as_deref()
+            .and_then(LinkCompletionDigest::from_stored))
     }
 
     async fn inspect(

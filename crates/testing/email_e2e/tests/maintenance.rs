@@ -11,7 +11,7 @@ use base64::Engine as _;
 use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use email_e2e::{
     ApiResponse, DEFAULT_TIMEOUT, Inbox, Mail, Provider, Report, Stack, User, eventually,
-    gmail_emulator, outlook_emulator,
+    finish_sign_in_path, gmail_emulator, outlook_emulator, sign_in_completion_digest,
 };
 use rootcause::prelude::*;
 use serde_json::{Value, json};
@@ -67,9 +67,9 @@ async fn begin_sign_in(
     sqlx::query(
         "INSERT INTO in_progress_user_link \
              (id, macro_user_id, linked_email, email_provider, requested_google_scopes, \
-              granted_google_scopes, created_at) \
+              granted_google_scopes, created_at, completion_digest) \
          VALUES ($1, $2, $3, $4::email_user_provider_enum, $5, $5, \
-                 (now() AT TIME ZONE 'utc') - make_interval(hours => $6))",
+                 (now() AT TIME ZONE 'utc') - make_interval(hours => $6), $7)",
     )
     .bind(attempt)
     .bind(user.fusion_id())
@@ -77,6 +77,7 @@ async fn begin_sign_in(
     .bind(provider.as_str())
     .bind(scopes)
     .bind(hours_ago)
+    .bind(sign_in_completion_digest(attempt)?)
     .execute(stack.db())
     .await?;
     Ok(attempt)
@@ -84,8 +85,7 @@ async fn begin_sign_in(
 
 /// `POST /email/init` for a sign-in, as the client calls it to finish one.
 async fn finish_sign_in(user: &User, attempt: Uuid) -> Result<ApiResponse, Report> {
-    user.post(&format!("/email/init?link_id={attempt}"), None)
-        .await
+    user.post(&finish_sign_in_path(attempt)?, None).await
 }
 
 /// The unfinished sign-ins a user has.

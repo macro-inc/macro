@@ -32,12 +32,15 @@ pub(in crate::api::oauth2) async fn handler(
             MicrosoftAuthError::NotConfigured,
         )
     })?;
-    let return_uri = service
+    let completed = service
         .complete_link(id, &state.identity_provider_id, code)
         .await
         .map_err(|error| failure_response(state.original_url.as_deref(), &id, error))?;
-    match return_uri {
-        Some(uri) => build_callback_redirect(&uri, &id).map_err(IntoResponse::into_response),
+    match completed.return_uri {
+        Some(uri) => build_callback_redirect(&uri, &id, &completed.completion)
+            .map_err(IntoResponse::into_response),
+        // Without a return URL the token has nowhere to go, so this attempt
+        // cannot be finished; every app connect passes one.
         None => Ok(StatusCode::OK.into_response()),
     }
 }

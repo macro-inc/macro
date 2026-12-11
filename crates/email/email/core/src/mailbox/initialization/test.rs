@@ -12,6 +12,7 @@ fn fixtures() -> (
             attempt: Uuid::now_v7(),
             actor,
             actor_fusion_id: owner,
+            completion: None,
             force_share: false,
         },
         VerifiedMailboxGrant {
@@ -186,4 +187,117 @@ fn a_departing_link_holds_its_address_for_a_different_mailbox_until_it_is_gone()
             Err(InitializationError::InboxBeingRemoved)
         ));
     }
+}
+
+const ADOPTED: Uuid = Uuid::from_u128(7);
+
+/// A repository whose attempt stored `completion`, and that adopts the
+/// mailbox into [`ADOPTED`] once asked to commit.
+struct Attempt {
+    receipt: Option<Uuid>,
+    completion: Option<LinkCompletionDigest>,
+    committed: std::sync::Mutex<bool>,
+}
+
+impl Attempt {
+    fn completed_by(token: &LinkCompletionToken) -> Self {
+        Self {
+            receipt: None,
+            completion: Some(token.digest()),
+            committed: std::sync::Mutex::new(false),
+        }
+    }
+    fn committed(&self) -> bool {
+        *self.committed.lock().unwrap()
+    }
+}
+
+impl MailboxInitializationRepository for Attempt {
+    async fn recognizes(&self, _: &InitializeMailbox) -> Result<bool, InitializationError> {
+        Ok(true)
+    }
+    async fn completed(&self, _: &InitializeMailbox) -> Result<Option<Uuid>, InitializationError> {
+        Ok(self.receipt)
+    }
+    async fn completion(
+        &self,
+        _: &InitializeMailbox,
+    ) -> Result<Option<LinkCompletionDigest>, InitializationError> {
+        Ok(self.completion)
+    }
+    async fn inspect(
+        &self,
+        _: &InitializeMailbox,
+        _: &VerifiedMailboxGrant,
+    ) -> Result<InitializationSnapshot, InitializationError> {
+        let (_, _, mut snapshot) = fixtures();
+        snapshot.existing = None;
+        Ok(snapshot)
+    }
+    async fn commit(
+        &self,
+        _: &InitializeMailbox,
+        _: &VerifiedMailboxGrant,
+        _: &InitializationSnapshot,
+        _: InitializationDecision,
+    ) -> Result<Uuid, InitializationError> {
+        *self.committed.lock().unwrap() = true;
+        Ok(ADOPTED)
+    }
+}
+
+struct Grant(VerifiedMailboxGrant);
+
+impl CompletedMailboxGrantSource for Grant {
+    async fn completed_grant(
+        &self,
+        _: Uuid,
+        _: Uuid,
+    ) -> Result<VerifiedMailboxGrant, InitializationError> {
+        Ok(self.0.clone())
+    }
+}
+
+async fn initialize(
+    repo: Attempt,
+    completion: Option<LinkCompletionToken>,
+) -> (Result<Uuid, InitializationError>, bool) {
+    let (mut request, grant, _) = fixtures();
+    request.completion = completion;
+    let service = MailboxInitializationService::new(repo, Grant(grant));
+    let result = service.initialize(request).await;
+    (result, service.repo.committed())
+}
+
+#[tokio::test]
+async fn the_consenting_browsers_token_finishes_the_attempt() {
+    let token = LinkCompletionToken::generate();
+    let (result, committed) = initialize(Attempt::completed_by(&token), Some(token)).await;
+    assert_eq!(result.unwrap(), ADOPTED);
+    assert!(committed);
+}
+
+#[tokio::test]
+async fn an_owner_without_the_consenting_browsers_token_adopts_nothing() {
+    let token = LinkCompletionToken::generate();
+    for presented in [None, Some(LinkCompletionToken::generate())] {
+        let (result, committed) = initialize(Attempt::completed_by(&token), presented).await;
+        assert!(matches!(result, Err(InitializationError::InvalidAttempt)));
+        assert!(!committed);
+    }
+
+    let mut unproven = Attempt::completed_by(&token);
+    unproven.completion = None;
+    let (result, committed) = initialize(unproven, Some(token)).await;
+    assert!(matches!(result, Err(InitializationError::InvalidAttempt)));
+    assert!(!committed);
+}
+
+#[tokio::test]
+async fn a_retry_after_adoption_reads_its_receipt_without_the_token() {
+    let mut adopted = Attempt::completed_by(&LinkCompletionToken::generate());
+    adopted.receipt = Some(ADOPTED);
+    let (result, committed) = initialize(adopted, None).await;
+    assert_eq!(result.unwrap(), ADOPTED);
+    assert!(!committed);
 }

@@ -1,6 +1,8 @@
 use super::*;
 use sqlx::{Pool, Postgres};
 
+const DIGEST: [u8; 32] = [7; 32];
+
 async fn insert_macro_user(pool: &Pool<Postgres>, id: Uuid) -> anyhow::Result<()> {
     sqlx::query!(
         r#"
@@ -26,6 +28,7 @@ async fn set_linked_email_then_get(pool: Pool<Postgres>) -> anyhow::Result<()> {
     assert!(pre.linked_email.is_none());
     assert!(pre.requested_google_scopes.is_empty());
     assert!(pre.granted_google_scopes.is_empty());
+    assert!(pre.completion_digest.is_none());
 
     set_linked_email(&pool, &link_id, "linked@example.com").await?;
 
@@ -46,12 +49,37 @@ async fn google_link_records_requested_and_granted_scopes(
     let granted = vec!["gmail".to_string()];
 
     let link_id = begin_google_link(&pool, macro_user_id, &requested).await?;
-    set_linked_google_grant(&pool, &link_id, "linked@example.com", &granted, false).await?;
+    set_linked_google_grant(
+        &pool,
+        &link_id,
+        "linked@example.com",
+        &granted,
+        false,
+        &DIGEST,
+    )
+    .await?;
 
     let link = get_in_progress_user_link(&pool, &link_id).await?;
     assert_eq!(link.requested_google_scopes, requested);
     assert_eq!(link.granted_google_scopes, granted);
     assert_eq!(link.linked_email.as_deref(), Some("linked@example.com"));
+    assert_eq!(link.completion_digest.as_deref(), Some(DIGEST.as_slice()));
+
+    // A later consent on the same attempt replaces the address and the digest
+    // together.
+    let later = [9; 32];
+    set_linked_google_grant(
+        &pool,
+        &link_id,
+        "other@example.com",
+        &granted,
+        false,
+        &later,
+    )
+    .await?;
+    let link = get_in_progress_user_link(&pool, &link_id).await?;
+    assert_eq!(link.linked_email.as_deref(), Some("other@example.com"));
+    assert_eq!(link.completion_digest.as_deref(), Some(later.as_slice()));
 
     Ok(())
 }
@@ -99,9 +127,16 @@ async fn recording_a_grant_on_a_released_attempt_reports_the_row_missing(
     let link_id = begin_google_link(&pool, macro_user_id, &requested).await?;
     delete_in_progress_user_link(&pool, &link_id).await?;
 
-    let error = set_linked_google_grant(&pool, &link_id, "linked@example.com", &requested, true)
-        .await
-        .expect_err("the attempt was released");
+    let error = set_linked_google_grant(
+        &pool,
+        &link_id,
+        "linked@example.com",
+        &requested,
+        true,
+        &DIGEST,
+    )
+    .await
+    .expect_err("the attempt was released");
 
     assert!(
         matches!(
@@ -137,11 +172,27 @@ async fn a_refused_attempt_waits_for_its_identity_release_only_if_it_linked_one(
     insert_macro_user(&pool, owner).await?;
     let granted = vec!["gmail".to_string()];
     let linked = begin_google_link(&pool, owner, &granted).await?;
-    set_linked_google_grant(&pool, &linked, "new@example.com", &granted, true).await?;
+    set_linked_google_grant(&pool, &linked, "new@example.com", &granted, true, &DIGEST).await?;
     let existing = begin_google_link(&pool, owner, &granted).await?;
-    set_linked_google_grant(&pool, &existing, "old@example.com", &granted, false).await?;
+    set_linked_google_grant(
+        &pool,
+        &existing,
+        "old@example.com",
+        &granted,
+        false,
+        &DIGEST,
+    )
+    .await?;
     let pending = begin_google_link(&pool, owner, &granted).await?;
-    set_linked_google_grant(&pool, &pending, "pending@example.com", &granted, true).await?;
+    set_linked_google_grant(
+        &pool,
+        &pending,
+        "pending@example.com",
+        &granted,
+        true,
+        &DIGEST,
+    )
+    .await?;
 
     discard_owned_in_progress_user_link(&pool, linked, &owner.to_string()).await?;
     discard_owned_in_progress_user_link(&pool, existing, &owner.to_string()).await?;
@@ -174,9 +225,9 @@ async fn a_lapsed_attempt_that_linked_an_identity_is_left_for_its_release(
     insert_macro_user(&pool, owner).await?;
     let granted = vec!["gmail".to_string()];
     let linked = begin_google_link(&pool, owner, &granted).await?;
-    set_linked_google_grant(&pool, &linked, "new@example.com", &granted, true).await?;
+    set_linked_google_grant(&pool, &linked, "new@example.com", &granted, true, &DIGEST).await?;
     let plain = begin_google_link(&pool, owner, &granted).await?;
-    set_linked_google_grant(&pool, &plain, "old@example.com", &granted, false).await?;
+    set_linked_google_grant(&pool, &plain, "old@example.com", &granted, false, &DIGEST).await?;
     let lapsed = chrono::Utc::now().naive_utc() - chrono::Duration::hours(25);
     sqlx::query!(
         "UPDATE in_progress_user_link SET created_at = $1 WHERE id = ANY($2)",
@@ -220,7 +271,15 @@ async fn a_new_google_attempt_releases_only_the_unfinished_google_ones(
     let scopes = vec!["openid".to_string(), "email".to_string()];
 
     let returned = begin_google_link(&pool, owner, &scopes).await?;
-    set_linked_google_grant(&pool, &returned, "linked@example.com", &scopes, true).await?;
+    set_linked_google_grant(
+        &pool,
+        &returned,
+        "linked@example.com",
+        &scopes,
+        true,
+        &DIGEST,
+    )
+    .await?;
     let abandoned = begin_google_link(&pool, owner, &scopes).await?;
     let github = create_in_progress_user_link(&pool, &owner.to_string()).await?;
     let someone_elses = begin_google_link(&pool, other, &scopes).await?;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT\n                email_provider::text AS \"email_provider!\",\n                macro_user_id,\n                linked_email,\n                requested_google_scopes,\n                granted_google_scopes\n            FROM\n                in_progress_user_link\n            WHERE\n                id = $1\n        ",
+  "query": "\n            SELECT\n                email_provider::text AS \"email_provider!\",\n                macro_user_id,\n                linked_email,\n                requested_google_scopes,\n                granted_google_scopes,\n                completion_digest\n            FROM\n                in_progress_user_link\n            WHERE\n                id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -27,6 +27,11 @@
         "ordinal": 4,
         "name": "granted_google_scopes",
         "type_info": "TextArray"
+      },
+      {
+        "ordinal": 5,
+        "name": "completion_digest",
+        "type_info": "Bytea"
       }
     ],
     "parameters": {
@@ -39,8 +44,9 @@
       false,
       true,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "7f3135e8f8bc91e8995d17651bb8fa58d9124fb10677c266ef4ce9dbfe9ef167"
+  "hash": "cbb6c1372a54ff585140af61b0ccbfc8263a9d608b85df4115eedd1a79e1c369"
 }

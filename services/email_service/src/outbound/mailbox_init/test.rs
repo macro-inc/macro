@@ -1,4 +1,5 @@
 use super::*;
+use email_core::inbox_link_completion::LinkCompletionToken;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 #[derive(Clone)]
@@ -41,14 +42,19 @@ async fn actor(db: &PgPool, email: &str) -> (Uuid, MacroUserIdStr<'static>) {
     (id, macro_id)
 }
 
+/// An attempt the provider callback completed, as the browser that consented
+/// presents it.
 async fn attempt(db: &PgPool, actor: (Uuid, MacroUserIdStr<'static>)) -> InitializeMailbox {
     let id = macro_uuid::generate_uuid_v7();
-    sqlx::query!("INSERT INTO in_progress_user_link (id,macro_user_id,email_provider,linked_email) VALUES ($1,$2,'OUTLOOK','mailbox@example.com')",id,actor.0)
+    let completion = LinkCompletionToken::generate();
+    let digest = completion.digest();
+    sqlx::query!("INSERT INTO in_progress_user_link (id,macro_user_id,email_provider,linked_email,completion_digest) VALUES ($1,$2,'OUTLOOK','mailbox@example.com',$3)",id,actor.0,digest.as_bytes().as_slice())
         .execute(db).await.unwrap();
     InitializeMailbox {
         attempt: id,
         actor: actor.1,
         actor_fusion_id: actor.0,
+        completion: Some(completion),
         force_share: false,
     }
 }
@@ -211,6 +217,74 @@ async fn wrong_actor_and_changed_snapshot_cannot_consume_an_attempt(db: PgPool) 
         .await
         .unwrap(),
         Some(1)
+    );
+}
+
+/// The initiating account finishes an Outlook connect only with the token its
+/// callback gave the browser that consented; a consent link sent to someone
+/// else hands their mailbox to no one.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn only_the_consenting_browsers_token_finishes_an_outlook_attempt(db: PgPool) {
+    let owner = actor(&db, "owner@example.com").await;
+    let request = attempt(&db, owner.clone()).await;
+    let service = MailboxInitializationService::new(
+        PgMailboxInitialization(db.clone()),
+        Grants(grant(owner.0)),
+    );
+    let presented = [
+        None,
+        Some(LinkCompletionToken::generate()),
+        request.completion.clone(),
+    ];
+    let [missing, wrong, consenting] = presented;
+    for completion in [missing, wrong] {
+        let refused = InitializeMailbox {
+            completion,
+            ..request.clone()
+        };
+        assert!(matches!(
+            service.initialize(refused).await,
+            Err(InitializationError::InvalidAttempt)
+        ));
+    }
+    assert_eq!(
+        sqlx::query_scalar!("SELECT count(*) FROM email_links")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        Some(0)
+    );
+
+    let unfinished = attempt(&db, owner.clone()).await;
+    sqlx::query!(
+        "UPDATE in_progress_user_link SET completion_digest = NULL WHERE id = $1",
+        unfinished.attempt
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(matches!(
+        service.initialize(unfinished).await,
+        Err(InitializationError::InvalidAttempt)
+    ));
+
+    let link = service
+        .initialize(InitializeMailbox {
+            completion: consenting,
+            ..request.clone()
+        })
+        .await
+        .unwrap();
+    // The receipt answers a retry once the attempt itself is gone.
+    assert_eq!(
+        service
+            .initialize(InitializeMailbox {
+                completion: None,
+                ..request
+            })
+            .await
+            .unwrap(),
+        link
     );
 }
 

@@ -29,6 +29,7 @@ use crate::{
         },
     },
 };
+use email_core::inbox_link_completion::LinkCompletionToken;
 use email_types::service::link::UserProvider;
 use fusionauth::error::FusionAuthClientError;
 use fusionauth::google::oauth::GoogleExchangeTokenResponse;
@@ -45,8 +46,9 @@ const GMAIL_NOT_GRANTED_ERROR: &str = "gmail_not_granted";
 #[derive(Debug, PartialEq, Eq)]
 enum GoogleLinkOutcome {
     /// The grant is attached to the account's FusionAuth identity and recorded
-    /// on the pending link for `/email/init` to apply.
-    Linked,
+    /// on the pending link for `/email/init` to apply, for the browser that
+    /// holds this completion token.
+    Linked(LinkCompletionToken),
     /// The consent asked for the mailbox but Google's grant lacks it, so the
     /// account cannot become an inbox. Nothing was attached, and the grant was
     /// revoked at Google unless an inbox already works on it.
@@ -277,13 +279,17 @@ async fn link_user(
 
     // Stash the linked identity and Google's actual grant (which may be a
     // subset of what was requested). /email/init applies these capabilities
-    // atomically to the durable link and schedules any newly unlocked work.
+    // atomically to the durable link and schedules any newly unlocked work,
+    // but only for the browser this callback returns the token to: anyone can
+    // be sent the consent URL the attempt's owner started.
+    let completion = LinkCompletionToken::generate();
     if let Err(e) = macro_db_client::in_progress_user_link::set_linked_google_grant(
         &ctx.db,
         link_id,
         &user_info_email,
         &granted_scopes,
         identity_link_created,
+        completion.digest().as_bytes(),
     )
     .await
     {
@@ -310,7 +316,7 @@ async fn link_user(
     }
 
     tracing::Span::current().record("outcome", "linked");
-    Ok(GoogleLinkOutcome::Linked)
+    Ok(GoogleLinkOutcome::Linked(completion))
 }
 
 /// Best effort: a partial grant that stays behind only hides its scopes on the
@@ -424,19 +430,24 @@ pub(in crate::api::oauth2) async fn handler(
         let outcome = link_result
             .map_err(|error| link_error_response(state.original_url.as_deref(), link_id, error))?;
 
-        if outcome == GoogleLinkOutcome::MailboxNotGranted {
-            cleanup_pending_link(ctx, link_id).await;
-            return Ok(mailbox_not_granted_response(
-                state.original_url.as_deref(),
-                link_id,
-            ));
-        }
+        let completion = match outcome {
+            GoogleLinkOutcome::Linked(completion) => completion,
+            GoogleLinkOutcome::MailboxNotGranted => {
+                cleanup_pending_link(ctx, link_id).await;
+                return Ok(mailbox_not_granted_response(
+                    state.original_url.as_deref(),
+                    link_id,
+                ));
+            }
+        };
 
         if let Some(original_url) = &state.original_url {
-            return build_callback_redirect(original_url, link_id)
+            return build_callback_redirect(original_url, link_id, &completion)
                 .map_err(IntoResponse::into_response);
         }
 
+        // Without a return URL the token has nowhere to go, so this attempt
+        // cannot be finished; every app connect passes one.
         return Ok(StatusCode::OK.into_response());
     }
 

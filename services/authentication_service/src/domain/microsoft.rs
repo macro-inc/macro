@@ -1,6 +1,7 @@
 //! Owner-bound Microsoft linking and serialized refresh-token rotation.
 
 use chrono::{DateTime, Duration, Utc};
+use email_core::inbox_link_completion::{LinkCompletionDigest, LinkCompletionToken};
 use feature_flags_core::FeatureFlags;
 use macro_kms::SealedEnvelope;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -77,6 +78,16 @@ pub struct LinkAttempt {
 pub struct LinkStart {
     pub id: Uuid,
     pub authorization_url: String,
+}
+
+/// A consent the callback completed.
+#[derive(Debug, PartialEq, Eq)]
+pub struct CompletedLink {
+    /// Where the attempt's owner asked to return, from server state.
+    pub return_uri: Option<String>,
+    /// The token only the consenting browser receives; `/email/init` finishes
+    /// the attempt only for a caller that presents it.
+    pub completion: LinkCompletionToken,
 }
 
 /// The provider adapter verifies signature, issuer, audience, nonce and Graph /me.
@@ -179,14 +190,16 @@ pub trait MicrosoftGrantRepository: Send + Sync {
         attempt: Uuid,
         owner: Uuid,
     ) -> Result<CompletedMicrosoftGrant, MicrosoftAuthError>;
-    /// Persists the grant and marks the same owner's pending link consumable in
-    /// one transaction. Reconnecting increments generation and fences rotation.
+    /// Persists the grant and marks the same owner's pending link consumable,
+    /// by the holder of the token `completion` digests, in one transaction.
+    /// Reconnecting increments generation and fences rotation.
     async fn complete_link(
         &self,
         attempt: &LinkAttempt,
         identity: &VerifiedGrant,
         envelope: &SealedEnvelope,
         grant_id: Uuid,
+        completion: &LinkCompletionDigest,
     ) -> Result<(), MicrosoftAuthError>;
     /// Resolves an active Outlook link's exact grant generation; never accepts a
     /// caller-supplied email address as proof of mailbox ownership.
@@ -298,7 +311,7 @@ pub trait MicrosoftAuth: Send + Sync {
         id: Uuid,
         identity_provider_id: &str,
         code: &str,
-    ) -> Result<Option<String>, MicrosoftAuthError>;
+    ) -> Result<CompletedLink, MicrosoftAuthError>;
     async fn disconnect_token(
         &self,
         link_id: Uuid,
@@ -524,7 +537,7 @@ impl<R: MicrosoftGrantRepository, P: MicrosoftIdentityProvider, F: FeatureFlags>
         id: Uuid,
         identity_provider_id: &str,
         code: &str,
-    ) -> Result<Option<String>, MicrosoftAuthError> {
+    ) -> Result<CompletedLink, MicrosoftAuthError> {
         let attempt = self.repo.claim_link(id).await?;
         let result = async {
             if attempt.identity_provider_id != identity_provider_id {
@@ -553,15 +566,22 @@ impl<R: MicrosoftGrantRepository, P: MicrosoftIdentityProvider, F: FeatureFlags>
                 )
                 .await
                 .map_err(|_| MicrosoftAuthError::Unavailable)?;
+            // Anyone can be sent the consent URL the owner started; only the
+            // browser that consented gets this token back.
+            let completion = LinkCompletionToken::generate();
             self.repo
                 .complete_link(
                     &attempt,
                     &identity,
                     &envelope,
                     macro_uuid::generate_uuid_v7(),
+                    &completion.digest(),
                 )
                 .await?;
-            Ok(attempt.return_uri.clone())
+            Ok(CompletedLink {
+                return_uri: attempt.return_uri.clone(),
+                completion,
+            })
         }
         .await;
         if result.is_err() {

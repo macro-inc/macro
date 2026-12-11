@@ -1,6 +1,7 @@
 use super::*;
 use crate::domain::microsoft::token::MicrosoftRefreshToken;
 use chrono::{Duration, Utc};
+use email_core::inbox_link_completion::LinkCompletionToken;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 async fn owner(db: &PgPool) -> Uuid {
@@ -32,6 +33,9 @@ fn identity() -> VerifiedGrant {
         refresh_token: MicrosoftRefreshToken::new("refresh".into()),
     }
 }
+fn completion() -> LinkCompletionDigest {
+    LinkCompletionToken::generate().digest()
+}
 fn envelope(seed: u8) -> SealedEnvelope {
     serde_json::from_value(serde_json::json!({
         "version": 1,
@@ -53,7 +57,7 @@ async fn credential_acquisition_fences_mailbox_custody_and_revocation_preserves_
     repo.begin_link(&attempt).await.unwrap();
     let attempt = repo.claim_link(attempt.id).await.unwrap();
     let grant = macro_uuid::generate_uuid_v7();
-    repo.complete_link(&attempt, &identity(), &envelope(1), grant)
+    repo.complete_link(&attempt, &identity(), &envelope(1), grant, &completion())
         .await
         .unwrap();
     let link = macro_uuid::generate_uuid_v7();
@@ -161,7 +165,7 @@ async fn reconnect_stages_exact_attempt_and_fences_rotation_only_after_adoption(
     repo.begin_link(&first).await.unwrap();
     let first = repo.claim_link(first.id).await.unwrap();
     let first_id = macro_uuid::generate_uuid_v7();
-    repo.complete_link(&first, &identity(), &envelope(1), first_id)
+    repo.complete_link(&first, &identity(), &envelope(1), first_id, &completion())
         .await
         .unwrap();
     let link = macro_uuid::generate_uuid_v7();
@@ -180,7 +184,7 @@ async fn reconnect_stages_exact_attempt_and_fences_rotation_only_after_adoption(
     repo.begin_link(&second).await.unwrap();
     let second = repo.claim_link(second.id).await.unwrap();
     let second_id = macro_uuid::generate_uuid_v7();
-    repo.complete_link(&second, &identity(), &envelope(2), second_id)
+    repo.complete_link(&second, &identity(), &envelope(2), second_id, &completion())
         .await
         .unwrap();
     // Closing the browser after consent cannot invalidate the working inbox.
@@ -260,6 +264,7 @@ async fn reconnect_cannot_replace_a_mailbox_identity_with_same_email(db: PgPool)
         &identity(),
         &envelope(1),
         macro_uuid::generate_uuid_v7(),
+        &completion(),
     )
     .await
     .unwrap();
@@ -273,7 +278,8 @@ async fn reconnect_cannot_replace_a_mailbox_identity_with_same_email(db: PgPool)
             &second,
             &replacement,
             &envelope(2),
-            macro_uuid::generate_uuid_v7()
+            macro_uuid::generate_uuid_v7(),
+            &completion(),
         )
         .await,
         Err(MicrosoftAuthError::OwnershipConflict)
@@ -292,7 +298,7 @@ async fn expired_unadopted_grants_are_collected_without_deleting_custodian_crede
         repo.begin_link(&attempt).await.unwrap();
         let attempt = repo.claim_link(attempt.id).await.unwrap();
         let id = Uuid::new_v4();
-        repo.complete_link(&attempt, &identity(), &envelope(1), id)
+        repo.complete_link(&attempt, &identity(), &envelope(1), id, &completion())
             .await
             .unwrap();
         grants.push(id);
@@ -332,7 +338,7 @@ async fn deleted_owner_grants_expire_without_another_sign_in_and_teardown_grants
         repo.begin_link(&attempt).await.unwrap();
         let attempt = repo.claim_link(attempt.id).await.unwrap();
         let grant = macro_uuid::generate_uuid_v7();
-        repo.complete_link(&attempt, &identity(), &envelope(1), grant)
+        repo.complete_link(&attempt, &identity(), &envelope(1), grant, &completion())
             .await
             .unwrap();
         repo.abandon_link(attempt.id).await.unwrap();
@@ -373,7 +379,7 @@ async fn grant_expiry_cannot_race_an_in_progress_mailbox_adoption(db: PgPool) {
     repo.begin_link(&attempt).await.unwrap();
     let attempt = repo.claim_link(attempt.id).await.unwrap();
     let grant = macro_uuid::generate_uuid_v7();
-    repo.complete_link(&attempt, &identity(), &envelope(1), grant)
+    repo.complete_link(&attempt, &identity(), &envelope(1), grant, &completion())
         .await
         .unwrap();
     sqlx::query!(
@@ -413,7 +419,7 @@ async fn a_refused_refresh_keeps_the_grant_until_a_refresh_works(db: PgPool) {
     repo.begin_link(&attempt).await.unwrap();
     let attempt = repo.claim_link(attempt.id).await.unwrap();
     let grant = macro_uuid::generate_uuid_v7();
-    repo.complete_link(&attempt, &identity(), &envelope(1), grant)
+    repo.complete_link(&attempt, &identity(), &envelope(1), grant, &completion())
         .await
         .unwrap();
     let link = macro_uuid::generate_uuid_v7();
@@ -536,4 +542,37 @@ async fn a_full_cap_counts_every_provider_and_says_when_a_place_frees(db: PgPool
         } => assert_eq!(retry_at, oldest.and_utc() + Duration::hours(24)),
         other => panic!("expected the cap, got {other:?}"),
     }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn completing_a_link_stores_the_completion_digest_with_the_mailbox(db: PgPool) {
+    let repo = PgMicrosoftGrants::new(db.clone());
+    let owner = owner(&db).await;
+    let attempt = pending(owner);
+    repo.begin_link(&attempt).await.unwrap();
+    let attempt = repo.claim_link(attempt.id).await.unwrap();
+    let token = LinkCompletionToken::generate();
+    repo.complete_link(
+        &attempt,
+        &identity(),
+        &envelope(1),
+        macro_uuid::generate_uuid_v7(),
+        &token.digest(),
+    )
+    .await
+    .unwrap();
+
+    let row = sqlx::query!(
+        "SELECT linked_email, completion_digest FROM in_progress_user_link WHERE id = $1",
+        attempt.id
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        row.linked_email.as_deref(),
+        Some("outlook-test@example.com")
+    );
+    let stored = LinkCompletionDigest::from_stored(&row.completion_digest.unwrap()).unwrap();
+    assert!(stored.proves(&token));
 }

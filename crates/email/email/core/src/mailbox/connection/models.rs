@@ -1,6 +1,7 @@
 //! Requests, outcomes and original connection error categories.
 
 use super::super::initialization::InitializationError;
+use crate::inbox_link_completion::{LinkCompletionDigest, LinkCompletionToken};
 use calendar_events_core::models::{CalendarGrantIntent, GoogleScopeSet};
 use email_api_client_core::models::EmailApiError;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -11,6 +12,9 @@ pub struct ConnectionRequest {
     pub actor_id: String,
     pub actor_fusion_id: String,
     pub attempt: Option<Uuid>,
+    /// The token the attempt's provider callback handed the browser that
+    /// consented. Without it, nothing shows the actor finished the consent.
+    pub completion: Option<LinkCompletionToken>,
     pub force_share: bool,
 }
 
@@ -42,6 +46,10 @@ pub enum ConnectionError {
     AttemptOwnerMismatch,
     #[error("Bad request")]
     AttemptAuthenticationIncomplete,
+    /// The caller did not present the token the attempt's callback handed the
+    /// browser that consented: someone else may have consented on its URL.
+    #[error("Bad request")]
+    AttemptCompletionMismatch,
     #[error("Bad request")]
     LoginEmailUnavailable,
     #[error("Invalid input")]
@@ -67,6 +75,9 @@ pub struct GoogleConnectionAttempt {
     pub email: Option<String>,
     pub requested_scopes: Vec<String>,
     pub granted_scopes: Vec<String>,
+    /// Read with `email`: the digest of the token handed to the browser whose
+    /// consent recorded it.
+    pub completion: Option<LinkCompletionDigest>,
 }
 
 #[derive(Clone)]

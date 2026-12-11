@@ -32,8 +32,8 @@ Each scenario owns its Postgres/Redis databases and SQS queues.
   so the next push or look lands a rename or deletion and forgets unlisted
   ids. `stack.gmail().unlist_label(email, id)` unlists a label but
   leaves its id on messages, as Gmail does for some long-deleted labels.
-- Only add to the harness's public surface. Link inboxes through
-  `in_progress_user_link` and `POST /email/init`, not OAuth.
+- Only add to the harness's public surface. Link inboxes with
+  `src/sign_in.rs` and `in_progress_user_link`, not OAuth.
 - Evidence keeps shapes, never content: a `KIND_KEYS` key only if every value
   is a kind name, covered in `src/evidence/test.rs`.
 - Bind with `host::local_listener` and `host::free_port`, releasing a

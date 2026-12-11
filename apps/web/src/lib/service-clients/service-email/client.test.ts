@@ -55,6 +55,22 @@ it('scopes settings polling to the inbox and adds the email host once', async ()
   );
 });
 
+it('finishes a link with the token its consent returned', async () => {
+  fetchWithToken.mockResolvedValue(ok({ link_id: 'link-1' }));
+  await emailClient.init({
+    linkId: 'attempt-1',
+    completionToken: 'consent-token',
+    forceShare: true,
+  });
+  const url = new URL(fetchWithToken.mock.lastCall?.[0] as string);
+  expect(url.pathname).toBe('/email/email/init');
+  expect(Object.fromEntries(url.searchParams)).toEqual({
+    link_id: 'attempt-1',
+    completion_token: 'consent-token',
+    force_share: 'true',
+  });
+});
+
 async function initFailure(status: number, body: string) {
   fetchWithToken.mockResolvedValue(ok({ link_id: 'link-1' }));
   await emailClient.init({ linkId: 'attempt-1' });

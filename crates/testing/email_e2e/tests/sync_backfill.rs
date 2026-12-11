@@ -12,7 +12,7 @@ use base64::engine::general_purpose::STANDARD;
 use email_e2e::redis::AsyncCommands;
 use email_e2e::{
     DEFAULT_TIMEOUT, Inbox, Mail, Provider, Report, Stack, StackOptions, User, eventually,
-    gmail_emulator, outlook_emulator,
+    finish_sign_in_path, gmail_emulator, outlook_emulator, sign_in_completion_digest,
 };
 use rootcause::prelude::*;
 use serde_json::{Value, json};
@@ -729,13 +729,15 @@ async fn finished_gmail_sign_in(stack: &Stack, user: &User, address: &str) -> Re
     let attempt = Uuid::now_v7();
     sqlx::query(
         "INSERT INTO in_progress_user_link \
-             (id, macro_user_id, linked_email, email_provider, requested_google_scopes, granted_google_scopes) \
-         VALUES ($1, $2, $3, 'GMAIL'::email_user_provider_enum, $4, $4)",
+             (id, macro_user_id, linked_email, email_provider, requested_google_scopes, \
+              granted_google_scopes, completion_digest) \
+         VALUES ($1, $2, $3, 'GMAIL'::email_user_provider_enum, $4, $4, $5)",
     )
     .bind(attempt)
     .bind(user.fusion_id())
     .bind(address)
     .bind(vec![GMAIL_SCOPE.to_owned()])
+    .bind(sign_in_completion_digest(attempt)?)
     .execute(stack.db())
     .await
     .context("could not record the finished sign-in")?;
@@ -766,13 +768,12 @@ async fn concurrent_init_calls_start_one_backfill() -> Result<(), Report> {
     });
 
     let attempt = finished_gmail_sign_in(&stack, &ada, ada.email()).await?;
+    let finish = finish_sign_in_path(attempt)?;
     let mut calls = tokio::task::JoinSet::new();
     for _ in 0..CALLS {
         let ada = ada.clone();
-        calls.spawn(async move {
-            ada.post(&format!("/email/init?link_id={attempt}"), None)
-                .await
-        });
+        let finish = finish.clone();
+        calls.spawn(async move { ada.post(&finish, None).await });
     }
     let mut answers = Vec::new();
     while let Some(call) = calls.join_next().await {

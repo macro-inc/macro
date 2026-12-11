@@ -1,4 +1,5 @@
 use super::*;
+use crate::inbox_link_completion::LinkCompletionToken;
 use crate::mailbox::initialization::{InitializationError, InitializeMailbox};
 use calendar_events_core::models::{AppliedGoogleGrant, CalendarGrantIntent};
 use email_api_client_core::models::{AccessToken, EmailApiError};
@@ -11,6 +12,13 @@ pub(super) const LINK: Uuid = Uuid::from_u128(1);
 pub(super) const ATTEMPT: Uuid = Uuid::from_u128(2);
 pub(super) const OWNER: Uuid = Uuid::from_u128(3);
 pub(super) const JOB: Uuid = Uuid::from_u128(4);
+
+/// The token the attempt's callback handed the consenting browser.
+pub(super) fn completion() -> LinkCompletionToken {
+    "consenting-browser-token-0123456789abcdefgg"
+        .parse()
+        .unwrap()
+}
 
 #[derive(Debug, thiserror::Error)]
 #[error("{0}")]
@@ -51,6 +59,7 @@ impl Default for Data {
                 email: Some("inbox@example.com".into()),
                 requested_scopes: Vec::new(),
                 granted_scopes: Vec::new(),
+                completion: Some(completion().digest()),
             },
             owner: None,
             by_email: None,
@@ -94,6 +103,7 @@ pub(super) fn request(attempt: bool) -> ConnectionRequest {
         actor_id: "macro|actor@example.com".into(),
         actor_fusion_id: OWNER.to_string(),
         attempt: attempt.then_some(ATTEMPT),
+        completion: attempt.then(completion),
         force_share: false,
     }
 }
