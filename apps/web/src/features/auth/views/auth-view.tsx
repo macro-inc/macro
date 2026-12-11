@@ -49,6 +49,10 @@ export function AuthView(props: {
   ssoFallbackNotice?: string;
   /** The session code an SSO return put on the URL. */
   token?: string;
+  /** Runs after an email code verifies, before session refresh mounts onboarding. */
+  onEmailCodeVerified?: () => (() => void) | void;
+  /** Runs before starting SSO from the login card (not the `/signup` slides). */
+  onBeforeLoginSso?: () => void;
   onVerified?: () => void;
   /** Desktop sign-up: onboarding's slides host Google and the email form. */
   signupJourney?: (slots: SignupJourneySlots) => JSX.Element;
@@ -69,6 +73,7 @@ export function AuthView(props: {
     intent: props.intent,
     initialEmail: props.initialEmail,
     autoStart: props.autoStart,
+    onEmailCodeVerified: props.onEmailCodeVerified,
     onVerified: props.onVerified,
     fallbackNotice: props.ssoFallbackNotice,
   });
@@ -125,21 +130,27 @@ export function AuthView(props: {
               <LoginPicker
                 showApple={props.showApple}
                 showMicrosoft={props.showMicrosoft === true}
-                onGoogle={() =>
+                onGoogle={() => {
+                  props.onBeforeLoginSso?.();
                   fireAndForget(
                     context.startSso('google', props.intent),
                     'auth'
-                  )
-                }
-                onMicrosoft={() =>
+                  );
+                }}
+                onMicrosoft={() => {
+                  props.onBeforeLoginSso?.();
                   fireAndForget(
                     context.startSso('microsoft', props.intent),
                     'auth'
-                  )
-                }
-                onApple={() =>
-                  fireAndForget(context.startSso('apple', props.intent), 'auth')
-                }
+                  );
+                }}
+                onApple={() => {
+                  props.onBeforeLoginSso?.();
+                  fireAndForget(
+                    context.startSso('apple', props.intent),
+                    'auth'
+                  );
+                }}
                 onEmail={login.chooseEmail}
               />
             </Stepper.Step>

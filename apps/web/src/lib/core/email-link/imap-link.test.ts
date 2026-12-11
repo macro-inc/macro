@@ -173,4 +173,22 @@ describe('IMAP setup that suggests OAuth', () => {
       'https://accounts.google.com/authorize?login_hint=entered%40example.com'
     );
   });
+
+  it('forwards prefilled address and autoDiscover to the IMAP connect dialog', async () => {
+    mocks.openImap.mockResolvedValueOnce(undefined);
+
+    await useAddInboxFlow()({
+      provider: 'IMAP',
+      emailAddress: 'verified@example.org',
+      autoDiscover: true,
+    });
+
+    expect(mocks.openImap).toHaveBeenCalledExactlyOnceWith(
+      null,
+      'verified@example.org',
+      undefined,
+      'Test Person',
+      true
+    );
+  });
 });

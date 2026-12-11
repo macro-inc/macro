@@ -86,7 +86,8 @@ export function createOnboardingFlow(
     saveStep(userId, initial);
     if (draft?.authenticating && draft.accent)
       context.applyAccent(draft.accent, userId);
-    if (draft?.authenticating) setSignupProvider(draft.provider);
+    if (draft?.authenticating || draft?.provider === 'email_code')
+      setSignupProvider(draft.provider);
     clearSignupDraft();
     setStep(initial);
   };
@@ -169,5 +170,15 @@ export function createOnboardingFlow(
     return nextOnboardingStep(current, outcome);
   };
 
-  return { status, step, index, commit, leave, signupProvider };
+  const consumeSignupProvider = () => setSignupProvider(undefined);
+
+  return {
+    status,
+    step,
+    index,
+    commit,
+    leave,
+    signupProvider,
+    consumeSignupProvider,
+  };
 }

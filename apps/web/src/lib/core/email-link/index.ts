@@ -297,6 +297,8 @@ type AddInboxOptions = {
   provider?: UserProvider;
   reconnectLinkId?: string;
   emailAddress?: string;
+  /** Run IMAP discovery immediately for `emailAddress` on open. */
+  autoDiscover?: boolean;
   /** Calendar entry points pass `calendar` so the account chooser says so. */
   purpose?: ConnectPurpose;
 };
@@ -485,7 +487,8 @@ export function useAddInboxFlow() {
           owner,
           options?.emailAddress,
           linkId,
-          viewer ? profileSenderName(viewer.userId) : undefined
+          viewer ? profileSenderName(viewer.userId) : undefined,
+          options?.autoDiscover
         );
         chooser?.close();
         return pending;

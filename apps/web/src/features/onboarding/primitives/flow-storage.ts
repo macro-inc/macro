@@ -160,4 +160,36 @@ export const readSignupDraft = () =>
 export const saveSignupDraft = (draft: SignupDraft) =>
   writeSession(KEYS.signupDraft, serializeSignupDraft(draft));
 
+/**
+ * Records a verified email-code sign-in/sign-up so onboarding advises
+ * connecting that address over IMAP, mirroring Microsoft's Outlook handoff.
+ * Resumes at `work` with the chosen accent only when the visitor already
+ * walked the `/signup` slides (a prior draft exists); otherwise opens at
+ * `welcome`. Returns a rollback callback that restores the prior draft if
+ * local login completion fails.
+ */
+export function recordEmailCodeSignup(options: {
+  resumeAtWork: boolean;
+}): () => void {
+  const existing = readSignupDraft();
+  if (options.resumeAtWork && existing !== undefined) {
+    saveSignupDraft({
+      step: 'work',
+      accent: existing.accent,
+      authenticating: true,
+      provider: 'email_code',
+    });
+  } else {
+    saveSignupDraft({
+      step: 'welcome',
+      authenticating: false,
+      provider: 'email_code',
+    });
+  }
+  return () => {
+    if (existing !== undefined) saveSignupDraft(existing);
+    else clearSignupDraft();
+  };
+}
+
 export const clearSignupDraft = () => writeSession(KEYS.signupDraft, undefined);

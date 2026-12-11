@@ -11,6 +11,7 @@ struct State {
     hint_mx: Option<String>,
     hint_error: bool,
     hints: u32,
+    owned_connected: bool,
     attempt: Option<ImapConnectionAttempt>,
     payment_required: bool,
     verifies: u32,
@@ -199,7 +200,7 @@ impl ImapConnectionRepository for Fake {
         &self,
         _: &MacroUserIdStr<'_>,
     ) -> Result<bool, ImapConnectionError> {
-        Ok(false)
+        Ok(self.0.lock().unwrap().owned_connected)
     }
 }
 fn request() -> ImapConnectRequest {
@@ -428,7 +429,7 @@ async fn passive_suggestions_use_mx_hints_without_address_bearing_discovery() {
         (Some("aspmx.l.google.com"), false, "gmail"),
         (Some("tenant.mail.protection.outlook.com"), false, "outlook"),
         (Some("in1-smtp.messagingengine.com"), false, "imap"),
-        (Some("mx.unknown.example.com"), false, "none"),
+        (Some("mx.unknown.example.com"), false, "imap"),
         (None, true, "none"),
     ] {
         let fake = Fake::default();
@@ -451,6 +452,40 @@ async fn passive_suggestions_use_mx_hints_without_address_bearing_discovery() {
         assert!(state.discoveries.is_empty());
         assert_eq!(state.verifies, 0);
     }
+}
+
+#[tokio::test]
+async fn passive_suggestions_respect_no_mailbox_enrollment_and_connected_state() {
+    let (fake, service) = enabled_service();
+    let proton_domain = "proton.me";
+    let proton = MacroUserIdStr::try_from(format!("macro|owner@{proton_domain}")).unwrap();
+    assert_eq!(
+        serde_json::to_value(service.suggestion(&proton).await.unwrap()).unwrap(),
+        "none"
+    );
+
+    let custom = MacroUserIdStr::try_from("macro|owner@example.org").unwrap();
+    assert_eq!(
+        serde_json::to_value(service.suggestion(&custom).await.unwrap()).unwrap(),
+        "imap"
+    );
+
+    fake.0.lock().unwrap().owned_connected = true;
+    assert_eq!(
+        serde_json::to_value(service.suggestion(&custom).await.unwrap()).unwrap(),
+        "none"
+    );
+
+    {
+        let mut state = fake.0.lock().unwrap();
+        state.owned_connected = false;
+        state.enabled = false;
+    }
+    assert_eq!(
+        serde_json::to_value(service.suggestion(&custom).await.unwrap()).unwrap(),
+        "none"
+    );
+    assert!(fake.0.lock().unwrap().discoveries.is_empty());
 }
 
 #[tokio::test]

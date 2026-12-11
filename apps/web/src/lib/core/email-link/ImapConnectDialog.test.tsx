@@ -942,3 +942,128 @@ it('sends the edited sender name with a new connection and none with a reconnect
   await vi.waitFor(() => expect(mail.connect).toHaveBeenCalledTimes(2));
   expect(mail.connect.mock.calls[1]?.[0]?.displayName).toBeUndefined();
 });
+
+it('auto-discovers a prefilled verified address immediately while keeping it editable', async () => {
+  mail.discover.mockResolvedValueOnce(
+    ok({
+      provider: 'Example Mail',
+      imap: {
+        host: 'imap.example.org',
+        username: 'owner@example.org',
+        port: 993,
+        tls: 'implicit',
+      },
+      smtp: {
+        host: 'smtp.example.org',
+        username: 'owner@example.org',
+        port: 465,
+        tls: 'implicit',
+      },
+      helpUrl: 'https://example.org/app-password',
+      hostConfirmationRequired: false,
+    })
+  );
+  render(() => (
+    <ImapConnectDialog
+      open
+      onOpenChange={() => {}}
+      onResult={() => {}}
+      emailAddress="owner@example.org"
+      autoDiscover
+    />
+  ));
+
+  await screen.findByLabelText('Password or app password');
+  expect(mail.discover).toHaveBeenCalledExactlyOnceWith(
+    { emailAddress: 'owner@example.org' },
+    expect.any(AbortSignal),
+    expect.anything()
+  );
+  const address = screen.getByLabelText('Email address');
+  expect(address).toHaveProperty('value', 'owner@example.org');
+  expect(address).toHaveProperty('readOnly', false);
+  expect(screen.getByText('Example Mail')).toBeTruthy();
+  expect(screen.getByText('imap.example.org')).toBeTruthy();
+  expect(screen.getByText('smtp.example.org')).toBeTruthy();
+  expect(
+    screen
+      .getByRole('link', { name: 'Create an app password' })
+      .getAttribute('href')
+  ).toBe('https://example.org/app-password');
+
+  // Editing the prefilled address resets to addressing and re-discovers.
+  fireEvent.input(address, { target: { value: 'other@example.net' } });
+  expect(screen.queryByLabelText('Password or app password')).toBeNull();
+  continueToDiscovery();
+  await screen.findByLabelText('Password or app password');
+  expect(mail.discover).toHaveBeenCalledTimes(2);
+  expect(mail.discover.mock.calls[1]?.[0]).toEqual({
+    emailAddress: 'other@example.net',
+  });
+});
+
+it('expands manual server fields when autoDiscover returns no discovered endpoints', async () => {
+  mail.discover.mockResolvedValueOnce(
+    ok({
+      provider: null,
+      imap: null,
+      smtp: null,
+      hostConfirmationRequired: true,
+    })
+  );
+  render(() => (
+    <ImapConnectDialog
+      open
+      onOpenChange={() => {}}
+      onResult={() => {}}
+      emailAddress="custom@example.org"
+      autoDiscover
+    />
+  ));
+  await screen.findByLabelText('Password or app password');
+  const [incoming, outgoing] = screen.getAllByLabelText('Server name');
+  expect(incoming).toHaveProperty('value', '');
+  expect(outgoing).toHaveProperty('value', '');
+});
+
+it('offers Retry when autoDiscover fails and steers to OAuth when discovery returns gmail', async () => {
+  mail.discover
+    .mockResolvedValueOnce(
+      err([{ code: ImapConnectionErrorCode.dns_unavailable, message: 'DNS' }])
+    )
+    .mockResolvedValueOnce(ok({ steer: 'gmail', provider: 'Google' }));
+  const onResult = vi.fn();
+  render(() => (
+    <ImapConnectDialog
+      open
+      onOpenChange={() => {}}
+      onResult={onResult}
+      emailAddress="person@example.org"
+      autoDiscover
+    />
+  ));
+  await screen.findByRole('alert');
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Continue with Google' })
+  );
+  expect(onResult).toHaveBeenCalledWith({
+    type: 'oauth',
+    provider: 'GMAIL',
+    emailAddress: 'person@example.org',
+  });
+});
+
+it('stays in addressing mode when autoDiscover receives a blank emailAddress', () => {
+  render(() => (
+    <ImapConnectDialog
+      open
+      onOpenChange={() => {}}
+      onResult={() => {}}
+      emailAddress="   "
+      autoDiscover
+    />
+  ));
+  expect(mail.discover).not.toHaveBeenCalled();
+  expect(screen.getByRole('button', { name: 'Continue' })).toBeTruthy();
+});

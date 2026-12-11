@@ -293,6 +293,8 @@ type ImapConnectProps = ManagedDialogProps & {
   /** A reconnect's link address, fixed; else the editable starting address. */
   emailAddress?: string;
   linkId?: string;
+  /** Run discovery immediately for `emailAddress` on open. */
+  autoDiscover?: boolean;
   /** Seeds the name shown to recipients; the person can change or clear it. */
   senderName?: string;
   onSetupFlow?: (span: Span) => void;
@@ -400,13 +402,20 @@ function ConnectForm(props: ImapConnectProps) {
     };
   }
 
+  const initialEmail = props.emailAddress?.trim() ?? '';
+  const startsDiscovering =
+    !!props.linkId || (!!props.autoDiscover && initialEmail.length > 0);
   const machine = createSolidMachine<
     ImapConnectState<UiOperation>,
     ImapConnectEvent<UiOperation>,
     ImapConnectCommand<UiOperation>
   >({
-    initial: props.linkId
-      ? { t: 'discovering', requestId: crypto.randomUUID(), email: address() }
+    initial: startsDiscovering
+      ? {
+          t: 'discovering',
+          requestId: crypto.randomUUID(),
+          email: props.linkId ? address() : initialEmail,
+        }
       : { t: 'addressing', requestId: crypto.randomUUID() },
     def: imapConnectDef<UiOperation>({ reconnect: !!props.linkId }),
     scopes: {
@@ -954,7 +963,8 @@ export async function openImapConnection(
   owner: Owner | null,
   emailAddress?: string,
   linkId?: string,
-  senderName?: string
+  senderName?: string,
+  autoDiscover?: boolean
 ) {
   let flowSpan: Span | undefined;
   let outcome: ConnectOutcome | undefined;
@@ -963,6 +973,7 @@ export async function openImapConnection(
     {
       emailAddress,
       linkId,
+      autoDiscover,
       senderName,
       onSetupFlow(span) {
         flowSpan = span;

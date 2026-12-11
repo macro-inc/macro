@@ -121,6 +121,7 @@ export function SignupJourneyView(props: {
               <GoogleAccountsStep
                 mode="work"
                 connecting={journey.connecting() ? 'work' : undefined}
+                googleConnecting={journey.connecting() === 'google'}
                 microsoftConnecting={journey.connecting() === 'microsoft'}
                 error={journey.error()}
                 onConnectWork={() =>

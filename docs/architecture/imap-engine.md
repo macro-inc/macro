@@ -322,9 +322,13 @@ before publishing that queue value. The existing contacts
 list-publication flag remains independent of IMAP enrollment and mailbox work.
 
 Passive enrollment suggestions recognize hosted custom domains through bounded,
-domain-only MX queries. This adapter has no HTTP/autoconfig client. Unknown,
-failed, over-limit or ambiguous primary MX answers retain the generic chooser;
-full address-bearing discovery remains an explicit setup action.
+domain-only MX queries. This adapter has no HTTP/autoconfig client. Known Gmail
+and Outlook domains steer to OAuth, known non-mailbox domains (Apple Private
+Relay, Proton Mail) return `none`, and any other enabled verified domain with a
+clean non-OAuth primary MX (or reserved test domain) offers `imap` so explicit
+setup can run full discovery without leaking the address passively. DNS errors,
+timeouts, busy slots, empty/Null MX, and ambiguous primary MX records fail
+closed to `none`.
 
 Admission reserves independent FIFO pools for user operations (16), live ingestion
 (4), older-mail import (2) and synchronization (default 2). Worker composition

@@ -15,8 +15,8 @@ const EMAIL_ACCOUNTS_POLL_MS = 5_000;
 export type InboxSlot = 'work' | 'personal';
 
 /**
- * Connecting Google and Outlook inboxes. On web, connecting is a full-page OAuth redirect,
- * so a landed link is detected against a baseline saved before leaving.
+ * Connecting Google, Outlook, and IMAP inboxes. On web, OAuth is a full-page
+ * redirect, so a landed link is detected against a baseline saved before leaving.
  */
 export function createEmailAccounts(
   context: Pick<OnboardingContext, 'viewer' | 'connectInbox' | 'track'>,
@@ -66,14 +66,18 @@ export function createEmailAccounts(
   });
 
   /** Without a provider the app asks which one. */
-  const connect = async (slot: InboxSlot, provider?: InboxProvider) => {
+  const connect = async (
+    slot: InboxSlot,
+    provider?: InboxProvider,
+    emailAddress?: string
+  ) => {
     if (connecting() !== undefined) return;
     setConnecting(slot);
     setConnectingProvider(provider);
     context.track('onboarding_v4_email_connect_clicked', { slot });
     saveConnectBaseline(list().length);
     try {
-      await context.connectInbox(provider);
+      await context.connectInbox(provider, emailAddress);
     } finally {
       setConnecting(undefined);
       setConnectingProvider(undefined);

@@ -36,6 +36,11 @@ export function createEmailLogin(
     initialEmail?: string;
     /** Send the code for `initialEmail` right away (dev persona links). */
     autoStart?: boolean;
+    /**
+     * After the one-time code is verified, before `completeLogin` swaps the
+     * page. May return a rollback callback invoked if completion fails.
+     */
+    onEmailCodeVerified?: () => (() => void) | void;
     /** After a verified sign-in, before the session swaps the page. */
     onVerified?: () => void;
     /** A provider sign-in just failed: open on the email step and say why. */
@@ -111,9 +116,11 @@ export function createEmailLogin(
       // Only this attempt may retry completion without verifying it again.
       verifiedAttempt = currentAttempt;
     }
+    const rollback = options.onEmailCodeVerified?.();
     try {
       await finish();
     } catch (error) {
+      rollback?.();
       setVerifying(false);
       throw error;
     }

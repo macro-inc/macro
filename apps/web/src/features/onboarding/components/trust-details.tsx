@@ -106,6 +106,31 @@ const MICROSOFT_QUESTIONS: TrustQuestion[] = [
   },
 ];
 
+/** IMAP connects mail only using a password or app-specific password. */
+const IMAP_QUESTIONS: TrustQuestion[] = [
+  {
+    title: 'What does connecting over IMAP access?',
+    answer: () => (
+      <>
+        IMAP connects your email only — Macro uses it to read, send, and
+        organize messages in your mailbox, without calendar access. Agents ask
+        for your approval before sending email.
+      </>
+    ),
+  },
+  {
+    title: 'How is my IMAP password stored?',
+    answer: () => (
+      <>
+        When your mail provider supports app-specific passwords, use one instead
+        of your main password. Macro encrypts IMAP and SMTP credentials at rest
+        with dedicated keys and removes them immediately if you disconnect in
+        Settings.
+      </>
+    ),
+  },
+];
+
 const SECURITY_QUESTIONS: TrustQuestion[] = [
   {
     title: 'What does zero data retention mean?',
@@ -169,16 +194,21 @@ export function OnboardingTrustDetails(props: {
    * the Outlook consent that follows it.
    */
   microsoft?: boolean;
+  /** The step advises connecting the verified sign-in address over IMAP. */
+  imap?: boolean;
   /** Fine print shown under the policy links, such as sign-up terms. */
   legal?: JSX.Element;
 }) {
   const google = () => props.topic === 'google';
   const microsoft = () => google() && props.microsoft === true;
+  const imap = () => google() && props.imap === true;
   const questions = () => {
     if (!google()) return SECURITY_QUESTIONS;
-    return microsoft()
-      ? [...GOOGLE_QUESTIONS, ...MICROSOFT_QUESTIONS]
-      : GOOGLE_QUESTIONS;
+    return [
+      ...(imap() ? IMAP_QUESTIONS : []),
+      ...GOOGLE_QUESTIONS,
+      ...(microsoft() ? MICROSOFT_QUESTIONS : []),
+    ];
   };
 
   return (
@@ -186,6 +216,7 @@ export function OnboardingTrustDetails(props: {
       <div class="mb-10 h-px w-12 bg-edge" aria-hidden="true" />
       <p class="mb-4 text-xs text-ink-extra-muted">
         <Switch fallback="Security & privacy">
+          <Match when={imap()}>Email account connection</Match>
           <Match when={microsoft()}>
             Google or Microsoft account connection
           </Match>
@@ -198,6 +229,23 @@ export function OnboardingTrustDetails(props: {
       >
         {google() ? 'Email and calendar permissions' : 'Data protection'}
       </h2>
+      <Show when={imap()}>
+        <h3 class="mb-3 text-base font-medium text-ink">
+          Connecting with IMAP
+        </h3>
+        <div class="mb-12 space-y-5">
+          <p>
+            IMAP connects your mailbox for reading, sending, and organizing
+            email in Macro. It does not connect calendars, and you can skip it
+            for now or disconnect anytime in Settings.
+          </p>
+          <p>
+            Macro looks up your mail provider’s IMAP and SMTP server settings
+            for you to confirm before connecting. Your password or app-specific
+            password is encrypted at rest and deleted when you disconnect.
+          </p>
+        </div>
+      </Show>
       <div class="space-y-5">
         <Show
           when={google()}

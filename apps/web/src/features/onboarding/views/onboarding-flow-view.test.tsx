@@ -9,6 +9,7 @@ import type { EmailAccount } from '../core/email-accounts';
 import type { OnboardingStep } from '../core/steps';
 import {
   readSavedStep,
+  recordEmailCodeSignup,
   saveSignupDraft,
   saveStep,
 } from '../primitives/flow-storage';
@@ -104,6 +105,8 @@ function setup(
     checkoutReturn?: CheckoutReturn;
     /** Keeps only the team list loading this long. */
     teamsLatencyMs?: number;
+    /** Overrides inbox/GitHub connect side effects (e.g. a cancelled modal). */
+    roundTrip?: (apply: () => void) => Promise<void>;
     /** How the host hands off checkout; the web page leaves by default. */
     checkoutHandoff?: CheckoutHandoff;
   } = {}
@@ -127,7 +130,7 @@ function setup(
       />
     ),
     options.world,
-    { teamsLatencyMs: options.teamsLatencyMs }
+    { teamsLatencyMs: options.teamsLatencyMs, roundTrip: options.roundTrip }
   );
   return { fake, navigate, redirect, signedOut };
 }
@@ -1403,6 +1406,9 @@ describe('after a Microsoft sign-up', () => {
     await waitFor(() =>
       expect(connects(fake.calls())).toEqual(['connectInbox:imap'])
     );
+    expect(fake.connectInboxCalls()).toEqual([
+      { provider: 'imap', emailAddress: 'ada@example.com' },
+    ]);
   });
 
   it('leaves a Google sign-up to choose, with both providers offered', async () => {
@@ -1412,5 +1418,141 @@ describe('after a Microsoft sign-up', () => {
     expect(connects(fake.calls())).toEqual([]);
     click('Continue with Microsoft');
     expect(connects(fake.calls())).toEqual(['connectInbox:microsoft']);
+  });
+});
+
+describe('after an email-code sign-up', () => {
+  const connects = (calls: readonly string[]) =>
+    calls.filter((call) => call.startsWith('connectInbox'));
+
+  it('resumes at work, applies accent, and chains once into prefilled IMAP setup', async () => {
+    saveSignupDraft({ step: 'work', accent: '#f77d67', authenticating: false });
+    recordEmailCodeSignup({ resumeAtWork: true });
+    const { fake } = setup({
+      world: { imapSuggestion: 'ada@example.org', outlookAvailable: true },
+    });
+    await waitFor(() =>
+      expect(fake.connectInboxCalls()).toEqual([
+        { provider: 'imap', emailAddress: 'ada@example.org' },
+      ])
+    );
+    expect(screen.getByText('Work email connected')).toBeTruthy();
+    expect(screen.getByText('ada@example.org')).toBeTruthy();
+    expect(fake.world.accent).toBe('#f77d67');
+  });
+
+  it('starts at welcome after /login email-code and chains into IMAP once the user reaches work', async () => {
+    recordEmailCodeSignup({ resumeAtWork: false });
+    const { fake } = setup({
+      world: { imapSuggestion: 'ada@example.net', outlookAvailable: true },
+    });
+    await heading('Create your workspace');
+    expect(connects(fake.calls())).toEqual([]);
+    click('Get started');
+    await heading('Which features do you want to try first?');
+    click('Continue');
+    await heading('A workspace built to earn your trust.');
+    click('Continue');
+
+    await waitFor(() =>
+      expect(fake.connectInboxCalls()).toEqual([
+        { provider: 'imap', emailAddress: 'ada@example.net' },
+      ])
+    );
+    expect(screen.getByText('Work email connected')).toBeTruthy();
+    expect(screen.getByText('ada@example.net')).toBeTruthy();
+  });
+
+  it('keeps Skip working after cancelling IMAP setup and does not re-chain on Back then Forward', async () => {
+    saveSignupDraft({ step: 'work', authenticating: false });
+    recordEmailCodeSignup({ resumeAtWork: true });
+    const { fake } = setup({
+      world: { imapSuggestion: 'ada@example.net' },
+      // Simulate cancelling the IMAP modal without connecting an inbox.
+      roundTrip: async () => {},
+    });
+    await heading('Connect your work email.');
+    await waitFor(() =>
+      expect(fake.connectInboxCalls()).toEqual([
+        { provider: 'imap', emailAddress: 'ada@example.net' },
+      ])
+    );
+    expect(screen.getByText('Connecting with IMAP')).toBeTruthy();
+
+    click('Back to previous step');
+    await heading('A workspace built to earn your trust.');
+    click('Continue');
+    await heading('Connect your work email.');
+    expect(fake.connectInboxCalls()).toHaveLength(1);
+
+    click('Skip for now');
+    await heading('Connect your tools.');
+  });
+
+  it('does not chain when a delayed IMAP suggestion arrives after Skip or on returning to work', async () => {
+    saveSignupDraft({ step: 'work', authenticating: false });
+    recordEmailCodeSignup({ resumeAtWork: true });
+    const { fake } = setup({
+      world: { imapSuggestion: undefined },
+      roundTrip: async () => {},
+    });
+    await heading(/Connect your work/);
+    click('Skip for now');
+    // Simulate GET /email/links/suggestion resolving right after Skip.
+    fake.update((draft) => {
+      draft.imapSuggestion = 'ada@example.org';
+    });
+    await heading('Connect your tools.');
+    expect(fake.connectInboxCalls()).toEqual([]);
+
+    // Navigating back to work after skipping must not surprise-open IMAP.
+    click('Back to previous step');
+    await heading(/Add your personal/);
+    click('Back to previous step');
+    await heading('Connect your work email.');
+    expect(fake.connectInboxCalls()).toEqual([]);
+  });
+
+  it('does not show Opening Google while Use a different account is pending', async () => {
+    const pending = Promise.withResolvers<void>();
+    setup({
+      resume: 'work',
+      world: { imapSuggestion: 'ada@example.org', outlookAvailable: true },
+      roundTrip: () => pending.promise,
+    });
+    await heading('Connect your work email.');
+    click('Use a different account');
+    expect(
+      screen.getByRole('button', { name: 'Continue with Google' })
+    ).toBeTruthy();
+    expect(
+      screen.queryByRole('button', { name: 'Opening Google…' })
+    ).toBeNull();
+    pending.resolve();
+  });
+
+  it('does not auto-chain when an email-code user already has a connected inbox', async () => {
+    saveSignupDraft({ step: 'work', authenticating: false });
+    recordEmailCodeSignup({ resumeAtWork: true });
+    const { fake } = setup({
+      world: {
+        imapSuggestion: 'ada@example.org',
+        emailAccounts: [inbox('ada@example.org')],
+      },
+    });
+    await heading(/Connect your work/);
+    expect(screen.getByText('Work email connected')).toBeTruthy();
+    expect(fake.connectInboxCalls()).toEqual([]);
+  });
+
+  it('does not chain into IMAP when the sign-in address has no IMAP suggestion', async () => {
+    saveSignupDraft({ step: 'work', authenticating: false });
+    recordEmailCodeSignup({ resumeAtWork: true });
+    const { fake } = setup({
+      world: { imapSuggestion: undefined, outlookAvailable: true },
+    });
+    await heading(/Continue with your work/);
+    expect(connects(fake.calls())).toEqual([]);
+    expect(screen.getByRole('button', { name: 'Skip for now' })).toBeTruthy();
   });
 });

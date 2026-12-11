@@ -3,6 +3,7 @@ import {
   Onboarding,
   OnboardingPending,
   OnboardingSignup,
+  recordEmailCodeSignup,
 } from '@app/features/onboarding/onboarding';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { enableMicrosoftSignup } from '@core/constant/featureFlags';
@@ -50,6 +51,10 @@ export function Login(props: { signupMode?: boolean }) {
         ssoFallbackNotice={ssoFallbackNotice(
           typeof params.sso_error === 'string' ? params.sso_error : undefined
         )}
+        onEmailCodeVerified={() =>
+          recordEmailCodeSignup({ resumeAtWork: webSignup() })
+        }
+        onBeforeLoginSso={clearSignupDraft}
         onVerified={() => {
           const referral = new URLSearchParams(window.location.search).get(
             'referral'

@@ -1034,3 +1034,29 @@ test.describe('a phone browser finishing onboarding', () => {
     await expectLanded(page, 'Entered Macro at /home');
   });
 });
+
+test('an email-code user is advised to connect their verified IMAP email and can still skip', async ({
+  page,
+}) => {
+  await openFixture(page, '/?view=flow&step=work', {
+    imapSuggestion: 'alex@example.org',
+    outlookAvailable: true,
+  });
+
+  await expect(heading(page, 'Connect your work email.')).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Connect alex@example.org' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Continue with Google' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Continue with Microsoft' })
+  ).toBeVisible();
+  await expect(
+    page.getByRole('button', { name: 'Use a different account' })
+  ).toBeVisible();
+
+  await page.getByRole('button', { name: 'Skip for now' }).click();
+  await expect(heading(page, 'Connect your tools.')).toBeVisible();
+});

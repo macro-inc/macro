@@ -215,7 +215,9 @@ impl<R: ImapConnectionRepository, G: ImapConnectionGateway, F: ImapConnectionEnr
             return Ok(ImapConnectionOffer::None);
         }
         // A passive visit may resolve a domain, but never disclose the address
-        // to an autoconfig server. Uncertain hints keep the generic chooser.
+        // to an autoconfig server. Known OAuth or non-mailbox providers steer
+        // explicitly; any other verified address with enrollment enabled is
+        // offered IMAP setup, where explicit discovery can probe its servers.
         let Ok(discovery) = self.gateway.provider_hint(&actor.email_part()).await else {
             return Ok(ImapConnectionOffer::None);
         };
@@ -223,10 +225,7 @@ impl<R: ImapConnectionRepository, G: ImapConnectionGateway, F: ImapConnectionEnr
             Some(DiscoverySteer::Gmail) => ImapConnectionOffer::Gmail,
             Some(DiscoverySteer::Outlook) => ImapConnectionOffer::Outlook,
             Some(DiscoverySteer::NoMailbox) => ImapConnectionOffer::None,
-            None if discovery.imap.is_some() && discovery.smtp.is_some() => {
-                ImapConnectionOffer::Imap
-            }
-            None => ImapConnectionOffer::None,
+            None => ImapConnectionOffer::Imap,
         })
     }
     pub async fn discover(

@@ -3,6 +3,8 @@ import { match } from 'ts-pattern';
 import type { SignupProvider, SignupStep } from '../core/signup-draft';
 import { readSignupDraft, saveSignupDraft } from './flow-storage';
 
+type OAuthSignupProvider = Exclude<SignupProvider, 'email_code'>;
+
 /**
  * The signed-out slides. Only the step and accent cross the Google or
  * Microsoft sign-up redirect; the flow resumes at the work step once the account exists.
@@ -18,7 +20,7 @@ export function createSignupJourney(options: { showingEmail: boolean }) {
     options.showingEmail ? 'work' : (draft?.step ?? 'welcome')
   );
   const [accent, setAccent] = createSignal(draft?.accent);
-  const [connecting, setConnecting] = createSignal<SignupProvider>();
+  const [connecting, setConnecting] = createSignal<OAuthSignupProvider>();
   const [error, setError] = createSignal<string>();
 
   /** Show `next`; moving between slides drops any pending sign-up. */
@@ -28,7 +30,7 @@ export function createSignupJourney(options: { showingEmail: boolean }) {
   };
 
   const connect = async (
-    provider: SignupProvider,
+    provider: OAuthSignupProvider,
     startSignup: () => Promise<void>
   ) => {
     if (connecting()) return;

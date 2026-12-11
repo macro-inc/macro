@@ -120,9 +120,10 @@ export type OnboardingContext = {
   createEmailAccounts(): EmailAccountsSource;
   /**
    * Starts consent for another inbox; on web the page navigates away. Without
-   * a provider the app asks which one.
+   * a provider the app asks which one. Passing `emailAddress` with `imap`
+   * prefills and discovers that verified address immediately.
    */
-  connectInbox(provider?: InboxProvider): Promise<void>;
+  connectInbox(provider?: InboxProvider, emailAddress?: string): Promise<void>;
   /**
    * Whether to offer Outlook beside Google: Microsoft sign-up is on and this
    * user may connect an Outlook inbox. False until both are known.
