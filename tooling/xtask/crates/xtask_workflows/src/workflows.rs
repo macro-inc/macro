@@ -66,6 +66,7 @@ mod deploy_analytics_proxy_dev;
 mod deploy_cla_worker;
 mod deploy_fusionauth_instance;
 mod deploy_mcp_chatgpt_worker;
+mod deploy_monitoring;
 mod deploy_observability;
 mod deploy_on_push;
 mod deploy_openbao;
@@ -171,6 +172,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "observability_image",
         file_name: "observability_image.yml",
         render_yaml: || render_gh_workflow(observability_image::observability_image)(),
+    },
+    WorkflowFile {
+        slug: "deploy_monitoring",
+        file_name: "deploy-monitoring.yml",
+        render_yaml: || render_gh_workflow(deploy_monitoring::deploy_monitoring)(),
     },
     WorkflowFile {
         slug: "deploy_observability",

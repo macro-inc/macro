@@ -91,6 +91,8 @@ check	connectors_e2e.yml	suite	Connectors end-to-end
 check	connectors_e2e.yml	email-e2e-alert	Tell the connectors channel
 check	dependabot-auto-merge.yml	auto-merge	Enable auto-merge for safe Dependabot updates
 check	deploy-analytics-proxy-dev.yml	deploy	deploy
+check	deploy-monitoring.yml	preview	Preview monitoring/prod
+check	deploy-monitoring.yml	deploy	Deploy monitoring/prod
 check	deploy-observability.yml	deploy	Deploy observability
 check	deploy-openbao.yml	preview	Preview openbao/${{ inputs.env }}
 check	deploy-openbao.yml	up	Deploy openbao/${{ inputs.env }}

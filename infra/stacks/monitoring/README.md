@@ -162,16 +162,11 @@ with `pulumi-service-name: monitoring`, `environment: prod` (that action
 exports the DD keys from org secrets; see [Credentials](#credentials) for the
 scopes its app key needs).
 
-## Why nothing here deploys by accident
+## Automated previews and deploys
 
-`.github/services-config.json` is the allowlist that drives `deploy_on_push.yml`
-and `pulumi_preview_pr.yml`. This stack is deliberately absent from it, so no
-push and no PR ever deploys it. It moves only by manual dispatch.
+`.github/workflows/deploy-monitoring.yml` (generated from `xtask_workflows`' `deploy_monitoring.rs`) runs `pulumi preview --stack macro-inc/prod --diff` on same-repo pull requests touching `infra/stacks/monitoring/**` (excluding `*.md`) and automatically runs serialized `pulumi up --stack macro-inc/prod` (`cancel-in-progress: false`) on pushes to `main` touching the same paths. Manual `workflow_dispatch` supports both `preview` and `up` (`main` only).
 
-Monitors are org-global rather than per-environment — a single monitor covers
-both the `-dev` and `-prod` services it queries. So there is one stack, `prod`,
-and no `dev` counterpart. (`deploy-pulumi-stack.yml` names the stack
-`macro-inc/<environment>`, hence `prod`.)
+`.github/services-config.json` still omits this stack on purpose: monitors are org-global rather than per-environment — a single monitor covers both the `-dev` and `-prod` services it queries. So there is one stack, `prod`, and no `dev` counterpart. (`deploy-pulumi-stack.yml` also names the stack `macro-inc/<environment>`, hence `prod`.)
 
 ## Credentials
 
@@ -225,8 +220,8 @@ provider models differently from the API are the risk, and these are the spots:
 ## Drift
 
 A code-managed monitor edited in the UI is reverted on the next deploy of this
-stack. Since that deploy is manual, drift shows up in `pulumi preview` before it
-is applied. Reach for `restrictedRoles` if convention stops being enough.
+stack; PR previews (`deploy-monitoring.yml`) surface drift before merge. Reach
+for `restrictedRoles` if convention stops being enough.
 
 ## Adding a monitor
 

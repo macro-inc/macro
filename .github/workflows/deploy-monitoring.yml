@@ -1,0 +1,119 @@
+# DO NOT EDIT — regenerate with `cargo x workflows` (from the repository root).
+# Source: tooling/xtask/crates/xtask_workflows/src/workflows/deploy_monitoring.rs
+name: Deploy Monitoring
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - infra/stacks/monitoring/**
+      - '!infra/stacks/monitoring/**/*.md'
+  push:
+    branches:
+      - main
+    paths:
+      - infra/stacks/monitoring/**
+      - '!infra/stacks/monitoring/**/*.md'
+  workflow_dispatch:
+    inputs:
+      action:
+        description: Run `pulumi preview` (default) or `pulumi up` on macro-inc/prod (`up` runs only from main).
+        required: true
+        type: choice
+        options:
+          - preview
+          - up
+        default: preview
+permissions:
+  contents: read
+jobs:
+  preview:
+    if: (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) || (github.event_name == 'workflow_dispatch' && inputs.action == 'preview')
+    name: Preview monitoring/prod
+    runs-on: namespace-profile-linux-small
+    permissions:
+      contents: read
+      pull-requests: write
+    concurrency:
+      group: deploy-monitoring-preview-${{ github.event_name == 'pull_request' && github.head_ref || github.run_id }}
+      cancel-in-progress: true
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          clean: 'false'
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.3.13'
+      - name: Install infra dependencies
+        run: bun install --frozen-lockfile
+        shell: bash
+        working-directory: infra
+      - name: Preview monitoring/prod
+        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d
+        with:
+          command: preview
+          stack-name: macro-inc/prod
+          work-dir: infra/stacks/monitoring
+          diff: 'true'
+          comment-on-pr: ${{ github.event_name == 'pull_request' }}
+          comment-on-summary: 'true'
+          github-token: ${{ github.token }}
+        env:
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          DD_API_KEY: ${{ secrets.DD_API_KEY }}
+          DD_APP_KEY: ${{ secrets.DD_APP_KEY }}
+          DD_HOST: https://api.us5.datadoghq.com/
+          GITHUB_TOKEN: ${{ github.token }}
+  deploy:
+    if: (github.event_name == 'push' && github.ref == 'refs/heads/main') || (github.event_name == 'workflow_dispatch' && inputs.action == 'up')
+    name: Deploy monitoring/prod
+    runs-on: namespace-profile-linux-small
+    concurrency:
+      group: deploy-monitoring-prod
+      cancel-in-progress: false
+    timeout-minutes: 30
+    steps:
+      - name: Refuse branches other than main
+        run: |
+          if [ "$GITHUB_REF" != refs/heads/main ]; then
+            echo "::error::Deploy monitoring from main"
+            exit 1
+          fi
+        shell: bash
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          clean: 'false'
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.3.13'
+      - name: Install infra dependencies
+        run: bun install --frozen-lockfile
+        shell: bash
+        working-directory: infra
+      - name: Install Pulumi
+        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d
+      - name: Deploy monitoring/prod
+        run: |
+          set -euo pipefail
+          pulumi up --yes --stack macro-inc/prod --diff --non-interactive
+        shell: bash
+        env:
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          DD_API_KEY: ${{ secrets.DD_API_KEY }}
+          DD_APP_KEY: ${{ secrets.DD_APP_KEY }}
+          DD_HOST: https://api.us5.datadoghq.com/
+          GITHUB_TOKEN: ${{ github.token }}
+        working-directory: infra/stacks/monitoring

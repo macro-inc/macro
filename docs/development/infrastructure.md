@@ -142,7 +142,7 @@ Run it locally with `nix build --no-link .#code-mode-assets`.
 | Redis | `Redis` (`packages/resources`) | `calendar-service/index.ts` |
 | DynamoDB | `ServiceDynamoDBTable` (least privilege), not `DynamoDBTable` (`dynamodb:*`) | `packages/service/src/dynamodb.ts` |
 | Bucket | `createBucketV2` | `packages/resources/src/resources/bucket.ts` |
-| Datadog monitor | `infra/stacks/monitoring` (prod only, manual deploy) | `monitoring/monitors/ai-editing.ts` |
+| Datadog monitor | `infra/stacks/monitoring` (prod only, auto-deployed on `main`) | `monitoring/monitors/ai-editing.ts` |
 
 When you add a prod queue or bucket, also add it to the local catalog in
 `tooling/xtask/crates/xtask_local/src/local/resources.rs`; Pulumi does not create
@@ -172,6 +172,7 @@ local resources.
 | Manual | `deploy-pulumi-stack.yml`, `deploy-service-generic.yml`, `migrate-macro-db.yml`, `deploy_transcription_agent.yml` (dev or prod) |
 | Manual, OpenBao only | `deploy-openbao.yml`: `pulumi preview` of `openbao/<env>` through read-only OIDC roles, then on `up` from `main` the `openbao-<env>` environment's approval and `pulumi up`. No long-lived key; the roles live in `infra/stacks/openbao-ci` (its AGENTS.md), and `deploy-pulumi-stack.yml` refuses both stacks |
 | Manual, observability host only | `deploy-observability.yml`: builds the NixOS image, publishes and smoke-boots the AMI, then replaces the prod observability host (a few minutes of GoAlert downtime). `dry_run`, the default, stops before `pulumi up`. See `infra/stacks/observability/README.md`, "Deploying" |
+| Push to `main` or PR changing `infra/stacks/monitoring/**` (excluding `*.md`) | `deploy-monitoring.yml`: previews `macro-inc/prod` on same-repo PRs and runs serialized `pulumi up` on pushes to `main` (manual `workflow_dispatch` supports `preview` and `up` from `main`) |
 | Merge to `main` changing `infra/k8s/observability/cluster/manifests/prod` | Argo CD on the observability EKS cluster syncs it (automatically: `macro.cluster.autoSync` is on; cluster README "Bootstrap"); PRs run `observability_cluster.yml`, which fails on a stale render or invalid manifests |
 
 Build handoffs use Namespace artifact storage at
@@ -193,9 +194,10 @@ downloads the newest attempt's upload, from its own attempt back to the first:
 stay under the attempt that built them. Only a "not found" answer moves to an
 older attempt; any other download error fails the job.
 
-- Only stacks listed in `services-config.json` deploy automatically. `gateway`,
-  `macrodb`, `doppler-projects`, `monitoring`, `observability`, `openbao`,
-  `openbao-ci` and a few others are manual.
+- Only stacks listed in `services-config.json` deploy through `deploy_on_push.yml`.
+  `monitoring` deploys via `deploy-monitoring.yml`; `gateway`, `macrodb`,
+  `doppler-projects`, `observability`, `openbao`, `openbao-ci` and a few others
+  are manual.
 - `openbao` (dev and prod) is a deliberate exception to the gateway pattern:
   the vault API must never be gateway-reachable. Its account vault runs in the
   separate `macro-openbao` account behind an NLB that DSS reaches through

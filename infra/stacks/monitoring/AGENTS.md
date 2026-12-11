@@ -1,10 +1,9 @@
 # monitoring
 
-Org-global Datadog monitors, synthetics and rollout dashboards as code. Deployed by hand,
-prod stack only (even for monitors covering both environments); many resources are adopted
-from Datadog (`import.json`). `README.md` covers routing, adoption, deployment and
-coverage: read "Read this before deploying" first. Runbooks:
-[notification retention](../../../docs/runbooks/notification-retention.md),
+Org-global Datadog monitors, synthetics and rollout dashboards as code. Prod stack only
+(covers both envs); `deploy-monitoring.yml` previews PRs and deploys pushes to `main`.
+Many resources are adopted (`import.json`); read `README.md` "Read this before deploying".
+Runbooks: [notification retention](../../../docs/runbooks/notification-retention.md),
 [search freshness](../../../docs/runbooks/search-freshness.md).
 
 ## Recipes
@@ -21,9 +20,9 @@ coverage: read "Read this before deploying" first. Runbooks:
 
 ## Gotchas
 
-- Never deploy without explicit approval. Adopt imported resources first or alerts
-  duplicate. Deploys need the `goalertIntegrationKey` and `goalertNotifyIntegrationKey`
-  stack secrets and a reachable GoAlert.
+- Never run a local `pulumi up` without approval (`deploy-monitoring.yml` deploys `main`).
+  Adopt imported resources first or alerts duplicate. Deploys need `goalertIntegrationKey`,
+  `goalertNotifyIntegrationKey`, and a reachable GoAlert.
 - End every message with `notify({ pages })` (GoAlert only) and pass `dependsOn:
   goalertWebhooks`; never name a channel webhook, Slack handle or email (only
   `goalert-health` posts to a webhook). `routing.test.ts` enforces it.
