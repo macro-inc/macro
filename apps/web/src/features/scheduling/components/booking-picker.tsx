@@ -127,17 +127,6 @@ export function BookingPicker(props: {
   const [name, setName] = createSignal('');
   const [email, setEmail] = createSignal('');
   const [answers, setAnswers] = createSignal<Record<string, string>>({});
-  createEffect(
-    on(
-      eventId,
-      () => {
-        setDate('');
-        setAnswers({});
-        flow.reset();
-      },
-      { defer: true }
-    )
-  );
   const dayInZone = createMemo(
     () =>
       new Intl.DateTimeFormat('en', {
@@ -154,16 +143,32 @@ export function BookingPicker(props: {
       .join('-');
   };
   const currentMonth = () => new Date(`${today().slice(0, 7)}-01T00:00:00Z`);
-  const [month, setMonth] = createSignal(currentMonth());
+  const shownMonth = () => flow.month() ?? today().slice(0, 7);
+  const month = () => new Date(`${shownMonth()}-01T00:00:00Z`);
   const todayInGrid = () => localDay(new Date(`${today()}T00:00:00Z`));
   // The month grid's Tab stop, held here so it outlives the grid, which
   // remounts on the way back from the details step.
   const [focusedDay, setFocusedDay] = createSignal(todayInGrid());
+  // Whether the arrow keys or Page Up/Down left the month, which corvu reports
+  // before it redraws the grid, so the keyboard is still on the old month.
+  let keyboardLeftMonth = false;
+  const loadMonth = (next: Date) => {
+    keyboardLeftMonth = !!monthGrid?.contains(document.activeElement);
+    const shown = flow.showMonth(
+      eventId(),
+      dateKey(utcDay(next)).slice(0, 7),
+      zone()
+    );
+    keepFocusedDayIn(next);
+    return shown;
+  };
+  const showMonth = (next: Date) => {
+    fireAndForget(loadMonth(next), 'scheduling');
+  };
   // Left to corvu, a new month keeps the focused date even past its end
   // (Jan 31 becomes March 3 while February shows), leaving no Tab stop: move
   // it into the month first, capped at its last day and never before today.
-  const showMonth = (next: Date) => {
-    setMonth(utcDay(next));
+  const keepFocusedDayIn = (next: Date) => {
     const day = focusedDay();
     if (
       day.getFullYear() === next.getFullYear() &&
@@ -178,7 +183,53 @@ export function BookingPicker(props: {
     );
     setFocusedDay(kept < todayInGrid() ? todayInGrid() : kept);
   };
+  // A day with no start time is disabled: before today, or, in the month
+  // shown, not among its days with times (all of them while it loads). A
+  // month whose days couldn't be read offers every day from today, each
+  // reading its own times. Days of other months stay open to the arrow keys,
+  // which show their month.
+  const unavailable = (day: Date) => {
+    const key = dateKey(utcDay(day));
+    if (key < today()) return true;
+    if (key.slice(0, 7) !== shownMonth()) return false;
+    return match(flow.monthDays())
+      .with({ status: 'loading' }, () => true)
+      .with({ status: 'unknown' }, () => false)
+      .with({ status: 'ready' }, (state) => !state.days.includes(key))
+      .exhaustive();
+  };
+  // The shown month once read with no days, and the later month with times.
+  const emptyMonth = createMemo(() => {
+    const state = flow.monthDays();
+    if (state.status !== 'ready' || state.days.length > 0) return undefined;
+    return state.later;
+  });
+  const monthLoading = () => flow.monthDays().status === 'loading';
+  // The month's days arrive after it shows: its Tab stop moves onto a day
+  // with times, keeping the visitor's own when it has times. Set anew each
+  // time, so a day reached by the arrow keys or Page Down takes the keyboard.
+  // A month the keyboard reached that has no day to take it leaves it on Next
+  // month; one whose days couldn't be read gives it back to the day it reached.
+  createEffect(
+    on(flow.monthDays, (state) => {
+      if (state.status === 'loading') return;
+      const byKeyboard = keyboardLeftMonth && keyboardAdrift();
+      keyboardLeftMonth = false;
+      if (state.status === 'unknown') {
+        setFocusedDay(new Date(focusedDay()));
+        return;
+      }
+      const kept = [dateKey(utcDay(focusedDay())), date()].find((day) =>
+        state.days.includes(day)
+      );
+      const target = kept ?? state.days[0];
+      if (target) setFocusedDay(localDay(new Date(`${target}T00:00:00Z`)));
+      else if (byKeyboard) nextMonthButton?.focus();
+    })
+  );
   let refreshButton: HTMLButtonElement | undefined;
+  let nextMonthButton: HTMLButtonElement | undefined;
+  let monthGrid: HTMLTableElement | undefined;
   let detailsHeading: HTMLHeadingElement | undefined;
   let timesList: HTMLDivElement | undefined;
   let flowAlert: HTMLParagraphElement | undefined;
@@ -214,6 +265,33 @@ export function BookingPicker(props: {
   const choose = (value: string) => {
     setDate(value);
     fireAndForget(flow.chooseDate(event().id, value, zone()), 'scheduling');
+  };
+  // A page opens on its first day with times, in a later month when this
+  // one has none, unless the visitor picked a day first.
+  const openFirstDay = async (from: string) => {
+    const first = await flow.open(eventId(), from, zone());
+    if (!first || date()) return;
+    setFocusedDay(localDay(new Date(`${first}T00:00:00Z`)));
+    choose(first);
+  };
+  const start = () => {
+    setDate('');
+    flow.reset();
+    setFocusedDay(todayInGrid());
+    fireAndForget(openFirstDay(today().slice(0, 7)), 'scheduling');
+  };
+  createEffect(
+    on(eventId, () => {
+      setAnswers({});
+      start();
+    })
+  );
+  // Go to a later month replaces itself with that month's days, so the
+  // keyboard moves to the month's Tab stop, its first day with times.
+  const goToMonth = async (later: string) => {
+    const days = await loadMonth(localDay(new Date(`${later}-01T00:00:00Z`)));
+    if (!days?.length || !keyboardAdrift()) return;
+    monthGrid?.querySelector<HTMLButtonElement>('[tabindex="0"]')?.focus();
   };
   const submit = async (e: SubmitEvent) => {
     e.preventDefault();
@@ -280,10 +358,7 @@ export function BookingPicker(props: {
                 disabled={locked()}
                 onChange={(value) => {
                   setZone(value);
-                  setMonth(currentMonth());
-                  setFocusedDay(todayInGrid());
-                  setDate('');
-                  flow.reset();
+                  start();
                 }}
               />
             </Field>
@@ -473,7 +548,7 @@ export function BookingPicker(props: {
                   onMonthChange={showMonth}
                   focusedDay={focusedDay()}
                   onFocusedDayChange={setFocusedDay}
-                  disabled={(day) => dateKey(utcDay(day)) < today()}
+                  disabled={unavailable}
                 >
                   {(calendar) => (
                     <div class="min-w-0">
@@ -499,6 +574,7 @@ export function BookingPicker(props: {
                           </CorvuCalendar.Nav>
                           <CorvuCalendar.Nav
                             as={Button}
+                            ref={nextMonthButton}
                             action="next-month"
                             aria-label={t('bookingPage.nextMonth')}
                             tooltip={t('bookingPage.nextMonth')}
@@ -510,7 +586,11 @@ export function BookingPicker(props: {
                           </CorvuCalendar.Nav>
                         </div>
                       </div>
-                      <CorvuCalendar.Table class="mt-3 w-full table-fixed border-collapse touch:@max-md:-mx-1 touch:@max-md:w-[calc(100%+0.5rem)]">
+                      <CorvuCalendar.Table
+                        ref={monthGrid}
+                        aria-busy={monthLoading() ? 'true' : undefined}
+                        class="mt-3 w-full table-fixed border-collapse touch:@max-md:-mx-1 touch:@max-md:w-[calc(100%+0.5rem)]"
+                      >
                         <thead>
                           <tr>
                             <Index each={guestWeekdays()}>
@@ -563,98 +643,152 @@ export function BookingPicker(props: {
                           </Index>
                         </tbody>
                       </CorvuCalendar.Table>
+                      <Show when={emptyMonth()}>
+                        {(later) => (
+                          <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2">
+                            <p role="status" class="text-sm text-ink-muted">
+                              {t('bookingPage.noTimesInMonth', {
+                                month: formatGuestMonth(month()),
+                              })}
+                            </p>
+                            <Show
+                              when={(() => {
+                                const next = later();
+                                return next.status === 'found'
+                                  ? next.month
+                                  : undefined;
+                              })()}
+                            >
+                              {(next) => (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  size="sm"
+                                  class={phoneTapSize}
+                                  onClick={() =>
+                                    fireAndForget(
+                                      goToMonth(next()),
+                                      'scheduling'
+                                    )
+                                  }
+                                >
+                                  {t('bookingPage.goToMonth', {
+                                    month: formatGuestMonth(
+                                      new Date(`${next()}-01T00:00:00Z`)
+                                    ),
+                                  })}
+                                </Button>
+                              )}
+                            </Show>
+                          </div>
+                        )}
+                      </Show>
                     </div>
                   )}
                 </CorvuCalendar>
-                <div class="border-t border-edge-muted pt-5 @lg/booking-content:border-t-0 @lg/booking-content:border-l @lg/booking-content:pl-5 @lg/booking-content:pt-0">
-                  <Show
-                    when={date()}
-                    fallback={
-                      <p class="text-sm leading-relaxed text-ink-muted">
-                        {t('bookingPage.chooseDateForTimes')}
-                      </p>
-                    }
-                  >
-                    <div class="mb-3 flex items-center justify-between gap-1">
-                      <h4 class="text-sm font-medium">
-                        {t('bookingPage.availableTimes')}
-                      </h4>
-                      <Button
-                        ref={refreshButton}
-                        type="button"
-                        size="sm"
-                        variant="ghost"
-                        class={phoneTapSize}
-                        onClick={() => choose(date())}
-                      >
-                        {t('bookingPage.refresh')}
-                      </Button>
-                    </div>
-                    <Switch
+                <Show when={!emptyMonth()}>
+                  <div class="border-t border-edge-muted pt-5 @lg/booking-content:border-t-0 @lg/booking-content:border-l @lg/booking-content:pl-5 @lg/booking-content:pt-0">
+                    <Show
+                      when={date()}
                       fallback={
-                        <div
-                          ref={timesList}
-                          class="grid grid-cols-2 gap-2 @lg/booking-content:grid-cols-1"
+                        <Show
+                          when={monthLoading()}
+                          fallback={
+                            <p class="text-sm leading-relaxed text-ink-muted">
+                              {t('bookingPage.chooseDateForTimes')}
+                            </p>
+                          }
                         >
-                          <For
-                            each={flow.slots()}
-                            fallback={
-                              <p class="col-span-full text-sm leading-relaxed text-ink-muted">
-                                {t('bookingPage.noTimes')}
-                              </p>
-                            }
-                          >
-                            {(slot) => (
-                              <Button
-                                type="button"
-                                variant="secondary"
-                                // A secondary Button shows keyboard focus only
-                                // as darker text, so the times take the days' ring.
-                                class={cn(
-                                  phoneTapSize,
-                                  'focus-visible:ring-2 focus-visible:ring-accent'
-                                )}
-                                data-starts-at={slot.startsAt}
-                                onClick={() => chooseTime(slot.startsAt)}
-                              >
-                                {formatGuestTime(slot.startsAt, zone())}
-                              </Button>
-                            )}
-                          </For>
-                        </div>
-                      }
-                    >
-                      <Match when={flow.loading()}>
-                        <p role="status" class="text-sm text-ink-muted">
-                          {t('bookingPage.checkingCalendars')}
-                        </p>
-                      </Match>
-                      <Match when={flow.timesFailed()}>
-                        <div class="flex flex-col items-start gap-3">
                           <p
-                            role="alert"
+                            role="status"
                             class="text-sm leading-relaxed text-ink-muted"
                           >
-                            {t('bookingPage.timesFailed')}
+                            {t('bookingPage.checkingCalendars')}
                           </p>
-                          <Button
-                            type="button"
-                            variant="secondary"
-                            class={phoneTapSize}
-                            onClick={() => {
-                              // Try again unmounts while the day is read again,
-                              // so the keyboard waits on Refresh.
-                              refreshButton?.focus();
-                              choose(date());
-                            }}
+                        </Show>
+                      }
+                    >
+                      <div class="mb-3 flex items-center justify-between gap-1">
+                        <h4 class="text-sm font-medium">
+                          {t('bookingPage.availableTimes')}
+                        </h4>
+                        <Button
+                          ref={refreshButton}
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          class={phoneTapSize}
+                          onClick={() => choose(date())}
+                        >
+                          {t('bookingPage.refresh')}
+                        </Button>
+                      </div>
+                      <Switch
+                        fallback={
+                          <div
+                            ref={timesList}
+                            class="grid grid-cols-2 gap-2 @lg/booking-content:grid-cols-1"
                           >
-                            {t('common.tryAgain')}
-                          </Button>
-                        </div>
-                      </Match>
-                    </Switch>
-                  </Show>
-                </div>
+                            <For
+                              each={flow.slots()}
+                              fallback={
+                                <p class="col-span-full text-sm leading-relaxed text-ink-muted">
+                                  {t('bookingPage.noTimes')}
+                                </p>
+                              }
+                            >
+                              {(slot) => (
+                                <Button
+                                  type="button"
+                                  variant="secondary"
+                                  // A secondary Button shows keyboard focus only
+                                  // as darker text, so the times take the days' ring.
+                                  class={cn(
+                                    phoneTapSize,
+                                    'focus-visible:ring-2 focus-visible:ring-accent'
+                                  )}
+                                  data-starts-at={slot.startsAt}
+                                  onClick={() => chooseTime(slot.startsAt)}
+                                >
+                                  {formatGuestTime(slot.startsAt, zone())}
+                                </Button>
+                              )}
+                            </For>
+                          </div>
+                        }
+                      >
+                        <Match when={flow.loading()}>
+                          <p role="status" class="text-sm text-ink-muted">
+                            {t('bookingPage.checkingCalendars')}
+                          </p>
+                        </Match>
+                        <Match when={flow.timesFailed()}>
+                          <div class="flex flex-col items-start gap-3">
+                            <p
+                              role="alert"
+                              class="text-sm leading-relaxed text-ink-muted"
+                            >
+                              {t('bookingPage.timesFailed')}
+                            </p>
+                            <Button
+                              type="button"
+                              variant="secondary"
+                              class={phoneTapSize}
+                              onClick={() => {
+                                // Try again unmounts while the day is read again,
+                                // so the keyboard waits on Refresh.
+                                refreshButton?.focus();
+                                choose(date());
+                              }}
+                            >
+                              {t('common.tryAgain')}
+                            </Button>
+                          </div>
+                        </Match>
+                      </Switch>
+                    </Show>
+                  </div>
+                </Show>
               </div>
             </Show>
           </div>

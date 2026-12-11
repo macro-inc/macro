@@ -182,6 +182,14 @@ export function createMockFormContext(options: {
         failure: () => undefined,
       }),
       createSource: () => ({
+        days: async (_profile, _event, from, to) => ({
+          days: [
+            ...new Set(
+              (booking.slots ?? []).map((slot) => slot.startsAt.slice(0, 10))
+            ),
+          ].filter((day) => day >= from && day <= to),
+          bookableThrough: to,
+        }),
         slots: async (profile, event, date) => {
           calls.slotsRead.push({ profile, event, date });
           return booking.slots ?? [];

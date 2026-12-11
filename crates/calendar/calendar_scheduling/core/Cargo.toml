@@ -18,6 +18,7 @@ email_validator = { workspace = true }
 model_user = { workspace = true }
 schemars = { workspace = true, optional = true }
 serde = { workspace = true }
+strum = { workspace = true }
 thiserror = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true, optional = true }

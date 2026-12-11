@@ -87,6 +87,33 @@ function slotsQueryOptions(
 }
 
 /**
+ * A month's days are read again on a later visit only after this long, so
+ * paging back and forth spends none of the link's public availability budget.
+ * A day that filled up since says it has no times when it is picked. A month
+ * that can't be read is not read again: the page offers its days without
+ * knowing which have times, and the next month shown asks again.
+ */
+const DAYS_STALE_MS = 60_000;
+
+function daysQueryOptions(
+  profile: string,
+  event: string,
+  from: string,
+  to: string,
+  timeZone: string
+) {
+  return queryOptions({
+    queryKey: schedulingKeys.days(profile, event, from, to, timeZone).queryKey,
+    staleTime: DAYS_STALE_MS,
+    retry: false,
+    queryFn: () =>
+      throwOnErr(() =>
+        schedulingClient.days(profile, event, from, to, timeZone)
+      ),
+  });
+}
+
+/**
  * A processing booking is finishing its calendar write and settles in
  * seconds; a failed one waits on recovery's backoff. After a change's answer
  * was lost, the receipt reads again until the booking settles it.
@@ -272,6 +299,14 @@ export function createPublicBookingSource() {
     },
   }));
   return {
+    days: (
+      profile: string,
+      event: string,
+      from: string,
+      to: string,
+      timeZone: string
+    ) =>
+      client.fetchQuery(daysQueryOptions(profile, event, from, to, timeZone)),
     slots: (profile: string, event: string, date: string, timeZone: string) =>
       client.fetchQuery(slotsQueryOptions(profile, event, date, timeZone)),
     book: (profile: string, event: string, request: BookingRequest) =>

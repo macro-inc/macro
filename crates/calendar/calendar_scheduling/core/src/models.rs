@@ -339,6 +339,16 @@ pub struct Slot {
     #[serde(skip)]
     pub hosts: Vec<String>,
 }
+/// The visitor's dates in a requested range that have at least one start time.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AvailableDays {
+    /// Dates with a start time, in the visitor's zone, earliest first.
+    pub days: Vec<NaiveDate>,
+    /// The last date, in the visitor's zone, the link's booking horizon
+    /// reaches: no later date has times.
+    pub bookable_through: NaiveDate,
+}
 /// Membership facts from the owning teams domain.
 #[derive(Clone, Debug)]
 pub struct TeamMember {
@@ -348,7 +358,8 @@ pub struct TeamMember {
     pub admin: bool,
 }
 /// Use-case failures mapped by transport adapters.
-#[derive(Debug, thiserror::Error)]
+#[derive(Debug, thiserror::Error, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum Error {
     /// Invalid configuration or request.
     #[error("{0}")]

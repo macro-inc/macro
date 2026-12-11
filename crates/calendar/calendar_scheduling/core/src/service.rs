@@ -1,6 +1,6 @@
 //! Scheduling use cases, authorization, and booking state transitions.
 use super::{
-    availability::{day_start, schedule_contains, slots_for_date, validate_profile},
+    availability::{day_start, slots_for_date, validate_profile, within_host_hours},
     models::*,
     ports::*,
 };
@@ -360,13 +360,13 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             .ok_or(Error::NotFound)?;
         self.slots_for_owner(&owner, event_id, date).await
     }
-    async fn slots_for_owner(
+    /// The enabled link a visitor may book, with its schedule; a paused link
+    /// or a host who left the owner refuses the whole link.
+    pub(super) async fn bookable_link<'a>(
         &self,
-        owner: &OwnedProfile,
+        owner: &'a OwnedProfile,
         event_id: Uuid,
-        date: NaiveDate,
-    ) -> Result<Vec<Slot>, Error> {
-        let profile_id = owner.profile.id;
+    ) -> Result<(&'a EventType, &'a Schedule), Error> {
         let event = owner
             .profile
             .event_types
@@ -385,19 +385,43 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             .iter()
             .find(|s| s.id == event.schedule_id)
             .ok_or(Error::NotFound)?;
+        Ok((event, schedule))
+    }
+    /// Whether the link's daily limit is already reached on the schedule's `date`.
+    pub(super) async fn day_is_full(
+        &self,
+        profile_id: Uuid,
+        event: &EventType,
+        schedule: &Schedule,
+        date: NaiveDate,
+    ) -> Result<bool, Error> {
+        let Some(limit) = event.daily_limit else {
+            return Ok(false);
+        };
+        let (start, end) = day_bounds(schedule, date)?;
+        let count = self
+            .repository
+            .daily_bookings(profile_id, event.id, start, end, None)
+            .await?;
+        Ok(count >= i64::from(limit))
+    }
+    async fn slots_for_owner(
+        &self,
+        owner: &OwnedProfile,
+        event_id: Uuid,
+        date: NaiveDate,
+    ) -> Result<Vec<Slot>, Error> {
+        let (event, schedule) = self.bookable_link(owner, event_id).await?;
         let (start, end) = day_bounds(schedule, date)?;
         let now = Utc::now();
         if end < now || start > now + Duration::days(i64::from(event.horizon_days) + 1) {
             return Ok(vec![]);
         }
-        if let Some(limit) = event.daily_limit {
-            let count = self
-                .repository
-                .daily_bookings(profile_id, event_id, start, end, None)
-                .await?;
-            if count >= i64::from(limit) {
-                return Ok(vec![]);
-            }
+        if self
+            .day_is_full(owner.profile.id, event, schedule, date)
+            .await?
+        {
+            return Ok(vec![]);
         }
         let busy_start = start - Duration::minutes(i64::from(event.before_minutes));
         let busy_end = end + Duration::minutes(i64::from(event.after_minutes));
@@ -429,8 +453,17 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
         event: &EventType,
         slots: Vec<Slot>,
     ) -> Result<Vec<Slot>, Error> {
+        let schedules = self.host_schedules(owner, event).await?;
+        within_host_hours(event, &schedules, slots)
+    }
+    /// A team link's hosts' own default hours; personal links have none.
+    pub(super) async fn host_schedules(
+        &self,
+        owner: &OwnedProfile,
+        event: &EventType,
+    ) -> Result<Vec<(String, Schedule)>, Error> {
         if owner.team_id.is_none() {
-            return Ok(slots);
+            return Ok(vec![]);
         }
         let mut schedules = vec![];
         for host in &event.hosts {
@@ -445,37 +478,25 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
                     .and_then(|id| personal.profile.schedules.iter().find(|s| s.id == id))
                     .or_else(|| personal.profile.schedules.first());
                 if let Some(schedule) = schedule {
-                    schedules.push((host, schedule.clone()));
+                    schedules.push((host.clone(), schedule.clone()));
                 }
             }
         }
-        let mut available = vec![];
-        for mut slot in slots {
-            let mut hosts = vec![];
-            for host in &slot.hosts {
-                let personal = schedules.iter().find(|(id, _)| *id == host);
-                if let Some((_, schedule)) = personal
-                    && !schedule_contains(schedule, slot.starts_at, slot.ends_at)?
-                {
-                    continue;
-                }
-                // Hosts who have not configured personal hours use the shared team schedule.
-                hosts.push(host.clone());
-            }
-            let bookable = match event.mode {
-                SchedulingMode::Individual | SchedulingMode::Collective => {
-                    hosts.len() == event.hosts.len()
-                }
-                SchedulingMode::RoundRobin => !hosts.is_empty(),
-            };
-            if bookable {
-                slot.hosts = hosts;
-                available.push(slot);
-            }
-        }
-        Ok(available)
+        Ok(schedules)
     }
     /// Offer times on a booker's local date, across host time-zone boundaries.
+    #[tracing::instrument(
+        name = "scheduling.slots",
+        skip_all,
+        fields(
+            profile_id = %profile_id,
+            event_type_id = %event_id,
+            date = %date,
+            time_zone = %zone,
+            slot_count = tracing::field::Empty,
+        ),
+        err(level = tracing::Level::DEBUG)
+    )]
     pub async fn slots_in_zone(
         &self,
         profile_id: Uuid,
@@ -523,6 +544,7 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
             host_date = host_date.succ_opt().ok_or(Error::Conflict)?;
         }
         slots.sort_by_key(|s| s.starts_at);
+        tracing::Span::current().record("slot_count", slots.len());
         Ok(slots)
     }
     /// Reserve a slot and create the provider event, or hold it for confirmation.
@@ -1096,5 +1118,6 @@ fn day_bounds(
     Ok((start, end))
 }
 
+mod available_days;
 #[cfg(test)]
 mod test;

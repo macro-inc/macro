@@ -1,5 +1,6 @@
 process.env.TZ = 'UTC';
 
+import { ThrownResultError } from '@core/util/result';
 import { cleanup, render, screen, waitFor } from '@solidjs/testing-library';
 import userEvent from '@testing-library/user-event';
 import { createSignal } from 'solid-js';
@@ -60,6 +61,11 @@ const profile: PublicProfile = {
   description: 'Analytical engines.',
   eventTypes: [intro, review],
 };
+/** October's days with times: Tuesday the 20th and Thursday the 22nd. */
+const october = {
+  days: ['2026-10-20', '2026-10-22'],
+  bookableThrough: '2027-10-05',
+};
 const nineAm = {
   startsAt: '2026-10-20T09:00:00Z',
   endsAt: '2026-10-20T09:30:00Z',
@@ -98,8 +104,15 @@ afterEach(() => {
 const october20 = 'Tuesday, October 20, 2026';
 const nineAmLabel = /^9:00\sAM$/;
 
+/** A day once its month's days with times have been read. */
+async function openDay(name: string) {
+  const day = screen.getByRole<HTMLButtonElement>('gridcell', { name });
+  await waitFor(() => expect(day.disabled).toBe(false));
+  return day;
+}
+
 async function chooseNineAm(user: ReturnType<typeof userEvent.setup>) {
-  await user.click(screen.getByRole('gridcell', { name: october20 }));
+  await user.click(await openDay(october20));
   await user.click(await screen.findByRole('button', { name: nineAmLabel }));
 }
 
@@ -118,7 +131,11 @@ describe('BookingPicker', () => {
       <BookingPicker
         profile={profile}
         event={{ ...intro, macroCall: true, googleMeet: false }}
-        source={{ slots: vi.fn(), book: vi.fn() }}
+        source={{
+          days: vi.fn().mockResolvedValue(october),
+          slots: vi.fn().mockResolvedValue([]),
+          book: vi.fn(),
+        }}
         onReceipt={vi.fn()}
       />
     ));
@@ -129,6 +146,7 @@ describe('BookingPicker', () => {
   it('books the chosen time with the attendee details and hands back the receipt', async () => {
     const user = userEvent.setup();
     const source: BookingSource = {
+      days: vi.fn().mockResolvedValue(october),
       slots: vi.fn().mockResolvedValue([nineAm]),
       book: vi.fn().mockResolvedValue(receipt),
     };
@@ -175,6 +193,7 @@ describe('BookingPicker', () => {
   it('does not book until the required attendee details are filled', async () => {
     const user = userEvent.setup();
     const source: BookingSource = {
+      days: vi.fn().mockResolvedValue(october),
       slots: vi.fn().mockResolvedValue([nineAm]),
       book: vi.fn().mockResolvedValue(receipt),
     };
@@ -209,6 +228,7 @@ describe('BookingPicker', () => {
     const user = userEvent.setup();
     const pending = deferred<{ startsAt: string; endsAt: string }[]>();
     const source: BookingSource = {
+      days: vi.fn().mockResolvedValue(october),
       slots: vi
         .fn()
         .mockReturnValueOnce(pending.promise)
@@ -224,7 +244,8 @@ describe('BookingPicker', () => {
       />
     ));
 
-    await user.click(screen.getByRole('gridcell', { name: october20 }));
+    // The page opens on October 20th, its first day with times.
+    await screen.findByRole('heading', { name: 'Available times' });
     expect(screen.getByRole('status').textContent).toBe('Checking calendars…');
     pending.reject(new Error('offline'));
     expect((await screen.findByRole('alert')).textContent).toContain(
@@ -242,6 +263,7 @@ describe('BookingPicker', () => {
     const user = userEvent.setup();
     const pending = deferred<BookingReceipt>();
     const source: BookingSource = {
+      days: vi.fn().mockResolvedValue(october),
       slots: vi.fn().mockResolvedValue([nineAm]),
       book: vi.fn().mockReturnValue(pending.promise),
     };
@@ -278,6 +300,7 @@ describe('BookingPicker', () => {
   it('finishes a booking whose answer was lost by resending the same request', async () => {
     const user = userEvent.setup();
     const source: BookingSource = {
+      days: vi.fn().mockResolvedValue(october),
       slots: vi.fn().mockResolvedValue([nineAm]),
       book: vi
         .fn()
@@ -325,6 +348,7 @@ describe('BookingPicker', () => {
   it('starts over when the event changes, booking only the event on screen', async () => {
     const user = userEvent.setup();
     const source: BookingSource = {
+      days: vi.fn().mockResolvedValue(october),
       slots: vi.fn().mockResolvedValue([nineAm]),
       book: vi.fn().mockResolvedValue(receipt),
     };
@@ -370,6 +394,7 @@ describe('BookingPicker', () => {
   it('keeps a finishing booking on its own event until it is resolved', async () => {
     const user = userEvent.setup();
     const source: BookingSource = {
+      days: vi.fn().mockResolvedValue(october),
       slots: vi.fn().mockResolvedValue([nineAm]),
       book: vi
         .fn()
@@ -406,6 +431,7 @@ describe('BookingPicker', () => {
   it('in preview shows real availability but cannot book', async () => {
     const user = userEvent.setup();
     const source: BookingSource = {
+      days: vi.fn().mockResolvedValue(october),
       slots: vi.fn().mockResolvedValue([nineAm]),
       book: vi.fn().mockResolvedValue(receipt),
     };
@@ -438,5 +464,304 @@ describe('BookingPicker', () => {
     await Promise.resolve();
     expect(source.book).not.toHaveBeenCalled();
     expect(onReceipt).not.toHaveBeenCalled();
+  });
+
+  it('keeps every day closed while the month’s days are read', async () => {
+    const month = deferred<typeof october>();
+    const source: BookingSource = {
+      days: vi.fn().mockReturnValue(month.promise),
+      slots: vi.fn().mockResolvedValue([nineAm]),
+      book: vi.fn(),
+    };
+    render(() => (
+      <BookingPicker
+        profile={profile}
+        event={intro}
+        source={source}
+        onReceipt={vi.fn()}
+      />
+    ));
+
+    expect(screen.getByRole('grid').getAttribute('aria-busy')).toBe('true');
+    expect(screen.getByRole('status').textContent).toBe('Checking calendars…');
+    expect(
+      screen.getByRole<HTMLButtonElement>('gridcell', { name: october20 })
+        .disabled
+    ).toBe(true);
+    month.resolve(october);
+    await openDay(october20);
+    expect(screen.getByRole('grid').getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('disables the days without times and opens on the first day with times', async () => {
+    const source: BookingSource = {
+      days: vi.fn().mockResolvedValue(october),
+      slots: vi.fn().mockResolvedValue([nineAm]),
+      book: vi.fn(),
+    };
+    render(() => (
+      <BookingPicker
+        profile={profile}
+        event={intro}
+        source={source}
+        onReceipt={vi.fn()}
+      />
+    ));
+
+    const twentieth = await openDay(october20);
+    const wednesday = screen.getByRole<HTMLButtonElement>('gridcell', {
+      name: 'Wednesday, October 21, 2026',
+    });
+    expect(wednesday.disabled).toBe(true);
+    expect(wednesday.getAttribute('aria-disabled')).toBe('true');
+    await waitFor(() =>
+      expect(twentieth.getAttribute('aria-selected')).toBe('true')
+    );
+    expect(source.days).toHaveBeenCalledWith(
+      'profile-ada',
+      'event-intro',
+      '2026-10-01',
+      '2026-10-31',
+      'UTC'
+    );
+    expect(source.slots).toHaveBeenCalledWith(
+      'profile-ada',
+      'event-intro',
+      '2026-10-20',
+      'UTC'
+    );
+  });
+
+  it('opens on the next month with times when this one has none', async () => {
+    const source: BookingSource = {
+      days: vi.fn(async (_profile: string, _event: string, from: string) =>
+        from === '2026-11-01'
+          ? { days: ['2026-11-03'], bookableThrough: '2027-10-05' }
+          : { days: [], bookableThrough: '2027-10-05' }
+      ),
+      slots: vi.fn().mockResolvedValue([]),
+      book: vi.fn(),
+    };
+    render(() => (
+      <BookingPicker
+        profile={profile}
+        event={intro}
+        source={source}
+        onReceipt={vi.fn()}
+      />
+    ));
+
+    expect(await screen.findByText('November 2026')).toBeTruthy();
+    const third = await openDay('Tuesday, November 3, 2026');
+    await waitFor(() =>
+      expect(third.getAttribute('aria-selected')).toBe('true')
+    );
+    expect(source.slots).toHaveBeenCalledWith(
+      'profile-ada',
+      'event-intro',
+      '2026-11-03',
+      'UTC'
+    );
+  });
+
+  it('says a month has no times and goes to the next month that has', async () => {
+    const user = userEvent.setup();
+    const source: BookingSource = {
+      days: vi.fn(async (_profile: string, _event: string, from: string) => {
+        if (from === '2026-10-01') return october;
+        if (from === '2026-12-01')
+          return { days: ['2026-12-01'], bookableThrough: '2027-10-05' };
+        return { days: [], bookableThrough: '2027-10-05' };
+      }),
+      slots: vi.fn().mockResolvedValue([nineAm]),
+      book: vi.fn(),
+    };
+    render(() => (
+      <BookingPicker
+        profile={profile}
+        event={intro}
+        source={source}
+        onReceipt={vi.fn()}
+      />
+    ));
+    await openDay(october20);
+
+    await user.click(screen.getByRole('button', { name: 'Next month' }));
+    expect(await screen.findByText('No times in November 2026.')).toBeTruthy();
+    // October 20th stays chosen, but its times don't show beside November.
+    expect(
+      screen.queryByRole('heading', { name: 'Available times' })
+    ).toBeNull();
+    await user.click(
+      await screen.findByRole('button', { name: 'Go to December 2026' })
+    );
+
+    const first = await openDay('Tuesday, December 1, 2026');
+    await waitFor(() => expect(document.activeElement).toBe(first));
+    expect(screen.queryByText('No times in November 2026.')).toBeNull();
+  });
+
+  it('moves between days with times by keyboard and picks one with Enter', async () => {
+    const user = userEvent.setup();
+    const source: BookingSource = {
+      days: vi.fn().mockResolvedValue({
+        days: ['2026-10-14', '2026-10-16', '2026-10-20'],
+        bookableThrough: '2027-10-05',
+      }),
+      slots: vi.fn().mockResolvedValue([nineAm]),
+      book: vi.fn(),
+    };
+    render(() => (
+      <BookingPicker
+        profile={profile}
+        event={intro}
+        source={source}
+        onReceipt={vi.fn()}
+      />
+    ));
+    const fourteenth = await openDay('Wednesday, October 14, 2026');
+    await waitFor(() =>
+      expect(fourteenth.getAttribute('aria-selected')).toBe('true')
+    );
+    expect(
+      screen.getAllByRole('gridcell').filter((day) => day.tabIndex === 0)
+    ).toEqual([fourteenth]);
+
+    fourteenth.focus();
+    await user.keyboard('{ArrowRight}');
+    const sixteenth = screen.getByRole('gridcell', {
+      name: 'Friday, October 16, 2026',
+    });
+    expect(document.activeElement).toBe(sixteenth);
+    await user.keyboard('{Enter}');
+
+    await waitFor(() =>
+      expect(sixteenth.getAttribute('aria-selected')).toBe('true')
+    );
+    expect(source.slots).toHaveBeenLastCalledWith(
+      'profile-ada',
+      'event-intro',
+      '2026-10-16',
+      'UTC'
+    );
+  });
+
+  it('leaves the keyboard on Next month after Page Down reaches a month without times', async () => {
+    const user = userEvent.setup();
+    const source: BookingSource = {
+      days: vi.fn(async (_profile: string, _event: string, from: string) =>
+        from === '2026-10-01'
+          ? october
+          : { days: [], bookableThrough: '2026-11-30' }
+      ),
+      slots: vi.fn().mockResolvedValue([nineAm]),
+      book: vi.fn(),
+    };
+    render(() => (
+      <BookingPicker
+        profile={profile}
+        event={intro}
+        source={source}
+        onReceipt={vi.fn()}
+      />
+    ));
+    const twentieth = await openDay(october20);
+    await waitFor(() =>
+      expect(twentieth.getAttribute('aria-selected')).toBe('true')
+    );
+
+    twentieth.focus();
+    await user.keyboard('{PageDown}');
+
+    expect(await screen.findByText('No times in November 2026.')).toBeTruthy();
+    expect(document.activeElement).toBe(
+      screen.getByRole('button', { name: 'Next month' })
+    );
+  });
+
+  it.each([
+    ['a server without the route', 404],
+    ['a host’s calendar that can’t vouch for its free time', 503],
+  ])(
+    'offers every day from today when %s refuses the month (%i), and a picked day reads its times',
+    async (_, status) => {
+      const user = userEvent.setup();
+      const source: BookingSource = {
+        days: vi
+          .fn()
+          .mockRejectedValue(
+            new ThrownResultError([
+              { code: 'HTTP_ERROR', message: `HTTP error! status: ${status}` },
+            ])
+          ),
+        slots: vi.fn().mockResolvedValue([nineAm]),
+        book: vi.fn(),
+      };
+      render(() => (
+        <BookingPicker
+          profile={profile}
+          event={intro}
+          source={source}
+          onReceipt={vi.fn()}
+        />
+      ));
+
+      const wednesday = await openDay('Wednesday, October 21, 2026');
+      expect(
+        screen.getByRole<HTMLButtonElement>('gridcell', {
+          name: 'Sunday, October 4, 2026',
+        }).disabled
+      ).toBe(true);
+      expect(screen.getByRole('grid').getAttribute('aria-busy')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(
+        screen.getByText('Choose a date to see available times.')
+      ).toBeTruthy();
+
+      await user.click(wednesday);
+
+      expect(
+        await screen.findByRole('button', { name: nineAmLabel })
+      ).toBeTruthy();
+      expect(source.slots).toHaveBeenCalledWith(
+        'profile-ada',
+        'event-intro',
+        '2026-10-21',
+        'UTC'
+      );
+      expect(source.days).toHaveBeenCalledTimes(1);
+    }
+  );
+
+  it('gives the keyboard back to the day Page Down reached when that month can’t be read', async () => {
+    const user = userEvent.setup();
+    const source: BookingSource = {
+      days: vi.fn(async (_profile: string, _event: string, from: string) => {
+        if (from === '2026-10-01') return october;
+        throw new ThrownResultError([
+          { code: 'HTTP_ERROR', message: 'HTTP error! status: 404' },
+        ]);
+      }),
+      slots: vi.fn().mockResolvedValue([nineAm]),
+      book: vi.fn(),
+    };
+    render(() => (
+      <BookingPicker
+        profile={profile}
+        event={intro}
+        source={source}
+        onReceipt={vi.fn()}
+      />
+    ));
+    const twentieth = await openDay(october20);
+    await waitFor(() =>
+      expect(twentieth.getAttribute('aria-selected')).toBe('true')
+    );
+
+    twentieth.focus();
+    await user.keyboard('{PageDown}');
+
+    const november20 = await openDay('Friday, November 20, 2026');
+    await waitFor(() => expect(document.activeElement).toBe(november20));
   });
 });

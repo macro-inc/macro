@@ -25,6 +25,8 @@ export default {
   previousMonth: 'Previous month',
   nextMonth: 'Next month',
   chooseDateForTimes: 'Choose a date to see available times.',
+  noTimesInMonth: 'No times in {{month}}.',
+  goToMonth: 'Go to {{month}}',
   availableTimes: 'Available times',
   refresh: 'Refresh',
   checkingCalendars: 'Checking calendars…',

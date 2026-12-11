@@ -1,4 +1,5 @@
 import {
+  type AvailableDays,
   type Booking,
   type BookingAttendance,
   type BookingReceipt,
@@ -65,6 +66,16 @@ export const schedulingClient = {
   slots: (profileId: string, eventId: string, date: string, timeZone: string) =>
     safeFetch<{ slots: { startsAt: string; endsAt: string }[] }>(
       `${host}/public/${encodeURIComponent(profileId)}/${encodeURIComponent(eventId)}/slots?date=${encodeURIComponent(date)}&timeZone=${encodeURIComponent(timeZone)}`
+    ),
+  days: (
+    profileId: string,
+    eventId: string,
+    from: string,
+    to: string,
+    timeZone: string
+  ) =>
+    safeFetch<AvailableDays>(
+      `${host}/public/${encodeURIComponent(profileId)}/${encodeURIComponent(eventId)}/days?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&timeZone=${encodeURIComponent(timeZone)}`
     ),
   book: (
     profileId: string,

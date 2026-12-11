@@ -203,6 +203,55 @@ async fn http_booking_receipt_recovery_reschedule_cancel_and_team_auth(pool: sql
         403
     );
     let day = (Utc::now() + Duration::days(2)).date_naive();
+    let today = Utc::now().date_naive();
+    let days: serde_json::Value = client
+        .get(format!(
+            "{base}/public/{id}/{event}/days?from={today}&to={}&timeZone=UTC",
+            today + Duration::days(41)
+        ))
+        .send()
+        .await
+        .unwrap()
+        .json()
+        .await
+        .unwrap();
+    assert!(
+        days["days"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!(day.to_string()))
+    );
+    assert!(
+        !days["days"]
+            .as_array()
+            .unwrap()
+            .contains(&serde_json::json!((today + Duration::days(31)).to_string())),
+        "a day past the 30-day horizon has no times"
+    );
+    assert_eq!(
+        days["bookableThrough"],
+        serde_json::json!((today + Duration::days(30)).to_string())
+    );
+    let used = sqlx::query_scalar!(
+        "SELECT used FROM scheduling_public_budget WHERE profile_id = $1 AND kind = 'availability'",
+        id
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(used, 1, "six weeks of days spend one availability unit");
+    assert_eq!(
+        client
+            .get(format!(
+                "{base}/public/{id}/{event}/days?from={today}&to={}&timeZone=UTC",
+                today + Duration::days(42)
+            ))
+            .send()
+            .await
+            .unwrap()
+            .status(),
+        400
+    );
     let slots: serde_json::Value = client
         .get(format!(
             "{base}/public/{id}/{event}/slots?date={day}&time_zone=UTC"

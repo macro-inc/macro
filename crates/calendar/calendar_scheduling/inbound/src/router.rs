@@ -79,6 +79,7 @@ pub fn router<
         .route("/bookings/{id}/cancel", post(cancel::<R, C, D, A>))
         .route("/public/{profile}", get(public_profile::<R, C, D, A>))
         .route("/public/{profile}/{event}/slots", get(slots::<R, C, D, A>))
+        .route("/public/{profile}/{event}/days", get(days::<R, C, D, A>))
         .route("/public/{profile}/{event}/book", post(book::<R, C, D, A>))
         .route("/public/bookings/{id}", get(receipt::<R, C, D, A>))
         .route(
@@ -155,6 +156,13 @@ struct AttendanceRequest {
 #[serde(rename_all = "camelCase")]
 struct SlotQuery {
     date: chrono::NaiveDate,
+    time_zone: Option<chrono_tz::Tz>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct DaysQuery {
+    from: chrono::NaiveDate,
+    to: chrono::NaiveDate,
     time_zone: Option<chrono_tz::Tz>,
 }
 /// One local date of replacement times.
@@ -370,6 +378,23 @@ async fn slots<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizationS
             )
             .await?,
     }))
+}
+async fn days<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizationService>(
+    State(s): State<RouterState<R, C, D, A>>,
+    Path((profile, event)): Path<(Uuid, Uuid)>,
+    Query(q): Query<DaysQuery>,
+) -> Result<Json<AvailableDays>, ApiError> {
+    Ok(Json(
+        s.service
+            .available_days(
+                profile,
+                event,
+                q.from,
+                q.to,
+                q.time_zone.unwrap_or(chrono_tz::UTC),
+            )
+            .await?,
+    ))
 }
 async fn book<R: Repository, C: Calendars, D: Directory, A: MacroAuthorizationService>(
     State(s): State<RouterState<R, C, D, A>>,

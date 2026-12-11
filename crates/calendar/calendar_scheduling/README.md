@@ -48,7 +48,12 @@ and personal default availability (including that host's time zone and date over
 Personal profiles without an explicit default use their first schedule; hosts who have
 not configured personal availability use the team schedule.
 Round robin assigns one available host, favoring the least assigned host. Public
-slots are displayed on the visitor's local date. Existing bookings retain their
+slots are displayed on the visitor's local date. `GET /public/{profile}/{event}/days`
+answers which of the visitor's dates from `from` through `to` (at most 42, in
+`timeZone`) have a start time, plus `bookableThrough`, the horizon's last date:
+the page's month grid disables every other date. It runs the same slot rules
+as a day's times, spends one public availability unit and reads each host's busy
+time once for the whole range. Existing bookings retain their
 original event/schedule snapshots for management after a link is edited or removed.
 Replacement-slot requests accept `timeZone` with `date` to return starts on the
 visitor's local day, across host dates and daylight-saving boundaries. Requests

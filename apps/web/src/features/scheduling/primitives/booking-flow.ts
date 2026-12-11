@@ -1,10 +1,22 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { sleep } from '@core/util/sleep';
+import { addMonths, format, lastDayOfMonth, parseISO } from 'date-fns';
 import { createSignal, onCleanup } from 'solid-js';
 import { BookingRejectedError, TimeTakenError } from '../core/booking-error';
-import type { BookingReceipt, BookingRequest } from '../core/types';
+import type {
+  AvailableDays,
+  BookingReceipt,
+  BookingRequest,
+} from '../core/types';
 
 export type BookingSource = {
+  days: (
+    profile: string,
+    event: string,
+    from: string,
+    to: string,
+    timeZone: string
+  ) => Promise<AvailableDays>;
   slots: (
     profile: string,
     event: string,
@@ -30,6 +42,39 @@ type DayTimes =
   | { status: 'loading' }
   | { status: 'ready'; slots: Slot[] }
   | { status: 'failed' };
+
+/**
+ * The next month after an empty one that has times: being looked for, found,
+ * or none up to the link's booking horizon.
+ */
+type LaterMonth =
+  | { status: 'searching' }
+  | { status: 'found'; month: string }
+  | { status: 'none' };
+
+/**
+ * The shown month's days with times: being read, read, or unknown because the
+ * read failed (a server without the route, a host's calendar that can't vouch
+ * for its free time), when every day from today is offered and a picked day
+ * reads its own times.
+ */
+export type MonthDays =
+  | { status: 'loading' }
+  | { status: 'ready'; days: string[]; later: LaterMonth }
+  | { status: 'unknown' };
+
+/** The month after `month`, both as YYYY-MM. */
+function monthAfter(month: string) {
+  return format(addMonths(parseISO(`${month}-01`), 1), 'yyyy-MM');
+}
+
+/** A YYYY-MM month's first and last dates. */
+function monthDates(month: string) {
+  return {
+    from: `${month}-01`,
+    to: format(lastDayOfMonth(parseISO(`${month}-01`)), 'yyyy-MM-dd'),
+  };
+}
 
 /**
  * How a booking sent without a definite answer is being finished: resent
@@ -73,6 +118,100 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
   let generation = 0;
   let requestId = crypto.randomUUID();
   let day: Day | undefined;
+  const [month, setMonth] = createSignal<string>();
+  const [monthDays, setMonthDays] = createSignal<MonthDays>({
+    status: 'loading',
+  });
+  let monthGeneration = 0;
+  const readMonth = (eventId: string, shown: string, timeZone: string) => {
+    const { from, to } = monthDates(shown);
+    return source.days(profileId, eventId, from, to, timeZone);
+  };
+  // Each month costs one read, and none past the link's horizon can have times.
+  const findLaterMonth = async (
+    eventId: string,
+    shown: string,
+    timeZone: string,
+    bookableThrough: string
+  ) => {
+    for (
+      let next = monthAfter(shown);
+      `${next}-01` <= bookableThrough;
+      next = monthAfter(next)
+    ) {
+      const read = await readMonth(eventId, next, timeZone);
+      if (read.days.length > 0) return next;
+    }
+    return undefined;
+  };
+  /**
+   * Show a month and read which of its days have times. Resolves to those
+   * days, or to nothing when the read failed or another month replaced it.
+   * An empty month then looks for the next month that has times.
+   */
+  const showMonth = async (
+    eventId: string,
+    shown: string,
+    timeZone: string
+  ): Promise<string[] | undefined> => {
+    const current = ++monthGeneration;
+    setMonth(shown);
+    setMonthDays({ status: 'loading' });
+    let read: AvailableDays;
+    try {
+      read = await readMonth(eventId, shown, timeZone);
+    } catch {
+      if (current === monthGeneration) setMonthDays({ status: 'unknown' });
+      return undefined;
+    }
+    if (current !== monthGeneration) return undefined;
+    if (read.days.length > 0) {
+      setMonthDays({
+        status: 'ready',
+        days: read.days,
+        later: { status: 'none' },
+      });
+      return read.days;
+    }
+    setMonthDays({
+      status: 'ready',
+      days: [],
+      later: { status: 'searching' },
+    });
+    let later: string | undefined;
+    try {
+      later = await findLaterMonth(
+        eventId,
+        shown,
+        timeZone,
+        read.bookableThrough
+      );
+    } catch {
+      later = undefined;
+    }
+    if (current !== monthGeneration) return undefined;
+    setMonthDays({
+      status: 'ready',
+      days: [],
+      later: later ? { status: 'found', month: later } : { status: 'none' },
+    });
+    return [];
+  };
+  /**
+   * Show the first month from `shown` on that has times, as a booking page
+   * opens. Resolves to its first day with times, or to nothing when no month
+   * up to the horizon has one, or the visitor moved on first.
+   */
+  const open = async (eventId: string, shown: string, timeZone: string) => {
+    const days = await showMonth(eventId, shown, timeZone);
+    if (!days) return undefined;
+    if (days[0]) return days[0];
+    const state = monthDays();
+    if (state.status !== 'ready' || state.later.status !== 'found')
+      return undefined;
+    const laterDays = await showMonth(eventId, state.later.month, timeZone);
+    return laterDays?.[0];
+  };
   const load = async (chosen: Day) => {
     const current = ++generation;
     setTimes({ status: 'loading' });
@@ -170,6 +309,10 @@ export function createBookingFlow(source: BookingSource, profileId: string) {
       setError(undefined);
       requestId = crypto.randomUUID();
     },
+    month,
+    monthDays,
+    showMonth,
+    open,
     slots: (): Slot[] => {
       const current = times();
       return current.status === 'ready' ? current.slots : [];

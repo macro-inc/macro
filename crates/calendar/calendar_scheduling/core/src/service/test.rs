@@ -1382,6 +1382,7 @@ async fn attaching_booking_targets_requires_current_access_and_an_enabled_saved_
     ));
 }
 
+mod available_days;
 mod booking_account;
 mod booking_links;
 

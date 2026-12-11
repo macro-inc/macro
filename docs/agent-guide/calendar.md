@@ -995,12 +995,21 @@ choose an event on the profile landing page, then choose their timezone, date,
 and time before entering attendee details. Date & time and Your details steps
 show progress; the event summary and selected time stay visible. Choose another
 time preserves attendee input. Event booking pages do not show an All meetings
-link back to the profile chooser. The month is one Tab stop (`@corvu/calendar`,
-as the app's date pickers): arrows move a day or a week, Home and End to the
-week's ends, Page Up/Down a month (Shift for a year), never before today. The
-Tab stop is the last day clicked or moved to (today at first and after a time
-zone change, in that zone); a new month keeps its date, or its last day (Feb 28
-after Jan 31). Choosing a time
+link back to the profile chooser. Each shown month reads which of its days have
+a start time (`GET /scheduling/public/{profile}/{event}/days`, one public
+budget unit, in the visitor's zone); every other day of that month is disabled
+(`aria-disabled`), and all of them while the month loads (`aria-busy` grid,
+`Checking calendars…`). The page opens on the first day with times, in a later
+month when the current one has none, and selects it; a month with none says
+`No times in <month>.` with **Go to <month>** for the next month that has
+times (looked for up to the link's horizon), and hides the times column. The month is one Tab stop
+(`@corvu/calendar`, as the app's date pickers): arrows move a day or a week,
+skipping days without times, Home and End to the week's ends, Page Up/Down a
+month (Shift for a year), never before today. The Tab stop is the last day
+clicked or moved to that has times, else the month's first day with times
+(after a time zone change the page opens again in that zone); a new month keeps
+its date, or its last day (Feb 28 after Jan 31), until its days arrive.
+Choosing a time
 moves the keyboard to the `Your details` heading, and Choose another time
 returns it to that time.
 A booking page whose profile read fails on the network or with a 5xx reads it
@@ -1013,7 +1022,10 @@ the same way while showing `Checking calendars…`, except a 503 (a host's
 calendar needs reconnecting or is behind on sync), then say `Availability could
 not be loaded. Please retry or contact the host.` with **Try again** where the
 times go. Try again reads that day again and leaves the keyboard on Refresh; a
-503 or a refused read says so at once.
+503 or a refused read says so at once. A month whose days can't be read (any
+error, a 404 from a server without the route or a 503 included) is read once,
+without retrying, and then offers every day from today as before days were
+read, each reading its own times as above; the next month shown asks again.
 The private confirmation shows the meeting, date, timezone, location, and guest.
 A booking page shown in a language other than English has a **Language** switch
 (a radiogroup) at the end of the Macro brand's row: the visitor's language, named

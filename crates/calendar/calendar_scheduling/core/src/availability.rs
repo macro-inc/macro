@@ -270,5 +270,41 @@ pub fn slots_for_date(
     Ok(slots)
 }
 
+/// Keep the team slots each host's own hours allow, assigned to the hosts
+/// they allow. A host without personal hours follows the link's schedule.
+pub fn within_host_hours(
+    event: &EventType,
+    host_schedules: &[(String, Schedule)],
+    slots: Vec<Slot>,
+) -> Result<Vec<Slot>, Error> {
+    if host_schedules.is_empty() {
+        return Ok(slots);
+    }
+    let mut available = vec![];
+    for mut slot in slots {
+        let mut hosts = vec![];
+        for host in &slot.hosts {
+            let personal = host_schedules.iter().find(|(id, _)| id == host);
+            if let Some((_, schedule)) = personal
+                && !schedule_contains(schedule, slot.starts_at, slot.ends_at)?
+            {
+                continue;
+            }
+            hosts.push(host.clone());
+        }
+        let bookable = match event.mode {
+            SchedulingMode::Individual | SchedulingMode::Collective => {
+                hosts.len() == event.hosts.len()
+            }
+            SchedulingMode::RoundRobin => !hosts.is_empty(),
+        };
+        if bookable {
+            slot.hosts = hosts;
+            available.push(slot);
+        }
+    }
+    Ok(available)
+}
+
 #[cfg(test)]
 mod test;
