@@ -916,8 +916,9 @@ export const settings = {
       surface: 'SX-02',
       fn: ['F-009'],
       state:
-        'Dialog "Remove inbox": own inbox text vs shared "Remove access to … The inbox and its data stay with its owner."',
-      trigger: 'Remove on an own inbox / on an inbox shared with the user',
+        'Dialog "Remove inbox": own inbox text vs shared "Remove access to … The inbox and its data stay with its owner." vs last with access "… No one else has access to it, so this clears all of its email data …"',
+      trigger:
+        'Remove on an own inbox / on an inbox shared with the user / on one no one else has access to',
       source: ['src/features/settings/Email.tsx'],
     },
     {

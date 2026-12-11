@@ -8838,6 +8838,10 @@
           "provider": {
             "$ref": "#/components/schemas/UserProvider"
           },
+          "removal_disconnects": {
+            "type": "boolean",
+            "description": "Whether removing this inbox disconnects it for everyone and deletes its\ndata, rather than only removing the caller's access: true for the\ncaller's own inbox and for a shared inbox no one else can still open."
+          },
           "removing": {
             "type": "boolean",
             "description": "Whether the inbox was disconnected and its data is still being deleted\nin the background. It leaves the list once that finishes."

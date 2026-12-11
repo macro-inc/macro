@@ -24,6 +24,8 @@ struct Fake {
     listed: Vec<Link>,
     delegated: bool,
     removing: bool,
+    promoted_shared: bool,
+    delegated_to_others: bool,
     mailbox_issue: Option<email_types::service::link::MailboxIssue>,
     fail: Option<&'static str>,
     calls: Arc<Mutex<Vec<Call>>>,
@@ -78,6 +80,8 @@ impl InboxCatalogRepository for Fake {
                 has_calendar_data: false,
                 mailbox_unavailable: false,
                 removing: self.removing,
+                promoted_shared: self.promoted_shared,
+                delegated_to_others: self.delegated_to_others,
                 mailbox_issue: self.mailbox_issue,
                 unreadable_messages: 0,
             })
@@ -195,4 +199,28 @@ async fn removing_inbox_keeps_its_status_despite_a_mailbox_issue() {
     let caller = MacroUserIdStr::try_from(CALLER.to_string()).unwrap();
     let entries = service(fake).list(&caller).await.unwrap();
     assert_eq!(entries[0].sync_status, EmailSyncStatus::Removing);
+}
+
+#[tokio::test]
+async fn listing_says_when_removing_disconnects_the_inbox_for_everyone() {
+    let caller = MacroUserIdStr::try_from(CALLER.to_string()).unwrap();
+    for (owner, promoted_shared, delegated_to_others, disconnects) in [
+        (CALLER, false, false, true),
+        (CALLER, false, true, true),
+        (OWNER, false, false, false),
+        (OWNER, true, true, false),
+        (OWNER, true, false, true),
+    ] {
+        let fake = Fake {
+            listed: vec![link(SHARED, owner)],
+            promoted_shared,
+            delegated_to_others,
+            ..Default::default()
+        };
+        let entries = service(fake).list(&caller).await.unwrap();
+        assert_eq!(
+            entries[0].removal_disconnects, disconnects,
+            "owner {owner}, promoted {promoted_shared}, others {delegated_to_others}"
+        );
+    }
 }

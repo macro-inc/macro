@@ -98,6 +98,7 @@ pub async fn list_links_handler(
                 settings: api::settings::Settings::from(inbox.settings),
                 is_primary: link.is_primary,
                 is_own: entry.access == email_core::mailbox::catalog::InboxAccess::Own,
+                removal_disconnects: entry.removal_disconnects,
                 created_at: link.created_at,
                 updated_at: link.updated_at,
             }

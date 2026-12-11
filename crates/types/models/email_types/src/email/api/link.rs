@@ -112,6 +112,11 @@ pub struct Link {
     /// owns that the caller reaches through a delegation edge, the caller's
     /// own other Macro account's included.
     pub is_own: bool,
+    /// Whether removing this inbox disconnects it for everyone and deletes its
+    /// data, rather than only removing the caller's access: true for the
+    /// caller's own inbox and for a shared inbox no one else can still open.
+    #[serde(default)]
+    pub removal_disconnects: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }

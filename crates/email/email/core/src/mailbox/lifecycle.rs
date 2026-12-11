@@ -466,14 +466,22 @@ fn log_failure(lease: &InboxLifecycleLease, disposition: Disposition, error: &Ma
     }
 }
 
+/// Whether removing an inbox disconnects it for everyone and deletes its data,
+/// rather than only taking the remover's access away: its owner removes it, or
+/// the last person a promoted shared inbox is still shared with leaves it.
+pub(crate) fn removal_disconnects(owner: bool, promoted: bool, others_keep_access: bool) -> bool {
+    owner || (promoted && !others_keep_access)
+}
+
 fn removal(snapshot: &InboxLifecycleSnapshot, actor: &InboxActor) -> InboxRemoval {
-    if snapshot.owner == actor.macro_id.as_ref()
-        || (snapshot.promoted
-            && !snapshot
-                .delegates
-                .iter()
-                .any(|delegate| delegate != actor.macro_id.as_ref()))
-    {
+    if removal_disconnects(
+        snapshot.owner == actor.macro_id.as_ref(),
+        snapshot.promoted,
+        snapshot
+            .delegates
+            .iter()
+            .any(|delegate| delegate != actor.macro_id.as_ref()),
+    ) {
         return InboxRemoval::Disconnect;
     }
     let replace_custodian = snapshot.provider == UserProvider::Outlook

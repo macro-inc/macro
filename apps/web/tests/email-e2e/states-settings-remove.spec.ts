@@ -25,7 +25,7 @@ for (const provider of PROVIDERS) {
 
     // When this fails, "Remove inbox" does not say that removing one's own
     // inbox clears its mail, or (Gmail) that removing a shared inbox only
-    // removes access; a shared inbox's signature does not say that it goes
+    // removes access unless no one else has it; a shared inbox's signature does not say that it goes
     // out with everyone's mail; or a removal that failed or succeeded is
     // not reported. Sharing needs a second Google account the teammate
     // connects, so the shared inbox is shown on Gmail only.
@@ -34,7 +34,8 @@ for (const provider of PROVIDERS) {
       mailbox,
     }) => {
       const own = mailbox.inbox.email;
-      if (provider === 'GMAIL') await shareInbox(mailbox, TEAM);
+      const shared =
+        provider === 'GMAIL' ? await shareInbox(mailbox, TEAM) : undefined;
       await openSettled(page, mailbox);
       const dialog = page.getByRole('dialog', { name: 'Remove inbox' });
 
@@ -48,6 +49,21 @@ for (const provider of PROVIDERS) {
         await page.getByRole('button', { name: `Remove ${TEAM}` }).click();
         await expect(dialog).toContainText(
           `Remove access to ${TEAM}? The inbox and its data stay with its owner.`
+        );
+        saw('STX-204');
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
+        await expect(dialog).toBeHidden();
+
+        // The teammate leaves, so removing it would clear it for good.
+        await mailbox.stack.sql(
+          `DELETE FROM macro_user_links
+            WHERE link_id = '${shared}' AND primary_macro_id <> '${mailbox.user.macroUserId}'
+            RETURNING link_id`
+        );
+        await openSettled(page, mailbox);
+        await page.getByRole('button', { name: `Remove ${TEAM}` }).click();
+        await expect(dialog).toContainText(
+          `Remove ${TEAM}? No one else has access to it, so this clears all of its email data from Macro and cannot be undone.`
         );
         saw('STX-204');
         await dialog.getByRole('button', { name: 'Cancel' }).click();

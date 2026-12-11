@@ -509,6 +509,54 @@ async fn fetch_inbox_details_reports_removal_to_owner_and_delegate(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn fetch_inbox_details_says_whether_a_promoted_inbox_is_shared_with_anyone_else(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    insert_user(&pool, CHILD, "sharedbox@corp.test").await;
+    insert_user(&pool, PRIMARY, "primary@corp.test").await;
+    insert_user(&pool, STRANGER, "stranger@corp.test").await;
+    let (link_id, _, _) =
+        insert_inbox_with_thread_and_message(&pool, CHILD, "sharedbox@corp.test").await;
+    insert_delegation(&pool, PRIMARY, CHILD, link_id).await;
+    let sharing = |details: Vec<InboxDetails>| -> Vec<(bool, bool)> {
+        details
+            .iter()
+            .map(|inbox| (inbox.promoted_shared, inbox.delegated_to_others))
+            .collect()
+    };
+
+    assert_eq!(
+        sharing(fetch_inbox_details_for_macro_id(&pool, &macro_id(PRIMARY)).await?),
+        [(false, false)]
+    );
+    assert_eq!(
+        sharing(fetch_inbox_details_for_macro_id(&pool, &macro_id(CHILD)).await?),
+        [(false, true)],
+        "the owner sees the delegate as someone else with access"
+    );
+
+    sqlx::query!(
+        "INSERT INTO promoted_shared_mailboxes (macro_id) VALUES ($1)",
+        CHILD,
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        sharing(fetch_inbox_details_for_macro_id(&pool, &macro_id(PRIMARY)).await?),
+        [(true, false)],
+        "the only delegate of a promoted inbox is the last one with access"
+    );
+
+    insert_delegation(&pool, STRANGER, CHILD, link_id).await;
+    assert_eq!(
+        sharing(fetch_inbox_details_for_macro_id(&pool, &macro_id(PRIMARY)).await?),
+        [(true, true)]
+    );
+
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn fetch_inbox_details_includes_delegated_inbox_with_optional_fields_absent(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {

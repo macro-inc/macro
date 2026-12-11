@@ -45,6 +45,10 @@ per-inbox reconnect prompt independently of the sync-status badge. */
   /** The inbox's own profile photo (its self-contact's SFS photo), if synced. */
   photo_url?: LinkPhotoUrl;
   provider: UserProvider;
+  /** Whether removing this inbox disconnects it for everyone and deletes its
+data, rather than only removing the caller's access: true for the
+caller's own inbox and for a shared inbox no one else can still open. */
+  removal_disconnects?: boolean;
   /** Whether the inbox was disconnected and its data is still being deleted
 in the background. It leaves the list once that finishes. */
   removing: boolean;

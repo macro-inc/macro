@@ -240,6 +240,10 @@ pub struct InboxDetails {
     /// Whether the inbox was disconnected and its background deletion has not
     /// finished yet.
     pub removing: bool,
+    /// Whether the inbox's owner is a promoted shared mailbox.
+    pub promoted_shared: bool,
+    /// Whether anyone besides the reader holds a delegation edge to the inbox.
+    pub delegated_to_others: bool,
 }
 
 struct DbInboxDetailsRow {
@@ -268,6 +272,8 @@ struct DbInboxDetailsRow {
     calendar_disabled: bool,
     has_calendar_data: bool,
     photo_url: Option<String>,
+    promoted_shared: bool,
+    delegated_to_others: bool,
 }
 
 /// Single-query variant of [`fetch_inboxes_for_macro_id`] that also joins each
@@ -374,7 +380,23 @@ pub async fn fetch_inbox_details_for_macro_id(
                 FROM
                     calendar_accounts ca
                 WHERE
-                    ca.email_link_id = l.id) AS "has_calendar_data!"
+                    ca.email_link_id = l.id) AS "has_calendar_data!",
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    promoted_shared_mailboxes p
+                WHERE
+                    p.macro_id = l.macro_id) AS "promoted_shared!",
+            EXISTS (
+                SELECT
+                    1
+                FROM
+                    macro_user_links o
+                WHERE
+                    o.link_id = l.id
+                    AND o.child_macro_id = l.macro_id
+                    AND o.primary_macro_id <> $1) AS "delegated_to_others!"
         FROM (
             SELECT
                 el.id,
@@ -485,6 +507,8 @@ pub async fn fetch_inbox_details_for_macro_id(
                 has_calendar_data: row.has_calendar_data,
                 mailbox_unavailable: row.mailbox_unavailable,
                 removing: row.removing,
+                promoted_shared: row.promoted_shared,
+                delegated_to_others: row.delegated_to_others,
             })
         })
         .collect()
