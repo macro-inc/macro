@@ -33,8 +33,8 @@ projections, and routed conversation detail.
 - Keep `/channel-labels` and `/channel-sections` in separate account-scoped
   caches and refetch membership after writes. Team channel deletes pass
   `channel.teamId`; rail and title menus keep `CHANNEL_ACTION_VIEW_CONTEXT`.
-- Open Live rows via `openChannelCallTab` with the call ID for pre-join (omit
-  it only when already joined).
+- Open Live rows via `openChannelCallTab` with the call ID for pre-join (omit it only when joined).
+- Window whole-directory lists (section channel picker) with `virtua`: accounts join 10,000s of channels.
 - Give `rail/next/` section rows a scroll root only once `section-rows-scroll.ts`
   reads their start (the virtualizer holds their height): a guessed start mounts rows it drops.
 - Cache writes re-emit equal copies: keep rail values stable with memo `equals`, `keepEqualItems` and

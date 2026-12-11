@@ -18,12 +18,11 @@ import TagIcon from '@icon/system/regular/tag.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
-import { Popover } from '@kobalte/core/popover';
 import { queryReadyGate } from '@queries/gate';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import type { ChannelLabel } from '@service-storage/generated/schemas/channelLabel';
 import { Button, Tooltip } from '@ui';
-import { createSignal, For, type JSX, Show } from 'solid-js';
+import { createSignal, For, Show } from 'solid-js';
 import {
   canAssignChannel,
   canLabelChannel,
@@ -37,42 +36,7 @@ import {
   ChannelSectionContextMenu,
   ChannelSectionDropdown,
 } from './ChannelSectionMenu';
-import { SectionChannelsPicker } from './SectionChannelsDialog';
-
-function SectionEditorPopover(props: {
-  label: ChannelLabel;
-  open: boolean;
-  onClose: () => void;
-  children: JSX.Element;
-}) {
-  const rail = useChannelsRail();
-  return (
-    <Popover
-      open={props.open}
-      onOpenChange={(open) => {
-        if (!open) props.onClose();
-      }}
-      placement="right-start"
-      gutter={8}
-      modal={false}
-      fitViewport
-    >
-      <Popover.Anchor as="div">{props.children}</Popover.Anchor>
-      <Popover.Portal>
-        <Popover.Content class="menu-surface z-action-menu w-80 max-w-[calc(100vw-1rem)] outline-none">
-          <Popover.Title class="sr-only">
-            {t('channelSections.addChannels')}
-          </Popover.Title>
-          <SectionChannelsPicker
-            label={props.label}
-            onConfirm={(ids) => rail.addLabelChannels(props.label, ids)}
-            onClose={props.onClose}
-          />
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover>
-  );
-}
+import { SectionChannelsPopover } from './SectionChannelsDialog';
 
 function SectionVisibilityMenu(props: { label: ChannelLabel }) {
   const rail = useChannelsRail();
@@ -191,9 +155,10 @@ export function ChannelLabelRow(props: { label: ChannelLabel }) {
   const state = useChannelRailLabelState(() => props.label);
   const [editorOpen, setEditorOpen] = createSignal(false);
   return (
-    <SectionEditorPopover
+    <SectionChannelsPopover
       label={props.label}
       open={editorOpen()}
+      onConfirm={(ids) => rail.addLabelChannels(props.label, ids)}
       onClose={() => setEditorOpen(false)}
     >
       <ChannelSectionContextMenu
@@ -267,7 +232,7 @@ export function ChannelLabelRow(props: { label: ChannelLabel }) {
           </ChannelSectionDropdown>
         </ChannelSectionHeading>
       </ChannelSectionContextMenu>
-    </SectionEditorPopover>
+    </SectionChannelsPopover>
   );
 }
 
@@ -277,9 +242,10 @@ export function ChannelLabelEmptyState(props: { label: ChannelLabel }) {
   const unreadOnly = () =>
     rail.sectionPreferences(rowKeyForLabel(props.label.id)).unreadOnly;
   return (
-    <SectionEditorPopover
+    <SectionChannelsPopover
       label={props.label}
       open={editorOpen()}
+      onConfirm={(ids) => rail.addLabelChannels(props.label, ids)}
       onClose={() => setEditorOpen(false)}
     >
       <ChannelSectionEmptyState>
@@ -339,7 +305,7 @@ export function ChannelLabelEmptyState(props: { label: ChannelLabel }) {
           </Button>
         </Show>
       </ChannelSectionEmptyState>
-    </SectionEditorPopover>
+    </SectionChannelsPopover>
   );
 }
 

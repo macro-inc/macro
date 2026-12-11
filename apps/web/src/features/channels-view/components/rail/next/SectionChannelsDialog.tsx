@@ -6,6 +6,7 @@ import { createFreshSearch, NAME_MATCH_RANKING } from '@core/util/freshSort';
 import HashIcon from '@icon/system/regular/hash.svg';
 import LockIcon from '@icon/system/regular/lock-simple.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
+import { Popover } from '@kobalte/core/popover';
 import type { DirectoryChannel } from '@queries/channel/directory-core';
 import type { ChannelLabel } from '@service-storage/generated/schemas/channelLabel';
 import {
@@ -22,12 +23,13 @@ import {
 import {
   createMemo,
   createSignal,
-  For,
+  type JSX,
   Match,
   onCleanup,
   Show,
   Switch,
 } from 'solid-js';
+import { Virtualizer } from 'virtua/solid';
 
 const searchChannels = createFreshSearch<DirectoryChannel>({
   config: {
@@ -39,6 +41,8 @@ const searchChannels = createFreshSearch<DirectoryChannel>({
   getName: (channel) => channel.name ?? '',
   getTimestamp: (channel) => ({ updatedAt: channel.updatedAt }),
 });
+
+const BY_NAME = new Intl.Collator();
 
 export type SectionChannelsPickerProps = {
   label: ChannelLabel;
@@ -61,17 +65,15 @@ export function SectionChannelsPicker(props: SectionChannelsPickerProps) {
     disposed = true;
   });
 
-  // The joined channels so far; a cold directory lists more as it fills.
-  const available = createMemo(() =>
-    directory
+  // The joined channels so far; a cold directory lists more as it fills. An
+  // account can have tens of thousands, so this list is only ever walked here
+  // and rendered windowed.
+  const available = createMemo(() => {
+    const excluded = new Set([...props.label.channelIds, ...added()]);
+    return directory
       .channels()
       .filter((channel) => {
-        if (
-          props.label.channelIds.includes(channel.id) ||
-          added().includes(channel.id)
-        ) {
-          return false;
-        }
+        if (excluded.has(channel.id)) return false;
 
         if (props.label.teamId) {
           return (
@@ -86,15 +88,34 @@ export function SectionChannelsPicker(props: SectionChannelsPickerProps) {
           channel.channelType === 'private'
         );
       })
-      .sort((left, right) => (left.name ?? '').localeCompare(right.name ?? ''))
-  );
+      .sort((left, right) =>
+        BY_NAME.compare(left.name ?? '', right.name ?? '')
+      );
+  });
   const visible = createMemo(() =>
     searchChannels(available(), search()).map((result) => result.item)
   );
-  const chosen = () =>
-    available()
-      .filter((channel) => selected().includes(channel.id))
+  const chosen = () => {
+    const picked = new Set(selected());
+    return available()
+      .filter((channel) => picked.has(channel.id))
       .map((channel) => channel.id);
+  };
+
+  // The list unmounts rows scrolled out of range; the focused row stays
+  // mounted so its focus, and Space to toggle it, survive scrolling away.
+  const [focusedId, setFocusedId] = createSignal<string>();
+  const focusedIndex = createMemo(() => {
+    const id = focusedId();
+    if (!id) return -1;
+
+    return visible().findIndex((channel) => channel.id === id);
+  });
+  const trackFocus = (id: string) => ({
+    onFocusIn: () => setFocusedId(id),
+    onFocusOut: () =>
+      setFocusedId((current) => (current === id ? undefined : current)),
+  });
 
   const toggleChannel = (id: string, checked: boolean) => {
     setSelected((current) => {
@@ -196,12 +217,17 @@ export function SectionChannelsPicker(props: SectionChannelsPickerProps) {
         class="min-h-0 flex-1 overflow-y-auto px-3"
         aria-busy={!directory.complete()}
       >
-        <For each={visible()}>
+        <Virtualizer
+          data={visible()}
+          itemSize={props.presentation === 'sheet' ? 44 : 36}
+          keepMounted={focusedIndex() >= 0 ? [focusedIndex()] : undefined}
+        >
           {(channel) => (
             <Show
               when={props.presentation === 'sheet'}
               fallback={
                 <Checkbox
+                  {...trackFocus(channel.id)}
                   class="flex w-full gap-2 rounded-lg px-2 py-2 hover:bg-hover"
                   checked={selected().includes(channel.id)}
                   disabled={saving()}
@@ -215,6 +241,7 @@ export function SectionChannelsPicker(props: SectionChannelsPickerProps) {
               }
             >
               <button
+                {...trackFocus(channel.id)}
                 type="button"
                 role="checkbox"
                 aria-checked={selected().includes(channel.id)}
@@ -231,7 +258,7 @@ export function SectionChannelsPicker(props: SectionChannelsPickerProps) {
               </button>
             </Show>
           )}
-        </For>
+        </Virtualizer>
         {/* A cold directory lists the channels it has while it fills. */}
         <Switch>
           <Match when={directory.failed()}>
@@ -318,6 +345,41 @@ export function SectionChannelsPicker(props: SectionChannelsPickerProps) {
         <PickerSheet.Body>{body()}</PickerSheet.Body>
       </Show>
     </form>
+  );
+}
+
+/** The picker beside a section's heading or empty state, which anchors it. */
+export function SectionChannelsPopover(
+  props: Omit<SectionChannelsPickerProps, 'presentation'> & {
+    open: boolean;
+    children: JSX.Element;
+  }
+) {
+  return (
+    <Popover
+      open={props.open}
+      onOpenChange={(open) => {
+        if (!open) props.onClose();
+      }}
+      placement="right-start"
+      gutter={8}
+      modal={false}
+      fitViewport
+    >
+      <Popover.Anchor as="div">{props.children}</Popover.Anchor>
+      <Popover.Portal>
+        <Popover.Content class="menu-surface z-action-menu w-80 max-w-[calc(100vw-1rem)] outline-none">
+          <Popover.Title class="sr-only">
+            {t('channelSections.addChannels')}
+          </Popover.Title>
+          <SectionChannelsPicker
+            label={props.label}
+            onConfirm={props.onConfirm}
+            onClose={props.onClose}
+          />
+        </Popover.Content>
+      </Popover.Portal>
+    </Popover>
   );
 }
 

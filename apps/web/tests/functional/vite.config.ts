@@ -122,6 +122,10 @@ export default defineConfig(async (environment) => {
             directory,
             'settings-navigation/index.html'
           ),
+          sectionChannelsPicker: resolve(
+            directory,
+            'section-channels-picker/index.html'
+          ),
           settingsSearchTarget: resolve(
             directory,
             'settings-search-target/index.html'
