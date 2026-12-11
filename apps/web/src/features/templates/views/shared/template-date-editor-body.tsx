@@ -2,6 +2,7 @@ import { DateSelector } from '@app/components/date-selector/date-selector';
 import { t } from '@app/lib/i18n';
 import { DatePickerUI } from '@core/component/DatePicker/DatePickerUI';
 import { useProperty } from '@property/core/context';
+import { useSearchInputFocus } from '@property/utils/focus';
 import type { TemplateDate } from '@service-storage/generated/schemas/templateDate';
 import { createMemo, createSignal, Show } from 'solid-js';
 import type { TemplateDatePillProps } from '../../components/template-date-pill';
@@ -17,6 +18,8 @@ import {
 export function TemplateDateEditorBody(
   props: TemplateDatePillProps & {
     fillHeight?: boolean;
+    /** Focus the search once the hosting menu settles; sheets focus themselves. */
+    focusSearch?: boolean;
     selection?: {
       rule: TemplateDate | null;
       onChange(rule: TemplateDate | null): void;
@@ -27,6 +30,9 @@ export function TemplateDateEditorBody(
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const [query, setQuery] = createSignal('');
   const [calendar, setCalendar] = createSignal(false);
+  const [input, setInput] = createSignal<HTMLInputElement>();
+  // The menu takes focus as it mounts; focus the search once it has settled.
+  useSearchInputFocus(input, () => props.focusSearch ?? false);
   const current = () => {
     if (props.selection) return props.selection.rule;
     const rule = props.defaults.dates()?.[props.field];
@@ -112,6 +118,7 @@ export function TemplateDateEditorBody(
       }}
       showOptions={!calendar()}
       fillHeight={props.fillHeight}
+      inputRef={setInput}
     >
       <Show when={calendar()}>
         <div class="flex min-h-0 justify-center overflow-y-auto text-sm">

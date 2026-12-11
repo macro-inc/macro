@@ -1477,7 +1477,8 @@ then templates grouped under Personal and the current team name, then New
 template at the bottom. A check marks the
 selected row. Managers get an edit action on hover or keyboard focus; touch
 keeps it visible. Empty collections and unmatched searches show a brief empty
-state. ArrowDown from search enters the menu; Escape dismisses it. On touch,
+state. Search takes focus when the dropdown opens, so typing filters at once.
+ArrowDown from search enters the menu; Escape dismisses it. On touch,
 keep the existing picker sheet. With cached templates and delayed property definitions, the trigger still opens the picker, but loaded rows cannot be selected until the definitions are ready. Once ready, selecting a row applies it and closes the picker.
 
 Browse saved templates without edits: each selection replaces the previous
@@ -1505,7 +1506,7 @@ Use a personal template's Edit action with saved Assignee or Project defaults.
 It must open the saved defaults without applying them to the task draft; Cancel
 must restore that draft unchanged.
 
-Template date fields use one flat searchable rule list in the popover or filling phone sheet, with no Fixed/Relative tabs. New starts default to apply day (+0), labeled Immediately; either date can be cleared. The use-day group is labeled When used. Typing a number offers day/week rules and a fixed calendar day. Custom date opens the calendar. Relative starts count from apply day and due dates count from start, falling back to apply day; rows show their resolved dates. Whole weeks display as weeks and negative rules read before the anchor. Phone Cancel discards tentative picks and Done applies them.
+Template date fields use one flat searchable rule list in the popover or filling phone sheet, with no Fixed/Relative tabs. New starts default to apply day (+0), labeled Immediately; either date can be cleared. The use-day group is labeled When used. Search takes focus when the popover opens; typing a number offers day/week rules and a fixed calendar day. Custom date opens the calendar. Relative starts count from apply day and due dates count from start, falling back to apply day; rows show their resolved dates. Whole weeks display as weeks and negative rules read before the anchor. Phone Cancel discards tentative picks and Done applies them.
 Change the draft start and verify the due date follows; edit due directly and
 verify later start changes leave that due date unchanged. Template rules must
 remain unchanged by those draft edits. Verify midnight and daylight-saving
@@ -1514,8 +1515,9 @@ Recover an interrupted or flag-suspended template editor after local midnight;
 its relative dates must retain the original apply day, separately from the task draft.
 Existing templates with absolute property defaults keep using fixed dates.
 
-Changing an applied template's fields or task-sharing switch adds an accent dot
-to its button and selected picker row. Task title and description changes alone do not add the
+Changing an applied template's fields (one property, such as Priority, is
+enough) or task-sharing switch adds an accent dot to its button and selected
+picker row. Task title and description changes alone do not add the
 dot. Keep the existing property pills without per-field dots. Managers get Reset
 and Update template at the bottom of the picker, following saved-view actions.
 Reset restores fields and task sharing without replacing the task title or

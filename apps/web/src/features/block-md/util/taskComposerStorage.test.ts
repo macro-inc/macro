@@ -42,7 +42,7 @@ import { createTemplateDateDefaults } from '@app/features/templates/primitives/d
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { TaskTemplateConfiguration } from '@service-storage/generated/schemas/taskTemplateConfiguration';
 import { QueryClient } from '@tanstack/solid-query';
-import { createRoot, createSignal } from 'solid-js';
+import { createMemo, createRoot, createSignal } from 'solid-js';
 import { createStore } from 'solid-js/store';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
@@ -1317,8 +1317,12 @@ it.each([true, false, undefined])(
   }
 );
 
-it('opens a personal template with entity defaults from the reactive query cache', () => {
+it('opens a personal template with entity defaults and date rules from the reactive query cache', () => {
   const [configuration] = createStore<TaskTemplateConfiguration>({
+    dates: {
+      start: { type: 'relative', days: 0 },
+      due: { type: 'relative', days: 14 },
+    },
     propertyIds: ['assignee'],
     defaults: [
       {
@@ -1360,6 +1364,10 @@ it('opens a personal template with entity defaults from the reactive query cache
     expect(session.contents().propertyDefaults.assignee).toEqual({
       valueType: 'ENTITY',
       refs: [{ entity_type: 'USER', entity_id: 'template-assignee' }],
+    });
+    expect(session.contents().dates).toEqual({
+      start: { type: 'relative', days: 0 },
+      due: { type: 'relative', days: 14 },
     });
     session.workflow.cancelTemplateEdit();
     expect(session.contents().title).toBe('Keep this task title');
@@ -1449,6 +1457,56 @@ describe('repeated task sharing', () => {
       }
     }
   );
+});
+
+it('marks an applied template changed when only a field value changes', () => {
+  const host: TaskComposerHost = {
+    userId: () => 'viewer',
+    templatesEnabled: () => true,
+    startDatesEnabled: () => false,
+    resolveAppLink: undefined,
+    createTemplate: vi.fn(),
+    updateTemplate: vi.fn(),
+    isPopover: () => false,
+    fillSheet: vi.fn(),
+    setDisplayName: vi.fn(),
+    close: vi.fn(),
+    openComposer: vi.fn(),
+    openTask: vi.fn(),
+    openPendingTask: () => ({ show: vi.fn(), cancel: vi.fn() }),
+  };
+  createRoot((dispose) => {
+    const composer = createTaskComposer(
+      {
+        onSuccess: vi.fn(),
+        composerContext: {
+          key: 'template-dirty',
+          visiblePropertyIds: ['priority'],
+        },
+      },
+      host
+    );
+    composer.selectTemplate({
+      id: 'saved',
+      name: 'Reusable',
+      teamId: null,
+      revision: 1,
+      contents: {
+        propertyIds: [],
+        propertyDefaults: {},
+        descriptionMarkdown: '',
+      },
+    });
+    // The picker's dot and Reset / Update template read this reactively.
+    const dirty = createMemo(composer.areTemplateFieldsDirty);
+    expect(dirty()).toBe(false);
+    composer.setPropertyValues('priority', {
+      valueType: 'SELECT_STRING',
+      values: ['high'],
+    });
+    expect(dirty()).toBe(true);
+    dispose();
+  });
 });
 
 describe('shared relative template dates', () => {

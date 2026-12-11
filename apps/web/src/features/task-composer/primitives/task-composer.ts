@@ -845,13 +845,16 @@ export function createTaskComposer(
     createTemplate: host.createTemplate,
     updateTemplate: host.updateTemplate,
   });
-  const areTemplateFieldsDirty = () =>
-    templateSelection().kind === 'saved' &&
-    templateFieldsDiffer(
+  const areTemplateFieldsDirty = () => {
+    if (templateSelection().kind !== 'saved') return false;
+    // Track nested property edits; currentTemplateState() reads them unwrapped.
+    JSON.stringify(propertyValues);
+    return templateFieldsDiffer(
       currentTemplateState(),
       templateBaseline(),
       TASK_TEMPLATE_CONTEXTUAL_PROPERTY_IDS
     );
+  };
   const resetTemplateFields = () => {
     const selection = templateSelection();
     const baseline = templateBaseline();

@@ -67,8 +67,9 @@ export function templateContents(
     const value = decodeDefault(unwrap(item.value), definition);
     if (value) propertyDefaults[item.propertyId] = value;
   }
+  // Query data is a Solid store; drafts structuredClone these contents.
   return {
-    dates: configuration.dates ?? undefined,
+    dates: unwrap(configuration.dates) ?? undefined,
     title: configuration.title ?? undefined,
     shareWithTeam: configuration.shareWithTeam ?? undefined,
     propertyIds: [...configuration.propertyIds],

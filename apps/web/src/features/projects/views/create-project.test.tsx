@@ -129,6 +129,15 @@ vi.mock('../components/project-description-composer', () => ({
 }));
 beforeEach(() => {
   vi.stubGlobal('scrollTo', vi.fn());
+  // Menu searches focus through an IntersectionObserver, which jsdom lacks.
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+  );
   confirmation.mockReset().mockResolvedValue(false);
 });
 afterEach(() => {

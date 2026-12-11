@@ -1,5 +1,4 @@
 import { t } from '@app/lib/i18n';
-import { onElementConnect } from '@core/util/onElementConnect';
 import { useKeyPressed } from '@core/util/useKeyPressed';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import { CommandMenuSearchInput, cn, SingleSelectCheck } from '@ui';
@@ -38,7 +37,6 @@ export type DateSelectorProps<T> = {
   showOptions?: boolean;
   initialIndex?: number;
   resetOnSearch?: boolean;
-  autoFocus?: boolean;
   inputRef?(input: HTMLInputElement): void;
   children?: JSX.Element;
   labels?: Partial<{
@@ -175,11 +173,7 @@ export function DateSelector<T>(props: DateSelectorProps<T>) {
               : `${listId}-${selectedIndex()}`
           }
           class="min-w-0 flex-1"
-          ref={(input) => {
-            props.inputRef?.(input);
-            if (props.autoFocus !== false)
-              onElementConnect(input, () => input.focus());
-          }}
+          ref={(input) => props.inputRef?.(input)}
           value={props.query}
           onInput={(event) => changeQuery(event.currentTarget.value)}
           placeholder={props.placeholder}

@@ -7,7 +7,7 @@ timing.
 ## Start here
 
 - `date-selector.tsx`: options, search, current value, calendar and clear
-  actions, focus, and keyboard navigation.
+  actions, and keyboard navigation.
 - `../../features/property/editors/selectors/PropertyDateSelector.tsx`: the
   `useDateSearch` adapter and calendar.
 - `../../features/templates/`: the fixed/relative rule source and template
@@ -29,8 +29,9 @@ timing.
   cancelling; a sized sheet uses `fillHeight` and keeps the list's scrolling.
 - Pin Custom date and Clear date outside the scrolling choices, keeping their
   keyboard indices.
-- The complete property-date suggestion list and its delayed focus stay in the
-  property wrapper.
+- The complete property-date suggestion list stays in the property wrapper.
+- Callers focus the search through `inputRef` with `useSearchInputFocus`: a
+  menu host takes focus as it mounts, so focusing on connect loses it.
 
 ## Checks
 

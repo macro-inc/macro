@@ -11,11 +11,15 @@ import {
   createSignal,
   Suspense,
 } from 'solid-js';
+import { createStore } from 'solid-js/store';
 import { Dynamic } from 'solid-js/web';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { validStarterTasks } from '../../project-templates/core/template';
 import { projectTemplateApplyInput } from '../../project-templates/queries/application';
-import { useProjectTemplates } from '../../project-templates/queries/templates';
+import {
+  projectTemplateContents,
+  useProjectTemplates,
+} from '../../project-templates/queries/templates';
 import type {
   ProjectCreationInput,
   ProjectsContext,
@@ -308,6 +312,33 @@ it('keeps a calculated project due date linked until directly edited', () =>
     expect(submission?.draft.templateDateState).toEqual(beforeSubmit);
     dispose();
   }));
+
+it('detaches starter tasks from the reactive query cache', () => {
+  const starter = (assignee: { kind: 'unassigned' } | { kind: 'lead' }) => ({
+    assignee,
+    configuration: {
+      title: 'Starter',
+      descriptionMarkdown: '',
+      propertyIds: [],
+      dates: { due: { type: 'relative' as const, days: 3 } },
+    },
+  });
+  const [cache] = createStore({
+    configuration: {
+      descriptionMarkdown: '',
+      propertyIds: [],
+      starterTasks: [
+        starter({ kind: 'unassigned' }),
+        starter({ kind: 'lead' }),
+      ],
+    },
+  });
+  const contents = projectTemplateContents(cache.configuration, []);
+  expect(structuredClone(contents).starterTasks).toMatchObject([
+    { assignee: { kind: 'unassigned' } },
+    { assignee: { kind: 'lead' } },
+  ]);
+});
 
 it('rejects oversized or incomplete starter task lists', () => {
   const task = {

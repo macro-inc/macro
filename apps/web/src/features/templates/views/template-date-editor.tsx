@@ -12,7 +12,7 @@ export function DesktopTemplateDateEditor(props: TemplateDatePillProps) {
         <div class="px-3.5 py-2 text-xs text-ink-muted border-b border-edge-muted">
           {props.property.displayName}
         </div>
-        <TemplateDateEditorBody {...props} />
+        <TemplateDateEditorBody {...props} focusSearch />
       </EditorPopover>
     </Show>
   );

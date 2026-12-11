@@ -5,6 +5,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
 import { entityPropertyFromApi } from '@property/api/converters';
+import type { PropertyDefinitionDomain } from '@property/types';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
@@ -82,6 +83,34 @@ function projectTemplatesOptions(
     staleTime: 0,
   };
 }
+
+/** Builds detached template contents from query data, which is a Solid store. */
+export function projectTemplateContents(
+  configuration: ProjectTemplateConfiguration,
+  definitions: readonly PropertyDefinitionDomain[]
+): ProjectTemplateContents {
+  return {
+    ...templateContents(configuration, definitions),
+    starterTasks: (configuration.starterTasks ?? []).map((task, index) => ({
+      key: String(index),
+      contents: templateContents(task.configuration, definitions),
+      ...(task.taskTemplateId
+        ? {
+            taskTemplate: {
+              id: task.taskTemplateId,
+              name: task.configuration.title ?? 'Task template',
+            },
+          }
+        : {}),
+      // Copy rather than pass the store object on: drafts structuredClone it.
+      assignee:
+        task.assignee.kind === 'person'
+          ? { kind: 'person', userId: task.assignee.user_id }
+          : { kind: task.assignee.kind },
+    })),
+  };
+}
+
 /** Account-scoped production queries and commands for the project template editors. */
 export function useProjectTemplates(): ProjectTemplates {
   const userId = useUserId();
@@ -135,27 +164,8 @@ export function useProjectTemplates(): ProjectTemplates {
         },
       })
     );
-  const contents = (
-    configuration: ProjectTemplateConfiguration
-  ): ProjectTemplateContents => ({
-    ...templateContents(configuration, domainDefinitions()),
-    starterTasks: (configuration.starterTasks ?? []).map((task, index) => ({
-      key: String(index),
-      contents: templateContents(task.configuration, domainDefinitions()),
-      ...(task.taskTemplateId
-        ? {
-            taskTemplate: {
-              id: task.taskTemplateId,
-              name: task.configuration.title ?? 'Task template',
-            },
-          }
-        : {}),
-      assignee:
-        task.assignee.kind === 'person'
-          ? { kind: 'person', userId: task.assignee.user_id }
-          : task.assignee,
-    })),
-  });
+  const contents = (configuration: ProjectTemplateConfiguration) =>
+    projectTemplateContents(configuration, domainDefinitions());
   const saved = (template: ProjectTemplate): SavedProjectTemplate => ({
     id: template.id,
     name: template.name,

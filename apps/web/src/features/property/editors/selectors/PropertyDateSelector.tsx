@@ -61,7 +61,6 @@ export const PropertyDateSelector = (props: DateSelectorProps) => {
       onClose={props.onClose}
       fillHeight={props.fillHeight}
       showOptions={!calendar()}
-      autoFocus={false}
       inputRef={setInput}
     >
       <Show when={calendar()}>
