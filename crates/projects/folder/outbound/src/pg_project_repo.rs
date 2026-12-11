@@ -28,8 +28,8 @@ use shared_types::project::{
 use sqlx::{PgPool, Postgres, Transaction};
 
 use folder_core::models::{
-    CreateProjectArgs, EditProjectArgs, MarkedUploadedTree, ProjectError, ProjectTree,
-    PurgedProjectTree, RevertDeleteResult, SoftDeleteResult, UploadFolderRepoArgs,
+    CreateProjectArgs, EditProjectArgs, MAX_FOLDER_DEPTH, MarkedUploadedTree, ProjectError,
+    ProjectTree, PurgedProjectTree, RevertDeleteResult, SoftDeleteResult, UploadFolderRepoArgs,
 };
 use folder_core::ports::ProjectRepo;
 
@@ -45,6 +45,25 @@ impl<B: BotFacts> PgProjectRepo<B> {
     /// created projects and uploaded folder trees through `registrar`.
     pub fn new(pool: PgPool, registrar: OwnedEntityRegistrar<B>) -> Self {
         Self { pool, registrar }
+    }
+}
+
+/// The constraint `project_check_nesting` names when a write would put a
+/// folder deeper than [`MAX_FOLDER_DEPTH`].
+const NESTING_DEPTH_CONSTRAINT: &str = "project_nesting_depth";
+/// The constraint `project_check_nesting` names when a move would put a
+/// folder inside its own subtree.
+const PARENT_CYCLE_CONSTRAINT: &str = "project_parent_cycle";
+
+/// Map an error from a transaction writing `"parentId"`, telling the nesting
+/// refusals apart from failures.
+fn map_tree_write_error(error: sqlx::Error) -> ProjectError {
+    match error.as_database_error().and_then(|db| db.constraint()) {
+        Some(NESTING_DEPTH_CONSTRAINT) => ProjectError::NestingTooDeep {
+            max: MAX_FOLDER_DEPTH,
+        },
+        Some(PARENT_CYCLE_CONSTRAINT) => ProjectError::RecursiveNesting,
+        _ => ProjectError::Internal(error.into()),
     }
 }
 
@@ -470,10 +489,12 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
     }
 
     #[tracing::instrument(err, skip(self, args))]
-    async fn create_project(&self, args: CreateProjectArgs) -> Result<Project, Self::Err> {
-        let mut transaction = self.pool.begin().await?;
-        let project = create::create_project(&mut transaction, &self.registrar, &args).await?;
-        transaction.commit().await?;
+    async fn create_project(&self, args: CreateProjectArgs) -> Result<Project, ProjectError> {
+        let mut transaction = self.pool.begin().await.map_err(map_tree_write_error)?;
+        let project = create::create_project(&mut transaction, &self.registrar, &args)
+            .await
+            .map_err(map_tree_write_error)?;
+        transaction.commit().await.map_err(map_tree_write_error)?;
         Ok(project)
     }
 
@@ -484,6 +505,17 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
             .begin()
             .await
             .map_err(team_share::map_sqlx_error)?;
+        if args.update_parent {
+            // A move changes the tree: hold the guard before the write, so
+            // concurrent moves (folder or project) run one at a time and
+            // `project_check_nesting` sees each earlier move committed. The
+            // trigger refuses a cycle or a too-deep tree with walks capped at
+            // the depth limit, so a cycle stored before it can't hang the move
+            // while the guard is held.
+            share_permission_db_utils::team_share::acquire_guard(&mut transaction)
+                .await
+                .map_err(team_share::map_sqlx_error)?;
+        }
         // Canonical team sharing first: it takes the shared guard before any
         // `SharePermission` row lock and refuses an unauthorized team level.
         team_share::apply_team_share(
@@ -495,22 +527,12 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
         .await?;
         let project = edit::edit_project(&mut transaction, &args)
             .await
-            .map_err(team_share::map_sqlx_error)?;
+            .map_err(map_tree_write_error)?;
         transaction
             .commit()
             .await
             .map_err(team_share::map_sqlx_error)?;
         Ok(project)
-    }
-
-    #[tracing::instrument(err, skip(self))]
-    async fn is_project_recursively_nested(
-        &self,
-        project_id: &str,
-        parent_id: &str,
-    ) -> Result<bool, Self::Err> {
-        let mut transaction = self.pool.begin().await?;
-        edit::is_project_recursively_nested(&mut transaction, project_id, parent_id).await
     }
 
     #[tracing::instrument(err, skip(self))]
@@ -553,10 +575,12 @@ impl<B: BotFacts + 'static> ProjectRepo for PgProjectRepo<B> {
     async fn upload_folder(
         &self,
         args: UploadFolderRepoArgs,
-    ) -> Result<shared_types::folder::UploadFolderWithIdsResponse, Self::Err> {
-        let mut transaction = self.pool.begin().await?;
-        let result = upload_folder::upload_folder(&mut transaction, &self.registrar, args).await?;
-        transaction.commit().await?;
+    ) -> Result<shared_types::folder::UploadFolderWithIdsResponse, ProjectError> {
+        let mut transaction = self.pool.begin().await.map_err(map_tree_write_error)?;
+        let result = upload_folder::upload_folder(&mut transaction, &self.registrar, args)
+            .await
+            .map_err(map_tree_write_error)?;
+        transaction.commit().await.map_err(map_tree_write_error)?;
         Ok(result)
     }
 

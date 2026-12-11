@@ -339,9 +339,24 @@ fn classify_sqlx(error: sqlx::Error) -> InitiativeError {
         if is_initiative_member_fk(db) {
             return InitiativeError::BadRequest("unknown member".to_string());
         }
+        // `project_check_nesting` refuses a backing folder that would nest
+        // too deep or inside its own subtree; its message says which.
+        if matches!(
+            db.constraint(),
+            Some(PROJECT_NESTING_DEPTH_CONSTRAINT | PROJECT_PARENT_CYCLE_CONSTRAINT)
+        ) {
+            return InitiativeError::BadRequest(db.message().to_string());
+        }
     }
     InitiativeError::Internal(error.into())
 }
+
+/// The constraint `project_check_nesting` names when a folder would nest
+/// too deep.
+const PROJECT_NESTING_DEPTH_CONSTRAINT: &str = "project_nesting_depth";
+/// The constraint `project_check_nesting` names when a folder would sit
+/// inside its own subtree.
+const PROJECT_PARENT_CYCLE_CONSTRAINT: &str = "project_parent_cycle";
 
 fn is_initiative_member_fk(db: &dyn sqlx::error::DatabaseError) -> bool {
     if db.code().as_deref() != Some("23503") {

@@ -476,6 +476,66 @@ async fn move_syncs_inherited_grants_respects_restricted_items_and_rejects_cycle
     Ok(())
 }
 
+/// A backing folder in a cycle stored before MacroDB refused cycles: moving
+/// the project into the cycle is refused and moving it out works, and both
+/// end (the move holds the team-share guard, so it must not walk the cycle).
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn move_finishes_when_the_backing_folder_is_in_a_stored_cycle(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    insert_user(&pool, OWNER).await?;
+    let folder_a = Uuid::now_v7();
+    let folder_b = Uuid::now_v7();
+    insert_folder(&pool, folder_a, "Folder A", OWNER, None).await?;
+    insert_folder(&pool, folder_b, "Folder B", OWNER, None).await?;
+    let repo = repo(pool.clone());
+    let mut args = create_args(OWNER, "Client Delivery", &[]);
+    args.parent_folder_id = Some(folder_a);
+    let created = repo
+        .create(args, share_off(), TeamShareCreation::Unshared)
+        .await?;
+    let backing_folder = created.folder_id.unwrap();
+    let child = Uuid::now_v7();
+    let grandchild = Uuid::now_v7();
+    insert_folder(&pool, child, "Child", OWNER, Some(backing_folder)).await?;
+    insert_folder(&pool, grandchild, "Grandchild", OWNER, Some(child)).await?;
+    // The backing folder under its own child: a cycle stored before the
+    // triggers existed.
+    sqlx::query(r#"ALTER TABLE "Project" DISABLE TRIGGER project_check_nesting_move"#)
+        .execute(&pool)
+        .await?;
+    sqlx::query(r#"UPDATE "Project" SET "parentId" = $1 WHERE id = $2"#)
+        .bind(child.to_string())
+        .bind(backing_folder.to_string())
+        .execute(&pool)
+        .await?;
+    sqlx::query(r#"ALTER TABLE "Project" ENABLE TRIGGER project_check_nesting_move"#)
+        .execute(&pool)
+        .await?;
+
+    let finish = |parent: Uuid| {
+        let repo = repo.clone();
+        async move {
+            tokio::time::timeout(
+                std::time::Duration::from_secs(10),
+                repo.update(UpdateInitiativeRepoArgs {
+                    parent_folder_id: Some(Some(parent)),
+                    ..update_args(created.id)
+                }),
+            )
+            .await
+            .expect("a project move hung on a stored cycle while holding the guard")
+        }
+    };
+    assert!(matches!(
+        finish(grandchild).await,
+        Err(InitiativeError::BadRequest(_))
+    ));
+    let moved = finish(folder_b).await?;
+    assert_eq!(moved.parent_folder_id, Some(folder_b));
+    Ok(())
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn delete_reparents_children_before_deleting_backing_folder(
     pool: PgPool,

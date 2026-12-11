@@ -22,6 +22,7 @@ fn failed_to_create_project(error: ProjectError) -> ToolCallError {
         ProjectError::NameTooLong { max } => {
             format!("name too long (max {max} characters)")
         }
+        ProjectError::NestingTooDeep { .. } => error.to_string(),
         _ => "failed to create project".to_string(),
     };
 

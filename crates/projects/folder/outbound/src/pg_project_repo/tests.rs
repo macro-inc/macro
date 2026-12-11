@@ -19,10 +19,12 @@ use {
 
 use super::PgProjectRepo;
 use folder_core::models::{
-    CreateProjectArgs, EditProjectArgs, ProjectItemKind, ProjectTree, ProjectTreeFolder,
-    ProjectTreeItem, UploadFolderRepoArgs,
+    CreateProjectArgs, EditProjectArgs, ProjectError, ProjectItemKind, ProjectTree,
+    ProjectTreeFolder, ProjectTreeItem, UploadFolderRepoArgs,
 };
 use folder_core::ports::ProjectRepo;
+
+mod nesting;
 
 #[derive(Clone)]
 pub(super) struct NoBots;
@@ -704,16 +706,22 @@ async fn edit_supports_parent_flags_and_sharing(pool: Pool<Postgres>) -> anyhow:
 )]
 async fn recursive_detection_and_soft_delete_output(pool: Pool<Postgres>) -> anyhow::Result<()> {
     let repo = test_repo(pool.clone());
-    assert!(repo.is_project_recursively_nested(ROOT_ID, ROOT_ID).await?);
-    assert!(
-        repo.is_project_recursively_nested(ROOT_ID, CHILD_ID)
-            .await?
-    );
-    assert!(
-        !repo
-            .is_project_recursively_nested(CHILD_ID, "10000000-0000-0000-0000-000000000005")
-            .await?
-    );
+    let move_root_under = |parent: &str| EditProjectArgs {
+        project_id: ROOT_ID.to_owned(),
+        name: None,
+        update_parent: true,
+        parent_id: Some(parent.to_owned()),
+        share_permission: None,
+        team_share: None,
+    };
+    assert!(matches!(
+        repo.edit_project(move_root_under(ROOT_ID)).await,
+        Err(ProjectError::RecursiveNesting)
+    ));
+    assert!(matches!(
+        repo.edit_project(move_root_under(CHILD_ID)).await,
+        Err(ProjectError::RecursiveNesting)
+    ));
 
     let result = repo.soft_delete_project(ROOT_ID).await?;
     assert_eq!(result.project_ids.len(), 3);

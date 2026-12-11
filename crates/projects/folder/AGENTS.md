@@ -26,6 +26,13 @@ property values are `crates/databases/properties`. Layers: [`core`](core/AGENTS.
   shared folders without adding access.
 - `ProjectLifecycleReads` answers existence and trash facts independent of
   viewer permissions; never use it to authorize.
+- Folders nest at most `MAX_FOLDER_DEPTH` (100) deep. MacroDB's
+  `project_check_nesting` triggers refuse a deeper folder or a cycle on every
+  `"parentId"` write (constraints `project_nesting_depth` and
+  `project_parent_cycle`; map both to typed errors) and let an already-deep tree
+  move up. Every move takes the team-share guard before writing `"parentId"`,
+  so concurrent moves cannot combine into a cycle or a too-deep tree; walk the
+  tree under that guard only with a cap, since an older cycle may be stored.
 - Backing folders (`"Project".initiative_id IS NOT NULL`) reject direct
   trash/purge/duplicate (lifecycle flows through `initiative`), sync rename and
   reparent with cycle checks, and respect `entity_access_inheritance_override`

@@ -32,7 +32,7 @@ const TIMES: [&str; 4] = [
     "2026-01-03 00:00:00",
 ];
 /// Errors the random workload causes by itself. Anything else, such as an error raised by a
-/// trigger, fails the test.
+/// trigger other than the nesting refusals below, fails the test.
 const EXPECTED_ERRORS: [&str; 4] = [
     "23503", // foreign key violation
     "23505", // unique violation
@@ -248,9 +248,17 @@ struct Tally {
     ops: BTreeMap<&'static str, usize>,
 }
 
+/// `project_check_nesting` refuses a random move that would file a folder
+/// inside its own subtree, or under a cycle written with triggers off.
+const PROJECT_NESTING_REFUSALS: [&str; 2] = ["project_parent_cycle", "project_nesting_depth"];
+
 fn expected(error: &sqlx::Error) -> Option<String> {
-    let code = error.as_database_error()?.code()?.into_owned();
-    EXPECTED_ERRORS.contains(&code.as_str()).then_some(code)
+    let database_error = error.as_database_error()?;
+    let code = database_error.code()?.into_owned();
+    let refused_nesting = database_error
+        .constraint()
+        .is_some_and(|constraint| PROJECT_NESTING_REFUSALS.contains(&constraint));
+    (EXPECTED_ERRORS.contains(&code.as_str()) || refused_nesting).then_some(code)
 }
 
 async fn transaction(

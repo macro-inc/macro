@@ -78,27 +78,3 @@ pub(super) async fn edit_project(
     }
     Ok(project)
 }
-
-pub(super) async fn is_project_recursively_nested(
-    transaction: &mut Transaction<'_, Postgres>,
-    project_id: &str,
-    parent_id: &str,
-) -> Result<bool, sqlx::Error> {
-    sqlx::query_scalar!(
-        r#"
-        WITH RECURSIVE descendants AS (
-            SELECT id FROM "Project" WHERE "parentId" = $1 AND "deletedAt" IS NULL
-            UNION ALL
-            SELECT child.id
-            FROM "Project" child
-            JOIN descendants parent ON child."parentId" = parent.id
-            WHERE child."deletedAt" IS NULL
-        )
-        SELECT ($1 = $2) OR EXISTS(SELECT 1 FROM descendants WHERE id = $2) AS "exists!"
-        "#,
-        project_id,
-        parent_id,
-    )
-    .fetch_one(transaction.as_mut())
-    .await
-}

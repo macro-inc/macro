@@ -543,31 +543,10 @@ async fn move_backing_folder_in_tx(
             ));
         }
         ensure_live_parent_folder(tx, target_id).await?;
-        let target_str = target_id.to_string();
-        let creates_cycle = sqlx::query_scalar!(
-            r#"
-            WITH RECURSIVE descendants AS (
-                SELECT id FROM "Project" WHERE "parentId" = $1 AND "deletedAt" IS NULL
-                UNION ALL
-                SELECT child.id
-                FROM "Project" child
-                JOIN descendants parent ON child."parentId" = parent.id
-                WHERE child."deletedAt" IS NULL
-            )
-            SELECT EXISTS(SELECT 1 FROM descendants WHERE id = $2) AS "exists!"
-            "#,
-            folder_id_str,
-            target_str,
-        )
-        .fetch_one(tx.as_mut())
-        .await
-        .map_err(AdapterError::Sqlx)
-        .map_err(map_sqlx)?;
-        if creates_cycle {
-            return Err(InitiativeError::BadRequest(
-                "project cannot be moved into its own subfolder".to_string(),
-            ));
-        }
+        // MacroDB's `project_check_nesting` refuses a move into the folder's
+        // own subtree (or past the depth limit) with capped walks, mapped to
+        // `BadRequest`. An uncapped walk here would loop on a cycle stored
+        // before that trigger while this transaction holds the team-share guard.
     }
 
     sqlx::query!(

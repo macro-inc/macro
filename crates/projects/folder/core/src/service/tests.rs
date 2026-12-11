@@ -895,7 +895,7 @@ async fn create_project_failures_publish_no_event() {
     repo.expect_get_team_default_link_share()
         .returning(|_| Box::pin(async { Ok(None) }));
     repo.expect_create_project()
-        .return_once(|_| Box::pin(async { Err(anyhow::anyhow!("database unavailable")) }));
+        .return_once(|_| Box::pin(async { Err(anyhow::anyhow!("database unavailable").into()) }));
     let event_broker = TestEventBroker::default();
     let published = event_broker.published();
     let service = mutation_service_with_event_broker(
@@ -1099,14 +1099,6 @@ async fn edit_project_publishes_requested_update_metadata() {
         let project_id = Uuid::new_v4();
         let mut repo = MockProjectRepo::new();
         repo.expect_get_team_share_facts().times(0);
-        if case
-            .requested_parent
-            .as_deref()
-            .is_some_and(|parent| !parent.is_empty())
-        {
-            repo.expect_is_project_recursively_nested()
-                .return_once(|_, _| Box::pin(async { Ok(false) }));
-        }
         repo.expect_edit_project().return_once(move |_| {
             Box::pin(async move {
                 Ok(project(
@@ -1209,11 +1201,14 @@ async fn edit_rejects_deleted_self_recursive_and_invalid_parents() {
     let project_id = Uuid::new_v4();
     let recursive_parent = Uuid::new_v4();
     let mut repo = MockProjectRepo::new();
-    repo.expect_is_project_recursively_nested()
-        .withf(move |id, parent| {
-            id == project_id.to_string() && parent == recursive_parent.to_string()
+    // The repository refuses the cycle in the transaction writing the parent.
+    repo.expect_edit_project()
+        .withf(move |args| {
+            args.project_id == project_id.to_string()
+                && args.update_parent
+                && args.parent_id.as_deref() == Some(recursive_parent.to_string().as_str())
         })
-        .return_once(|_, _| Box::pin(async { Ok(true) }));
+        .return_once(|_| Box::pin(async { Err(ProjectError::RecursiveNesting) }));
     let service = mutation_service(repo, RecordingEam::default(), RecordingIndexer::default());
 
     let deleted = service
@@ -1260,10 +1255,16 @@ async fn edit_project_failures_publish_no_event() {
     let project_id = Uuid::new_v4();
     let recursive_parent = Uuid::new_v4();
     let mut repo = MockProjectRepo::new();
-    repo.expect_is_project_recursively_nested()
-        .return_once(|_, _| Box::pin(async { Ok(true) }));
-    repo.expect_edit_project()
-        .return_once(|_| Box::pin(async { Err(anyhow::anyhow!("database unavailable").into()) }));
+    repo.expect_edit_project().times(2).returning(|args| {
+        let refusal = args.update_parent;
+        Box::pin(async move {
+            if refusal {
+                Err(ProjectError::RecursiveNesting)
+            } else {
+                Err(anyhow::anyhow!("database unavailable").into())
+            }
+        })
+    });
     let event_broker = TestEventBroker::default();
     let published = event_broker.published();
     let service = mutation_service_with_event_broker(
@@ -1360,8 +1361,6 @@ async fn owner_edit_propagates_move_and_updates_all_modified_timestamps() {
     let bumped = Arc::new(Mutex::new(Vec::new()));
     let recorded_bumps = bumped.clone();
     let mut repo = MockProjectRepo::new();
-    repo.expect_is_project_recursively_nested()
-        .return_once(|_, _| Box::pin(async { Ok(false) }));
     repo.expect_edit_project()
         .withf(move |args| {
             args.project_id == project_id.to_string()
@@ -1493,6 +1492,43 @@ async fn empty_parent_clears_persistence_and_eam_parent_argument() {
         *calls.lock().unwrap(),
         vec![EamCall::Move(project_id, Some(old_parent_id), None)]
     );
+}
+
+/// Moving a folder to the parent it already has changes nothing: the
+/// repository writes no parent (no guard, no filing check) and inherited
+/// access stays as it is.
+#[tokio::test]
+async fn a_move_to_the_current_parent_is_no_move() {
+    let project_id = Uuid::new_v4();
+    let parent_id = Uuid::new_v4();
+    let mut repo = MockProjectRepo::new();
+    repo.expect_edit_project()
+        .withf(|args| !args.update_parent)
+        .return_once(move |_| {
+            Box::pin(async move {
+                Ok(project(
+                    &project_id.to_string(),
+                    "macro|owner@example.com",
+                    Some(&parent_id.to_string()),
+                ))
+            })
+        });
+    repo.expect_update_project_modified()
+        .returning(|_| Box::pin(async { Ok(()) }));
+    let eam = RecordingEam::default();
+    let calls = eam.calls.clone();
+    let service = mutation_service(repo, eam, RecordingIndexer::default());
+
+    service
+        .edit_project(
+            mutation_receipt::<EditAccessLevel>(project_id, AccessLevel::Owner),
+            basic_project(project_id, Some(parent_id), false),
+            patch_request(Some(parent_id.to_string()), None),
+        )
+        .await
+        .unwrap();
+
+    assert_eq!(*calls.lock().unwrap(), Vec::new());
 }
 
 #[tokio::test]
@@ -2546,6 +2582,76 @@ async fn upload_folder_with_no_project_ids_publishes_no_event() {
         .unwrap();
 
     assert!(published.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn upload_folder_refuses_paths_deeper_than_the_folder_limit() {
+    // Neither the tree nor the repository is reached.
+    let repo = MockProjectRepo::new();
+    let service = service_with_event_broker(
+        repo,
+        RecordingBulkUpload::default(),
+        TestEventBroker::default(),
+    );
+    let too_deep = vec!["level"; usize::from(MAX_FOLDER_DEPTH) + 1].join("/");
+    let deepest_allowed = vec!["level"; usize::from(MAX_FOLDER_DEPTH)].join("/");
+    let request = |folders: Vec<String>, relative_path: String| UploadFolderRequest {
+        content: vec![FolderItem {
+            name: "file".to_string(),
+            full_name: "file.txt".to_string(),
+            file_type: None,
+            relative_path,
+            sha: "sha".to_string(),
+        }],
+        root_folder_name: "level".to_string(),
+        upload_request_id: "request".to_string(),
+        parent_id: None,
+        folders,
+    };
+
+    for refused in [
+        request(vec![too_deep.clone()], deepest_allowed.clone()),
+        request(Vec::new(), format!("/{too_deep}/")),
+    ] {
+        let error = service
+            .upload_folder(user_id("macro|owner@example.com"), false, refused)
+            .await
+            .unwrap_err();
+        assert!(matches!(
+            error,
+            ProjectError::NestingTooDeep {
+                max: MAX_FOLDER_DEPTH
+            }
+        ));
+    }
+}
+
+#[tokio::test]
+async fn create_project_passes_a_nesting_refusal_through() {
+    let mut repo = MockProjectRepo::new();
+    repo.expect_get_team_default_link_share()
+        .returning(|_| Box::pin(async { Ok(None) }));
+    repo.expect_create_project().return_once(|_| {
+        Box::pin(async {
+            Err(ProjectError::NestingTooDeep {
+                max: MAX_FOLDER_DEPTH,
+            })
+        })
+    });
+    let service = mutation_service(repo, RecordingEam::default(), RecordingIndexer::default());
+
+    let error = service
+        .create_project(
+            &CreationPrincipal::User(user_id("macro|owner@example.com")),
+            CreateProjectRequest {
+                name: "Too deep".to_string(),
+                project_parent_id: Some(Uuid::new_v4()),
+            },
+        )
+        .await
+        .unwrap_err();
+
+    assert!(matches!(error, ProjectError::NestingTooDeep { .. }));
 }
 
 #[tokio::test]

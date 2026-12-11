@@ -35,7 +35,8 @@ impl From<ProjectError> for EntityMutationErrorCode {
             | ProjectError::Forbidden(_)) => Self::forbidden(rootcause::report!(error)),
             error @ (ProjectError::BadRequest(_)
             | ProjectError::NameTooLong { .. }
-            | ProjectError::RecursiveNesting) => Self::invalid(rootcause::report!(error)),
+            | ProjectError::RecursiveNesting
+            | ProjectError::NestingTooDeep { .. }) => Self::invalid(rootcause::report!(error)),
             error @ (ProjectError::Conflict(_) | ProjectError::CannotModifyDeleted) => {
                 Self::conflict(rootcause::report!(error))
             }

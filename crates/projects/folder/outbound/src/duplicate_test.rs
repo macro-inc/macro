@@ -36,7 +36,7 @@ const DOCUMENT_ID: &str = "20000000-0000-0000-0000-000000000001";
 const CHAT_ID: &str = "30000000-0000-0000-0000-000000000001";
 
 #[derive(Clone)]
-struct NoBots;
+pub(crate) struct NoBots;
 
 impl BotFacts for NoBots {
     async fn sponsor(&self, _bot: bot_id::BotId) -> EntityRegistryResult<Option<Owner>> {
@@ -46,7 +46,7 @@ impl BotFacts for NoBots {
 
 /// Accepts the side effects of creating and purging projects.
 #[derive(Clone, Copy)]
-struct AcceptAll;
+pub(crate) struct AcceptAll;
 
 impl ShaCounterPort for AcceptAll {
     async fn decrement_counts(&self, _sha_counts: &[(String, i64)]) -> anyhow::Result<()> {
@@ -96,7 +96,7 @@ impl EntityAccessManagementService for AcceptAll {
     }
 }
 
-type TestProjects = ProjectServiceImpl<
+pub(crate) type TestProjects = ProjectServiceImpl<
     PgProjectRepo<NoBots>,
     UnavailableProjectUploadUrlPort,
     UnavailableBulkUploadRequestPort,
@@ -107,7 +107,7 @@ type TestProjects = ProjectServiceImpl<
     NoopMacroEventBroker,
 >;
 
-fn projects(pool: PgPool) -> Arc<TestProjects> {
+pub(crate) fn projects(pool: PgPool) -> Arc<TestProjects> {
     Arc::new(ProjectServiceImpl::new(
         PgProjectRepo::new(
             pool,
