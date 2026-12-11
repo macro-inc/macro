@@ -3,7 +3,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
-import { Match, onCleanup, Show, Switch } from 'solid-js';
+import { createUniqueId, Match, onCleanup, Show, Switch } from 'solid-js';
 import {
   AddressBreak,
   TeamMemberRow,
@@ -20,7 +20,7 @@ import {
   trashDate,
   trashTime,
 } from '../../components/mailbox-removal';
-import type { CrmQuery } from '../../context/crm-sources';
+import type { CrmCapabilities, CrmQuery } from '../../context/crm-sources';
 import {
   type RemovalRefusal,
   removalRecords,
@@ -82,14 +82,35 @@ export function removalNotices(
   };
 }
 
-export function restoreNotices(feedback: Feedback): TrashRestoreNotices {
+export function restoreNotices(
+  feedback: Feedback,
+  deletionHint: () => string
+): TrashRestoreNotices {
   return {
     restored: (done) => feedback.success(restoreMessage(done)),
-    failed: (refusal) =>
+    failed: (refusal) => {
+      if (refusal === 'deletion_permission') {
+        feedback.failure(deletionHint());
+        return;
+      }
       feedback.failure(
         isGone(refusal) ? t('crm.trashGone') : t('crm.trashRestoreFailed')
-      ),
+      );
+    },
   };
+}
+
+/**
+ * Who may restore a deletion: whoever holds the team's delete role. An admin
+ * left out can only be missing the owner role, whatever settings were read.
+ */
+export function deletionRestorePermission(
+  permissions: Pick<CrmCapabilities, 'permissions' | 'role'>
+): string {
+  return permissions.permissions().deleteRecords === 'owner' ||
+    permissions.role() === 'admin'
+    ? t('crm.trashRestorePermissionOwner')
+    : t('crm.trashRestorePermission');
 }
 
 /** A query's rows, kept through a failed refetch; none while it first loads. */
@@ -295,9 +316,14 @@ export function TrashSection(props: {
   /** A person's display name, empty when it isn't known. */
   nameOf: (userId: string) => string;
   restore: TrashRestore;
+  /** Why Restore is off on deletions, when it is. */
+  deletionHint: () => string | undefined;
   onView: (removalId: string) => void;
 }) {
   const removals = () => settled(props.query) ?? [];
+  const hintId = createUniqueId();
+  const hint = (removal: TrashRemoval) =>
+    removal.kind === 'deletion' ? props.deletionHint() : undefined;
   return (
     <Show when={props.query.isError || removals().length > 0}>
       <SettingsSection title={t('crm.trashTitle')}>
@@ -336,7 +362,9 @@ export function TrashSection(props: {
                   <Button
                     variant="secondary"
                     size="sm"
-                    disabled={!!props.restore.busy()}
+                    disabled={!!props.restore.busy() || !!hint(removal())}
+                    tooltip={hint(removal())}
+                    aria-describedby={hint(removal()) ? hintId : undefined}
                     aria-label={t(
                       removal().mailbox === null
                         ? 'crm.trashDeletionRestoreAllLabel'
@@ -357,6 +385,17 @@ export function TrashSection(props: {
             )}
           </Key>
         </SettingsCard>
+        <Show
+          when={
+            removals().some((removal) => hint(removal)) && props.deletionHint()
+          }
+        >
+          {(text) => (
+            <span id={hintId} class="sr-only">
+              {text()}
+            </span>
+          )}
+        </Show>
       </SettingsSection>
     </Show>
   );
@@ -386,13 +425,17 @@ function contactDescription(contact: TrashContact) {
 function RestoreButton(props: {
   name: string;
   disabled: boolean;
+  hint: string | undefined;
+  hintId: string;
   onRestore: () => void;
 }) {
   return (
     <Button
       variant="secondary"
       size="sm"
-      disabled={props.disabled}
+      disabled={props.disabled || !!props.hint}
+      tooltip={props.hint}
+      aria-describedby={props.hint ? props.hintId : undefined}
       aria-label={t('crm.trashRestoreLabel', { name: props.name })}
       onClick={props.onRestore}
     >
@@ -410,9 +453,14 @@ export function TrashRemovalPage(props: {
   /** A person's display name, empty when it isn't known. */
   nameOf: (userId: string) => string;
   restore: TrashRestore;
+  /** Why Restore is off on deletions, when it is. */
+  deletionHint: () => string | undefined;
   onBack: () => void;
 }) {
   const detail = () => settled(props.query);
+  const hintId = createUniqueId();
+  const hint = () =>
+    detail()?.removal.kind === 'deletion' ? props.deletionHint() : undefined;
   let closed = false;
   onCleanup(() => {
     closed = true;
@@ -457,11 +505,20 @@ export function TrashRemovalPage(props: {
           <Button
             variant="secondary"
             size="sm"
-            disabled={busy()}
+            disabled={busy() || !!hint()}
+            tooltip={hint()}
+            aria-describedby={hint() ? hintId : undefined}
             onClick={() => fireAndForget(restore(), 'crm')}
           >
             {t('crm.trashRestoreAll')}
           </Button>
+          <Show when={hint()}>
+            {(text) => (
+              <span id={hintId} class="sr-only">
+                {text()}
+              </span>
+            )}
+          </Show>
         </Show>
       }
     >
@@ -521,6 +578,8 @@ export function TrashRemovalPage(props: {
                           <RestoreButton
                             name={trashCompanyName(company())}
                             disabled={busy()}
+                            hint={hint()}
+                            hintId={hintId}
                             onRestore={() =>
                               fireAndForget(
                                 restore([
@@ -552,6 +611,8 @@ export function TrashRemovalPage(props: {
                           <RestoreButton
                             name={trashContactName(contact())}
                             disabled={busy()}
+                            hint={hint()}
+                            hintId={hintId}
                             onRestore={() =>
                               fireAndForget(
                                 restore([

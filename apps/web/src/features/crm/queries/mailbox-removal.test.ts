@@ -8,6 +8,7 @@ import {
   createMailboxRemovalSource,
   type RemovalEffects,
 } from './mailbox-removal';
+import { CRM_TEAM_SETTINGS_QUERY_KEY } from './team-config';
 
 const effects = {
   remove: vi.fn<RemovalEffects['remove']>(),
@@ -154,6 +155,32 @@ it('tells a stale preview and a refusal apart from an answer that never came', a
     expect.anything(),
     expect.any(Function)
   );
+});
+
+it('tells a restore the delete role refuses apart from a removal that is gone', async () => {
+  const removals = source();
+  const refused = (code: string) => {
+    effects.restore.mockRejectedValueOnce(
+      new ThrownResultError([{ code, message: '' }])
+    );
+    return removals.restore({ removalId: 'removal-1' });
+  };
+
+  const settings = () => client.getQueryState(CRM_TEAM_SETTINGS_QUERY_KEY);
+  client.setQueryData(CRM_TEAM_SETTINGS_QUERY_KEY, {});
+
+  expect(await refused('removal_unavailable')).toEqual({
+    ok: false,
+    refusal: 'unavailable',
+  });
+  expect(settings()?.isInvalidated).toBe(false);
+  expect(await refused('deletion_permission_required')).toEqual({
+    ok: false,
+    refusal: 'deletion_permission',
+  });
+  // The page's delete role was stale: Restore turns off once it is read again.
+  expect(settings()?.isInvalidated).toBe(true);
+  expect(effects.contacts).not.toHaveBeenCalled();
 });
 
 it('drops what a removal took from the cache and the reads it leaves behind', async () => {

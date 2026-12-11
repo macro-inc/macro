@@ -29,6 +29,7 @@ import { refreshCrmCreateLists } from './create-refresh';
 import type { CrmCreateDependencies } from './dependencies';
 import { crmKeys } from './keys';
 import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
+import { CRM_TEAM_SETTINGS_QUERY_KEY } from './team-config';
 
 export type RemovalEffects = {
   remove: typeof removeGraphqlCrmMailboxRecords;
@@ -66,11 +67,8 @@ function refusalOf(code: string | undefined): RemovalRefusal {
       'crm_access_denied',
       () => 'unavailable'
     )
-    .with(
-      'removal_permission_required',
-      'deletion_permission_required',
-      () => 'permission'
-    )
+    .with('removal_permission_required', () => 'permission')
+    .with('deletion_permission_required', () => 'deletion_permission')
     .with(
       'removal_request_reused',
       'deletion_too_large',
@@ -437,6 +435,15 @@ export function createMailboxRemovalSource(
           }));
         if ('refusal' in outcome) {
           span.setAttr('crm.trash.refusal', outcome.refusal);
+          // The team's delete role is not what this page read: read it again
+          // so Restore turns off.
+          if (outcome.refusal === 'deletion_permission')
+            fireAndForget(
+              deps.client.invalidateQueries({
+                queryKey: CRM_TEAM_SETTINGS_QUERY_KEY,
+              }),
+              'crm'
+            );
           return { ok: false, refusal: outcome.refusal };
         }
         const payload = outcome.payload;

@@ -1416,7 +1416,12 @@ their own removals, admins every one), then `deleted_item_poller` deletes them.
 **View** lists a removal's companies (with their people counted on them) and
 people without a company, archived ones only to admins, and says how many
 records it doesn't list; **Restore** brings one back, **Restore all** the rest,
-listed or not.
+listed or not. A deletion restores only for whoever holds the team's
+`delete_records_role` (admins and owners when unset): for anyone else its
+Restore all (list and View) and each Restore are disabled with "Ask a team
+owner…" (or "admin or owner") as tooltip and description, as Archive does. A
+refused restore (`deletion_permission_required`) says the same rather than "no
+longer in the Trash", and reads the team settings again so Restore turns off.
 Anything CRM has again by domain or address is not restored: it leaves the
 Trash with the rest, and the toast counts it. Sharing again leaves the Trash alone. Removal never
 changes the blocked domains. The SDK has the same through `crm.sharedMailboxes`

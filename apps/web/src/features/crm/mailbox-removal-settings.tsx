@@ -2,20 +2,39 @@ import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Show } from 'solid-js';
 import { RemovalConfirmDialog } from './components/mailbox-removal';
-import { useCrmContext } from './context/crm-context';
+import { type CrmContext, useCrmContext } from './context/crm-context';
+import type {
+  CrmCapabilities,
+  MailboxRemovalSource,
+} from './context/crm-sources';
 import {
   createRemovalPrompt,
   createTrashRestore,
 } from './primitives/mailbox-removal';
 import {
+  deletionRestorePermission,
   removalNotices,
   restoreNotices,
   SharedMailboxesSection,
   TrashRemovalPage,
   TrashSection,
 } from './views/shared/mailbox-removal';
+import { useCrmPermissions } from './views/use-crm';
 
 const nameOf = (userId: string) => getDisplayName(tryMacroId(userId));
+
+/** Restores from the Trash, with Restore off on deletions for people without the team's delete role. */
+function createRestore(
+  feedback: CrmContext['feedback'],
+  source: MailboxRemovalSource,
+  permissions: CrmCapabilities
+) {
+  const askFor = () => deletionRestorePermission(permissions);
+  return {
+    restore: createTrashRestore(source, restoreNotices(feedback, askFor)),
+    deletionHint: () => (permissions.canDeleteRecords() ? undefined : askFor()),
+  };
+}
 
 /**
  * Settings → CRM's Shared mailboxes, for owners and admins, whose Remove
@@ -33,7 +52,11 @@ export function MailboxRemovalSettings(props: {
     source,
     removalNotices(context.feedback, 'admin')
   );
-  const restore = createTrashRestore(source, restoreNotices(context.feedback));
+  const { restore, deletionHint } = createRestore(
+    context.feedback,
+    source,
+    useCrmPermissions()
+  );
   let opener: HTMLElement | undefined;
   // When no confirmation opens, focus goes back to the Remove pressed,
   // unless the person moved on while the counts loaded.
@@ -63,6 +86,7 @@ export function MailboxRemovalSettings(props: {
         query={trash}
         nameOf={nameOf}
         restore={restore}
+        deletionHint={deletionHint}
         onView={props.onViewRemoval}
       />
       <RemovalConfirmDialog
@@ -94,12 +118,17 @@ export function TrashRemovalSettings(props: {
   const context = useCrmContext();
   const source = context.createMailboxRemoval();
   const detail = source.createTrashRemoval(() => props.removalId);
-  const restore = createTrashRestore(source, restoreNotices(context.feedback));
+  const { restore, deletionHint } = createRestore(
+    context.feedback,
+    source,
+    useCrmPermissions()
+  );
   return (
     <TrashRemovalPage
       query={detail}
       nameOf={nameOf}
       restore={restore}
+      deletionHint={deletionHint}
       onBack={props.onBack}
     />
   );

@@ -82,14 +82,16 @@ export type RestoreDone = {
 
 /**
  * Why a removal or restore did not happen. `stale`: what the mailbox added
- * changed since the preview. `unconfirmed`: the answer was lost, so the write
- * may have gone through.
+ * changed since the preview. `deletion_permission`: restoring a deletion
+ * takes the team's delete role. `unconfirmed`: the answer was lost, so the
+ * write may have gone through.
  */
 export type RemovalRefusal =
   | 'stale'
   | 'still_sharing'
   | 'unavailable'
   | 'permission'
+  | 'deletion_permission'
   | 'unconfirmed'
   | 'failed';
 

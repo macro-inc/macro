@@ -90,6 +90,7 @@ vi.mock('./use-crm', () => {
     }),
     useCrmPermissions: () => ({
       canEditStages: canEdit,
+      canDeleteRecords: canEdit,
       permissions: () => ({
         editStages: 'admin',
         moveClosedDeals: 'admin',

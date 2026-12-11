@@ -625,6 +625,9 @@ export default {
   trashSkipped:
     '{{records}} stayed out because CRM has their domain or address again.',
   trashRestoreFailed: 'Couldn’t restore. Try again.',
+  trashRestorePermission:
+    'Ask a team admin or owner to restore deleted records.',
+  trashRestorePermissionOwner: 'Ask a team owner to restore deleted records.',
   privacyReviewBlacklists:
     'Review both blocked-domain lists below before you share.',
   privacyStop: 'Stop sharing my emails',
