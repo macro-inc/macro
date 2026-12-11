@@ -4,8 +4,10 @@ import { CacheUnavailableError } from '@graphql-cache/host/worker-host';
 import { parseCacheRevision } from '@graphql-cache/protocol';
 import type { UnifiedSearchResponseItem } from '@service-search/generated/models';
 import {
+  defaultScheduler,
   type InfiniteData,
   InfiniteQueryObserver,
+  notifyManager,
   QueryClient,
 } from '@tanstack/solid-query';
 import { createRoot, createSignal } from 'solid-js';
@@ -14,6 +16,7 @@ import {
   followSearchReadStates,
   forgetChangedReadStates,
   forgetMovedReadStates,
+  keepRowsAcrossReadStates,
   NO_SEARCH_READ_STATES,
   type ReadStatesAtFetch,
   readStatesAtFetch,
@@ -178,6 +181,118 @@ it('keeps following the cache once it moves off the state recorded, even back to
     forgetChangedReadStates(pages, new Map([['stale', false]]))
   ).toBeUndefined();
 });
+
+it("builds a search's rows once a page, and selects them again only when the cache changes a listed thread's state", async () => {
+  // Listeners hear each result as it is made, so every build is counted.
+  notifyManager.setScheduler((notify) => notify());
+  disposers.push(() => notifyManager.setScheduler(defaultScheduler));
+  const cache = fakeCache({ first: true, second: true, third: true });
+  const pages = [
+    [{ ...emailResult('first'), is_read: false }, emailResult('second')],
+    [emailResult('third')],
+  ];
+  const client = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const queryKey = ['search', 'rows'];
+  const rows = keepRowsAcrossReadStates((searchPages, states) =>
+    searchPages.flatMap((page) =>
+      withCachedReadStates(
+        page.results.flatMap((result) =>
+          result.type === 'email'
+            ? [email(result.thread_id, result.is_read)]
+            : []
+        ),
+        page.readStatesAtFetch,
+        states
+      )
+    )
+  );
+  const options = () => ({
+    queryKey,
+    queryFn: async ({ pageParam }: { pageParam: number }) => ({
+      results: pages[pageParam],
+      readStatesAtFetch: await readStatesAtFetch(cache.host, pages[pageParam]),
+    }),
+    initialPageParam: 0,
+    getNextPageParam: (_last: unknown, all: unknown[]) =>
+      all.length < pages.length ? all.length : undefined,
+    // As solid-query sets it for every query.
+    structuralSharing: false,
+    select: (data: InfiniteData<SearchPageWithStates, number>) =>
+      rows.rows(data.pages),
+  });
+  const observer = new InfiniteQueryObserver(client, options());
+  const [listed, setListed] = createSignal<EmailEntity[]>();
+  const [dataUpdatedAt, setDataUpdatedAt] = createSignal(0);
+  const [states, setStates] = createSignal(NO_SEARCH_READ_STATES);
+  const built: EmailEntity[][] = [];
+  let selectedAgain = 0;
+  disposers.push(
+    observer.subscribe((result) => {
+      setDataUpdatedAt(result.dataUpdatedAt);
+      if (!result.data || result.data === built.at(-1)) return;
+      built.push(result.data);
+      setListed(result.data);
+    }),
+    () => client.clear()
+  );
+  createRoot((dispose) => {
+    disposers.push(dispose);
+    followSearchReadStates(
+      () => cache.host,
+      listed,
+      (followed) => {
+        // As the hook's memos do, before its effect forgets moved states.
+        if (rows.follow(followed)) {
+          selectedAgain++;
+          observer.setOptions(options());
+        }
+        setStates(followed);
+      }
+    );
+    forgetMovedReadStates(client, () => queryKey, dataUpdatedAt, states);
+  });
+
+  await vi.waitFor(() => expect(states().size).toBe(2));
+  expect(built).toHaveLength(1);
+  expect(selectedAgain).toBe(0);
+
+  await observer.fetchNextPage();
+  await vi.waitFor(() => expect(states().size).toBe(3));
+  expect(built).toHaveLength(2);
+  expect(built[1].map(({ id }) => id)).toEqual(['first', 'second', 'third']);
+  expect(selectedAgain).toBe(0);
+
+  cache.readStates.second = false;
+  cache.change(['email']);
+  await vi.waitFor(() => expect(states().get('second')).toBe(false));
+  expect(
+    client
+      .getQueryData<InfiniteData<SearchPageWithStates>>(queryKey)
+      ?.pages.map((page) => page.readStatesAtFetch)
+  ).toEqual([{ first: true }, { third: true }]);
+  expect(built).toHaveLength(3);
+  expect(selectedAgain).toBe(1);
+  expect(built[2].map(({ isRead }) => isRead)).toEqual([false, false, true]);
+
+  cache.readStates.first = false;
+  cache.change(['email']);
+  await vi.waitFor(() =>
+    expect(
+      client
+        .getQueryData<InfiniteData<SearchPageWithStates>>(queryKey)
+        ?.pages.map((page) => page.readStatesAtFetch)
+    ).toEqual([{}, { third: true }])
+  );
+  expect(built).toHaveLength(3);
+  expect(selectedAgain).toBe(1);
+});
+
+type SearchPageWithStates = {
+  results: UnifiedSearchResponseItem[];
+  readStatesAtFetch: ReadStatesAtFetch | undefined;
+};
 
 type Page = { results: string[]; readStatesAtFetch?: ReadStatesAtFetch };
 

@@ -103,12 +103,107 @@ export function withCachedReadStates<T extends EntityData>(
 ): T[] {
   if (states.size === 0) return rows;
   return rows.map((row) => {
-    const isRead = row.type === 'email' ? states.get(row.id) : undefined;
-    if (isRead === undefined || !('isRead' in row)) return row;
-    if (atFetch && Object.hasOwn(atFetch, row.id) && atFetch[row.id] === isRead)
-      return row;
-    return row.isRead === isRead ? row : { ...row, isRead };
+    if (row.type !== 'email' || !('isRead' in row)) return row;
+    const isRead = replacingReadState(row.id, row.isRead, atFetch, states);
+    return isRead === undefined ? row : { ...row, isRead };
   });
+}
+
+/** The cache's state of a listed thread where it replaces its page's. */
+function replacingReadState(
+  id: string,
+  shown: unknown,
+  atFetch: ReadStatesAtFetch | undefined,
+  states: SearchReadStates
+): boolean | undefined {
+  const isRead = states.get(id);
+  if (isRead === undefined || isRead === shown) return undefined;
+  if (atFetch && Object.hasOwn(atFetch, id) && atFetch[id] === isRead)
+    return undefined;
+  return isRead;
+}
+
+type SearchPage = PageWithReadStates & {
+  results: readonly UnifiedSearchResponseItem[];
+};
+
+/** A search's rows, and the cache's read states they show. */
+export type SearchRows<Rows> = {
+  /** The rows of the search's pages, with the latest states followed. */
+  rows: (pages: readonly SearchPage[]) => Rows;
+  /**
+   * Follows the cache's latest read states; true when they change the rows
+   * last built, which have to be selected again.
+   */
+  follow: (states: SearchReadStates) => boolean;
+};
+
+/**
+ * Builds a search's rows from its pages and the cache's read states, and
+ * keeps the rows it last built while the pages list the same results and the
+ * cache replaces the same rows' states: as the cache confirms the states a
+ * page recorded, which it does after every page, or a page drops a record the
+ * cache has moved off. solid-query shares no structure between results, so
+ * rows built again rebuild every list that shows them.
+ */
+export function keepRowsAcrossReadStates<Rows>(
+  build: (pages: readonly SearchPage[], states: SearchReadStates) => Rows
+): SearchRows<Rows> {
+  let states = NO_SEARCH_READ_STATES;
+  let built:
+    | {
+        pages: readonly SearchPage[];
+        results: readonly SearchPage['results'][];
+        replaced: readonly (boolean | undefined)[];
+        rows: Rows;
+      }
+    | undefined;
+  return {
+    rows: (pages) => {
+      const results = pages.map((page) => page.results);
+      const replaced = replacedReadStates(pages, states);
+      if (
+        built &&
+        arrayEquals(built.results, results) &&
+        arrayEquals(built.replaced, replaced)
+      ) {
+        built.pages = pages;
+        return built.rows;
+      }
+      const rows = build(pages, states);
+      built = { pages, results, replaced, rows };
+      return rows;
+    },
+    follow: (next) => {
+      states = next;
+      if (!built) return false;
+      return !arrayEquals(
+        built.replaced,
+        replacedReadStates(built.pages, next)
+      );
+    },
+  };
+}
+
+/** Each listed thread's state where the cache's replaces its page's. */
+function replacedReadStates(
+  pages: readonly SearchPage[],
+  states: SearchReadStates
+): (boolean | undefined)[] {
+  return pages.flatMap((page) =>
+    page.results.flatMap((result) =>
+      result.type === 'email'
+        ? [
+            replacingReadState(
+              result.thread_id,
+              result.is_read,
+              page.readStatesAtFetch,
+              states
+            ),
+          ]
+        : []
+    )
+  );
 }
 
 /**

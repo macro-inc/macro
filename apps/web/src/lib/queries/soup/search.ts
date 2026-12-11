@@ -14,9 +14,9 @@ import { straightenQuotes } from '@queries/soup/search-quotes';
 import {
   followSearchReadStates,
   forgetMovedReadStates,
+  keepRowsAcrossReadStates,
   NO_SEARCH_READ_STATES,
   readStatesAtFetch,
-  type SearchReadStates,
   withCachedReadStates,
 } from '@queries/soup/search-read-state';
 import {
@@ -118,16 +118,33 @@ function mergeRepeatedEntities(
   return rows;
 }
 
-// Only plain request values, channel metadata and the cache's read states
-// enter the cached callbacks.
+function searchRows(
+  channels: Parameters<typeof createSearchResponseItemMapper>[0],
+  searchQuery: string
+) {
+  const mapSearchResponseItem = createSearchResponseItemMapper(channels);
+  return keepRowsAcrossReadStates((pages, readStates) =>
+    mergeRepeatedEntities(
+      pages.flatMap((page) =>
+        withCachedReadStates(
+          page.results
+            .flatMap((result) => mapSearchResponseItem(result, searchQuery))
+            .filter((entity): entity is WithSearch<EntityData> => !!entity),
+          page.readStatesAtFetch,
+          readStates
+        )
+      )
+    )
+  );
+}
+
+// Only plain request values and the search's rows enter the cached callbacks.
 function searchSoupQueryOptions(
   args: SearchSoupQueryArgs,
-  channels: Parameters<typeof createSearchResponseItemMapper>[0],
-  readStates: SearchReadStates,
+  rows: ReturnType<typeof searchRows>,
   enabled: boolean,
   staleTime: number | undefined
 ) {
-  const mapSearchResponseItem = createSearchResponseItemMapper(channels);
   return infiniteQueryOptions({
     queryKey: soupKeys.search({ params: args.params, body: args.body })
       .queryKey,
@@ -161,20 +178,7 @@ function searchSoupQueryOptions(
         page_size: args.params.page_size,
       };
     },
-    select: (data) => {
-      const searchQuery = args.body.query;
-      return mergeRepeatedEntities(
-        data.pages.flatMap((page) =>
-          withCachedReadStates(
-            page.results
-              .flatMap((result) => mapSearchResponseItem(result, searchQuery))
-              .filter((entity): entity is WithSearch<EntityData> => !!entity),
-            page.readStatesAtFetch,
-            readStates
-          )
-        )
-      );
-    },
+    select: (data) => rows.rows(data.pages),
     enabled: enabled,
     // An undefined staleTime would replace the client default, not inherit it.
     ...(staleTime === undefined ? {} : { staleTime }),
@@ -206,17 +210,25 @@ export const useSearchSoupQuery = (
 
   const { channels } = useChannelDirectory();
   const channelMetadata = createMemo(() => channelSearchMetadata(channels()));
+  const searchQuery = createMemo(() => request().query);
+  const rows = createMemo(() => searchRows(channelMetadata(), searchQuery()));
   const [readStates, setReadStates] = createSignal(NO_SEARCH_READ_STATES);
+  // New options make solid-query write the whole result again, so the query
+  // selects its rows again only for read states that change them.
+  const rowsChanges = createMemo(
+    (changes: number) => (rows().follow(readStates()) ? changes + 1 : changes),
+    0
+  );
 
-  const queryOptions = createMemo(() =>
-    searchSoupQueryOptions(
+  const queryOptions = createMemo(() => {
+    rowsChanges();
+    return searchSoupQueryOptions(
       { params: args().params, body: request() },
-      channelMetadata(),
-      readStates(),
+      rows(),
       enabled(),
       options?.().staleTime
-    )
-  );
+    );
+  });
   const query = useInfiniteQuery(queryOptions);
   const cacheHost = createMemo(() => getGraphqlSoupCacheHost());
   followSearchReadStates(
