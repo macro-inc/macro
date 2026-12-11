@@ -143,10 +143,7 @@ test('a picked date is written the way the cell already stores it', async ({
   expect(await value(page, 0, 'C2')).toBe('46081');
 
   const chooser = page.waitForEvent('filechooser');
-  await page
-    .getByRole('button', { name: 'Import and export', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Import…', exact: true }).click();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({
     name: 'schedule.xlsx',
     mimeType:
@@ -172,10 +169,7 @@ test('date validation opens the calendar on empty cells and checks the pick', as
   page,
 }) => {
   const chooser = page.waitForEvent('filechooser');
-  await page
-    .getByRole('button', { name: 'Import and export', exact: true })
-    .click();
-  await page.getByRole('menuitem', { name: 'Import…', exact: true }).click();
+  await page.getByRole('button', { name: 'Import', exact: true }).click();
   await (await chooser).setFiles({
     name: 'schedule.xlsx',
     mimeType:

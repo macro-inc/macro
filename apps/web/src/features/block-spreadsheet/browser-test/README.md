@@ -32,9 +32,10 @@ XLSX import/export through native browser file APIs. They also verify atomic
 import undo/redo, restoring a distant selection across tabs, and formatting
 without a calculation-status flash or grid remount. Further regressions cover
 immediate typing after the workbook loads (without taking focus from a control
-reached while loading) and after adding or duplicating sheets, returning focus from toolbar
-fields, range formatting/sorting, and footer controls down to a 360-pixel panel.
-Dropdowns added, used and removed from the toolbar and cell menus (with
+reached while loading) and after adding or duplicating sheets, returning focus from ribbon
+fields and menus, range formatting/sorting from the ribbon's tabs, and footer controls
+down to a 360-pixel panel.
+Dropdowns added, used and removed from the ribbon's Data tab and cell menus (with
 choice colors drawn as chips in cells and in the open list), open lists
 kept clear of their cell (above it near the bottom edge) and moved to another
 dropdown cell with one click,
@@ -42,8 +43,7 @@ checkboxes inserted, toggled by click and Space, counted by formulas, removed
 with Delete and the cell menu, and downloaded in Excel's checkbox format,
 date calendars on typed, imported and date-validated cells (keys, clicks and
 the stored form of the picked day),
-Dropdowns added, used and removed from the toolbar and cell menus, a block
-converted to a table at once (filtered by values and by condition, sorted,
+a block converted to a table at once from the ribbon's Insert tab (filtered by values and by condition, sorted,
 totaled in its footer, typed with a mismatch flag, grown by typing, its header
 and name renamed with their formulas, formula completion, recolored, grouped,
 converted back to a range that keeps its look, and deleted),
@@ -51,7 +51,7 @@ imported conditional formatting, validation lists and notes, imported charts
 and images (drawn over their cells, following edits, deleted and restored with
 undo, and kept in the download), radar, bubble, stock and contour charts
 (imported, redrawn after edits, inserted from More charts and downloaded),
-100% stacked columns from the insert menu and combo charts chosen in
+100% stacked columns from the Insert tab's Chart menu and combo charts chosen in
 Edit chart, Excel 2016 histogram, pareto, waterfall, funnel, box and whisker,
 treemap and sunburst charts and pie of pie and bar of pie (imported from
 chartEx parts, redrawn after edits, inserted, retyped and downloaded as
@@ -85,10 +85,13 @@ bunx playwright test --config src/features/block-spreadsheet/browser-test/playwr
 
 The `android-chrome` (Pixel 7) and `iphone-webkit` (iPhone 13) projects exercise
 touch taps, edit/apply/cancel, formula suggestions, selection/reference handles
-(including a selection handle held past the bottom edge to scroll), formatting menus, sheet creation/rename, find, viewer permissions, the narrow
-footer, and tapping between dropdown cells while a list is open. Landscape and reduced viewport checks cover layout with less vertical
+(including a selection handle held past the bottom edge to scroll), formatting from the
+phone command bar's sheet of ribbon tiles (and its disabled tiles for viewers), sheet
+creation/rename, find, viewer permissions, the narrow footer above the command bar, and
+tapping between dropdown cells while a list is open. Landscape and reduced viewport checks cover layout with less vertical
 space. Chromium swipes and handle drags use CDP's trusted touch input, including
-native scrolling and pointer cancellation; ribbon swipes must not format cells.
+native scrolling and pointer cancellation; swipes across the command bar must not run
+or open its commands.
 WebKit exposes touch taps but no trusted touch-drag API, so its handle tests use a
 mouse pointer after touch selection. They do not verify native iOS drag gestures.
 Reduced viewports do not simulate the operating system's keyboard; verify keyboard

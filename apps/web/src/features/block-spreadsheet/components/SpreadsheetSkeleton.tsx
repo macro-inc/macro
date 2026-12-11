@@ -1,5 +1,11 @@
+import { OfficeRibbonSkeleton } from '@core/component/OfficeRibbon/skeleton';
+import { createRibbonTabsOnlyStore } from '@core/component/OfficeRibbon/tabs-only';
 import { Skeleton } from '@ui/components/Skeleton';
 import { For, type JSX, Show } from 'solid-js';
+
+export const SPREADSHEET_TABS_ONLY_STORE = createRibbonTabsOnlyStore(
+  'spreadsheet-ribbon-tabs-only-v1'
+);
 
 // Matches SpreadsheetGrid at 100% zoom so the grid replaces this in place.
 // Kept free of engine and document imports so loading states elsewhere can
@@ -30,20 +36,16 @@ function placeholder(row: number, column: number) {
  */
 export type SpreadsheetSkeletonFrame = 'grid' | 'editor';
 
-/** The formatting toolbar and the formula bar, at their real heights. */
-function EditorBarsSkeleton() {
+/** The ribbon and the formula bar, at their real heights. */
+function EditorBarsSkeleton(props: { ribbon: boolean }) {
   return (
     <>
-      <div class="shrink-0 border-b border-edge-muted">
-        <div class="flex h-10 items-center gap-3 px-3 touch:h-[48px] touch:px-1">
-          <Skeleton.Box radius="sm" class="h-5 w-16" />
-          <Skeleton.Box radius="sm" class="h-5 w-12" />
-          <Skeleton.Box radius="sm" class="h-5 w-28" />
-          <Skeleton.Box radius="sm" class="h-5 w-24" />
-          <Skeleton.Box radius="sm" class="h-5 w-36" />
-          <Skeleton.Box radius="sm" class="h-5 w-20" />
-        </div>
-      </div>
+      <Show when={props.ribbon}>
+        <OfficeRibbonSkeleton
+          tabs={4}
+          tabsOnlyStore={SPREADSHEET_TABS_ONLY_STORE}
+        />
+      </Show>
       <div class="flex h-7 shrink-0 items-center border-b border-edge-muted touch:h-[44px]">
         <div class="flex h-full w-24 shrink-0 items-center border-r border-edge-muted px-3 touch:w-18 touch:px-2">
           <Skeleton.Line size="xs" width={16} />
@@ -57,6 +59,11 @@ function EditorBarsSkeleton() {
 export function SpreadsheetSkeleton(props: {
   label?: string;
   frame?: SpreadsheetSkeletonFrame;
+  /**
+   * With the editor frame, the ribbon's placeholder: a phone has none (its
+   * commands are in a bar at the bottom), so its entry decides.
+   */
+  ribbon?: boolean;
   /** Shapes portaled elsewhere, such as the pane header's. */
   header?: JSX.Element;
 }) {
@@ -68,7 +75,7 @@ export function SpreadsheetSkeleton(props: {
     >
       {props.header}
       <Show when={frame() === 'editor'}>
-        <EditorBarsSkeleton />
+        <EditorBarsSkeleton ribbon={!!props.ribbon} />
       </Show>
       {/* The grid is wider and taller than any pane; it never sizes the pane. */}
       <div class="relative min-h-0 flex-1">

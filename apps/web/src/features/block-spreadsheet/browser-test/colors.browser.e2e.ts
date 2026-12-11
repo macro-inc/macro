@@ -116,9 +116,7 @@ test('imported black text and borders follow the theme without changing exported
     ).toEqual(stored);
   }
   const downloaded = page.waitForEvent('download');
-  await page
-    .getByRole('button', { name: 'Import and export', exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Download', exact: true }).click();
   await page
     .getByRole('menuitem', { name: 'Download as Excel (.xlsx)', exact: true })
     .click();

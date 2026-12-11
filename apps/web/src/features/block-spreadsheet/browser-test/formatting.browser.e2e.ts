@@ -1,8 +1,16 @@
 import { expect, type Page, test } from '@playwright/test';
 
+/** A row of an open menu: a command, a choice or a setting. */
+function menuItem(page: Page, name: string) {
+  return page
+    .getByRole('menuitem', { name, exact: true })
+    .or(page.getByRole('menuitemradio', { name, exact: true }))
+    .or(page.getByRole('menuitemcheckbox', { name, exact: true }));
+}
+
 async function choose(page: Page, label: string, choice: string) {
   await page.getByRole('button', { name: label, exact: true }).click();
-  await page.getByRole('menuitem', { name: choice, exact: true }).click();
+  await menuItem(page, choice).click();
 }
 
 test.beforeEach(async ({ page }) => {
@@ -360,32 +368,13 @@ test('reads typed partial dates as dates and restyles them from Date formats', a
   ).toHaveText('1/1/2026');
 
   await page.locator('[data-address="F4"]').click({ modifiers: ['Shift'] });
-  await page
-    .getByRole('button', { name: 'Number format', exact: true })
-    .click();
-  await page
-    .getByRole('menuitem', { name: 'Date formats', exact: true })
-    .click();
-  await page
-    .getByRole('menuitem', {
-      name: 'Thursday, September 17, 2026',
-      exact: true,
-    })
-    .click();
+  await choose(page, 'Number format', 'Thursday, September 17, 2026');
   await expect(page.getByRole('grid', { name: 'Spreadsheet' })).toBeFocused();
   await expect(page.locator('[data-address="F3"]')).toHaveText(
     'Thursday, January 1, 2026'
   );
 
-  await page
-    .getByRole('button', { name: 'Number format', exact: true })
-    .click();
-  await page
-    .getByRole('menuitem', { name: 'Date formats', exact: true })
-    .click();
-  await page
-    .getByRole('menuitem', { name: 'Custom date and time…', exact: true })
-    .click();
+  await choose(page, 'Number format', 'Custom date and time…');
   const code = page.getByRole('textbox', { name: 'Format code', exact: true });
   await expect(code).toHaveValue('dddd, mmmm d, yyyy');
   await code.fill('d mmmm yyyy');

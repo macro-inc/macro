@@ -3,6 +3,7 @@ import {
   SplitHeaderRight,
 } from '@components/app/split-layout/components/SplitHeader';
 import { SplitPanelContext } from '@components/app/split-layout/context';
+import { isMobile } from '@core/mobile/isMobile';
 import { Skeleton } from '@ui/components/Skeleton';
 import { Show, useContext } from 'solid-js';
 import { SpreadsheetSkeleton } from './SpreadsheetSkeleton';
@@ -29,5 +30,11 @@ function HeaderSkeleton() {
 
 /** The whole spreadsheet block while its code or document loads. */
 export function SpreadsheetBlockSkeleton() {
-  return <SpreadsheetSkeleton frame="editor" header={<HeaderSkeleton />} />;
+  return (
+    <SpreadsheetSkeleton
+      frame="editor"
+      ribbon={!isMobile()}
+      header={<HeaderSkeleton />}
+    />
+  );
 }

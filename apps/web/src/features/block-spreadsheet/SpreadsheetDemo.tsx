@@ -12,6 +12,7 @@ import {
 } from '@components/app/split-layout/components/SplitLabel';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
+import { isMobile } from '@core/mobile/isMobile';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { downloadFile } from '@filesystem/download';
 import IconShared from '@icon/share.svg';
@@ -219,6 +220,7 @@ export default function SpreadsheetDemo() {
       </Dialog>
       <div class="min-h-0 min-w-0 flex-1">
         <SpreadsheetEditor
+          phone={isMobile()}
           autoFocus={!panel.isInlinePreview}
           mentions={spreadsheetMentions}
           store={store}

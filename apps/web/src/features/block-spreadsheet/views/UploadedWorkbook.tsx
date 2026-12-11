@@ -1,6 +1,7 @@
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { useBlockId } from '@core/block';
 import { toast } from '@core/component/Toast/Toast';
+import { isMobile } from '@core/mobile/isMobile';
 import { blockMetadataSignal } from '@core/signal/load';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -186,6 +187,7 @@ function UploadedWorkbookPreview(props: {
         </Show>
       </div>
       <SpreadsheetEditor
+        phone={isMobile()}
         mentions={spreadsheetMentions}
         store={store}
         name={name()}

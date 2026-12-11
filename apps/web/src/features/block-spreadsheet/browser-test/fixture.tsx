@@ -4,6 +4,7 @@ import '../../../index.css';
 import { CellMentionEditor } from '@app/components/cell-text-editor/CellMentionEditor';
 import { useAppSquishHandlers } from '@components/app/useAppSquishHandlers';
 import { registerHotkey, useHotKeyRoot } from '@core/hotkey/hotkeys';
+import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createSyncSocket } from '@macro-inc/collaboration/sync-service/socket';
 import {
@@ -15,6 +16,8 @@ import {
   cellPlainText,
   encodeCellMention,
 } from '@macro-inc/spreadsheet/cell-mentions';
+import { DEFAULT_DARK_THEME, DEFAULT_LIGHT_THEME } from '@theme/constants';
+import { applyTheme } from '@theme/utils/themeUtils';
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 import { render } from 'solid-js/web';
 import type { SpreadsheetDocumentSource } from '../context/spreadsheet-source';
@@ -67,6 +70,16 @@ function Fixture() {
     new URLSearchParams(location.search).has('readonly')
   );
   const params = new URLSearchParams(location.search);
+  const themeParam = params.get('theme');
+  if (themeParam === 'light') {
+    applyTheme(DEFAULT_LIGHT_THEME);
+    document.documentElement.classList.remove('dark');
+  } else if (themeParam === 'dark') {
+    applyTheme(DEFAULT_DARK_THEME);
+    document.documentElement.classList.add('dark');
+  } else if (themeParam) {
+    applyTheme(themeParam);
+  }
   const [globalShortcutCount, setGlobalShortcutCount] = createSignal(0);
   if (params.has('hotkeys')) {
     useHotKeyRoot();
@@ -125,6 +138,7 @@ function Fixture() {
   return (
     <main class="h-[calc(var(--dvh,1dvh)*100)] w-screen overflow-hidden bg-page font-sans text-ink">
       <SpreadsheetEditor
+        phone={isMobile()}
         mentions={
           params.has('mentions')
             ? {
