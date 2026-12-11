@@ -31,7 +31,8 @@ booking pins its calendar, so changing a link's account moves only later booking
 the host has not turned off (the Busy switch in Settings → Calendar, stored in
 `calendar_availability_preferences` and read in process, never through the
 calendar service's HTTP listing), plus meetings the host is in on any calendar
-(`calendar_events_core::labels::attends_meeting`). Invitations and Google Meet links use the existing calendar mutation service.
+(`calendar_events_core::labels::attends_meeting`), read from the rows of the host's own
+inbox addresses, never an inbox delegated to them. Invitations and Google Meet links use the existing calendar mutation service.
 Deployed invitations include the private cancellation/rescheduling URL.
 
 The web entry points are Settings → Calendar, the calendar header shortcuts,

@@ -69,6 +69,7 @@ fn calendars(
     let calendars = MacroCalendars::new(
         Arc::new(FakeOccurrences {
             calendars: vec![],
+            own_addresses: Vec::new(),
             listings: vec![],
             status: CalendarSyncStatus::Ready,
             health: CalendarSyncHealth {

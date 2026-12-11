@@ -20,6 +20,7 @@ use {
     calendar_events_core::meeting_links::MacroCallEventError,
     calendar_events_core::meeting_links::create_event_with_macro_call,
     calendar_events_core::meeting_links::first_macro_call_url,
+    calendar_events_core::models::CalendarAttendee,
     calendar_events_core::models::CalendarAttendeeInput,
     calendar_events_core::models::CalendarEvent, calendar_events_core::models::CalendarEventDraft,
     calendar_events_core::models::ConferenceChange, calendar_events_core::models::EventTime,
@@ -27,6 +28,7 @@ use {
     calendar_events_core::models::VisibleCalendar,
     calendar_events_core::ports::CalendarCreationRecoveryService,
     calendar_events_core::ports::CalendarDeletionScope,
+    calendar_events_core::ports::CalendarEventLabelReader,
     calendar_events_core::ports::CalendarMutationError,
     calendar_events_core::ports::CalendarOccurrenceService,
     calendar_events_core::ports::CalendarSyncHealthReader,
@@ -200,7 +202,7 @@ impl<O: CalendarOccurrenceService, M, L> MacroCalendars<O, M, L> {
 }
 impl<O, M, L> Calendars for MacroCalendars<O, M, L>
 where
-    O: CalendarOccurrenceService + CalendarSyncHealthReader,
+    O: CalendarOccurrenceService + CalendarSyncHealthReader + CalendarEventLabelReader,
     M: CalendarCreationRecoveryService + CalendarEventDetailsReader,
     L: MeetingLinkProvider,
 {
@@ -295,10 +297,19 @@ where
             if rows.len() > 2000 {
                 return Err(Error::CalendarUnavailable);
             }
-            let labels = Arc::new(CalendarLabels::from_calendars(calendars));
+            let own_addresses = self
+                .occurrences
+                .own_organizers(host)
+                .await
+                .map_err(|_| Error::CalendarUnavailable)?
+                .addresses;
+            let schedule = Arc::new(HostSchedule {
+                labels: CalendarLabels::from_calendars(calendars),
+                own_addresses,
+            });
             events.extend(rows.into_iter().map(|listing| {
                 let (event, occurrence) = listing.into_occurrence_event();
-                (host.clone(), labels.clone(), event, occurrence)
+                (host.clone(), schedule.clone(), event, occurrence)
             }));
         }
         tracing::Span::current().record("outcome", served.as_str());
@@ -309,9 +320,13 @@ where
         let mut busy = vec![];
         let mut zones: HashMap<String, Option<Tz>> = HashMap::new();
         let mut every_offset = 0;
-        for (host, labels, event, occurrence) in events {
+        for (host, schedule, event, occurrence) in events {
             let declined = {
-                let mut owned = event.attendees.iter().filter(|a| a.is_self).peekable();
+                let mut owned = event
+                    .attendees
+                    .iter()
+                    .filter(|a| schedule.is_own(a))
+                    .peekable();
                 owned.peek().is_some()
                     && owned.all(|a| {
                         a.response_status
@@ -325,7 +340,7 @@ where
                     .is_some_and(|uid| !uid.is_empty() && *uid == event.ical_uid)
                 || event.transparency == EventTransparency::Transparent
                 || declined
-                || !occupies_host(&labels, &event)
+                || !schedule.occupies_host(&event)
             {
                 continue;
             }
@@ -685,25 +700,45 @@ async fn booking_accounts<O: CalendarOccurrenceService>(
     Ok(accounts)
 }
 
-/// Whether an occurrence takes the host's time: a calendar holding it counts
-/// toward their availability (one such copy is enough, and a copy on a
-/// calendar the listing does not know counts, as does an event naming no
-/// calendar), or they are in the meeting, as team availability reads it.
-fn occupies_host(labels: &CalendarLabels, event: &CalendarEvent) -> bool {
-    let mut calendars = event
-        .calendar_id
-        .into_iter()
-        .chain(event.sources.iter().map(|copy| copy.calendar_id))
-        .peekable();
-    let counted = calendars.peek().is_none()
-        || calendars.any(|id| labels.counts_toward_availability(id) != Some(false));
-    counted
-        || attends_meeting(
-            &event.attendees,
-            event.is_read_only,
-            event.is_snapshot,
-            |attendee| attendee.is_self,
-        )
+/// What decides whether one host's events take their time: the calendars
+/// they can see, and the addresses of the inboxes they connected themselves.
+struct HostSchedule {
+    labels: CalendarLabels,
+    own_addresses: Vec<String>,
+}
+
+impl HostSchedule {
+    /// Whether an attendee row is the host's own. The listing marks `is_self`
+    /// on the row of whichever inbox synced the copy, and an inbox another
+    /// Macro user delegated to the host is the delegator's, so only the
+    /// host's own addresses say that they are the one in the meeting.
+    fn is_own(&self, attendee: &CalendarAttendee) -> bool {
+        self.own_addresses
+            .iter()
+            .any(|address| address.eq_ignore_ascii_case(&attendee.email))
+    }
+
+    /// Whether an occurrence takes the host's time: a calendar holding it
+    /// counts toward their availability (one such copy is enough, and a copy
+    /// on a calendar the listing does not know counts, as does an event
+    /// naming no calendar), or they are in the meeting, as team availability
+    /// reads it.
+    fn occupies_host(&self, event: &CalendarEvent) -> bool {
+        let mut calendars = event
+            .calendar_id
+            .into_iter()
+            .chain(event.sources.iter().map(|copy| copy.calendar_id))
+            .peekable();
+        let counted = calendars.peek().is_none()
+            || calendars.any(|id| self.labels.counts_toward_availability(id) != Some(false));
+        counted
+            || attends_meeting(
+                &event.attendees,
+                event.is_read_only,
+                event.is_snapshot,
+                |attendee| self.is_own(attendee),
+            )
+    }
 }
 
 fn carries_url(location: Option<&str>, description: Option<&str>, url: &str) -> bool {

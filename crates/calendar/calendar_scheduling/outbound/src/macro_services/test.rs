@@ -1,10 +1,14 @@
 use super::*;
+use calendar_events_core::labels::EventLabels;
 use calendar_events_core::models::EventDetails;
+use calendar_events_core::models::OwnOrganizers;
 use calendar_scheduling_core::ports::AttachmentReadiness;
 use chrono::NaiveDate;
 use chrono::TimeZone;
 use chrono_tz::Tz;
 use rootcause::Report;
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Mutex;
 use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::Ordering;
@@ -195,6 +199,7 @@ fn listing(calendar_id: Uuid) -> OccurrenceListing {
 
 struct FakeOccurrences {
     calendars: Vec<VisibleCalendar>,
+    own_addresses: Vec<String>,
     listings: Vec<OccurrenceListing>,
     status: CalendarSyncStatus,
     health: CalendarSyncHealth,
@@ -291,6 +296,28 @@ impl CalendarOccurrenceService for FakeOccurrences {
         _event_id: calendar_event_id::CalendarEventId,
     ) -> Result<Option<CalendarEventIcs>, Report> {
         unreachable!("busy time exports nothing")
+    }
+}
+
+impl CalendarEventLabelReader for FakeOccurrences {
+    fn event_labels<'a>(
+        &'a self,
+        _requester_id: &'a str,
+        _event_ids: &'a [Uuid],
+    ) -> Pin<Box<dyn Future<Output = Result<HashMap<Uuid, EventLabels>, Report>> + Send + 'a>> {
+        unreachable!("busy time labels no event")
+    }
+
+    fn own_organizers<'a>(
+        &'a self,
+        _requester_id: &'a str,
+    ) -> Pin<Box<dyn Future<Output = Result<OwnOrganizers, Report>> + Send + 'a>> {
+        Box::pin(async move {
+            Ok(OwnOrganizers {
+                addresses: self.own_addresses.clone(),
+                group_calendars: Vec::new(),
+            })
+        })
     }
 }
 
@@ -454,6 +481,7 @@ async fn busy_with(coworker_counts: bool, listing: OccurrenceListing) -> Vec<Bus
                 calendar(PRIMARY, "Host", true, true),
                 calendar(COWORKER, "Coworker", false, coworker_counts),
             ],
+            own_addresses: vec![HOST_EMAIL.to_owned()],
             listings: vec![listing],
             status: CalendarSyncStatus::Ready,
             health: CalendarSyncHealth {
@@ -564,6 +592,174 @@ async fn a_snapshot_on_a_turned_off_calendar_frees_the_host() {
     assert!(busy_with(false, snapshot).await.is_empty());
 }
 
+const TEAMMATE_EMAIL: &str = "teammate@example.com";
+const DELEGATED: Uuid = Uuid::from_u128(0x4);
+const DELEGATED_LINK: Uuid = Uuid::from_u128(0x5);
+
+/// The teammate who owns the calendar a copy is on, accepted and marked
+/// `is_self`: Google marks the owner of the calendar a copy came from, and
+/// the listing marks the delegated inbox a copy synced through.
+fn teammate_self_row(status: AttendeeResponseStatus) -> CalendarAttendee {
+    CalendarAttendee {
+        email: TEAMMATE_EMAIL.to_owned(),
+        is_self: true,
+        ..host_row(status, false)
+    }
+}
+
+/// The host invited to a copy that came from someone else's calendar, where
+/// nothing marks their row `is_self`.
+fn host_guest_row() -> CalendarAttendee {
+    CalendarAttendee {
+        is_self: false,
+        ..host_row(AttendeeResponseStatus::Accepted, false)
+    }
+}
+
+/// A meeting someone else organizes on the teammate's calendar.
+fn teammate_meeting(calendar_id: Uuid) -> OccurrenceListing {
+    let mut meeting = listing(calendar_id);
+    meeting.event.attendees = vec![
+        CalendarAttendee {
+            is_organizer: true,
+            ..guest_row("organizer@example.com")
+        },
+        teammate_self_row(AttendeeResponseStatus::Accepted),
+    ];
+    meeting
+}
+
+/// The host's busy ranges with their primary calendar and the primary
+/// calendar of an inbox the teammate delegated to them, which counts toward
+/// availability as `delegated_counts`; `meeting` syncs through that inbox.
+async fn busy_delegated(delegated_counts: bool, mut meeting: OccurrenceListing) -> Vec<BusyRange> {
+    meeting.link_id = DELEGATED_LINK;
+    let calendars = MacroCalendars::new(
+        Arc::new(FakeOccurrences {
+            calendars: vec![
+                calendar(PRIMARY, "Host", true, true),
+                VisibleCalendar {
+                    email_link_id: DELEGATED_LINK,
+                    email_address: TEAMMATE_EMAIL.to_owned(),
+                    ..calendar(DELEGATED, "Teammate", true, delegated_counts)
+                },
+            ],
+            own_addresses: vec![HOST_EMAIL.to_owned()],
+            listings: vec![meeting],
+            status: CalendarSyncStatus::Ready,
+            health: CalendarSyncHealth {
+                calendars: vec![synced(PRIMARY, None), synced(DELEGATED, None)],
+                unlisted_inboxes: Vec::new(),
+            },
+            zone_of: |_| Ok(None),
+            zone_reads: AtomicUsize::new(0),
+        }),
+        Arc::new(FakeMutations::default()),
+        None,
+    );
+    calendars
+        .busy(
+            &[HOST.to_owned()],
+            starts_at() - Duration::hours(1),
+            starts_at() + Duration::hours(2),
+            None,
+            None,
+        )
+        .await
+        .unwrap()
+}
+
+#[tokio::test]
+async fn a_teammates_meeting_on_a_turned_off_shared_calendar_frees_the_host() {
+    assert!(
+        busy_with(false, teammate_meeting(COWORKER))
+            .await
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_teammates_meeting_the_host_is_also_invited_to_blocks_time() {
+    let mut meeting = teammate_meeting(COWORKER);
+    meeting.event.attendees.push(host_guest_row());
+    assert_eq!(busy_with(false, meeting).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_delegators_meeting_on_a_turned_off_delegated_calendar_frees_the_host() {
+    let mut meeting = teammate_meeting(DELEGATED);
+    meeting.event.is_read_only = false;
+    assert!(busy_delegated(false, meeting).await.is_empty());
+}
+
+#[tokio::test]
+async fn a_delegators_meeting_the_host_is_also_invited_to_blocks_time() {
+    let mut meeting = teammate_meeting(DELEGATED);
+    meeting.event.is_read_only = false;
+    meeting.event.attendees.push(host_guest_row());
+    assert_eq!(busy_delegated(false, meeting).await.len(), 1);
+}
+
+#[tokio::test]
+async fn a_delegators_decline_leaves_a_counted_calendar_busy() {
+    let mut meeting = teammate_meeting(DELEGATED);
+    meeting.event.is_read_only = false;
+    meeting.event.attendees[1] = teammate_self_row(AttendeeResponseStatus::Declined);
+    assert_eq!(busy_delegated(true, meeting).await.len(), 1);
+}
+
+#[tokio::test]
+async fn the_hosts_decline_on_a_delegated_copy_frees_a_counted_calendar() {
+    let mut meeting = teammate_meeting(DELEGATED);
+    meeting.event.is_read_only = false;
+    meeting.event.attendees.push(CalendarAttendee {
+        response_status: AttendeeResponseStatus::Declined,
+        ..host_guest_row()
+    });
+    assert!(busy_delegated(true, meeting).await.is_empty());
+}
+
+/// A meeting on a teammate's Outlook calendar as Microsoft Graph lists it:
+/// Graph marks no row as the calendar's own, so `is_self` is only what the
+/// listing marks, and on a read-only calendar it names the mailbox the copy
+/// synced through as organizer.
+fn outlook_teammate_meeting(calendar_id: Uuid, mailbox: &str) -> OccurrenceListing {
+    let mut meeting = listing(calendar_id);
+    meeting.event.attendees = vec![
+        CalendarAttendee {
+            email: mailbox.to_owned(),
+            is_organizer: true,
+            ..guest_row(mailbox)
+        },
+        guest_row(TEAMMATE_EMAIL),
+    ];
+    meeting
+}
+
+#[tokio::test]
+async fn an_outlook_meeting_on_a_turned_off_shared_calendar_frees_the_host() {
+    let mut meeting = outlook_teammate_meeting(COWORKER, HOST_EMAIL);
+    meeting.event.attendees[0].is_self = true;
+    assert!(busy_with(false, meeting).await.is_empty());
+}
+
+#[tokio::test]
+async fn an_outlook_meeting_on_a_turned_off_delegated_calendar_frees_the_host() {
+    let mut meeting = outlook_teammate_meeting(DELEGATED, "organizer@example.com");
+    meeting.event.is_read_only = false;
+    meeting.event.attendees[1].is_self = true;
+    assert!(busy_delegated(false, meeting).await.is_empty());
+}
+
+#[tokio::test]
+async fn an_outlook_meeting_the_host_is_invited_to_on_a_delegated_calendar_blocks_time() {
+    let mut meeting = outlook_teammate_meeting(DELEGATED, "organizer@example.com");
+    meeting.event.is_read_only = false;
+    meeting.event.attendees[1].is_self = true;
+    meeting.event.attendees.push(host_guest_row());
+    assert_eq!(busy_delegated(false, meeting).await.len(), 1);
+}
+
 /// The host's all-day event on `date` alone, on their primary calendar.
 fn all_day(date: NaiveDate) -> OccurrenceListing {
     let mut day = listing(PRIMARY);
@@ -589,6 +785,7 @@ async fn busy_in(
 ) -> (Vec<BusyRange>, usize) {
     let occurrences = Arc::new(FakeOccurrences {
         calendars: vec![calendar(PRIMARY, "Host", true, true)],
+        own_addresses: vec![HOST_EMAIL.to_owned()],
         listings,
         status: CalendarSyncStatus::Ready,
         health: CalendarSyncHealth {
@@ -827,6 +1024,7 @@ fn host(
     MacroCalendars::new(
         Arc::new(FakeOccurrences {
             calendars: calendars.clone(),
+            own_addresses: vec![HOST_EMAIL.to_owned()],
             listings: vec![listing(COWORKER)],
             status,
             health,

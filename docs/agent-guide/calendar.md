@@ -808,7 +808,10 @@ team availability, and the agent and SDK `contributesToAvailability` labels.
 An event still blocks time when another copy sits on a Busy calendar, when its
 calendar is unknown, or when the user is in the meeting and has not declined it
 (`labels::attends_meeting`): invited as a guest, or organizing it with other
-guests on a copy they can change. A solo entry listing the user's inbox as its
+guests on a copy they can change. The user's rows are the addresses of inboxes
+they connected themselves (`own_organizers`), never `is_self`, which marks the
+row of whichever inbox synced the copy, a delegated inbox's owner included; so
+a delegator's meetings and declines never decide the delegate's time. A solo entry listing the user's inbox as its
 organizer, as Macro writes on a primary calendar, and the mailbox organizer row
 Outlook puts on every event of a read-only calendar are not meetings. The switch shows once the setting loads,
 saves at once and restores itself with a toast when the save fails. Phones reach
