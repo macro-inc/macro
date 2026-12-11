@@ -14,6 +14,10 @@ const VAULT_SETUP_INTERVAL: Duration = Duration::from_secs(5);
 /// Backfill passes run every sixth resume pass: about every 30 s, so a new
 /// team's vault is requested within half a minute of its creation.
 const BACKFILL_EVERY_PASSES: u64 = 6;
+/// Max retry backoff in `password_vault_setup` is 10 minutes; 132 five-second
+/// passes (11 minutes) leaves margin for `FIRST_ATTEMPT` latency, tick
+/// alignment, and clock skew so backed-off rows always probe before reset.
+const OUTAGE_IDLE_RESET_PASSES: u64 = 132;
 
 /// Run immediate and periodic cleanup until the service begins shutdown.
 pub(crate) async fn run(
@@ -90,6 +94,10 @@ pub(crate) async fn deliver_credential_requests(
 /// Request setup for every team without a vault and finish the setups that
 /// passes and writes started, until shutdown. Without a provisioner nothing
 /// is requested or found.
+///
+/// Backfill runs only after a resume pass drains cleanly while OpenBao is
+/// reachable: during an outage, no new teams are marked `setting_up`, so
+/// deleting a newly created team still takes the empty-team fast path.
 pub(crate) async fn resume_vault_setup(
     service: Arc<PasswordService>,
     cancellation: CancellationToken,
@@ -97,6 +105,8 @@ pub(crate) async fn resume_vault_setup(
     let mut interval = tokio::time::interval(VAULT_SETUP_INTERVAL);
     interval.set_missed_tick_behavior(MissedTickBehavior::Skip);
     let mut pass: u64 = 0;
+    let mut provider_healthy = true;
+    let mut idle_outage_passes: u64 = 0;
     loop {
         pass = pass.wrapping_add(1);
         tokio::select! {
@@ -108,12 +118,34 @@ pub(crate) async fn resume_vault_setup(
             biased;
             _ = cancellation.cancelled() => return,
             result = async {
-                // Every few passes, request setup for teams that have none,
-                // which this and the following passes then set up.
-                if pass % BACKFILL_EVERY_PASSES == 1 {
-                    service.request_missing_vault_setups().await?;
+                let summary = service.resume_vault_setup().await?;
+                if summary.unavailable {
+                    provider_healthy = false;
+                    idle_outage_passes = 0;
+                } else if summary.provider_ok {
+                    provider_healthy = true;
+                    idle_outage_passes = 0;
+                } else if !provider_healthy && summary.attempted == 0 && !summary.backlog_remaining {
+                    idle_outage_passes += 1;
+                    if idle_outage_passes >= OUTAGE_IDLE_RESET_PASSES {
+                        provider_healthy = true;
+                        idle_outage_passes = 0;
+                    }
                 }
-                service.resume_vault_setup().await
+                // Every few passes, request setup for teams that have none,
+                // only while OpenBao is healthy and the current wave drained.
+                if pass.is_multiple_of(BACKFILL_EVERY_PASSES)
+                    && provider_healthy
+                    && summary.ready_for_backfill()
+                {
+                    service.request_missing_vault_setups().await?;
+                    let after = service.resume_vault_setup().await?;
+                    if after.unavailable {
+                        provider_healthy = false;
+                        idle_outage_passes = 0;
+                    }
+                }
+                Ok::<_, passwords_core::models::Error>(())
             } => {
                 let _ = result.inspect_err(|error| {
                     tracing::warn!(error = ?error, "passwords vault setup resume failed");

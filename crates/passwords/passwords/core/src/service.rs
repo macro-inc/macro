@@ -1116,5 +1116,6 @@ mod review_test;
 mod lifecycle;
 
 mod vault_setup;
+pub use vault_setup::VaultSetupPass;
 
 mod import;

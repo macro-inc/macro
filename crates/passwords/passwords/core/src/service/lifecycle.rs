@@ -7,11 +7,20 @@ impl PasswordService {
         let _lease = self.repository.lock(team, ItemId(Uuid::nil())).await?;
         self.availability.require_provider()?;
         self.repository.close_team(team).await?;
-        // A setup that never finished may not have created the namespace; the
-        // lease and the fence above keep it from being created now.
-        let unfinished =
-            self.repository.vault_setup(team).await? == Some(VaultSetupState::SettingUp);
-        if !unfinished
+        // A setup that never finished, a vault marked missing/incompatible, or
+        // a team with metadata but no vault values (such as folders only) may
+        // have no namespace or lifecycle role in OpenBao. The lease and fence
+        // above prevent one from being created now, so verify absence through
+        // the provisioner before calling `purge_namespace`.
+        let may_lack_namespace = match self.repository.vault_setup(team).await? {
+            Some(VaultSetupState::SettingUp) => true,
+            Some(VaultSetupState::Failed | VaultSetupState::NeedsRecovery) => {
+                self.setup.configured()
+            }
+            None => self.setup.configured() && !self.repository.has_vault_values(team).await?,
+            Some(VaultSetupState::Ready) => false,
+        };
+        if !may_lack_namespace
             || self
                 .setup
                 .namespace_exists(team)

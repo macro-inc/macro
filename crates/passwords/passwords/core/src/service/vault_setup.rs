@@ -14,9 +14,44 @@ use std::time::Duration;
 /// How long the first write waits for the provisioner while holding the lease.
 const FIRST_ATTEMPT: Duration = Duration::from_secs(8);
 
-/// Teams a backfill pass requests setup for at most: what the resume worker
-/// sets up in a few of its passes.
-const BACKFILL_BATCH: i64 = 100;
+/// Teams a backfill pass requests setup for at most: one small wave that the
+/// resume worker drains cleanly before another wave is requested.
+const BACKFILL_BATCH: i64 = 25;
+
+/// Teams one replica attempts per resume pass (excluding teams busy on another
+/// replica). Keeping the SQL batch wider lets replicas fan out across due
+/// teams without colliding on advisory locks while bounding the write rate.
+const MAX_RESUMES_PER_PASS: usize = 5;
+
+/// Summary of one `resume_vault_setup` pass so the worker can back off
+/// backfill while OpenBao is unavailable or the current wave is still draining.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct VaultSetupPass {
+    /// Teams this pass attempted (excluding teams busy on another replica).
+    pub attempted: usize,
+    /// True when at least one team reached the provider without `Unavailable`.
+    pub provider_ok: bool,
+    /// True when a team hit a provider-unavailable failure and the pass
+    /// stopped early instead of hammering an unavailable vault.
+    pub unavailable: bool,
+    /// True when more due teams remained beyond the per-pass cap or were busy
+    /// on another replica.
+    pub backlog_remaining: bool,
+}
+
+impl VaultSetupPass {
+    /// Enqueue more teams only when OpenBao is healthy and the current wave drained.
+    pub fn ready_for_backfill(self) -> bool {
+        !self.unavailable && !self.backlog_remaining
+    }
+}
+
+enum ResumeOutcome {
+    Resolved,
+    Busy,
+    Finished,
+    Unavailable,
+}
 
 impl PasswordService {
     /// Decide what a missing namespace means for this team and, on its first
@@ -91,22 +126,49 @@ impl PasswordService {
 
     /// Finish setups a write started: each due team under its lease, rechecking
     /// that the request is still open. Closed and deleted teams are never due.
-    #[tracing::instrument(skip_all, err, name = "passwords.vault.setup.resume", fields(due = tracing::field::Empty))]
-    pub async fn resume_vault_setup(&self) -> Result<(), Error> {
+    ///
+    /// Caps non-busy attempts per pass so one replica never floods OpenBao, and
+    /// stops the current pass on provider unavailability instead of hammering a
+    /// down vault across every remaining due team.
+    #[tracing::instrument(skip_all, err, name = "passwords.vault.setup.resume", fields(due = tracing::field::Empty, attempted = tracing::field::Empty, unavailable = tracing::field::Empty))]
+    pub async fn resume_vault_setup(&self) -> Result<VaultSetupPass, Error> {
         if !self.setup.configured() {
-            return Ok(());
+            return Ok(VaultSetupPass::default());
         }
         let due = self.repository.vault_setup_due().await?;
         tracing::Span::current().record("due", due.len());
+        let mut pass = VaultSetupPass::default();
         for setup in due {
-            if let Err(error) = self
+            if pass.attempted >= MAX_RESUMES_PER_PASS {
+                pass.backlog_remaining = true;
+                break;
+            }
+            match self
                 .resume_one(setup.team, setup.requested_trace_id.as_deref())
                 .await
             {
-                tracing::warn!(team_id = %setup.team.0, error = %error, "passwords vault setup resume failed; retained for retry");
+                Ok(ResumeOutcome::Resolved) => {}
+                Ok(ResumeOutcome::Busy) => {
+                    pass.backlog_remaining = true;
+                }
+                Ok(ResumeOutcome::Finished) => {
+                    pass.attempted += 1;
+                    pass.provider_ok = true;
+                }
+                Ok(ResumeOutcome::Unavailable) => {
+                    pass.attempted += 1;
+                    pass.unavailable = true;
+                    break;
+                }
+                Err(error) => {
+                    pass.attempted += 1;
+                    tracing::warn!(team_id = %setup.team.0, error = %error, "passwords vault setup resume failed; retained for retry");
+                }
             }
         }
-        Ok(())
+        tracing::Span::current().record("attempted", pass.attempted);
+        tracing::Span::current().record("unavailable", pass.unavailable);
+        Ok(pass)
     }
 
     /// `requested_trace_id` names the write that requested this setup, so the
@@ -116,22 +178,24 @@ impl PasswordService {
         &self,
         team: TeamId,
         requested_trace_id: Option<&str>,
-    ) -> Result<(), Error> {
+    ) -> Result<ResumeOutcome, Error> {
         let lock = match self.repository.lock(team, ItemId(Uuid::nil())).await {
             Ok(lock) => lock,
             Err(Error::Busy) => {
                 tracing::Span::current().record("outcome", "busy");
-                return Ok(());
+                return Ok(ResumeOutcome::Busy);
             }
             Err(error) => return Err(error),
         };
         if self.repository.vault_setup(team).await? != Some(VaultSetupState::SettingUp) {
             tracing::Span::current().record("outcome", "resolved");
-            return lock.release().await;
+            lock.release().await?;
+            return Ok(ResumeOutcome::Resolved);
         }
         let result = match self.attempt_setup(team, FIRST_ATTEMPT).await {
-            Err(Error::SettingUp | Error::SetupFailed) => Ok(()),
-            result => result,
+            Ok(()) | Err(Error::SetupFailed) => Ok(ResumeOutcome::Finished),
+            Err(Error::SettingUp) => Ok(ResumeOutcome::Unavailable),
+            Err(error) => Err(error),
         };
         lock.release().await?;
         result

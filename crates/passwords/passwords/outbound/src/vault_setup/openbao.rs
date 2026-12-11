@@ -152,10 +152,31 @@ enum NamespaceState {
     Ready,
 }
 
+/// Provisioner tokens have a 60-second maximum TTL; a longer lease from
+/// OpenBao is never trusted beyond it.
+const MAX_LEASE: Duration = Duration::from_secs(60);
+
+/// A cached provisioner token is reused only while more than this much of its
+/// lease remains: enough for an 8-second setup attempt plus margin.
+const REFRESH_MARGIN: Duration = Duration::from_secs(20);
+
+struct CachedSession {
+    session: Session,
+    refresh_at: Instant,
+    generation: u64,
+}
+
+#[derive(Default)]
+struct SessionCache {
+    cached: Option<CachedSession>,
+    generation: u64,
+}
+
 /// Creates a team's missing vault with the provisioner's scoped identity.
 pub struct OpenBaoVaultSetup {
     api: OpenBaoClient,
     signer: Arc<LoginSigner>,
+    session: tokio::sync::Mutex<SessionCache>,
 }
 
 impl OpenBaoVaultSetup {
@@ -165,6 +186,7 @@ impl OpenBaoVaultSetup {
         Ok(Self {
             api: OpenBaoClient::new(&address).map_err(|_| Error::Invalid)?,
             signer,
+            session: tokio::sync::Mutex::new(SessionCache::default()),
         })
     }
 
@@ -180,13 +202,76 @@ impl OpenBaoVaultSetup {
             .await?)
     }
 
+    /// Returns the cached provisioner session, or logs in once when absent,
+    /// near expiry, or after the caller observed a rejection on `rejected`.
+    async fn acquire_session(
+        &self,
+        audit: &str,
+        rejected: Option<u64>,
+    ) -> Result<(Session, bool, u64), Failure> {
+        let mut cache = self.session.lock().await;
+        if let Some(entry) = cache.cached.as_ref()
+            && Instant::now() < entry.refresh_at
+            && Some(entry.generation) != rejected
+        {
+            return Ok((entry.session.clone(), true, entry.generation));
+        }
+        cache.cached = None;
+        // Count the lease from before login so a slow response cannot extend it.
+        let requested = Instant::now();
+        let session = self.login(audit).await?;
+        cache.generation += 1;
+        let generation = cache.generation;
+        if let Some(refresh_at) = session
+            .lease_duration()
+            .min(MAX_LEASE)
+            .checked_sub(REFRESH_MARGIN)
+            .and_then(|usable| requested.checked_add(usable))
+        {
+            cache.cached = Some(CachedSession {
+                session: session.clone(),
+                refresh_at,
+                generation,
+            });
+        }
+        Ok((session, false, generation))
+    }
+
     /// Everything `provision` does, with `deadline` checked right before the
     /// namespace is created. Returns the pieces this call wrote, in order.
     pub(crate) async fn run(&self, team: TeamId, deadline: Instant) -> Result<Vec<Piece>, Failure> {
         let audit = audit_id();
         let audit = audit.as_str();
-        let session = self.login(audit).await?;
-        let session = &session;
+        let mut created = Vec::new();
+        let (session, cache_hit, generation) = self.acquire_session(audit, None).await?;
+        match self
+            .run_with_session(&session, team, deadline, audit, &mut created)
+            .await
+        {
+            // Every step is create-only and verifies existing pieces, so
+            // retrying once with a fresh token after a cached token expires or
+            // is revoked is safe; a freshly issued token denial is not retried.
+            Err(Failure::Provider(ref error))
+                if error.cause() == Cause::Authentication && cache_hit =>
+            {
+                let (session, _, _) = self.acquire_session(audit, Some(generation)).await?;
+                self.run_with_session(&session, team, deadline, audit, &mut created)
+                    .await?;
+                Ok(created)
+            }
+            Ok(()) => Ok(created),
+            Err(error) => Err(error),
+        }
+    }
+
+    async fn run_with_session(
+        &self,
+        session: &Session,
+        team: TeamId,
+        deadline: Instant,
+        audit: &str,
+        created: &mut Vec<Piece>,
+    ) -> Result<(), Failure> {
         // Read before any write, so a signer failure leaves nothing half made.
         let public_key = self
             .signer
@@ -195,7 +280,6 @@ impl OpenBaoVaultSetup {
             .map_err(|_| Failure::Signing)?;
         let namespace = format!("team-{}", team.0);
         let namespace = namespace.as_str();
-        let mut created = Vec::new();
 
         let audits = self.api.audit_devices(session, Some(audit)).await?;
         let redacting = audits
@@ -226,7 +310,7 @@ impl OpenBaoVaultSetup {
                 false,
             )
             .await?;
-        record(&mut created, Piece::LifecycleRole, step);
+        record(created, Piece::LifecycleRole, step);
         // A namespace another caller is still creating reads as busy: wait for it.
         if state != NamespaceState::Ready
             && self
@@ -236,7 +320,7 @@ impl OpenBaoVaultSetup {
             created.push(Piece::Namespace);
         }
 
-        self.mounts(session, namespace, audit, &mut created).await?;
+        self.mounts(session, namespace, audit, created).await?;
 
         let kv = retry_read(true, || self.api.kv_config(session, namespace, Some(audit))).await?;
         match kv_state(kv.as_ref()) {
@@ -253,7 +337,7 @@ impl OpenBaoVaultSetup {
                     |found| kv_state(Some(found)) == KvState::Ok,
                 )
                 .await?;
-                record(&mut created, Piece::KvConfig, step);
+                record(created, Piece::KvConfig, step);
             }
         }
 
@@ -316,7 +400,7 @@ impl OpenBaoVaultSetup {
                 false,
             )
             .await?;
-        record(&mut created, Piece::JwtConfig, step);
+        record(created, Piece::JwtConfig, step);
 
         let step = self
             .ensure(
@@ -338,7 +422,7 @@ impl OpenBaoVaultSetup {
                 false,
             )
             .await?;
-        record(&mut created, Piece::ServicePolicy, step);
+        record(created, Piece::ServicePolicy, step);
 
         let service = service_role(team);
         let step = self
@@ -361,8 +445,8 @@ impl OpenBaoVaultSetup {
                 false,
             )
             .await?;
-        record(&mut created, Piece::ServiceRole, step);
-        Ok(created)
+        record(created, Piece::ServiceRole, step);
+        Ok(())
     }
 
     async fn namespace_state(
@@ -776,9 +860,16 @@ impl VaultSetup for OpenBaoVaultSetup {
     async fn namespace_exists(&self, team: TeamId) -> Result<bool, SetupError> {
         let audit = audit_id();
         let check = async {
-            let session = self.login(&audit).await?;
             let namespace = format!("team-{}", team.0);
-            match self.namespace_state(&session, &namespace, &audit).await? {
+            let (session, cache_hit, generation) = self.acquire_session(&audit, None).await?;
+            let state = match self.namespace_state(&session, &namespace, &audit).await {
+                Err(error) if error.cause() == Cause::Authentication && cache_hit => {
+                    let (session, _, _) = self.acquire_session(&audit, Some(generation)).await?;
+                    self.namespace_state(&session, &namespace, &audit).await?
+                }
+                result => result?,
+            };
+            match state {
                 NamespaceState::Missing => Ok(false),
                 NamespaceState::Ready => Ok(true),
                 NamespaceState::Busy => Err(Failure::NamespaceBusy),

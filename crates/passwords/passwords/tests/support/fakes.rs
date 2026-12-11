@@ -59,6 +59,8 @@ pub struct FakeRepository {
     pub setup_due: Mutex<Vec<TeamId>>,
     /// Live teams, which `request_missing_vault_setups` considers.
     pub live_teams: Mutex<Vec<TeamId>>,
+    /// Return this error from `lock` when set.
+    pub lock_error: Mutex<Option<Error>>,
 }
 impl FakeRepository {
     pub fn new() -> Self {
@@ -92,6 +94,7 @@ impl FakeRepository {
             vault_setups: Mutex::new(HashMap::new()),
             setup_due: Mutex::new(vec![]),
             live_teams: Mutex::new(vec![]),
+            lock_error: Mutex::new(None),
         }
     }
 }
@@ -428,6 +431,9 @@ impl Repository for FakeRepository {
     async fn lock(&self, _: TeamId, _item: ItemId) -> Result<Box<dyn ItemLock>, Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
         self.lock_calls.fetch_add(1, Ordering::SeqCst);
+        if let Some(error) = *self.lock_error.lock().unwrap() {
+            return Err(error);
+        }
         self.live_leases.fetch_add(1, Ordering::SeqCst);
         Ok(Box::new(FakeLock(self.live_leases.clone())))
     }
