@@ -2,7 +2,7 @@ import { CURSOR_BOT_ID } from '@core/constant/cursorAgent';
 import { MACRO_AGENT_BOT_ID } from '@core/constant/macroAgent';
 import { MACRO_CODER_BOT_ID } from '@core/constant/macroCoder';
 import { MACRO_NEW_BOT_ID } from '@core/constant/macroNew';
-import type { AgentsMode } from './mode';
+import type { AgentsMode, ComposerMode } from './mode';
 
 /**
  * What an agent is for. A coder writes code: it takes a repository and runs on
@@ -67,6 +67,19 @@ export function modeForKind(kind: AgentKind): AgentsMode {
 
 export function kindForMode(mode: AgentsMode): AgentKind {
   return mode === 'code' ? 'coder' : 'agent';
+}
+
+/**
+ * The composer mode an agent picked from the selector needs. Auto shows the
+ * chat agents, so it keeps a chat agent; a pick of the other kind switches to
+ * that agent's own mode.
+ */
+export function composerModeForAgent(
+  mode: ComposerMode,
+  kind: AgentKind
+): ComposerMode {
+  const shown: AgentKind = mode === 'code' ? 'coder' : 'agent';
+  return shown === kind ? mode : modeForKind(kind);
 }
 
 /** Display nouns for headings and buttons. */

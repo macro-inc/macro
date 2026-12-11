@@ -62,7 +62,12 @@ import {
 import { createChatUsage } from '../../usage/chat-usage';
 import { ChatComposer } from '../components/ChatComposer';
 import type { SelectorDefaultsState } from '../components/unified-model-selector/root';
-import { type AgentKind, kindForMode, modeForKind } from '../core/agent-kind';
+import {
+  type AgentKind,
+  composerModeForAgent,
+  kindForMode,
+  modeForKind,
+} from '../core/agent-kind';
 import {
   type ConversationDefault,
   type ConversationDefaultProblem,
@@ -733,6 +738,13 @@ export function NewChatPage(props: {
     if (harness === 'in-memory') setPreferredSpeed('standard');
   };
 
+  /** A selector pick, switching modes when the agent is of the other kind. */
+  const pickAgent = (agent: RosterAgent) => {
+    const next = composerModeForAgent(mode(), agent.kind);
+    if (next !== mode()) setMode(next);
+    selectAgent(agent);
+  };
+
   // An @mentioned agent becomes the active one, switching to its mode, as
   // mentioning it in a channel starts it; the mention stays in the prompt.
   // An unavailable one is selected too, so the send is blocked with its
@@ -957,7 +969,9 @@ export function NewChatPage(props: {
     <UnifiedModelSelector
       state={{
         agent: selected(),
-        agents: options().filter((agent) => agent.id !== MACRO_PERSONA_ID),
+        // Every agent, whatever the mode: picking one of the other kind
+        // switches to its mode, as an @mention does.
+        agents: props.roster.filter((agent) => agent.id !== MACRO_PERSONA_ID),
         model:
           composerModelOverride() ??
           selected()?.defaultModel ??
@@ -1007,7 +1021,7 @@ export function NewChatPage(props: {
           selectPickerModel(agent, model);
           return true;
         },
-        onAgent: (agent) => selectAgent(agent),
+        onAgent: (agent) => pickAgent(agent),
         onConnect: connect,
         onCreate: () => props.onOpenRoster(coding() ? 'coder' : 'agent'),
         onEffort: rememberEffort,

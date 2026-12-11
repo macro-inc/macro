@@ -1374,7 +1374,7 @@ describe('agent-led new conversation', () => {
       repoBranch: 'feature/home',
     });
   });
-  it('offers only chat agents in Work and keeps the composer compact', async () => {
+  it('offers every agent in Work and keeps the composer compact', async () => {
     const send = page(true, [], false, [], 'chat');
     expect(
       screen.getByRole('heading', { name: 'What should we work on?' })
@@ -1382,7 +1382,8 @@ describe('agent-led new conversation', () => {
     expect(screen.queryByRole('button', { name: 'Repository' })).toBeNull();
     openAgents();
     expect(screen.getByText('Suggested')).toBeTruthy();
-    expect(screen.queryByRole('button', { name: /Cursor/ })).toBeNull();
+    // Coding agents are listed too; picking one switches to Code.
+    expect(screen.getByRole('button', { name: /Cursor/ })).toBeTruthy();
     fireEvent.keyDown(document, { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
