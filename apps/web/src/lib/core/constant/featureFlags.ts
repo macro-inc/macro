@@ -602,6 +602,12 @@ export const enableCrmSelectiveEmailContribution = defineFlag({
   key: 'enable-crm-selective-email-contribution',
 });
 
+// Opting in secondary and shared inboxes also requires the matching server
+// gate (`multi_inbox_available`).
+export const enableCrmMultiInbox = defineFlag({
+  key: 'enable-crm-multi-inbox',
+});
+
 // Internal rollout only. Lets a member make CRM companies and people they added
 // private, or Team again. Keep off in dev until making a record private retires
 // teammates' caches in batches.

@@ -21,14 +21,14 @@ const MAILBOX = {
   sharing: true,
 };
 
-function recording() {
+function recording(listed: Record<string, unknown>[] = [MAILBOX]) {
   const calls: Array<{ name: string; args: unknown }> = [];
   let detailReads = 0;
   const client = {
     storage: {
       listCrmSharedMailboxes: async () => {
         calls.push({ name: 'list', args: undefined });
-        return { data: [MAILBOX] };
+        return { data: listed };
       },
       previewCrmMailboxRemoval: async (args: unknown) => {
         calls.push({ name: 'preview', args });
@@ -167,6 +167,23 @@ describe('crm mailbox removal', () => {
     expect(mailbox?.inbox.id).toBe(LINK);
     expect(mailbox?.owner.id).toBe(MAILBOX.userId);
     expect(mailbox?.sharing).toBe(true);
+    expect(mailbox?.isSharedInbox).toBe(false);
+  });
+
+  test('maps isSharedInbox for promoted shared inboxes', async () => {
+    const sharedLink = '0192d1a0-0000-7000-8000-000000000099';
+    const { client } = recording([
+      {
+        linkId: sharedLink,
+        email: 'shared@example.com',
+        userId: 'macro|shared@example.com',
+        sharing: true,
+        isSharedInbox: true,
+      },
+    ]);
+    const [mailbox] = await new CrmSharedMailboxNamespace(client).list();
+    expect(mailbox?.inbox.id).toBe(sharedLink);
+    expect(mailbox?.isSharedInbox).toBe(true);
   });
 
   test('removes exactly the previewed records and returns handles to them', async () => {

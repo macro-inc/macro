@@ -11,8 +11,9 @@ import {
   recordedFirstPage,
 } from '@queries/soup/graphql/first-page-golden';
 import type { useSoupItemsQuery } from '@queries/soup/items';
+import type { SoupInitialInput } from '@service-storage/graphql/generated/graphql';
 import fc from 'fast-check';
-import { createRoot, createSignal } from 'solid-js';
+import { createComputed, createMemo, createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { buildCrmActivitySoupInput } from './activity-options';
 import {
@@ -282,6 +283,184 @@ describe('CRM email list inputs', () => {
       );
     }
   );
+
+  it('matches all own connected mailboxes in Me view when multiple ownLinkIds are supplied', () => {
+    const secondary = '00000000-0000-4000-8000-0000000000a2';
+    const input = companyEmailsSoupInput(companyScope(['example.com']), {
+      view: 'me',
+      signalView: 'all',
+      primaryLinkId: LINK_ID,
+      ownLinkIds: [LINK_ID, secondary],
+    });
+    expect(expectScopeCarriesTree(input)).toBe(1);
+    const leaves = literals(input.filters?.emailFilter?.tree);
+    expect(leaves).toContainEqual({ owner: LINK_ID });
+    expect(leaves).toContainEqual({ owner: secondary });
+    expect(input.filters?.emailFilter?.tree).toMatchObject({
+      and: {
+        left: {
+          or: {
+            left: { literal: { owner: LINK_ID } },
+            right: { literal: { owner: secondary } },
+          },
+        },
+      },
+    });
+
+    // Single ownLinkId produces the exact same shape as primaryLinkId alone.
+    expect(
+      companyEmailsSoupInput(companyScope(['example.com']), {
+        view: 'me',
+        signalView: 'all',
+        primaryLinkId: LINK_ID,
+        ownLinkIds: [LINK_ID],
+      })
+    ).toEqual(
+      companyEmailsSoupInput(companyScope(['example.com']), {
+        view: 'me',
+        signalView: 'all',
+        primaryLinkId: LINK_ID,
+      })
+    );
+  });
+
+  it('bounds owner OR terms, page limit, and re-reads across N=100 and 2N=200 account rows', () => {
+    const secondary = '00000000-0000-4000-8000-0000000000a2';
+    const tertiary = '00000000-0000-4000-8000-0000000000a3';
+    const sameLinkIds = (
+      left: readonly string[] | undefined,
+      right: readonly string[] | undefined
+    ) =>
+      left === right ||
+      (!!left &&
+        !!right &&
+        left.length === right.length &&
+        left.every((id, index) => id === right[index]));
+
+    const measure = (totalThreads: number, unrelatedSharedLinks: number) =>
+      createRoot((dispose) => {
+        const [links, setLinks] = createSignal([
+          { id: LINK_ID, macro_id: 'viewer', needs_reauth: false },
+          { id: secondary, macro_id: 'viewer', needs_reauth: false },
+          ...Array.from({ length: unrelatedSharedLinks }, (_, i) => ({
+            id: `00000000-0000-4000-8000-0000000009${String(i).padStart(2, '0')}`,
+            macro_id: 'shared-owner',
+            needs_reauth: false,
+          })),
+        ]);
+        const ownLinkIds = createMemo(
+          () =>
+            links()
+              .filter((link) => link.macro_id === 'viewer')
+              .map((link) => link.id),
+          undefined,
+          { equals: sameLinkIds }
+        );
+
+        const observed: SoupInitialInput[] = [];
+        const fakeSoupQuery: typeof useSoupItemsQuery = (input, options) => {
+          createComputed(() => {
+            if (options?.()?.enabled === false) return;
+            const current = input();
+            if (current && 'limit' in current) observed.push(current);
+          });
+          const limit = () => {
+            const current = input();
+            return current && 'limit' in current ? (current.limit ?? 100) : 100;
+          };
+          return {
+            get data() {
+              return {
+                entities: Array.from(
+                  { length: Math.min(totalThreads, limit()) },
+                  () => ({}) as never
+                ),
+                groups: undefined,
+              };
+            },
+            error: null,
+            isPending: false,
+            isLoading: false,
+            isFetching: false,
+            isPlaceholderData: false,
+            isFetchingNextPage: false,
+            isFetchNextPageError: false,
+            isEnabled: true,
+            hasNextPage: totalThreads > limit(),
+            hasPageData: true,
+            fetchNextPage: async () => {},
+            refetch: async () => {},
+            resetToInitialPage: () => {},
+            refresh: async () => {},
+          };
+        };
+
+        const companyQuery = useCompanyEmailsQuery(
+          fakeSoupQuery,
+          () => companyScope(['example.com']),
+          () => 'me',
+          () => 'all',
+          () => LINK_ID,
+          100,
+          ownLinkIds
+        );
+        const contactPreview = useContactEmailsQuery(
+          fakeSoupQuery,
+          () => contactScope(['buyer@example.com']),
+          () => 'me',
+          () => 'all',
+          () => LINK_ID,
+          5,
+          ownLinkIds
+        );
+
+        const initialReads = observed.length;
+        // Unrelated write: shared/other links update without changing viewer's own link IDs.
+        setLinks((prev) => [
+          ...prev.map((link) => ({ ...link })),
+          {
+            id: '00000000-0000-4000-8000-0000000009ff',
+            macro_id: 'other-member',
+            needs_reauth: true,
+          },
+        ]);
+        const readsAfterUnrelatedWrite = observed.length - initialReads;
+
+        // One-row update to viewer's own connected personal links re-reads each active query once.
+        const beforeOwnUpdate = observed.length;
+        setLinks((prev) => [
+          ...prev,
+          { id: tertiary, macro_id: 'viewer', needs_reauth: false },
+        ]);
+        const readsAfterOwnUpdate = observed.length - beforeOwnUpdate;
+
+        const ownerLeaves = literals(
+          observed[0]?.filters?.emailFilter?.tree
+        ).filter(
+          (leaf) => typeof leaf === 'object' && leaf !== null && 'owner' in leaf
+        );
+        const result = {
+          ownerTerms: ownerLeaves.length,
+          companyReturned: companyQuery.data?.entities.length ?? 0,
+          previewReturned: contactPreview.data?.entities.length ?? 0,
+          readsAfterUnrelatedWrite,
+          readsAfterOwnUpdate,
+        };
+        dispose();
+        return result;
+      });
+
+    const atN = measure(100, 5);
+    const at2N = measure(200, 10);
+    expect(atN).toEqual({
+      ownerTerms: 2,
+      companyReturned: 100,
+      previewReturned: 5,
+      readsAfterUnrelatedWrite: 0,
+      readsAfterOwnUpdate: 2,
+    });
+    expect(at2N).toEqual(atN);
+  });
 });
 
 describe('CRM scopes', () => {

@@ -33,18 +33,53 @@ function consentFromResponse(
   data: Pick<
     CrmEmailConsentResponse,
     'enabled' | 'mailbox_email' | 'mailbox_link_id'
-  >
+  > & { shared_link_ids?: string[] }
 ): EmailConsent {
   return {
     enabled: data.enabled,
     mailboxEmail: data.mailbox_email ?? null,
     mailboxLinkId: data.mailbox_link_id ?? null,
+    sharedLinkIds: data.shared_link_ids ?? [],
   };
+}
+
+function sharedLinkIdsFromSettings(data: CrmEmailPrivacyResponse): string[] {
+  const own = (data.mailboxes ?? [])
+    .filter((m) => m.enabled)
+    .map((m) => m.link_id);
+  const shared = (data.shared_inboxes ?? [])
+    .filter((s) => s.enabled && s.is_connected)
+    .map((s) => s.link_id);
+  const ids = [...new Set([...own, ...shared])];
+  if (ids.length === 0 && data.enabled && data.mailbox_link_id) {
+    return [data.mailbox_link_id];
+  }
+  return ids;
 }
 
 function fromResponse(data: CrmEmailPrivacyResponse): EmailPrivacy {
   return {
-    ...consentFromResponse(data),
+    enabled: data.enabled,
+    mailboxEmail: data.mailbox_email ?? null,
+    mailboxLinkId: data.mailbox_link_id ?? null,
+    mailboxes: (data.mailboxes ?? []).map((m) => ({
+      linkId: m.link_id,
+      emailAddress: m.email_address,
+      isPrimary: m.is_primary,
+      enabled: m.enabled,
+      mode: m.mode,
+      canEnable: m.can_enable,
+    })),
+    sharedInboxes: (data.shared_inboxes ?? []).map((s) => ({
+      linkId: s.link_id,
+      emailAddress: s.email_address,
+      enabled: s.enabled,
+      mode: s.mode,
+      isConnected: s.is_connected,
+      canManage: s.can_manage,
+      canStop: s.can_stop,
+    })),
+    multiInboxAvailable: data.multi_inbox_available ?? false,
     teamDomains: data.team_domains,
     personalDomains: data.personal_domains,
     teamDomainWarnings: data.team_domain_warnings ?? {},
@@ -171,11 +206,11 @@ export function createEmailPrivacyMutation(
           if ('thread_id' in change) {
             span.setAttr('entity.id', change.thread_id);
           }
+          let raw: CrmEmailPrivacyResponse;
           let data: EmailPrivacy;
           try {
-            data = fromResponse(
-              await throwOnErr(() => deps.privacy.update(change))
-            );
+            raw = await throwOnErr(() => deps.privacy.update(change));
+            data = fromResponse(raw);
           } catch (error) {
             span.error('CRM email privacy update failed');
             throw error;
@@ -194,6 +229,7 @@ export function createEmailPrivacyMutation(
               enabled: data.enabled,
               mailboxEmail: data.mailboxEmail,
               mailboxLinkId: data.mailboxLinkId,
+              sharedLinkIds: sharedLinkIdsFromSettings(raw),
             });
           }
           if (threadChange) {
@@ -276,7 +312,9 @@ export function createEmailPrivacySource(
   teamId: Accessor<string | undefined>,
   userId: Accessor<string | undefined>,
   /** The app's primary email link, which changes when a mailbox is linked. */
-  primaryLinkId: Accessor<string | undefined>
+  primaryLinkId: Accessor<string | undefined>,
+  /** All of the app's connected email links for the viewer, when available. */
+  connectedLinkIds?: Accessor<readonly string[]>
 ) {
   const query = useQuery(
     () => emailPrivacyOptions(deps, teamId(), userId()),
@@ -285,14 +323,31 @@ export function createEmailPrivacySource(
 
   // A mailbox linked in place (native OAuth, no page reload) leaves these
   // settings and the policy view cached without it. Reread both once per new
-  // primary link the settings don't report yet. This never changes consent.
+  // link the settings don't report yet. This never changes consent.
   let reread: string | undefined;
   createEffect(() => {
-    const linkId = primaryLinkId();
-    const reported = query.isSuccess ? query.data.mailboxLinkId : linkId;
-    if (!linkId || reported === linkId || reread === linkId) return;
+    const primary = primaryLinkId();
+    const extra = connectedLinkIds?.() ?? [];
+    const expected = primary
+      ? extra.includes(primary)
+        ? extra
+        : [primary, ...extra]
+      : extra;
+    if (expected.length === 0 || !query.isSuccess) return;
 
-    reread = linkId;
+    const reportedIds = new Set<string>();
+    if (query.data.mailboxLinkId) reportedIds.add(query.data.mailboxLinkId);
+    for (const mailbox of query.data.mailboxes) reportedIds.add(mailbox.linkId);
+    for (const shared of query.data.sharedInboxes)
+      reportedIds.add(shared.linkId);
+
+    const missing = expected.filter((id) => !reportedIds.has(id)).sort();
+    if (missing.length === 0) return;
+
+    const signature = missing.join(',');
+    if (reread === signature) return;
+
+    reread = signature;
     fireAndForget(
       deps.client.invalidateQueries({ queryKey: crmKeys.emailPrivacy._def }),
       'crm'

@@ -1189,10 +1189,19 @@ visibility badge. It describes record access, not email contribution; archived
 records also retain their separate **Archived** status. A company’s **Email blocked** action opens the Blocked domains section in CRM settings and focuses its add field when a team domain block or legacy veto applies. A person whose company has the legacy sync veto shows **Email blocked**; a personal-address veto never blocks other senders on the same provider.
 
 CRM access does not require contributing email. The banner **Your emails aren’t
-contributing to CRM** opens **Review and opt in**. The dialog's **Your email
-contribution** row shows the exact connected primary mailbox and its status,
-with **Share my emails with CRM** (or **Stop sharing my emails**) beside it; on
-phones the button wraps under the status. The line above the row says what
+contributing to CRM** shows while none of the member's own connected mailboxes
+contributes and opens **Review and opt in**. By default, **Your email
+contribution** shows the connected primary mailbox and its status, with **Share
+my emails with CRM** (or **Stop sharing my emails**) beside it; on phones the
+button wraps under the status. When `enable-crm-multi-inbox` and the server's
+`multi_inbox_available` gate are both on (or an additional personal mailbox is
+already shared after a flag rollback), **Your email contribution** lists one row
+per connected personal mailbox with **Share** / **Stop sharing** per row, and
+team admins or owners also see **Shared inboxes** below it (without subtext) for
+promoted shared inboxes they are connected to or that are already enrolled for
+the team; any team admin or owner can stop an enrolled shared inbox even when
+not connected to it. **Shared mailboxes** badges promoted shared inboxes with
+`Shared inbox · <status>`. The line above **Your email contribution** says what
 opting in shares and asks the member to review **Blocked domains** and
 **My blocked domains**, below it, first. Opt-in shares full content from all available
 historical and future messages, excluding blocked threads. The same controls
@@ -1201,11 +1210,11 @@ changed or reconnecting mailbox requires a fresh review; a disconnected mailbox
 cannot opt in. While sharing is off and no mailbox is linked, the row reads
 **No email connected** with a **Connect email** button. It closes the privacy
 dialog, if one is open, and opens the app's add-inbox provider picker; in
-**Settings > CRM** it opens the picker directly. Once the mailbox links, even in
-place without a reload, the row shows it with sharing still off until the
+**Settings > CRM** it opens the picker directly. Once a personal mailbox links, even in
+place without a reload, the view rereads settings and shows it with sharing still off until the
 member opts in.
 
-When selective contribution is enabled, the contribution row holds **Change**
+When selective contribution is enabled, a single-mailbox overview holds **Change**
 and, while sharing, **Stop sharing my emails**. **Change** opens **Change email
 sharing**, which lists **Selected by rules**, **All eligible email**, and
 **Sharing off**, marks the option in use **Current** without an action button,
@@ -1213,7 +1222,11 @@ and keeps **Review and opt in** reachable only when switching to all eligible
 email. **Sharing rules** sits below **Your email contribution** and above the
 blocked domains and excluded threads only while sharing is selected by rules;
 in all-mail and off modes it is hidden, and **History** appears in **Your email
-contribution** when history exists (or failed to load). **Edit JSON**,
+contribution** when history exists (or failed to load).
+In multi-inbox mode, each manageable row holds **Change** (and **Stop sharing**
+while active), omitting the standalone overview rules card and instead showing
+that mailbox's active rules, **History**, and **Preview counts** on its
+per-mailbox **Change email sharing** page (`link_id`-scoped). **Edit**,
 **Preview counts**, and **History** open separate settings pages, including inside
 the phone settings sheet. Opening these pages never initializes consent.
 **Save and share** validates the JSON first and shows server validation problems,
@@ -1258,11 +1271,14 @@ reads **Stopping sharing…** (with **Primary mailbox · Stopping sharing…** i
 selective mode), the editor's notices (**Rules saved…**, rule warnings,
 errors) are hidden until the stop settles, and the button reads **Stopping…**,
 keeping the row out of **Sharing off** until the server confirms and restoring
-the active sharing state if the request fails. Once confirmed, **Stop sharing
-my emails** opens **Email sharing stopped** and then offers to remove what only
-it added (below); with **Keep**, company/contact records, references, pipelines
-and archive state remain intact.
-Both **Team** and **Me** email tabs honor consent and exclusions; normal inbox
+the active sharing state if the request fails. In multi-inbox mode a mailbox
+row's **Stop sharing** reads **Stopping…** the same way. Once confirmed, **Stop
+sharing my emails** opens **Email sharing stopped** and then offers to remove
+what only it added (below); with **Keep**, company/contact records, references,
+pipelines and archive state remain intact.
+Both **Team** and **Me** email tabs honor consent and exclusions; when
+`enable-crm-multi-inbox` is active, **Me** matches all of the viewer's own
+connected personal mailboxes rather than only their primary link. Normal inbox
 access remains available.
 
 The **Email sync** section retains **Keep personal emails out** (on by default).
@@ -1283,9 +1299,10 @@ in CRM settings and the privacy
 dialog. Any member adds a domain; only admins and owners remove one. Blocking
 or unblocking never archives or restores records.
 
-Blocking a domain equal to or above an affected connected primary mailbox's
-domain is refused. Team exclusions protect every member's primary mailbox;
-personal exclusions protect your own. The reason appears below the input,
+Blocking a domain equal to or above an affected mailbox's domain is refused:
+team exclusions protect every member's primary mailbox plus any opted-in
+secondary or enrolled promoted shared inbox, while personal exclusions protect
+your own primary and opted-in secondary mailboxes. The reason appears below the input,
 which keeps the typed domain for correction. Company-domain reasons explain
 that colleagues on the mailbox's own domain are already excluded from CRM;
 personal-provider reasons explain only that the block would hide all of the
@@ -1401,13 +1418,16 @@ These controls require `enable-crm-thread-exclusions`, on for everyone in
 PostHog since 2026-12-03. The API refuses set/clear while the flag is
 unavailable or disabled.
 
-Open a thread from your contributed mailbox and choose **Exclude thread from CRM**
+Open a thread from one of your own contributed personal mailboxes (primary or
+opted-in secondary; promoted shared inboxes do not carry personal thread
+exclusions) and choose **Exclude thread from CRM**
 beside sharing in its menu (the title menu on desktop, the thread menu on phone).
 An excluded thread offers **Remove from excluded threads** there, even after
 mailbox sharing is turned off. The menu disables exclusion with a reason for another member’s thread, an unshared
 mailbox, or unavailable privacy state. The phone header keeps its existing
 title and Info controls. This stops
-sharing your copy through CRM, including mail already contributed, on the next
+sharing your copies through CRM, in every mailbox you share (matched by the
+conversation's first message), including mail already contributed, on the next
 CRM read. It does not remove the email from your mailbox. Another consenting
 teammate's copy of the same conversation may still appear, including the same
 messages. Separately granted thread access is also unaffected.

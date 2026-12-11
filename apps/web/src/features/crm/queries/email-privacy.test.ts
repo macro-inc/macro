@@ -378,6 +378,7 @@ it('reads narrow consent and shares privacy updates without replacing full setti
     enabled: true,
     mailboxEmail: 'person@example.com',
     mailboxLinkId: null,
+    sharedLinkIds: [],
   });
   expect(h.source.query.data?.teamDomains).toEqual([]);
   const withdrawn = { ...settings, enabled: false };
@@ -760,4 +761,105 @@ it('cancels a private-subject read across login and never caches it for the prev
   await waitFor(() => expect(list.isSuccess).toBe(true));
   expect(list.data?.threads[0].subject).toBe('Current private subject');
   expect(h.client.getQueryData(oldKey)).toBeUndefined();
+});
+
+it('projects sharedLinkIds from own and connected shared mailboxes on mutation', async () => {
+  const h = mount({
+    enabled: false,
+    mailbox_link_id: 'link-primary',
+    mailboxes: [
+      {
+        link_id: 'link-primary',
+        email_address: 'person@example.com',
+        is_primary: true,
+        enabled: false,
+        mode: 'all',
+        can_enable: true,
+      },
+      {
+        link_id: 'link-secondary',
+        email_address: 'alt@example.org',
+        is_primary: false,
+        enabled: false,
+        mode: 'all',
+        can_enable: true,
+      },
+    ],
+  });
+  await signIn(h);
+  let consent!: ReturnType<typeof h.createConsent>;
+  createRoot((dispose) => {
+    cleanups.push(dispose);
+    consent = h.createConsent();
+  });
+  await waitFor(() => expect(consent.isSuccess).toBe(true));
+
+  const updated: CrmEmailPrivacyResponse = {
+    ...settings,
+    enabled: false,
+    mailbox_link_id: 'link-primary',
+    multi_inbox_available: true,
+    mailboxes: [
+      {
+        link_id: 'link-primary',
+        email_address: 'person@example.com',
+        is_primary: true,
+        enabled: false,
+        mode: 'all',
+        can_enable: true,
+      },
+      {
+        link_id: 'link-secondary',
+        email_address: 'alt@example.org',
+        is_primary: false,
+        enabled: true,
+        mode: 'all',
+        can_enable: true,
+      },
+    ],
+    shared_inboxes: [
+      {
+        link_id: 'link-shared-connected',
+        email_address: 'support@example.com',
+        enabled: true,
+        mode: 'all',
+        is_connected: true,
+        can_manage: true,
+        can_stop: true,
+      },
+      {
+        link_id: 'link-shared-unconnected',
+        email_address: 'ops@example.net',
+        enabled: true,
+        mode: 'all',
+        is_connected: false,
+        can_manage: false,
+        can_stop: true,
+      },
+    ],
+  };
+  h.privacy.update.mockResolvedValue(ok(updated));
+  h.privacy.get.mockResolvedValue(ok(updated));
+  h.privacy.getConsent.mockResolvedValue(
+    ok({
+      enabled: false,
+      mailbox_email: 'person@example.com',
+      mailbox_link_id: 'link-primary',
+      shared_link_ids: ['link-secondary', 'link-shared-connected'],
+    })
+  );
+
+  await h.source.update.mutateAsync({
+    action: 'set_consent',
+    enabled: true,
+    link_id: 'link-secondary',
+  });
+  await waitFor(() =>
+    expect(consent.data?.sharedLinkIds).toEqual([
+      'link-secondary',
+      'link-shared-connected',
+    ])
+  );
+  expect(h.source.query.data?.multiInboxAvailable).toBe(true);
+  expect(h.source.query.data?.sharedInboxes).toHaveLength(2);
 });

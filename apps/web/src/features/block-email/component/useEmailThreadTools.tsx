@@ -110,8 +110,9 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
   const soup = useMaybeSoup();
   const preview = useMaybePreviewPanel();
   const linksQuery = useEmailLinksQuery();
+  const userId = useUserId();
   const moveToProjectAction = makeMoveToProjectAction({
-    userId: useUserId(),
+    userId,
   });
 
   const isInvite = () => {
@@ -125,9 +126,19 @@ export function useEmailThreadTools(props: EmailThreadToolsOptions) {
     if (!thread || !queryReadyGate(linksQuery)) return false;
     return linksQuery.data.links.some((link) => link.id === thread.link_id);
   };
+  // Per-thread CRM exclusions apply to a member's own primary or secondary
+  // mailboxes, not promoted shared inboxes whose macro_id is dedicated.
+  const isOwnPersonalMailbox = () => {
+    const thread = emailCtx.thread();
+    const uid = userId();
+    if (!thread || !uid || !queryReadyGate(linksQuery)) return false;
+    return linksQuery.data.links.some(
+      (link) => link.id === thread.link_id && link.macro_id === uid
+    );
+  };
   const crmPrivacy = useThreadExclusionAction(
     () => props.id,
-    isOwnThread,
+    isOwnPersonalMailbox,
     () => emailCtx.thread()?.link_id
   );
 

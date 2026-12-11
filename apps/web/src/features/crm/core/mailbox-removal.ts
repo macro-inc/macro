@@ -1,11 +1,12 @@
 import { t } from '@app/lib/i18n';
 
-/** A mailbox that shares, or has shared, a member's email with the team's CRM. */
+/** A mailbox that shares, or has shared, email with the team's CRM. */
 export type SharedMailbox = {
   linkId: string;
   email: string;
   userId: string;
   sharing: boolean;
+  isSharedInbox?: boolean;
 };
 
 /** What removing what only one mailbox added would take. */

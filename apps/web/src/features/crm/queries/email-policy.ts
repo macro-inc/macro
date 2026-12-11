@@ -45,27 +45,29 @@ export function createThreadRuleName(
 
 function scopeKey(
   account: QueryAccount | undefined,
-  teamId: string | undefined
+  teamId: string | undefined,
+  linkId?: string
 ) {
   return account && teamId
-    ? JSON.stringify([account.userId, account.session, teamId])
+    ? JSON.stringify([account.userId, account.session, teamId, linkId ?? null])
     : undefined;
 }
 
 function policyOptions(
   deps: Dependencies,
   account: QueryAccount | undefined,
-  teamId: string | undefined
+  teamId: string | undefined,
+  linkId?: string
 ) {
   return queryOptions({
-    queryKey: crmKeys.emailPolicy(scopeKey(account, teamId)).queryKey,
+    queryKey: crmKeys.emailPolicy(scopeKey(account, teamId, linkId)).queryKey,
     enabled: !!account && !!teamId,
     staleTime: 0,
     gcTime: 0,
     retry: false,
     queryFn: async ({ signal }) => {
       assertQueryAccount(account);
-      const value = await throwOnErr(() => deps.policy.get(signal));
+      const value = await throwOnErr(() => deps.policy.get(signal, linkId));
       signal.throwIfAborted();
       assertQueryAccount(account);
       return value;
@@ -77,7 +79,8 @@ function previewOptions(
   deps: Dependencies,
   account: QueryAccount | undefined,
   scope: string | undefined,
-  active: boolean
+  active: boolean,
+  linkId?: string
 ) {
   return queryOptions({
     queryKey: crmKeys.emailPolicyPreview(scope).queryKey,
@@ -87,7 +90,7 @@ function previewOptions(
     retry: false,
     queryFn: async ({ signal }) => {
       assertQueryAccount(account);
-      const value = await throwOnErr(() => deps.policy.preview(signal));
+      const value = await throwOnErr(() => deps.policy.preview(signal, linkId));
       signal.throwIfAborted();
       assertQueryAccount(account);
       return value;
@@ -107,7 +110,8 @@ function historyOptions(
   deps: Dependencies,
   account: QueryAccount | undefined,
   scope: string | undefined,
-  before?: string
+  before?: string,
+  linkId?: string
 ) {
   return queryOptions({
     queryKey: crmKeys.emailPolicyHistory(scope, before).queryKey,
@@ -115,7 +119,9 @@ function historyOptions(
     retry: false,
     queryFn: async ({ signal }) => {
       assertQueryAccount(account);
-      const value = await throwOnErr(() => deps.policy.history(before, signal));
+      const value = await throwOnErr(() =>
+        deps.policy.history(before, signal, linkId)
+      );
       signal.throwIfAborted();
       assertQueryAccount(account);
       return value;
@@ -127,7 +133,8 @@ function revisionOptions(
   deps: Dependencies,
   account: QueryAccount | undefined,
   scope: string | undefined,
-  revision: number
+  revision: number,
+  linkId?: string
 ) {
   return queryOptions({
     queryKey: crmKeys.emailPolicyRevision(scope, revision).queryKey,
@@ -136,7 +143,7 @@ function revisionOptions(
     queryFn: async ({ signal }) => {
       assertQueryAccount(account);
       const value = await throwOnErr(() =>
-        deps.policy.revision(revision, signal)
+        deps.policy.revision(revision, signal, linkId)
       );
       signal.throwIfAborted();
       assertQueryAccount(account);
@@ -148,14 +155,16 @@ function revisionOptions(
 export function createEmailPolicySource(
   deps: Dependencies,
   teamId: Accessor<string | undefined>,
-  userId: Accessor<string | undefined>
+  userId: Accessor<string | undefined>,
+  linkId?: Accessor<string | undefined>
 ): EmailPolicySource {
   const account = () => captureQueryAccount(userId());
-  const scope = () => scopeKey(account(), teamId());
+  const targetLinkId = () => linkId?.();
+  const scope = () => scopeKey(account(), teamId(), targetLinkId());
   const abort = new AbortController();
   onCleanup(() => abort.abort());
   const query = useQuery(
-    () => policyOptions(deps, account(), teamId()),
+    () => policyOptions(deps, account(), teamId(), targetLinkId()),
     () => deps.client
   );
   const change = useMutation(
@@ -172,10 +181,17 @@ export function createEmailPolicySource(
           Telemetry.span('crm.email_policy.change', async (span) => {
             const owner = account();
             const ownerScope = scope();
+            const resolvedLinkId = command.link_id ?? targetLinkId();
             assertQueryAccount(owner);
             abort.signal.throwIfAborted();
             span.setAttr('crm.policy.action', command.change.action);
-            const result = await throwOnErr(() => deps.policy.replace(command));
+            const result = await throwOnErr(() =>
+              deps.policy.replace(
+                resolvedLinkId
+                  ? { ...command, link_id: resolvedLinkId }
+                  : command
+              )
+            );
             // A saved operation stays successful even if refreshing a reader fails.
             // Never publish its result or feedback into a replacement account/team.
             if (ownerScope !== scope() || abort.signal.aborted) return result;
@@ -237,17 +253,22 @@ export function createEmailPolicySource(
     },
     createPreview: (active) =>
       useQuery(
-        () => previewOptions(deps, account(), scope(), active()),
+        () =>
+          previewOptions(deps, account(), scope(), active(), targetLinkId()),
         () => deps.client
       ),
     read: () =>
       catchToResult(() =>
-        deps.client.fetchQuery(policyOptions(deps, account(), teamId()))
+        deps.client.fetchQuery(
+          policyOptions(deps, account(), teamId(), targetLinkId())
+        )
       ),
     validate: (json) =>
       catchToResult(async () => {
         assertQueryAccount(account());
-        return throwOnErr(() => deps.policy.validate(json, abort.signal));
+        return throwOnErr(() =>
+          deps.policy.validate(json, abort.signal, targetLinkId())
+        );
       }),
     change: (command) => {
       const parent = Telemetry.captureContext();
@@ -255,16 +276,22 @@ export function createEmailPolicySource(
     },
     preview: () =>
       catchToResult(() =>
-        deps.client.fetchQuery(previewOptions(deps, account(), scope(), true))
+        deps.client.fetchQuery(
+          previewOptions(deps, account(), scope(), true, targetLinkId())
+        )
       ),
     startPreview: (input) =>
       catchToResult(async () => {
         const ownerScope = scope();
         const generation = cacheSessionGeneration.capture();
+        const resolvedLinkId = input.link_id ?? targetLinkId();
         assertQueryAccount(account());
         const value = await throwOnErr(() =>
           Telemetry.span('crm.email_policy.preview', () =>
-            deps.policy.startPreview(input, abort.signal)
+            deps.policy.startPreview(
+              resolvedLinkId ? { ...input, link_id: resolvedLinkId } : input,
+              abort.signal
+            )
           )
         );
         if (
@@ -290,16 +317,20 @@ export function createEmailPolicySource(
     cancelPreview: (id) =>
       catchToResult(async () => {
         assertQueryAccount(account());
-        return throwOnErr(() => deps.policy.cancelPreview(id, abort.signal));
+        return throwOnErr(() =>
+          deps.policy.cancelPreview(id, abort.signal, targetLinkId())
+        );
       }),
     history: (before) =>
       catchToResult(() =>
-        deps.client.fetchQuery(historyOptions(deps, account(), scope(), before))
+        deps.client.fetchQuery(
+          historyOptions(deps, account(), scope(), before, targetLinkId())
+        )
       ),
     revision: (revision) =>
       catchToResult(() =>
         deps.client.fetchQuery(
-          revisionOptions(deps, account(), scope(), revision)
+          revisionOptions(deps, account(), scope(), revision, targetLinkId())
         )
       ),
   };

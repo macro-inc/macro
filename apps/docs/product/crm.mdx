@@ -6,7 +6,7 @@ description: "Contact and company records built automatically from your team's e
 
 <GuideGraphic kind="crm" label="A customer record stays connected to the team conversation." />
 
-Team members start with CRM access. Each person decides whether their own mailbox feeds Customers; using company and person records does not require sharing email. In **Settings → CRM**, review **Blocked domains** and **My blocked domains**, then choose **Share my emails with CRM**. This shares eligible past and future email from your primary mailbox. The **Review and opt in** banner opens the same controls. To take one mailbox's records back out, see [Stop sharing a mailbox](#stop-sharing-a-mailbox).
+Team members start with CRM access. Each person decides whether their own mailboxes feed Customers; using company and person records does not require sharing email. In **Settings → CRM**, review **Blocked domains** and **My blocked domains**, then choose **Share my emails with CRM** (or **Share** beside a connected mailbox). Sharing starts off for every mailbox you connect. Team admins and owners connected to a shared inbox can also enroll it under **Shared inboxes** in **Settings → CRM**. The **Review and opt in** banner opens the same controls. To take one mailbox's records back out, see [Stop sharing a mailbox](#stop-sharing-a-mailbox).
 
 Watch a 1:26 walkthrough of Macro CRM.
 
@@ -14,7 +14,7 @@ Watch a 1:26 walkthrough of Macro CRM.
 
 ## How email fills the CRM
 
-After you opt in, CRM reads the account marked **Primary** in **Settings → Email**. A second account you connect does not. Mail you send from the primary account to someone outside that account's domain creates a contact, and everyone at that domain shares one company. Mail you only receive does not create a company. Once the company exists, later mail moves **Last Interaction**, including replies and other people at that domain. Generic tool, vendor, and bulk-mail domains (including their sending subdomains) are left out. Automated no-reply and notification addresses are left out too.
+After you opt in, CRM reads eligible past and future mail from the mailboxes you chose to share. You can opt in each connected mailbox separately. A team admin or owner connected to a shared inbox can enroll it for the team under **Shared inboxes**. Mail sent from a shared mailbox to someone outside that mailbox's domain creates a contact, and everyone at that domain shares one company. Your own connected addresses never become contacts. Mail you only receive does not create a company. Once the company exists, later mail moves **Last Interaction**, including replies and other people at that domain. Generic tool, vendor, and bulk-mail domains (including their sending subdomains) are left out. Automated no-reply and notification addresses are left out too.
 
 Members who opt in feed the same Customers. Two people emailing someone at one company produce one company and one contact. The name saved first stays. Teammates with CRM access can read eligible shared threads. A thread only between people at your own email domain isn't shared, and addresses on unsent drafts don't count. Macro's own sign-in emails are never shared or shown on records. Blocking email leaves existing company and person records in place.
 
@@ -120,11 +120,11 @@ When CRM access controls are available, a team admin or owner can turn off a mem
 
 ## Keep one thread out
 
-To keep one conversation out of Customers while your mailbox keeps sharing, open the thread and choose **Exclude thread from CRM** in its menu. Your copy stops being shared, including mail it already added. A teammate's copy of the same conversation can still appear, and companies and people stay. **Excluded threads** in **Settings → CRM** lists them, and **Remove** shares a thread again.
+To keep one conversation out of Customers while your mailbox keeps sharing, open the thread and choose **Exclude thread from CRM** in its menu. It stops being shared from any of your mailboxes, including mail already added. A teammate's copy of the same conversation can still appear, and companies and people stay. **Excluded threads** in **Settings → CRM** lists them, and **Remove** shares a thread again.
 
 ## Stop sharing a mailbox
 
-To stop your mailbox feeding Customers, press **Stop sharing my emails** in **Settings → CRM**. While Macro stops sharing, the row shows **Stopping sharing…** until the change is confirmed. If your mailbox added companies or people no one else's did, Macro then asks whether to also remove them, with their counts. **Remove** takes them out of Customers. **Keep** leaves them. When nothing qualifies, or you don't have access to Customers, Macro asks nothing.
+To stop a mailbox feeding Customers, press **Stop sharing my emails** (or **Stop sharing** beside that mailbox) in **Settings → CRM**. Any team admin or owner can also stop an enrolled shared inbox under **Shared inboxes**. While Macro stops sharing, the row shows **Stopping sharing…** until the change is confirmed. If that mailbox added companies or people no one else's did, Macro then asks whether to also remove them, with their counts. **Remove** takes them out of Customers. **Keep** leaves them. When nothing qualifies, or you don't have access to Customers, Macro asks nothing.
 
 Only your mailbox added a person when your mailbox is the only place Customers found them. It added a company when every person at it is such a person. Anything someone worked on stays, along with its people: a record anyone edited, commented on, put in a pipeline, or created by hand, and a company in Customers whose email sharing was disabled. So does anything another mailbox also found. An archived company stays too, with its people: archiving is how a team keeps a company out of Customers, and only an owner or admin can undo it. Archived people without a company follow the same rules as everyone else.
 

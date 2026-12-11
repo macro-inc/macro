@@ -145,6 +145,7 @@ function sharedMailboxesOptions(
           email: mailbox.email,
           userId: mailbox.userId,
           sharing: mailbox.sharing,
+          isSharedInbox: mailbox.isSharedInbox ?? false,
         })
       ),
   });
@@ -334,6 +335,7 @@ export function createMailboxRemovalSource(
               email: preview.mailbox.email,
               userId: preview.mailbox.userId,
               sharing: preview.mailbox.sharing,
+              isSharedInbox: preview.mailbox.isSharedInbox ?? false,
             },
             companies: preview.companies,
             contacts: preview.contacts,

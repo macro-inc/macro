@@ -17,6 +17,7 @@ import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
 import {
   enableCrmLists,
+  enableCrmMultiInbox,
   enableCrmPhoneNumbers,
 } from '@core/constant/featureFlags';
 import { useSettingsState } from '@core/constant/SettingsState';
@@ -32,7 +33,7 @@ import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import type { EntityData } from '@entity';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
 import { useTagSets, useTagSetsReady } from '@property/tags/tag-sets-context';
-import { usePrimaryEmailLinkId } from '@queries/email/link';
+import { useEmailLinksQuery, usePrimaryEmailLinkId } from '@queries/email/link';
 import { queryReadyGate } from '@queries/gate';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { type SoupItemsQuery, useSoupItemsQuery } from '@queries/soup/items';
@@ -226,6 +227,47 @@ export function createAppCrmContext(): CrmContext {
   };
   onCleanup(holdRemoteCrmEdits(deps.client));
   const userId = useUserId();
+  const multiInboxFlag = useFeatureFlag(enableCrmMultiInbox);
+  const sameLinkIds = (
+    left: readonly string[] | undefined,
+    right: readonly string[] | undefined
+  ) =>
+    left === right ||
+    (!!left &&
+      !!right &&
+      left.length === right.length &&
+      left.every((id, index) => id === right[index]));
+  const useOwnEmailLinkIds = () => {
+    const linksQuery = useEmailLinksQuery();
+    return createMemo(
+      () => {
+        if (!multiInboxFlag().enabled || !queryReadyGate(linksQuery))
+          return undefined;
+        const uid = userId();
+        if (!uid) return undefined;
+        return (linksQuery.data.links ?? [])
+          .filter((link) => link.macro_id === uid)
+          .map((link) => link.id);
+      },
+      undefined,
+      { equals: sameLinkIds }
+    );
+  };
+  const useConnectedEmailLinkIds = () => {
+    const linksQuery = useEmailLinksQuery();
+    return createMemo(
+      () => {
+        if (!queryReadyGate(linksQuery)) return [];
+        const uid = userId();
+        if (!uid) return [];
+        return (linksQuery.data.links ?? [])
+          .filter((link) => link.macro_id === uid && !link.needs_reauth)
+          .map((link) => link.id);
+      },
+      undefined,
+      { equals: sameLinkIds }
+    );
+  };
   const layout = useSplitLayout();
   const panel = useSplitPanel();
   const createContext = useCreateContext();
@@ -244,12 +286,13 @@ export function createAppCrmContext(): CrmContext {
     phoneNumbers: useFeatureFlag(enableCrmPhoneNumbers),
     accessState: crmAccessState,
     retryAccess: crmAccessAuthority.refresh,
-    createEmailPolicy: () => {
+    createEmailPolicy: (linkId) => {
       const team = useCurrentTeamQuery();
       return createEmailPolicySource(
         { ...deps, policy: crmEmailPolicyClient },
         () => (team.isSuccess ? team.data?.team.id : undefined),
-        userId
+        userId,
+        linkId
       );
     },
     createMailboxRemoval: () => {
@@ -272,7 +315,8 @@ export function createAppCrmContext(): CrmContext {
         { ...deps, privacy: crmEmailPrivacyClient },
         () => (team.isSuccess ? team.data?.team.id : undefined),
         userId,
-        usePrimaryEmailLinkId()
+        usePrimaryEmailLinkId(),
+        useConnectedEmailLinkIds()
       );
     },
     registerTaskComposerRecord(source) {
@@ -329,7 +373,8 @@ export function createAppCrmContext(): CrmContext {
           scope,
           signal,
           usePrimaryEmailLinkId(),
-          pageSize
+          pageSize,
+          useOwnEmailLinkIds()
         )
       ),
     createContactEmails: (record, scope, signal, pageSize) =>
@@ -340,7 +385,8 @@ export function createAppCrmContext(): CrmContext {
           scope,
           signal,
           usePrimaryEmailLinkId(),
-          pageSize
+          pageSize,
+          useOwnEmailLinkIds()
         )
       ),
     openCreateItem: (kind) => fireAndForget(openCreateItem(kind), 'crm'),

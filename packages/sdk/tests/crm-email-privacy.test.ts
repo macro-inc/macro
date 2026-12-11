@@ -467,7 +467,9 @@ test('history is lazy, advances its cursor and fetches saved definitions only on
     kind: 'contact',
     contact: { id: 'hidden-contact' },
   });
-  expect(requests.at(-1)).toBe('/crm/email-privacy/policy/revisions/2');
+  expect(requests.at(-1)).toBe(
+    '/crm/email-privacy/policy/revisions/2?link_id=inbox',
+  );
   expect(JSON.stringify(events)).not.toContain('fixture');
 });
 
@@ -510,7 +512,7 @@ test('legacy gate-off withdrawal remains on the existing consent API', async () 
   expect(bodies).toEqual([{ action: 'set_consent', enabled: false }]);
   expect(paths).toEqual(['/crm/email-privacy']);
   await expect(macro.crm.emailPrivacy.setConsent(true)).rejects.toThrow(
-    'primary inbox',
+    'Choose an inbox',
   );
   expect(bodies).toHaveLength(1);
 });
@@ -576,4 +578,227 @@ test('private exceptions use mailbox-local handles and personal domain scope', a
   expect(requests.every((path) => path.includes('/crm/email-privacy'))).toBe(
     true,
   );
+});
+
+test('multi-inbox and shared-inbox operations forward link_id across policy, preview, history and consent', async () => {
+  const requests: string[] = [];
+  const bodies: unknown[] = [];
+  const sharedLink = '00000000-0000-4000-8000-0000000000aa';
+  const secondaryLink = '00000000-0000-4000-8000-0000000000bb';
+
+  const macro = client(async (request) => {
+    const url = new URL(request.url);
+    requests.push(`${request.method} ${url.pathname}${url.search}`);
+    if (request.method === 'PUT' || request.method === 'POST') {
+      bodies.push(await request.json());
+    }
+    if (url.pathname === '/crm/email-privacy/policy') {
+      if (request.method === 'GET') {
+        return Response.json({
+          ...policy,
+          owner_kind: 'shared',
+          link_id: sharedLink,
+          mailbox_email: 'shared@example.com',
+        });
+      }
+      return Response.json(outcome);
+    }
+    if (url.pathname === '/crm/email-privacy/policy/validate') {
+      return Response.json({
+        rules: { schema_version: 1, include: [] },
+        effect: 'ok',
+        broad_rule_indices: [],
+        inactive_rule_indices: [],
+      });
+    }
+    if (url.pathname === '/crm/email-privacy/policy/preview') {
+      return Response.json(preview);
+    }
+    if (url.pathname.startsWith('/crm/email-privacy/policy/preview/')) {
+      return new Response(null, { status: 204 });
+    }
+    if (url.pathname === '/crm/email-privacy/policy/history') {
+      return Response.json({
+        events: [
+          {
+            created_at: '2026-01-01T00:00:00Z',
+            link_id: sharedLink,
+            actor_user_id: 'user-admin',
+            policy_version: 4,
+            entry: {
+              action: 'rules_activated',
+              actor_kind: 'member',
+              event_id: 'evt-shared',
+              previous_revision: 1,
+              next_revision: 2,
+              details: {},
+            },
+          },
+        ],
+        next_cursor: null,
+      });
+    }
+    if (url.pathname.includes('/revisions/')) {
+      const revision = Number(url.pathname.split('/').at(-1));
+      return Response.json({
+        revision,
+        created_at: '2026-01-01T00:00:00Z',
+        link_id: sharedLink,
+        rules: { schema_version: 1, include: [] },
+      });
+    }
+    return Response.json({
+      ...privacy,
+      multi_inbox_available: true,
+      mailboxes: [
+        {
+          link_id: 'inbox',
+          email_address: 'member@example.com',
+          is_primary: true,
+          enabled: false,
+          mode: 'all',
+          can_enable: true,
+        },
+        {
+          link_id: secondaryLink,
+          email_address: 'alt@example.org',
+          is_primary: false,
+          enabled: true,
+          mode: 'selected',
+          can_enable: true,
+        },
+      ],
+      shared_inboxes: [
+        {
+          link_id: sharedLink,
+          email_address: 'shared@example.com',
+          enabled: true,
+          mode: 'all',
+          is_connected: true,
+          can_manage: true,
+          can_stop: true,
+        },
+      ],
+    });
+  });
+
+  const sharedInbox = macro.email.link(sharedLink);
+  const secondaryInbox = macro.email.link(secondaryLink);
+
+  const inspected = await macro.crm.emailPrivacy.get(sharedInbox);
+  expect(inspected.ownerKind).toBe('shared');
+  expect(inspected.inbox?.id).toBe(sharedLink);
+
+  const emptyRules: CrmEmailRuleSet = { schemaVersion: 1, include: [] };
+  await macro.crm.emailPrivacy.validateRules(emptyRules, sharedInbox);
+  const replaced = await macro.crm.emailPrivacy.replaceRules(emptyRules, {
+    ifPolicy: token,
+    idempotencyKey,
+    inbox: sharedInbox,
+  });
+  await replaced.revision?.get();
+  await macro.crm.emailPrivacy.enableAll({
+    ifPolicy: token,
+    idempotencyKey,
+    inbox: secondaryInbox,
+  });
+  await macro.crm.emailPrivacy.withdraw({
+    ifPolicy: token,
+    idempotencyKey,
+    inbox: sharedInbox,
+  });
+
+  const currentPreview = await macro.crm.emailPrivacy.preview(sharedInbox);
+  await currentPreview?.get();
+  const startedPreview = await macro.crm.emailPrivacy.previewRules(emptyRules, {
+    ifPolicy: token,
+    ifPreview: currentPreview,
+    inbox: sharedInbox,
+  });
+  await startedPreview.cancel();
+
+  const events = [];
+  for await (const entry of macro.crm.emailPrivacy.history({
+    inbox: sharedInbox,
+  })) {
+    events.push(entry);
+  }
+  expect(events[0]?.actor?.id).toBe('user-admin');
+  expect(events[0]?.inbox.id).toBe(sharedLink);
+  const revision = await events[0]?.nextRevision?.get();
+  expect(revision?.inbox.id).toBe(sharedLink);
+
+  const settings = await macro.crm.emailPrivacy.settings();
+  expect(settings.multiInboxAvailable).toBe(true);
+  expect(settings.mailboxes.map((m) => [m.inbox.id, m.isPrimary])).toEqual([
+    ['inbox', true],
+    [secondaryLink, false],
+  ]);
+  expect(settings.sharedInboxes[0]).toMatchObject({
+    email: 'shared@example.com',
+    enabled: true,
+    isConnected: true,
+    canManage: true,
+    canStop: true,
+  });
+  await macro.crm.emailPrivacy.setConsent(true, secondaryInbox);
+  await macro.crm.emailPrivacy.setConsent(false, sharedInbox);
+
+  expect(requests).toContain(
+    `GET /crm/email-privacy/policy?link_id=${sharedLink}`,
+  );
+  expect(requests).toContain(
+    `POST /crm/email-privacy/policy/validate?link_id=${sharedLink}`,
+  );
+  expect(requests).toContain(
+    `GET /crm/email-privacy/policy/revisions/3?link_id=${sharedLink}`,
+  );
+  expect(requests).toContain(
+    `GET /crm/email-privacy/policy/preview?link_id=${sharedLink}`,
+  );
+  expect(requests).toContain(
+    `DELETE /crm/email-privacy/policy/preview/preview-old?link_id=${sharedLink}`,
+  );
+  expect(requests).toContain(
+    `GET /crm/email-privacy/policy/history?link_id=${sharedLink}`,
+  );
+  expect(requests).toContain(
+    `GET /crm/email-privacy/policy/revisions/2?link_id=${sharedLink}`,
+  );
+  expect(bodies).toContainEqual({
+    action: 'set_consent',
+    enabled: true,
+    link_id: secondaryLink,
+  });
+  expect(bodies).toContainEqual({
+    action: 'set_consent',
+    enabled: false,
+    link_id: sharedLink,
+  });
+  expect(bodies).toContainEqual({
+    change: { action: 'enable_all' },
+    if_policy: token,
+    request_id: idempotencyKey,
+    link_id: secondaryLink,
+  });
+  expect(bodies).toContainEqual({
+    rules: { schema_version: 1, include: [] },
+    if_policy: token,
+    if_preview_id: 'preview-old',
+    link_id: sharedLink,
+  });
+});
+
+test('settings() defaults multi-inbox fields when talking to an older server', async () => {
+  const {
+    mailboxes: _mailboxes,
+    shared_inboxes: _shared,
+    multi_inbox_available: _avail,
+    ...legacyPrivacy
+  } = privacy;
+  const macro = client(() => Response.json(legacyPrivacy));
+  const settings = await macro.crm.emailPrivacy.settings();
+  expect(settings.mailboxes).toEqual([]);
+  expect(settings.sharedInboxes).toEqual([]);
+  expect(settings.multiInboxAvailable).toBe(false);
 });

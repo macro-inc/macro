@@ -43,11 +43,29 @@ type PageProps = {
   page: EmailPolicyPage;
   go(page: EmailPolicyPage): void;
   stop(): void;
+  /** True when editing a specific mailbox from the multi-inbox list. */
+  multiInbox?: boolean;
   /** Receives the stopped page's Back, where focus lands after its prompts. */
   stoppedBack?: (element: HTMLButtonElement) => void;
   /** The stopped page is counting what only this mailbox added. */
   checking?: boolean;
 };
+
+function policyStatusLabel(
+  enabled: boolean | undefined,
+  mode: 'all' | 'selected' | undefined,
+  multiInbox: boolean | undefined
+) {
+  if (!enabled) {
+    return multiInbox ? t('crm.policyOffMailbox') : t('crm.policyOff');
+  }
+  if (mode === 'selected') {
+    return multiInbox
+      ? t('crm.policySelectedMailbox')
+      : t('crm.policySelected');
+  }
+  return multiInbox ? t('crm.policyAllMailbox') : t('crm.policyAll');
+}
 
 export function EmailPolicyNotices(props: {
   settings: EmailPolicySettings;
@@ -120,12 +138,20 @@ function Effects() {
 
 function Editor(props: PageProps) {
   const state = props.settings.state;
+  const mailbox = () => props.settings.policy()?.mailbox_email;
+  const backTarget = () => (props.multiInbox ? 'mode' : 'overview');
   return (
     <SettingsPage
       title={t('crm.policyEditorTitle')}
-      description={t('crm.policyEditorDescription')}
-      onBack={() => props.go('overview')}
-      backLabel="CRM"
+      description={
+        props.multiInbox && mailbox()
+          ? t('crm.policyEditorMailboxDescription', {
+              mailbox: mailbox() ?? '',
+            })
+          : t('crm.policyEditorDescription')
+      }
+      onBack={() => props.go(backTarget())}
+      backLabel={props.multiInbox ? t('crm.policySharingOptions') : 'CRM'}
       showTitleInSheet
     >
       <EmailPolicyNotices
@@ -156,7 +182,7 @@ function Editor(props: PageProps) {
         <p class="text-sm text-ink-muted">{t('crm.policySaveEffect')}</p>
       </SettingsSection>
       <div class="flex flex-wrap justify-end gap-2">
-        <Button variant="ghost" onClick={() => props.go('overview')}>
+        <Button variant="ghost" onClick={() => props.go(backTarget())}>
           {t('common.cancel')}
         </Button>
         <Show when={props.settings.canAuthor()}>
@@ -213,10 +239,17 @@ function Preview(props: PageProps) {
       .with('cancelled', () => t('crm.policyPreviewCancelled'))
       .otherwise(() => t('crm.policyPreviewRunning'));
   };
+  const mailbox = () => props.settings.policy()?.mailbox_email;
   return (
     <SettingsPage
       title={t('crm.policyPreviewTitle')}
-      description={t('crm.policyPreviewDescription')}
+      description={
+        props.multiInbox && mailbox()
+          ? t('crm.policyPreviewMailboxDescription', {
+              mailbox: mailbox() ?? '',
+            })
+          : t('crm.policyPreviewDescription')
+      }
       onBack={() => props.go('editor')}
       backLabel={t('crm.policyEditorTitle')}
       showTitleInSheet
@@ -347,12 +380,19 @@ function Preview(props: PageProps) {
 
 function History(props: PageProps) {
   const state = props.settings.state;
+  const mailbox = () => props.settings.policy()?.mailbox_email;
   return (
     <SettingsPage
       title={t('crm.policyHistoryTitle')}
-      description={t('crm.policyHistoryDescription')}
-      onBack={() => props.go('overview')}
-      backLabel="CRM"
+      description={
+        props.multiInbox && mailbox()
+          ? t('crm.policyHistoryMailboxDescription', {
+              mailbox: mailbox() ?? '',
+            })
+          : t('crm.policyHistoryDescription')
+      }
+      onBack={() => props.go(props.multiInbox ? 'mode' : 'overview')}
+      backLabel={props.multiInbox ? t('crm.policySharingOptions') : 'CRM'}
       showTitleInSheet
     >
       <Show when={state.historyError}>
@@ -445,6 +485,207 @@ function CurrentOptionBadge() {
   );
 }
 
+function ModePage(props: PageProps) {
+  const state = props.settings.state;
+  const mode = props.settings.mode;
+  return (
+    <SettingsPage
+      title={t('crm.policyModeTitle')}
+      description={
+        props.multiInbox && props.settings.policy()?.mailbox_email
+          ? t('crm.policyModeMailboxDescription', {
+              mailbox: props.settings.policy()?.mailbox_email ?? '',
+            })
+          : t('crm.policyModeDescription')
+      }
+      onBack={() => props.go('overview')}
+      backLabel="CRM"
+      showTitleInSheet
+    >
+      <SettingsSection>
+        <SettingsCard>
+          <Show when={props.settings.canAuthor() || mode() === 'selected'}>
+            <SettingsRow
+              label={t('crm.policyModeSelected')}
+              description={t('crm.policyChoices')}
+              stackOnNarrow
+            >
+              <Show
+                when={mode() === 'selected'}
+                fallback={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={state.busy || !props.settings.policy()?.token}
+                    onClick={() => props.go('editor')}
+                  >
+                    {t('crm.policySetup')}
+                  </Button>
+                }
+              >
+                <CurrentOptionBadge />
+              </Show>
+            </SettingsRow>
+          </Show>
+          <Show when={props.settings.canAuthor() || mode() === 'all'}>
+            <SettingsRow
+              label={t('crm.policyModeAll')}
+              description={t('crm.policyModeAllDescription')}
+              stackOnNarrow
+            >
+              <Show
+                when={mode() === 'all'}
+                fallback={
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={state.busy || !props.settings.policy()?.token}
+                    onClick={() => props.go('all')}
+                  >
+                    {t('crm.privacyReview')}
+                  </Button>
+                }
+              >
+                <CurrentOptionBadge />
+              </Show>
+            </SettingsRow>
+          </Show>
+          <SettingsRow label={t('crm.privacyOff')} stackOnNarrow>
+            <Show
+              when={mode() === 'off'}
+              fallback={
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  disabled={state.busy}
+                  onClick={props.stop}
+                >
+                  {state.stopping
+                    ? t('crm.privacyStopping')
+                    : props.multiInbox
+                      ? t('crm.privacyStopMailbox')
+                      : t('crm.privacyStop')}
+                </Button>
+              }
+            >
+              <CurrentOptionBadge />
+            </Show>
+          </SettingsRow>
+        </SettingsCard>
+      </SettingsSection>
+      <Show when={props.multiInbox}>
+        <SettingsSection
+          title={t('crm.policyRules')}
+          actions={
+            <Show
+              when={
+                props.settings.canAuthor() && props.settings.policy()?.rules
+              }
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={state.busy}
+                onClick={() => props.go('editor')}
+              >
+                {t('crm.policyEdit')}
+              </Button>
+            </Show>
+          }
+        >
+          <Show
+            when={props.settings.policy()?.rules}
+            fallback={
+              <p class="text-sm text-ink-muted">{t('crm.policyEmpty')}</p>
+            }
+          >
+            {(rules) => (
+              <>
+                <p class="text-sm text-ink-muted">
+                  {t('crm.policyRuleDescription')}
+                </p>
+                <EmailPolicyRules
+                  rules={rules()}
+                  mailboxEmail={props.settings.policy()?.mailbox_email}
+                  createName={props.settings.createRuleName}
+                />
+              </>
+            )}
+          </Show>
+          <Show when={!props.settings.canAuthor()}>
+            <p class="text-sm text-ink-muted">{t('crm.policyGateOff')}</p>
+          </Show>
+          <div class="flex flex-wrap items-center justify-end gap-2 pt-1">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={state.busy}
+              onClick={() => props.go('history')}
+            >
+              {t('crm.policyHistory')}
+            </Button>
+            <Show when={props.settings.canAuthor()}>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={state.busy || !props.settings.policy()?.token}
+                onClick={() => props.go('preview')}
+              >
+                {t('crm.policyPreview')}
+              </Button>
+            </Show>
+          </div>
+        </SettingsSection>
+      </Show>
+    </SettingsPage>
+  );
+}
+
+function StoppedPage(props: PageProps) {
+  return (
+    <SettingsPage
+      title={t('crm.policyStoppedTitle')}
+      description={
+        props.multiInbox && props.settings.policy()?.mailbox_email
+          ? t('crm.policyStoppedMailboxDescription', {
+              mailbox: props.settings.policy()?.mailbox_email ?? '',
+            })
+          : t('crm.policyStoppedDescription')
+      }
+      onBack={() => props.go('overview')}
+      backLabel="CRM"
+      showTitleInSheet
+    >
+      <SettingsSection title={t('crm.privacyContributionTitle')}>
+        <SettingsCard>
+          <SettingsRow
+            label={
+              props.settings.policy()?.mailbox_email ?? t('crm.privacyConnect')
+            }
+            description={policyStatusLabel(false, undefined, props.multiInbox)}
+          />
+        </SettingsCard>
+        <p class="text-sm text-ink-muted">{t('crm.policyRecordsRemain')}</p>
+        <p class="text-sm text-ink-muted">{t('crm.policyInboxConnected')}</p>
+      </SettingsSection>
+      <div class="flex flex-wrap items-center justify-end gap-3">
+        <Show when={props.checking}>
+          <p class="text-sm text-ink-muted" role="status">
+            {t('crm.removalChecking')}
+          </p>
+        </Show>
+        <Button
+          ref={(element) => props.stoppedBack?.(element)}
+          variant="secondary"
+          onClick={() => props.go('overview')}
+        >
+          {t('crm.policyBack')}
+        </Button>
+      </div>
+    </SettingsPage>
+  );
+}
+
 export function EmailPolicyPages(props: PageProps) {
   const state = props.settings.state;
   const mode = props.settings.mode;
@@ -489,18 +730,19 @@ export function EmailPolicyPages(props: PageProps) {
             {(reviewed) => (
               <>
                 <SettingsSection
-                  title={
-                    reviewed().enabled
-                      ? reviewed().mode === 'selected'
-                        ? t('crm.policySelected')
-                        : t('crm.policyAll')
-                      : t('crm.policyOff')
-                  }
+                  title={policyStatusLabel(
+                    reviewed().enabled,
+                    reviewed().mode,
+                    props.multiInbox
+                  )}
                 >
                   <Show when={reviewed().rules}>
                     {(rules) => (
                       <EmailPolicyRules
                         rules={rules()}
+                        mailboxEmail={
+                          props.multiInbox ? reviewed().mailbox_email : null
+                        }
                         createName={props.settings.createRuleName}
                       />
                     )}
@@ -595,83 +837,7 @@ export function EmailPolicyPages(props: PageProps) {
         </SettingsPage>
       </Match>
       <Match when={props.page === 'mode'}>
-        <SettingsPage
-          title={t('crm.policyModeTitle')}
-          description={t('crm.policyModeDescription')}
-          onBack={() => props.go('overview')}
-          backLabel="CRM"
-          showTitleInSheet
-        >
-          <SettingsSection>
-            <SettingsCard>
-              <Show when={props.settings.canAuthor() || mode() === 'selected'}>
-                <SettingsRow
-                  label={t('crm.policyModeSelected')}
-                  description={t('crm.policyChoices')}
-                  stackOnNarrow
-                >
-                  <Show
-                    when={mode() === 'selected'}
-                    fallback={
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={state.busy || !props.settings.policy()?.token}
-                        onClick={() => props.go('editor')}
-                      >
-                        {t('crm.policySetup')}
-                      </Button>
-                    }
-                  >
-                    <CurrentOptionBadge />
-                  </Show>
-                </SettingsRow>
-              </Show>
-              <Show when={props.settings.canAuthor() || mode() === 'all'}>
-                <SettingsRow
-                  label={t('crm.policyModeAll')}
-                  description={t('crm.policyModeAllDescription')}
-                  stackOnNarrow
-                >
-                  <Show
-                    when={mode() === 'all'}
-                    fallback={
-                      <Button
-                        variant="secondary"
-                        size="sm"
-                        disabled={state.busy || !props.settings.policy()?.token}
-                        onClick={() => props.go('all')}
-                      >
-                        {t('crm.privacyReview')}
-                      </Button>
-                    }
-                  >
-                    <CurrentOptionBadge />
-                  </Show>
-                </SettingsRow>
-              </Show>
-              <SettingsRow label={t('crm.privacyOff')} stackOnNarrow>
-                <Show
-                  when={mode() === 'off'}
-                  fallback={
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      disabled={state.busy}
-                      onClick={props.stop}
-                    >
-                      {state.stopping
-                        ? t('crm.privacyStopping')
-                        : t('crm.privacyStop')}
-                    </Button>
-                  }
-                >
-                  <CurrentOptionBadge />
-                </Show>
-              </SettingsRow>
-            </SettingsCard>
-          </SettingsSection>
-        </SettingsPage>
+        <ModePage {...props} />
       </Match>
       <Match when={props.page === 'all'}>
         <SettingsPage
@@ -712,43 +878,7 @@ export function EmailPolicyPages(props: PageProps) {
         </SettingsPage>
       </Match>
       <Match when={props.page === 'stopped'}>
-        <SettingsPage
-          title={t('crm.policyStoppedTitle')}
-          description={t('crm.policyStoppedDescription')}
-          onBack={() => props.go('overview')}
-          backLabel="CRM"
-          showTitleInSheet
-        >
-          <SettingsSection title={t('crm.privacyContributionTitle')}>
-            <SettingsCard>
-              <SettingsRow
-                label={
-                  props.settings.policy()?.mailbox_email ??
-                  t('crm.privacyConnect')
-                }
-                description={t('crm.policyOff')}
-              />
-            </SettingsCard>
-            <p class="text-sm text-ink-muted">{t('crm.policyRecordsRemain')}</p>
-            <p class="text-sm text-ink-muted">
-              {t('crm.policyInboxConnected')}
-            </p>
-          </SettingsSection>
-          <div class="flex flex-wrap items-center justify-end gap-3">
-            <Show when={props.checking}>
-              <p class="text-sm text-ink-muted" role="status">
-                {t('crm.removalChecking')}
-              </p>
-            </Show>
-            <Button
-              ref={(element) => props.stoppedBack?.(element)}
-              variant="secondary"
-              onClick={() => props.go('overview')}
-            >
-              {t('crm.policyBack')}
-            </Button>
-          </div>
-        </SettingsPage>
+        <StoppedPage {...props} />
       </Match>
     </Switch>
   );

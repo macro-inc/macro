@@ -21,10 +21,12 @@ export type CrmSharedMailbox = {
   inbox: Link;
   /** The inbox's address. */
   email: string;
-  /** The person whose inbox it is. */
+  /** The person whose inbox it is, or the promoted shared inbox owner. */
   owner: User;
   /** Whether it shares with CRM now. */
   sharing: boolean;
+  /** True when this mailbox is a promoted shared inbox rather than a member's mailbox. */
+  isSharedInbox: boolean;
 };
 
 /** What removing a mailbox's records would take, without changing anything. */
@@ -183,6 +185,7 @@ function sharedMailbox(
     email: mailbox.email,
     owner: User.byId(client, mailbox.userId),
     sharing: mailbox.sharing,
+    isSharedInbox: mailbox.isSharedInbox ?? false,
   };
 }
 

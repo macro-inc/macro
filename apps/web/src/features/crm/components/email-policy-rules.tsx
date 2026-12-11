@@ -40,7 +40,10 @@ export function policyAction(entry: EmailPolicyAudit['entry']) {
     .exhaustive(() => t('crm.policyActionUnknown'));
 }
 
-function ruleDisplay(rule: EmailRuleSet['include'][number]) {
+function ruleDisplay(
+  rule: EmailRuleSet['include'][number],
+  mailboxEmail?: string | null
+) {
   return match(rule)
     .with({ kind: 'domain' }, (r) => ({
       kind: t('crm.policyDomain'),
@@ -69,7 +72,9 @@ function ruleDisplay(rule: EmailRuleSet['include'][number]) {
     .with({ kind: 'thread' }, (r) => ({
       kind: t('crm.policyThread'),
       value: r.thread_id,
-      description: t('crm.policyThreadDescription'),
+      description: mailboxEmail
+        ? t('crm.policyThreadMailboxDescription', { mailbox: mailboxEmail })
+        : t('crm.policyThreadDescription'),
       id: r.thread_id,
     }))
     .exhaustive(() => undefined);
@@ -77,6 +82,7 @@ function ruleDisplay(rule: EmailRuleSet['include'][number]) {
 
 export function EmailPolicyRules(props: {
   rules: EmailRuleSet;
+  mailboxEmail?: string | null;
   createName(
     rule: EmailRuleSet['include'][number]
   ): Accessor<string | undefined>;
@@ -90,7 +96,7 @@ export function EmailPolicyRules(props: {
         }
       >
         {(rule) => {
-          const display = () => ruleDisplay(rule);
+          const display = () => ruleDisplay(rule, props.mailboxEmail);
           const name = props.createName(rule);
           return (
             <Show when={display()}>

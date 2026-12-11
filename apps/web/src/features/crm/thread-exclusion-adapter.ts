@@ -7,6 +7,7 @@ import { useCurrentTeamQuery } from '@queries/team/teams';
 import { crmEmailPrivacyClient } from '@service-storage/crm-email-privacy';
 import { useQueryClient } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import { threadMailboxSharingStatus } from './core/email-privacy';
 import {
   createEmailConsentQuery,
   createEmailPrivacyMutation,
@@ -56,8 +57,13 @@ export function useThreadExclusionAction(
     if (update.isPending) return t('crm.privacyThreadSaving');
     // Removing an existing owner exception does not require contribution consent.
     if (excluded()) return;
-    if (!settings()?.enabled) return t('crm.privacyThreadNotShared');
-    if (settings()?.mailboxLinkId !== mailboxLinkId())
+    const statusForMailbox = threadMailboxSharingStatus(
+      settings(),
+      mailboxLinkId()
+    );
+    if (statusForMailbox === 'no_sharing')
+      return t('crm.privacyThreadNotShared');
+    if (statusForMailbox === 'other_mailbox')
       return t('crm.privacyThreadOtherMailbox');
   };
   return {

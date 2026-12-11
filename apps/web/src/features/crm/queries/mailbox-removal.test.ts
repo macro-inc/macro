@@ -22,6 +22,7 @@ const MAILBOX = {
   email: 'sam@acme.example',
   userId: 'macro|sam@acme.example',
   sharing: false,
+  isSharedInbox: false,
 };
 const PREVIEW = {
   mailbox: MAILBOX,
@@ -106,6 +107,25 @@ it('reads a preview, and a refusal by its code', async () => {
   expect(await removals.preview('link-1')).toEqual({
     ok: false,
     refusal: 'failed',
+  });
+});
+
+it('preserves isSharedInbox on shared mailbox previews', async () => {
+  const sharedPreview = {
+    ...PREVIEW,
+    mailbox: {
+      ...MAILBOX,
+      linkId: 'link-shared',
+      email: 'team@example.com',
+      isSharedInbox: true,
+    },
+  };
+  const preview = vi.fn().mockResolvedValueOnce(ok(sharedPreview));
+  const removals = source({ preview });
+
+  expect(await removals.preview('link-shared')).toEqual({
+    ok: true,
+    value: sharedPreview,
   });
 });
 

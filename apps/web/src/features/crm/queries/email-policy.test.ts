@@ -139,3 +139,147 @@ it.each(['response', 'cancellation'] as const)(
     }
   }
 );
+
+it('scopes cache keys and forwards link_id across all policy operations when targeting another mailbox', async () => {
+  queryClient.setQueryData(authKeys.userInfo.queryKey, {
+    id: 'viewer',
+    authenticated: true,
+  });
+  const client = new QueryClient();
+  const [linkId, setLinkId] = createSignal<string | undefined>(
+    'link-secondary'
+  );
+  const policy = {
+    get: vi.fn<typeof crmEmailPolicyClient.get>().mockResolvedValue(
+      ok({
+        authoring_available: true,
+        enabled: true,
+        mode: 'selected' as const,
+        owner_kind: 'member' as const,
+        link_id: 'link-secondary',
+        effect: '',
+      })
+    ),
+    validate: vi.fn<typeof crmEmailPolicyClient.validate>().mockResolvedValue(
+      ok({
+        rules: { schema_version: 1, include: [] },
+        effect: '',
+        broad_rule_indices: [],
+        inactive_rule_indices: [],
+      })
+    ),
+    replace: vi.fn<typeof crmEmailPolicyClient.replace>().mockResolvedValue(
+      ok({
+        audit_event_id: 'evt-1',
+        effect: '',
+        enabled: true,
+        mode: 'all' as const,
+        replayed: false,
+        token: { kind: 'legacy' as const, fingerprint: 'next' },
+      })
+    ),
+    preview: vi
+      .fn<typeof crmEmailPolicyClient.preview>()
+      .mockResolvedValue(ok(null)),
+    startPreview: vi
+      .fn<typeof crmEmailPolicyClient.startPreview>()
+      .mockResolvedValue(
+        ok({
+          preview_id: 'prev-1',
+          context_id: 'ctx-1',
+          status: 'pending' as const,
+          created_at: '2026-01-01T00:00:00Z',
+          expires_at: '2026-01-01T00:05:00Z',
+          scanned_threads: 0,
+          counts: {
+            current: 0,
+            proposed: 0,
+            added: 0,
+            removed: 0,
+            retained: 0,
+            denied: 0,
+          },
+        })
+      ),
+    cancelPreview: vi
+      .fn<typeof crmEmailPolicyClient.cancelPreview>()
+      .mockResolvedValue(ok(undefined)),
+    history: vi
+      .fn<typeof crmEmailPolicyClient.history>()
+      .mockResolvedValue(ok({ events: [], next_cursor: null })),
+    revision: vi
+      .fn<typeof crmEmailPolicyClient.revision>()
+      .mockResolvedValue(ok(null)),
+  };
+  const source = createRoot((dispose) => ({
+    value: createEmailPolicySource(
+      { client, policy, feedback: { success: vi.fn(), failure: vi.fn() } },
+      () => 'team',
+      () => 'viewer',
+      linkId
+    ),
+    dispose,
+  }));
+  try {
+    const secondaryScope = source.value.scope();
+    await source.value.read();
+    await source.value.validate('{"schema_version":1,"include":[]}');
+    await source.value.change({
+      change: { action: 'enable_all' },
+      if_policy: { kind: 'legacy', fingerprint: 'obs' },
+      request_id: '00000000-0000-4000-8000-000000000099',
+    });
+    await source.value.preview();
+    await source.value.startPreview({
+      if_policy: { kind: 'legacy', fingerprint: 'obs' },
+      if_preview_id: null,
+      rules: { schema_version: 1, include: [] },
+    });
+    await source.value.cancelPreview('prev-1');
+    await source.value.history('evt-0');
+    await source.value.revision(3);
+
+    expect(policy.get).toHaveBeenCalledWith(
+      expect.any(AbortSignal),
+      'link-secondary'
+    );
+    expect(policy.validate).toHaveBeenCalledWith(
+      '{"schema_version":1,"include":[]}',
+      expect.any(AbortSignal),
+      'link-secondary'
+    );
+    expect(policy.replace).toHaveBeenCalledWith(
+      expect.objectContaining({ link_id: 'link-secondary' })
+    );
+    expect(policy.preview).toHaveBeenCalledWith(
+      expect.any(AbortSignal),
+      'link-secondary'
+    );
+    expect(policy.startPreview).toHaveBeenCalledWith(
+      expect.objectContaining({ link_id: 'link-secondary' }),
+      expect.any(AbortSignal)
+    );
+    expect(policy.cancelPreview).toHaveBeenCalledWith(
+      'prev-1',
+      expect.any(AbortSignal),
+      'link-secondary'
+    );
+    expect(policy.history).toHaveBeenCalledWith(
+      'evt-0',
+      expect.any(AbortSignal),
+      'link-secondary'
+    );
+    expect(policy.revision).toHaveBeenCalledWith(
+      3,
+      expect.any(AbortSignal),
+      'link-secondary'
+    );
+
+    setLinkId('link-shared');
+    expect(source.value.scope()).not.toBe(secondaryScope);
+  } finally {
+    source.dispose();
+    client.clear();
+    queryClient.clear();
+  }
+});

@@ -271,6 +271,9 @@ function CrmEmailPrivacyFixture() {
     personalDomains: ['private.example'],
     canRemoveTeamDomains: canRemove(),
     archivedTeamDomains: canRemove() ? archivedMap : {},
+    mailboxes: [],
+    sharedInboxes: [],
+    multiInboxAvailable: false,
   });
 
   const privacySource = {

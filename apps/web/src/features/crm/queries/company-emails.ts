@@ -27,7 +27,8 @@ export function useCompanyEmailsQuery(
   view: Accessor<EmailView>,
   signalView: Accessor<EmailSignalView>,
   primaryLinkId: Accessor<string | undefined>,
-  pageSize?: number
+  pageSize?: number,
+  ownLinkIds?: Accessor<readonly string[] | undefined>
 ) {
   return createQuery(
     () =>
@@ -35,10 +36,15 @@ export function useCompanyEmailsQuery(
         view: view(),
         signalView: signalView(),
         primaryLinkId: primaryLinkId(),
+        ownLinkIds: ownLinkIds?.(),
         pageSize,
       }),
     () => ({
-      enabled: !!scope() && (view() !== 'me' || !!primaryLinkId()),
+      enabled:
+        !!scope() &&
+        (view() !== 'me' ||
+          !!primaryLinkId() ||
+          (ownLinkIds?.()?.length ?? 0) > 0),
     })
   );
 }

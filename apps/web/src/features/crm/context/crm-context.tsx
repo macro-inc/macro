@@ -82,7 +82,7 @@ export type CrmContext = {
   phoneNumbers: Accessor<{ enabled: boolean; loading: boolean }>;
   accessState: Accessor<'pending' | 'allowed' | 'denied' | 'error'>;
   retryAccess(): Promise<unknown>;
-  createEmailPolicy(): EmailPolicySource;
+  createEmailPolicy(linkId?: Accessor<string | undefined>): EmailPolicySource;
   /** Removing what only one mailbox added, and the CRM Trash. */
   createMailboxRemoval(): MailboxRemovalSource;
   /** Opens the app's add-inbox flow; never changes CRM email consent. */

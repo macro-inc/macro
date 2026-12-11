@@ -31,38 +31,54 @@ export async function emailPolicyError(response: Response) {
 
 const POLICY_PATH = '/crm/email-privacy/policy';
 
+function withQuery(path: string, params: Record<string, string | undefined>) {
+  const entries = Object.entries(params).filter(
+    (entry): entry is [string, string] => entry[1] !== undefined
+  );
+  if (entries.length === 0) return path;
+  return `${path}?${new URLSearchParams(entries)}`;
+}
+
 export const crmEmailPolicyClient = {
-  get: (signal?: AbortSignal) =>
-    dssFetch<EmailPolicyView>(POLICY_PATH, { signal }),
+  get: (signal?: AbortSignal, linkId?: string) =>
+    dssFetch<EmailPolicyView>(withQuery(POLICY_PATH, { link_id: linkId }), {
+      signal,
+    }),
   // Send the original JSON: the server must see unknown fields and report
   // canonicalization/limit failures rather than a client silently dropping them.
-  validate: (json: string, signal?: AbortSignal) =>
-    dssFetch<EmailRuleValidation>(`${POLICY_PATH}/validate`, {
-      method: 'POST',
-      body: json,
-      signal,
-      errorResponseHandler: emailPolicyError,
-    }),
+  validate: (json: string, signal?: AbortSignal, linkId?: string) =>
+    dssFetch<EmailRuleValidation>(
+      withQuery(`${POLICY_PATH}/validate`, { link_id: linkId }),
+      {
+        method: 'POST',
+        body: json,
+        signal,
+        errorResponseHandler: emailPolicyError,
+      }
+    ),
   replace: (body: EmailPolicyCommand) =>
     dssFetch<EmailPolicyOutcome>(POLICY_PATH, {
       method: 'PUT',
       body: JSON.stringify(body),
       errorResponseHandler: emailPolicyError,
     }),
-  history: (before?: string, signal?: AbortSignal) =>
+  history: (before?: string, signal?: AbortSignal, linkId?: string) =>
     dssFetch<EmailPolicyHistory>(
-      `${POLICY_PATH}/history?${new URLSearchParams(before ? { before } : {})}`,
+      withQuery(`${POLICY_PATH}/history`, { before, link_id: linkId }),
       { signal }
     ),
-  revision: (revision: number, signal?: AbortSignal) =>
+  revision: (revision: number, signal?: AbortSignal, linkId?: string) =>
     dssFetch<EmailPolicyRevision | null>(
-      `${POLICY_PATH}/revisions/${revision}`,
+      withQuery(`${POLICY_PATH}/revisions/${revision}`, { link_id: linkId }),
       {
         signal,
       }
     ),
-  preview: (signal?: AbortSignal) =>
-    dssFetch<EmailPreviewView | null>(`${POLICY_PATH}/preview`, { signal }),
+  preview: (signal?: AbortSignal, linkId?: string) =>
+    dssFetch<EmailPreviewView | null>(
+      withQuery(`${POLICY_PATH}/preview`, { link_id: linkId }),
+      { signal }
+    ),
   startPreview: (body: EmailPreviewRequest, signal?: AbortSignal) =>
     dssFetch<EmailPreviewView>(`${POLICY_PATH}/preview`, {
       method: 'POST',
@@ -70,10 +86,15 @@ export const crmEmailPolicyClient = {
       signal,
       errorResponseHandler: emailPolicyError,
     }),
-  cancelPreview: (id: string, signal?: AbortSignal) =>
-    dssFetch(`${POLICY_PATH}/preview/${encodeURIComponent(id)}`, {
-      method: 'DELETE',
-      signal,
-      errorResponseHandler: emailPolicyError,
-    }),
+  cancelPreview: (id: string, signal?: AbortSignal, linkId?: string) =>
+    dssFetch(
+      withQuery(`${POLICY_PATH}/preview/${encodeURIComponent(id)}`, {
+        link_id: linkId,
+      }),
+      {
+        method: 'DELETE',
+        signal,
+        errorResponseHandler: emailPolicyError,
+      }
+    ),
 };

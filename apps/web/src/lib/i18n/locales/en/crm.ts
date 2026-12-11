@@ -22,6 +22,9 @@ export default {
   policySelected: 'Primary mailbox · Selected by rules',
   policyAll: 'Primary mailbox · All eligible mail',
   policyOff: 'Primary mailbox · Sharing off',
+  policySelectedMailbox: 'Selected by rules',
+  policyAllMailbox: 'All eligible mail',
+  policyOffMailbox: 'Sharing off',
   policyStopping: 'Primary mailbox · Stopping sharing…',
   policyRuleDescription:
     'A thread is included if any rule matches. Private threads and blocked domains take priority.',
@@ -35,6 +38,7 @@ export default {
   policyCompanyDescription:
     'Current company domains only. Add people with contact rules.',
   policyThreadDescription: 'This thread in your primary mailbox',
+  policyThreadMailboxDescription: 'This thread in {{mailbox}}',
   policyUnavailableRecord:
     'Record name unavailable. The saved rule is retained.',
   policyEmpty: 'No rules. An empty rule list selects no email.',
@@ -47,6 +51,8 @@ export default {
   policyEditorTitle: 'Edit sharing rules',
   policyEditorDescription:
     'Replace your sharing rules with JSON. Your agent can also manage these for you.',
+  policyEditorMailboxDescription:
+    'Replace sharing rules for {{mailbox}} with JSON. Your agent can also manage these for you.',
   policyDefinition: 'Rule definition',
   policyFormatHelp:
     'Use thread, address, contact, domain and company rules with a kind field. Person, company and thread rules use their record IDs.',
@@ -81,6 +87,8 @@ export default {
   policyPreviewTitle: 'Preview sharing',
   policyPreviewDescription:
     'Counts for your primary mailbox only. No email content is shown.',
+  policyPreviewMailboxDescription:
+    'Counts for {{mailbox}} only. No email content is shown.',
   policyPreviewReady: 'Ready to preview',
   policyPreviewComplete: 'Preview complete',
   policyPreviewPartial: 'Partial preview',
@@ -112,6 +120,8 @@ export default {
   policyHistoryTitle: 'Sharing history',
   policyHistoryDescription:
     'Changes made by you, by agents acting for you, by merges, and by team admins who stopped your sharing.',
+  policyHistoryMailboxDescription:
+    'Changes made to {{mailbox}} by you, by agents, by merges, and by team admins.',
   policyHistoryRecent: 'Recent changes',
   policyHistoryEmpty: 'No changes yet.',
   policyHistoryOlder: 'Load older changes',
@@ -151,6 +161,7 @@ export default {
     'Use schema_version: 1 and an include array. An empty array selects nothing. Rules use any-match logic; exclusions always win.',
   policyModeTitle: 'Change email sharing',
   policyModeDescription: 'Choose what your primary mailbox contributes.',
+  policyModeMailboxDescription: 'Choose what {{mailbox}} contributes.',
   policyModeCurrent: 'Current',
   policyModeSelected: 'Selected by rules',
   policyModeAll: 'All eligible email',
@@ -163,6 +174,8 @@ export default {
   policyStoppedTitle: 'Email sharing stopped',
   policyStoppedDescription:
     'Your mailbox no longer contributes email to this team.',
+  policyStoppedMailboxDescription:
+    '{{mailbox}} no longer contributes email to this team.',
   policyInboxConnected:
     'Your inbox stays connected. You can choose to share again later.',
   policyBack: 'Back to CRM',
@@ -542,6 +555,8 @@ export default {
   removalCheckFailed: 'Couldn’t check what this mailbox added. Try again.',
   removalChecking: 'Checking what only your mailbox added…',
   removalUnavailable: 'This mailbox’s records can’t be removed any more.',
+  sharedInboxesTitle: 'Shared inboxes',
+  sharedInboxSummary: 'Shared inbox · {{status}}',
   sharedMailboxesTitle: 'Shared mailboxes',
   sharedMailboxSharing: 'Shares with CRM',
   sharedMailboxStopped: 'Stopped sharing',
@@ -588,6 +603,11 @@ export default {
   privacyStop: 'Stop sharing my emails',
   privacyStopping: 'Stopping…',
   privacyShare: 'Share my emails with CRM',
+  privacyShareMailbox: 'Share',
+  privacyShareMailboxLabel: 'Share {{mailbox}} with CRM',
+  privacyStopMailbox: 'Stop sharing',
+  privacyStopMailboxLabel: 'Stop sharing {{mailbox}}',
+  privacyChangeMailboxLabel: 'Change sharing for {{mailbox}}',
   privacyBanner: 'Your emails aren’t contributing to CRM.',
   privacyReview: 'Review and opt in',
   privacyDialogTitle: 'Contribute your emails to CRM',

@@ -1,6 +1,7 @@
 import type { EmailPreviewView } from '../../../generated/storage/types.gen';
 import { MacroNotFoundError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
+import type { Link } from '../email/link';
 
 /** Counts concern this member's mailbox copies, never team-wide conversations. */
 export type CrmEmailPreviewState = {
@@ -40,6 +41,7 @@ export class CrmEmailRulePreview {
     private readonly client: MacroClient,
     readonly id: string,
     private snapshot?: CrmEmailPreviewState,
+    private readonly inbox?: Link,
   ) {}
 
   /** Reconstruct a handle; a subsequent read verifies it is still current. */
@@ -47,15 +49,17 @@ export class CrmEmailRulePreview {
     return new CrmEmailRulePreview(client, id);
   }
 
-  /** @internal Preserve the preview identity and the response already received. */
+  /** @internal Preserve the preview identity, target inbox and the response already received. */
   static from(
     client: MacroClient,
     record: EmailPreviewView,
+    inbox?: Link,
   ): CrmEmailRulePreview {
     return new CrmEmailRulePreview(
       client,
       record.preview_id,
       previewState(record),
+      inbox,
     );
   }
 
@@ -67,7 +71,11 @@ export class CrmEmailRulePreview {
    */
   async get(): Promise<CrmEmailPreviewState> {
     const version = ++this.readVersion;
-    const record = unwrap(await this.client.storage.getCrmEmailRulePreview());
+    const record = unwrap(
+      await this.client.storage.getCrmEmailRulePreview(
+        this.inbox ? { query: { link_id: this.inbox.id } } : undefined,
+      ),
+    );
     if (!record || record.preview_id !== this.id) {
       if (version === this.readVersion) this.snapshot = undefined;
       throw new MacroNotFoundError(
@@ -89,6 +97,7 @@ export class CrmEmailRulePreview {
     unwrap(
       await this.client.storage.cancelCrmEmailRulePreview({
         path: { preview_id: this.id },
+        ...(this.inbox ? { query: { link_id: this.inbox.id } } : {}),
       }),
     );
     this.readVersion++;

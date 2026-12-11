@@ -2,6 +2,7 @@ import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import {
+  enableCrmMultiInbox,
   enableCrmSelectiveEmailContribution,
   enableCrmThreadExclusions,
 } from '@core/constant/featureFlags';
@@ -32,18 +33,16 @@ import {
   SettingsSections,
 } from '../../settings/primitives';
 import { DialogEscape } from '../components/dialog-escape';
-import {
-  EmailPolicyRules,
-  policyActor,
-  policyTime,
-} from '../components/email-policy-rules';
 import { RemovalConfirmDialog } from '../components/mailbox-removal';
 import { useCrmContext } from '../context/crm-context';
 import type { EmailPolicySource } from '../context/email-policy';
 import {
   type EmailBlockScope,
+  hasOwnSharedMailbox,
   type MailboxDomainConflict,
   partitionBlockedDomains,
+  showMultiInboxList,
+  visibleSharedInboxes,
 } from '../core/email-privacy';
 import { createEmailPolicySettings } from '../primitives/email-policy-settings';
 import { createRemovalPrompt } from '../primitives/mailbox-removal';
@@ -52,6 +51,12 @@ import {
   type EmailPolicyPage,
   EmailPolicyPages,
 } from './email-policy-pages';
+import {
+  LegacyContributionSection,
+  SelectiveContributionSection,
+  SelectiveOverviewRulesSection,
+  SharedInboxesSection,
+} from './email-privacy-mailboxes';
 import { removalNotices } from './shared/mailbox-removal';
 
 type PrivacySource = ReturnType<
@@ -393,32 +398,13 @@ function ThreadExclusions(props: {
   );
 }
 
-/**
- * Opens the app's add-inbox flow. Connecting a mailbox never opts it in; the
- * member shares it separately afterwards.
- */
-function ConnectEmailButton(props: { onConnectEmail?: () => void }) {
-  const { connectMailbox } = useCrmContext();
-  return (
-    <Button
-      variant="secondary"
-      size="sm"
-      onClick={() => {
-        props.onConnectEmail?.();
-        connectMailbox();
-      }}
-    >
-      {t('crm.privacyConnectEmail')}
-    </Button>
-  );
-}
-
 function LegacyEmailPrivacySettings(props: {
   onOptIn?: () => void;
   /** Sharing stopped; `returnFocus` is where focus goes after what follows. */
   onStopped?: (
     linkId: string | null | undefined,
-    returnFocus: () => HTMLElement | undefined
+    returnFocus: () => HTMLElement | undefined,
+    audience?: 'own' | 'admin'
   ) => void;
   onConnectEmail?: () => void;
   onOpenThread?: () => void;
@@ -427,18 +413,42 @@ function LegacyEmailPrivacySettings(props: {
   policyUnavailable?: boolean;
 }) {
   const threadExclusions = useFeatureFlag(enableCrmThreadExclusions);
+  const multiInboxFlag = useFeatureFlag(enableCrmMultiInbox);
   const source = props.source;
   const settings = () =>
     source.query.isSuccess ? source.query.data : undefined;
+  const multiInbox = () =>
+    showMultiInboxList(settings(), !!multiInboxFlag().enabled);
+  const sharedInboxes = () =>
+    visibleSharedInboxes(settings(), !!multiInboxFlag().enabled);
+  const anyEnabled = () => hasOwnSharedMailbox(settings());
   const [stopping, setStopping] = createSignal(false);
-  let consentButton: HTMLButtonElement | undefined;
-  const rowDescription = () => {
-    if (stopping()) return t('crm.privacyStoppingStatus');
-    return settings()?.enabled ? t('crm.privacyOn') : t('crm.privacyOff');
-  };
-  const buttonLabel = () => {
-    if (stopping()) return t('crm.privacyStopping');
-    return settings()?.enabled ? t('crm.privacyStop') : t('crm.privacyShare');
+  const [stoppingLinkId, setStoppingLinkId] = createSignal<string>();
+  const toggleMailbox = (
+    linkId: string,
+    currentlyEnabled: boolean,
+    returnFocus: () => HTMLElement | undefined,
+    audience: 'own' | 'admin' = 'own'
+  ) => {
+    if (stoppingLinkId()) return;
+    if (!currentlyEnabled && props.policyUnavailable) return;
+    if (currentlyEnabled) setStoppingLinkId(linkId);
+    source.update.mutate(
+      {
+        action: 'set_consent',
+        enabled: !currentlyEnabled,
+        link_id: linkId,
+      },
+      {
+        onSettled: () => {
+          if (currentlyEnabled) setStoppingLinkId(undefined);
+        },
+        onSuccess: () =>
+          currentlyEnabled
+            ? props.onStopped?.(linkId, returnFocus, audience)
+            : props.onOptIn?.(),
+      }
+    );
   };
   return (
     <Show
@@ -460,76 +470,52 @@ function LegacyEmailPrivacySettings(props: {
         </Show>
       }
     >
-      <SettingsSection
-        title={t('crm.privacyContributionTitle')}
-        description={
-          settings()?.enabled || stopping()
-            ? t('crm.privacyStopDescription')
-            : t('crm.privacyConsentDescription')
-        }
-      >
-        <SettingsCard class="@container">
-          <SettingsRow
-            label={
-              <span class="wrap-anywhere">
-                {settings()?.mailboxEmail ?? t('crm.privacyConnect')}
-              </span>
+      <LegacyContributionSection
+        settings={settings()}
+        multiInbox={multiInbox()}
+        anyEnabled={anyEnabled()}
+        stopping={stopping()}
+        stoppingLinkId={stoppingLinkId()}
+        busy={source.update.isPending}
+        policyUnavailable={props.policyUnavailable}
+        onConnectEmail={props.onConnectEmail}
+        onTogglePrimary={(returnFocus) => {
+          if (stopping()) return;
+          if (!settings()?.enabled && props.policyUnavailable) return;
+          const linkId = settings()?.mailboxLinkId;
+          const stoppingNow = Boolean(settings()?.enabled);
+          if (stoppingNow) setStopping(true);
+          source.update.mutate(
+            {
+              action: 'set_consent',
+              enabled: !stoppingNow,
+              link_id: linkId,
+            },
+            {
+              onSettled: () => {
+                if (stoppingNow) setStopping(false);
+              },
+              onSuccess: (data) =>
+                data.enabled
+                  ? props.onOptIn?.()
+                  : props.onStopped?.(linkId, returnFocus),
             }
-            description={rowDescription()}
-            stackOnNarrow
-          >
-            <div class="flex flex-wrap gap-2 @[460px]:justify-end">
-              <Show
-                when={
-                  !settings()?.enabled &&
-                  !stopping() &&
-                  !settings()?.mailboxLinkId
-                }
-              >
-                <ConnectEmailButton onConnectEmail={props.onConnectEmail} />
-              </Show>
-              <Button
-                ref={consentButton}
-                variant={
-                  settings()?.enabled || stopping() ? 'secondary' : 'primary'
-                }
-                size="sm"
-                disabled={
-                  (!settings()?.enabled &&
-                    (!settings()?.mailboxLinkId || props.policyUnavailable)) ||
-                  source.update.isPending ||
-                  stopping()
-                }
-                onClick={() => {
-                  if (stopping()) return;
-                  if (!settings()?.enabled && props.policyUnavailable) return;
-                  const linkId = settings()?.mailboxLinkId;
-                  const stoppingNow = Boolean(settings()?.enabled);
-                  if (stoppingNow) setStopping(true);
-                  source.update.mutate(
-                    {
-                      action: 'set_consent',
-                      enabled: !stoppingNow,
-                      link_id: linkId,
-                    },
-                    {
-                      onSettled: () => {
-                        if (stoppingNow) setStopping(false);
-                      },
-                      onSuccess: (data) =>
-                        data.enabled
-                          ? props.onOptIn?.()
-                          : props.onStopped?.(linkId, () => consentButton),
-                    }
-                  );
-                }}
-              >
-                {buttonLabel()}
-              </Button>
-            </div>
-          </SettingsRow>
-        </SettingsCard>
-      </SettingsSection>
+          );
+        }}
+        onToggleMailbox={(linkId, currentlyEnabled, returnFocus) =>
+          toggleMailbox(linkId, currentlyEnabled, returnFocus)
+        }
+      />
+      <SharedInboxesSection
+        inboxes={sharedInboxes()}
+        selective={false}
+        canAuthor={false}
+        busy={source.update.isPending}
+        policyUnavailable={props.policyUnavailable}
+        onToggleConsent={(inbox, returnFocus) =>
+          toggleMailbox(inbox.linkId, inbox.enabled, returnFocus, 'admin')
+        }
+      />
       <DomainBlocklist
         source={source}
         scope="team"
@@ -548,7 +534,8 @@ type PrivacySettingsProps = {
   /** Sharing stopped from this mailbox; `returnFocus` is where focus goes after what follows. */
   onStopped?: (
     linkId: string | null | undefined,
-    returnFocus: () => HTMLElement | undefined
+    returnFocus: () => HTMLElement | undefined,
+    audience?: 'own' | 'admin'
   ) => void;
   /** Called before the add-inbox flow opens, so a host dialog can step aside. */
   onConnectEmail?: () => void;
@@ -562,6 +549,9 @@ function SelectiveEmailPrivacy(
   props: PrivacySettingsProps & {
     source: PrivacySource;
     policySource: EmailPolicySource;
+    page: EmailPolicyPage;
+    setPage(page: EmailPolicyPage): void;
+    onSelectMailbox(linkId: string | undefined, next: EmailPolicyPage): void;
     /** What only the stopped mailbox added is being counted. */
     checking: boolean;
     /** The stopped page closed: its question is no longer asked. */
@@ -570,209 +560,135 @@ function SelectiveEmailPrivacy(
 ) {
   const exclusions = useFeatureFlag(enableCrmThreadExclusions);
   const flag = useFeatureFlag(enableCrmSelectiveEmailContribution);
-  const [page, setPage] = createSignal<EmailPolicyPage>('overview');
+  const multiInboxFlag = useFeatureFlag(enableCrmMultiInbox);
   let stoppedBack: HTMLButtonElement | undefined;
   const settings = createEmailPolicySettings(
     props.policySource,
     () => !!flag().enabled,
-    () => page() === 'preview'
+    () => props.page === 'preview'
   );
+  const privacySettings = () =>
+    props.source.query.isSuccess ? props.source.query.data : undefined;
+  const multiInbox = () =>
+    showMultiInboxList(privacySettings(), !!multiInboxFlag().enabled);
+  const sharedInboxes = () =>
+    visibleSharedInboxes(privacySettings(), !!multiInboxFlag().enabled);
+  const needsHistoryOnPage = () =>
+    (props.page === 'overview' && !multiInbox()) || props.page === 'history';
   usePending(
     'crm.email_policy.history',
-    () => !settings.state.historyLoaded && !settings.state.historyError
+    () =>
+      needsHistoryOnPage() &&
+      !settings.state.historyLoaded &&
+      !settings.state.historyError
   );
   const policy = settings.policy;
   const mode = settings.mode;
-  const mailbox = () => policy()?.mailbox_email;
-  // Opt-in keys on the linked mailbox, so Connect email does too.
-  const needsMailbox = () =>
-    !settings.state.stopping && !policy()?.enabled && !policy()?.link_id;
-  const showHeaderHistory = () =>
-    mode() !== 'selected' &&
-    (settings.state.history.length > 0 || Boolean(settings.state.historyError));
   const leaveStopped = () => {
-    if (page() === 'stopped') props.onLeftStopped();
+    if (props.page === 'stopped') props.onLeftStopped();
   };
   onCleanup(leaveStopped);
   const go = (next: EmailPolicyPage) => {
     if (settings.state.busy) return;
     if (next === 'all' && mode() === 'all') return;
     if (next !== 'stopped') leaveStopped();
+    if (next === 'overview') {
+      props.onSelectMailbox(undefined, 'overview');
+      if (!multiInbox()) fireAndForget(settings.loadHistory(), 'crm');
+      return;
+    }
     if (next === 'editor' || next === 'preview' || next === 'all')
       settings.beginEdit();
-    setPage(next);
+    props.setPage(next);
     if (next === 'preview') fireAndForget(settings.inspectPreview(), 'crm');
     if (next === 'current') fireAndForget(settings.inspectCurrent(), 'crm');
-    if (next === 'history' || next === 'overview')
-      fireAndForget(settings.loadHistory(), 'crm');
+    if (next === 'history') fireAndForget(settings.loadHistory(), 'crm');
   };
-  onMount(() => fireAndForget(settings.loadHistory(), 'crm'));
-  const stop = () => {
-    const linkId = policy()?.link_id;
+  onMount(() => {
+    if (needsHistoryOnPage()) {
+      fireAndForget(settings.loadHistory(), 'crm');
+    } else if (props.page === 'preview') {
+      settings.beginEdit();
+      fireAndForget(settings.inspectPreview(), 'crm');
+    } else if (props.page === 'editor' || props.page === 'all') {
+      settings.beginEdit();
+    } else if (props.page === 'current') {
+      fireAndForget(settings.inspectCurrent(), 'crm');
+    }
+  });
+  const shareMailboxAll = (linkId: string) => {
+    if (settings.state.busy || props.source.update.isPending) return;
+    props.source.update.mutate(
+      { action: 'set_consent', enabled: true, link_id: linkId },
+      { onSuccess: () => props.onOptIn?.() }
+    );
+  };
+  const stopMailbox = (
+    linkId: string | null | undefined,
+    returnFocus?: () => HTMLElement | undefined,
+    audience: 'own' | 'admin' = 'own'
+  ) => {
     if (!settings.beginStop()) return;
     props.source.update.mutate(
-      { action: 'set_consent', enabled: false },
+      { action: 'set_consent', enabled: false, link_id: linkId },
       {
         onError: () => settings.endStop(false),
         onSuccess: () => {
           settings.endStop(true);
-          setPage('stopped');
-          props.onStopped?.(linkId, () => stoppedBack);
+          if (returnFocus) {
+            props.onStopped?.(linkId, returnFocus, audience);
+          } else {
+            props.setPage('stopped');
+            props.onStopped?.(linkId, () => stoppedBack, audience);
+          }
         },
       }
     );
   };
-  const attribution = () =>
-    settings.state.history.find(
-      (event) =>
-        event.entry.next_revision === policy()?.revision &&
-        event.entry.action === 'rules_activated'
+  const stop = () =>
+    stopMailbox(
+      policy()?.link_id,
+      undefined,
+      policy()?.owner_kind === 'shared' ? 'admin' : 'own'
     );
-  const contributionDescription = () => {
-    if (settings.state.stopping) {
-      return mailbox()
-        ? t('crm.policyStopping')
-        : t('crm.privacyStoppingStatus');
-    }
-    if (mode() === 'off') {
-      return mailbox() ? t('crm.policyOff') : t('crm.privacyOff');
-    }
-    if (mode() === 'selected') return t('crm.policySelected');
-    return t('crm.policyAll');
-  };
+  const anyEnabled = () =>
+    multiInbox() ? hasOwnSharedMailbox(privacySettings()) : mode() !== 'off';
   const overview = () => (
     <>
       <EmailPolicyNotices settings={settings} onInspect={() => go('current')} />
-      <SettingsSection
-        title={t('crm.privacyContributionTitle')}
-        description={
-          mode() !== 'off'
-            ? t('crm.privacyStopDescription')
-            : t('crm.privacyReviewBlacklists')
+      <SelectiveContributionSection
+        settings={settings}
+        privacySettings={privacySettings()}
+        multiInbox={multiInbox()}
+        anyEnabled={anyEnabled()}
+        updatePending={props.source.update.isPending}
+        onConnectEmail={props.onConnectEmail}
+        onShareAll={shareMailboxAll}
+        onOpenPrimaryMode={() => go('mode')}
+        onOpenHistory={() => go('history')}
+        onStopPrimary={stop}
+        onSelectMailbox={props.onSelectMailbox}
+        onStopMailbox={(linkId, returnFocus) =>
+          stopMailbox(linkId, returnFocus)
         }
-      >
-        <SettingsCard class="@container">
-          <SettingsRow
-            label={
-              <span class="wrap-anywhere">
-                {mailbox() ?? t('crm.privacyConnect')}
-              </span>
-            }
-            description={contributionDescription()}
-            stackOnNarrow
-          >
-            <div class="flex flex-wrap gap-2 @[460px]:justify-end">
-              <Show when={needsMailbox()}>
-                <ConnectEmailButton onConnectEmail={props.onConnectEmail} />
-              </Show>
-              <Show when={settings.canAuthor()}>
-                <Button
-                  variant={
-                    mode() === 'off' && !needsMailbox()
-                      ? 'primary'
-                      : 'secondary'
-                  }
-                  size="sm"
-                  disabled={settings.state.busy}
-                  onClick={() => go('mode')}
-                >
-                  {t('crm.policyChange')}
-                </Button>
-              </Show>
-              <Show when={mode() !== 'off'}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={
-                    props.source.update.isPending || settings.state.busy
-                  }
-                  onClick={stop}
-                >
-                  {settings.state.stopping
-                    ? t('crm.privacyStopping')
-                    : t('crm.privacyStop')}
-                </Button>
-              </Show>
-              <Show when={showHeaderHistory()}>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  disabled={settings.state.busy}
-                  onClick={() => go('history')}
-                >
-                  {t('crm.policyHistory')}
-                </Button>
-              </Show>
-            </div>
-          </SettingsRow>
-        </SettingsCard>
-      </SettingsSection>
-      <Show when={mode() === 'selected'}>
-        <SettingsSection
-          title={t('crm.policyRules')}
-          description={t('crm.policyRuleDescription')}
-          actions={
-            <Show when={settings.canAuthor()}>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={settings.state.busy}
-                onClick={() => go('editor')}
-              >
-                {t('crm.policyEdit')}
-              </Button>
-            </Show>
-          }
-        >
-          <Show
-            when={policy()?.rules}
-            fallback={
-              <p class="text-sm text-ink-muted">{t('crm.policyEmpty')}</p>
-            }
-          >
-            {(rules) => (
-              <EmailPolicyRules
-                rules={rules()}
-                createName={settings.createRuleName}
-              />
-            )}
-          </Show>
-          <Show when={!settings.canAuthor()}>
-            <p class="text-sm text-ink-muted">{t('crm.policyGateOff')}</p>
-          </Show>
-          <div class="flex flex-wrap items-center justify-between gap-2 pt-1">
-            <Show when={attribution()}>
-              {(event) => (
-                <p class="text-xs text-ink-muted">
-                  {t('crm.policyUpdated', {
-                    actor: policyActor(event().entry.actor_kind),
-                    time: policyTime(event().created_at),
-                  })}
-                </p>
-              )}
-            </Show>
-            <div class="flex gap-2">
-              <Button
-                variant="ghost"
-                size="sm"
-                disabled={settings.state.busy}
-                onClick={() => go('history')}
-              >
-                {t('crm.policyHistory')}
-              </Button>
-              <Show when={settings.canAuthor()}>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={settings.state.busy || !policy()?.token}
-                  onClick={() => go('preview')}
-                >
-                  {t('crm.policyPreview')}
-                </Button>
-              </Show>
-            </div>
-          </div>
-        </SettingsSection>
+      />
+      <SharedInboxesSection
+        inboxes={sharedInboxes()}
+        selective={true}
+        canAuthor={settings.canAuthor()}
+        busy={props.source.update.isPending || settings.state.busy}
+        onToggleConsent={(inbox, returnFocus) =>
+          inbox.enabled
+            ? stopMailbox(inbox.linkId, returnFocus, 'admin')
+            : shareMailboxAll(inbox.linkId)
+        }
+        onChange={(linkId) => props.onSelectMailbox(linkId, 'mode')}
+        onStop={(linkId, returnFocus) =>
+          stopMailbox(linkId, returnFocus, 'admin')
+        }
+      />
+      <Show when={!multiInbox()}>
+        <SelectiveOverviewRulesSection settings={settings} onGo={go} />
       </Show>
       <Show when={props.source.query.isPending || props.source.query.isError}>
         <Show
@@ -808,13 +724,14 @@ function SelectiveEmailPrivacy(
   );
   return (
     <Show
-      when={page() === 'overview'}
+      when={props.page === 'overview'}
       fallback={
         <EmailPolicyPages
           settings={settings}
-          page={page()}
+          page={props.page}
           go={go}
           stop={stop}
+          multiInbox={multiInbox()}
           stoppedBack={(element) => {
             stoppedBack = element;
           }}
@@ -830,11 +747,25 @@ function SelectiveEmailPrivacy(
 export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
   const flag = useFeatureFlag(enableCrmSelectiveEmailContribution);
   const context = useCrmContext();
+  const [selectedLinkId, setSelectedLinkId] = createSignal<string | undefined>(
+    undefined
+  );
+  const [page, setPage] = createSignal<EmailPolicyPage>('overview');
   const source = context.createEmailPrivacy();
-  const policySource = context.createEmailPolicy();
+  const policySource = context.createEmailPolicy(selectedLinkId);
   usePending('crm.email_policy.load', () => policySource.query.isLoading);
   const policy = () =>
     policySource.query.isPending ? undefined : policySource.query.data;
+  const hasSelectedMailbox = () => {
+    const data = source.query.isSuccess ? source.query.data : undefined;
+    return (
+      !!data &&
+      (data.mailboxes.some((m) => m.enabled && m.mode === 'selected') ||
+        data.sharedInboxes.some(
+          (s) => s.enabled && s.mode === 'selected' && s.canManage
+        ))
+    );
+  };
   const legacy = () => (
     <LegacyEmailPrivacySettings
       {...props}
@@ -845,6 +776,9 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
   );
   const renderOverview = (content: JSX.Element) =>
     props.renderOverview ? props.renderOverview(content) : content;
+  const [removalAudience, setRemovalAudience] = createSignal<'own' | 'admin'>(
+    'own'
+  );
   const removal = context.createMailboxRemoval();
   const prompt = createRemovalPrompt(
     removal,
@@ -853,16 +787,18 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
   let removalOpener: (() => HTMLElement | undefined) | undefined;
   const offerRemoval = (
     linkId: string | null | undefined,
-    returnFocus: () => HTMLElement | undefined
+    returnFocus: () => HTMLElement | undefined,
+    audience: 'own' | 'admin' = 'own'
   ) => {
     if (!linkId) return;
+    setRemovalAudience(audience);
     removalOpener = returnFocus;
     fireAndForget(prompt.offer(linkId), 'crm');
   };
   return (
     <>
       <RemovalConfirmDialog
-        audience="own"
+        audience={removalAudience()}
         open={
           prompt.state.phase === 'confirm' || prompt.state.phase === 'removing'
         }
@@ -893,19 +829,38 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
               <p role="alert" class="text-sm text-failure">
                 {t('crm.privacyLoadFailed')}
               </p>
-              <Button
-                variant="ghost"
-                onClick={() =>
-                  fireAndForget(policySource.query.refetch(), 'crm')
-                }
-              >
-                {t('crm.privacyRetry')}
-              </Button>
+              <div class="flex flex-wrap gap-2">
+                <Button
+                  variant="ghost"
+                  onClick={() =>
+                    fireAndForget(policySource.query.refetch(), 'crm')
+                  }
+                >
+                  {t('crm.privacyRetry')}
+                </Button>
+                <Show when={selectedLinkId()}>
+                  <Button
+                    variant="secondary"
+                    onClick={() => {
+                      setSelectedLinkId(undefined);
+                      setPage('overview');
+                    }}
+                  >
+                    {t('crm.policyBack')}
+                  </Button>
+                </Show>
+              </div>
               {legacy()}
             </>
           )}
         </Match>
-        <Match when={!flag().enabled && policy()?.mode !== 'selected'}>
+        <Match
+          when={
+            !flag().enabled &&
+            policy()?.mode !== 'selected' &&
+            !hasSelectedMailbox()
+          }
+        >
           {renderOverview(legacy())}
         </Match>
         <Match when={policySource.scope()}>
@@ -914,6 +869,12 @@ export function CrmEmailPrivacySettings(props: PrivacySettingsProps) {
               {(_scope) => (
                 <SelectiveEmailPrivacy
                   {...props}
+                  page={page()}
+                  setPage={setPage}
+                  onSelectMailbox={(linkId, next) => {
+                    setSelectedLinkId(linkId);
+                    setPage(next);
+                  }}
                   onStopped={offerRemoval}
                   checking={prompt.state.phase === 'checking'}
                   onLeftStopped={() => {
@@ -950,7 +911,7 @@ export function CrmEmailOptInBanner(props: {
   });
   const shown = () => {
     const query = source()?.query;
-    return !!query?.isSuccess && !query.data?.enabled;
+    return !!query?.isSuccess && !hasOwnSharedMailbox(query.data);
   };
   return (
     <>

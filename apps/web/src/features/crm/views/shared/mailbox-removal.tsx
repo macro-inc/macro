@@ -132,12 +132,20 @@ function MailboxSummary(props: { mailbox: SharedMailbox; name: string }) {
             state={props.mailbox.sharing ? 'connected' : 'disconnected'}
           />
         </span>
-        {props.mailbox.sharing
-          ? t('crm.sharedMailboxSharing')
-          : t('crm.sharedMailboxStopped')}
+        {props.mailbox.isSharedInbox
+          ? t('crm.sharedInboxSummary', {
+              status: sharingStatus(props.mailbox),
+            })
+          : sharingStatus(props.mailbox)}
       </span>
     </span>
   );
+}
+
+function sharingStatus(mailbox: SharedMailbox) {
+  return mailbox.sharing
+    ? t('crm.sharedMailboxSharing')
+    : t('crm.sharedMailboxStopped');
 }
 
 /**
@@ -210,7 +218,9 @@ export function SharedMailboxesSection(props: {
               <Key each={mailboxes()} by="linkId">
                 {(mailbox) => {
                   const name = () =>
-                    props.nameOf(mailbox().userId) || mailbox().email;
+                    mailbox().isSharedInbox
+                      ? mailbox().email
+                      : props.nameOf(mailbox().userId) || mailbox().email;
                   // Once per mailbox: when a removal changes the row, its
                   // Remove stays the element the prompt returns focus to.
                   const action = (
@@ -227,7 +237,10 @@ export function SharedMailboxesSection(props: {
                     <TeamMemberRow
                       userId={mailbox().userId}
                       name={name()}
-                      isCurrentUser={mailbox().userId === props.userId}
+                      isCurrentUser={
+                        !mailbox().isSharedInbox &&
+                        mailbox().userId === props.userId
+                      }
                       isAgent={false}
                       summary={
                         <MailboxSummary mailbox={mailbox()} name={name()} />

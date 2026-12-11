@@ -20,10 +20,13 @@ export type EmailPolicyToken =
       policy_version: number;
     };
 
+export type EmailConsentOwnerKind = 'member' | 'shared';
+
 export type EmailPolicyView = {
   authoring_available: boolean;
   enabled: boolean;
   mode: 'all' | 'selected';
+  owner_kind?: EmailConsentOwnerKind;
   effect: string;
   link_id?: string | null;
   mailbox_email?: string | null;
@@ -64,6 +67,7 @@ export type EmailPolicyCommand = {
     | { action: 'enable_all' }
     | { action: 'withdraw' };
   if_policy: EmailPolicyToken;
+  link_id?: string | null;
   request_id: string;
 };
 
@@ -85,6 +89,7 @@ export type EmailRuleValidation = {
 };
 
 export type EmailPolicyAudit = {
+  actor_user_id?: string | null;
   created_at: string;
   link_id: string;
   policy_version: number;
@@ -123,6 +128,7 @@ export type EmailPolicyRevision = {
 export type EmailPreviewRequest = {
   if_policy: EmailPolicyToken;
   if_preview_id?: string | null;
+  link_id?: string | null;
   rules: EmailRuleSet;
 };
 

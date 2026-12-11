@@ -137,9 +137,11 @@ export type {
   CrmEmailPolicyResult,
   CrmEmailPolicyToken,
   CrmEmailPolicyWriteOptions,
+  CrmEmailPrivacyMailbox,
   CrmEmailPrivacySettings,
   CrmEmailRuleValidation,
   CrmExcludedEmailThread,
+  CrmSharedInboxPrivacy,
 } from './entities/crm-email-privacy/email-privacy';
 export {
   type CrmEmailPreviewState,
