@@ -1,17 +1,20 @@
 /**
  * The latest prompt, pinned over the top of the transcript while the reply
- * below it is read. The pin is the prompt's own bubble: as the bubble
- * scrolls up to the top it shrinks into a one-line pill there, frame by
- * frame with the scroll, and grows back into place when the reader scrolls
- * up to it or taps the pill. With reduced motion the pill only fades.
+ * below it is read. The pin is the prompt's own bubble: once the bubble
+ * scrolls up to the top it sticks there and shrinks into a one-line pill,
+ * frame by frame with the scroll, and grows back into place when the reader
+ * scrolls up to it or taps the pill. With reduced motion the pill only fades.
  */
 import ArrowUpIcon from '@icon/system/regular/arrow-up.svg?component-solid';
 import { UserMessageBubbleSurface } from '@ui';
 import { createEffect, on, onCleanup } from 'solid-js';
 import { pinFrame, pinProgress, type Rect } from '../state/pinned-prompt';
 
-/** Scroll distance over which the bubble turns into the pill. */
-const MORPH_DISTANCE = 72;
+/**
+ * Least scroll over which the bubble turns into the pill; a taller bubble
+ * takes until its bottom reaches the pill.
+ */
+const MIN_MORPH_DISTANCE = 56;
 /** The bubble's corner radius (`rounded-3xl`). */
 const BUBBLE_RADIUS = 24;
 /** A tapped pill growing back into the bubble it came from. */
@@ -108,9 +111,9 @@ export function PinnedPrompt(props: {
       : undefined;
     let progress = from
       ? pinProgress(
-          from.top + from.height,
-          pin.top + pin.height,
-          MORPH_DISTANCE
+          from.top,
+          pin.top,
+          Math.max(from.height - pin.height, MIN_MORPH_DISTANCE)
         )
       : Number(props.isAboveView());
 
@@ -148,7 +151,10 @@ export function PinnedPrompt(props: {
     }
 
     if (progress <= 0) return hide();
-    const shape = pinFrame(from ?? pin, BUBBLE_RADIUS, pin, progress);
+    // Like a sticky header, the bubble stops at the pin's line and shrinks
+    // there into the pill rather than rising past it and coming back down.
+    const start = from ? { ...from, top: Math.max(from.top, pin.top) } : pin;
+    const shape = pinFrame(start, BUBBLE_RADIUS, pin, progress);
     place(ghost, shape.rect, shape.radius, shape.shadowOpacity);
     content.style.opacity = String(shape.contentOpacity);
     line.style.opacity = String(shape.lineOpacity);
@@ -214,16 +220,17 @@ export function PinnedPrompt(props: {
 
   return (
     <div class="pointer-events-none absolute inset-0 z-10 overflow-hidden">
-      {/* Where the pill lands, laid out like the bubble: right-aligned in the message column. */}
+      {/* Where the pill lands, laid out like the bubble: right-aligned in the
+          message column, inside the list's own px-2. */}
       <div
-        class="absolute inset-x-0 flex justify-center"
+        class="absolute inset-x-0 flex justify-center px-2"
         style={{ top: `${props.top}px` }}
         aria-hidden="true"
       >
         <div class="macro-message-width flex w-full min-w-0 justify-end px-4">
           <div
             ref={target}
-            class="invisible flex h-9 min-w-0 max-w-[85%] items-center gap-2 px-3.5 text-sm touch:h-10"
+            class="invisible flex h-9 min-w-0 max-w-[85%] items-center gap-2 px-3.5 text-sm touch:h-10 touch:text-base"
           >
             {pillContent()}
           </div>
@@ -260,7 +267,7 @@ export function PinnedPrompt(props: {
           />
           <div
             ref={line}
-            class="absolute inset-0 flex items-center gap-2 px-3.5 text-sm"
+            class="absolute inset-0 flex items-center gap-2 px-3.5 text-sm touch:text-base"
           >
             {pillContent()}
           </div>

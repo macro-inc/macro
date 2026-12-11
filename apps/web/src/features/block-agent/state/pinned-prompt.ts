@@ -61,17 +61,17 @@ export type Rect = { left: number; top: number; width: number; height: number };
 
 /**
  * How far the prompt has turned into the pinned line, 0 to 1, as a function
- * of scroll alone: 0 while the prompt's bubble ends at least `distance` below
- * the pin, 1 once its bottom reaches the pin's. Scrolling back runs it in
- * reverse, so the morph tracks the finger frame by frame.
+ * of scroll alone: 0 while the prompt's bubble starts below the pin's top
+ * (in full view), 1 once it has risen `distance` above it. Scrolling back
+ * runs it in reverse, so the morph tracks the finger frame by frame.
  */
 export function pinProgress(
-  bubbleBottom: number,
-  pinBottom: number,
+  bubbleTop: number,
+  pinTop: number,
   distance: number
 ): number {
-  if (distance <= 0) return bubbleBottom <= pinBottom ? 1 : 0;
-  return clamp01((pinBottom + distance - bubbleBottom) / distance);
+  if (distance <= 0) return bubbleTop < pinTop ? 1 : 0;
+  return clamp01((pinTop - bubbleTop) / distance);
 }
 
 /** One frame of the morph from the bubble in the transcript to the pin. */
@@ -101,8 +101,9 @@ export function pinFrame(
       height: lerp(bubble.height, pin.height, t),
     },
     radius: lerp(bubbleRadius, pin.height / 2, t),
-    contentOpacity: 1 - smoothstep(0, 0.5, progress),
-    lineOpacity: smoothstep(0.45, 1, progress),
+    // Staggered, not crossed: two lines of text over each other read as a smear.
+    contentOpacity: 1 - smoothstep(0, 0.4, progress),
+    lineOpacity: smoothstep(0.25, 0.7, progress),
     shadowOpacity: smoothstep(0.3, 1, progress),
   };
 }

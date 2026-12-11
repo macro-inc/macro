@@ -114,12 +114,12 @@ describe('isAboveView', () => {
 });
 
 describe('pinProgress', () => {
-  it('runs from the bubble ending a distance below the pin to reaching it', () => {
-    expect(pinProgress(200, 100, 60)).toBe(0);
-    expect(pinProgress(160, 100, 60)).toBe(0);
-    expect(pinProgress(130, 100, 60)).toBeCloseTo(0.5);
-    expect(pinProgress(100, 100, 60)).toBe(1);
-    expect(pinProgress(-400, 100, 60)).toBe(1);
+  it('runs from the bubble at the pin to a distance above it', () => {
+    expect(pinProgress(300, 60, 56)).toBe(0);
+    expect(pinProgress(60, 60, 56)).toBe(0);
+    expect(pinProgress(32, 60, 56)).toBeCloseTo(0.5);
+    expect(pinProgress(4, 60, 56)).toBe(1);
+    expect(pinProgress(-400, 60, 56)).toBe(1);
   });
 });
 
@@ -140,10 +140,13 @@ describe('pinFrame', () => {
     expect(end.lineOpacity).toBe(1);
   });
 
-  it('crosses the bubble content out before the pin text comes in', () => {
-    const mid = pinFrame(bubble, 24, pin, 0.3);
-    expect(mid.contentOpacity).toBeGreaterThan(0);
-    expect(mid.lineOpacity).toBe(0);
+  it('fades the bubble content out before the pin text comes in', () => {
+    const early = pinFrame(bubble, 24, pin, 0.25);
+    expect(early.contentOpacity).toBeGreaterThan(0);
+    expect(early.lineOpacity).toBe(0);
+    const mid = pinFrame(bubble, 24, pin, 0.5);
+    expect(mid.contentOpacity).toBe(0);
+    expect(mid.lineOpacity).toBeGreaterThan(0);
     expect(mid.rect.top).toBeLessThan(bubble.top);
     expect(mid.rect.top).toBeGreaterThan(pin.top);
   });
