@@ -243,6 +243,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       getAccountManagerGrant getAccountManagerPair getDocumentAnchors getSelfBot getBot meetingLookup
       meetingInvitePermissions getCallRecord getCallSharePermissions previewSmartTag getActivity getChannel
       getMyChannelAccessRequest getChannelAccessRequest getContactByEmail getContact getCrmContactPhones getCompany getCompanyByDomain
+      getCrmCompanyVisibility getCrmContactVisibility
       getCrmPipeline getCrmPipelinePermissions getCrmPipelineStageRequirements getCrmPipelineTable
       getCrmEmailPolicy getCrmEmailPrivacy getCrmEmailRulePreview getCrmEmailRuleRevision
       getCrmMemberAccess getCrmTeamSettings getCrmTeamStages getDatabase getDatabasePermissions getDatabaseRowHistory
@@ -315,6 +316,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       editCallTranscript patchChannel setChannelPicture setEmailSync setCompanyHidden
       setCrmCompanyName setCrmCompanyLogo setContactHidden setCrmContactName setCrmContactLinkedin
       removeCrmContactLinkedin setCrmContactRole removeCrmContactRole setCrmContactPhones applyCrmPipelineOps
+      setCrmCompanyVisibility setCrmContactVisibility
       updateCrmPipelinePermissions setCrmPipelineStageRequirement putCrmTeamSettings
       putCrmTeamStages applyDatabaseOps updateDatabasePermissions convertDatabaseColumn
       presaveDocumentHandler editDocument saveDocumentHandler editDocumentWithAi simpleSave

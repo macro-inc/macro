@@ -15,6 +15,9 @@ pub mod set_company_name;
 /// Toggle the `hidden` flag on a `crm_contacts` row.
 pub mod set_contact_hidden;
 
+/// Make a company or person private, or Team again.
+pub mod record_visibility;
+
 /// Add or remove one of a company's domains.
 pub mod company_domains;
 
@@ -189,7 +192,8 @@ pub fn crm_router<C, St, Eas, Auth, S>(state: CrmRouterState<C, St, Eas, Auth>) 
 where
     C: CrmService
         + crm_core::email_policy_api::EmailPolicyService
-        + crm_core::email_policy_preview::EmailPreviewService,
+        + crm_core::email_policy_preview::EmailPreviewService
+        + crm_core::record_visibility::RecordVisibilityApi,
     St: CrmStageService,
     Eas: EntityAccessService,
     Auth: MacroAuthorizationService,
@@ -231,6 +235,11 @@ where
             put(set_company_name::handler::<C, St, Eas, Auth>),
         )
         .route(
+            "/companies/{company_id}/visibility",
+            get(record_visibility::get_company_handler::<C, St, Eas, Auth>)
+                .put(record_visibility::set_company_handler::<C, St, Eas, Auth>),
+        )
+        .route(
             "/companies/{company_id}/domains",
             put(company_domains::add_handler::<C, St, Eas, Auth>)
                 .delete(company_domains::remove_handler::<C, St, Eas, Auth>),
@@ -269,6 +278,11 @@ where
         .route(
             "/contacts/{contact_id}/hidden",
             put(set_contact_hidden::handler::<C, St, Eas, Auth>),
+        )
+        .route(
+            "/contacts/{contact_id}/visibility",
+            get(record_visibility::get_contact_handler::<C, St, Eas, Auth>)
+                .put(record_visibility::set_contact_handler::<C, St, Eas, Auth>),
         )
         .route(
             "/contacts/{contact_id}/email",

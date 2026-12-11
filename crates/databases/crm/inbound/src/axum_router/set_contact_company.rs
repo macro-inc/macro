@@ -3,7 +3,7 @@
 use super::CrmHttpError;
 
 use super::{CrmRouterState, list_company_contacts::CrmContactResponse};
-use crate::axum_extractors::CrmContactAccessLevelExtractor;
+use crate::axum_extractors::{CrmContactAccessLevelExtractor, as_sender};
 use axum::{
     Json,
     extract::{Path, State},
@@ -66,10 +66,13 @@ pub async fn handler<
         .get(&req.company_id)
         .copied()
         .unwrap_or(req.company_id);
-    let contact = state
-        .service
-        .set_contact_company(&access.receipt, company_id)
-        .await?;
+    let contact = as_sender(
+        access.by_program,
+        state
+            .service
+            .set_contact_company(&access.receipt, company_id),
+    )
+    .await?;
     Ok(Json(contact.into()))
 }
 
@@ -101,9 +104,10 @@ pub async fn unlink_handler<
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
     Path(contact_id): Path<Uuid>,
 ) -> Result<Json<CrmContactResponse>, CrmHttpError> {
-    let contact = state
-        .service
-        .unlink_contact_company(&access.receipt)
-        .await?;
+    let contact = as_sender(
+        access.by_program,
+        state.service.unlink_contact_company(&access.receipt),
+    )
+    .await?;
     Ok(Json(contact.into()))
 }

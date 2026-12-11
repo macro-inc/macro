@@ -11209,6 +11209,176 @@
         }
       }
     },
+    "/crm/companies/{company_id}/visibility": {
+      "get": {
+        "tags": ["crm::inbound::axum_router::record_visibility"],
+        "summary": "Read whether a company is private, and whether the caller could make it so.",
+        "operationId": "get_crm_company_visibility",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "description": "The company to read",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmRecordVisibilityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["crm::inbound::axum_router::record_visibility"],
+        "summary": "Make a company private, or share it with the team again. Only someone\nwho added the company, or whose email alone found it, may make it private,\nand only its owner may share it again; its people follow it. Idempotent.",
+        "operationId": "set_crm_company_visibility",
+        "parameters": [
+          {
+            "name": "company_id",
+            "in": "path",
+            "description": "The company to change",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCrmRecordVisibilityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmRecordVisibilityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private records are off for the caller, or a program asked (`private_records_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmRecordVisibilityErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The company can't be made private (`shared_with_others`, `no_ownership_evidence`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmRecordVisibilityErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Another change to the team's records held the lock; try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/contacts": {
       "get": {
         "tags": ["crm::inbound::axum_router::search_contacts"],
@@ -12516,6 +12686,176 @@
           },
           "500": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/crm/contacts/{contact_id}/visibility": {
+      "get": {
+        "tags": ["crm::inbound::axum_router::record_visibility"],
+        "summary": "Read whether a person is private, and whether the caller could make them so.",
+        "operationId": "get_crm_contact_visibility",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to read",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmRecordVisibilityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["crm::inbound::axum_router::record_visibility"],
+        "summary": "Make a person private, or share them with the team again, under the same\nrules as a company. A person under a private company follows the company\n(`inherited`). Idempotent.",
+        "operationId": "set_crm_contact_visibility",
+        "parameters": [
+          {
+            "name": "contact_id",
+            "in": "path",
+            "description": "The contact to change",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCrmRecordVisibilityRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmRecordVisibilityResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Private records are off for the caller, or a program asked (`private_records_unavailable`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmRecordVisibilityErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The person can't change visibility (`inherited`, `shared_with_others`, `no_ownership_evidence`)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmRecordVisibilityErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Another change to the team's records held the lock; try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -49802,6 +50142,62 @@
           }
         }
       },
+      "CrmPrivateRecordEligibility": {
+        "type": "string",
+        "description": "Whether the caller could make a record private, and if not, why. It\nnames no one else involved.",
+        "enum": [
+          "eligible",
+          "inherited",
+          "sharedWithOthers",
+          "noOwnershipEvidence"
+        ]
+      },
+      "CrmRecordVisibility": {
+        "type": "string",
+        "description": "Who sees a CRM record.",
+        "enum": ["team", "private"]
+      },
+      "CrmRecordVisibilityErrorResponse": {
+        "type": "object",
+        "description": "Why a visibility change was refused.",
+        "required": ["code", "message"],
+        "properties": {
+          "code": {
+            "type": "string",
+            "description": "A stable code: `private_records_unavailable` (private records are off\nfor the caller, or a program asked), or the reason the record can't be\nmade private: `inherited`, `shared_with_others` or\n`no_ownership_evidence`."
+          },
+          "message": {
+            "type": "string",
+            "description": "What happened, for people."
+          }
+        }
+      },
+      "CrmRecordVisibilityResponse": {
+        "type": "object",
+        "description": "A record's visibility, as the caller may act on it.",
+        "required": ["visibility", "authoring"],
+        "properties": {
+          "authoring": {
+            "type": "boolean",
+            "description": "Whether the caller may change any record's visibility: private records\nare on for them, and the request is their own, not a program's acting\nfor them."
+          },
+          "eligibility": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CrmPrivateRecordEligibility",
+                "description": "Whether the caller could make the record private. Only when\n`authoring`: it rests on records and mail the caller may not see."
+              }
+            ]
+          },
+          "visibility": {
+            "$ref": "#/components/schemas/CrmRecordVisibility",
+            "description": "Who sees the record. A person under a private company is private."
+          }
+        }
+      },
       "CrmStageInput": {
         "type": "object",
         "description": "One stage in a `PUT /crm/stages` body.",
@@ -76397,6 +76793,18 @@
             "description": "The person's role at their company, such as `Owner`, up to 100\ncharacters. Stored trimmed, with line breaks and repeated spaces\nmade one space; blank text is refused (400)."
           }
         }
+      },
+      "SetCrmRecordVisibilityRequest": {
+        "type": "object",
+        "description": "Make a record private, or share it with the team again.",
+        "required": ["visibility"],
+        "properties": {
+          "visibility": {
+            "$ref": "#/components/schemas/CrmRecordVisibility",
+            "description": "The visibility to give the record."
+          }
+        },
+        "additionalProperties": false
       },
       "SetDirectAccess": {
         "type": "object",

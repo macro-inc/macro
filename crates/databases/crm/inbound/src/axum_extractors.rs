@@ -17,7 +17,7 @@ use std::sync::Arc;
 use axum::{
     RequestPartsExt,
     extract::{FromRef, FromRequestParts, Path},
-    http::request::Parts,
+    http::{HeaderMap, request::Parts},
 };
 use uuid::Uuid;
 use {
@@ -30,6 +30,9 @@ use {
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
     macro_authorization_inbound::UserOrInternal,
+    macro_authorization_inbound::{
+        UserOrInternalAuthorization, UserOrInternalCaller, is_program_run,
+    },
 };
 
 use crm_core::auth::{CrmCompanyReceipt, CrmContactReceipt};
@@ -58,6 +61,8 @@ use crm_core::auth::{CrmCompanyReceipt, CrmContactReceipt};
 pub struct CrmCompanyAccessLevelExtractor<T: RequiredPermission, Svc, Auth> {
     /// Capability token authorizing CRM company service calls.
     pub receipt: CrmCompanyReceipt<T>,
+    /// Whether a program or a service sent the request ([`by_program`]).
+    pub by_program: bool,
     _marker: PhantomData<(T, Svc, Auth)>,
 }
 
@@ -87,6 +92,7 @@ where
                 .await
                 .map_err(ExtractorError::from)?;
         let macro_user_id = authorization.authorization.user.macro_user_id.clone();
+        let by_program = by_program(&authorization.authorization, &parts.headers);
 
         let receipt = CrmCompanyReceipt::for_user(&*service, macro_user_id, requested_id)
             .await
@@ -94,6 +100,7 @@ where
 
         Ok(Self {
             receipt,
+            by_program,
             _marker: PhantomData,
         })
     }
@@ -120,6 +127,8 @@ where
 pub struct CrmContactAccessLevelExtractor<T: RequiredPermission, Svc, Auth> {
     /// Capability token authorizing CRM contact service calls.
     pub receipt: CrmContactReceipt<T>,
+    /// Whether a program or a service sent the request ([`by_program`]).
+    pub by_program: bool,
     _marker: PhantomData<(T, Svc, Auth)>,
 }
 
@@ -149,6 +158,7 @@ where
                 .await
                 .map_err(ExtractorError::from)?;
         let macro_user_id = authorization.authorization.user.macro_user_id.clone();
+        let by_program = by_program(&authorization.authorization, &parts.headers);
 
         let contact_id = service
             .current_entity_id(&requested_id, EntityType::CrmContact)
@@ -160,8 +170,30 @@ where
 
         Ok(Self {
             receipt,
+            by_program,
             _marker: PhantomData,
         })
+    }
+}
+
+/// Whether anything but the person's own session sent the request: any
+/// program [`is_program_run`] counts (an agent, a routine, an artifact's page,
+/// an account manager's credential, a code-mode request), as do an API key or
+/// an SDK token held by a script, and an internal service acting for the
+/// person.
+fn by_program(authorization: &UserOrInternalAuthorization, headers: &HeaderMap) -> bool {
+    matches!(authorization.caller, UserOrInternalCaller::Internal)
+        || !authorization.user.is_human_session()
+        || is_program_run(authorization.user.attribution(), headers)
+}
+
+/// Run `work` as a program's when one sent the request, so the private-records
+/// gate treats it as one even when no signed credential says so.
+pub(crate) async fn as_sender<F: std::future::Future>(by_program: bool, work: F) -> F::Output {
+    if by_program {
+        agent_attribution::context::as_program(work).await
+    } else {
+        work.await
     }
 }
 

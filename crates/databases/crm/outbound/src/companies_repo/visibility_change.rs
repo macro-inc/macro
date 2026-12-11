@@ -6,7 +6,10 @@ use super::{
 use crate::record_visibility::advance_team_visibility_revision;
 use crm_core::{
     model::CrmError,
-    record_visibility::{RecordVisibility, RecordVisibilityFacts, VisibilityChange},
+    record_visibility::{
+        RecordVisibility, RecordVisibilityFacts, RecordVisibilityRepository, VisibilityChange,
+        VisibilitySet,
+    },
 };
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
@@ -86,14 +89,14 @@ impl CompaniesRepositoryImpl {
         .map_err(db)
     }
 
-    /// The transaction behind `PgRecordVisibility::set_company_visibility`.
-    pub(crate) async fn set_company_visibility(
+    /// The transaction behind [`RecordVisibilityRepository::set_company_visibility`].
+    async fn change_company_visibility(
         pool: &PgPool,
         team: Uuid,
         company: Uuid,
         actor: &str,
         to: RecordVisibility,
-    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+    ) -> Result<Option<VisibilitySet>, CrmError> {
         async {
             let mut tx = Self::begin_visibility_change(pool, team).await?;
             let Some(hidden) = sqlx::query_scalar!(
@@ -113,7 +116,10 @@ impl CompaniesRepositoryImpl {
             };
             let Some(change) = facts.change_to(to)? else {
                 tx.commit().await.map_err(db)?;
-                return Ok(Some(facts));
+                return Ok(Some(VisibilitySet {
+                    facts,
+                    changed: false,
+                }));
             };
             let (visibility, owner) = stored(change, actor);
             sqlx::query!(
@@ -154,20 +160,23 @@ impl CompaniesRepositoryImpl {
                 .await?;
             let after = Self::company_visibility_facts(&mut tx, team, company, actor).await?;
             tx.commit().await.map_err(db)?;
-            Ok(after)
+            Ok(after.map(|facts| VisibilitySet {
+                facts,
+                changed: true,
+            }))
         }
         .await
         .map_err(lock_timeout_as_contended)
     }
 
-    /// The transaction behind `PgRecordVisibility::set_contact_visibility`.
-    pub(crate) async fn set_contact_visibility(
+    /// The transaction behind [`RecordVisibilityRepository::set_contact_visibility`].
+    async fn change_contact_visibility(
         pool: &PgPool,
         team: Uuid,
         contact: Uuid,
         actor: &str,
         to: RecordVisibility,
-    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+    ) -> Result<Option<VisibilitySet>, CrmError> {
         async {
             let mut tx = Self::begin_visibility_change(pool, team).await?;
             if sqlx::query_scalar!(
@@ -188,7 +197,10 @@ impl CompaniesRepositoryImpl {
             };
             let Some(change) = facts.change_to(to)? else {
                 tx.commit().await.map_err(db)?;
-                return Ok(Some(facts));
+                return Ok(Some(VisibilitySet {
+                    facts,
+                    changed: false,
+                }));
             };
             let (visibility, owner) = stored(change, actor);
             sqlx::query!(
@@ -207,9 +219,102 @@ impl CompaniesRepositoryImpl {
             Self::record_contact_matching_change(&mut tx, team, contact).await?;
             let after = Self::contact_visibility_facts(&mut tx, team, contact, actor).await?;
             tx.commit().await.map_err(db)?;
-            Ok(after)
+            Ok(after.map(|facts| VisibilitySet {
+                facts,
+                changed: true,
+            }))
         }
         .await
         .map_err(lock_timeout_as_contended)
+    }
+}
+
+/// Reads and writes on `pool`, the service's primary, never the activity-edges
+/// replica: replica lag cannot authorize privacy.
+impl RecordVisibilityRepository for CompaniesRepositoryImpl {
+    #[tracing::instrument(name = "crm.company_visibility.facts", skip_all, fields(company_id = %company), err)]
+    async fn company_visibility(
+        &self,
+        team: Uuid,
+        company: Uuid,
+        actor: &str,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let facts = sqlx::query_file_as!(
+            RecordVisibilityFacts,
+            "src/record_visibility/company.sql",
+            company,
+            actor,
+            team
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(facts)
+    }
+
+    #[tracing::instrument(name = "crm.contact_visibility.facts", skip_all, fields(contact_id = %contact), err)]
+    async fn contact_visibility(
+        &self,
+        team: Uuid,
+        contact: Uuid,
+        actor: &str,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let facts = sqlx::query_file_as!(
+            RecordVisibilityFacts,
+            "src/record_visibility/contact.sql",
+            contact,
+            actor,
+            team
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(facts)
+    }
+
+    #[tracing::instrument(name = "crm.company_visibility.write", skip_all, fields(company_id = %company), err)]
+    async fn set_company_visibility(
+        &self,
+        team: Uuid,
+        company: Uuid,
+        actor: &str,
+        to: RecordVisibility,
+    ) -> Result<Option<VisibilitySet>, CrmError> {
+        Self::change_company_visibility(&self.pool, team, company, actor, to).await
+    }
+
+    #[tracing::instrument(name = "crm.contact_visibility.write", skip_all, fields(contact_id = %contact), err)]
+    async fn set_contact_visibility(
+        &self,
+        team: Uuid,
+        contact: Uuid,
+        actor: &str,
+        to: RecordVisibility,
+    ) -> Result<Option<VisibilitySet>, CrmError> {
+        Self::change_contact_visibility(&self.pool, team, contact, actor, to).await
     }
 }

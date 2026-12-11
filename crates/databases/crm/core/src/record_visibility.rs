@@ -6,6 +6,7 @@ use crate::{
 };
 use entity_access_core::models::{EditAccessLevel, EntityAccessAuth, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
+use std::sync::Arc;
 use uuid::Uuid;
 
 /// Shared with the web registry. Rollout is restricted to internal users.
@@ -117,6 +118,16 @@ impl RecordVisibilityFacts {
     }
 }
 
+/// A record's facts after a visibility change, and whether it changed: a
+/// repeat of the current visibility changes nothing.
+#[derive(Debug, Clone, Copy)]
+pub struct VisibilitySet {
+    /// The facts read after the change.
+    pub facts: RecordVisibilityFacts,
+    /// Whether the record's visibility changed.
+    pub changed: bool,
+}
+
 /// Fresh facts for a visibility decision, and the change it allows.
 pub trait RecordVisibilityRepository: Send + Sync {
     /// Return nothing if current membership, archive or private scope denies access.
@@ -144,7 +155,7 @@ pub trait RecordVisibilityRepository: Send + Sync {
         company: Uuid,
         actor: &str,
         to: RecordVisibility,
-    ) -> impl Future<Output = Result<Option<RecordVisibilityFacts>, CrmError>> + Send;
+    ) -> impl Future<Output = Result<Option<VisibilitySet>, CrmError>> + Send;
     /// [`Self::set_company_visibility`] for a person.
     fn set_contact_visibility(
         &self,
@@ -152,7 +163,7 @@ pub trait RecordVisibilityRepository: Send + Sync {
         contact: Uuid,
         actor: &str,
         to: RecordVisibility,
-    ) -> impl Future<Output = Result<Option<RecordVisibilityFacts>, CrmError>> + Send;
+    ) -> impl Future<Output = Result<Option<VisibilitySet>, CrmError>> + Send;
 }
 
 /// Per-user rollout gate. It never grants access to a stored private record.
@@ -163,8 +174,20 @@ pub trait PrivateRecordsGate: std::fmt::Debug + Send + Sync {
     async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> bool;
 }
 
+/// An absent gate keeps authoring off.
+#[async_trait::async_trait]
+impl PrivateRecordsGate for Option<Arc<dyn PrivateRecordsGate>> {
+    async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> bool {
+        match self {
+            Some(gate) => gate.enabled_for(actor).await,
+            None => false,
+        }
+    }
+}
+
 /// The caller who may change a record's visibility: a person's own session,
-/// never a scoped agent, with private records on for them. Every route that
+/// never a bot or a program acting with their access (an agent, a routine or
+/// an artifact's page), with private records on for them. Every route that
 /// makes a Team record private, moving a person under a private company
 /// included, starts here and then checks [`RecordVisibilityFacts::change_to`].
 pub async fn authoring_actor<'a, G: PrivateRecordsGate + ?Sized>(
@@ -172,7 +195,7 @@ pub async fn authoring_actor<'a, G: PrivateRecordsGate + ?Sized>(
     auth: &'a EntityAccessAuth,
 ) -> Result<MacroUserIdStr<'a>, CrmError> {
     let actor = actor(auth)?;
-    if !gate.enabled_for(actor.clone()).await {
+    if agent_attribution::context::by_program() || !gate.enabled_for(actor.clone()).await {
         return Err(CrmError::PrivateRecordsUnavailable);
     }
     Ok(actor)
@@ -183,8 +206,12 @@ pub async fn authoring_actor<'a, G: PrivateRecordsGate + ?Sized>(
 pub struct RecordVisibilityView {
     /// Effective state, including a private company.
     pub visibility: RecordVisibility,
-    /// Ownership policy independently of whether authoring has shipped.
-    pub eligibility: PrivateRecordEligibility,
+    /// Ownership policy, only for a caller who may change visibility
+    /// (`authoring`): it rests on records and mail the caller may not see.
+    pub eligibility: Option<PrivateRecordEligibility>,
+    /// Whether the caller may change any record's visibility: their own
+    /// session, with private records on for them.
+    pub authoring: bool,
 }
 
 /// The domain boundary for reading and changing a record's visibility.
@@ -201,14 +228,15 @@ fn actor(auth: &EntityAccessAuth) -> Result<MacroUserIdStr<'_>, CrmError> {
     }
 }
 
-fn view(facts: RecordVisibilityFacts) -> RecordVisibilityView {
+fn view(facts: RecordVisibilityFacts, authoring: bool) -> RecordVisibilityView {
     RecordVisibilityView {
         visibility: if facts.private || facts.inherited_private {
             RecordVisibility::Private
         } else {
             RecordVisibility::Team
         },
-        eligibility: facts.eligibility(),
+        eligibility: authoring.then(|| facts.eligibility()),
+        authoring,
     }
 }
 
@@ -230,7 +258,7 @@ impl<R: RecordVisibilityRepository, G: PrivateRecordsGate> RecordVisibilityServi
             .company_visibility(access.team_id(), access.company_id()?, actor.as_ref())
             .await?
             .ok_or(CrmError::CompanyNotFoundForTeam)?;
-        Ok(view(facts))
+        Ok(view(facts, self.authoring(access.receipt().auth()).await))
     }
 
     /// Inspect a person; their parent never grants broader access to the person.
@@ -245,39 +273,79 @@ impl<R: RecordVisibilityRepository, G: PrivateRecordsGate> RecordVisibilityServi
             .contact_visibility(access.team_id(), access.contact_id()?, actor.as_ref())
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
-        Ok(view(facts))
+        Ok(view(facts, self.authoring(access.receipt().auth()).await))
+    }
+
+    async fn authoring(&self, auth: &EntityAccessAuth) -> bool {
+        authoring_actor(&self.gate, auth).await.is_ok()
     }
 
     /// Make a company private or Team again, for the person whose own session
-    /// asks, with private records on for them.
-    #[tracing::instrument(name = "crm.company_visibility.set", skip_all, err)]
-    pub async fn set_company(
+    /// asks, with private records on for them. `before` runs once they may,
+    /// ahead of the write, and its answer comes back only if the visibility
+    /// changed.
+    #[tracing::instrument(name = "crm.company_visibility.set", skip_all, fields(changed = tracing::field::Empty), err)]
+    pub async fn set_company<T>(
         &self,
         access: &CrmCompanyReceipt<EditAccessLevel>,
         to: RecordVisibility,
-    ) -> Result<RecordVisibilityView, CrmError> {
+        before: impl Future<Output = T>,
+    ) -> Result<(RecordVisibilityView, Option<T>), CrmError> {
         let actor = authoring_actor(&self.gate, access.receipt().auth()).await?;
-        let facts = self
+        let company = access.company_id()?;
+        let before = before.await;
+        let set = self
             .repository
-            .set_company_visibility(access.team_id(), access.company_id()?, actor.as_ref(), to)
+            .set_company_visibility(access.team_id(), company, actor.as_ref(), to)
             .await?
             .ok_or(CrmError::CompanyNotFoundForTeam)?;
-        Ok(view(facts))
+        tracing::Span::current().record("changed", set.changed);
+        Ok((view(set.facts, true), set.changed.then_some(before)))
     }
 
     /// [`Self::set_company`] for a person; a private company's people follow it.
-    #[tracing::instrument(name = "crm.contact_visibility.set", skip_all, err)]
-    pub async fn set_contact(
+    #[tracing::instrument(name = "crm.contact_visibility.set", skip_all, fields(changed = tracing::field::Empty), err)]
+    pub async fn set_contact<T>(
         &self,
         access: &CrmContactReceipt<EditAccessLevel>,
         to: RecordVisibility,
-    ) -> Result<RecordVisibilityView, CrmError> {
+        before: impl Future<Output = T>,
+    ) -> Result<(RecordVisibilityView, Option<T>), CrmError> {
         let actor = authoring_actor(&self.gate, access.receipt().auth()).await?;
-        let facts = self
+        let contact = access.contact_id()?;
+        let before = before.await;
+        let set = self
             .repository
-            .set_contact_visibility(access.team_id(), access.contact_id()?, actor.as_ref(), to)
+            .set_contact_visibility(access.team_id(), contact, actor.as_ref(), to)
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
-        Ok(view(facts))
+        tracing::Span::current().record("changed", set.changed);
+        Ok((view(set.facts, true), set.changed.then_some(before)))
     }
+}
+
+/// What the visibility routes call.
+pub trait RecordVisibilityApi: Send + Sync + 'static {
+    /// A company's visibility, and whether the caller could make it private.
+    fn company_visibility(
+        &self,
+        access: &CrmCompanyReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<RecordVisibilityView, CrmError>> + Send;
+    /// [`Self::company_visibility`] for a person.
+    fn contact_visibility(
+        &self,
+        access: &CrmContactReceipt<ViewAccessLevel>,
+    ) -> impl Future<Output = Result<RecordVisibilityView, CrmError>> + Send;
+    /// Make a company private or Team again; its people follow it.
+    fn set_company_visibility(
+        &self,
+        access: &CrmCompanyReceipt<EditAccessLevel>,
+        to: RecordVisibility,
+    ) -> impl Future<Output = Result<RecordVisibilityView, CrmError>> + Send;
+    /// [`Self::set_company_visibility`] for a person.
+    fn set_contact_visibility(
+        &self,
+        access: &CrmContactReceipt<EditAccessLevel>,
+        to: RecordVisibility,
+    ) -> impl Future<Output = Result<RecordVisibilityView, CrmError>> + Send;
 }

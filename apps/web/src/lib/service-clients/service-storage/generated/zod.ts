@@ -11151,6 +11151,86 @@ export const setCrmCompanyNameBody = zod
   .describe('Request body for `PUT \/companies\/{company_id}\/name`.');
 
 /**
+ * @summary Read whether a company is private, and whether the caller could make it so.
+ */
+export const getCrmCompanyVisibilityParams = zod.object({
+  company_id: zod.uuid().describe('The company to read'),
+});
+
+export const getCrmCompanyVisibilityResponse = zod
+  .object({
+    authoring: zod
+      .boolean()
+      .describe(
+        "Whether the caller may change any record's visibility: private records\nare on for them, and the request is their own, not a program's acting\nfor them."
+      ),
+    eligibility: zod
+      .union([
+        zod.null(),
+        zod
+          .enum([
+            'eligible',
+            'inherited',
+            'sharedWithOthers',
+            'noOwnershipEvidence',
+          ])
+          .describe(
+            'Whether the caller could make a record private, and if not, why. It\nnames no one else involved.'
+          ),
+      ])
+      .optional(),
+    visibility: zod
+      .enum(['team', 'private'])
+      .describe('Who sees a CRM record.'),
+  })
+  .describe("A record's visibility, as the caller may act on it.");
+
+/**
+ * @summary Make a company private, or share it with the team again. Only someone
+who added the company, or whose email alone found it, may make it private,
+and only its owner may share it again; its people follow it. Idempotent.
+ */
+export const setCrmCompanyVisibilityParams = zod.object({
+  company_id: zod.uuid().describe('The company to change'),
+});
+
+export const setCrmCompanyVisibilityBody = zod
+  .object({
+    visibility: zod
+      .enum(['team', 'private'])
+      .describe('Who sees a CRM record.'),
+  })
+  .describe('Make a record private, or share it with the team again.');
+
+export const setCrmCompanyVisibilityResponse = zod
+  .object({
+    authoring: zod
+      .boolean()
+      .describe(
+        "Whether the caller may change any record's visibility: private records\nare on for them, and the request is their own, not a program's acting\nfor them."
+      ),
+    eligibility: zod
+      .union([
+        zod.null(),
+        zod
+          .enum([
+            'eligible',
+            'inherited',
+            'sharedWithOthers',
+            'noOwnershipEvidence',
+          ])
+          .describe(
+            'Whether the caller could make a record private, and if not, why. It\nnames no one else involved.'
+          ),
+      ])
+      .optional(),
+    visibility: zod
+      .enum(['team', 'private'])
+      .describe('Who sees a CRM record.'),
+  })
+  .describe("A record's visibility, as the caller may act on it.");
+
+/**
  * @summary Search the caller's team's CRM contacts by email or name. Any team member
 may search visible contacts; admin/owner callers also match hidden
 contacts and contacts under hidden companies.
@@ -12840,6 +12920,86 @@ export const removeCrmContactRoleResponse = zod
   .describe(
     'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
   );
+
+/**
+ * @summary Read whether a person is private, and whether the caller could make them so.
+ */
+export const getCrmContactVisibilityParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to read'),
+});
+
+export const getCrmContactVisibilityResponse = zod
+  .object({
+    authoring: zod
+      .boolean()
+      .describe(
+        "Whether the caller may change any record's visibility: private records\nare on for them, and the request is their own, not a program's acting\nfor them."
+      ),
+    eligibility: zod
+      .union([
+        zod.null(),
+        zod
+          .enum([
+            'eligible',
+            'inherited',
+            'sharedWithOthers',
+            'noOwnershipEvidence',
+          ])
+          .describe(
+            'Whether the caller could make a record private, and if not, why. It\nnames no one else involved.'
+          ),
+      ])
+      .optional(),
+    visibility: zod
+      .enum(['team', 'private'])
+      .describe('Who sees a CRM record.'),
+  })
+  .describe("A record's visibility, as the caller may act on it.");
+
+/**
+ * @summary Make a person private, or share them with the team again, under the same
+rules as a company. A person under a private company follows the company
+(`inherited`). Idempotent.
+ */
+export const setCrmContactVisibilityParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to change'),
+});
+
+export const setCrmContactVisibilityBody = zod
+  .object({
+    visibility: zod
+      .enum(['team', 'private'])
+      .describe('Who sees a CRM record.'),
+  })
+  .describe('Make a record private, or share it with the team again.');
+
+export const setCrmContactVisibilityResponse = zod
+  .object({
+    authoring: zod
+      .boolean()
+      .describe(
+        "Whether the caller may change any record's visibility: private records\nare on for them, and the request is their own, not a program's acting\nfor them."
+      ),
+    eligibility: zod
+      .union([
+        zod.null(),
+        zod
+          .enum([
+            'eligible',
+            'inherited',
+            'sharedWithOthers',
+            'noOwnershipEvidence',
+          ])
+          .describe(
+            'Whether the caller could make a record private, and if not, why. It\nnames no one else involved.'
+          ),
+      ])
+      .optional(),
+    visibility: zod
+      .enum(['team', 'private'])
+      .describe('Who sees a CRM record.'),
+  })
+  .describe("A record's visibility, as the caller may act on it.");
 
 /**
  * @summary Read the caller's mailbox consent and both exclusion lists.

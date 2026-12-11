@@ -34,7 +34,7 @@ impl CompaniesRepositoryImpl {
         update: &ContactFieldUpdate,
         include_hidden: bool,
         actor: Option<&str>,
-        may_make_private: bool,
+        may_change_visibility: bool,
     ) -> Result<CrmContact, CrmError> {
         async {
             let mut tx = self
@@ -209,11 +209,21 @@ impl CompaniesRepositoryImpl {
                 destination_private = company.visibility == "private";
             }
         }
+        // Out from under a private company a Team person is the team's again,
+        // so the move needs what sharing them directly needs.
+        if change.company_id != current.company_id
+            && locked_contact.visibility == "team"
+            && parent_private
+            && !destination_private
+            && !may_change_visibility
+        {
+            return Err(CrmError::PrivateRecordsUnavailable);
+        }
         // Under a private company a Team person becomes private, so the move
         // needs what making them private directly needs.
         if locked_contact.visibility == "team" && !parent_private && destination_private {
             let actor = actor
-                .filter(|_| may_make_private)
+                .filter(|_| may_change_visibility)
                 .ok_or(CrmError::PrivateRecordsUnavailable)?;
             sqlx::query_file_as!(
                 RecordVisibilityFacts,

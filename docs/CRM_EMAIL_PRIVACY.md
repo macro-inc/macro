@@ -579,8 +579,15 @@ participant omissions.
 
 Private authoring is behind `enable-crm-private-records`, which has no
 local/dev default. Only a member's own signed-in session makes a company or
-person private or Team again; agents, bots and internal callers are refused, as
-is everyone the flag is off for. The change rereads its facts on the primary
+person private or Team again; bots, internal callers and programs acting with a
+member's access (an agent, a routine, an artifact's page, an account manager's
+credential, a code-mode request), API keys and SDK tokens are refused, as is
+everyone the flag is off for. The CRM routes decide who sent a request (anything
+but `is_human_session`, `is_program_run`, or an internal caller) and run it as a
+program's, so the visibility writes refuse it and a person it moves neither
+turns private nor, moved out of a private company, Team again. The visibility read gives
+`eligibility` only to a caller who may change it, since it rests on teammates'
+private people and email. The change rereads its facts on the primary
 under exclusive `crm-email:{team}`, then exclusive `crm-private-records:{team}`,
 then the record's row. Team to Private needs an eligible record (above). A
 refusal says only why (the person's company decides, teammates' email or
@@ -592,8 +599,14 @@ copies of a company's people with its new visibility, and records the
 email-policy source change; making it Team again does the same without
 advancing the revision. Moving a Team person under the mover's own private
 company makes them private too, so it needs the same session, rollout and
-eligibility. No endpoint or UI exposes authoring yet; the Team/Private UI ships
-with the completed flow.
+eligibility; moving them out from under it, to a Team company or none, shares
+them again, so it needs the same session and rollout. `GET` and `PUT` on `/crm/companies/{id}/visibility` and
+`/crm/contacts/{id}/visibility` read and change it, and refusals carry a code
+(`private_records_unavailable`, `inherited`, `shared_with_others`,
+`no_ownership_evidence`). Like an archive or restore, a change tells the people
+who lose the record to drop it and those who gain it to read it; a request for
+the visibility it already has tells no one. The Team/Private
+UI ships with the completed flow.
 
 A member's private companies and people become Team when their membership ends.
 A `BEFORE DELETE` trigger on `team_user` (`team_user_release_private_crm_records`)

@@ -229,7 +229,18 @@ team event/webhook audiences, team activity and attention feeds, newly added CRM
 entity-reference properties, GraphQL `soupUpdates` hydrations, and persisted
 local-cache `visibility_revision` retirement enforce private company, private
 contact, and private-parent ownership with no admin or team-owner bypass.
-Private authoring remains unavailable during the staged rollout.
+`GET` and `PUT /crm/companies/{id}/visibility` and `/crm/contacts/{id}/visibility`
+(SDK `visibility()` and `setVisibility(to)`) read and change whether a record is
+Team or Private. Anyone who can read the record reads its visibility; only a
+caller who may change it (`authoring`) also gets `eligibility`. Only the
+person's own session changes it, behind `enable-crm-private-records`: anyone
+the flag is off for, a program acting with their access (an agent, a routine,
+an artifact's page, an account manager's credential, a code-mode request), an
+API key or SDK token, and an internal service get `private_records_unavailable`.
+The same goes for moving a person into or out of a private company, which
+changes their visibility too. A request that sets the
+visibility the record already has tells no one. The app has no Team/Private
+control yet.
 
 Verify company domain validation by creating a company with an allowed business
 domain, then adding a contact whose email matches it. Personal email provider
@@ -521,8 +532,8 @@ company instead of a company of their own; the company keeps its name and
 primary domain, and contacts already filed elsewhere stay where they are.
 Personal email providers are refused, and so is a domain another company of the
 team has: the message names that company, or says an archived company has it.
-The staged private-record checks instead report that a teammate keeps the domain
-private, without the company's name or ID, even to admins and team owners.
+A teammate's private company answers as an archived company does for a member,
+with no name and no mention of privacy, even to admins and team owners.
 Each domain row, in Record details and the domain editor, has **Remove**, then
 **Open website**, which opens `https://<domain>` in a new tab, and **Copy link**,
 which copies that address and turns its icon into a check (on hover or focus on

@@ -927,9 +927,10 @@ pub trait CompaniesRepository:
     /// edited records from sync orphan cleanup. Reject same-team email
     /// conflicts and inaccessible destination companies. Serialize with company
     /// visibility and email sync. Moving a Team person under `actor`'s private
-    /// company makes them private, so it needs `may_make_private` (see
+    /// company makes them private, so it needs `may_change_visibility` (see
     /// [`crate::record_visibility::authoring_actor`]) and a person eligible
-    /// to be made private.
+    /// to be made private; moving them out from under it, to a Team company or
+    /// none, shares them again, so it needs `may_change_visibility` too.
     fn update_contact_for_viewer(
         &self,
         team_id: &uuid::Uuid,
@@ -937,7 +938,7 @@ pub trait CompaniesRepository:
         update: &super::contact_update::ContactFieldUpdate,
         include_hidden: bool,
         actor: Option<&str>,
-        may_make_private: bool,
+        may_change_visibility: bool,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Add or remove one of a company's domains, as

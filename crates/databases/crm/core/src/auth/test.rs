@@ -1,7 +1,7 @@
 use super::*;
 use crate::record_visibility::{
     PrivateRecordEligibility, PrivateRecordsGate, RecordVisibility, RecordVisibilityFacts,
-    RecordVisibilityRepository, RecordVisibilityService,
+    RecordVisibilityRepository, RecordVisibilityService, VisibilitySet,
 };
 use entity_access_core::models::{EntityAccessReceipt, EntityType, TeamRole, ViewAccessLevel};
 
@@ -73,12 +73,12 @@ impl RecordVisibilityRepository for VisibilityStorage {
         company: Uuid,
         actor: &str,
         to: RecordVisibility,
-    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+    ) -> Result<Option<VisibilitySet>, CrmError> {
         self.writes
             .lock()
             .unwrap()
             .push((company, actor.to_string(), to));
-        Ok(self.facts)
+        Ok(self.set())
     }
     async fn set_contact_visibility(
         &self,
@@ -86,12 +86,20 @@ impl RecordVisibilityRepository for VisibilityStorage {
         contact: Uuid,
         actor: &str,
         to: RecordVisibility,
-    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+    ) -> Result<Option<VisibilitySet>, CrmError> {
         self.writes
             .lock()
             .unwrap()
             .push((contact, actor.to_string(), to));
-        Ok(self.facts)
+        Ok(self.set())
+    }
+}
+impl VisibilityStorage {
+    fn set(&self) -> Option<VisibilitySet> {
+        self.facts.map(|facts| VisibilitySet {
+            facts,
+            changed: true,
+        })
     }
 }
 
@@ -209,23 +217,45 @@ async fn only_a_persons_own_session_with_private_records_on_changes_visibility()
         facts: Some(FACTS),
         writes: std::sync::Arc::clone(&writes),
     };
+    let read_before = std::sync::atomic::AtomicUsize::new(0);
+    let before = || async {
+        read_before.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    };
     let closed = RecordVisibilityService::new(storage(), false);
     assert!(matches!(
         closed
-            .set_company(&receipt("user"), RecordVisibility::Private)
+            .set_company(&receipt("user"), RecordVisibility::Private, before())
             .await,
         Err(CrmError::PrivateRecordsUnavailable)
     ));
     let open = RecordVisibilityService::new(storage(), true);
     for auth in ["agent", "internal"] {
         assert!(matches!(
-            open.set_company(&receipt(auth), RecordVisibility::Private)
+            open.set_company(&receipt(auth), RecordVisibility::Private, before())
                 .await,
             Err(CrmError::AccessDenied)
         ));
     }
-    open.set_company(&receipt("user"), RecordVisibility::Private)
+    let by_program = agent_attribution::context::as_program(open.set_company(
+        &receipt("user"),
+        RecordVisibility::Private,
+        before(),
+    ))
+    .await;
+    assert!(
+        matches!(by_program, Err(CrmError::PrivateRecordsUnavailable)),
+        "{by_program:?}"
+    );
+    assert_eq!(
+        read_before.load(std::sync::atomic::Ordering::Relaxed),
+        0,
+        "nothing is read for a refused caller"
+    );
+    let (_, told) = open
+        .set_company(&receipt("user"), RecordVisibility::Private, before())
         .await?;
+    assert_eq!(told, Some(()));
+    assert_eq!(read_before.load(std::sync::atomic::Ordering::Relaxed), 1);
     assert_eq!(
         *writes.lock().unwrap(),
         [(

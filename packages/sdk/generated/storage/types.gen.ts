@@ -8248,6 +8248,51 @@ export type CrmPreviewsRequest = {
 };
 
 /**
+ * Whether the caller could make a record private, and if not, why. It
+ * names no one else involved.
+ */
+export type CrmPrivateRecordEligibility = 'eligible' | 'inherited' | 'sharedWithOthers' | 'noOwnershipEvidence';
+
+/**
+ * Who sees a CRM record.
+ */
+export type CrmRecordVisibility = 'team' | 'private';
+
+/**
+ * Why a visibility change was refused.
+ */
+export type CrmRecordVisibilityErrorResponse = {
+    /**
+     * A stable code: `private_records_unavailable` (private records are off
+     * for the caller, or a program asked), or the reason the record can't be
+     * made private: `inherited`, `shared_with_others` or
+     * `no_ownership_evidence`.
+     */
+    code: string;
+    /**
+     * What happened, for people.
+     */
+    message: string;
+};
+
+/**
+ * A record's visibility, as the caller may act on it.
+ */
+export type CrmRecordVisibilityResponse = {
+    /**
+     * Whether the caller may change any record's visibility: private records
+     * are on for them, and the request is their own, not a program's acting
+     * for them.
+     */
+    authoring: boolean;
+    eligibility?: null | CrmPrivateRecordEligibility;
+    /**
+     * Who sees the record. A person under a private company is private.
+     */
+    visibility: CrmRecordVisibility;
+};
+
+/**
  * One stage in a `PUT /crm/stages` body.
  */
 export type CrmStageInput = {
@@ -24868,6 +24913,16 @@ export type SetContactRoleRequest = {
 };
 
 /**
+ * Make a record private, or share it with the team again.
+ */
+export type SetCrmRecordVisibilityRequest = {
+    /**
+     * The visibility to give the record.
+     */
+    visibility: CrmRecordVisibility;
+};
+
+/**
  * Direct-grant change. A null level removes only that direct grant.
  */
 export type SetDirectAccess = {
@@ -36231,6 +36286,71 @@ export type SetCrmCompanyNameResponses = {
 
 export type SetCrmCompanyNameResponse = SetCrmCompanyNameResponses[keyof SetCrmCompanyNameResponses];
 
+export type GetCrmCompanyVisibilityData = {
+    body?: never;
+    path: {
+        /**
+         * The company to read
+         */
+        company_id: string;
+    };
+    query?: never;
+    url: '/crm/companies/{company_id}/visibility';
+};
+
+export type GetCrmCompanyVisibilityErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCrmCompanyVisibilityError = GetCrmCompanyVisibilityErrors[keyof GetCrmCompanyVisibilityErrors];
+
+export type GetCrmCompanyVisibilityResponses = {
+    200: CrmRecordVisibilityResponse;
+};
+
+export type GetCrmCompanyVisibilityResponse = GetCrmCompanyVisibilityResponses[keyof GetCrmCompanyVisibilityResponses];
+
+export type SetCrmCompanyVisibilityData = {
+    body: SetCrmRecordVisibilityRequest;
+    path: {
+        /**
+         * The company to change
+         */
+        company_id: string;
+    };
+    query?: never;
+    url: '/crm/companies/{company_id}/visibility';
+};
+
+export type SetCrmCompanyVisibilityErrors = {
+    401: ErrorResponse;
+    /**
+     * Private records are off for the caller, or a program asked (`private_records_unavailable`)
+     */
+    403: CrmRecordVisibilityErrorResponse;
+    404: ErrorResponse;
+    /**
+     * The company can't be made private (`shared_with_others`, `no_ownership_evidence`)
+     */
+    409: CrmRecordVisibilityErrorResponse;
+    500: ErrorResponse;
+    /**
+     * Another change to the team's records held the lock; try again
+     */
+    503: ErrorResponse;
+};
+
+export type SetCrmCompanyVisibilityError = SetCrmCompanyVisibilityErrors[keyof SetCrmCompanyVisibilityErrors];
+
+export type SetCrmCompanyVisibilityResponses = {
+    200: CrmRecordVisibilityResponse;
+};
+
+export type SetCrmCompanyVisibilityResponse = SetCrmCompanyVisibilityResponses[keyof SetCrmCompanyVisibilityResponses];
+
 export type SearchContactsData = {
     body?: never;
     path?: never;
@@ -36705,6 +36825,71 @@ export type SetCrmContactRoleResponses = {
 };
 
 export type SetCrmContactRoleResponse = SetCrmContactRoleResponses[keyof SetCrmContactRoleResponses];
+
+export type GetCrmContactVisibilityData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to read
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/visibility';
+};
+
+export type GetCrmContactVisibilityErrors = {
+    401: ErrorResponse;
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetCrmContactVisibilityError = GetCrmContactVisibilityErrors[keyof GetCrmContactVisibilityErrors];
+
+export type GetCrmContactVisibilityResponses = {
+    200: CrmRecordVisibilityResponse;
+};
+
+export type GetCrmContactVisibilityResponse = GetCrmContactVisibilityResponses[keyof GetCrmContactVisibilityResponses];
+
+export type SetCrmContactVisibilityData = {
+    body: SetCrmRecordVisibilityRequest;
+    path: {
+        /**
+         * The contact to change
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/visibility';
+};
+
+export type SetCrmContactVisibilityErrors = {
+    401: ErrorResponse;
+    /**
+     * Private records are off for the caller, or a program asked (`private_records_unavailable`)
+     */
+    403: CrmRecordVisibilityErrorResponse;
+    404: ErrorResponse;
+    /**
+     * The person can't change visibility (`inherited`, `shared_with_others`, `no_ownership_evidence`)
+     */
+    409: CrmRecordVisibilityErrorResponse;
+    500: ErrorResponse;
+    /**
+     * Another change to the team's records held the lock; try again
+     */
+    503: ErrorResponse;
+};
+
+export type SetCrmContactVisibilityError = SetCrmContactVisibilityErrors[keyof SetCrmContactVisibilityErrors];
+
+export type SetCrmContactVisibilityResponses = {
+    200: CrmRecordVisibilityResponse;
+};
+
+export type SetCrmContactVisibilityResponse = SetCrmContactVisibilityResponses[keyof SetCrmContactVisibilityResponses];
 
 export type GetCrmEmailPrivacyData = {
     body?: never;

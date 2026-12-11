@@ -602,8 +602,9 @@ export const enableCrmSelectiveEmailContribution = defineFlag({
   key: 'enable-crm-selective-email-contribution',
 });
 
-// Internal rollout only. Keep off in dev until every privacy reader and cache
-// transition ships; the server also refuses authoring during the staged rollout.
+// Internal rollout only. Lets a member make CRM companies and people they added
+// private, or Team again. Keep off in dev until making a record private retires
+// teammates' caches in batches.
 export const enableCrmPrivateRecords = defineFlag({
   key: 'enable-crm-private-records',
 });

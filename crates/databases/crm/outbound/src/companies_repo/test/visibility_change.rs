@@ -6,7 +6,6 @@ use sqlx::PgPool;
 use uuid::Uuid;
 
 use crate::companies_repo::CompaniesRepositoryImpl;
-use crate::record_visibility::PgRecordVisibility;
 use crm_core::mailbox_removal::{
     RemovalCommand, RemovalScope, SharedMailbox, service::MailboxRemovalRepository,
 };
@@ -110,7 +109,7 @@ async fn remove_sams_mailbox(repo: &CompaniesRepositoryImpl) {
 )]
 async fn a_company_turns_private_for_its_owner_and_team_again(pool: PgPool) {
     let repo = CompaniesRepositoryImpl::new(pool.clone());
-    let visibility = PgRecordVisibility::new(pool.clone());
+    let visibility = CompaniesRepositoryImpl::new(pool.clone());
     // Nu (company 0d) is named by Kim's rule, so its changes reach the email
     // policy. Sam added nu himself.
     remove_sams_mailbox(&repo).await;
@@ -158,12 +157,12 @@ async fn a_company_turns_private_for_its_owner_and_team_again(pool: PgPool) {
     let revision_before = revision(&pool).await;
     let events_before = source_events(&pool, "company", nu).await;
 
-    let after = visibility
+    let set = visibility
         .set_company_visibility(TEAM, nu, SAM, RecordVisibility::Private)
         .await
         .unwrap()
         .expect("Sam sees nu");
-    assert!(after.private && after.is_owner);
+    assert!(set.changed && set.facts.private && set.facts.is_owner);
     assert_eq!(
         stored(&pool, nu).await,
         ("private".into(), Some(SAM.into()))
@@ -185,19 +184,21 @@ async fn a_company_turns_private_for_its_owner_and_team_again(pool: PgPool) {
         );
     }
     // Asking again changes nothing.
-    visibility
+    let again = visibility
         .set_company_visibility(TEAM, nu, SAM, RecordVisibility::Private)
         .await
-        .unwrap();
+        .unwrap()
+        .expect("Sam sees nu");
+    assert!(!again.changed && again.facts.private);
     assert_eq!(revision(&pool).await, revision_before + 1);
 
     let events_before = source_events(&pool, "company", nu).await;
-    let after = visibility
+    let set = visibility
         .set_company_visibility(TEAM, nu, SAM, RecordVisibility::Team)
         .await
         .unwrap()
         .expect("Sam still sees nu");
-    assert!(!after.private);
+    assert!(set.changed && !set.facts.private);
     assert_eq!(stored(&pool, nu).await, ("team".into(), None));
     // Seeing more retires no cache.
     assert_eq!(revision(&pool).await, revision_before + 1);
@@ -213,7 +214,7 @@ async fn a_company_turns_private_for_its_owner_and_team_again(pool: PgPool) {
     fixtures("fixtures/mailbox_removal.sql")
 )]
 async fn a_refused_change_writes_nothing(pool: PgPool) {
-    let visibility = PgRecordVisibility::new(pool.clone());
+    let visibility = CompaniesRepositoryImpl::new(pool.clone());
     let revision_before = revision(&pool).await;
     let refusals = [
         // Delta's second person was also found by Kim's mailbox.
@@ -285,23 +286,30 @@ async fn a_refused_change_writes_nothing(pool: PgPool) {
     fixtures("fixtures/mailbox_removal.sql")
 )]
 async fn a_person_turns_private_unless_their_company_decides(pool: PgPool) {
-    let visibility = PgRecordVisibility::new(pool.clone());
+    let visibility = CompaniesRepositoryImpl::new(pool.clone());
     // Friend 5, found only by Sam's mailbox, is named by Kim's rule.
     let friend5 = friend(5);
     let revision_before = revision(&pool).await;
     let events_before = source_events(&pool, "contact", friend5).await;
-    let after = visibility
+    let set = visibility
         .set_contact_visibility(TEAM, friend5, SAM, RecordVisibility::Private)
         .await
         .unwrap()
         .expect("Sam sees friend 5");
-    assert!(after.private && after.is_owner);
+    assert!(set.changed && set.facts.private && set.facts.is_owner);
     assert_eq!(
         stored(&pool, friend5).await,
         ("private".into(), Some(SAM.into()))
     );
     assert_eq!(revision(&pool).await, revision_before + 1);
     assert!(source_events(&pool, "contact", friend5).await > events_before);
+    let again = visibility
+        .set_contact_visibility(TEAM, friend5, SAM, RecordVisibility::Private)
+        .await
+        .unwrap()
+        .expect("Sam sees friend 5");
+    assert!(!again.changed && again.facts.private);
+    assert_eq!(revision(&pool).await, revision_before + 1);
     assert!(
         visibility
             .set_contact_visibility(TEAM, friend5, KIM, RecordVisibility::Team)

@@ -567,14 +567,14 @@ async fn moving_a_team_contact_under_a_private_company_advances_team_visibility_
     // private, so it needs what making them private directly needs: the
     // rollout and the owner's own session...
     let under_private = ContactFieldUpdate::Company(private_company);
-    let move_under_private = |may_make_private| {
+    let move_under_private = |may_change_visibility| {
         repo.update_contact_for_viewer(
             &team,
             &contact.id,
             &under_private,
             false,
             Some(owner),
-            may_make_private,
+            may_change_visibility,
         )
     };
     assert!(matches!(
@@ -655,6 +655,28 @@ async fn moving_a_team_contact_under_a_private_company_advances_team_visibility_
             .and_then(|authority| authority.visibility_revision()),
         Some(1)
     );
+
+    // Moving them out from under it, to a Team company or none, shares them
+    // again, so it needs what sharing them directly needs.
+    for out in [
+        ContactFieldUpdate::Company(team_company_a),
+        ContactFieldUpdate::NoCompany,
+    ] {
+        let refused = repo
+            .update_contact_for_viewer(&team, &contact.id, &out, false, Some(owner), false)
+            .await;
+        assert!(
+            matches!(refused, Err(CrmError::PrivateRecordsUnavailable)),
+            "{out:?}: {refused:?}"
+        );
+    }
+    let still_private = sqlx::query_scalar!(
+        "SELECT company_id FROM crm_contacts WHERE id = $1",
+        contact.id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(still_private, Some(private_company));
 
     // Editing a contact that is already hidden under the private company does
     // not bump visibility_revision again.

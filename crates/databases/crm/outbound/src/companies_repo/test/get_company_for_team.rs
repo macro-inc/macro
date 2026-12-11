@@ -9,7 +9,6 @@ use uuid::Uuid;
 async fn private_record_facts_preserve_provenance_and_parent_scope(
     pool: PgPool,
 ) -> anyhow::Result<()> {
-    use crate::record_visibility::PgRecordVisibility;
     use crm_core::record_visibility::{PrivateRecordEligibility, RecordVisibilityRepository};
     let team = Uuid::now_v7();
     let owner = "macro|owner@example.com";
@@ -18,7 +17,7 @@ async fn private_record_facts_preserve_provenance_and_parent_scope(
     seed_team(&pool, Uuid::now_v7(), other).await?;
     sqlx::query!("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member'), ($1, $3, 'admin')", team, owner, other).execute(&pool).await?;
     let company = insert_company(&pool, team, true, &["fixture.example.com"]).await?;
-    let repo = PgRecordVisibility::new(pool.clone());
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
 
     let legacy = repo
         .company_visibility(team, company, owner)

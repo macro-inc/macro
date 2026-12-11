@@ -42,8 +42,8 @@ struct StubRepo {
     archived_company_people: Vec<uuid::Uuid>,
     hidden_write_fails: Arc<std::sync::atomic::AtomicBool>,
     told: Arc<Mutex<Vec<Told>>>,
-    /// Whether each contact update could make the person private.
-    contact_updates_may_make_private: Arc<Mutex<Vec<bool>>>,
+    /// Whether each contact update could change the person's visibility.
+    contact_updates_may_change_visibility: Arc<Mutex<Vec<bool>>>,
 }
 
 /// What reached the record-change port, and archive writes, in order.
@@ -567,12 +567,12 @@ impl CompaniesRepository for StubRepo {
         _update: &crate::contact_update::ContactFieldUpdate,
         _include_hidden: bool,
         _actor: Option<&str>,
-        may_make_private: bool,
+        may_change_visibility: bool,
     ) -> Result<CrmContact, CrmError> {
-        self.contact_updates_may_make_private
+        self.contact_updates_may_change_visibility
             .lock()
             .unwrap()
-            .push(may_make_private);
+            .push(may_change_visibility);
         Err(CrmError::ContactNotFoundForTeam)
     }
 
@@ -2509,7 +2509,7 @@ impl crate::record_visibility::PrivateRecordsGate for PrivateRecordsOn {
 }
 
 #[tokio::test]
-async fn only_a_persons_own_session_may_move_a_team_person_under_their_private_company() {
+async fn only_a_persons_own_session_may_move_a_team_person_into_or_out_of_a_private_company() {
     use entity_access_core::models::EditAccessLevel;
     let team_id = uuid::Uuid::from_u128(42);
     let contact_id = uuid::Uuid::from_u128(7);
@@ -2533,26 +2533,28 @@ async fn only_a_persons_own_session_may_move_a_team_person_under_their_private_c
         let _ = gated
             .set_contact_company(&access, uuid::Uuid::from_u128(9))
             .await;
+        let _ = gated.unlink_contact_company(&access).await;
     }
     assert_eq!(
         *gated
             .companies_repository
-            .contact_updates_may_make_private
+            .contact_updates_may_change_visibility
             .lock()
             .unwrap(),
-        [true, false]
+        [true, true, false, false]
     );
     let ungated = service();
     let access = CrmContactReceipt::new(person, team_id, TeamRole::Member);
     let _ = ungated
         .set_contact_company(&access, uuid::Uuid::from_u128(9))
         .await;
+    let _ = ungated.unlink_contact_company(&access).await;
     assert_eq!(
         *ungated
             .companies_repository
-            .contact_updates_may_make_private
+            .contact_updates_may_change_visibility
             .lock()
             .unwrap(),
-        [false]
+        [false, false]
     );
 }

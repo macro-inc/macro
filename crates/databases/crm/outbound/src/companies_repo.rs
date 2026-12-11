@@ -3916,7 +3916,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         update: &crm_core::contact_update::ContactFieldUpdate,
         include_hidden: bool,
         actor: Option<&str>,
-        may_make_private: bool,
+        may_change_visibility: bool,
     ) -> Result<CrmContact, CrmError> {
         self.update_contact_details(
             team_id,
@@ -3924,7 +3924,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             update,
             include_hidden,
             actor,
-            may_make_private,
+            may_change_visibility,
         )
         .await
     }

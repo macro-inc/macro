@@ -1755,7 +1755,7 @@ async fn contact_updates_enforce_private_company_ownership_and_private_domain_an
             &ContactFieldUpdate::NoCompany,
             false,
             Some(owner),
-            false,
+            true,
         )
         .await?;
     assert_eq!(unlinked.company_id, None);

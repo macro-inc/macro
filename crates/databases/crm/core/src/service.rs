@@ -8,6 +8,7 @@ mod email_policy_api;
 mod email_policy_preview;
 mod email_policy_work;
 mod email_privacy;
+mod record_visibility;
 pub use create_as::ImportContactParent;
 
 use crate::contact_phones::{MAX_CONTACT_PHONES, PhoneSource, parse_contact_phones_with_limit};
@@ -1754,15 +1755,14 @@ where
         company_id: uuid::Uuid,
     ) -> Result<CrmContact, CrmError> {
         // Moving a Team person under the caller's private company makes them
-        // private: the authorization of making them private directly.
-        let may_make_private = match &self.private_records_gate {
-            Some(gate) => {
-                super::record_visibility::authoring_actor(gate.as_ref(), access.receipt().auth())
-                    .await
-                    .is_ok()
-            }
-            None => false,
-        };
+        // private, and moving them out shares them again: the authorization of
+        // changing their visibility directly.
+        let may_change_visibility = super::record_visibility::authoring_actor(
+            &self.private_records_gate,
+            access.receipt().auth(),
+        )
+        .await
+        .is_ok();
         self.companies_repository
             .update_contact_for_viewer(
                 &access.team_id(),
@@ -1770,7 +1770,7 @@ where
                 &super::contact_update::ContactFieldUpdate::Company(company_id),
                 access.include_hidden(),
                 access.member_user(),
-                may_make_private,
+                may_change_visibility,
             )
             .await
             .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
@@ -1877,6 +1877,13 @@ where
         &self,
         access: &CrmContactReceipt<EditAccessLevel>,
     ) -> Result<CrmContact, CrmError> {
+        // Unlinking a person from a private company shares them again.
+        let may_change_visibility = super::record_visibility::authoring_actor(
+            &self.private_records_gate,
+            access.receipt().auth(),
+        )
+        .await
+        .is_ok();
         self.companies_repository
             .update_contact_for_viewer(
                 &access.team_id(),
@@ -1884,7 +1891,7 @@ where
                 &super::contact_update::ContactFieldUpdate::NoCompany,
                 access.include_hidden(),
                 access.member_user(),
-                false,
+                may_change_visibility,
             )
             .await
             .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))

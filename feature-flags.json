@@ -78,7 +78,7 @@
   "enable-crm-merge": {"description": "The server requires this same remote flag before merging.", "default": true},
   "enable-crm-phone-numbers": {"description": "Off in every environment until all servers preserve phone rows during merges and cleanup.", "default": true},
   "enable-crm-pipelines": {"description": "Declared from PostHog; not read by code.", "default": true},
-  "enable-crm-private-records": {"description": "Internal rollout only. Keep off in dev until every privacy reader and cache transition ships; the server also refuses authoring during the staged rollout.", "default": false},
+  "enable-crm-private-records": {"description": "Internal rollout only. Lets a member make CRM companies and people they added private, or Team again. Keep off in dev until making a record private retires teammates' caches in batches.", "default": false},
   "enable-crm-selective-email-contribution": {"description": "Authoring requires the matching server gate.", "default": true},
   "enable-crm-thread-exclusions": {"description": "Stay off until all ingestion and Team email reader binaries support exceptions.", "default": true},
   "enable-cursor-agents": {"description": "The built-in @cursor mention, using the mentioning user's own Cursor account.", "default": true, "dev": true},

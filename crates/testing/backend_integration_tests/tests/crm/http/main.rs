@@ -10,6 +10,7 @@ mod email_privacy;
 #[cfg(feature = "ai_tools")]
 mod member_access;
 mod previews;
+mod record_visibility;
 
 mod stage_requirements {
     use std::sync::Arc;

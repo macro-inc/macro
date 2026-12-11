@@ -1,4 +1,8 @@
-import type { GetContactResponses } from '../../../generated/storage/types.gen';
+import type {
+  CrmRecordVisibility,
+  CrmRecordVisibilityResponse,
+  GetContactResponses,
+} from '../../../generated/storage/types.gen';
 import type { RichMessage } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
@@ -292,6 +296,46 @@ export class Contact extends PropertiedEntity<ContactDetail> {
    */
   async clearPhones(): Promise<void> {
     await this.setPhones([]);
+  }
+
+  /**
+   * Whether the contact is private or shared with the team, whether you may
+   * change it at all (`authoring`), and if so whether you could make it private
+   * (`eligibility`). A contact under a private company is private (`inherited`).
+   *
+   * @internal
+   * @readonly
+   */
+  async visibility(): Promise<CrmRecordVisibilityResponse> {
+    return unwrap(
+      await this.client.storage.getCrmContactVisibility({
+        path: { contact_id: this.id },
+      }),
+    );
+  }
+
+  /**
+   * Make the contact private to you, or share it with the team again. Only
+   * whoever added it, or whose email alone found it, may make it private
+   * (409 with the reason otherwise); only its owner may share it again.
+   * A contact under a private company follows the company.
+   * Refused (403) while private records are off for you.
+   *
+   * @internal
+   * @write
+   * @idempotent
+   * @mcp-exclude Only the person's own request may change who sees a record; the server refuses programs acting for them.
+   * @agent-exclude The server refuses a program acting with the person's access.
+   */
+  async setVisibility(
+    to: CrmRecordVisibility,
+  ): Promise<CrmRecordVisibilityResponse> {
+    return unwrap(
+      await this.client.storage.setCrmContactVisibility({
+        path: { contact_id: this.id },
+        body: { visibility: to },
+      }),
+    );
   }
 
   /**

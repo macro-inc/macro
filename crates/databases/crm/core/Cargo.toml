@@ -13,6 +13,7 @@ search = []
 feature_flags_core = { workspace = true }
 phone_number = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+agent_attribution = { workspace = true }
 anyhow = { workspace = true }
 async-trait = {workspace = true}
 bot_id = {workspace = true}
