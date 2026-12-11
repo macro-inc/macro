@@ -64,7 +64,7 @@ impl<S: UserApiKeyService> AgentApiKeys for UserApiKeys<S> {
     ) -> Result<AgentApiKey, TeamAgentError> {
         let created = self
             .service
-            .create_key(agent_user_id, BRAIN_KEY_NAME)
+            .create_key(agent_user_id, BRAIN_KEY_NAME, None)
             .await
             .map_err(TeamAgentError::internal)?;
 

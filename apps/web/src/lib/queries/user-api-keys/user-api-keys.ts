@@ -27,13 +27,19 @@ export function invalidateUserApiKeys() {
 export function useCreateUserApiKeyMutation() {
   return useMutation(() => ({
     gcTime: 0,
-    mutationFn: async (vars: { name: string }): Promise<CreatedUserApiKey> => {
+    mutationFn: async (vars: {
+      name: string;
+      expiresAt?: string | null;
+    }): Promise<CreatedUserApiKey> => {
       const normalized = normalizeUserApiKeyName(vars.name);
       if (!normalized.ok) {
         throw new Error(normalized.error);
       }
       return await throwOnErr(() =>
-        storageServiceClient.createUserApiKey({ name: normalized.name })
+        storageServiceClient.createUserApiKey({
+          name: normalized.name,
+          expiresAt: vars.expiresAt,
+        })
       );
     },
     onSuccess: invalidateUserApiKeys,

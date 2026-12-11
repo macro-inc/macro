@@ -9,6 +9,11 @@
  * Request body for minting a key.
  */
 export interface CreateUserApiKeyRequest {
+  /**
+   * Optional expiration timestamp. Omit or pass `null` for a key that never expires.
+   * @nullable
+   */
+  expiresAt?: string | null;
   /** User-facing name for the key. */
   name: string;
 }

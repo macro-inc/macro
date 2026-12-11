@@ -119,6 +119,8 @@ pub struct UserApiKeyInfo {
     pub name: String,
     /// When the key was created.
     pub created_at: DateTime<Utc>,
+    /// Optional expiration timestamp. `None` means the key never expires.
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 /// A newly minted key: safe metadata plus the secret, shown only once.
@@ -131,6 +133,8 @@ pub struct CreatedUserApiKey {
     pub name: String,
     /// When the key was created.
     pub created_at: DateTime<Utc>,
+    /// Optional expiration timestamp. `None` means the key never expires.
+    pub expires_at: Option<DateTime<Utc>>,
     /// The newly minted secret. Shown only on create.
     pub key: String,
 }
@@ -141,6 +145,7 @@ impl fmt::Debug for CreatedUserApiKey {
             .field("id", &self.id)
             .field("name", &self.name)
             .field("created_at", &self.created_at)
+            .field("expires_at", &self.expires_at)
             .field("key", &UserApiKey::from_raw(&self.key))
             .finish()
     }
@@ -153,9 +158,25 @@ impl CreatedUserApiKey {
             id: info.id,
             name: info.name,
             created_at: info.created_at,
+            expires_at: info.expires_at,
             key: key.expose().to_string(),
         }
     }
+}
+
+/// Validate an optional key expiration timestamp against `now`.
+pub fn validate_expires_at(
+    expires_at: Option<DateTime<Utc>>,
+    now: DateTime<Utc>,
+) -> Result<Option<DateTime<Utc>>, UserApiKeyError> {
+    if let Some(ts) = expires_at
+        && ts <= now
+    {
+        return Err(UserApiKeyError::BadRequest(
+            "expiration must be in the future".to_string(),
+        ));
+    }
+    Ok(expires_at)
 }
 
 /// Normalize and validate a user-facing key name.

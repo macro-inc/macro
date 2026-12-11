@@ -657,6 +657,7 @@ export type {
 } from './entities/agents/conversation-defaults';
 export type { CodingAgent } from './entities/agents/namespace';
 export { UserApiKey } from './entities/api-keys/api-key';
+export type { CreateUserApiKeyOptions } from './entities/api-keys/namespace';
 export {
   Artifact,
   type ArtifactFile,

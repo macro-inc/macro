@@ -8,7 +8,7 @@ import type {
   TableDetail,
 } from '../generated/storage/types.gen';
 import { DraftAttachment, Macro, PipelineView } from '../src/macro';
-import { MacroApiError } from '../src/utils';
+import { MacroApiError, MacroError } from '../src/utils';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -282,14 +282,26 @@ test('access resolution preserves the resolved snapshot when pending listings no
   );
 });
 
-test('API key metadata serialization excludes creation secrets and deletion errors propagate', async () => {
+test('API key metadata serialization excludes creation secrets, supports optional expiration, and deletion errors propagate', async () => {
+  const bodies: unknown[] = [];
   globalThis.fetch = Object.assign(
     async (input: RequestInfo | URL) => {
       const request = input instanceof Request ? input : new Request(input);
       if (request.method === 'DELETE')
         return Response.json({ error: 'denied' }, { status: 403 });
+      const body = (await request.json()) as {
+        name: string;
+        expiresAt?: string;
+      };
+      bodies.push(body);
       return Response.json(
-        { id: 'key-1', name: 'Automation', createdAt: '', key: 'mak_secret' },
+        {
+          id: 'key-1',
+          name: body.name,
+          createdAt: '2026-12-09T00:00:00Z',
+          expiresAt: body.expiresAt ?? null,
+          key: 'mak_secret',
+        },
         { status: 201 },
       );
     },
@@ -302,9 +314,39 @@ test('API key metadata serialization excludes creation secrets and deletion erro
   const created = await macro.apiKeys.create('Automation');
   expect(created.secret).toBe('mak_secret');
   expect(await created.key.name()).toBe('Automation');
+  expect(await created.key.expiresAt()).toBeUndefined();
   expect(JSON.stringify(created.key)).not.toContain('mak_secret');
   expect(JSON.stringify(created.key)).not.toContain('caller-token');
   await expect(created.key.delete()).rejects.toBeInstanceOf(MacroApiError);
+
+  const expiry = new Date('2027-01-08T12:00:00.000Z');
+  const expiring = await macro.apiKeys.create({
+    name: 'CI',
+    expiresAt: expiry,
+  });
+  expect(await expiring.key.expiresAt()).toBe('2027-01-08T12:00:00.000Z');
+
+  const isoExpiring = await macro.apiKeys.create({
+    name: 'Scripts',
+    expiresAt: '2027-06-01T00:00:00Z',
+  });
+  expect(await isoExpiring.key.expiresAt()).toBe('2027-06-01T00:00:00Z');
+
+  await expect(
+    macro.apiKeys.create({ name: 'BadDate', expiresAt: new Date('invalid') }),
+  ).rejects.toBeInstanceOf(MacroError);
+  const createUntyped: (input: unknown) => Promise<unknown> = (input) =>
+    macro.apiKeys.create(input as never);
+  await expect(createUntyped(null)).rejects.toBeInstanceOf(MacroError);
+  await expect(
+    createUntyped({ name: 'UnknownOpt', ttlDays: 30 }),
+  ).rejects.toBeInstanceOf(MacroError);
+
+  expect(bodies).toEqual([
+    { name: 'Automation' },
+    { name: 'CI', expiresAt: '2027-01-08T12:00:00.000Z' },
+    { name: 'Scripts', expiresAt: '2027-06-01T00:00:00Z' },
+  ]);
 });
 
 test('pairing claims distinguish pending responses and expose credentials separately from handles', async () => {

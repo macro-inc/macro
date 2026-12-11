@@ -1,3 +1,4 @@
+use chrono::{Duration, Utc};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
@@ -45,12 +46,13 @@ async fn insert_and_list_return_id_name_and_created_at_scoped_per_user(pool: PgP
     let id = UserApiKeyId::generate();
 
     let inserted = repo
-        .insert_key(&user(USER_A), id, "Laptop", &key.hash())
+        .insert_key(&user(USER_A), id, "Laptop", &key.hash(), None)
         .await
         .expect("insert should succeed");
     assert_eq!(inserted.id, id);
     assert_eq!(inserted.name, "Laptop");
     assert!(inserted.created_at <= chrono::Utc::now());
+    assert_eq!(inserted.expires_at, None);
 
     let a_keys = repo.list_keys(&user(USER_A)).await.expect("list A");
     let b_keys = repo.list_keys(&user(USER_B)).await.expect("list B");
@@ -58,6 +60,7 @@ async fn insert_and_list_return_id_name_and_created_at_scoped_per_user(pool: PgP
     assert_eq!(a_keys[0].id, id);
     assert_eq!(a_keys[0].name, "Laptop");
     assert_eq!(a_keys[0].created_at, inserted.created_at);
+    assert_eq!(a_keys[0].expires_at, None);
     assert!(b_keys.is_empty());
 
     let stored_hash: Vec<u8> = sqlx::query_scalar(r#"SELECT hash FROM "UserApiKey" WHERE id = $1"#)
@@ -124,6 +127,7 @@ async fn count_keys_counts_only_caller_rows(pool: PgPool) {
         UserApiKeyId::generate(),
         "a-1",
         &UserApiKey::from_raw("key-a-1").hash(),
+        None,
     )
     .await
     .expect("insert A");
@@ -132,6 +136,7 @@ async fn count_keys_counts_only_caller_rows(pool: PgPool) {
         UserApiKeyId::generate(),
         "a-2",
         &UserApiKey::from_raw("key-a-2").hash(),
+        None,
     )
     .await
     .expect("insert A again");
@@ -140,6 +145,7 @@ async fn count_keys_counts_only_caller_rows(pool: PgPool) {
         UserApiKeyId::generate(),
         "b-1",
         &UserApiKey::from_raw("key-b-1").hash(),
+        None,
     )
     .await
     .expect("insert B");
@@ -166,7 +172,7 @@ async fn delete_key_is_scoped_to_owner(pool: PgPool) {
     let key = UserApiKey::from_raw("shared-looking-but-owned-by-a");
     let id = UserApiKeyId::generate();
 
-    repo.insert_key(&user(USER_A), id, "owned", &key.hash())
+    repo.insert_key(&user(USER_A), id, "owned", &key.hash(), None)
         .await
         .expect("insert should succeed");
 
@@ -206,6 +212,7 @@ async fn find_user_id_by_key_looks_up_hash(pool: PgPool) {
         UserApiKeyId::generate(),
         "lookup",
         &key.hash(),
+        None,
     )
     .await
     .expect("insert should succeed");
@@ -233,11 +240,11 @@ async fn insert_same_hash_for_second_user_is_rejected(pool: PgPool) {
     let key = UserApiKey::from_raw("globally-unique-key");
     let hash = key.hash();
 
-    repo.insert_key(&user(USER_A), UserApiKeyId::generate(), "a", &hash)
+    repo.insert_key(&user(USER_A), UserApiKeyId::generate(), "a", &hash, None)
         .await
         .expect("first insert should succeed");
     let err = repo
-        .insert_key(&user(USER_B), UserApiKeyId::generate(), "b", &hash)
+        .insert_key(&user(USER_B), UserApiKeyId::generate(), "b", &hash, None)
         .await
         .expect_err("duplicate hash should fail");
     assert!(matches!(err, super::UserApiKeysRepoErr::Db(_)));
@@ -338,11 +345,14 @@ async fn presenting_a_key_revokes_only_the_older_keys_of_its_name(pool: PgPool) 
     let repo = PgUserApiKeysRepo::new(pool.clone());
     let service = UserApiKeyServiceImpl::new(repo.clone());
     let user_a = user(USER_A);
-    let other_name = service.create_key(&user_a, "Laptop").await.unwrap();
-    let oldest = service.create_key(&user_a, "Brain").await.unwrap();
-    let presented = service.create_key(&user_a, "Brain").await.unwrap();
-    let newer = service.create_key(&user_a, "Brain").await.unwrap();
-    let someone_elses = service.create_key(&user(USER_B), "Brain").await.unwrap();
+    let other_name = service.create_key(&user_a, "Laptop", None).await.unwrap();
+    let oldest = service.create_key(&user_a, "Brain", None).await.unwrap();
+    let presented = service.create_key(&user_a, "Brain", None).await.unwrap();
+    let newer = service.create_key(&user_a, "Brain", None).await.unwrap();
+    let someone_elses = service
+        .create_key(&user(USER_B), "Brain", None)
+        .await
+        .unwrap();
     let live = |key: &str| {
         let repo = repo.clone();
         let key = UserApiKey::from_raw(key.to_owned());
@@ -378,4 +388,85 @@ async fn presenting_a_key_revokes_only_the_older_keys_of_its_name(pool: PgPool) 
     assert!(live(&newer.key).await);
     assert!(live(&other_name.key).await);
     assert!(live(&someone_elses.key).await);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn expiration_is_persisted_enforced_on_lookup_and_deletable(pool: PgPool) {
+    insert_user(&pool, USER_A).await;
+    let repo = PgUserApiKeysRepo::new(pool.clone());
+    let service = UserApiKeyServiceImpl::new(repo.clone());
+    let user_a = user(USER_A);
+
+    let never = service
+        .create_key(&user_a, "Permanent", None)
+        .await
+        .expect("permanent key should create");
+    assert_eq!(never.expires_at, None);
+
+    let future = Utc::now() + Duration::days(30);
+    let expiring = service
+        .create_key(&user_a, "Short-lived", Some(future))
+        .await
+        .expect("future key should create");
+    assert_eq!(
+        expiring.expires_at.map(|ts| ts.timestamp()),
+        Some(future.timestamp())
+    );
+
+    let past = Utc::now() - Duration::minutes(5);
+    let past_err = service
+        .create_key(&user_a, "Already expired", Some(past))
+        .await
+        .expect_err("past expiration must reject");
+    assert!(matches!(
+        past_err,
+        user_api_key_core::models::UserApiKeyError::BadRequest(_)
+    ));
+
+    // Both permanent and future keys resolve via find_user_id_by_key.
+    assert_eq!(
+        repo.find_user_id_by_key(&UserApiKey::from_raw(&never.key))
+            .await
+            .unwrap()
+            .as_ref()
+            .map(|owner| owner.as_ref()),
+        Some(USER_A)
+    );
+    assert_eq!(
+        repo.find_user_id_by_key(&UserApiKey::from_raw(&expiring.key))
+            .await
+            .unwrap()
+            .as_ref()
+            .map(|owner| owner.as_ref()),
+        Some(USER_A)
+    );
+
+    // Move the expiring key into the past directly in Postgres to simulate expiry.
+    sqlx::query!(
+        r#"UPDATE "UserApiKey" SET expires_at = now() - interval '1 second' WHERE id = $1"#,
+        expiring.id.as_uuid(),
+    )
+    .execute(&pool)
+    .await
+    .expect("backdate expires_at");
+
+    // Expired key is rejected on lookup, still appears in list_keys and count_keys.
+    assert!(
+        repo.find_user_id_by_key(&UserApiKey::from_raw(&expiring.key))
+            .await
+            .unwrap()
+            .is_none()
+    );
+    let listed = service.list_keys(&user_a).await.unwrap();
+    assert_eq!(listed.len(), 2);
+    assert_eq!(repo.count_keys(&user_a).await.unwrap(), 2);
+    let expired_entry = listed.iter().find(|k| k.id == expiring.id).unwrap();
+    assert!(expired_entry.expires_at.is_some_and(|ts| ts <= Utc::now()));
+
+    // Deleting an expired key succeeds cleanly.
+    service
+        .delete_key(&user_a, expiring.id)
+        .await
+        .expect("delete expired key should succeed");
+    assert_eq!(service.list_keys(&user_a).await.unwrap().len(), 1);
 }

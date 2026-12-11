@@ -9,6 +9,7 @@ use axum::{
     response::IntoResponse,
     routing::{delete, get, post},
 };
+use chrono::{DateTime, Utc};
 use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use {
@@ -83,6 +84,9 @@ where
 pub struct CreateUserApiKeyRequest {
     /// User-facing name for the key.
     pub name: String,
+    /// Optional expiration timestamp. Omit or pass `null` for a key that never expires.
+    #[serde(default)]
+    pub expires_at: Option<DateTime<Utc>>,
 }
 
 /// The caller's API keys as id, name, and created_at.
@@ -138,7 +142,11 @@ where
     }
     let created = state
         .service
-        .create_key(&user.authorization.user.macro_user_id, &body.name)
+        .create_key(
+            &user.authorization.user.macro_user_id,
+            &body.name,
+            body.expires_at,
+        )
         .await?;
     Ok((StatusCode::CREATED, Json(created)))
 }
@@ -232,5 +240,35 @@ impl IntoResponse for UserApiKeyApiError {
             }),
         )
             .into_response()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::CreateUserApiKeyRequest;
+    use chrono::DateTime;
+
+    #[test]
+    fn create_request_deserializes_optional_expires_at() {
+        let omitted: CreateUserApiKeyRequest =
+            serde_json::from_str(r#"{"name":"CI"}"#).expect("omitted expiresAt");
+        assert_eq!(omitted.name, "CI");
+        assert_eq!(omitted.expires_at, None);
+
+        let explicit_null: CreateUserApiKeyRequest =
+            serde_json::from_str(r#"{"name":"CI","expiresAt":null}"#).expect("null expiresAt");
+        assert_eq!(explicit_null.expires_at, None);
+
+        let with_timestamp: CreateUserApiKeyRequest =
+            serde_json::from_str(r#"{"name":"CI","expiresAt":"2027-01-08T00:00:00Z"}"#)
+                .expect("timestamp expiresAt");
+        assert_eq!(
+            with_timestamp.expires_at,
+            Some(
+                DateTime::parse_from_rfc3339("2027-01-08T00:00:00Z")
+                    .unwrap()
+                    .to_utc()
+            )
+        );
     }
 }

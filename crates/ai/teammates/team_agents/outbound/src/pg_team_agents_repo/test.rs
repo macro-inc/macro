@@ -322,7 +322,7 @@ async fn removing_an_agent_keeps_what_it_owns_and_its_key_stops_working(pool: Pg
         pool.clone(),
     )));
     let key = keys
-        .create_key(&account.user_id, "Brain")
+        .create_key(&account.user_id, "Brain", None)
         .await
         .unwrap()
         .key;

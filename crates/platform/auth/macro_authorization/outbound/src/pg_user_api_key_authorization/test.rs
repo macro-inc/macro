@@ -888,3 +888,82 @@ async fn a_delegated_request_carries_its_grants_scopes(pool: PgPool) {
         ])
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rejects_expired_user_api_key_and_accepts_future_or_null_expiration(pool: PgPool) {
+    const FUTURE_KEY: &str = "mak_future_expiry_secret";
+    const EXPIRED_KEY: &str = "mak_past_expiry_secret";
+
+    insert_user_and_key(&pool, USER_ID, USER_EMAIL, API_KEY).await;
+    sqlx::query!(
+        r#"
+        INSERT INTO "UserApiKey" (id, name, user_id, hash, expires_at)
+        VALUES
+            ($1, 'future key', $2, $3, now() + interval '1 day'),
+            ($4, 'expired key', $2, $5, now() - interval '1 second')
+        "#,
+        Uuid::new_v4(),
+        USER_ID,
+        &hash_user_api_key(FUTURE_KEY)[..],
+        Uuid::new_v4(),
+        &hash_user_api_key(EXPIRED_KEY)[..],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool);
+
+    assert_eq!(
+        repo.find_key_owner(API_KEY)
+            .await
+            .unwrap()
+            .expect("non-expiring key should authenticate")
+            .macro_user_id
+            .as_ref(),
+        USER_ID
+    );
+    assert_eq!(
+        repo.find_key_owner(FUTURE_KEY)
+            .await
+            .unwrap()
+            .expect("future-expiring key should authenticate")
+            .macro_user_id
+            .as_ref(),
+        USER_ID
+    );
+    assert!(
+        repo.find_key_owner(EXPIRED_KEY).await.unwrap().is_none(),
+        "expired key must be rejected"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rejects_expired_manager_key_on_delegated_request(pool: PgPool) {
+    let (grant_id, _) = delegated_grant(&pool, 1, 20).await;
+    let repo = PgUserApiKeyAuthorizationRepo::new(pool.clone());
+
+    assert!(
+        repo.find_delegated_owner(DELEGATING_KEY, grant_id)
+            .await
+            .unwrap()
+            .is_some(),
+        "active manager key should delegate before expiration"
+    );
+
+    sqlx::query!(
+        r#"UPDATE "UserApiKey" SET expires_at = now() - interval '1 second' WHERE hash = $1"#,
+        &hash_user_api_key(DELEGATING_KEY)[..],
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    assert!(
+        repo.find_delegated_owner(DELEGATING_KEY, grant_id)
+            .await
+            .unwrap()
+            .is_none(),
+        "expired manager key must not delegate"
+    );
+}

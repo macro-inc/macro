@@ -7695,6 +7695,10 @@ export type CreateUnthreadedPdfAnchorRequest = PdfHighlightAnchorRequest & {
  */
 export type CreateUserApiKeyRequest = {
     /**
+     * Optional expiration timestamp. Omit or pass `null` for a key that never expires.
+     */
+    expiresAt?: string | null;
+    /**
      * User-facing name for the key.
      */
     name: string;
@@ -7870,6 +7874,10 @@ export type CreatedUserApiKey = {
      * When the key was created.
      */
     createdAt: string;
+    /**
+     * Optional expiration timestamp. `None` means the key never expires.
+     */
+    expiresAt?: string | null;
     /**
      * Opaque identifier used to address the key after create.
      */
@@ -30940,6 +30948,10 @@ export type UserApiKeyInfo = {
      * When the key was created.
      */
     createdAt: string;
+    /**
+     * Optional expiration timestamp. `None` means the key never expires.
+     */
+    expiresAt?: string | null;
     /**
      * Opaque identifier used to address the key after create.
      */

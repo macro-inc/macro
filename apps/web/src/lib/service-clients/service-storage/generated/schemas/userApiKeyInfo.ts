@@ -12,6 +12,11 @@ import type { UserApiKeyId } from './userApiKeyId.ts';
 export interface UserApiKeyInfo {
   /** When the key was created. */
   createdAt: string;
+  /**
+   * Optional expiration timestamp. `None` means the key never expires.
+   * @nullable
+   */
+  expiresAt?: string | null;
   /** Opaque identifier used to address the key after create. */
   id: UserApiKeyId;
   /** User-facing name. */

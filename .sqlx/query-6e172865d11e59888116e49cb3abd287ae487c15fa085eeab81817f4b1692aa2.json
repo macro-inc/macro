@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            INSERT INTO \"UserApiKey\" (id, name, user_id, hash)\n            VALUES ($1, $2, $3, $4)\n            RETURNING id, name, created_at\n            ",
+  "query": "\n            INSERT INTO \"UserApiKey\" (id, name, user_id, hash)\n            VALUES ($1, $2, $3, $4)\n            RETURNING id, name, created_at, expires_at\n            ",
   "describe": {
     "columns": [
       {
@@ -17,6 +17,11 @@
         "ordinal": 2,
         "name": "created_at",
         "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "expires_at",
+        "type_info": "Timestamptz"
       }
     ],
     "parameters": {
@@ -30,8 +35,9 @@
     "nullable": [
       false,
       false,
-      false
+      false,
+      true
     ]
   },
-  "hash": "6fbfd0102ede6268fb3289d4f93eef6505d272859a0a1f09c392e6a1407ac454"
+  "hash": "6e172865d11e59888116e49cb3abd287ae487c15fa085eeab81817f4b1692aa2"
 }

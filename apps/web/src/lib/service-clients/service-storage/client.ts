@@ -1107,11 +1107,16 @@ export const storageServiceClient = {
     ).map((result) => result.keys);
   },
 
-  async createUserApiKey(args: { name: string }) {
+  async createUserApiKey(args: { name: string; expiresAt?: string | null }) {
     return (
       await dssFetch<CreatedUserApiKey>(`/user-api-keys`, {
         method: 'POST',
-        body: JSON.stringify({ name: args.name }),
+        body: JSON.stringify({
+          name: args.name,
+          ...(args.expiresAt !== undefined
+            ? { expiresAt: args.expiresAt }
+            : {}),
+        }),
       })
     ).map((result) => result);
   },

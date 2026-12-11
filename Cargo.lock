@@ -31103,10 +31103,12 @@ name = "user_api_key_inbound"
 version = "0.1.0"
 dependencies = [
  "axum",
+ "chrono",
  "macro_authorization_core",
  "macro_authorization_inbound",
  "model_error_response",
  "serde",
+ "serde_json",
  "thiserror 2.0.18",
  "tracing",
  "user_api_key_core",

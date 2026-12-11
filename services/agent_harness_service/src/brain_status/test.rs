@@ -424,6 +424,7 @@ async fn a_report_is_not_held_while_a_person_drives(pool: PgPool) {
             UserApiKeyId::generate(),
             "agent",
             &UserApiKey::from_raw("mak_bot").hash(),
+            None,
         )
         .await
         .unwrap();

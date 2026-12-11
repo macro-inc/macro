@@ -3874,6 +3874,7 @@
 "UserApiKey.createdAt lazy promise(data) request read",
 "UserApiKey.delete call promise(data) request delete",
 "UserApiKey.detail hidden",
+"UserApiKey.expiresAt lazy promise(data) request read",
 "UserApiKey.fetch hidden",
 "UserApiKey.field hidden",
 "UserApiKey.from hidden",

@@ -1,5 +1,6 @@
 //! Ports (trait contracts) for the user API key domain.
 
+use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::models::{CreatedUserApiKey, UserApiKey, UserApiKeyError, UserApiKeyId, UserApiKeyInfo};
@@ -19,6 +20,7 @@ pub trait UserApiKeysRepo: Send + Sync + 'static {
         id: UserApiKeyId,
         name: &str,
         hash: &[u8; 32],
+        expires_at: Option<DateTime<Utc>>,
     ) -> impl Future<Output = Result<UserApiKeyInfo, Self::Err>> + Send;
 
     /// Count the keys currently in the user's collection.
@@ -27,7 +29,7 @@ pub trait UserApiKeysRepo: Send + Sync + 'static {
         user_id: &MacroUserIdStr<'_>,
     ) -> impl Future<Output = Result<i64, Self::Err>> + Send;
 
-    /// List the user's keys as id, name, and created_at, newest first.
+    /// List the user's keys as id, name, created_at, and expires_at, newest first.
     fn list_keys(
         &self,
         user_id: &MacroUserIdStr<'_>,
@@ -93,6 +95,7 @@ pub trait UserApiKeyService: Send + Sync + 'static {
         &self,
         user_id: &MacroUserIdStr<'_>,
         name: &str,
+        expires_at: Option<DateTime<Utc>>,
     ) -> impl Future<Output = Result<CreatedUserApiKey, UserApiKeyError>> + Send;
 
     /// Mint a new key and revoke the user's earlier keys with the same name,

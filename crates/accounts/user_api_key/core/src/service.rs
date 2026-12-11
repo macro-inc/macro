@@ -3,15 +3,17 @@
 #[cfg(test)]
 mod test;
 
+use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 
 use crate::models::{
     CreatedUserApiKey, UserApiKey, UserApiKeyError, UserApiKeyId, UserApiKeyInfo,
-    normalize_key_name,
+    normalize_key_name, validate_expires_at,
 };
 use crate::ports::{UserApiKeyService, UserApiKeysRepo};
 
-/// Upper bound on keys per user.
+/// Upper bound on keys per user (including expired keys, which remain visible
+/// in Settings until the user deletes them).
 pub const MAX_KEYS_PER_USER: usize = 20;
 
 /// Concrete user API key service backed by a [UserApiKeysRepo].
@@ -39,8 +41,10 @@ where
         &self,
         user_id: &MacroUserIdStr<'_>,
         name: &str,
+        expires_at: Option<DateTime<Utc>>,
     ) -> Result<CreatedUserApiKey, UserApiKeyError> {
         let name = normalize_key_name(name)?;
+        let expires_at = validate_expires_at(expires_at, Utc::now())?;
         let count = self
             .repo
             .count_keys(user_id)
@@ -56,7 +60,7 @@ where
         let hash = key.hash();
         let info = self
             .repo
-            .insert_key(user_id, id, &name, &hash)
+            .insert_key(user_id, id, &name, &hash, expires_at)
             .await
             .map_err(|e| rootcause::Report::new(e).into_dynamic())?;
         Ok(CreatedUserApiKey::new(info, &key))

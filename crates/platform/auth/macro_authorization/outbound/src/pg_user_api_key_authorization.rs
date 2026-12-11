@@ -145,6 +145,7 @@ impl PgUserApiKeyAuthorizationRepo {
                 JOIN "UserApiKey" k ON k.user_id = g.manager_user_id
                 WHERE g.id = $2
                   AND k.hash = $1
+                  AND (k.expires_at IS NULL OR k.expires_at > now())
             )
             SELECT
                 u.id AS "id!",
@@ -158,6 +159,7 @@ impl PgUserApiKeyAuthorizationRepo {
             JOIN "User" u ON u.id = k.user_id
             WHERE $2::uuid IS NULL
               AND k.hash = $1
+              AND (k.expires_at IS NULL OR k.expires_at > now())
             UNION ALL
             SELECT
                 u.id,

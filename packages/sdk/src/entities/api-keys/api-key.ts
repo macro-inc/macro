@@ -16,6 +16,7 @@ export class UserApiKey extends MacroEntity<UserApiKeyInfo> {
       id: record.id,
       name: record.name,
       createdAt: record.createdAt,
+      expiresAt: record.expiresAt,
     });
   }
 
@@ -33,6 +34,9 @@ export class UserApiKey extends MacroEntity<UserApiKeyInfo> {
 
   /** Creation time. */
   readonly createdAt = this.field('createdAt');
+
+  /** Optional expiration time. */
+  readonly expiresAt = this.field('expiresAt');
 
   /**
    * Revoke this key.

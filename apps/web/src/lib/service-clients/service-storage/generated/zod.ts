@@ -112909,6 +112909,12 @@ export const ListUserApiKeysResponse = zod
             createdAt: zod.iso
               .datetime({ offset: true })
               .describe('When the key was created.'),
+            expiresAt: zod.iso
+              .datetime({ offset: true })
+              .nullish()
+              .describe(
+                'Optional expiration timestamp. `None` means the key never expires.'
+              ),
             id: zod
               .uuid()
               .describe(
@@ -112929,6 +112935,12 @@ export const ListUserApiKeysResponse = zod
  */
 export const CreateUserApiKeyBody = zod
   .object({
+    expiresAt: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe(
+        'Optional expiration timestamp. Omit or pass `null` for a key that never expires.'
+      ),
     name: zod.string().describe('User-facing name for the key.'),
   })
   .describe('Request body for minting a key.');
@@ -112938,6 +112950,12 @@ export const CreateUserApiKeyResponse = zod
     createdAt: zod.iso
       .datetime({ offset: true })
       .describe('When the key was created.'),
+    expiresAt: zod.iso
+      .datetime({ offset: true })
+      .nullish()
+      .describe(
+        'Optional expiration timestamp. `None` means the key never expires.'
+      ),
     id: zod
       .uuid()
       .describe('Opaque identifier used to address the key after create.'),

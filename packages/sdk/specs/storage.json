@@ -50016,6 +50016,11 @@
         "description": "Request body for minting a key.",
         "required": ["name"],
         "properties": {
+          "expiresAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Optional expiration timestamp. Omit or pass `null` for a key that never expires."
+          },
           "name": {
             "type": "string",
             "description": "User-facing name for the key."
@@ -50233,6 +50238,11 @@
             "type": "string",
             "format": "date-time",
             "description": "When the key was created."
+          },
+          "expiresAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Optional expiration timestamp. `None` means the key never expires."
           },
           "id": {
             "$ref": "#/components/schemas/UserApiKeyId",
@@ -86617,6 +86627,11 @@
             "type": "string",
             "format": "date-time",
             "description": "When the key was created."
+          },
+          "expiresAt": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "Optional expiration timestamp. `None` means the key never expires."
           },
           "id": {
             "$ref": "#/components/schemas/UserApiKeyId",
