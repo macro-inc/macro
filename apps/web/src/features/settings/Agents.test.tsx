@@ -224,6 +224,8 @@ const harnessMocks = vi.hoisted(() => ({
 
 vi.mock('@queries/harnesses/harnesses', () => ({
   useRunnableHarnessesQuery: vi.fn(() => harnessMocks.query),
+  // Every runtime, agent teammates' computers included.
+  useHarnessesQuery: vi.fn(() => harnessMocks.query),
 }));
 
 vi.mock('@queries/agents/agents', () => ({
@@ -750,6 +752,45 @@ describe('Agents', () => {
     expect(
       within(list).getByText('Disconnected machine · codex · All channels')
     ).toBeTruthy();
+  });
+
+  it("offers no permissions for an agent on an agent teammate's computer", () => {
+    const teammateComputer = {
+      ...MACROD_HARNESS,
+      id: '9d2e3f1c-4b8a-4d5c-8f9e-2b3c4d5e6f1a',
+      name: 'Tom’s computer',
+      team_agent_user_id: 'macro|tom@agents.macro.invalid',
+    };
+    harnessMocks.query.data = [MACROD_HARNESS, teammateComputer];
+    const owner = { type: 'user', user_id: 'macro|user@example.com' };
+    const onHarness = (id: string, name: string, harnessId: string) => ({
+      bot: { id, kind: 'owned', owner, name, handle: id, has_agent: true },
+      instructions: '',
+      harness: 'macrod',
+      harness_id: harnessId,
+      default_model: 'codex',
+      channel_scope: 'all',
+      channel_ids: [],
+    });
+    agentMocks.query.data = [
+      onHarness('agent-helper', 'Helper', MACROD_HARNESS.id),
+      onHarness('agent-teammate', 'Tom', teammateComputer.id),
+    ];
+
+    render(() => (
+      <Agents
+        {...agentsPageProps}
+        permissions={{ enabled: () => true, backToConversation: vi.fn() }}
+      />
+    ));
+    const list = screen.getByRole('region', { name: 'Your agents' });
+
+    expect(
+      within(list).getByRole('button', { name: 'Show Helper’s permissions' })
+    ).toBeTruthy();
+    expect(
+      within(list).queryByRole('button', { name: 'Show Tom’s permissions' })
+    ).toBeNull();
   });
 
   it("names the model a machine's default choice runs", () => {

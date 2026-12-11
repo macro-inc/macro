@@ -5,6 +5,7 @@ import {
   AgentPermissionsPanel,
   applyNewAgentPolicy,
   defaultNewAgentPermissions,
+  hasPermissionsPolicy,
   MACRO_IDS,
   type NewAgentPermissions,
   NewAgentPermissionsSection,
@@ -77,6 +78,7 @@ import { useCursorApiKeyStatusQuery } from '@queries/auth/cursor-api-key';
 import { useConnectors } from '@queries/connectors';
 import {
   invalidateHarnesses,
+  useHarnessesQuery,
   useRunnableHarnessesQuery,
 } from '@queries/harnesses/harnesses';
 import {
@@ -314,6 +316,14 @@ export function Agents(props: {
   const cursorConnected = () =>
     cursorStatus.isSuccess ? cursorStatus.data.registered : false;
   const harnessesQuery = useRunnableHarnessesQuery();
+  // Every runtime, agent teammates' computers included: an agent on one is
+  // the teammate, which has no permissions policy.
+  const allHarnessesQuery = useHarnessesQuery();
+  const holdsPolicy = (agent: AgentSummary) =>
+    hasPermissionsPolicy(
+      agent.persistedAgent?.harness_id,
+      allHarnessesQuery.isSuccess ? allHarnessesQuery.data : undefined
+    );
   const connectedHarnesses = (): readonly ConnectedHarness[] => {
     const harnesses = harnessesQuery.isSuccess ? harnessesQuery.data : [];
     return buildAgentModelTargets(cursorConnected(), harnesses).map(
@@ -430,7 +440,7 @@ export function Agents(props: {
     agents().filter((agent) => agent.share === 'Private')
   );
   const agentChoices = createMemo(() =>
-    [...teamAgents(), ...privateAgents()].map(agentChoice)
+    [...teamAgents(), ...privateAgents()].filter(holdsPolicy).map(agentChoice)
   );
 
   createEffect(
@@ -582,7 +592,8 @@ export function Agents(props: {
                       agent={agent}
                       permissions={
                         permissionsFlag() &&
-                        (agent.id === MACRO_AGENT_BOT_ID || agent.editable)
+                        (agent.id === MACRO_AGENT_BOT_ID || agent.editable) &&
+                        holdsPolicy(agent)
                           ? {
                               open: permissionsOpen(agent.id),
                               fromLink: permissionsOpen(agent.id)

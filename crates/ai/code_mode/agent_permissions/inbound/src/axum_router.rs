@@ -10,7 +10,8 @@
 //! Every route answers only a caller with [`agent_permissions_core::AGENT_PERMISSIONS_FLAG`] on.
 //! A service mounts them with [`split_by_flag`], so anyone else (signed out
 //! included) gets exactly what the service answered before agent permissions
-//! existed. When the service couldn't be built at startup (the SDK kind table
+//! existed. CORS preflights, which carry no caller, get the service's CORS
+//! answer whatever the flag, or browsers could never call these routes. When the service couldn't be built at startup (the SDK kind table
 //! didn't load), flag-on callers get 503.
 
 #[cfg(test)]
@@ -258,11 +259,14 @@ fn may_be_agent_permissions(path: &str) -> bool {
 /// `without` (the same router without them) to everyone else, so with the
 /// flag off a request to one of these paths gets whatever it got before agent
 /// permissions existed: the same status, body and headers, wrong methods
-/// included.
+/// included. CORS preflights are the exception (below).
 ///
 /// A request whose path doesn't name `agent-permissions` goes straight to
-/// `without`: it reads no flag and touches neither `with` nor the state. Only
-/// those that do read the flag, on a copy of the request's head, so the
+/// `without`: it reads no flag and touches neither `with` nor the state. A
+/// CORS preflight to such a path goes to `with` without reading the flag:
+/// it carries no credentials, and a browser that gets no CORS answer never
+/// sends the request it precedes, so every cross-origin call (the web app's)
+/// would fail. Other requests to such paths read the flag, on a copy of the request's head, so the
 /// request `without` serves is the one that arrived. (This is an outer
 /// fallback, not a layer on `without`: a layer runs only for requests that
 /// match one of its routes, and `/v2/agent-permissions/..` matches none.)
@@ -280,9 +284,15 @@ where
         let split =
             may_be_agent_permissions(request.uri().path()).then(|| (state.clone(), with.clone()));
         let without = without.clone();
+        let preflight = is_cors_preflight(&request);
         async move {
             let router = match split {
                 None => without,
+                // A browser sends a preflight without credentials, so it
+                // can't name a caller whose flag to read. `with` answers it
+                // as it answers any DSS route's; the request it precedes is
+                // still split by the caller's flag.
+                Some((_, with)) if preflight => with,
                 Some((state, with)) => {
                     let mut head = head_of(&request);
                     let enabled = caller_enabled(&state, &mut head)
@@ -297,6 +307,15 @@ where
             }
         }
     })
+}
+
+/// Whether `request` is a CORS preflight: an `OPTIONS` naming the method
+/// the browser wants to send. It never carries the caller's credentials.
+fn is_cors_preflight(request: &Request) -> bool {
+    request.method() == axum::http::Method::OPTIONS
+        && request
+            .headers()
+            .contains_key(axum::http::header::ACCESS_CONTROL_REQUEST_METHOD)
 }
 
 /// A copy of `request`'s method, URI, version and headers, for reading the

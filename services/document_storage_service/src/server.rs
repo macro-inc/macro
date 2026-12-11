@@ -3162,8 +3162,9 @@ async fn run_server() -> anyhow::Result<()> {
             Arc::new(agent_permissions_core::service::AgentPermissionsService::new(
                 agent_permissions_outbound::pg::PgPolicyStore::new(db.clone()),
                 catalog,
-                outbound::agent_permissions_directory::BotsPermissionDirectory(
+                outbound::agent_permissions_directory::BotsPermissionDirectory::new(
                     bots_service.clone(),
+                    harnesses_service.clone(),
                 ),
             ))
         });

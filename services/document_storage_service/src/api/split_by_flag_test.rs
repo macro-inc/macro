@@ -3,7 +3,10 @@
 //! every route in its OpenAPI document and every route `api_router` mounts
 //! outside it (webhooks, the internal call router, internal routes,
 //! GraphQL, websockets), each method, wrong methods, every mount, unknown
-//! paths, CORS preflights, the docs and a websocket upgrade. The layering
+//! paths, CORS preflights to other paths, the docs and a websocket upgrade.
+//! A CORS preflight to an agent-permissions route gets DSS's CORS answer
+//! whatever the flag: it carries no caller, and without that answer a
+//! browser never sends the request. The layering
 //! is production's (`with_service_layers`, `mount_routes`, `split_app`,
 //! `with_docs`); only the handlers are stand-ins, one per route. The plain app is what DSS served before the split:
 //! its layered routes with the docs merged on top.
@@ -539,6 +542,9 @@ async fn every_request_is_answered_as_without() {
     let mut routes_reached = std::collections::BTreeSet::new();
     let mut reads = 0;
     for call in &calls {
+        if is_preflight(call) && call.uri.contains("agent-permissions") {
+            continue;
+        }
         let before = answer(plain.clone(), call).await;
         let now = answer(split.clone(), call).await;
         assert_eq!(
@@ -579,6 +585,77 @@ async fn every_request_is_answered_as_without() {
         reads,
         "only signed-in requests to agent-permissions paths read the flag"
     );
+}
+
+fn is_preflight(call: &Call) -> bool {
+    call.method == Method::OPTIONS
+        && call
+            .headers
+            .iter()
+            .any(|(name, _)| name == header::ACCESS_CONTROL_REQUEST_METHOD)
+}
+
+#[test]
+fn a_preflight_to_the_routes_gets_the_cors_answer_whatever_the_flag() {
+    on_a_big_stack(a_preflight_gets_the_cors_answer);
+}
+
+/// The web app calls these routes cross-origin with a bearer token, so the
+/// browser first sends a preflight, which carries no credentials. It gets
+/// DSS's CORS answer, flag on or off, at every mount, without reading the
+/// flag; a 404 without CORS headers there made every call fail in the
+/// browser.
+async fn a_preflight_gets_the_cors_answer() {
+    for on in [false, true] {
+        let rollout = Arc::new(Rollout {
+            on,
+            ..Rollout::default()
+        });
+        let split = split(&rollout);
+        for prefix in ["", "/v2", "/dss", "/dss/v2"] {
+            for (path, method) in [
+                ("/agent-permissions/catalog", "GET"),
+                (
+                    "/agent-permissions/agents/00000000-0000-0000-0000-000000000001",
+                    "GET",
+                ),
+                (
+                    "/agent-permissions/agents/00000000-0000-0000-0000-000000000001/policy",
+                    "PUT",
+                ),
+                (
+                    "/agent-permissions/policies/00000000-0000-0000-0000-000000000001/entries",
+                    "PUT",
+                ),
+            ] {
+                let uri = format!("{prefix}{path}");
+                let call = Call {
+                    method: Method::OPTIONS,
+                    uri: uri.clone(),
+                    headers: vec![
+                        (header::ORIGIN, ORIGIN),
+                        (header::ACCESS_CONTROL_REQUEST_METHOD, method),
+                        (
+                            header::ACCESS_CONTROL_REQUEST_HEADERS,
+                            "authorization,content-type",
+                        ),
+                    ],
+                };
+                let answered = answer(split.clone(), &call).await;
+                assert_eq!(answered.status, StatusCode::OK, "{uri} (flag {on})");
+                assert_eq!(
+                    answered.headers.get("access-control-allow-origin"),
+                    Some(&vec![ORIGIN.to_owned()]),
+                    "{uri} (flag {on})"
+                );
+            }
+        }
+        assert_eq!(
+            rollout.reads.load(Ordering::SeqCst),
+            0,
+            "a preflight reads no flag"
+        );
+    }
 }
 
 /// Flag on, a signed-in caller reaches the agent-permissions routes at every

@@ -29,7 +29,9 @@ resolution and tighten-only in `core/src/resolve.rs`. The HTTP API is
 - The routes answer only signed-in callers with `enable-agent-permissions` on
   (`outbound::flag`). DSS's `split_app` serves anyone else its router without
   them, docs merged into each side (merged around the split, unknown paths
-  gain CORS headers). No kind table at startup: the routes answer 503.
+  gain CORS headers; preflights, with no caller, go to the side with the
+  routes). No kind table at startup: the routes answer 503.
+- An agent on a teammate's computer has no policy (DSS's directory: 404).
 - `resolve` never writes: an agent with no row resolves to `FALLBACK_STATE`.
   Reading an agent's policy (`agent_policy`) or an agent tightening makes the
   empty policy lazily.
@@ -38,8 +40,7 @@ resolution and tighten-only in `core/src/resolve.rs`. The HTTP API is
   method under a `deny` kind loosens). Agents can't clear or choose policies.
 - "Own policy" copies the shared one (switching loosens nothing); following
   repoints by reference and deletes the left policy if nothing else uses it.
-- Macro has two bot ids; `MACRO_AI_BOT_ID` resolves through
-  `MACRO_NEW_BOT_ID`'s row.
+- Macro has two bot ids; `MACRO_AI_BOT_ID` resolves via `MACRO_NEW_BOT_ID`.
 - `agent_permissions_inbound::handle_check` (on DSS's `/documents`) refuses a
   gated run's `{document_id}` request unless it names a document-family
   handle with that id whose class is the document's real type (GRAMMAR Q4,

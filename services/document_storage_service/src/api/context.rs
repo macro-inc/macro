@@ -642,12 +642,15 @@ pub(crate) type DssHarnessesState =
     harnesses_inbound::axum_router::HarnessesRouterState<DssHarnessService, AuthorizationService>;
 
 /// The agent permissions service wired into DSS: policies in MacroDB, agents
-/// from the bots service.
+/// from the bots service, never one on an agent teammate's computer.
 pub(crate) type DssAgentPermissionsService =
     agent_permissions_core::service::AgentPermissionsService<
         agent_permissions_outbound::pg::PgPolicyStore,
         agent_permissions_core::memory_catalog::MemoryCatalog,
-        crate::outbound::agent_permissions_directory::BotsPermissionDirectory<DssBotService>,
+        crate::outbound::agent_permissions_directory::BotsPermissionDirectory<
+            DssBotService,
+            DssHarnessService,
+        >,
     >;
 
 /// Type alias for the agent permissions router state: its routes answer

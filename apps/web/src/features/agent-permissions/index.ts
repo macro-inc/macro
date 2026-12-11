@@ -13,6 +13,7 @@ export type {
   ShowPermissionsResult,
 } from './core/model';
 export { isApprover } from './core/permissions';
+export { hasPermissionsPolicy } from './core/policy-holder';
 export {
   type NewAgentPermissions,
   newAgentPolicyCall,

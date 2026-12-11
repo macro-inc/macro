@@ -392,6 +392,7 @@ task_dedup_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 agent_correlation_core = { workspace = true }
+bots_core = { workspace = true, default-features = true, features = ["test-utils"] }
 model_user = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }

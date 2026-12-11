@@ -19,6 +19,7 @@ and the new-agent form's Permissions section (`views/new-agent-permissions.tsx`)
   (`MACRO_AGENT_BOT_ID`), the policy API answers for `MACRO_NEW_BOT_ID`.
   Compare agents with `sameAgent` / key queries by `policyAgentId`
   (`core/policy-source.ts`).
+- An agent on a teammate's computer has no policy (`core/policy-holder.ts`).
 - Agents share policies by reference, so an edit updates every cached agent
   policy with that `policyId` (`queries/policy.ts`), not just the one edited.
 - A new agent has no id until it is created: the form keeps the choice and

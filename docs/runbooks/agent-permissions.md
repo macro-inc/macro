@@ -22,6 +22,11 @@ deployed DSS (flag off for the caller unless said):
    (`macro.documents.byId(<id>).content()`).
 6. Flag on for one test person: `GET <dss>/agent-permissions/catalog` with
    their token answers 200.
+7. Policy-route preflight: the step 1 `OPTIONS` to
+   `<dss>/agent-permissions/catalog` answers 200 with
+   `access-control-allow-origin: <app origin>`, whatever the flag. A 404
+   there makes the browser refuse every policy call ("Couldn't load these
+   permissions.").
 
 The route-by-route proof is `document_storage_service`'s
 `api::split_by_flag_test`.
