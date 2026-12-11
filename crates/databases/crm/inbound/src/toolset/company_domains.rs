@@ -46,7 +46,7 @@ impl From<CrmCompanyWithContacts> for CompanyDomainsResponse {
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "AddCompanyDomain",
-    description = "Add another web domain an organization uses (a school's .edu and .com, say) to an existing CRM company, so its mail and new contacts are filed under that company instead of a separate one. The company keeps its name and primary domain. Refused for personal email providers, and for a domain another company of the team already tracks: the error names that company. Safe to repeat."
+    description = "Add another web domain an organization uses (a school's .edu and .com, say) to an existing CRM company, so its mail and new contacts are filed under that company instead of a separate one. The company keeps its name and primary domain. Refused for personal email providers, and for a domain another company of the team already tracks: the error names that company when the caller can see it. Safe to repeat."
 )]
 pub struct AddCompanyDomain {
     /// The company to add the domain to.

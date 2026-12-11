@@ -167,6 +167,21 @@ fn company_logo_request_schema_and_parser_reject_extra_fields() {
     }
 }
 
+#[tokio::test]
+async fn an_archived_company_refusal_says_who_can_restore() {
+    use axum::{body::to_bytes, http::StatusCode, response::IntoResponse};
+
+    // A member can't restore their own archived private company and no other
+    // admin sees it, so the refusal states the rule instead of asking for a restore.
+    let response = crate::axum_router::CrmHttpError::from(CrmError::CompanyHidden).into_response();
+    assert_eq!(response.status(), StatusCode::CONFLICT);
+    let body: serde_json::Value =
+        serde_json::from_slice(&to_bytes(response.into_body(), usize::MAX).await.unwrap()).unwrap();
+    let message = body["message"].as_str().unwrap_or_default();
+    assert!(message.contains("only by its owner"), "{message}");
+    assert_eq!(message, crm_error(CrmError::CompanyHidden).description);
+}
+
 #[test]
 fn upstream_errors_map_to_gateway_status_and_preserve_retry_after() {
     use axum::{http::StatusCode, response::IntoResponse};

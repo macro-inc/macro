@@ -12,6 +12,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { getActiveGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import { crmExternalWriteTypes } from '@queries/soup/graphql/external-write-scope';
 import type { CombinedError } from '@urql/core';
+import { crmCreateErrorCode } from './crm-errors';
 import {
   CreateCrmCompanyDocument,
   type CreateCrmCompanyInput,
@@ -56,7 +57,7 @@ function requireCreatedRecord(
     if (error.graphQLErrors.length === 0) throw error;
     throw new ThrownResultError(
       error.graphQLErrors.map((item) => ({
-        code: String(item.extensions.code ?? 'UNKNOWN'),
+        code: crmCreateErrorCode(item.extensions),
         message: item.message,
       }))
     );

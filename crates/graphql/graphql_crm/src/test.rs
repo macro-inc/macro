@@ -229,13 +229,23 @@ fn write_error_maps_archived_company_to_conflict() {
     use crm_core::model::CrmError;
 
     let hidden = write_error(CrmError::CompanyHidden);
-    assert_eq!(
-        hidden.message,
-        "crm company is archived; restore it before making this change"
+    // A member can't restore their own archived private company and no other
+    // admin sees it, so the refusal promises no restore.
+    assert!(
+        !hidden.message.to_lowercase().contains("restore"),
+        "{}",
+        hidden.message
     );
     assert_eq!(
         hidden.extensions.as_ref().and_then(|ext| ext.get("code")),
         Some(&Value::from("CONFLICT"))
+    );
+    assert_eq!(
+        hidden
+            .extensions
+            .as_ref()
+            .and_then(|ext| ext.get("companyArchived")),
+        Some(&Value::from(true))
     );
 }
 

@@ -59,11 +59,12 @@ import {
   requiredStageFields,
   type StageRequirement,
 } from '../core/stage-requirements';
+import { contactCreationError } from './contact-creation-error';
 import { companyCreationError } from './create-company';
-import { contactCreationError } from './create-contact';
 import {
   useCreateCompanyMutation,
   useCreateContactMutation,
+  useIsTeamAdmin,
   useQuickAccessCrmCompaniesQuery,
   useQuickAccessCrmContactsQuery,
 } from './use-crm';
@@ -96,6 +97,7 @@ export function AddPipelineRecordDialog(
   const company = props.pipeline.recordType === 'company';
   const createCompany = useCreateCompanyMutation(false);
   const createContact = useCreateContactMutation(false);
+  const isTeamAdmin = useIsTeamAdmin();
   // A row added from the record's own page has no record to pick or create,
   // so it reads neither list.
   const companies = props.record
@@ -346,7 +348,9 @@ export function AddPipelineRecordDialog(
     } catch (cause) {
       console.error(`Failed to add a pipeline ${noun}`, cause);
       setError(
-        company ? companyCreationError(cause) : contactCreationError(cause)
+        company
+          ? companyCreationError(cause)
+          : contactCreationError(cause, isTeamAdmin())
       );
     } finally {
       setPending(false);

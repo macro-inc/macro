@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   crmContactPhonesRefusal,
+  crmCreateErrorCode,
   crmRecordVisibilityRefusal,
 } from './crm-errors';
 
@@ -76,5 +77,15 @@ describe('crmRecordVisibilityRefusal', () => {
         answer(404, { code: 'inherited', message: '' })
       )
     ).resolves.toBeUndefined();
+  });
+});
+
+describe('crmCreateErrorCode', () => {
+  it('sets an archived company apart from other conflicts', () => {
+    expect(
+      crmCreateErrorCode({ code: 'CONFLICT', companyArchived: true })
+    ).toBe('COMPANY_ARCHIVED');
+    expect(crmCreateErrorCode({ code: 'CONFLICT' })).toBe('CONFLICT');
+    expect(crmCreateErrorCode(undefined)).toBe('UNKNOWN');
   });
 });

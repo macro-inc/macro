@@ -216,7 +216,11 @@ of their private company is refused without identifying the holder. The private
 owner may still add a person at their own active private company (keeping the
 private parent even when that domain's mail is blocked); an archived private
 company is refused explicitly instead of creating a Team-visible unfiled
-person. Replaying a person creation cannot bypass its own or its parent
+person. That refusal (CONFLICT with `companyArchived` in GraphQL) promises no
+restore, since a member can't restore and no other admin sees the private
+company: **New contact** tells an admin to restore it first and a member only
+that the company is archived; the REST and AI tool messages state who can
+restore. Replaying a person creation cannot bypass its own or its parent
 company's private ownership. Email and domain lookups return no inaccessible
 record, including to admins and team owners. CSV imports resolve requested
 domains in batched ownership-filtered lookups; contact imports match existing

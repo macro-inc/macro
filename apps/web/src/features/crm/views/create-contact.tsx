@@ -1,6 +1,5 @@
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { ThrownResultError } from '@core/util/result';
 import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, Dialog, EntityComposer, Panel } from '@ui';
@@ -9,8 +8,10 @@ import {
   type CompanyOption,
   CompanySelect,
 } from '../components/company-select';
+import { contactCreationError } from './contact-creation-error';
 import {
   useCreateContactMutation,
+  useIsTeamAdmin,
   useQuickAccessCrmCompaniesQuery,
 } from './use-crm';
 
@@ -20,21 +21,6 @@ const INVALID_EMAIL = 'Enter an email like jane@example.com, or leave it empty';
 // Matches the server's display-name limit.
 const MAX_NAME_CHARS = 200;
 const NAME_TOO_LONG = `Use a name of ${MAX_NAME_CHARS} characters or fewer`;
-
-export function contactCreationError(cause: unknown): string {
-  if (cause instanceof ThrownResultError) {
-    if (cause.errors.some((e) => e.code === 'CONFLICT')) {
-      return 'A contact with this email already exists.';
-    }
-    if (cause.errors.some((e) => e.code === 'FORBIDDEN')) {
-      return "CRM isn't enabled for your team.";
-    }
-    if (cause.errors.some((e) => e.code === 'BAD_REQUEST')) {
-      return 'Check the name and email, then try again.';
-    }
-  }
-  return 'Failed to create contact. Try again.';
-}
 
 /** Explicitly select any company, including one without a domain. */
 function ContactCompanySelect(props: {
@@ -71,6 +57,7 @@ export function CreateContactModal(props: {
   onCreated(id: string): void;
 }) {
   const createContactMutation = useCreateContactMutation();
+  const isTeamAdmin = useIsTeamAdmin();
   const [name, setName] = createSignal('');
   const [email, setEmail] = createSignal('');
   const [pickedCompany, setPickedCompany] = createSignal<CompanyOption>();
@@ -131,7 +118,7 @@ export function CreateContactModal(props: {
       else toast.success('Contact queued for creation');
     } catch (cause) {
       console.error('Failed to create contact', cause);
-      setError(contactCreationError(cause));
+      setError(contactCreationError(cause, isTeamAdmin()));
     }
   }
 

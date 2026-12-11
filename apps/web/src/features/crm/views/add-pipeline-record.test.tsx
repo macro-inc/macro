@@ -1,3 +1,4 @@
+import { ThrownResultError } from '@core/util/result';
 import {
   cleanup,
   fireEvent,
@@ -10,6 +11,7 @@ import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { DatabaseViewColumn } from '../../database/core/database-view';
 import { AddPipelineRecordDialog } from './add-pipeline-record';
+import { contactCreationError } from './contact-creation-error';
 
 const crm = vi.hoisted(() => ({
   createCompany: vi.fn(async (_input: { name: string; domain?: string }) => ({
@@ -26,6 +28,7 @@ const crm = vi.hoisted(() => ({
 vi.mock('./use-crm', () => ({
   useCreateCompanyMutation: () => ({ mutateAsync: crm.createCompany }),
   useCreateContactMutation: () => ({ mutateAsync: crm.createContact }),
+  useIsTeamAdmin: () => () => false,
   useQuickAccessCrmCompaniesQuery: crm.companies,
   useQuickAccessCrmContactsQuery: () => ({
     contacts: () => [],
@@ -432,4 +435,12 @@ it('starts a deal Open in USD and submits an explicitly chosen outcome and curre
       })
     )
   );
+});
+
+it("tells only an admin to restore a person's archived company", () => {
+  const archived = new ThrownResultError([
+    { code: 'COMPANY_ARCHIVED', message: 'refused' },
+  ]);
+  expect(contactCreationError(archived, true)).toMatch(/restore it first/i);
+  expect(contactCreationError(archived, false)).not.toMatch(/restore/i);
 });

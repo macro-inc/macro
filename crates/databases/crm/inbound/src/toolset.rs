@@ -248,6 +248,7 @@ pub(crate) fn crm_error_description(err: &CrmError) -> String {
         CrmError::CompanyDomainTaken(None) => {
             "the domain already belongs to a company of the team the caller can't see, so neither the domain nor an address at it can be used here".to_string()
         }
+        CrmError::CompanyHidden => crate::axum_router::COMPANY_ARCHIVED_REFUSAL.to_string(),
         CrmError::CompanyDomainAdminRequired => {
             "the company's email sync is off, so only a team admin or owner can remove its domains".to_string()
         }

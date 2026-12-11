@@ -64,3 +64,14 @@ export async function crmRecordVisibilityRefusal(response: Response) {
     }))
     .otherwise(() => undefined);
 }
+
+/**
+ * The code a refused CRM GraphQL create carries into the app. An archived
+ * company's refusal shares CONFLICT with a taken address, so it gets its own.
+ */
+export function crmCreateErrorCode(
+  extensions: Record<string, unknown> | undefined
+): string {
+  if (extensions?.companyArchived === true) return 'COMPANY_ARCHIVED';
+  return String(extensions?.code ?? 'UNKNOWN');
+}

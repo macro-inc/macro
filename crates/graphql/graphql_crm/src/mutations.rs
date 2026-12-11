@@ -609,9 +609,10 @@ pub(crate) fn write_error(error: CrmError) -> async_graphql::Error {
         | CrmError::ContactAlreadyExistsForTeam => "CONFLICT",
         CrmError::CompanyHidden => {
             return coded_error(
-                "crm company is archived; restore it before making this change",
+                "crm company is archived, so this change can't be made",
                 "CONFLICT",
-            );
+            )
+            .extend_with(|_, extensions| extensions.set("companyArchived", true));
         }
         CrmError::CompanyDomainTaken(holder) => {
             return coded_error(error.to_string(), "CONFLICT").extend_with(|_, extensions| {

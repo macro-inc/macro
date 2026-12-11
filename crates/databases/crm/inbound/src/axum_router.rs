@@ -340,6 +340,8 @@ where
         .with_state(state)
 }
 
+pub(crate) const COMPANY_ARCHIVED_REFUSAL: &str = "the company is archived, so this change can't be made; restoring an archived company needs the team admin or owner role, and a private company can be restored only by its owner";
+
 /// HTTP response mapping for the owning CRM domain error.
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
@@ -489,7 +491,7 @@ impl IntoResponse for CrmHttpError {
             CrmError::CompanyHidden => (
                 StatusCode::CONFLICT,
                 Json(ErrorResponse {
-                    message: "crm company is archived; restore it before making this change".into(),
+                    message: COMPANY_ARCHIVED_REFUSAL.into(),
                 }),
             ),
             CrmError::CompanyDomainTaken(holder) => {
