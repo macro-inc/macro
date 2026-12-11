@@ -960,6 +960,9 @@ fn stored_definition(
                 display_order: i32::try_from(order).unwrap_or(i32::MAX),
                 value: value.clone(),
                 color: None,
+                group: None,
+                owner: None,
+                source_option_id: None,
                 created_at: now,
                 updated_at: now,
             })

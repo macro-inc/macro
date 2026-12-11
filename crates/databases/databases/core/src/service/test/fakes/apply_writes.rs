@@ -363,6 +363,9 @@ pub(super) fn apply_in_world(
                         display_order,
                         value: value.clone(),
                         color: None,
+                        group: None,
+                        owner: None,
+                        source_option_id: None,
                         created_at: Utc::now(),
                         updated_at: Utc::now(),
                     });
@@ -799,6 +802,9 @@ fn store_definition(world: &mut World, database_id: DatabaseId, definition: &New
             display_order: i32::try_from(position).unwrap(),
             value: value.clone(),
             color: Some(TagColor::for_position(position).hex().to_string()),
+            group: None,
+            owner: None,
+            source_option_id: None,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         })

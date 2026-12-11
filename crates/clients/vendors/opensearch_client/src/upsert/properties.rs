@@ -17,6 +17,10 @@ pub struct IndexedProperty {
     /// Date value as epoch milliseconds (e.g. due date) — range + sort.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub date_value: Option<i64>,
+    /// Categories of the selected Status options, so status operators match
+    /// every catalog's options.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub status_categories: Vec<String>,
 }
 
 /// What a write of an entity's indexed properties did.

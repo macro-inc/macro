@@ -3,11 +3,13 @@
 use std::collections::HashMap;
 
 use properties_types::EntityType;
+use tracing::Instrument as _;
 use uuid::Uuid;
 
 #[cfg(test)]
 mod test;
 
+use crate::legacy_status_write::{LegacyStatusCaller, legacy_status_write_span};
 use crate::model::StatusOption;
 use crate::{
     model::{
@@ -178,7 +180,12 @@ where
         task_id: &str,
         status: StatusOption,
     ) -> Result<(), SystemPropertyError> {
-        self.repository.update_task_status(task_id, status).await
+        // Imports name a system option; the repository stores the task's own.
+        let span = legacy_status_write_span(LegacyStatusCaller::Import);
+        self.repository
+            .update_task_status(task_id, status)
+            .instrument(span)
+            .await
     }
 
     #[tracing::instrument(err, skip(self))]

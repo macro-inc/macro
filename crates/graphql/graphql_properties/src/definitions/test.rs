@@ -25,6 +25,11 @@ fn in_progress(property_definition_id: Uuid) -> PropertyOption {
         display_order: 3,
         value: PropertyOptionValue::String("In Progress".to_owned()),
         color: None,
+        group: Some("started".to_owned()),
+        owner: Some(PropertyOwner::Team {
+            team_id: Uuid::from_u128(3),
+        }),
+        source_option_id: Some(Uuid::from_u128(4)),
         created_at: now,
         updated_at: now,
     }
@@ -169,7 +174,7 @@ async fn definitions_do_not_read_unselected_options() {
 
 #[tokio::test]
 async fn selected_options_have_distinct_global_identity_and_typed_values() {
-    let response = schema(Arc::default()).execute("{ definitions { id options { id propertyDefinitionId value { __typename ... on GraphqlStringPropertyOptionValue { value } } } } }").await;
+    let response = schema(Arc::default()).execute("{ definitions { id options { id propertyDefinitionId value { __typename ... on GraphqlStringPropertyOptionValue { value } } group owner { scope principalId } sourceOptionId } } }").await;
     assert!(response.errors.is_empty(), "{:?}", response.errors);
     let data = response.data.into_json().expect("JSON result");
     let option = &data["definitions"][0]["options"][0];
@@ -183,6 +188,13 @@ async fn selected_options_have_distinct_global_identity_and_typed_values() {
         "GraphqlStringPropertyOptionValue"
     );
     assert_eq!(option["value"]["value"], "In Progress");
+    assert_eq!(option["group"], "started");
+    assert_eq!(option["owner"]["scope"], "TEAM");
+    assert_eq!(
+        option["owner"]["principalId"],
+        Uuid::from_u128(3).to_string()
+    );
+    assert_eq!(option["sourceOptionId"], Uuid::from_u128(4).to_string());
 }
 
 #[tokio::test]

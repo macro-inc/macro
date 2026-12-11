@@ -7,19 +7,16 @@ use shared_types::item::{
     Item,
     map_item::{map_chat_item, map_document_item, map_project_item},
 };
+use system_properties_core::model::SystemPropertyKey;
 pub use upsert_history::{
     add_user_history_for_project_tree, upsert_item_last_accessed,
     upsert_item_last_accessed_timestamp, upsert_user_history, upsert_user_history_timestamp,
-};
-use {
-    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
 };
 
 /// Gets a users recently opened history.
 #[tracing::instrument(skip(db))]
 pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Result<Vec<Item>> {
     let status_property_id = SystemPropertyKey::STATUS_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let result: Vec<Item> = sqlx::query!(
         r#"
@@ -49,7 +46,7 @@ pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Res
             dt.sub_type as "sub_type?: DocumentSubType",
             CASE 
                 WHEN dt.sub_type = 'task' 
-                    AND ep_status.values->'value' ? $2
+                    AND task_status_is_completed(ep_status.values)
                 THEN true 
                 WHEN dt.sub_type = 'task'
                 THEN false
@@ -61,7 +58,7 @@ pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Res
             ON dt.sub_type = 'task'
             AND ep_status.entity_id = d.id 
             AND ep_status.entity_type = 'TASK'
-            AND ep_status.property_definition_id = $3
+            AND ep_status.property_definition_id = $2
         INNER JOIN UserHistories uh ON uh.item_id = d.id AND uh.item_type = 'document'
         LEFT JOIN LATERAL (
             SELECT
@@ -136,7 +133,6 @@ pub async fn get_user_history(db: &Pool<Postgres>, user_id: &str) -> anyhow::Res
     ORDER BY updated_at DESC
     "#,
         user_id,
-        completed_option_id,
         status_property_id,
     )
     .try_map(|r| match r.item_type.as_ref() {

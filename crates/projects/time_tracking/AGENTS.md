@@ -27,9 +27,10 @@ Entry and timer rules are one constant or function each in
 - A task's planned-session list forces a generic plan (a custom plan read every
   session of the person); with `from`, start bounds the index one longest
   session earlier.
-- The task close consumer locks the task's timers before deleting sessions, or
-  it deadlocks with a stop, and re-reads Status so a late close spares sessions
-  planned after a reopen.
+- The task close consumer hands every Status change to the release, which
+  decides closedness by option category (`task_status_is_closed`), locks the
+  task's timers before deleting sessions, or it deadlocks with a stop, and
+  re-reads Status so a late close spares sessions planned after a reopen.
 - Planned sessions are never summed as logged time and belong to their planner
   alone; others get not found. Undo on a timer switch passes
   `stopped_replaced_session` as `restore_session` (never

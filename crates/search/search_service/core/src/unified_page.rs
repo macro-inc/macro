@@ -209,6 +209,7 @@ pub fn to_property_filter_args(filters: &[item_filters::PropertyFilter]) -> Vec<
             }
             Some(PropertyFilterArg {
                 definition_id: f.property_definition_id.clone(),
+                status_categories: Vec::new(),
                 values,
                 date_range: f.date_range.as_ref().map(|range| PropertyDateRange {
                     start: range.start,

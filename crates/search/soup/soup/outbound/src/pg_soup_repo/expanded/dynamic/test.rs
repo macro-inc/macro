@@ -491,7 +491,7 @@ async fn grouped_query_explain_local(pool: PgPool) -> anyhow::Result<()> {
                     .bind(50_i64)
                     .bind(timestamp)
                     .bind(cursor_id.clone())
-                    .bind(StatusOption::COMPLETED_UUID.to_string())
+                    .bind("completed")
                     .bind(SystemPropertyKey::STATUS_UUID)
                     .bind(SystemPropertyKey::ASSIGNEES_UUID)
                     .bind(grouping.group_key.clone())
@@ -693,7 +693,7 @@ async fn explain_first_page_with(
         .bind(50_i64)
         .bind(None::<DateTime<Utc>>)
         .bind(None::<String>)
-        .bind(StatusOption::COMPLETED_UUID.to_string())
+        .bind("completed")
         .bind(SystemPropertyKey::STATUS_UUID)
         .bind(SystemPropertyKey::ASSIGNEES_UUID)
         .bind(&source_ids);

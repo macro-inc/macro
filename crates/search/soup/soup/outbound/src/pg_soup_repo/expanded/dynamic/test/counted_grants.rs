@@ -265,7 +265,7 @@ async fn page(
         .bind(limit)
         .bind(after.sort_ts)
         .bind(after.id.clone())
-        .bind(StatusOption::COMPLETED_UUID.to_string())
+        .bind("completed")
         .bind(SystemPropertyKey::STATUS_UUID)
         .bind(SystemPropertyKey::ASSIGNEES_UUID);
     if grouped {
@@ -438,7 +438,7 @@ async fn plan(pool: &PgPool, viewer: &str, grants: Gate) -> anyhow::Result<Strin
         .bind(50_i64)
         .bind(None::<DateTime<Utc>>)
         .bind(None::<String>)
-        .bind(StatusOption::COMPLETED_UUID.to_string())
+        .bind("completed")
         .bind(SystemPropertyKey::STATUS_UUID)
         .bind(SystemPropertyKey::ASSIGNEES_UUID)
         .bind(&source_ids)

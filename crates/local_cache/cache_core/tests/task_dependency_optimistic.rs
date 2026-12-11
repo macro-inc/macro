@@ -73,6 +73,17 @@ async fn assign(
     property: Value,
     change: TaskDependencyChange,
 ) -> u64 {
+    assign_with(engine, MUTATION, task, uuid, property, change).await
+}
+
+async fn assign_with(
+    engine: &mut Engine<InMemoryStorage>,
+    mutation: &str,
+    task: &str,
+    uuid: &str,
+    property: Value,
+    change: TaskDependencyChange,
+) -> u64 {
     engine
         .begin_optimistic_write(
             None,
@@ -84,7 +95,7 @@ async fn assign(
                 client_metadata: None,
                 identity_bindings: &[],
                 uuid,
-                query: MUTATION,
+                query: mutation,
                 operation_name: Some("SetTaskProperty"),
                 variables: &variables(),
                 data: &json!({"setTaskProperty":{"property":property}}),
@@ -389,6 +400,44 @@ fn completion_and_reopen_recompute_dependent_blocked_facts() {
             );
             reject(&mut engine, id).await;
             assert_eq!(tasks(&mut engine).await, original);
+        }
+    });
+}
+
+#[test]
+fn a_custom_status_closes_by_the_group_its_value_carries() {
+    block_on(async {
+        let mutation = MUTATION.replace(
+            "{ optionIds }",
+            "{ optionIds selectedOptions { id group } }",
+        );
+        let custom = "00000000-0000-4000-8000-00000000d0e5";
+        for (group, blocked) in [("completed", false), ("canceled", false), ("started", true)] {
+            let mut engine = application_engine(InMemoryStorage::new());
+            seed(
+                &mut engine,
+                vec![state("a", &["b"], &[]), state("b", &[], &["a"])],
+            )
+            .await;
+            assign_with(
+                &mut engine,
+                &mutation,
+                "b",
+                "22222222-2222-4222-8222-222222222222",
+                json!({"id":"b-status","propertyDefinitionId":STATUS,"value":{
+                    "__typename":"GraphqlSelectOptionPropertyValue","optionIds":[custom],
+                    "selectedOptions":[{"id":custom,"group":group}]
+                }}),
+                TaskDependencyChange::Status {
+                    option_ids: vec![custom.into()],
+                },
+            )
+            .await;
+            assert_eq!(
+                tasks(&mut engine).await[0]["taskDependencies"]["isBlocked"],
+                blocked,
+                "{group}"
+            );
         }
     });
 }

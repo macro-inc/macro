@@ -48,8 +48,8 @@ use search_types::unified::SearchEntityFilters;
 use search_types::unified::is_searchable_file_type;
 use uuid::Uuid;
 use {
-    system_properties_core::model::PriorityOption, system_properties_core::model::StatusOption,
-    system_properties_core::model::SystemPropertyKey,
+    system_properties_core::model::PriorityOption, system_properties_core::model::StatusCategory,
+    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
 };
 
 use item_filters::{EmailLabelMatch, EmailTextMatch, EmailTextPart};
@@ -245,7 +245,10 @@ enum Value {
     Kind(Kinds),
     /// Documents of a file type.
     FileKind(FileKind),
-    TaskStatus(StatusOption),
+    /// A system Status option; it also matches its catalog copies.
+    TaskStatus(Uuid),
+    /// Every task Status option in a category, whatever its catalog.
+    TaskStatusCategory(StatusCategory),
     CallStatus(CallStatus),
     Priority(PriorityOption),
     Person(Person),
@@ -358,11 +361,24 @@ impl Group {
         statuses
     }
 
+    fn status_categories(&self) -> Vec<String> {
+        let mut categories: Vec<String> = Vec::new();
+        for value in &self.values {
+            if let Value::TaskStatusCategory(category) = value {
+                let category = category.as_group().to_owned();
+                if !categories.contains(&category) {
+                    categories.push(category);
+                }
+            }
+        }
+        categories
+    }
+
     fn option_ids(&self) -> Vec<String> {
         let mut ids: Vec<String> = Vec::new();
         for value in &self.values {
             let id = match value {
-                Value::TaskStatus(status) => status.uuid(),
+                Value::TaskStatus(option_id) => *option_id,
                 Value::Priority(priority) => priority.uuid(),
                 _ => continue,
             };
@@ -485,29 +501,49 @@ fn person(value: &str) -> Option<Person> {
 /// The statuses a lowercased `value` names: a call's (`missed`), or a task's
 /// by its id (`in_progress`) or by the name the app shows, a space or a
 /// hyphen between its words (`in progress`), and the words people use for
-/// them: `done` is completed, `todo` not started, `cancelled` canceled, and
-/// `open` every status of a task still being worked on.
+/// status categories: `done` is completed, `todo` unstarted, `cancelled`
+/// canceled, `backlog` backlog, and `open` every category of a task still to
+/// be worked on.
 fn statuses(value: &str) -> Option<Vec<Value>> {
     let id: String = value
         .trim()
         .chars()
         .map(|c| if c == ' ' || c == '-' { '_' } else { c })
         .collect();
-    let task = |status| vec![Value::TaskStatus(status)];
+    let category = |category| task_status_category(category).collect();
     Some(match id.as_str() {
         "missed" => vec![Value::CallStatus(CallStatus::Missed)],
         "attended" => vec![Value::CallStatus(CallStatus::Attended)],
         "unattended" => vec![Value::CallStatus(CallStatus::Unattended)],
-        "done" => task(StatusOption::Completed),
-        "todo" | "to_do" => task(StatusOption::NotStarted),
-        "cancelled" => task(StatusOption::Canceled),
-        "open" => vec![
-            Value::TaskStatus(StatusOption::NotStarted),
-            Value::TaskStatus(StatusOption::InProgress),
-            Value::TaskStatus(StatusOption::InReview),
-        ],
-        id => task(StatusOption::try_from(id).ok()?),
+        "done" => category(StatusCategory::Completed),
+        "todo" | "to_do" => category(StatusCategory::Unstarted),
+        "cancelled" => category(StatusCategory::Canceled),
+        "backlog" => category(StatusCategory::Backlog),
+        "duplicate" => vec![Value::TaskStatus(StatusOption::DUPLICATE_UUID)],
+        "open" => [
+            StatusCategory::Backlog,
+            StatusCategory::Unstarted,
+            StatusCategory::Started,
+        ]
+        .into_iter()
+        .flat_map(task_status_category)
+        .collect(),
+        id => vec![Value::TaskStatus(StatusOption::try_from(id).ok()?.uuid())],
     })
+}
+
+/// A status category, and the system options in it: documents indexed before
+/// `status_categories` existed carry only option ids, and match on those.
+fn task_status_category(category: StatusCategory) -> impl Iterator<Item = Value> {
+    let system_options: &[Uuid] = match category {
+        StatusCategory::Backlog => &[StatusOption::BACKLOG_UUID],
+        StatusCategory::Unstarted => &[StatusOption::NOT_STARTED_UUID],
+        StatusCategory::Started => &[StatusOption::IN_PROGRESS_UUID, StatusOption::IN_REVIEW_UUID],
+        StatusCategory::Completed => &[StatusOption::COMPLETED_UUID],
+        StatusCategory::Canceled => &[StatusOption::CANCELED_UUID, StatusOption::DUPLICATE_UUID],
+    };
+    std::iter::once(Value::TaskStatusCategory(category))
+        .chain(system_options.iter().copied().map(Value::TaskStatus))
 }
 
 fn priority(value: &str) -> Option<PriorityOption> {
@@ -1078,6 +1114,7 @@ fn property_filter(definition: Uuid, values: Vec<String>) -> PropertyFilterArg {
     PropertyFilterArg {
         definition_id: definition.to_string(),
         values,
+        status_categories: Vec::new(),
         date_range: None,
         has_date: None,
     }
@@ -1142,11 +1179,12 @@ pub(in crate::api::search) fn apply_search_operators(
         }
         match group.name {
             Name::Status => {
-                let option_ids = group.option_ids();
-                if !option_ids.is_empty() {
-                    conditions
-                        .property_filters
-                        .push(property_filter(SystemPropertyKey::STATUS_UUID, option_ids));
+                let filter = PropertyFilterArg {
+                    status_categories: group.status_categories(),
+                    ..property_filter(SystemPropertyKey::STATUS_UUID, group.option_ids())
+                };
+                if !filter.values.is_empty() || !filter.status_categories.is_empty() {
+                    conditions.property_filters.push(filter);
                 }
                 if let [status] = group.call_statuses().as_slice()
                     && !narrow_call_status(&mut filters.call_filters, *status)

@@ -1437,7 +1437,8 @@
             "type": ["array", "null"],
             "items": {
               "$ref": "#/components/schemas/PropertyOption"
-            }
+            },
+            "description": "The definition's options on reads. A task Status write carries only\nthe option it stored."
           },
           "property": {
             "$ref": "#/components/schemas/EntityProperty"
@@ -1927,13 +1928,33 @@
             "type": "integer",
             "format": "int32"
           },
+          "group": {
+            "type": ["string", "null"],
+            "description": "The option's group; each property defines its values (Status: its\ncategory)."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
           },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PropertyOwner",
+                "description": "The user or team the option belongs to; `None` when it belongs to its\ndefinition (for Status, the system catalog)."
+              }
+            ]
+          },
           "property_definition_id": {
             "type": "string",
             "format": "uuid"
+          },
+          "source_option_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The option this owned copy was made from."
           },
           "updated_at": {
             "type": "string",
@@ -1956,13 +1977,33 @@
             "type": "integer",
             "format": "int32"
           },
+          "group": {
+            "type": ["string", "null"],
+            "description": "The option's group; each property defines its values (Status: its\ncategory)."
+          },
           "id": {
             "type": "string",
             "format": "uuid"
           },
+          "owner": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PropertyOwner",
+                "description": "The user or team the option belongs to; absent when it belongs to its\ndefinition (for Status, the system catalog)."
+              }
+            ]
+          },
           "propertyDefinitionId": {
             "type": "string",
             "format": "uuid"
+          },
+          "sourceOptionId": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The option this owned copy was made from."
           },
           "value": {
             "$ref": "#/components/schemas/PropertyOptionValue"

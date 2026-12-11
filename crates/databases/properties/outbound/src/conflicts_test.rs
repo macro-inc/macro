@@ -168,7 +168,8 @@ async fn a_replayed_add_answers_with_its_option_after_a_rename(pool: Pool<Postgr
 
 /// The conflict arms match taken names and values by index name, so a renamed
 /// or added unique index would turn a taken name into an internal failure. The
-/// primary keys are left out: their ids are minted by the server.
+/// primary keys are left out: their ids are minted by the server. So is the
+/// one-copy-per-built-in index: only the catalog switch sets a source.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_conflict_arms_name_every_unique_index_but_the_keys(pool: Pool<Postgres>) {
     let indexes: Vec<(String, String)> = sqlx::query!(
@@ -180,6 +181,7 @@ async fn the_conflict_arms_name_every_unique_index_but_the_keys(pool: Pool<Postg
            WHERE pg_index.indisunique
              AND NOT pg_index.indisprimary
              AND table_class.relname IN ('property_definitions', 'property_options')
+             AND index_class.relname <> 'unique_property_options_source_per_owner'
            ORDER BY 1, 2"#,
     )
     .fetch_all(&pool)

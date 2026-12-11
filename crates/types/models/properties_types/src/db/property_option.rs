@@ -5,6 +5,7 @@ use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
 use crate::db::error::DbConversionError;
+use crate::shared::PropertyOwner;
 
 /// A selectable option for select-type properties (database representation).
 ///
@@ -18,8 +19,26 @@ pub struct PropertyOption {
     pub number_value: Option<f64>,
     pub string_value: Option<String>,
     pub color: Option<String>,
+    pub option_group: Option<String>,
+    pub owner_user_id: Option<String>,
+    pub owner_team_id: Option<Uuid>,
+    pub source_option_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
+}
+
+/// Read an option's owner columns; neither set means the option belongs to its
+/// definition. The `property_options_owner_group_source` constraint forbids
+/// both being set.
+pub fn option_owner_from_columns(
+    owner_user_id: Option<String>,
+    owner_team_id: Option<Uuid>,
+) -> Option<PropertyOwner> {
+    match (owner_user_id, owner_team_id) {
+        (Some(user_id), _) => Some(PropertyOwner::User { user_id }),
+        (None, Some(team_id)) => Some(PropertyOwner::Team { team_id }),
+        (None, None) => None,
+    }
 }
 
 // ===== Conversions =====
@@ -47,6 +66,9 @@ impl std::convert::TryFrom<PropertyOption> for crate::service::property_option::
             display_order: db.display_order,
             value,
             color: db.color,
+            group: db.option_group,
+            owner: option_owner_from_columns(db.owner_user_id, db.owner_team_id),
+            source_option_id: db.source_option_id,
             created_at: db.created_at,
             updated_at: db.updated_at,
         })

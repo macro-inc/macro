@@ -37,6 +37,9 @@ use properties_types::service::property_option::{PropertyOption, PropertyOptionV
 use properties_types::service::property_value::PropertyValue;
 use properties_types::{DataType, PropertyOwner};
 use properties_types::{EntityReference, EntityType};
+use system_properties_core::legacy_status_write::{
+    LegacyStatusCaller, is_system_status_option, legacy_status_write_span,
+};
 use system_properties_core::model::{StatusOption, SystemPropertyKey};
 use tracing::Instrument;
 use uuid::Uuid;
@@ -683,6 +686,41 @@ where
     }
 }
 
+impl<R, P, N, B> PropertiesServiceImpl<R, P, N, B>
+where
+    R: PropertiesRepo,
+    P: PermissionService,
+    N: NotificationService,
+    B: MacroEventBroker,
+    anyhow::Error: From<R::Err>,
+{
+    /// The deprecated legacy write: the task catalog's option for a system
+    /// Status option, counted by caller kind.
+    async fn legacy_status_option(
+        &self,
+        access: &EditReceipt,
+        source: Option<&PropertyChangeSource>,
+        option_id: Uuid,
+    ) -> Result<PropertyOption, PropertiesErr> {
+        let caller = match (source, access.auth()) {
+            (Some(PropertyChangeSource::GithubPullRequest { .. }), _) => {
+                LegacyStatusCaller::Integration
+            }
+            (None, EntityAccessAuth::Bot(_)) => LegacyStatusCaller::Agent,
+            (None, EntityAccessAuth::Internal) => LegacyStatusCaller::Internal,
+            (None, EntityAccessAuth::Authenticated(_) | EntityAccessAuth::Unauthenticated) => {
+                LegacyStatusCaller::User
+            }
+        };
+        Ok(self
+            .repository
+            .task_catalog_status_option(access.entity_id(), option_id)
+            .instrument(legacy_status_write_span(caller))
+            .await
+            .map_err(anyhow::Error::from)?)
+    }
+}
+
 impl<R, P, N, B> PropertiesService for PropertiesServiceImpl<R, P, N, B>
 where
     R: PropertiesRepo,
@@ -889,6 +927,21 @@ where
     ) -> Result<EntityPropertyWithDefinition, PropertiesErr> {
         self.set_entity_property_with_source(access, property_definition_id, value, None)
             .await
+    }
+
+    async fn catalog_status_option(
+        &self,
+        access: &EditReceipt,
+        source: Option<&PropertyChangeSource>,
+        option_id: Uuid,
+    ) -> Result<Uuid, PropertiesErr> {
+        if !is_system_status_option(option_id) {
+            return Ok(option_id);
+        }
+        Ok(self
+            .legacy_status_option(access, source, option_id)
+            .await?
+            .id)
     }
 
     // The value is never recorded: a user reference carries a user id,
@@ -1155,6 +1208,36 @@ where
                 .await?;
         }
 
+        // A Status option outside the task's catalog becomes the task's own:
+        // a system option through the deprecated legacy write, another
+        // catalog's (such as a template captured elsewhere) directly.
+        // The stored rows go back with the result, so a reader gets the
+        // option's group, owner and source without looking it up.
+        let mut status_options = None;
+        let property_value = match property_value {
+            Some(PropertyValue::SelectOption(options))
+                if entity_type == EntityType::Task
+                    && property_definition_id == SystemPropertyKey::STATUS_UUID =>
+            {
+                let mut stored = Vec::with_capacity(options.len());
+                for option in options {
+                    stored.push(if is_system_status_option(option) {
+                        self.legacy_status_option(access, source.as_ref(), option)
+                            .await?
+                    } else {
+                        self.repository
+                            .task_catalog_status_option(access.entity_id(), option)
+                            .await
+                            .map_err(anyhow::Error::from)?
+                    });
+                }
+                let ids = stored.iter().map(|option| option.id).collect();
+                status_options = Some(stored);
+                Some(PropertyValue::SelectOption(ids))
+            }
+            other => other,
+        };
+
         // Check if this property can be attached to the given entity type
         if !is_property_applicable_to(property_definition_id, entity_type) {
             return Err(PropertiesErr::Validation(
@@ -1266,11 +1349,12 @@ where
             .await?;
 
         // Completion admission and persistence share the storage transaction,
-        // including legacy writers protected by the database invariant.
-        let completing_task = entity_type == EntityType::Task
+        // including legacy writers protected by the database invariant. The
+        // option's category, read there, decides whether the write completes.
+        let task_status_write = entity_type == EntityType::Task
             && property_definition_id == SystemPropertyKey::STATUS_UUID
-            && matches!(&property_value, Some(PropertyValue::SelectOption(options)) if options.contains(&StatusOption::Completed.uuid()));
-        let completion_span = if completing_task {
+            && property_value.is_some();
+        let completion_span = if task_status_write {
             tracing::info_span!("tasks.completion.check", task_id = entity_id)
         } else {
             tracing::Span::none()
@@ -1301,7 +1385,7 @@ where
                 property: snapshot.property,
                 definition: property_definition,
                 value: property_value,
-                options: None,
+                options: status_options,
             },
             affected_task_ids: Vec::new(),
         })
@@ -2074,11 +2158,18 @@ where
                 .ok_or(PropertiesErr::NotFound)?;
         }
 
-        Ok(self
+        // The visible read keeps owned options to the caller and its team.
+        let mut options = self
             .repository
-            .get_property_options(property_definition_id)
+            .get_visible_property_options_batch(
+                &[property_definition_id],
+                user_id,
+                team_id_from_receipt(team),
+            )
             .await
-            .map_err(anyhow::Error::from)?)
+            .map_err(anyhow::Error::from)?;
+
+        Ok(options.remove(&property_definition_id).unwrap_or_default())
     }
 
     #[tracing::instrument(skip(self, team, user_id), err)]
@@ -2929,6 +3020,9 @@ fn build_property_option(display_order: i32, value: PropertyOptionValue) -> Prop
         display_order,
         value,
         color: None,
+        group: None,
+        owner: None,
+        source_option_id: None,
         created_at: chrono::Utc::now(),
         updated_at: chrono::Utc::now(),
     }

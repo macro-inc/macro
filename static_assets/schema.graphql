@@ -9352,6 +9352,20 @@ type GraphqlPropertyOption {
 	"""
 	color: String
 	"""
+	The option's group; each property defines its values (Status: its
+	category, one of backlog, unstarted, started, completed, canceled).
+	"""
+	group: String
+	"""
+	The user or team the option belongs to; absent when it belongs to its
+	definition (for Status, the system catalog).
+	"""
+	owner: GraphqlPropertyDefinitionOwner
+	"""
+	The option this owned copy was made from.
+	"""
+	sourceOptionId: ID
+	"""
 	Creation time as RFC 3339.
 	"""
 	createdAt: String!
@@ -10111,6 +10125,12 @@ type GraphqlSelectOptionPropertyValue {
 	The selected option identifiers.
 	"""
 	optionIds: [ID!]!
+	"""
+	The selected options with their group, owner and source, in
+	`optionIds` order, so a reader needs no option list; null when the
+	property was read without its options.
+	"""
+	selectedOptions: [GraphqlPropertyOption!]
 }
 
 """

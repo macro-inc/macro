@@ -3,7 +3,6 @@
 #[cfg(test)]
 mod test;
 
-use properties_types::api::PropertyValue;
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 
@@ -272,19 +271,21 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
         task_id: &str,
         status: StatusOption,
     ) -> Result<(), SystemPropertyError> {
-        let value = PropertyValue::SelectOption(vec![status.uuid()]);
-
-        let value = serde_json::to_value(&value).map_err(SystemPropertyError::Serialization)?;
-
+        // The task's own catalog option replaces the system one (deprecated
+        // legacy write, see `legacy_status_write`).
         sqlx::query!(
             r#"
             UPDATE entity_properties
-            SET values = $2, updated_at = NOW()
+            SET values = jsonb_build_object(
+                    'type', 'SelectOption',
+                    'value', jsonb_build_array(task_catalog_status_option($1, $2))
+                ),
+                updated_at = NOW()
             WHERE entity_id = $1
             AND property_definition_id = $3
             "#,
             task_id,
-            value,
+            status.uuid(),
             SystemPropertyKey::Status.uuid(),
         )
         .execute(&self.pool)

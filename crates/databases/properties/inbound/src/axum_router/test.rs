@@ -814,6 +814,9 @@ fn tag_option(
             value.to_string(),
         ),
         color: Some(color.to_string()),
+        group: None,
+        owner: None,
+        source_option_id: None,
         created_at: chrono::Utc::now(),
         updated_at: chrono::Utc::now(),
     }

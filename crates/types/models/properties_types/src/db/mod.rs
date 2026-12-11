@@ -11,4 +11,4 @@ pub mod property_option;
 pub use entity_property::EntityProperty;
 pub use error::DbConversionError;
 pub use property_definition::PropertyDefinition;
-pub use property_option::PropertyOption;
+pub use property_option::{PropertyOption, option_owner_from_columns};

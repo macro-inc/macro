@@ -241,6 +241,10 @@ export type EntityPropertyResponse = {
  */
 export type EntityPropertyWithDefinition = {
     definition: PropertyDefinition;
+    /**
+     * The definition's options on reads. A task Status write carries only
+     * the option it stored.
+     */
     options?: Array<PropertyOption> | null;
     property: EntityProperty;
     value?: null | PropertyValue;
@@ -434,8 +438,18 @@ export type PropertyOption = {
     color: string | null;
     created_at: string;
     display_order: number;
+    /**
+     * The option's group; each property defines its values (Status: its
+     * category).
+     */
+    group?: string | null;
     id: string;
+    owner?: null | PropertyOwner;
     property_definition_id: string;
+    /**
+     * The option this owned copy was made from.
+     */
+    source_option_id?: string | null;
     updated_at: string;
     value: PropertyOptionValue;
 };
@@ -446,8 +460,18 @@ export type PropertyOption = {
 export type PropertyOptionResponse = {
     color?: string | null;
     displayOrder: number;
+    /**
+     * The option's group; each property defines its values (Status: its
+     * category).
+     */
+    group?: string | null;
     id: string;
+    owner?: null | PropertyOwner;
     propertyDefinitionId: string;
+    /**
+     * The option this owned copy was made from.
+     */
+    sourceOptionId?: string | null;
     value: PropertyOptionValue;
 };
 

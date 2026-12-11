@@ -791,6 +791,9 @@ async fn shared_priority_column(seeded: &Seeded) -> Column {
             display_order: display_order as i32,
             value: PropertyOptionValue::String(label.into()),
             color: None,
+            group: None,
+            owner: None,
+            source_option_id: None,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         });

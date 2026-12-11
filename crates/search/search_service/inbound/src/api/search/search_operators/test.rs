@@ -313,20 +313,62 @@ fn a_file_type_and_a_sub_type_are_refused_together() {
     assert_eq!(filters.document_filters.sub_types, ["snippet", "task"]);
 }
 
-/// `open` names every status a task is still worked on in.
+/// `open` names every status category a task is still worked on in, so it
+/// matches every catalog's options.
 #[test]
-fn open_names_the_statuses_still_worked_on() {
+fn open_names_the_categories_still_worked_on() {
     let (_, read, conditions) = apply("status:open launch");
 
     assert_eq!(read.operators, 1);
     assert_eq!(
-        filter_values(&conditions, SystemPropertyKey::STATUS_UUID),
-        [vec![
-            StatusOption::NotStarted.uuid().to_string(),
-            StatusOption::InProgress.uuid().to_string(),
-            StatusOption::InReview.uuid().to_string(),
-        ]]
+        status_filters(&conditions),
+        [(
+            [
+                StatusOption::BACKLOG_UUID,
+                StatusOption::NOT_STARTED_UUID,
+                StatusOption::IN_PROGRESS_UUID,
+                StatusOption::IN_REVIEW_UUID,
+            ]
+            .map(|id| id.to_string())
+            .to_vec(),
+            vec!["backlog", "unstarted", "started"]
+        )]
     );
+}
+
+/// A category word and an option name in one operator are one filter, OR'd.
+#[test]
+fn a_category_and_an_option_share_one_status_filter() {
+    let (_, _, conditions) = apply("status:done OR status:in_progress launch");
+
+    assert_eq!(
+        status_filters(&conditions),
+        [(
+            vec![
+                StatusOption::COMPLETED_UUID.to_string(),
+                StatusOption::IN_PROGRESS_UUID.to_string(),
+            ],
+            vec!["completed"]
+        )]
+    );
+}
+
+fn status_filters(conditions: &TypedConditions) -> Vec<(Vec<String>, Vec<&str>)> {
+    conditions
+        .property_filters
+        .iter()
+        .filter(|filter| filter.definition_id == SystemPropertyKey::STATUS_UUID.to_string())
+        .map(|filter| {
+            (
+                filter.values.clone(),
+                filter
+                    .status_categories
+                    .iter()
+                    .map(String::as_str)
+                    .collect(),
+            )
+        })
+        .collect()
 }
 
 #[test]

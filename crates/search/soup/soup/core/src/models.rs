@@ -1549,7 +1549,9 @@ pub struct SoupDocumentServerFacts {
     /// Non-task documents are important. Tasks are important when the viewer
     /// appears in the authoritative Assignees system property.
     pub is_important: bool,
-    /// Complete authoritative Status select-option IDs for a task.
+    /// Complete authoritative Status select-option IDs for a task, plus the
+    /// system options copied ones came from, so a filter on a system option
+    /// matches its copies.
     ///
     /// Non-task documents and tasks without a Status value carry an empty set.
     pub status_option_ids: Vec<uuid::Uuid>,

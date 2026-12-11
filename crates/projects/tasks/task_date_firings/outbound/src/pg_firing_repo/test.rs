@@ -258,7 +258,7 @@ async fn two_sweeps_fire_each_due_date_exactly_once(pool: PgPool) {
             CurrentTask {
                 owner: owner.clone(),
                 trashed: false,
-                status: None,
+                closed: false,
                 date: Some(date),
             },
         );

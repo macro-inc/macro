@@ -1,10 +1,9 @@
 use chrono::{DateTime, Duration, Utc};
 use chrono_tz::Tz;
 use model_owner::Owner;
-use system_properties_core::model::StatusOption;
 use uuid::Uuid;
 
-use super::{CurrentTask, TaskDate, TaskDateFiring, TaskDateKind};
+use super::{TaskDate, TaskDateFiring, TaskDateKind};
 
 fn at(text: &str) -> DateTime<Utc> {
     text.parse().expect("test instant")
@@ -204,21 +203,6 @@ fn a_date_keeps_the_databases_precision() {
         TaskDate::new(written, true),
         TaskDate::new(at("2026-12-05T15:30:00.123456Z"), true)
     );
-}
-
-#[test]
-fn completed_and_canceled_tasks_are_closed() {
-    let task = |status: Option<Uuid>| CurrentTask {
-        owner: Owner::Team(Uuid::nil()),
-        trashed: false,
-        status,
-        date: None,
-    };
-
-    assert!(task(Some(StatusOption::COMPLETED_UUID)).closed());
-    assert!(task(Some(StatusOption::CANCELED_UUID)).closed());
-    assert!(!task(Some(StatusOption::IN_PROGRESS_UUID)).closed());
-    assert!(!task(None).closed());
 }
 
 #[test]

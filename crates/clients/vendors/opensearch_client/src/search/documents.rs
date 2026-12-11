@@ -415,10 +415,15 @@ impl DocumentQueryBuilder {
 
 /// Build a `nested` query over `properties` for one property filter:
 /// a parent matches when it has a nested entry with `definition_id` equal to
-/// the filter's id AND `values` containing any of the filter's values.
+/// the filter's id AND `values` containing any of the filter's values, or
+/// `status_categories` any of its categories.
 /// Returns `None` when the filter carries no values.
 fn build_property_filter<'a>(filter: &PropertyFilterArg) -> Option<QueryType<'a>> {
-    if filter.values.is_empty() && filter.date_range.is_none() && filter.has_date.is_none() {
+    if filter.values.is_empty()
+        && filter.status_categories.is_empty()
+        && filter.date_range.is_none()
+        && filter.has_date.is_none()
+    {
         return None;
     }
     let definition_field = format!("{PROPERTIES_PATH}.definition_id");
@@ -434,6 +439,21 @@ fn build_property_filter<'a>(filter: &PropertyFilterArg) -> Option<QueryType<'a>
             .ignore_unmapped(true)
             .into()
     };
+    if !filter.status_categories.is_empty() {
+        let mut any = BoolQueryBuilder::new();
+        any.should(QueryType::terms(
+            format!("{PROPERTIES_PATH}.status_categories"),
+            filter.status_categories.clone(),
+        ));
+        if !filter.values.is_empty() {
+            any.should(QueryType::terms(
+                format!("{PROPERTIES_PATH}.values"),
+                filter.values.clone(),
+            ));
+        }
+        any.minimum_should_match(1);
+        return Some(nested(any.build().into()));
+    }
     if filter.date_range.is_none() && filter.has_date.is_none() {
         return Some(nested(QueryType::terms(
             format!("{PROPERTIES_PATH}.values"),

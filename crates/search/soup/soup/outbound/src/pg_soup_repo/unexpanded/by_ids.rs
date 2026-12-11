@@ -5,10 +5,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use soup_types::item::SoupItem;
 use sqlx::PgPool;
 use std::str::FromStr;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
-use {
-    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
-};
 
 /// Returns objects that a user has EXPLICIT access to by their IDs, including project items.
 ///
@@ -39,7 +37,6 @@ pub async fn unexpanded_soup_by_ids<'a>(
     }
 
     let status_property_id = SystemPropertyKey::STATUS_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let items: Vec<SoupItem<()>> = sqlx::query!(
         r#"
@@ -75,7 +72,7 @@ pub async fn unexpanded_soup_by_ids<'a>(
                 d."updatedAt"::timestamptz as "sort_ts!",
                 CASE
                     WHEN dt.sub_type = 'task'
-                        AND ep_status.values->'value' ? $5
+                        AND task_status_is_completed(ep_status.values)
                     THEN true
                     WHEN dt.sub_type = 'task'
                     THEN false
@@ -89,7 +86,7 @@ pub async fn unexpanded_soup_by_ids<'a>(
                 ON dt.sub_type = 'task'
                 AND ep_status.entity_id = d.id
                 AND ep_status.entity_type = 'TASK'
-                AND ep_status.property_definition_id = $6
+                AND ep_status.property_definition_id = $5
             LEFT JOIN "UserHistory" uh
                 ON uh."itemId" = d.id
                 AND uh."itemType" = 'document'
@@ -203,8 +200,7 @@ pub async fn unexpanded_soup_by_ids<'a>(
         document_ids.as_slice(), // $2
         chat_ids.as_slice(),     // $3
         project_ids.as_slice(),  // $4
-        completed_option_id,     // $5
-        status_property_id,      // $6
+        status_property_id,      // $5
     )
     .try_map(map_soup_type!())
     .fetch_all(db)

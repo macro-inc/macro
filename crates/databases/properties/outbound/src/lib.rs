@@ -1,6 +1,8 @@
 //! Part of `properties`: the outbound adapters behind the core's ports: storage, queues and external clients.
 
 #[cfg(test)]
+mod catalog_status_test;
+#[cfg(test)]
 mod conflicts_test;
 #[cfg(test)]
 mod definitions_test;

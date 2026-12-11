@@ -1118,7 +1118,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn set_entity_property_forwards_to_writer() {
+    async fn set_entity_property_forwards_to_writer_and_answers_the_stored_status() {
         let property_assignment_id = Uuid::from_u128(3);
         let property_definition_id = Uuid::from_u128(1);
         let option_id = Uuid::from_u128(2);
@@ -1152,7 +1152,26 @@ mod tests {
                         option_id,
                     ]),
                 ),
-                options: None,
+                // A Status write returns the option it stored.
+                options: Some(vec![
+                    properties_types::service::property_option::PropertyOption {
+                        id: option_id,
+                        property_definition_id,
+                        display_order: 0,
+                        value:
+                            properties_types::service::property_option::PropertyOptionValue::String(
+                                "Done".to_owned(),
+                            ),
+                        color: None,
+                        group: Some("completed".to_owned()),
+                        owner: Some(properties_types::shared::PropertyOwner::Team {
+                            team_id: Uuid::from_u128(9),
+                        }),
+                        source_option_id: Some(Uuid::from_u128(4)),
+                        created_at: now,
+                        updated_at: now,
+                    },
+                ]),
             },
         };
         let writer_data = writer.clone();
@@ -1185,6 +1204,7 @@ mod tests {
                             __typename
                             ... on GraphqlSelectOptionPropertyValue {{
                                 optionIds
+                                selectedOptions {{ id group sourceOptionId owner {{ scope }} }}
                             }}
                         }}
                     }}
@@ -1209,6 +1229,12 @@ mod tests {
                     "value": {
                         "__typename": "GraphqlSelectOptionPropertyValue",
                         "optionIds": [option_id.to_string()],
+                        "selectedOptions": [{
+                            "id": option_id.to_string(),
+                            "group": "completed",
+                            "sourceOptionId": Uuid::from_u128(4).to_string(),
+                            "owner": { "scope": "TEAM" },
+                        }],
                     },
                 }
             })

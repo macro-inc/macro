@@ -19,6 +19,8 @@
   {"typed": "status:done", "operators": 1},
   {"typed": "status:todo", "operators": 1},
   {"typed": "status:cancelled", "operators": 1},
+  {"typed": "status:backlog", "operators": 1},
+  {"typed": "status:duplicate", "operators": 1},
   {"typed": "status:open", "operators": 1, "kinds": ["task"]},
   {"typed": "status:in progress", "operators": 1, "terms": []},
   {"typed": "status:In Progress budget", "operators": 1, "terms": ["budget"]},

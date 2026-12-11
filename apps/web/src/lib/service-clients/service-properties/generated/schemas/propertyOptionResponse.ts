@@ -5,6 +5,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PropertyOptionResponseColor } from './propertyOptionResponseColor';
+import type { PropertyOptionResponseGroup } from './propertyOptionResponseGroup';
+import type { PropertyOptionResponseOwner } from './propertyOptionResponseOwner';
+import type { PropertyOptionResponseSourceOptionId } from './propertyOptionResponseSourceOptionId';
 import type { PropertyOptionValue } from './propertyOptionValue';
 
 /**
@@ -13,7 +16,13 @@ import type { PropertyOptionValue } from './propertyOptionValue';
 export interface PropertyOptionResponse {
   color?: PropertyOptionResponseColor;
   displayOrder: number;
+  /** The option's group; each property defines its values (Status: its
+category). */
+  group?: PropertyOptionResponseGroup;
   id: string;
+  owner?: PropertyOptionResponseOwner;
   propertyDefinitionId: string;
+  /** The option this owned copy was made from. */
+  sourceOptionId?: PropertyOptionResponseSourceOptionId;
   value: PropertyOptionValue;
 }

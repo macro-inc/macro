@@ -184,6 +184,14 @@ pub struct GraphqlPropertyOption {
     value: GraphqlPropertyOptionValue,
     /// Optional display color.
     color: Option<String>,
+    /// The option's group; each property defines its values (Status: its
+    /// category, one of backlog, unstarted, started, completed, canceled).
+    group: Option<String>,
+    /// The user or team the option belongs to; absent when it belongs to its
+    /// definition (for Status, the system catalog).
+    owner: Option<GraphqlPropertyDefinitionOwner>,
+    /// The option this owned copy was made from.
+    source_option_id: Option<ID>,
     /// Creation time as RFC 3339.
     created_at: String,
     /// Last update time as RFC 3339.
@@ -205,6 +213,9 @@ impl From<PropertyOption> for GraphqlPropertyOption {
                 }
             },
             color: option.color,
+            group: option.group,
+            owner: option.owner.as_ref().map(Into::into),
+            source_option_id: option.source_option_id.map(|id| ID(id.to_string())),
             created_at: option.created_at.to_rfc3339(),
             updated_at: option.updated_at.to_rfc3339(),
         }

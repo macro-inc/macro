@@ -759,13 +759,16 @@ AND (
 pub struct IndexedEntityProperty {
     /// The property definition id this value belongs to.
     pub definition_id: String,
-    /// Every equality-filterable value as a string: select-option UUIDs,
-    /// entity-reference ids, links, text, bool as "true"/"false".
+    /// Every equality-filterable value as a string: select-option UUIDs (and
+    /// the system options copied Status options came from), entity-reference
+    /// ids, links, text, bool as "true"/"false".
     pub values: Vec<String>,
     /// Numeric value (range + sort).
     pub number_value: Option<f64>,
     /// Date value as epoch milliseconds (range + sort).
     pub date_value: Option<i64>,
+    /// Categories of the selected Status options; empty for every other property.
+    pub status_categories: Vec<String>,
 }
 
 impl IndexedEntityProperty {
@@ -780,6 +783,8 @@ impl IndexedEntityProperty {
 fn flatten_property_for_index(
     property_definition_id: Uuid,
     values: Option<serde_json::Value>,
+    status_categories: Vec<String>,
+    status_source_option_ids: Vec<Uuid>,
 ) -> Option<IndexedEntityProperty> {
     let value = values?;
     if value.is_null() {
@@ -798,11 +803,18 @@ fn flatten_property_for_index(
     };
     let mut property = IndexedEntityProperty {
         definition_id: property_definition_id.to_string(),
+        status_categories,
         ..Default::default()
     };
     match parsed {
+        // A copied Status option is also indexed under its system option, so a
+        // filter on the system option finds it.
         PropertyValue::SelectOption(ids) => {
-            property.values = ids.into_iter().map(|id| id.to_string()).collect();
+            property.values = ids
+                .into_iter()
+                .chain(status_source_option_ids)
+                .map(|id| id.to_string())
+                .collect();
         }
         PropertyValue::EntityRef(refs) => {
             property.values = refs.into_iter().map(|r| r.entity_id).collect();
@@ -836,7 +848,9 @@ pub async fn get_entity_properties_for_index(
         r#"
         SELECT
             property_definition_id,
-            values as "values: serde_json::Value"
+            values as "values: serde_json::Value",
+            task_status_categories(values) AS "status_categories!",
+            task_status_source_option_ids(values) AS "status_source_option_ids!"
         FROM entity_properties
         WHERE entity_id = $1
           AND entity_type = $2
@@ -849,7 +863,14 @@ pub async fn get_entity_properties_for_index(
 
     Ok(rows
         .into_iter()
-        .filter_map(|row| flatten_property_for_index(row.property_definition_id, row.values))
+        .filter_map(|row| {
+            flatten_property_for_index(
+                row.property_definition_id,
+                row.values,
+                row.status_categories,
+                row.status_source_option_ids,
+            )
+        })
         .collect())
 }
 
@@ -949,7 +970,9 @@ pub async fn get_entity_properties_for_index_batch(
         SELECT
             entity_id,
             property_definition_id,
-            values as "values: serde_json::Value"
+            values as "values: serde_json::Value",
+            task_status_categories(values) AS "status_categories!",
+            task_status_source_option_ids(values) AS "status_source_option_ids!"
         FROM entity_properties
         WHERE entity_id = ANY($1)
           AND entity_type = $2
@@ -962,8 +985,12 @@ pub async fn get_entity_properties_for_index_batch(
 
     let mut result: HashMap<String, Vec<IndexedEntityProperty>> = HashMap::new();
     for row in rows {
-        let Some(property) = flatten_property_for_index(row.property_definition_id, row.values)
-        else {
+        let Some(property) = flatten_property_for_index(
+            row.property_definition_id,
+            row.values,
+            row.status_categories,
+            row.status_source_option_ids,
+        ) else {
             continue;
         };
         result.entry(row.entity_id).or_default().push(property);

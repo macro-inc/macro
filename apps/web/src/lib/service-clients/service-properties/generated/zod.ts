@@ -227,8 +227,56 @@ export const listPropertiesResponseItem = zod
               color: zod.string().nullable(),
               created_at: zod.iso.datetime({}),
               display_order: zod.number(),
+              group: zod
+                .string()
+                .nullish()
+                .describe(
+                  "The option's group; each property defines its values (Status: its\ncategory)."
+                ),
               id: zod.uuid(),
+              owner: zod
+                .union([
+                  zod.null(),
+                  zod
+                    .union([
+                      zod
+                        .object({
+                          scope: zod.enum(['user']),
+                          user_id: zod.string(),
+                        })
+                        .describe('User-scoped property.'),
+                      zod
+                        .object({
+                          scope: zod.enum(['team']),
+                          team_id: zod.uuid(),
+                        })
+                        .describe('Team-scoped property.'),
+                      zod
+                        .object({
+                          database_id: zod.uuid(),
+                          scope: zod.enum(['database']),
+                        })
+                        .describe(
+                          'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                        ),
+                      zod
+                        .object({
+                          scope: zod.enum(['system']),
+                        })
+                        .describe(
+                          'System-owned property (no user, team, or database owner).'
+                        ),
+                    ])
+                    .describe(
+                      'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                    ),
+                ])
+                .optional(),
               property_definition_id: zod.uuid(),
+              source_option_id: zod
+                .uuid()
+                .nullish()
+                .describe('The option this owned copy was made from.'),
               updated_at: zod.iso.datetime({}),
               value: zod
                 .union([
@@ -491,8 +539,56 @@ export const getPropertyOptionsResponseItem = zod
     color: zod.string().nullable(),
     created_at: zod.iso.datetime({}),
     display_order: zod.number(),
+    group: zod
+      .string()
+      .nullish()
+      .describe(
+        "The option's group; each property defines its values (Status: its\ncategory)."
+      ),
     id: zod.uuid(),
+    owner: zod
+      .union([
+        zod.null(),
+        zod
+          .union([
+            zod
+              .object({
+                scope: zod.enum(['user']),
+                user_id: zod.string(),
+              })
+              .describe('User-scoped property.'),
+            zod
+              .object({
+                scope: zod.enum(['team']),
+                team_id: zod.uuid(),
+              })
+              .describe('Team-scoped property.'),
+            zod
+              .object({
+                database_id: zod.uuid(),
+                scope: zod.enum(['database']),
+              })
+              .describe(
+                'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+              ),
+            zod
+              .object({
+                scope: zod.enum(['system']),
+              })
+              .describe(
+                'System-owned property (no user, team, or database owner).'
+              ),
+          ])
+          .describe(
+            'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+          ),
+      ])
+      .optional(),
     property_definition_id: zod.uuid(),
+    source_option_id: zod
+      .uuid()
+      .nullish()
+      .describe('The option this owned copy was made from.'),
     updated_at: zod.iso.datetime({}),
     value: zod
       .union([
@@ -603,8 +699,56 @@ export const updatePropertyOptionResponse = zod
     color: zod.string().nullable(),
     created_at: zod.iso.datetime({}),
     display_order: zod.number(),
+    group: zod
+      .string()
+      .nullish()
+      .describe(
+        "The option's group; each property defines its values (Status: its\ncategory)."
+      ),
     id: zod.uuid(),
+    owner: zod
+      .union([
+        zod.null(),
+        zod
+          .union([
+            zod
+              .object({
+                scope: zod.enum(['user']),
+                user_id: zod.string(),
+              })
+              .describe('User-scoped property.'),
+            zod
+              .object({
+                scope: zod.enum(['team']),
+                team_id: zod.uuid(),
+              })
+              .describe('Team-scoped property.'),
+            zod
+              .object({
+                database_id: zod.uuid(),
+                scope: zod.enum(['database']),
+              })
+              .describe(
+                'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+              ),
+            zod
+              .object({
+                scope: zod.enum(['system']),
+              })
+              .describe(
+                'System-owned property (no user, team, or database owner).'
+              ),
+          ])
+          .describe(
+            'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+          ),
+      ])
+      .optional(),
     property_definition_id: zod.uuid(),
+    source_option_id: zod
+      .uuid()
+      .nullish()
+      .describe('The option this owned copy was made from.'),
     updated_at: zod.iso.datetime({}),
     value: zod
       .union([
@@ -780,8 +924,56 @@ export const getBulkEntityPropertiesResponse = zod.record(
                     color: zod.string().nullable(),
                     created_at: zod.iso.datetime({}),
                     display_order: zod.number(),
+                    group: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "The option's group; each property defines its values (Status: its\ncategory)."
+                      ),
                     id: zod.uuid(),
+                    owner: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .union([
+                            zod
+                              .object({
+                                scope: zod.enum(['user']),
+                                user_id: zod.string(),
+                              })
+                              .describe('User-scoped property.'),
+                            zod
+                              .object({
+                                scope: zod.enum(['team']),
+                                team_id: zod.uuid(),
+                              })
+                              .describe('Team-scoped property.'),
+                            zod
+                              .object({
+                                database_id: zod.uuid(),
+                                scope: zod.enum(['database']),
+                              })
+                              .describe(
+                                'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                              ),
+                            zod
+                              .object({
+                                scope: zod.enum(['system']),
+                              })
+                              .describe(
+                                'System-owned property (no user, team, or database owner).'
+                              ),
+                          ])
+                          .describe(
+                            'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                          ),
+                      ])
+                      .optional(),
                     property_definition_id: zod.uuid(),
+                    source_option_id: zod
+                      .uuid()
+                      .nullish()
+                      .describe('The option this owned copy was made from.'),
                     updated_at: zod.iso.datetime({}),
                     value: zod
                       .union([
@@ -814,7 +1006,10 @@ export const getBulkEntityPropertiesResponse = zod.record(
                     'A selectable option for select-type properties (service representation).'
                   )
               )
-              .nullish(),
+              .nullish()
+              .describe(
+                "The definition's options on reads. A task Status write carries only\nthe option it stored."
+              ),
             property: zod
               .object({
                 created_at: zod.iso.datetime({}),
@@ -1135,8 +1330,56 @@ export const getEntityPropertiesResponse = zod
                   color: zod.string().nullable(),
                   created_at: zod.iso.datetime({}),
                   display_order: zod.number(),
+                  group: zod
+                    .string()
+                    .nullish()
+                    .describe(
+                      "The option's group; each property defines its values (Status: its\ncategory)."
+                    ),
                   id: zod.uuid(),
+                  owner: zod
+                    .union([
+                      zod.null(),
+                      zod
+                        .union([
+                          zod
+                            .object({
+                              scope: zod.enum(['user']),
+                              user_id: zod.string(),
+                            })
+                            .describe('User-scoped property.'),
+                          zod
+                            .object({
+                              scope: zod.enum(['team']),
+                              team_id: zod.uuid(),
+                            })
+                            .describe('Team-scoped property.'),
+                          zod
+                            .object({
+                              database_id: zod.uuid(),
+                              scope: zod.enum(['database']),
+                            })
+                            .describe(
+                              'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                            ),
+                          zod
+                            .object({
+                              scope: zod.enum(['system']),
+                            })
+                            .describe(
+                              'System-owned property (no user, team, or database owner).'
+                            ),
+                        ])
+                        .describe(
+                          'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                        ),
+                    ])
+                    .optional(),
                   property_definition_id: zod.uuid(),
+                  source_option_id: zod
+                    .uuid()
+                    .nullish()
+                    .describe('The option this owned copy was made from.'),
                   updated_at: zod.iso.datetime({}),
                   value: zod
                     .union([
@@ -1169,7 +1412,10 @@ export const getEntityPropertiesResponse = zod
                   'A selectable option for select-type properties (service representation).'
                 )
             )
-            .nullish(),
+            .nullish()
+            .describe(
+              "The definition's options on reads. A task Status write carries only\nthe option it stored."
+            ),
           property: zod
             .object({
               created_at: zod.iso.datetime({}),
@@ -1919,8 +2165,56 @@ export const listTagsResponseItem = zod
         .object({
           color: zod.string().nullish(),
           displayOrder: zod.number(),
+          group: zod
+            .string()
+            .nullish()
+            .describe(
+              "The option's group; each property defines its values (Status: its\ncategory)."
+            ),
           id: zod.uuid(),
+          owner: zod
+            .union([
+              zod.null(),
+              zod
+                .union([
+                  zod
+                    .object({
+                      scope: zod.enum(['user']),
+                      user_id: zod.string(),
+                    })
+                    .describe('User-scoped property.'),
+                  zod
+                    .object({
+                      scope: zod.enum(['team']),
+                      team_id: zod.uuid(),
+                    })
+                    .describe('Team-scoped property.'),
+                  zod
+                    .object({
+                      database_id: zod.uuid(),
+                      scope: zod.enum(['database']),
+                    })
+                    .describe(
+                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                    ),
+                  zod
+                    .object({
+                      scope: zod.enum(['system']),
+                    })
+                    .describe(
+                      'System-owned property (no user, team, or database owner).'
+                    ),
+                ])
+                .describe(
+                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                ),
+            ])
+            .optional(),
           propertyDefinitionId: zod.uuid(),
+          sourceOptionId: zod
+            .uuid()
+            .nullish()
+            .describe('The option this owned copy was made from.'),
           value: zod
             .union([
               zod
@@ -2074,8 +2368,56 @@ export const ensureTagSetResponse = zod
         .object({
           color: zod.string().nullish(),
           displayOrder: zod.number(),
+          group: zod
+            .string()
+            .nullish()
+            .describe(
+              "The option's group; each property defines its values (Status: its\ncategory)."
+            ),
           id: zod.uuid(),
+          owner: zod
+            .union([
+              zod.null(),
+              zod
+                .union([
+                  zod
+                    .object({
+                      scope: zod.enum(['user']),
+                      user_id: zod.string(),
+                    })
+                    .describe('User-scoped property.'),
+                  zod
+                    .object({
+                      scope: zod.enum(['team']),
+                      team_id: zod.uuid(),
+                    })
+                    .describe('Team-scoped property.'),
+                  zod
+                    .object({
+                      database_id: zod.uuid(),
+                      scope: zod.enum(['database']),
+                    })
+                    .describe(
+                      'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+                    ),
+                  zod
+                    .object({
+                      scope: zod.enum(['system']),
+                    })
+                    .describe(
+                      'System-owned property (no user, team, or database owner).'
+                    ),
+                ])
+                .describe(
+                  'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+                ),
+            ])
+            .optional(),
           propertyDefinitionId: zod.uuid(),
+          sourceOptionId: zod
+            .uuid()
+            .nullish()
+            .describe('The option this owned copy was made from.'),
           value: zod
             .union([
               zod
@@ -2131,8 +2473,56 @@ export const mergeTagResponse = zod
   .object({
     color: zod.string().nullish(),
     displayOrder: zod.number(),
+    group: zod
+      .string()
+      .nullish()
+      .describe(
+        "The option's group; each property defines its values (Status: its\ncategory)."
+      ),
     id: zod.uuid(),
+    owner: zod
+      .union([
+        zod.null(),
+        zod
+          .union([
+            zod
+              .object({
+                scope: zod.enum(['user']),
+                user_id: zod.string(),
+              })
+              .describe('User-scoped property.'),
+            zod
+              .object({
+                scope: zod.enum(['team']),
+                team_id: zod.uuid(),
+              })
+              .describe('Team-scoped property.'),
+            zod
+              .object({
+                database_id: zod.uuid(),
+                scope: zod.enum(['database']),
+              })
+              .describe(
+                'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+              ),
+            zod
+              .object({
+                scope: zod.enum(['system']),
+              })
+              .describe(
+                'System-owned property (no user, team, or database owner).'
+              ),
+          ])
+          .describe(
+            'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+          ),
+      ])
+      .optional(),
     propertyDefinitionId: zod.uuid(),
+    sourceOptionId: zod
+      .uuid()
+      .nullish()
+      .describe('The option this owned copy was made from.'),
     value: zod
       .union([
         zod
@@ -2180,8 +2570,56 @@ export const promoteTagResponse = zod
   .object({
     color: zod.string().nullish(),
     displayOrder: zod.number(),
+    group: zod
+      .string()
+      .nullish()
+      .describe(
+        "The option's group; each property defines its values (Status: its\ncategory)."
+      ),
     id: zod.uuid(),
+    owner: zod
+      .union([
+        zod.null(),
+        zod
+          .union([
+            zod
+              .object({
+                scope: zod.enum(['user']),
+                user_id: zod.string(),
+              })
+              .describe('User-scoped property.'),
+            zod
+              .object({
+                scope: zod.enum(['team']),
+                team_id: zod.uuid(),
+              })
+              .describe('Team-scoped property.'),
+            zod
+              .object({
+                database_id: zod.uuid(),
+                scope: zod.enum(['database']),
+              })
+              .describe(
+                'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user\/team property namespace.'
+              ),
+            zod
+              .object({
+                scope: zod.enum(['system']),
+              })
+              .describe(
+                'System-owned property (no user, team, or database owner).'
+              ),
+          ])
+          .describe(
+            'Defines who owns a property - user-scoped, team-scoped, database-scoped, or system.'
+          ),
+      ])
+      .optional(),
     propertyDefinitionId: zod.uuid(),
+    sourceOptionId: zod
+      .uuid()
+      .nullish()
+      .describe('The option this owned copy was made from.'),
     value: zod
       .union([
         zod

@@ -15,6 +15,8 @@ import type { PropertyDefinition } from './propertyDefinition';
  */
 export interface EntityPropertyWithDefinition {
   definition: PropertyDefinition;
+  /** The definition's options on reads. A task Status write carries only
+the option it stored. */
   options?: EntityPropertyWithDefinitionOptions;
   property: EntityProperty;
   value?: EntityPropertyWithDefinitionValue;

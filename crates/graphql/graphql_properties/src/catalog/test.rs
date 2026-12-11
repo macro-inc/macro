@@ -129,6 +129,9 @@ fn option(id: Uuid, value: &str) -> PropertyOption {
         display_order: 0,
         value: PropertyOptionValue::String(value.to_owned()),
         color: Some("#ff0000".to_owned()),
+        group: None,
+        owner: None,
+        source_option_id: None,
         created_at: now,
         updated_at: now,
     }

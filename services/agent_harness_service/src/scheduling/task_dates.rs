@@ -14,7 +14,6 @@ use properties_core::PropertiesRepo as _;
 use properties_types::EntityType;
 use properties_types::service::property_value::PropertyValue;
 use rootcause::Report;
-use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 use {
     task_date_firings_core::models::CurrentTask, task_date_firings_core::models::TaskDate,
@@ -66,10 +65,11 @@ impl CurrentTasks for PgCurrentTasks {
         if document.sub_type != Some(DocumentSubType::Task) {
             return Ok(None);
         }
-        let status = match self.value(&id, SystemPropertyKey::STATUS_UUID).await? {
-            Some(PropertyValue::SelectOption(options)) => options.first().copied(),
-            _ => None,
-        };
+        let closed = self
+            .properties
+            .task_status_is_closed(&id)
+            .await
+            .map_err(|error| rootcause::report!("task status unreadable: {error}"))?;
         let date = match self.value(&id, kind.property()).await? {
             Some(PropertyValue::Date(value)) => Some(TaskDate::from(value)),
             _ => None,
@@ -77,7 +77,7 @@ impl CurrentTasks for PgCurrentTasks {
         Ok(Some(CurrentTask {
             owner: document.owner,
             trashed: document.deleted_at.is_some(),
-            status,
+            closed,
             date,
         }))
     }

@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use filter_ast::{Expr, ExprFrame};
 use item_filters::ast::properties::{EntityRefId, PropertiesLiteral, PropertyMatchValue};
 use recursion::CollapsibleExt;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 use super::{
@@ -204,6 +205,12 @@ fn option_membership_predicate(group: &MembershipGroup<Uuid>, entity_id_sql: &st
         .join(", ");
     let entity_type_clause = entity_type_clause(&group.first);
     let definition = group.first.property_definition_id;
+    // A system Status option also matches its catalog copies.
+    let matches = if definition == SystemPropertyKey::STATUS_UUID {
+        format!("task_status_value_matches(ep_prop.values, ARRAY[{options}]::uuid[])")
+    } else {
+        format!("ep_prop.values->'value' ?| ARRAY[{options}]::text[]")
+    };
     // `?|` is the OR of `?` over its array, so one EXISTS reads the entity's
     // row once. One EXISTS per option was planned as a hashed subplan each,
     // every one reading that option's rows across all entities.
@@ -213,10 +220,5 @@ fn option_membership_predicate(group: &MembershipGroup<Uuid>, entity_id_sql: &st
     // the Tasks list from the property index's matching rows across every
     // entity (misestimated ~40x), checking sub-type and access on each; cold,
     // that read every matching task in the database.
-    per_candidate_property_exists(
-        entity_id_sql,
-        &entity_type_clause,
-        definition,
-        &format!("ep_prop.values->'value' ?| ARRAY[{options}]::text[]"),
-    )
+    per_candidate_property_exists(entity_id_sql, &entity_type_clause, definition, &matches)
 }

@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 
 use macro_user_id::user_id::MacroUserIdStr;
+use properties_types::db::option_owner_from_columns;
 use properties_types::service::property_definition::PropertyDefinition;
 use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
@@ -212,6 +213,8 @@ pub async fn list_property_definitions_with_options(
 }
 
 /// Read options for requested definitions visible to the caller, retaining empty option lists.
+/// Options owned by a user or team are limited to the caller and its team (for
+/// Status, the system catalog plus the caller's personal and team catalogs).
 pub async fn get_visible_property_options_batch(
     pool: &Pool<Postgres>,
     property_definition_ids: &[Uuid],
@@ -252,6 +255,10 @@ struct DefinitionOptionRow {
     option_number_value: Option<f64>,
     option_string_value: Option<String>,
     option_color: Option<String>,
+    option_group: Option<String>,
+    option_owner_user_id: Option<String>,
+    option_owner_team_id: Option<Uuid>,
+    option_source_option_id: Option<Uuid>,
     option_created_at: Option<chrono::DateTime<chrono::Utc>>,
     option_updated_at: Option<chrono::DateTime<chrono::Utc>>,
 }
@@ -289,10 +296,23 @@ async fn read_property_definitions_with_options(
             po.number_value as option_number_value,
             po.string_value as option_string_value,
             po.color as option_color,
+            po.option_group as option_group,
+            po.owner_user_id as option_owner_user_id,
+            po.owner_team_id as option_owner_team_id,
+            po.source_option_id as option_source_option_id,
             po.created_at as "option_created_at?",
             po.updated_at as "option_updated_at?"
         FROM property_definitions pd
         LEFT JOIN property_options po ON pd.id = po.property_definition_id
+            -- Options owned by other users and teams (other Status catalogs)
+            -- are not the caller's; unowned options always pass. Matches
+            -- idx_property_options_definition_owner, so the read seeks to the
+            -- caller's options. A missing caller or team stays a NULL array
+            -- element, which matches nothing; coalescing it would let custom
+            -- plans fall back to filtering every owner's copies.
+            AND COALESCE(po.owner_user_id, '') = ANY(ARRAY['', $2])
+            AND COALESCE(po.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                = ANY(ARRAY['00000000-0000-0000-0000-000000000000'::uuid, $1])
         WHERE
             (
                 ($3 AND pd.is_system)
@@ -329,10 +349,23 @@ async fn read_property_definitions_with_options(
             po.number_value as option_number_value,
             po.string_value as option_string_value,
             po.color as option_color,
+            po.option_group as option_group,
+            po.owner_user_id as option_owner_user_id,
+            po.owner_team_id as option_owner_team_id,
+            po.source_option_id as option_source_option_id,
             po.created_at as "option_created_at?",
             po.updated_at as "option_updated_at?"
         FROM property_definitions pd
         LEFT JOIN property_options po ON pd.id = po.property_definition_id
+            -- Options owned by other users and teams (other Status catalogs)
+            -- are not the caller's; unowned options always pass. Matches
+            -- idx_property_options_definition_owner, so the read seeks to the
+            -- caller's options. A missing caller or team stays a NULL array
+            -- element, which matches nothing; coalescing it would let custom
+            -- plans fall back to filtering every owner's copies.
+            AND COALESCE(po.owner_user_id, '') = ANY(ARRAY['', $2])
+            AND COALESCE(po.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                = ANY(ARRAY['00000000-0000-0000-0000-000000000000'::uuid, $1])
         WHERE
             pd.id = ANY($4)
             AND (
@@ -415,6 +448,12 @@ async fn read_property_definitions_with_options(
                 display_order: row.option_display_order.unwrap_or(0),
                 value,
                 color: row.option_color,
+                group: row.option_group,
+                owner: option_owner_from_columns(
+                    row.option_owner_user_id,
+                    row.option_owner_team_id,
+                ),
+                source_option_id: row.option_source_option_id,
                 created_at: row.option_created_at.unwrap_or(row.created_at),
                 updated_at: row.option_updated_at.unwrap_or(row.updated_at),
             };
@@ -933,6 +972,9 @@ pub async fn get_caller_tag_definitions_with_options(
                 display_order: row.option_display_order.unwrap_or(0),
                 value,
                 color: row.option_color,
+                group: None,
+                owner: None,
+                source_option_id: None,
                 created_at: row.option_created_at.unwrap_or(row.created_at),
                 updated_at: row.option_updated_at.unwrap_or(row.updated_at),
             });

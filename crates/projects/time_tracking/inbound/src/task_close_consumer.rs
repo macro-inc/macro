@@ -1,7 +1,9 @@
 //! Releases a closed task's planned sessions, from `macro.properties`, under a
-//! consumer group of its own: a task closes when its Status becomes Completed
-//! or Canceled, whoever set it, and the sessions everyone planned on it that
-//! had not started by then go. Time logged on it stays.
+//! consumer group of its own: a task closes when its Status moves to an option
+//! in the completed or canceled category, whoever set it, and the sessions
+//! everyone planned on it that had not started by then go. Time logged on it
+//! stays. Every Status change is handed to the release, which reads the
+//! category from the database and releases nothing while the task is open.
 //!
 //! Records are handled one at a time and committed after the release. A
 //! release that keeps failing stops the consumer, which the host restarts
@@ -18,10 +20,9 @@ use macro_event_broker_core::{
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
 use properties_core::events::{PropertyMacroEvent, PropertyTopicEvent};
 use properties_types::EntityType;
-use properties_types::service::property_value::PropertyValue;
 use rdkafka::consumer::CommitMode;
 use rootcause::Report;
-use system_properties_core::model::{StatusOption, SystemPropertyKey};
+use system_properties_core::model::SystemPropertyKey;
 use tracing::Instrument as _;
 
 use time_tracking_core::service::planned::PlannedSessionService;
@@ -45,7 +46,7 @@ const MAX_ATTEMPTS: u32 = 5;
 // Four delays (1+2+4+8 seconds) before the fifth and last attempt.
 const RETRY_BASE_DELAY: Duration = Duration::from_secs(1);
 
-/// A task whose Status a property event set to Completed or Canceled.
+/// A task whose Status a property event changed, which may have closed it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct TaskClosed {
     /// The task.
@@ -54,8 +55,8 @@ pub struct TaskClosed {
     pub closed_at: DateTime<Utc>,
 }
 
-/// The task a property event closed, if it closed one. A Status saved again
-/// unchanged closes nothing.
+/// The task whose Status a property event set, if it may have closed it. A
+/// Status saved again unchanged, or cleared, closes nothing.
 pub fn task_closed(event: &PropertyTopicEvent) -> Option<TaskClosed> {
     let PropertyTopicEvent::EntityPropertyUpdated(data) = event else {
         return None;
@@ -63,7 +64,7 @@ pub fn task_closed(event: &PropertyTopicEvent) -> Option<TaskClosed> {
     if data.entity_type != EntityType::Task
         || data.property_definition_id != SystemPropertyKey::STATUS_UUID
         || data.value == data.previous_value
-        || !is_closed(data.value.as_ref())
+        || data.value.is_none()
     {
         return None;
     }
@@ -71,16 +72,6 @@ pub fn task_closed(event: &PropertyTopicEvent) -> Option<TaskClosed> {
         task_id: data.entity_id.clone(),
         closed_at: data.updated_at,
     })
-}
-
-fn is_closed(status: Option<&PropertyValue>) -> bool {
-    matches!(
-        status,
-        Some(PropertyValue::SelectOption(options))
-            if options.iter().any(|option| {
-                *option == StatusOption::COMPLETED_UUID || *option == StatusOption::CANCELED_UUID
-            })
-    )
 }
 
 async fn release_with_retry<S: PlannedSessionService>(

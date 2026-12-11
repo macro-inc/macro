@@ -5,9 +5,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use shared_types::document::{
     DocumentPreviewData, DocumentPreviewDataSubType, DocumentPreviewV2, WithDocumentId,
 };
-use {
-    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
-};
+use system_properties_core::model::SystemPropertyKey;
 
 /// Intermediate struct for SQL row mapping with compile-time validation.
 #[derive(sqlx::FromRow)]
@@ -48,7 +46,6 @@ pub async fn batch_get_document_preview_v2(
 ) -> anyhow::Result<Vec<DocumentPreviewV2>> {
     let viewer_id: Option<&str> = viewer_id.map(|id| id.as_ref());
     let status_property_id = SystemPropertyKey::STATUS_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let rows: Vec<PreviewQueryResult> = sqlx::query_as!(
         PreviewQueryResult,
@@ -63,7 +60,7 @@ pub async fn batch_get_document_preview_v2(
                 dt.sub_type as "sub_type?: DocumentSubType",
                 CASE 
                     WHEN dt.sub_type = 'task' 
-                        AND ep_status.values->'value' ? $2
+                        AND task_status_is_completed(ep_status.values)
                     THEN true 
                     WHEN dt.sub_type = 'task'
                     THEN false
@@ -75,13 +72,12 @@ pub async fn batch_get_document_preview_v2(
                 ON dt.sub_type = 'task'
                 AND ep_status.entity_id = d.id 
                 AND ep_status.entity_type = 'TASK'
-                AND ep_status.property_definition_id = $3
+                AND ep_status.property_definition_id = $2
             WHERE
                 d."id" = ANY($1)
-                AND (d."deletedAt" IS NULL OR d.owner = $4)
+                AND (d."deletedAt" IS NULL OR d.owner = $3)
         "#,
         document_ids,
-        completed_option_id,
         status_property_id,
         viewer_id,
     )

@@ -65,6 +65,10 @@ pub async fn get_property_option(
             number_value,
             string_value,
             color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
             created_at,
             updated_at
         FROM property_options 
@@ -76,6 +80,42 @@ pub async fn get_property_option(
     .await?;
 
     Ok(row.map(TryInto::try_into).transpose()?)
+}
+
+/// The option a Status write stores on a task: `task_catalog_status_option`'s
+/// choice, read by its key in the same statement.
+#[tracing::instrument(skip(pool), err)]
+pub async fn get_task_catalog_status_option(
+    pool: &Pool<Postgres>,
+    task_id: &str,
+    option_id: Uuid,
+) -> anyhow::Result<PropertyOption> {
+    let row = sqlx::query_as!(
+        db::PropertyOption,
+        r#"
+        SELECT
+            id,
+            property_definition_id,
+            display_order,
+            number_value,
+            string_value,
+            color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
+            created_at,
+            updated_at
+        FROM property_options
+        WHERE id = (SELECT task_catalog_status_option($1, $2))
+        "#,
+        task_id,
+        option_id,
+    )
+    .fetch_one(pool)
+    .await?;
+
+    Ok(row.try_into()?)
 }
 
 /// Gets all property options for a property definition, ordered for display.
@@ -94,6 +134,10 @@ pub async fn get_property_options(
             number_value,
             string_value,
             color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
             created_at,
             updated_at
         FROM property_options 
@@ -131,6 +175,10 @@ pub async fn get_property_options_batch(
             number_value,
             string_value,
             color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
             created_at,
             updated_at
         FROM property_options 
@@ -219,6 +267,9 @@ pub async fn insert_property_option(
         display_order,
         value,
         color,
+        group: None,
+        owner: None,
+        source_option_id: None,
         created_at: row.created_at,
         updated_at: row.updated_at,
     })
@@ -277,6 +328,9 @@ pub async fn insert_property_option_unless_id_taken(
         display_order,
         value,
         color,
+        group: None,
+        owner: None,
+        source_option_id: None,
         created_at: row.created_at,
         updated_at: row.updated_at,
     }))
@@ -380,6 +434,10 @@ pub async fn update_property_option(
             number_value,
             string_value,
             color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
             created_at,
             updated_at
         "#,
@@ -436,6 +494,10 @@ pub async fn patch_property_option(
             number_value,
             string_value,
             color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
             created_at,
             updated_at
         "#,
@@ -703,6 +765,10 @@ pub async fn replace_property_options(
             number_value,
             string_value,
             color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
             created_at,
             updated_at
         FROM property_options

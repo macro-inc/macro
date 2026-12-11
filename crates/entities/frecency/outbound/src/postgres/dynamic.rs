@@ -68,7 +68,6 @@ static SUFFIX: &str = r#"
 
 const ASSIGNEES_PROPERTY_ID: &str = "00000001-0000-0000-0000-000000000001";
 const STATUS_PROPERTY_ID: &str = "00000001-0000-0000-0000-000000000002";
-const COMPLETED_STATUS_OPTION_ID: &str = "00000001-0000-0000-0002-000000000004";
 
 fn build_notification_exists_clause(
     entity_id_sql: &str,
@@ -127,7 +126,7 @@ fn build_task_include_cbm_atm_nc_clause(entity_id_sql: &str) -> String {
               AND dt.sub_type = 'task'
               AND d.owner = $1
               AND ep_assignees.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', $1))
-              AND NOT COALESCE(ep_status.values->'value' ? '{COMPLETED_STATUS_OPTION_ID}', false)
+              AND NOT task_status_is_completed(ep_status.values)
         )"#
     )
 }
@@ -302,6 +301,12 @@ fn property_literal_predicate(literal: &PropertiesLiteral) -> String {
     } = literal;
     let value_predicate = match value {
         PropertyMatchValue::DateRange(_) => return "FALSE".to_owned(),
+        // A system Status option also matches its catalog copies.
+        PropertyMatchValue::SelectOption(option_id)
+            if property_definition_id.to_string() == STATUS_PROPERTY_ID =>
+        {
+            format!("task_status_value_matches(ep_prop.values, ARRAY['{option_id}']::uuid[])")
+        }
         PropertyMatchValue::SelectOption(option_id) => {
             format!("ep_prop.values->'value' ? '{option_id}'")
         }

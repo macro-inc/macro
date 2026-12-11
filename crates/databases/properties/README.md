@@ -216,9 +216,28 @@ controls. Unavailable blocker details require their own access receipt and remai
 hidden.
 
 `resolve_task_completion_policy` supplies the policy decision for both reads and
-locked admission. `task_status_is_completed(jsonb)` preserves builtin completion
-semantics and lets category metadata extend the predicate without replacing
-policy resolution or controller/endpoint locking.
+locked admission. `task_status_is_completed(jsonb)` and `task_status_is_closed(jsonb)`
+read the selected options' `option_group` (`task_status_categories`), so every catalog's
+options complete and close like the system ones; readers call them instead of
+comparing option ids.
+
+A Status write that names a system option (`StatusOption` ids or names) is stored as
+the task's own catalog option: `task_catalog_status_option` picks the copy whose
+`source_option_id` is that option, else the first in display order with its group. The path is
+deprecated (`system_properties_core::legacy_status_write`); its span and
+`tasks.status.legacy_writes` counter show who still uses it. An option from another catalog (a
+template captured elsewhere) maps the same way, uncounted; a catalog without the
+status falls back to the system catalog's.
+
+Readers get the selected options' group, owner and `source_option_id` with the value
+(GraphQL `GraphqlSelectOptionPropertyValue.selectedOptions`), never from a global
+option list: reads take them from the options attached to the property, and a
+Status write returns the option row `task_catalog_status_option` stored. Scoping
+those attached options must keep each entity's selected ones.
+
+A filter on a system Status option also matches its catalog copies: SQL filters call
+`task_status_value_matches`, and the search index and Soup's `status_option_ids`
+carry each copy's `source_option_id` next to its own id.
 
 `PgTaskSettingsRepository::update_in_transaction` persists personal or team policy
 inside a caller-owned transaction for atomic catalog saves. Callers supply

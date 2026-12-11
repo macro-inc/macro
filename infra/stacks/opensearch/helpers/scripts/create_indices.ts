@@ -545,6 +545,7 @@ const DOCUMENT_BODY = {
           values: { type: 'keyword' },
           number_value: { type: 'double' },
           date_value: { type: 'date' },
+          status_categories: { type: 'keyword' },
         },
       },
       // Child-only fields
@@ -637,6 +638,7 @@ const PROJECTS_BODY = {
           values: { type: 'keyword' },
           number_value: { type: 'double' },
           date_value: { type: 'date' },
+          status_categories: { type: 'keyword' },
         },
       },
     },
@@ -787,6 +789,7 @@ const CALENDAR_EVENTS_BODY = {
           values: { type: 'keyword' },
           number_value: { type: 'double' },
           date_value: { type: 'date' },
+          status_categories: { type: 'keyword' },
         },
       },
     },
@@ -932,6 +935,7 @@ const EMAIL_BODY = {
           values: { type: 'keyword' },
           number_value: { type: 'double' },
           date_value: { type: 'date' },
+          status_categories: { type: 'keyword' },
         },
       },
     },
@@ -1042,6 +1046,7 @@ const CHATS_V2_BODY = {
           values: { type: 'keyword' },
           number_value: { type: 'double' },
           date_value: { type: 'date' },
+          status_categories: { type: 'keyword' },
         },
       },
       // Child-only fields
@@ -1129,6 +1134,7 @@ const CALL_RECORDS_V2_BODY = {
           values: { type: 'keyword' },
           number_value: { type: 'double' },
           date_value: { type: 'date' },
+          status_categories: { type: 'keyword' },
         },
       },
       // Child-only fields

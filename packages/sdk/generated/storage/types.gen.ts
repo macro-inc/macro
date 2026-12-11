@@ -22684,8 +22684,18 @@ export type PropertyOption = {
     color: string | null;
     created_at: string;
     display_order: number;
+    /**
+     * The option's group; each property defines its values (Status: its
+     * category).
+     */
+    group?: string | null;
     id: string;
+    owner?: null | PropertyOwner;
     property_definition_id: string;
+    /**
+     * The option this owned copy was made from.
+     */
+    source_option_id?: string | null;
     updated_at: string;
     value: PropertyOptionValue;
 };

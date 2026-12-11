@@ -5,6 +5,9 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PropertyOptionColor } from './propertyOptionColor';
+import type { PropertyOptionGroup } from './propertyOptionGroup';
+import type { PropertyOptionOwner } from './propertyOptionOwner';
+import type { PropertyOptionSourceOptionId } from './propertyOptionSourceOptionId';
 import type { PropertyOptionValue } from './propertyOptionValue';
 
 /**
@@ -14,8 +17,14 @@ export interface PropertyOption {
   color: PropertyOptionColor;
   created_at: string;
   display_order: number;
+  /** The option's group; each property defines its values (Status: its
+category). */
+  group?: PropertyOptionGroup;
   id: string;
+  owner?: PropertyOptionOwner;
   property_definition_id: string;
+  /** The option this owned copy was made from. */
+  source_option_id?: PropertyOptionSourceOptionId;
   updated_at: string;
   value: PropertyOptionValue;
 }

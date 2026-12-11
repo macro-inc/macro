@@ -31,6 +31,9 @@ fn tag_set(
                 display_order: 0,
                 value: PropertyOptionValue::String(label.to_string()),
                 color: None,
+                group: None,
+                owner: None,
+                source_option_id: None,
                 created_at: now,
                 updated_at: now,
             })

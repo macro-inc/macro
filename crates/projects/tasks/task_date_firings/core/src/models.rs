@@ -6,7 +6,7 @@ use chrono::{
 use chrono_tz::Tz;
 use model_owner::Owner;
 use properties_types::shared::DateValue;
-use system_properties_core::model::{StatusOption, SystemPropertyKey};
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 #[cfg(test)]
@@ -276,19 +276,11 @@ pub struct CurrentTask {
     pub owner: Owner,
     /// Whether it is in the Trash.
     pub trashed: bool,
-    /// Its Status option.
-    pub status: Option<Uuid>,
+    /// Its Status option is in the completed or canceled category: finished
+    /// work, so its dates no longer fire.
+    pub closed: bool,
     /// The date the firing is for, as it stands.
     pub date: Option<TaskDate>,
-}
-
-impl CurrentTask {
-    /// Completed or canceled: finished work, so its dates no longer fire.
-    pub fn closed(&self) -> bool {
-        self.status.is_some_and(|status| {
-            status == StatusOption::COMPLETED_UUID || status == StatusOption::CANCELED_UUID
-        })
-    }
 }
 
 /// A task date that arrived, handed to each handler.

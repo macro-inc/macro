@@ -283,7 +283,7 @@ where
         if task.trashed {
             return self.discard(firing, DropReason::Trashed).await;
         }
-        if task.closed() {
+        if task.closed {
             return self.discard(firing, DropReason::Closed).await;
         }
 

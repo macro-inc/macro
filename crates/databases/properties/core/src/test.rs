@@ -245,9 +245,23 @@ fn property_option_for_event(
         display_order,
         value,
         color: color.map(str::to_string),
+        group: None,
+        owner: None,
+        source_option_id: None,
         created_at,
         updated_at,
     }
+}
+
+/// The Status option row a write stores, as the repository returns it.
+fn stored_status_option(id: Uuid) -> PropertyOption {
+    property_option_for_event(
+        id,
+        SystemPropertyKey::STATUS_UUID,
+        0,
+        PropertyOptionValue::String("Status".to_string()),
+        None,
+    )
 }
 
 fn expect_owned_modifiable_definition(
@@ -3350,7 +3364,7 @@ async fn entity_property_event_remove_option_no_mutation_publishes_nothing() {
 }
 
 #[tokio::test]
-async fn canonical_document_task_write_uses_task_storage_type() {
+async fn canonical_document_task_status_write_stores_and_returns_the_task_option() {
     let task_id = Uuid::from_u128(0xA11CE);
     let mut repo = MockPropertiesRepo::new();
 
@@ -3377,11 +3391,25 @@ async fn canonical_document_task_write_uses_task_storage_type() {
     });
     repo.expect_count_valid_property_options()
         .returning(|_, _| Box::pin(async { Ok(1) }));
+    let copy = Uuid::from_u128(0xC0B1E);
+    let stored = PropertyOption {
+        group: Some("completed".to_owned()),
+        owner: Some(PropertyOwner::User {
+            user_id: caller_user_id().to_string(),
+        }),
+        source_option_id: Some(StatusOption::COMPLETED_UUID),
+        ..stored_status_option(copy)
+    };
+    let expected = stored.clone();
+    repo.expect_task_catalog_status_option()
+        .withf(|_, option| *option == StatusOption::COMPLETED_UUID)
+        .return_once(move |_, _| Box::pin(async move { Ok(stored) }));
     repo.expect_upsert_entity_property()
-        .withf(move |entity_id, entity_type, property_id, _| {
+        .withf(move |entity_id, entity_type, property_id, value| {
             entity_id == task_id.to_string()
                 && *entity_type == EntityType::Task
                 && *property_id == SystemPropertyKey::STATUS_UUID
+                && *value == Some(PropertyValue::SelectOption(vec![copy]))
         })
         .returning(|entity_id, entity_type, property_definition_id, _| {
             let property = entity_property(entity_id, entity_type, property_definition_id);
@@ -3419,6 +3447,33 @@ async fn canonical_document_task_write_uses_task_storage_type() {
         .unwrap();
 
     assert_eq!(property.property.entity_type, EntityType::Task);
+    assert_eq!(
+        property.value,
+        Some(PropertyValue::SelectOption(vec![copy]))
+    );
+    let selected = property
+        .selected_options()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|option| {
+            (
+                option.id,
+                option.group.clone(),
+                option.owner.clone(),
+                option.source_option_id,
+            )
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(
+        selected,
+        vec![(
+            copy,
+            expected.group,
+            expected.owner,
+            expected.source_option_id
+        )],
+        "the result carries the stored option's group, owner and source",
+    );
 }
 
 #[tokio::test]

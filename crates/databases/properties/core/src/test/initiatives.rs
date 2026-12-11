@@ -143,6 +143,10 @@ async fn task_status_still_accepts_review_and_canceled() {
                 *property_id == SystemPropertyKey::STATUS_UUID && options == [status.uuid()]
             })
             .return_once(|_, _| Box::pin(async { Ok(1) }));
+        repo.expect_task_catalog_status_option()
+            .returning(|_, option| {
+                Box::pin(async move { Ok(super::stored_status_option(option)) })
+            });
         repo.expect_upsert_entity_property()
             .withf(move |_, kind, _, value| {
                 *kind == EntityType::Task

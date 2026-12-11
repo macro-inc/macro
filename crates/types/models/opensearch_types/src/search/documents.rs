@@ -55,6 +55,9 @@ pub struct PropertyFilterArg {
     /// Candidate values (OR'd). Select-option UUIDs and entity-ref ids both
     /// live in the indexed `values` keyword array.
     pub values: Vec<String>,
+    /// Status categories (OR'd with `values`), matched against the indexed
+    /// `status_categories` of the selected options.
+    pub status_categories: Vec<String>,
     /// UTC range with optional inclusive start and exclusive end.
     pub date_range: Option<PropertyDateRange>,
     /// True for a non-null DATE; false for absent, null, or cleared values.

@@ -7,6 +7,7 @@ use properties_types::service::property_value::PropertyValue;
 use properties_types::{EntityReference, EntityType};
 use sqlx::{Pool, Postgres};
 use std::collections::HashMap;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 use super::{
@@ -749,6 +750,33 @@ impl PropertiesRepo for PropertiesPgRepo {
             property_ids,
         )
         .await
+    }
+
+    async fn task_catalog_status_option(
+        &self,
+        task_id: &str,
+        option_id: Uuid,
+    ) -> Result<PropertyOption, Self::Err> {
+        property_option_queries::get_task_catalog_status_option(&self.pool, task_id, option_id)
+            .await
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn task_status_is_closed(&self, task_id: &str) -> Result<bool, Self::Err> {
+        let closed = sqlx::query_scalar!(
+            r#"
+            SELECT task_status_is_closed(values) AS "closed!"
+            FROM entity_properties
+            WHERE entity_id = $1
+              AND entity_type = 'TASK'
+              AND property_definition_id = $2
+            "#,
+            task_id,
+            SystemPropertyKey::STATUS_UUID,
+        )
+        .fetch_optional(&self.pool)
+        .await?;
+        Ok(closed.unwrap_or(false))
     }
 
     #[tracing::instrument(skip(self))]

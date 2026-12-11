@@ -979,6 +979,10 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
         use properties_core::PropertiesService as _;
 
         let status_option = StatusOption::try_from(status).map_err(|e| anyhow::anyhow!(e))?;
+        let option_id = self
+            .properties
+            .catalog_status_option(access, source, status_option.uuid())
+            .await?;
         let current = self
             .properties
             .get_system_property_value(
@@ -987,7 +991,7 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             )
             .await?;
         // PR edits and comments re-send In Review; an unchanged status publishes nothing.
-        if current == Some(PropertyValue::SelectOption(vec![status_option.uuid()])) {
+        if current == Some(PropertyValue::SelectOption(vec![option_id])) {
             tracing::Span::current().record("unchanged", true);
             return Ok(());
         }
@@ -1002,11 +1006,7 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
             .set_entity_property_with_source(
                 &access,
                 system_properties_core::model::SystemPropertyKey::STATUS_UUID,
-                Some(
-                    properties_types::api::requests::SetPropertyValue::SelectOption {
-                        option_id: status_option.uuid(),
-                    },
-                ),
+                Some(properties_types::api::requests::SetPropertyValue::SelectOption { option_id }),
                 source.cloned(),
             )
             .await

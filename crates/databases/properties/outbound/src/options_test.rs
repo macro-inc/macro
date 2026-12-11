@@ -2,16 +2,18 @@
 
 use super::properties_pg_repo::PropertiesPgRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
+use macro_user_id::user_id::MacroUserIdStr;
 use properties_core::model::{
     CreatePropertyOptionWithIdOutcome, PropertyDefinitionOwner, PropertyOptionInsert,
     PropertyOptionReplaceOutcome, PropertyOptionReplacePlan, PropertyOptionRewrite,
     UpdatePropertyOptionOutcome,
 };
 use properties_core::ports::PropertiesRepo;
-use properties_types::service::property_option::PropertyOptionValue;
+use properties_types::service::property_option::{PropertyOption, PropertyOptionValue};
 use properties_types::service::property_value::PropertyValue;
-use properties_types::{DataType, EntityType};
+use properties_types::{DataType, EntityType, PropertyOwner};
 use sqlx::{Pool, Postgres};
+use system_properties_core::model::{StatusCategory, StatusOption, SystemPropertyKey};
 use uuid::Uuid;
 
 const PRIORITY_PROPERTY_ID: &str = "11111111-1111-1111-1111-111111111111";
@@ -851,5 +853,274 @@ async fn create_property_option_with_id_writes_once(pool: Pool<Postgres>) -> any
         duplicate,
         CreatePropertyOptionWithIdOutcome::DuplicateValue
     ));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn status_options_carry_group_owner_and_source(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let status_id = SystemPropertyKey::STATUS_UUID;
+    let team_id: Uuid = "0e000000-0000-0000-0000-000000000002".parse().unwrap();
+
+    // The system catalog: the five original options plus Backlog and Duplicate,
+    // unowned, each in its category's group.
+    let system = repo.get_property_options(status_id).await?;
+    let summary: Vec<_> = system
+        .iter()
+        .map(|option| {
+            (
+                option.id,
+                option.value.as_string().map(str::to_owned),
+                option.group.as_deref().and_then(StatusCategory::from_group),
+                option.owner.clone(),
+                option.source_option_id,
+            )
+        })
+        .collect();
+    let system_option = |id: Uuid, name: &str, category: StatusCategory| {
+        (id, Some(name.to_owned()), Some(category), None, None)
+    };
+    assert_eq!(
+        summary,
+        vec![
+            system_option(
+                StatusOption::BACKLOG_UUID,
+                "Backlog",
+                StatusCategory::Backlog
+            ),
+            system_option(
+                StatusOption::NOT_STARTED_UUID,
+                "Not Started",
+                StatusCategory::Unstarted
+            ),
+            system_option(
+                StatusOption::IN_PROGRESS_UUID,
+                "In Progress",
+                StatusCategory::Started
+            ),
+            system_option(
+                StatusOption::IN_REVIEW_UUID,
+                "In Review",
+                StatusCategory::Started
+            ),
+            system_option(
+                StatusOption::COMPLETED_UUID,
+                "Completed",
+                StatusCategory::Completed
+            ),
+            system_option(
+                StatusOption::CANCELED_UUID,
+                "Canceled",
+                StatusCategory::Canceled
+            ),
+            system_option(
+                StatusOption::DUPLICATE_UUID,
+                "Duplicate",
+                StatusCategory::Canceled
+            ),
+        ]
+    );
+
+    // Each owner may hold its own copy of "Not Started", linked to the
+    // system option it was copied from.
+    let owner = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+    let other = MacroUserIdStr::parse_from_str("macro|other@example.com").unwrap();
+    let personal_copy = Uuid::new_v4();
+    let team_copy = Uuid::new_v4();
+    let other_copy = Uuid::new_v4();
+    sqlx::query!(
+        r#"
+        INSERT INTO property_options (
+            id, property_definition_id, display_order, string_value, option_group,
+            owner_user_id, owner_team_id, source_option_id
+        ) VALUES
+            ($1, $4, 0, 'Not Started', 'unstarted', $5, NULL, $8),
+            ($2, $4, 0, 'Not Started', 'unstarted', NULL, $6, $8),
+            ($3, $4, 0, 'Not Started', 'unstarted', $7, NULL, $8)
+        "#,
+        personal_copy,
+        team_copy,
+        other_copy,
+        status_id,
+        owner.as_ref(),
+        team_id,
+        other.as_ref(),
+        StatusOption::NOT_STARTED_UUID,
+    )
+    .execute(&pool)
+    .await?;
+
+    let options = repo.get_property_options(status_id).await?;
+    let fields_of = |id: Uuid| {
+        options.iter().find(|option| option.id == id).map(|option| {
+            (
+                option.group.clone(),
+                option.owner.clone(),
+                option.source_option_id,
+            )
+        })
+    };
+    assert_eq!(
+        fields_of(personal_copy),
+        Some((
+            Some("unstarted".to_owned()),
+            Some(PropertyOwner::User {
+                user_id: "macro|owner@example.com".to_owned()
+            }),
+            Some(StatusOption::NOT_STARTED_UUID),
+        ))
+    );
+    assert_eq!(
+        fields_of(team_copy).and_then(|(_, owner, _)| owner),
+        Some(PropertyOwner::Team { team_id })
+    );
+
+    // A caller sees unowned options and those of their user and team, never
+    // another user's.
+    let visible_ids = |options: Vec<PropertyOption>| {
+        let mut ids: Vec<Uuid> = options.into_iter().map(|option| option.id).collect();
+        ids.sort();
+        ids
+    };
+    let system_ids: Vec<Uuid> = system.iter().map(|option| option.id).collect();
+    let mut expected_for_owner = [system_ids.clone(), vec![personal_copy, team_copy]].concat();
+    expected_for_owner.sort();
+    let mut expected_for_other = [system_ids, vec![other_copy]].concat();
+    expected_for_other.sort();
+
+    let mut for_owner = repo
+        .get_visible_property_options_batch(&[status_id], &owner, Some(team_id))
+        .await?;
+    let mut for_other = repo
+        .get_visible_property_options_batch(&[status_id], &other, None)
+        .await?;
+    assert_eq!(
+        visible_ids(for_owner.remove(&status_id).unwrap_or_default()),
+        expected_for_owner
+    );
+    assert_eq!(
+        visible_ids(for_other.remove(&status_id).unwrap_or_default()),
+        expected_for_other
+    );
+
+    // An owner holds one copy of each source option, whatever it is called.
+    let second_copy = sqlx::query!(
+        r#"
+        INSERT INTO property_options (
+            id, property_definition_id, string_value, option_group, owner_user_id,
+            source_option_id
+        ) VALUES ($1, $2, 'To Do', 'unstarted', $3, $4)
+        "#,
+        Uuid::new_v4(),
+        status_id,
+        owner.as_ref(),
+        StatusOption::NOT_STARTED_UUID,
+    )
+    .execute(&pool)
+    .await
+    .expect_err("second copy of a built-in for one owner");
+    assert_eq!(
+        second_copy
+            .as_database_error()
+            .and_then(|error| error.constraint()),
+        Some("unique_property_options_source_per_owner")
+    );
+
+    // Within one owner a label stays unique.
+    let same_owner_duplicate = sqlx::query!(
+        r#"
+        INSERT INTO property_options (
+            id, property_definition_id, string_value, option_group, owner_team_id
+        ) VALUES ($1, $2, 'Not Started', 'started', $3)
+        "#,
+        Uuid::new_v4(),
+        status_id,
+        team_id,
+    )
+    .execute(&pool)
+    .await
+    .expect_err("duplicate label for one owner");
+    assert_eq!(
+        same_owner_duplicate
+            .as_database_error()
+            .and_then(|error| error.constraint()),
+        Some("unique_property_options_string_value_sha256")
+    );
+
+    // Any property may group its options; Status takes only its five groups.
+    sqlx::query!(
+        r#"
+        INSERT INTO property_options (id, property_definition_id, string_value, option_group)
+        VALUES ($1, $2, 'Someday', 'later')
+        "#,
+        Uuid::new_v4(),
+        SystemPropertyKey::PRIORITY_UUID,
+    )
+    .execute(&pool)
+    .await?;
+    let status_without_group = sqlx::query!(
+        r#"
+        INSERT INTO property_options (id, property_definition_id, string_value)
+        VALUES ($1, $2, 'Someday')
+        "#,
+        Uuid::new_v4(),
+        status_id,
+    )
+    .execute(&pool)
+    .await
+    .expect_err("status option without a group");
+    let status_with_unknown_group = sqlx::query!(
+        r#"
+        INSERT INTO property_options (id, property_definition_id, string_value, option_group)
+        VALUES ($1, $2, 'Someday', 'later')
+        "#,
+        Uuid::new_v4(),
+        status_id,
+    )
+    .execute(&pool)
+    .await
+    .expect_err("status option with an unknown group");
+    // An owner is a user or a team, and only owned options have a source.
+    let both_owners = sqlx::query!(
+        r#"
+        INSERT INTO property_options (
+            id, property_definition_id, string_value, option_group,
+            owner_user_id, owner_team_id
+        ) VALUES ($1, $2, 'Someday', 'backlog', 'macro|status-owner', $3)
+        "#,
+        Uuid::new_v4(),
+        status_id,
+        team_id,
+    )
+    .execute(&pool)
+    .await
+    .expect_err("option with two owners");
+    let unowned_with_source = sqlx::query!(
+        r#"
+        INSERT INTO property_options (
+            id, property_definition_id, string_value, option_group, source_option_id
+        ) VALUES ($1, $2, 'Someday', 'backlog', $3)
+        "#,
+        Uuid::new_v4(),
+        status_id,
+        StatusOption::BACKLOG_UUID,
+    )
+    .execute(&pool)
+    .await
+    .expect_err("unowned option with a source");
+    for error in [
+        status_without_group,
+        status_with_unknown_group,
+        both_owners,
+        unowned_with_source,
+    ] {
+        assert_eq!(
+            error
+                .as_database_error()
+                .and_then(|error| error.constraint()),
+            Some("property_options_owner_group_source")
+        );
+    }
+
     Ok(())
 }

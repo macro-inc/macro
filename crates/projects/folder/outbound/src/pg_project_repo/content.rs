@@ -5,9 +5,7 @@ use shared_types::document::{BasicDocument, BasicDocumentSubType};
 use shared_types::item::Item;
 use shared_types::project::Project;
 use sqlx::PgPool;
-use {
-    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
-};
+use system_properties_core::model::SystemPropertyKey;
 
 pub(super) async fn get_project_children(
     pool: &PgPool,
@@ -62,7 +60,6 @@ async fn get_sub_documents(
     pool: &PgPool,
     project_id: &str,
 ) -> Result<Vec<BasicDocument>, sqlx::Error> {
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
     let status_property_id = SystemPropertyKey::STATUS_UUID;
 
     sqlx::query!(
@@ -79,7 +76,7 @@ async fn get_sub_documents(
             subtype.sub_type AS "sub_type?: DocumentSubType",
             CASE
                 WHEN subtype.sub_type = 'task'
-                    AND status.values->'value' ? $2
+                    AND task_status_is_completed(status.values)
                 THEN true
                 WHEN subtype.sub_type = 'task' THEN false
                 ELSE NULL
@@ -90,7 +87,7 @@ async fn get_sub_documents(
             ON subtype.sub_type = 'task'
             AND status.entity_id = d.id
             AND status.entity_type = 'TASK'
-            AND status.property_definition_id = $3
+            AND status.property_definition_id = $2
         LEFT JOIN LATERAL (
             SELECT b.id
             FROM "DocumentBom" b
@@ -109,7 +106,6 @@ async fn get_sub_documents(
         ORDER BY d."createdAt" ASC, d.id ASC
         "#,
         project_id,
-        completed_option_id,
         status_property_id,
     )
     .try_map(|row| {

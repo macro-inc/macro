@@ -7,10 +7,8 @@ use soup_core::models::SoupProjectionHydration;
 use soup_types::item::SoupItem;
 use sqlx::PgPool;
 use std::str::FromStr;
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
-use {
-    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
-};
 
 /// Returns objects that a user has EXPLICIT and IMPLICIT access to by their IDs, excluding project items.
 ///
@@ -41,7 +39,6 @@ async fn expanded_soup_by_ids_hydrated<'a>(
 
     let status_property_id = SystemPropertyKey::STATUS_UUID;
     let assignees_property_id = SystemPropertyKey::ASSIGNEES_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
 
     let items: Vec<SoupProjectionHydration> = sqlx::query!(
         r#"
@@ -85,7 +82,7 @@ async fn expanded_soup_by_ids_hydrated<'a>(
                         FROM entity_properties ep_assignees
                         WHERE ep_assignees.entity_id = d.id
                             AND ep_assignees.entity_type = 'TASK'
-                            AND ep_assignees.property_definition_id = $6
+                            AND ep_assignees.property_definition_id = $5
                             AND ep_assignees.values->'value' @> jsonb_build_array(
                                 jsonb_build_object('entity_id', $1)
                             )
@@ -100,11 +97,11 @@ async fn expanded_soup_by_ids_hydrated<'a>(
                             ELSE '[]'::jsonb
                         END
                     ) AS status_option_id
-                ) as "status_option_ids!: Vec<Uuid>",
+                ) || task_status_source_option_ids(ep_status.values) as "status_option_ids!: Vec<Uuid>",
                 uh."updatedAt"::timestamptz as "viewed_at",
                 CASE
                     WHEN dt.sub_type = 'task'
-                        AND ep_status.values->'value' ? $4
+                        AND task_status_is_completed(ep_status.values)
                     THEN true
                     WHEN dt.sub_type = 'task'
                     THEN false
@@ -118,7 +115,7 @@ async fn expanded_soup_by_ids_hydrated<'a>(
                 ON dt.sub_type = 'task'
                 AND ep_status.entity_id = d.id 
                 AND ep_status.entity_type = 'TASK'
-                AND ep_status.property_definition_id = $5
+                AND ep_status.property_definition_id = $4
             LEFT JOIN "UserHistory" uh 
                 ON uh."itemId" = d.id 
                 AND uh."itemType" = 'document' 
@@ -193,9 +190,8 @@ async fn expanded_soup_by_ids_hydrated<'a>(
         user_id.as_ref(),        // $1
         document_ids.as_slice(), // $2
         chat_ids.as_slice(),     // $3
-        completed_option_id,     // $4
-        status_property_id,      // $5
-        assignees_property_id,   // $6
+        status_property_id,      // $4
+        assignees_property_id,   // $5
     )
     .try_map(map_soup_projection_hydration!())
     .fetch_all(db)

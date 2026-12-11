@@ -17,23 +17,11 @@ use embedding::{Content, KeyedEmbedding, LabeledEmbedding, Match, SearchResults,
 use sqlx::PgPool;
 use uuid::Uuid;
 
-use {
-    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
-};
+use system_properties_core::model::SystemPropertyKey;
 
 use task_dedup_core::models::{TaskDedupError, TaskDuplicate, TaskSearchParameters};
 use task_dedup_core::ports::TaskMatchRepo;
 use task_dedup_core::service::ordered_pair;
-
-/// Status option ids for tasks excluded from every dedup surface: a finished or
-/// cancelled task is not an actionable duplicate, so it is neither retrieved as
-/// a similarity candidate nor shown in the duplicates list.
-fn closed_status_option_ids() -> Vec<String> {
-    vec![
-        StatusOption::COMPLETED_UUID.to_string(),
-        StatusOption::CANCELED_UUID.to_string(),
-    ]
-}
 
 /// Postgres/pgvector implementation of [`VectorDb`] for task embeddings.
 ///
@@ -171,7 +159,7 @@ impl VectorStore<DIMS> for PgTaskVectorDb {
                     WHERE ep.entity_id = e.document_id
                       AND ep.entity_type = 'TASK'
                       AND ep.property_definition_id = $8
-                      AND ep.values->'value' ?| $9::text[]
+                      AND task_status_is_closed(ep.values)
                   )
                 GROUP BY e.document_id, e.search_key, e.content, e.embedding
             ),
@@ -200,7 +188,6 @@ impl VectorStore<DIMS> for PgTaskVectorDb {
             params.exclude_dismissed,
             params.limit,
             SystemPropertyKey::STATUS_UUID,
-            &closed_status_option_ids(),
         )
         .fetch_all(&mut *tx)
         .await?;
@@ -388,14 +375,13 @@ impl TaskMatchRepo for PgTaskMatchRepo {
                 WHERE ep.entity_id = d.id
                   AND ep.entity_type = 'TASK'
                   AND ep.property_definition_id = $2
-                  AND ep.values->'value' ?| $3::text[]
+                  AND task_status_is_closed(ep.values)
               )
             ORDER BY m.vector_score DESC, m.created_at DESC
             LIMIT 10
             "#,
             document_id,
             SystemPropertyKey::STATUS_UUID,
-            &closed_status_option_ids(),
         )
         .fetch_all(&self.pool)
         .await.map_err(map_sqlx_error)?;

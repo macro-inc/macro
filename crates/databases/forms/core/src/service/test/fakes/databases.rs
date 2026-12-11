@@ -172,6 +172,9 @@ fn column_detail(
                     display_order: i32::try_from(order).expect("few options"),
                     value: PropertyOptionValue::String(label.clone()),
                     color: Some("#4A90E2".to_string()),
+                    group: None,
+                    owner: None,
+                    source_option_id: None,
                     created_at: the_epoch(),
                     updated_at: the_epoch(),
                 })

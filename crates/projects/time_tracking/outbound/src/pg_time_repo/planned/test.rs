@@ -3,6 +3,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 
 use super::*;
+use system_properties_core::model::StatusOption;
 use time_tracking_core::{
     models::{EntrySpan, EntryValues, RunningTimer},
     planned::ReplacedSession,

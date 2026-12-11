@@ -83,6 +83,10 @@ pub async fn promote_tag_option(
             number_value,
             string_value,
             color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
             created_at,
             updated_at
         "#,
@@ -198,6 +202,10 @@ async fn load_option(
             number_value,
             string_value,
             color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
             created_at,
             updated_at
         FROM property_options
@@ -229,6 +237,10 @@ async fn find_option_by_name(
             number_value,
             string_value,
             color,
+            option_group,
+            owner_user_id,
+            owner_team_id,
+            source_option_id,
             created_at,
             updated_at
         FROM property_options

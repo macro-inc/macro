@@ -139,6 +139,9 @@ fn option(label: &str, display_order: i32) -> PropertyOption {
         display_order,
         value: PropertyOptionValue::String(label.to_string()),
         color: None,
+        group: None,
+        owner: None,
+        source_option_id: None,
         created_at: Utc::now(),
         updated_at: Utc::now(),
     }

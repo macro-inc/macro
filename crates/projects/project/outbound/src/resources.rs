@@ -14,7 +14,7 @@ use {
 };
 use {properties_core::PropertiesErr, properties_core::PropertiesService};
 use {
-    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
+    system_properties_core::model::{StatusCategory, SystemPropertyKey},
     system_properties_core::service::SystemPropertiesService,
 };
 
@@ -334,6 +334,8 @@ where
                 for (key, properties) in values {
                     let mut snapshot = InitiativePropertySnapshot::default();
                     for property in properties {
+                        let completed =
+                            property.has_selected_group(StatusCategory::Completed.as_group());
                         match (
                             SystemPropertyKey::from_uuid(property.definition.id),
                             property.value,
@@ -343,8 +345,7 @@ where
                                 Some(PropertyValue::SelectOption(options)),
                             ) => {
                                 snapshot.status = options.first().copied();
-                                snapshot.completed =
-                                    snapshot.status == Some(StatusOption::COMPLETED_UUID);
+                                snapshot.completed = completed;
                             }
                             (
                                 Some(SystemPropertyKey::Priority),

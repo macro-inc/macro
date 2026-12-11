@@ -28,7 +28,7 @@ dates still ahead and hands each, as it arrives, to the `FiringHandler` its host
 - The row is a schedule, not the truth: the sweep compares it with the task's current date
   (`TaskDate::same_as`) and reschedules silent changes. A removal without a time only makes
   the row due now (`recheck`).
-- Rows cleared, closed, trashed, set after their moment, or missed by more than 30 minutes
+- Rows cleared, closed (Status category completed or canceled), trashed, set after their moment, or missed by more than 30 minutes
   are dropped; lateness counts from the later of the moment and the row's wake.
 - A failed firing keeps its claim and wake (`hold`), so retries never move lateness.
   Handlers may see a firing again: deduplicate on `TaskDateFiring::id` (UUIDv7 stamped with

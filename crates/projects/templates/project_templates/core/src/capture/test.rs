@@ -1,6 +1,7 @@
 use super::*;
 use chrono::DateTime;
 use properties_types::shared::DateValue;
+use system_properties_core::model::StatusOption;
 
 const LOS_ANGELES: Tz = chrono_tz::America::Los_Angeles;
 const DUE: Uuid = SystemPropertyKey::DUE_DATE_UUID;
@@ -13,6 +14,7 @@ fn due(value: DateValue) -> Vec<CapturedProperty> {
         data_type: properties_types::DataType::Date,
         owner: properties_types::PropertyOwner::System,
         value: Some(PropertyValue::Date(value)),
+        status_completed: false,
     }]
 }
 
@@ -74,6 +76,7 @@ impl Source for ThreeTasks {
                     data_type: properties_types::DataType::SelectString,
                     owner: properties_types::PropertyOwner::System,
                     value: Some(PropertyValue::SelectOption(vec![status])),
+                    status_completed: id == "done",
                 };
                 (id.clone(), vec![property])
             })

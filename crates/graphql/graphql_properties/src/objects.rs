@@ -4,6 +4,7 @@ use properties_types::service::{
     entity_property_with_definition::EntityPropertyWithDefinition, property_value::PropertyValue,
 };
 
+use crate::definitions::GraphqlPropertyOption;
 use crate::loaders::{EntityPropertiesDataLoader, EntityPropertyReader};
 
 /// A property definition's supported value type.
@@ -124,7 +125,14 @@ impl GraphqlProperty {
 
     /// The current value, represented by exactly one typed union variant.
     async fn value(&self) -> Option<GraphqlPropertyValue> {
-        self.0.value.as_ref().map(GraphqlPropertyValue::new)
+        let mut value = GraphqlPropertyValue::new(self.0.value.as_ref()?);
+        if let GraphqlPropertyValue::SelectOption(select) = &mut value {
+            select.selected_options = self
+                .0
+                .selected_options()
+                .map(|options| options.into_iter().cloned().map(Into::into).collect());
+        }
+        Some(value)
     }
 }
 
@@ -195,6 +203,10 @@ pub struct GraphqlDateRangePropertyValue {
 pub struct GraphqlSelectOptionPropertyValue {
     /// The selected option identifiers.
     option_ids: Vec<ID>,
+    /// The selected options with their group, owner and source, in
+    /// `optionIds` order, so a reader needs no option list; null when the
+    /// property was read without its options.
+    selected_options: Option<Vec<GraphqlPropertyOption>>,
 }
 
 /// An entity-reference property value.
@@ -233,6 +245,7 @@ impl GraphqlPropertyValue {
             PropertyValue::SelectOption(values) => {
                 Self::SelectOption(GraphqlSelectOptionPropertyValue {
                     option_ids: values.iter().map(|id| ID(id.to_string())).collect(),
+                    selected_options: None,
                 })
             }
             PropertyValue::EntityRef(values) => {

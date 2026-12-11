@@ -1,4 +1,4 @@
-//! Status option enum.
+//! Status option enum and Status categories.
 
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -45,6 +45,12 @@ impl StatusOption {
     pub const COMPLETED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000004);
     /// Stable identifier for [`Self::Canceled`].
     pub const CANCELED_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000005);
+    /// Stable identifier of the system catalog's Backlog option (category backlog).
+    /// Like every catalog option, readers go by its category (the option's
+    /// group), so it has no variant.
+    pub const BACKLOG_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000006);
+    /// Stable identifier of the system catalog's Duplicate option (category canceled).
+    pub const DUPLICATE_UUID: Uuid = Uuid::from_u128(0x00000001_0000_0000_0002_000000000007);
 
     /// Get the UUID for this option.
     pub const fn uuid(&self) -> Uuid {
@@ -78,5 +84,51 @@ impl StatusOption {
             u if u == Self::CANCELED_UUID => Some(Self::Canceled),
             _ => None,
         }
+    }
+}
+
+/// Lifecycle stage of a Status option, stored as the option's group. Several
+/// options, in one catalog or across catalogs, can share a category.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum StatusCategory {
+    /// Not planned yet.
+    Backlog,
+    /// Planned, not started.
+    Unstarted,
+    /// Being worked on.
+    Started,
+    /// Done.
+    Completed,
+    /// Closed without being done.
+    Canceled,
+}
+
+impl StatusCategory {
+    /// Every category, in lifecycle order.
+    pub const ALL: [Self; 5] = [
+        Self::Backlog,
+        Self::Unstarted,
+        Self::Started,
+        Self::Completed,
+        Self::Canceled,
+    ];
+
+    /// The option group storing this category; the database accepts exactly
+    /// these five on Status options.
+    pub const fn as_group(self) -> &'static str {
+        match self {
+            Self::Backlog => "backlog",
+            Self::Unstarted => "unstarted",
+            Self::Started => "started",
+            Self::Completed => "completed",
+            Self::Canceled => "canceled",
+        }
+    }
+
+    /// Read a Status option's group; `None` for anything else.
+    pub fn from_group(group: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|category| category.as_group() == group)
     }
 }

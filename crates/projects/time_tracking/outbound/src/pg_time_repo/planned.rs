@@ -20,7 +20,7 @@ mod test;
 use chrono::{DateTime, Utc};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use sqlx::{Postgres, Transaction};
-use system_properties_core::model::{StatusOption, SystemPropertyKey};
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
 
 use crate::source::TimeEntrySource;
@@ -499,15 +499,11 @@ impl PlannedSessionRepository for PgTimeTrackingRepository {
             WHERE entity_id = $1
               AND entity_type = 'TASK'
               AND property_definition_id = $2
-              AND values->'value' ?| $3::text[]
+              AND task_status_is_closed(values)
             FOR SHARE
             "#,
             task_id,
             SystemPropertyKey::STATUS_UUID,
-            &[
-                StatusOption::COMPLETED_UUID.to_string(),
-                StatusOption::CANCELED_UUID.to_string(),
-            ],
         )
         .fetch_optional(&mut *tx)
         .await?;

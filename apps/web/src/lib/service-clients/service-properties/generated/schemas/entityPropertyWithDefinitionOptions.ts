@@ -6,4 +6,8 @@
  */
 import type { PropertyOption } from './propertyOption';
 
+/**
+ * The definition's options on reads. A task Status write carries only
+the option it stored.
+ */
 export type EntityPropertyWithDefinitionOptions = PropertyOption[] | null;

@@ -765,6 +765,9 @@ async fn a_shared_property_the_duplicator_cannot_bind_is_copied_into_one_the_cop
         display_order: 0,
         value: PropertyOptionValue::String("High".into()),
         color: Some("#FF0000".into()),
+        group: None,
+        owner: None,
+        source_option_id: None,
         created_at: Utc::now(),
         updated_at: Utc::now(),
     }];

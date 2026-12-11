@@ -69,11 +69,9 @@ use sqlx::{
     PgConnection, PgPool, Postgres, QueryBuilder, Row, Transaction, postgres::PgRow,
     prelude::FromRow,
 };
+use system_properties_core::model::SystemPropertyKey;
 use tracing::Instrument;
 use uuid::Uuid;
-use {
-    system_properties_core::model::StatusOption, system_properties_core::model::SystemPropertyKey,
-};
 
 use crate::pg_soup_repo::candidate_gates::PER_CANDIDATE;
 use crate::pg_soup_repo::grouping::{
@@ -713,13 +711,13 @@ static DOCUMENT_DETAIL_CLAUSE: &str = r#"
                         ELSE '[]'::jsonb
                     END
                 ) AS status_option_id
-            ) as "status_option_ids",
+            ) || task_status_source_option_ids(ep_status.values) as "status_option_ids",
             uh."updatedAt"::timestamptz as "viewed_at",
             t.sort_ts as "sort_ts",
             t.sort_key as "sort_key",
             CASE
                 WHEN dt.sub_type = 'task'
-                    AND ep_status.values->'value' ? $6
+                    AND $6 = ANY(task_status_categories(ep_status.values))
                 THEN true
                 WHEN dt.sub_type = 'task'
                 THEN false
@@ -892,13 +890,13 @@ static GROUPED_DOCUMENT_DETAIL_CLAUSE: &str = r#"
                         ELSE '[]'::jsonb
                     END
                 ) AS status_option_id
-            ) as "status_option_ids",
+            ) || task_status_source_option_ids(ep_status.values) as "status_option_ids",
             uh."updatedAt"::timestamptz as "viewed_at",
             gi.sort_ts as "sort_ts",
             gi.sort_key as "sort_key",
             CASE
                 WHEN dt.sub_type = 'task'
-                    AND ep_status.values->'value' ? $6
+                    AND $6 = ANY(task_status_categories(ep_status.values))
                 THEN true
                 WHEN dt.sub_type = 'task'
                 THEN false
@@ -1387,19 +1385,15 @@ fn build_notification_join(entity_alias: &str, item_type: &str) -> String {
     )
 }
 
+// Reads no `$6` so the touched-by-me page can reuse it with its own bind positions.
 fn build_task_include_cbm_atm_nc_clause() -> String {
-    // The completed-status option id is interpolated (not `$6`-bound) so this
-    // clause stays usable from queries with a different parameter layout —
-    // the touched-by-me page reuses these folds with its own bind positions.
-    format!(
-        r#"(
+    r#"(
         dt.sub_type = 'task'
         AND d.owner = $1
         AND ep_assignees.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', $1))
-        AND NOT COALESCE(ep_status.values->'value' ? '{completed}', false)
-    )"#,
-        completed = StatusOption::COMPLETED_UUID
-    )
+        AND NOT task_status_is_completed(ep_status.values)
+    )"#
+    .to_owned()
 }
 
 /// NULL-safe equality for nullable columns: FALSE (not UNKNOWN) on NULL, so
@@ -2099,6 +2093,12 @@ fn property_literal_predicate(
         value,
     } = literal;
     let value_predicate = match value {
+        // A system Status option also matches its catalog copies.
+        PropertyMatchValue::SelectOption(option_id)
+            if *property_definition_id == SystemPropertyKey::STATUS_UUID =>
+        {
+            format!("task_status_value_matches(ep_prop.values, ARRAY['{option_id}']::uuid[])")
+        }
         PropertyMatchValue::SelectOption(option_id) => {
             format!("ep_prop.values->'value' ? '{option_id}'")
         }
@@ -4135,7 +4135,8 @@ async fn expanded_dynamic_cursor_soup_hydrated(
     let cursor_id_str = cursor_id.as_ref().map(|u| u.to_string());
     let status_property_id = SystemPropertyKey::STATUS_UUID;
     let assignees_property_id = SystemPropertyKey::ASSIGNEES_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
+    // The Status category that marks a task complete; `$6` in the fixed layout.
+    let completed_category = "completed";
 
     // A filter that pins every arm to nothing (CRM tabs, the pipeline card)
     // would read the caller's sources only to run a query that returns no row.
@@ -4199,7 +4200,7 @@ async fn expanded_dynamic_cursor_soup_hydrated(
         .bind(query_limit)
         .bind(cursor_timestamp)
         .bind(cursor_id_str)
-        .bind(completed_option_id)
+        .bind(completed_category)
         .bind(status_property_id)
         .bind(assignees_property_id);
     match *cursor.sort_method() {
@@ -4909,7 +4910,8 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
     let cursor_id_str = cursor_id.as_ref().map(|u| u.to_string());
     let status_property_id = SystemPropertyKey::STATUS_UUID;
     let assignees_property_id = SystemPropertyKey::ASSIGNEES_UUID;
-    let completed_option_id = StatusOption::COMPLETED_UUID.to_string();
+    // The Status category that marks a task complete; `$6` in the fixed layout.
+    let completed_category = "completed";
 
     let mut transaction = begin_dynamic_query(db).await?;
     bound_grant_scans(&mut transaction, &DynamicArms::grouped(cursor.filter())).await?;
@@ -4939,7 +4941,7 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
         .bind(query_limit)
         .bind(cursor_timestamp)
         .bind(cursor_id_str)
-        .bind(completed_option_id)
+        .bind(completed_category)
         .bind(status_property_id)
         .bind(assignees_property_id)
         .bind(grouping.group_key.as_ref().map(|key| {

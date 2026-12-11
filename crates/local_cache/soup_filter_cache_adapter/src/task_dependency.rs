@@ -75,13 +75,28 @@ fn relationship(state: &Json, definition: &str, ids: &[String]) -> Json {
         "specificEntityType":"TASK","value":value})
 }
 
+/// Closed by the group of the selected Status options the value carries; a
+/// value cached without them falls back to the system Completed and Canceled
+/// options.
 fn closed(state: &Json) -> bool {
-    property(state, STATUS)
-        .and_then(|property| property["value"]["optionIds"].as_array())
-        .is_some_and(|ids| {
-            ids.iter()
-                .any(|id| matches!(id.as_str(), Some(COMPLETED | CANCELED)))
-        })
+    let Some(value) = property(state, STATUS).map(|property| &property["value"]) else {
+        return false;
+    };
+    let groups = value["selectedOptions"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|option| option["group"].as_str())
+        .collect::<Vec<_>>();
+    if !groups.is_empty() {
+        return groups
+            .iter()
+            .any(|group| matches!(*group, "completed" | "canceled"));
+    }
+    value["optionIds"].as_array().is_some_and(|ids| {
+        ids.iter()
+            .any(|id| matches!(id.as_str(), Some(COMPLETED | CANCELED)))
+    })
 }
 
 fn definition(change: &TaskDependencyChange) -> &'static str {
@@ -181,7 +196,13 @@ pub fn replay(context: ReplayContext<'_>) -> Result<ReplayStep, String> {
     }
     authored_property["value"] = match &recipe.change {
         TaskDependencyChange::Status { option_ids } => {
-            json!({"__typename":"GraphqlSelectOptionPropertyValue","optionIds":option_ids})
+            let mut value =
+                json!({"__typename":"GraphqlSelectOptionPropertyValue","optionIds":option_ids});
+            // Keep the option rows (group, owner, source) the client authored.
+            if let Some(options) = authored_property["value"].get("selectedOptions") {
+                value["selectedOptions"] = options.clone();
+            }
+            value
         }
         _ => relationship(primary, definition, &targets)["value"].clone(),
     };

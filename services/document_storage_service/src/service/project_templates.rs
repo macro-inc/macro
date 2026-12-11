@@ -7,7 +7,7 @@ use permissions_types::share_permission::InitialLinkShare;
 use project_core::models::InitiativeId;
 use properties_core::ports::WholeDayDates;
 use properties_types::{EntityReference, EntityType, api::SetPropertyValue};
-use system_properties_core::model::SystemPropertyKey;
+use system_properties_core::model::{StatusCategory, SystemPropertyKey};
 use task_templates_core::TaskTemplateConfiguration;
 use uuid::Uuid;
 use {
@@ -495,6 +495,7 @@ fn captured_properties(
                 multi: property.definition.is_multi_select,
                 metadata: property.definition.is_metadata,
                 data_type: property.definition.data_type,
+                status_completed: property.has_selected_group(StatusCategory::Completed.as_group()),
                 owner: property.definition.owner,
                 value: property.value,
             },

@@ -4,6 +4,8 @@ use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::shared::PropertyOwner;
+
 /// The value of a property option - either a string or a number.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, utoipa::ToSchema)]
 #[serde(rename_all = "snake_case", tag = "type", content = "value")]
@@ -49,6 +51,17 @@ pub struct PropertyOption {
     pub value: PropertyOptionValue,
     #[schema(required = true)]
     pub color: Option<String>,
+    /// The option's group; each property defines its values (Status: its
+    /// category).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub group: Option<String>,
+    /// The user or team the option belongs to; `None` when it belongs to its
+    /// definition (for Status, the system catalog).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<PropertyOwner>,
+    /// The option this owned copy was made from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub source_option_id: Option<Uuid>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -72,6 +85,9 @@ impl From<PropertyOption> for crate::api::PropertyOptionResponse {
             display_order: svc.display_order,
             value: svc.value.into(),
             color: svc.color,
+            group: svc.group,
+            owner: svc.owner,
+            source_option_id: svc.source_option_id,
         }
     }
 }
