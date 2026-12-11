@@ -19,6 +19,10 @@ import { themeCssVars } from '../../../src/features/theme/utils/themeCssVars';
 const params = new URLSearchParams(location.search);
 const MODE = params.get('mode');
 const SHIFT_OPEN_TITLE = MODE === 'shift-open-title';
+// `?wrap=1` wraps every text column, as a saved view does unless told not to.
+const WRAP = params.get('wrap') === '1';
+// `?longRow=` puts the note that wraps on another row than the fourth.
+const LONG_ROW = Number(params.get('longRow') ?? 3);
 const ORDINARY_MENTION = MODE === 'ordinary-mention';
 
 function titleColumnConfig(): DatabaseViewColumn {
@@ -86,13 +90,16 @@ const ROWS: DatabaseRow[] = Array.from({ length: ROW_COUNT }, (_, index) => ({
     owner: index % 2 ? 'Sam' : 'Alex',
     // One row wraps onto several lines.
     notes:
-      index === 3
+      index === LONG_ROW
         ? 'A long note that wraps onto several lines in a narrow column, so its row is taller than the others.'
         : `Note ${index + 1}`,
   },
 }));
 
 const [remoteUsers, setRemoteUsers] = createSignal<DatabaseCellPresence[]>([]);
+const [wraps, setWraps] = createSignal<Record<string, boolean>>(
+  Object.fromEntries(COLUMNS.map((column) => [column.id, WRAP]))
+);
 Reflect.set(window, 'setRemoteUsers', setRemoteUsers);
 const openedMentions: Array<{ id: string; shiftKey: boolean }> = [];
 Reflect.set(window, 'openedMentions', openedMentions);
@@ -113,6 +120,10 @@ function Fixture() {
         onOpen={() => {}}
         onSort={() => {}}
         remoteUsers={remoteUsers()}
+        wraps={wraps()}
+        onWrapColumn={(columnId, wrap) =>
+          setWraps((current) => ({ ...current, [columnId]: wrap }))
+        }
         renderCell={(row, column, options) => (
           <GridCell
             column={column()}

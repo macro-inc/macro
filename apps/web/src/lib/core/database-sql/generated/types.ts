@@ -2377,6 +2377,11 @@ export type ViewColumn = {
   column: ColumnId;
   /**  Its width in pixels; the default when unset. */
   width?: number | null;
+  /**
+   *  Whether its text cells wrap onto more lines instead of being cut off
+   *  at the column's width. Left out, text cells wrap.
+   */
+  wrap?: boolean | null;
 };
 
 /**  Identifier of a saved view of a table. */

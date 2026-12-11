@@ -302,6 +302,7 @@ fn properties(
             } else {
                 None
             },
+            wrap: None,
         });
     }
     result

@@ -802,13 +802,20 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
               onResizeColumn={
                 props.onViewChange ? columnLayout.resizeColumn : undefined
               }
+              wraps={columnLayout.wraps()}
+              onWrapColumn={
+                (!props.stored || props.canEdit) && props.onViewChange
+                  ? columnLayout.wrapColumn
+                  : undefined
+              }
               canEdit={props.canEdit}
               pending={controller.pending()}
               addColumn={addColumn()}
               renderCell={renderCell}
-              renderCellPreview={(row, column) => (
+              renderCellPreview={(row, column, wrap) => (
                 <GridCellPreview
                   column={column()}
+                  wrap={wrap()}
                   value={rowValue(row(), column().id)}
                   rowCells={row().cells}
                   canEdit={props.canEdit}

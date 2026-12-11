@@ -19022,6 +19022,12 @@ export const applyCrmPipelineOpsBody = zod
                                               .describe(
                                                 'Its width in pixels; the default when unset.'
                                               ),
+                                            wrap: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
+                                              ),
                                           })
                                           .describe(
                                             'How one column shows in a table layout.'
@@ -19457,6 +19463,12 @@ export const applyCrmPipelineOpsBody = zod
                                           .nullable()
                                           .describe(
                                             'Its width in pixels; the default when unset.'
+                                          ),
+                                        wrap: zod
+                                          .boolean()
+                                          .optional()
+                                          .describe(
+                                            "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
                                           ),
                                       })
                                       .describe(
@@ -20178,6 +20190,12 @@ export const applyCrmPipelineOpsResponse = zod
                                               .describe(
                                                 'Its width in pixels; the default when unset.'
                                               ),
+                                            wrap: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
+                                              ),
                                           })
                                           .describe(
                                             'How one column shows in a table layout.'
@@ -20626,6 +20644,12 @@ export const applyCrmPipelineOpsResponse = zod
                                               .nullable()
                                               .describe(
                                                 'Its width in pixels; the default when unset.'
+                                              ),
+                                            wrap: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
                                               ),
                                           })
                                           .describe(
@@ -22368,6 +22392,12 @@ export const getCrmPipelineTableResponse = zod
                               .nullable()
                               .describe(
                                 'Its width in pixels; the default when unset.'
+                              ),
+                            wrap: zod
+                              .boolean()
+                              .optional()
+                              .describe(
+                                "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
                               ),
                           })
                           .describe('How one column shows in a table layout.')
@@ -24788,6 +24818,12 @@ export const getDatabaseResponse = zod
                                       .describe(
                                         'Its width in pixels; the default when unset.'
                                       ),
+                                    wrap: zod
+                                      .boolean()
+                                      .optional()
+                                      .describe(
+                                        "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
+                                      ),
                                   })
                                   .describe(
                                     'How one column shows in a table layout.'
@@ -26832,6 +26868,12 @@ export const applyDatabaseOpsBody = zod
                                               .describe(
                                                 'Its width in pixels; the default when unset.'
                                               ),
+                                            wrap: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
+                                              ),
                                           })
                                           .describe(
                                             'How one column shows in a table layout.'
@@ -27267,6 +27309,12 @@ export const applyDatabaseOpsBody = zod
                                           .nullable()
                                           .describe(
                                             'Its width in pixels; the default when unset.'
+                                          ),
+                                        wrap: zod
+                                          .boolean()
+                                          .optional()
+                                          .describe(
+                                            "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
                                           ),
                                       })
                                       .describe(
@@ -27992,6 +28040,12 @@ export const applyDatabaseOpsResponse = zod
                                               .describe(
                                                 'Its width in pixels; the default when unset.'
                                               ),
+                                            wrap: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
+                                              ),
                                           })
                                           .describe(
                                             'How one column shows in a table layout.'
@@ -28440,6 +28494,12 @@ export const applyDatabaseOpsResponse = zod
                                               .nullable()
                                               .describe(
                                                 'Its width in pixels; the default when unset.'
+                                              ),
+                                            wrap: zod
+                                              .boolean()
+                                              .optional()
+                                              .describe(
+                                                "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
                                               ),
                                           })
                                           .describe(

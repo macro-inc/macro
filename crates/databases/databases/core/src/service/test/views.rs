@@ -128,6 +128,7 @@ async fn a_new_view_goes_after_the_tables_others_and_comes_with_the_detail() {
             columns: vec![ViewColumn {
                 column: seeded.name_column.id,
                 width: Some(240),
+                wrap: None,
             }],
         },
     )
@@ -149,6 +150,7 @@ async fn a_new_view_goes_after_the_tables_others_and_comes_with_the_detail() {
             columns: vec![ViewColumn {
                 column: seeded.name_column.id,
                 width: Some(240),
+                wrap: None,
             }],
         }
     );

@@ -70,6 +70,7 @@ fn views() -> [DatabaseView; 2] {
                 columns: vec![ViewColumn {
                     column: PLUS_ONES,
                     width: Some(80),
+                    wrap: None,
                 }],
             },
             created_at: written(),
@@ -525,7 +526,8 @@ fn a_column_delete_is_undone_by_binding_its_definition_back_with_its_name_cells_
                     layout: Some(RequestedLayout::Table {
                         columns: vec![ViewColumn {
                             column: PLUS_ONES,
-                            width: Some(80)
+                            width: Some(80),
+                            wrap: None,
                         }],
                     }),
                 },
@@ -983,6 +985,7 @@ fn a_view_update_is_undone_by_its_old_name_query_and_layout() {
                     columns: vec![ViewColumn {
                         column: PLUS_ONES,
                         width: Some(80),
+                        wrap: None,
                     }],
                 }),
             },

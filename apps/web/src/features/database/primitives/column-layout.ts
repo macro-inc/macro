@@ -16,11 +16,12 @@ import {
   withLayoutColumn,
   withLayoutOrder,
   withoutColumn,
+  wrapsText,
 } from '../core/views';
 
 /**
  * A view's columns as the table shows them, and the header actions that
- * change them: sorting, resizing, reordering and inserting.
+ * change them: sorting, resizing, wrapping, reordering and inserting.
  */
 export function createColumnLayout(options: {
   view: Accessor<DatabaseViewState>;
@@ -50,6 +51,14 @@ export function createColumnLayout(options: {
   const widths = () =>
     Object.fromEntries(layout().map((entry) => [entry.column.id, entry.width]));
   const columnOrder = () => layout().map((entry) => entry.column.id);
+  /** Whether each column's text wraps onto more lines. */
+  const wraps = () =>
+    Object.fromEntries(
+      layout().map((entry) => [
+        entry.column.id,
+        wrapsText(entry.column, entry.wrap),
+      ])
+    );
 
   function sort(columnId: string, direction: 'asc' | 'desc' | null) {
     const query = options.view().query;
@@ -75,6 +84,16 @@ export function createColumnLayout(options: {
         options.columns(),
         columnId,
         { width }
+      ),
+    });
+  }
+  function wrapColumn(columnId: string, wrap: boolean) {
+    options.changeView({
+      layout: withLayoutColumn(
+        options.view().layout,
+        options.columns(),
+        columnId,
+        { wrap }
       ),
     });
   }
@@ -181,9 +200,11 @@ export function createColumnLayout(options: {
     columnOrder,
     visibleColumns,
     widths,
+    wraps,
     schemaError,
     sort,
     resizeColumn,
+    wrapColumn,
     forgetColumn,
     reorderColumn,
     insertColumn,

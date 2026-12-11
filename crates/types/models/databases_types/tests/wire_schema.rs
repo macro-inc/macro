@@ -108,6 +108,7 @@ fn table_layout() -> ViewLayout {
         columns: vec![ViewColumn {
             column: NAME,
             width: Some(120),
+            wrap: Some(false),
         }],
     }
 }

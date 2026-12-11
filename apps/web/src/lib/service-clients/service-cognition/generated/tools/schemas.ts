@@ -22622,6 +22622,7 @@ export const SaveDatabaseView = z.object({
           z.object({
             column: z.string().uuid(),
             width: z.union([z.number().int().gte(0), z.null()]).optional(),
+            wrap: z.union([z.boolean(), z.null()]).optional(),
           })
         ),
         kind: z.literal('table'),

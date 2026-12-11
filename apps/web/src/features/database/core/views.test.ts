@@ -17,6 +17,7 @@ import {
   withLayoutColumn,
   withLayoutOrder,
   withoutColumn,
+  wrapsText,
 } from './views';
 
 const name: DatabaseViewColumn = {
@@ -55,10 +56,36 @@ describe('table layouts', () => {
         [name, rsvp, guests]
       )
     ).toEqual([
-      { column: guests, width: 120 },
-      { column: name, width: null },
-      { column: rsvp, width: null },
+      { column: guests, width: 120, wrap: null },
+      { column: name, width: null, wrap: null },
+      { column: rsvp, width: null, wrap: null },
     ]);
+  });
+
+  it('keeps a column unwrapped when another is resized, and leaves unset wrapping out', () => {
+    expect(
+      withLayoutColumn(
+        {
+          kind: 'table',
+          columns: [{ column: 'name', width: null, wrap: false }],
+        },
+        [name, guests],
+        'guests',
+        { width: 90 }
+      )
+    ).toEqual({
+      kind: 'table',
+      columns: [
+        { column: 'name', width: null, wrap: false },
+        { column: 'guests', width: 90 },
+      ],
+    });
+  });
+
+  it('wraps text columns unless the layout turns it off', () => {
+    expect(wrapsText(name, null)).toBe(true);
+    expect(wrapsText(name, false)).toBe(false);
+    expect(wrapsText(guests, true)).toBe(false);
   });
 
   it('writes every column when one is resized', () => {

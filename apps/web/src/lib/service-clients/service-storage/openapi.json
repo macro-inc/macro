@@ -85249,6 +85249,10 @@
             "format": "int32",
             "description": "Its width in pixels; the default when unset.",
             "minimum": 0
+          },
+          "wrap": {
+            "type": "boolean",
+            "description": "Whether its text cells wrap onto more lines instead of being cut off\nat the column's width. Left out, text cells wrap."
           }
         }
       },

@@ -14,11 +14,28 @@ import { type DatabaseViewColumn, isBoardGroupColumn } from './database-view';
 import { titleColumn } from './table';
 import type { DatabaseViewState } from './view-state';
 
-/** A table layout's column, with its width. */
+/** A table layout's column, with its width and whether its text wraps. */
 type LayoutColumn = {
   column: DatabaseViewColumn;
   width: number | null;
+  /** Unset, the column's text wraps. */
+  wrap: boolean | null;
 };
+
+/** A text column, whose cells can wrap onto more lines. */
+export function isWrappableColumn(
+  column: Pick<DatabaseViewColumn, 'dataType' | 'relation'>
+): boolean {
+  return column.dataType === 'STRING' && !column.relation;
+}
+
+/** Whether a table shows the column's text on as many lines as it needs. */
+export function wrapsText(
+  column: Pick<DatabaseViewColumn, 'dataType' | 'relation'>,
+  wrap: boolean | null
+): boolean {
+  return isWrappableColumn(column) && wrap !== false;
+}
 
 /**
  * Every column in display order: the layout's listed ones first, then the
@@ -32,14 +49,16 @@ export function layoutColumns(
   const byId = new Map(columns.map((column) => [column.id, column]));
   const shown = listed.flatMap((entry) => {
     const column = byId.get(entry.column);
-    return column ? [{ column, width: entry.width ?? null }] : [];
+    return column
+      ? [{ column, width: entry.width ?? null, wrap: entry.wrap ?? null }]
+      : [];
   });
   const named = new Set(shown.map((entry) => entry.column.id));
   return [
     ...shown,
     ...columns
       .filter((column) => !named.has(column.id))
-      .map((column) => ({ column, width: null })),
+      .map((column) => ({ column, width: null, wrap: null })),
   ];
 }
 
@@ -50,17 +69,19 @@ function tableLayout(entries: readonly LayoutColumn[]): ViewLayout {
       (entry): ViewColumn => ({
         column: entry.column.id,
         width: entry.width,
+        // Left out while unset, as layouts saved before it say nothing.
+        ...(entry.wrap === null ? {} : { wrap: entry.wrap }),
       })
     ),
   };
 }
 
-/** The table layout with one column's width changed. */
+/** The table layout with one column's width or wrapping changed. */
 export function withLayoutColumn(
   layout: ViewLayout,
   columns: readonly DatabaseViewColumn[],
   columnId: string,
-  change: Partial<Pick<LayoutColumn, 'width'>>
+  change: Partial<Pick<LayoutColumn, 'width' | 'wrap'>>
 ): ViewLayout {
   return tableLayout(
     layoutColumns(layout, columns).map((entry) =>

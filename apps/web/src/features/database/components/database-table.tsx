@@ -160,12 +160,17 @@ export type DatabaseTableProps = {
   /** What a cell shows while the grid scrolls, before `renderCell` mounts. */
   renderCellPreview?: (
     row: Accessor<DatabaseRow>,
-    column: Accessor<DatabaseViewColumn>
+    column: Accessor<DatabaseViewColumn>,
+    wrap: Accessor<boolean>
   ) => JSX.Element;
   /** A row's name, as its title cell shows it, for its Open button. */
   renderRowName: (row: Accessor<DatabaseRow>) => JSX.Element;
   /** Whether an edit to the cell is queued or saving. */
   cellPending?: (rowId: string, columnId: string) => boolean;
+  /** Columns whose text wraps onto more lines, by id. */
+  wraps?: Record<string, boolean>;
+  /** Turns a column's text wrapping on or off, where the view can change. */
+  onWrapColumn?: (columnId: string, wrap: boolean) => void;
   onOpen: (rowId: string) => void;
   onDuplicate?: (rowId: string) => Promise<boolean>;
   onRequestDelete?: (rowId: string) => void;
@@ -199,6 +204,17 @@ export function DatabaseTable(props: DatabaseTableProps) {
   const ids = createUniqueId();
   const columns = () => props.model.visibleColumns();
   const rows = () => props.model.rows();
+  const wraps = (columnId: string) => props.wraps?.[columnId] ?? false;
+  /** The shown columns whose text wraps, so rows take their content's height. */
+  const wrapped = createMemo(() =>
+    columns()
+      .filter((column) => wraps(column.id))
+      .map((column) => column.id)
+      // Reordering wrapped columns changes no row's height.
+      .sort()
+      .join(' ')
+  );
+  const wrapping = () => wrapped() !== '';
   const addColumn = children(() =>
     props.canEdit ? props.addColumn : undefined
   );
@@ -500,6 +516,8 @@ export function DatabaseTable(props: DatabaseTableProps) {
     if (upgradeFrame !== undefined) cancelAnimationFrame(upgradeFrame);
   });
   let rowHeightMeasured = false;
+  /** Row sizes measured before the first one resets every row's estimate. */
+  let firstSizes: Map<string, number> | undefined;
   const virtualizer = createVirtualizer<HTMLDivElement, HTMLDivElement>({
     get count() {
       return rowIds().length + pendingRows();
@@ -529,12 +547,32 @@ export function DatabaseTable(props: DatabaseTableProps) {
           );
       if (entry && size && !rowHeightMeasured) {
         rowHeightMeasured = true;
-        // Rows mounted before this were cached at the old estimate; correcting
-        // them one by one would move every row below each, many times over.
-        if (size !== rowHeight()) {
-          setRowHeight(size);
-          queueMicrotask(() => instance.measure());
-        }
+        // The first batch of rows measured sets the estimate: its shortest
+        // row, so one with wrapped text doesn't make every row tall.
+        firstSizes = new Map();
+        queueMicrotask(() => {
+          const measured = firstSizes ?? new Map<string, number>();
+          firstSizes = undefined;
+          const base = Math.min(...measured.values());
+          if (!Number.isFinite(base) || base === rowHeight()) return;
+          setRowHeight(base);
+          // Rows mounted before this were cached at the old estimate;
+          // correcting them one by one would move every row below each, many
+          // times over. The reset drops this batch's sizes too, and their
+          // rows won't resize again: put back the ones of another height.
+          instance.measure();
+          for (const [rowId, rowSize] of measured) {
+            const index = selection.rowIndex().get(rowId);
+            if (index !== undefined && rowSize !== base)
+              instance.resizeItem(index, rowSize);
+          }
+        });
+      }
+      if (entry && size && firstSizes) {
+        const key = instance.options.getItemKey(
+          instance.indexFromElement(element)
+        );
+        if (typeof key === 'string') firstSizes.set(key, size);
       }
       return size || rowHeight();
     },
@@ -562,6 +600,30 @@ export function DatabaseTable(props: DatabaseTableProps) {
     },
   });
   // The adapter reconciles items by index; copies let rows key by record.
+  // Wrapping a column on or off changes the height of rows out of view too,
+  // which keep their old sizes until they mount again: forget them all, and
+  // put back the sizes of the rows mounted now.
+  createEffect(
+    on(
+      wrapped,
+      () => {
+        const mounted = [...virtualizer.elementsCache.values()].filter(
+          (element) => element.isConnected
+        );
+        virtualizer.measure();
+        for (const element of mounted) {
+          // A hidden pane lays nothing out; its rows keep the estimate.
+          const height = Math.round(element.getBoundingClientRect().height);
+          if (height > 0)
+            virtualizer.resizeItem(
+              virtualizer.indexFromElement(element),
+              height
+            );
+        }
+      },
+      { defer: true }
+    )
+  );
   const virtualItems = () =>
     virtualizer.getVirtualItems().map((item) => ({ ...item }));
   // Empty row lines around the mounted rows, anchored on one of them, so a
@@ -980,6 +1042,8 @@ export function DatabaseTable(props: DatabaseTableProps) {
                     canRename={props.canEdit}
                     onRename={props.onRenameColumn}
                     onSort={props.model.sort}
+                    wrap={wraps(column().id)}
+                    onWrap={props.onWrapColumn}
                     onMove={props.onMove}
                     onInsert={props.onInsertColumn}
                     canMoveLeft={!header().column.getIsFirstColumn()}
@@ -1143,8 +1207,12 @@ export function DatabaseTable(props: DatabaseTableProps) {
                           style={{
                             ...position(),
                             // A preview keeps the live row's height, so rows
-                            // below don't move when it turns live.
-                            height: live() ? undefined : `${rowHeight()}px`,
+                            // below don't move when it turns live. Wrapped
+                            // text sets its own height, in a preview as live.
+                            height:
+                              live() || wrapping()
+                                ? undefined
+                                : `${rowHeight()}px`,
                             'grid-template-columns': template(),
                           }}
                           // A touch may start a swipe; turning the row live then
@@ -1263,10 +1331,14 @@ export function DatabaseTable(props: DatabaseTableProps) {
                                     when={live()}
                                     fallback={props.renderCellPreview?.(
                                       row,
-                                      column
+                                      column,
+                                      () => wraps(column().id)
                                     )}
                                   >
                                     {props.renderCell(row, column, {
+                                      get wrap() {
+                                        return wraps(column().id);
+                                      },
                                       onReady: (editor) =>
                                         register(rowId, columnId, editor),
                                       onNavigate: (direction) =>

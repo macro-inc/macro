@@ -572,6 +572,12 @@ pub struct ViewColumn {
     #[serde(default)]
     #[schema(required = true)]
     pub width: Option<u32>,
+    /// Whether its text cells wrap onto more lines instead of being cut off
+    /// at the column's width. Left out, text cells wrap.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[schema(nullable = false)]
+    #[specta(optional)]
+    pub wrap: Option<bool>,
 }
 
 /// How one lane shows in a board layout.

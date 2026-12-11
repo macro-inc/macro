@@ -572,6 +572,11 @@ cannot be hidden, and they are added only from **Add column** after the headers 
 a header's **Insert left**/**Insert right**. Dragging a column header's right edge
 previews its width as you drag and saves it once you release (mouse or touch).
 Switching views restores that view’s widths and column order.
+Text cells wrap onto as many lines as they need, and their row grows to fit. A
+Text column's header menu has **Don't wrap text**, which cuts its values off at
+the column's width; **Wrap text** turns wrapping back on. Like widths, the choice
+belongs to the view: a stored view saves it for everyone, and on All records it
+lasts until the database is closed.
 Header menus offer sorting, **Move left** and
 **Move right**. On All records, moving a column moves it in the table for everyone;
 a stored view keeps its own column order.

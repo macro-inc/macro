@@ -72,7 +72,8 @@ fn table_view_preserves_nested_filters_sort_priority_and_widths() {
         RequestedLayout::Table {
             columns: vec![ViewColumn {
                 column: title,
-                width: Some(240)
+                width: Some(240),
+                wrap: None,
             }]
         }
     );

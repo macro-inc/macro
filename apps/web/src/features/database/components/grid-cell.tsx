@@ -678,6 +678,8 @@ export function GridCellPreview(props: {
   rowCells?: Record<string, DatabaseCellValue>;
   canEdit: boolean;
   renderMentionValue?: GridCellProps['renderMentionValue'];
+  /** Text shows on as many lines as it needs, as the live cell's does. */
+  wrap?: boolean;
 }) {
   const value = createMemo(() => props.value);
   const entityIds = createMemo(() => multiEntityIds(props.column, value()));
@@ -760,7 +762,12 @@ export function GridCellPreview(props: {
               'font-medium': props.column.dataType === 'STRING',
             }}
           >
-            <span class="truncate">
+            <span
+              classList={{
+                truncate: !props.wrap,
+                'min-w-0 wrap-break-word': props.wrap,
+              }}
+            >
               {formatCellValue(props.column, props.value, props.rowCells)}
             </span>
           </span>

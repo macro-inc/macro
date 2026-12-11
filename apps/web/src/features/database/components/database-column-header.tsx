@@ -9,6 +9,7 @@ import ColumnsPlusRightIcon from '@icon/system/regular/columns-plus-right.svg';
 import FunctionIcon from '@icon/system/regular/function.svg';
 import ListBulletsIcon from '@icon/system/regular/list-bullets.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
+import TextAlignLeftIcon from '@icon/system/regular/text-align-left.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { ContextMenu } from '@kobalte/core/context-menu';
@@ -42,6 +43,7 @@ import {
 import { type DatabaseViewColumn, isOptionColumn } from '../core/database-view';
 import { columnDeleteNote } from '../core/forms-usage';
 import { defaultFormulaColumnName } from '../core/property-creation';
+import { isWrappableColumn } from '../core/views';
 import {
   ColumnTypeMenu,
   type ColumnTypeMenuProps,
@@ -82,6 +84,10 @@ export type DatabaseColumnHeaderProps = {
     previousName: string
   ) => DatabaseSchemaChange;
   onSort: (columnId: string, direction: 'asc' | 'desc' | null) => void;
+  /** Whether the column's text wraps onto more lines. */
+  wrap?: boolean;
+  /** Turns the column's text wrapping on or off; text columns only. */
+  onWrap?: (columnId: string, wrap: boolean) => void;
   onMove?: (columnId: string, direction: 'left' | 'right') => void;
   /** Add a new column beside this one. */
   onInsert?: (columnId: string, side: 'left' | 'right') => void;
@@ -286,6 +292,16 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
             icon: XIcon,
             group: 'view',
             run: () => props.onSort(props.column.id, null),
+          },
+        ]
+      : []),
+    ...(props.onWrap && isWrappableColumn(props.column)
+      ? [
+          {
+            label: props.wrap ? "Don't wrap text" : 'Wrap text',
+            icon: TextAlignLeftIcon,
+            group: 'view',
+            run: () => props.onWrap?.(props.column.id, !props.wrap),
           },
         ]
       : []),
