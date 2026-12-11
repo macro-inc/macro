@@ -642,7 +642,8 @@ export function CrmWorkspaceView(props: {
                 onSelect={(id, event) => {
                   if (event.shiftKey && !isTouchDevice())
                     crmNavigation.openPipeline(id, {});
-                  else selectPipeline(id);
+                  else if (!crmNavigation.focusShownPipeline(id))
+                    selectPipeline(id);
                 }}
                 onRetry={() => fireAndForget(pipelines.refresh(), 'crm')}
                 menu={{

@@ -20,7 +20,9 @@ A sidebar pipeline's right-click menu (also Shift+F10 or the context-menu key
 on the focused row) is the shared context menu with **Open in new split**,
 **Open in new tab** (desktop app), **Rename** (editors), **Copy Link**,
 **Share** (the header's share dialog) and **Trash pipeline** (owner, with the
-header's confirmation); Shift-click opens the pipeline in a new split. On a
+header's confirmation); Shift-click opens the pipeline in a new split. A plain
+click on a pipeline another split already shows brings that split up and
+focuses it (`focusShownPipeline`) instead of opening a second copy. On a
 phone, a long press on a pipeline's tab or its sidebar row opens the same
 actions, without the split ones, in an action sheet.
 There are no built-in company views or Board/List layout. Companies and People

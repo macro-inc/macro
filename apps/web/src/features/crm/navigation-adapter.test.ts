@@ -1,7 +1,13 @@
 import type { SplitId } from '@components/app/split-layout/layoutManager';
 import { describe, expect, it } from 'vitest';
-import { crmRecordYieldContent } from './crm-hosted-content';
-import { openCrmRecordWithSplit } from './navigation-adapter';
+import {
+  crmPipelineContent,
+  crmRecordYieldContent,
+} from './crm-hosted-content';
+import {
+  focusShownPipeline,
+  openCrmRecordWithSplit,
+} from './navigation-adapter';
 
 const splitId = (id: string) => id as SplitId;
 
@@ -198,5 +204,81 @@ describe('openCrmRecordWithSplit', () => {
         },
       },
     ]);
+  });
+});
+
+describe('focusShownPipeline', () => {
+  it('brings up and focuses another split already showing the pipeline on desktop', () => {
+    const fixture = createSplitFixture();
+    let queriedExclude: SplitId | undefined;
+
+    const focused = focusShownPipeline(
+      fixture.layout,
+      'renewals',
+      {
+        paneShowing: (_content, exclude) => {
+          queriedExclude = exclude;
+          return fixture.showingRecord(exclude);
+        },
+        activeSplit: () => fixture.listSplit,
+      },
+      fixture.listSplit,
+      false
+    );
+
+    expect(focused).toBe(true);
+    expect(queriedExclude).toBe(fixture.listSplit.id);
+    expect(fixture.activeWhenOpened()).toBe(fixture.listSplit.id);
+    expect(fixture.active()).toBe(fixture.recordSplit.id);
+    expect(fixture.opened).toEqual([
+      {
+        content: crmPipelineContent('renewals'),
+        options: {
+          referredFrom: 'sidebar',
+          activate: true,
+          preferNewSplit: false,
+          search: {},
+          allowDuplicate: false,
+          focusShownPane: true,
+        },
+      },
+    ]);
+  });
+
+  it('leaves the open to the caller when only its own split shows the pipeline', () => {
+    const fixture = createSplitFixture();
+
+    const focused = focusShownPipeline(
+      fixture.layout,
+      'renewals',
+      {
+        paneShowing: (_content, exclude) => fixture.showingRecord(exclude),
+        activeSplit: () => fixture.recordSplit,
+      },
+      fixture.recordSplit,
+      false
+    );
+
+    expect(focused).toBe(false);
+    expect(fixture.opened).toEqual([]);
+  });
+
+  it('keeps touch opens in their own split', () => {
+    const fixture = createSplitFixture();
+    fixture.setActive(fixture.listSplit.id);
+
+    const focused = focusShownPipeline(
+      fixture.layout,
+      'renewals',
+      {
+        paneShowing: (_content, exclude) => fixture.showingRecord(exclude),
+        activeSplit: () => fixture.listSplit,
+      },
+      fixture.listSplit,
+      true
+    );
+
+    expect(focused).toBe(false);
+    expect(fixture.opened).toEqual([]);
   });
 });

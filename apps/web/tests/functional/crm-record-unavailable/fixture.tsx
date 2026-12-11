@@ -781,6 +781,7 @@ function CrmRecordUnavailableFixture() {
       openPipeline: () => undefined,
       canOpenInNewTab: () => false,
       focusActiveSplit: () => undefined,
+      focusShownPipeline: () => false,
       openEntity: (entity, options) =>
         setOpenLog((prev) => [
           ...prev,

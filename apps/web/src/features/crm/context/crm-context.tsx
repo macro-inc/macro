@@ -161,6 +161,11 @@ export type CrmContext = {
     canOpenInNewTab(): boolean;
     /** Focuses the active split, for a menu that opened one once it closes. */
     focusActiveSplit(): void;
+    /**
+     * On desktop, brings up another split already showing the pipeline;
+     * false when none does.
+     */
+    focusShownPipeline(pipelineId: string): boolean;
     /** Open any soup row (email, file, call, ...) in a split. */
     openEntity(
       entity: import('@entity').EntityData,

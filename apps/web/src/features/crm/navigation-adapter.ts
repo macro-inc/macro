@@ -130,6 +130,42 @@ export function openCrmRecordWithSplit(
   layout.openWithSplit(destination, openOptions);
 }
 
+/**
+ * On desktop, brings up and focuses a split other than this one that already
+ * shows the pipeline, as records yield to a split showing them. False when
+ * none does, so the caller opens it in its own split.
+ */
+export function focusShownPipeline(
+  layout: Pick<ReturnType<typeof useSplitLayout>, 'openWithSplit'>,
+  pipelineId: string,
+  splits:
+    | {
+        paneShowing(
+          content: SplitContent,
+          exclude?: SplitId
+        ): Pick<SplitHandle, 'id'> | undefined;
+        activeSplit(): Pick<SplitHandle, 'id'> | undefined;
+      }
+    | undefined,
+  splitHandle?: Pick<SplitHandle, 'id' | 'activate'>,
+  touch = isTouchDevice()
+): boolean {
+  const content = crmPipelineContent(pipelineId);
+  const openedFrom = splitHandle ?? splits?.activeSplit();
+  if (touch || splits?.paneShowing(content, openedFrom?.id) === undefined)
+    return false;
+  splitHandle?.activate();
+  layout.openWithSplit(content, {
+    referredFrom: 'sidebar',
+    activate: true,
+    preferNewSplit: false,
+    search: {},
+    allowDuplicate: false,
+    focusShownPane: true,
+  });
+  return true;
+}
+
 export function createAppCrmNavigation(): ReturnType<
   CrmContext['createNavigation']
 > {
@@ -150,6 +186,13 @@ export function createAppCrmNavigation(): ReturnType<
     canOpenInNewSplit: () => globalSplitManager()?.canAppendSplit() ?? false,
     canOpenInNewTab,
     focusActiveSplit: () => globalSplitManager()?.returnFocus(),
+    focusShownPipeline: (pipelineId) =>
+      focusShownPipeline(
+        layout,
+        pipelineId,
+        globalSplitManager(),
+        panel?.handle
+      ),
     openPipeline: (pipelineId, options) => {
       const content = crmPipelineContent(pipelineId);
       if (options.newTab) {
