@@ -286,6 +286,52 @@ test.describe('time zone picker', () => {
     await expect(page.getByTestId('time-zone')).toHaveText('Asia/Tokyo');
   });
 
+  test('opening with the keyboard highlights the current zone in view', async ({
+    page,
+  }) => {
+    await searchFor(page, 'Tokyo');
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('time-zone')).toHaveText('Asia/Tokyo');
+    for (const key of ['Enter', ' ', 'ArrowDown', 'ArrowUp']) {
+      await expect(trigger(page)).toBeFocused();
+      await page.keyboard.press(key);
+      await expect(
+        page.getByRole('combobox', { name: 'Search timezones' })
+      ).toBeFocused();
+      await expect(highlighted(page)).toHaveAttribute('data-key', 'Asia/Tokyo');
+      await expect
+        .poll(() =>
+          highlighted(page).evaluate((option) => {
+            const list = option
+              .closest('[role="listbox"]')
+              ?.getBoundingClientRect();
+            const row = option.getBoundingClientRect();
+            return !!list && row.top >= list.top && row.bottom <= list.bottom;
+          })
+        )
+        .toBe(true);
+      await page.keyboard.press('ArrowDown');
+      await expect(highlighted(page)).not.toHaveAttribute(
+        'data-key',
+        'Asia/Tokyo'
+      );
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('time-zone')).toHaveText('Asia/Tokyo');
+    }
+  });
+
+  test('Enter on the current zone keeps it and closes', async ({ page }) => {
+    await searchFor(page, 'Tokyo');
+    await page.keyboard.press('Enter');
+    await expect(trigger(page)).toBeFocused();
+    await page.keyboard.press('Enter');
+    await expect(highlighted(page)).toHaveAttribute('data-key', 'Asia/Tokyo');
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('listbox')).toHaveCount(0);
+    await expect(page.getByTestId('time-zone')).toHaveText('Asia/Tokyo');
+    await expect(trigger(page)).toBeFocused();
+  });
+
   test('a pointer still picks any match', async ({ page }) => {
     await searchFor(page, 'Tokyo');
     await page.getByRole('option', { name: /Asia\/Tokyo/ }).click();

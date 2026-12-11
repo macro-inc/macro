@@ -1,12 +1,30 @@
 import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
-import { Combobox, type ComboboxContentOptions } from '@kobalte/core/combobox';
+import {
+  Combobox,
+  type ComboboxContentOptions,
+  type ComboboxContextValue,
+  useComboboxContext,
+} from '@kobalte/core/combobox';
 import { buttonClasses, Dropdown, MenuLayer, selectTriggerClasses } from '@ui';
-import { createEffect, createMemo, createSignal, on, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  type JSX,
+  on,
+  Show,
+} from 'solid-js';
 import { TimezoneListbox } from './TimezoneListbox';
 import { timezoneOptionsWithCurrent } from './timezone-options';
 import type { TimezoneOption } from './types';
+
+function WithCombobox(props: {
+  children: (combobox: ComboboxContextValue) => JSX.Element;
+}) {
+  return props.children(useComboboxContext());
+}
 
 /**
  * A single-select timezone dropdown built on the same portalled, searchable
@@ -74,8 +92,11 @@ export function TimezoneSelect(props: {
       multiple={false}
       options={optionsWithCurrent()}
       value={selected()}
+      disallowEmptySelection
       onChange={(option) => {
-        if (option && !props.disabled) props.onChange(option.value);
+        if (option && !props.disabled && option.value !== props.value) {
+          props.onChange(option.value);
+        }
       }}
       onInputChange={setSearch}
       onOpenChange={(open) => {
@@ -97,37 +118,43 @@ export function TimezoneSelect(props: {
       gutter={4}
     >
       <Combobox.Control class="min-w-0 flex-1">
-        <Combobox.Trigger
-          ref={triggerRef}
-          type="button"
-          aria-label={props.label ?? t('common.timezone')}
-          tabIndex={0}
-          onKeyDown={(event: KeyboardEvent) => {
-            if (props.disabled) return;
-            if (!['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key))
-              return;
-            event.preventDefault();
-            restoreTriggerFocus = true;
-            setOpen(true);
-            queueMicrotask(() => searchRef?.focus());
-          }}
-          class={
-            props.appearance === 'value' || props.appearance === 'ghost'
-              ? buttonClasses({
-                  variant: props.appearance === 'ghost' ? 'ghost' : 'value',
-                  size: props.size ?? 'sm',
-                  class: `min-w-0 ${props.class ?? ''}`,
-                })
-              : selectTriggerClasses(
-                  `min-w-0 text-sm touch:h-9 ${props.class ?? ''}`
-                )
-          }
-        >
-          <span class="truncate">{triggerLabel()}</span>
-          <Show when={props.appearance !== 'ghost'}>
-            <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted" />
-          </Show>
-        </Combobox.Trigger>
+        <WithCombobox>
+          {(combobox) => (
+            <Combobox.Trigger
+              ref={triggerRef}
+              type="button"
+              aria-label={props.label ?? t('common.timezone')}
+              tabIndex={0}
+              onKeyDown={(event: KeyboardEvent) => {
+                if (props.disabled) return;
+                if (!['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key))
+                  return;
+                event.preventDefault();
+                restoreTriggerFocus = true;
+                // Open as a pointer press does, so the current zone is
+                // highlighted and scrolled to and the list is unfiltered.
+                combobox.open(false, 'manual');
+                queueMicrotask(() => searchRef?.focus());
+              }}
+              class={
+                props.appearance === 'value' || props.appearance === 'ghost'
+                  ? buttonClasses({
+                      variant: props.appearance === 'ghost' ? 'ghost' : 'value',
+                      size: props.size ?? 'sm',
+                      class: `min-w-0 ${props.class ?? ''}`,
+                    })
+                  : selectTriggerClasses(
+                      `min-w-0 text-sm touch:h-9 ${props.class ?? ''}`
+                    )
+              }
+            >
+              <span class="truncate">{triggerLabel()}</span>
+              <Show when={props.appearance !== 'ghost'}>
+                <CaretDownIcon class="size-3 shrink-0 text-ink-extra-muted" />
+              </Show>
+            </Combobox.Trigger>
+          )}
+        </WithCombobox>
       </Combobox.Control>
 
       <Show when={open() && !props.disabled}>

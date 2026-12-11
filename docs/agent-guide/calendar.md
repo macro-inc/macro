@@ -1147,8 +1147,9 @@ settings as a calendar period. On desktop, inline previews retain their host's c
 
 With `enable-calendar-time-zone-setting` enabled (on in dev), **Settings →
 Calendar** has a **Time zone** section after the connected calendars: **Your
-time zone** (the shared `TimezoneSelect` on desktop, whose search highlights
-the first match so Enter picks it, the arrows move the highlight and Escape
+time zone** (the shared `TimezoneSelect` on desktop, which opens by click or
+key on the current zone, highlighted and in view; its search highlights the
+first match so Enter picks it, the arrows move the highlight and Escape
 closes without a change; a `PickerSheet` zone list on touch) and the switch
 **Ask when this device is in another time zone**. The
 calendar view's phone Settings page has the same two rows in a **Time zone**
