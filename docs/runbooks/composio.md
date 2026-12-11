@@ -31,9 +31,21 @@ made the `composio` source `deprecating` (it serves nothing new) and a
 `composio` row `deprecating` wherever Connect served the app as a provider,
 so Connect keeps serving there until an operator moves the integration.
 `catalog_serve_connect_native_composio` then turned the source `healthy`,
-`catalog_composio_serves_only_slack` left Composio serving Slack only
-and `catalog_composio_serves_meta_ads` added Meta Ads
+`catalog_composio_serves_only_slack` left Composio serving Slack only,
+`catalog_composio_serves_meta_ads` added Meta Ads and
+`catalog_composio_slack_is_slackbot` put Slack on the `slackbot` toolkit
 ([catalog runbook](connector-catalog.md#what-serves-now)).
+
+Slack is Composio's `slackbot` toolkit (`TOOLKIT_APPS` names it `slack`),
+not its `slack` toolkit, whose auth config is disabled in dev and prd. A
+Slack connection is a bot in the user's workspace: its tools read and post
+as that bot, see only the channels it is added to, and can't act as the user
+(no user-token tools such as searching all messages or reading the user's
+DMs). A connection made under the `slack` toolkit belongs to that disabled
+auth config: it still counts for Slack but provides nothing and reads as
+needing reconnection, and Reconnect makes a `slackbot` connection. Keep only
+one of the two toolkits enabled: both name the app `slack`, and the first by
+slug (`slack`) would win.
 Another app: `POST .../integrations/<id>/move` to `composio`
 ([catalog runbook](connector-catalog.md#per-environment-data-operations)).
 GitHub is Macro's own row. Tests: `core/src/serving/test.rs`,
@@ -96,8 +108,7 @@ first: the seed already wrote rows for the toolkits Composio served then
   Deleting or disabling the auth config instead stops offering it within a
   minute, and its connections then provide nothing. To bring them back,
   enable that same auth config again (connections are bound to it; a new
-  config for the toolkit doesn't restore them). Composio's `slackbot`
-  toolkit is not `slack`: a `slackbot` config never serves the `slack` row.
+  config for the toolkit doesn't restore them).
 - Existing connections always resolve through their own `composio` row,
   whatever its status. One with no row at all (a toolkit enabled after the
   seed) is not counted and is logged as `catalog drift` until the row is

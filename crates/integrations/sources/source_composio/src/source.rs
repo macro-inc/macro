@@ -367,11 +367,12 @@ impl ComposioSource {
         }
     }
 
-    /// `row` as a connection. One to an app Composio no longer serves (its
-    /// auth config deleted or disabled) provides nothing, but is still
-    /// listed, so closing the account deletes it at Composio. Its grant is
-    /// Composio's account status: one no longer active, or gone, needs
-    /// reauth.
+    /// `row` as a connection. One whose auth config is no longer enabled
+    /// (deleted, disabled, or the app moved to another toolkit) provides
+    /// nothing, but is still listed, so closing the account deletes it at
+    /// Composio: its account belongs to that config and can't be used under
+    /// another. Its grant is Composio's account status: one no longer
+    /// active, or gone, needs reauth.
     fn connection(
         &self,
         row: ComposioRow,
@@ -388,10 +389,10 @@ impl ComposioSource {
         };
         let configured = apps
             .values()
-            .find(|configured| configured.auth_config_id.as_str() == row.auth_config_id)
-            .or_else(|| apps.get(&app));
+            .find(|configured| configured.auth_config_id.as_str() == row.auth_config_id);
         // A row whose auth config is gone still names its toolkit, so the
-        // catalog can tell what it was.
+        // catalog can tell what it was: the toolkit its app is served by
+        // now, so it reads as that app's connection to make again.
         let toolkit = configured.map_or_else(
             || toolkit_of_slug(&row.app_slug),
             |configured| SourceAppId::parse(configured.toolkit.as_str()).ok(),

@@ -1004,3 +1004,48 @@ async fn a_row_under_macros_app_id_counts_for_its_toolkit(pool: PgPool) {
     assert_eq!(held.key, ConnectorKey::App(app("google_drive")));
     assert_eq!(held.apps, [toolkit("googledrive")]);
 }
+
+/// A row whose auth config is no longer enabled provides nothing, even when
+/// another config serves its app now: its account belongs to the old one.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../integrations/outbound/fixtures", scripts("users"))
+)]
+async fn a_row_under_a_retired_auth_config_provides_nothing(pool: PgPool) {
+    ComposioRepo::new(pool.clone())
+        .upsert(&ComposioRow {
+            user: user(),
+            app_slug: "notion".to_owned(),
+            server_name: "notion".to_owned(),
+            auth_config_id: "ac_notion_retired".to_owned(),
+            connected_account_id: "ca_old".to_owned(),
+            enabled: true,
+        })
+        .await
+        .unwrap();
+    let composio = source(pool, Arc::default());
+
+    let held = connection(&composio).await;
+
+    assert_eq!(held.key, ConnectorKey::App(app("notion")));
+    assert_eq!(held.apps, [toolkit("notion")]);
+    assert!(held.mcp.is_none() && held.api.is_none());
+}
+
+/// A Slack connection made under Composio's `slack` toolkit reads as a
+/// connection to the `slackbot` toolkit that serves Slack now, so the
+/// catalog counts it for Slack and asks for it to be made again.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../integrations/outbound/fixtures", scripts("users"))
+)]
+async fn a_slack_toolkit_row_reads_as_slackbot(pool: PgPool) {
+    hold(&pool, "slack", "ca_slack").await;
+    let composio = source(pool, Arc::default());
+
+    let held = connection(&composio).await;
+
+    assert_eq!(held.key, ConnectorKey::App(app("slack")));
+    assert_eq!(held.apps, [toolkit("slackbot")]);
+    assert!(held.mcp.is_none() && held.api.is_none());
+}

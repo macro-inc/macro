@@ -21,6 +21,9 @@ const SERVE_ONLY: i64 = 20261211173401;
 const SLACK_ONLY: i64 = 20261211175234;
 /// `catalog_composio_serves_meta_ads`, which has Composio serve Meta Ads.
 const META_ADS: i64 = 20261211190139;
+/// `catalog_composio_slack_is_slackbot`, which moves Composio's Slack row to
+/// its `slackbot` toolkit.
+const SLACKBOT: i64 = 20261211193951;
 const MIGRATION: &str = include_str!(
     "../../../macro_db_client/migrations/20261210231201_create_integration_catalog.sql"
 );
@@ -560,6 +563,31 @@ async fn composio_then_serves_meta_ads(pool: PgPool) {
 
     through.undo(&pool, META_ADS - 1).await.unwrap();
     sqlx::raw_sql(include_str!("catalog_meta_ads_reverted.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+/// Then Composio's Slack row names the `slackbot` toolkit, recorded, with
+/// every status as before; the down migration puts `slack` back.
+#[sqlx::test(migrations = false)]
+async fn composio_slack_then_names_slackbot(pool: PgPool) {
+    before_the_catalog(&pool).await;
+    migrator_before(SLACKBOT).run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_slackbot_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let through = migrator_through(SLACKBOT);
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_slackbot_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    through.undo(&pool, SLACKBOT - 1).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_slackbot_reverted.sql"))
         .execute(&pool)
         .await
         .unwrap();

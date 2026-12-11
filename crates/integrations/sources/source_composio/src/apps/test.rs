@@ -132,6 +132,26 @@ async fn auth_configs_are_the_apps() {
     assert_eq!(notion.name, "Notion");
 }
 
+/// Composio's `slackbot` toolkit is Macro's Slack, called by its own slug.
+#[tokio::test]
+async fn slackbot_is_slack() {
+    let vendor = Arc::new(Configs {
+        configs: vec![config("ac_slackbot", "slackbot")],
+        ..Configs::default()
+    });
+    let catalog = catalog(vendor);
+
+    let slack = &catalog.apps().await[&app("slack")];
+    assert_eq!(slack.toolkit.as_str(), "slackbot");
+    assert_eq!(slack.name, "Slack");
+    assert_eq!(
+        catalog
+            .slugs_of(&SourceAppId::parse("slackbot").unwrap())
+            .await,
+        ["slack", "slackbot"]
+    );
+}
+
 #[tokio::test]
 async fn a_toolkit_with_several_auth_configs_keeps_the_first_by_id() {
     let vendor = Arc::new(Configs {

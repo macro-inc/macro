@@ -197,4 +197,7 @@ pub const TOOLKIT_APPS: &[(&str, &str)] = &[
     ("googledocs", "google_docs"),
     ("googlemeet", "google_meet"),
     ("metaads", "meta_ads"),
+    // Composio serves Slack as its bot toolkit: the connection acts as the
+    // workspace's bot, not as the user.
+    ("slackbot", "slack"),
 ];
