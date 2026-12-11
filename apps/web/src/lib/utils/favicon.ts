@@ -31,6 +31,19 @@ function processSvg(svg: string, color: string) {
 }
 
 /**
+ * Give the root `<svg>` a fixed pixel size. The logo files are sized `100%`,
+ * which leaves an `<img>` without natural dimensions; Safari then draws it at
+ * the 300x150 default and `drawImage` squashes it into the square canvas.
+ */
+export function withPixelSize(svg: string, size: number): string {
+  return svg.replace(/<svg\b[^>]*>/, (tag) =>
+    tag
+      .replace(/\swidth="[^"]*"/, ` width="${size}"`)
+      .replace(/\sheight="[^"]*"/, ` height="${size}"`)
+  );
+}
+
+/**
  * Return a data url for the macro logo svg filled with the given color.
  */
 export function getFaviconUrl(color: string) {
@@ -63,7 +76,10 @@ export function updateFavicon(
   canvas.height = FAVICON_SIZE;
 
   const img = new Image();
-  img.src = processSvg(hasBadge ? FaviconBadgeSvg : FaviconSvg, faviconColor);
+  img.src = processSvg(
+    withPixelSize(hasBadge ? FaviconBadgeSvg : FaviconSvg, FAVICON_SIZE),
+    faviconColor
+  );
 
   img.onload = () => {
     if (requestedIcon !== key) return;
