@@ -118,23 +118,30 @@ export function taskColumnCssName(id: string) {
 const columnWidthVariable = (id: string) =>
   `--task-column-${taskColumnCssName(id)}`;
 
+const TABLE_TITLE_MIN_REM = 16;
+const TABLE_TITLE_MIN_WIDTH = `${TABLE_TITLE_MIN_REM}rem`;
+const TABLE_TITLE_TRACK = `minmax(${TABLE_TITLE_MIN_WIDTH}, 1fr)`;
+
 /**
- * Each shown column's width as a CSS variable, for the list root in table
- * mode. Rows and the header read them, so a new width restyles the root only.
+ * The list root's CSS variables in table mode: each shown column's width, and
+ * the narrowest the tracks of a row can be. Rows and the header read the
+ * widths, so a new width restyles the root only. A list narrower than the
+ * tracks scrolls sideways.
  */
 export function taskColumnWidthVariables(
   columns: readonly ResolvedColumn[]
 ): Record<string, string> {
-  return Object.fromEntries(
-    columns.map((column) => [
-      columnWidthVariable(column.spec.id),
-      `${column.width}px`,
-    ])
-  );
+  const columnsWidth = columns.reduce((sum, column) => sum + column.width, 0);
+  return {
+    ...Object.fromEntries(
+      columns.map((column) => [
+        columnWidthVariable(column.spec.id),
+        `${column.width}px`,
+      ])
+    ),
+    '--task-table-tracks-width': `calc(${COLUMN_WIDTHS.indicator} + ${TABLE_TITLE_MIN_WIDTH} + ${columnsWidth}px)`,
+  };
 }
-
-const TABLE_TITLE_MIN_REM = 16;
-const TABLE_TITLE_TRACK = `minmax(${TABLE_TITLE_MIN_REM}rem, 1fr)`;
 
 /**
  * A task list's grid: the checkbox unless the row hides it, the title, then

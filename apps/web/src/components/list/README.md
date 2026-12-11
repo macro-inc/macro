@@ -75,6 +75,10 @@ focused rows stay mounted for navigation. The exposed scroll handle keeps deskto
 keyboard targets below the destination header; `stickyInset` reserves persistent
 chrome separately from `startMargin`. `ListViewport.start` scrolls above the rows
 (a block's tutorial row) and becomes their `startMargin`, so list focus skips it.
+`ListViewport.pinnedStart` stays at the top of the list's own scroller and
+scrolls sideways with the rows (the task list's column header in table mode):
+its height adds to both `startMargin` and `stickyInset`, so group headers pin
+under it. A list that owns its scroller marks it `data-list-viewport`.
 For a one-page host, pass `scrollContainer`, the measured `scrollStart` before
 rows, and `stickyInset` for its pinned heading. The list does not add a nested
 scroller; paging and focused-row navigation use the host viewport.

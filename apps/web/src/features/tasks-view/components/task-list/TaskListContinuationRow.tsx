@@ -28,7 +28,7 @@ export function TaskListContinuationRow(props: {
         role="gridcell"
         aria-colspan={props.columnCount}
         aria-busy={!props.failed}
-        class="my-1 flex min-h-9 items-center justify-center gap-2 text-sm text-ink-muted"
+        class="task-list-pane-cell my-1 flex min-h-9 items-center justify-center gap-2 text-sm text-ink-muted"
       >
         <Show
           when={props.failed}

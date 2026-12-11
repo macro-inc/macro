@@ -182,6 +182,18 @@ export function TaskListEntity(props: TaskListEntityProps) {
     ? undefined
     : parentDrop?.target(() => props.rowId);
 
+  /**
+   * The fill the row's state gives it, for the cells a sideways-scrolling
+   * list pins: they paint it again, over the columns scrolled under them.
+   * `hover` fills only under the pointer.
+   */
+  const fill = () => {
+    const highlighted = props.highlighted && !isTouchDevice();
+    if (props.checked) return highlighted ? 'selected-highlighted' : 'selected';
+    if (highlighted) return 'highlighted';
+    return isTouchDevice() ? undefined : 'hover';
+  };
+
   return (
     <Entity.Root
       id={props.rowId}
@@ -206,6 +218,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
       data-task-drop-ghost={props.ghost ? props.entity.id : undefined}
       data-flip-key={props.flipKey}
       data-press-surface
+      data-fill={fill()}
       class={cn(
         'soup-list-entity @container/entity w-[calc(100%-0.5rem)] mr-1 relative group/narrow group/task-row flex flex-col py-0.5 mobile:py-0 rounded-xl',
         {

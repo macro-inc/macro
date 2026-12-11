@@ -118,7 +118,7 @@ const TASK_TREE_RAIL_GEOMETRY: TreeRailGeometry = {
 function TaskTreeRails(props: { rails: TreeRowRails }) {
   return (
     <div
-      class="pointer-events-none absolute inset-y-0 isolate w-0"
+      class="task-tree-rails pointer-events-none absolute inset-y-0 isolate w-0"
       aria-hidden="true"
     >
       <TreeRails
@@ -324,140 +324,144 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
               table: props.tableMode,
             })}
           >
-            <Show when={!props.hideCheckbox}>
-              <Entity.Slot
-                placement="indicator"
-                data-column="indicator"
-                class={cn(
-                  'relative size-full group',
-                  caretCoversIndicator() && 'group-hover/task-row:invisible',
-                  caretCoversIndicator() && props.treeFocused && 'invisible'
-                )}
-              >
-                <div class="absolute inset-0 grid place-items-center group-hover:opacity-0">
-                  <UnreadIndicator active={props.unread} />
-                </div>
-                <div
+            {/* One box for the cells a sideways-scrolling list pins, so a
+                row pins one element. It has no box of its own otherwise. */}
+            <div class="task-pinned-cells contents">
+              <Show when={!props.hideCheckbox}>
+                <Entity.Slot
+                  placement="indicator"
+                  data-column="indicator"
                   class={cn(
-                    'absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100',
-                    {
-                      'opacity-100': props.checked,
-                    }
+                    'relative size-full group',
+                    caretCoversIndicator() && 'group-hover/task-row:invisible',
+                    caretCoversIndicator() && props.treeFocused && 'invisible'
                   )}
                 >
-                  <MultiSelectCheckbox
-                    checked={props.checked}
-                    onChecked={props.onChecked}
-                  />
-                </div>
-              </Entity.Slot>
-            </Show>
-
-            <Entity.Slot
-              placement="content"
-              data-column="content"
-              ref={collapseController.setRow}
-              class={cn(
-                'task-tree-content ph-no-capture min-w-0 font-medium',
-                !props.hideCheckbox && 'ms-2'
-              )}
-            >
-              <Show when={props.treeRails}>
-                {(rails) => <TaskTreeRails rails={rails()} />}
-              </Show>
-              <Show when={props.treeDepth !== undefined}>
-                <TaskTreeDropColumn
-                  line={props.treeDropLine}
-                  flipKey={props.treeFlipKey}
-                />
-              </Show>
-              <Show when={props.treeExpanded !== undefined}>
-                <TaskTreeCaret
-                  depth={props.treeDepth ?? 0}
-                  expanded={props.treeExpanded === true}
-                  taskName={props.entity.name}
-                  rowFocused={props.treeFocused}
-                  onToggle={props.onTreeToggle}
-                />
-              </Show>
-              <PriorityCollapseOverflowSensor
-                controller={collapseController}
-                truncateAsLastResort
-                class="w-full min-w-0 overflow-hidden"
-                contentClass="flex min-w-full items-center gap-2"
-              >
-                {/* The tree layout indents the row's content by its depth,
-                    and its FLIP motion slides the content sideways when
-                    the depth changes. */}
-                <div
-                  class="task-tree-indented flex min-w-0 flex-1 items-center gap-2"
-                  style={{ '--task-tree-depth': props.treeDepth }}
-                  data-flip-key={contentFlipKey()}
-                >
-                  <TaskPropertyControl
-                    entity={props.entity}
-                    property="priority"
-                  />
-                  <div class="-mr-1 flex shrink-0 items-center touch:-mr-2">
-                    <TaskPropertyControl
-                      entity={props.entity}
-                      property="status"
+                  <div class="absolute inset-0 grid place-items-center group-hover:opacity-0">
+                    <UnreadIndicator active={props.unread} />
+                  </div>
+                  <div
+                    class={cn(
+                      'absolute inset-0 grid place-items-center opacity-0 group-hover:opacity-100',
+                      {
+                        'opacity-100': props.checked,
+                      }
+                    )}
+                  >
+                    <MultiSelectCheckbox
+                      checked={props.checked}
+                      onChecked={props.onChecked}
                     />
                   </div>
-                  <span class="flex min-w-0 flex-1 items-center gap-1">
-                    <span class="min-w-0 truncate">
-                      <Entity.Title entity={props.entity} />
-                    </span>
-                    <TaskTimerCount taskId={props.entity.id} />
-                    <Show when={props.isShared}>
-                      <span class="task-shared-badge hidden shrink-0">
-                        <SharedBadgeSmall ownerId={props.entity.ownerId} />
-                      </span>
-                    </Show>
-                  </span>
-                  <Show
-                    when={
-                      isProjectContainedEntity(props.entity) && props.entity
-                    }
-                  >
-                    {(entity) => {
-                      const collapsed = useRegisterPriorityCollapseItem(
-                        collapseController.collapser,
-                        { id: 'folder', priority: Number.MIN_SAFE_INTEGER }
-                      );
-                      return (
-                        <span class="ph-no-capture text-ink text-xs shrink-0">
-                          <ProjectBreadCrumb
-                            entity={entity()}
-                            onClick={props.onProjectClick}
-                            collapsed={collapsed()}
-                          />
-                        </span>
-                      );
-                    }}
-                  </Show>
+                </Entity.Slot>
+              </Show>
 
-                  <Show when={props.referencePropertyIds}>
-                    {(ids) => (
-                      <EntityReferenceProperties
-                        entity={props.entity}
-                        propertyIds={ids()}
-                        dependencyLoad={props.dependencyLoad}
-                        compact={false}
-                      />
-                    )}
-                  </Show>
-                  <EntityRowTags
-                    entityId={props.entity.id}
-                    entityType={EntityType.TASK}
-                    properties={entity().properties}
-                    collapse={collapseController.collapser}
-                    onFilterByTag={props.onFilterByTag}
-                    class="ml-auto"
+              <Entity.Slot
+                placement="content"
+                data-column="content"
+                ref={collapseController.setRow}
+                class={cn(
+                  'task-tree-content ph-no-capture min-w-0 font-medium',
+                  !props.hideCheckbox && 'ms-2'
+                )}
+              >
+                <Show when={props.treeRails}>
+                  {(rails) => <TaskTreeRails rails={rails()} />}
+                </Show>
+                <Show when={props.treeDepth !== undefined}>
+                  <TaskTreeDropColumn
+                    line={props.treeDropLine}
+                    flipKey={props.treeFlipKey}
                   />
-                </div>
-              </PriorityCollapseOverflowSensor>
-            </Entity.Slot>
+                </Show>
+                <Show when={props.treeExpanded !== undefined}>
+                  <TaskTreeCaret
+                    depth={props.treeDepth ?? 0}
+                    expanded={props.treeExpanded === true}
+                    taskName={props.entity.name}
+                    rowFocused={props.treeFocused}
+                    onToggle={props.onTreeToggle}
+                  />
+                </Show>
+                <PriorityCollapseOverflowSensor
+                  controller={collapseController}
+                  truncateAsLastResort
+                  class="w-full min-w-0 overflow-hidden"
+                  contentClass="flex min-w-full items-center gap-2"
+                >
+                  {/* The tree layout indents the row's content by its depth,
+                    and its FLIP motion slides the content sideways when
+                    the depth changes. */}
+                  <div
+                    class="task-tree-indented flex min-w-0 flex-1 items-center gap-2"
+                    style={{ '--task-tree-depth': props.treeDepth }}
+                    data-flip-key={contentFlipKey()}
+                  >
+                    <TaskPropertyControl
+                      entity={props.entity}
+                      property="priority"
+                    />
+                    <div class="-mr-1 flex shrink-0 items-center touch:-mr-2">
+                      <TaskPropertyControl
+                        entity={props.entity}
+                        property="status"
+                      />
+                    </div>
+                    <span class="flex min-w-0 flex-1 items-center gap-1">
+                      <span class="min-w-0 truncate">
+                        <Entity.Title entity={props.entity} />
+                      </span>
+                      <TaskTimerCount taskId={props.entity.id} />
+                      <Show when={props.isShared}>
+                        <span class="task-shared-badge hidden shrink-0">
+                          <SharedBadgeSmall ownerId={props.entity.ownerId} />
+                        </span>
+                      </Show>
+                    </span>
+                    <Show
+                      when={
+                        isProjectContainedEntity(props.entity) && props.entity
+                      }
+                    >
+                      {(entity) => {
+                        const collapsed = useRegisterPriorityCollapseItem(
+                          collapseController.collapser,
+                          { id: 'folder', priority: Number.MIN_SAFE_INTEGER }
+                        );
+                        return (
+                          <span class="ph-no-capture text-ink text-xs shrink-0">
+                            <ProjectBreadCrumb
+                              entity={entity()}
+                              onClick={props.onProjectClick}
+                              collapsed={collapsed()}
+                            />
+                          </span>
+                        );
+                      }}
+                    </Show>
+
+                    <Show when={props.referencePropertyIds}>
+                      {(ids) => (
+                        <EntityReferenceProperties
+                          entity={props.entity}
+                          propertyIds={ids()}
+                          dependencyLoad={props.dependencyLoad}
+                          compact={false}
+                        />
+                      )}
+                    </Show>
+                    <EntityRowTags
+                      entityId={props.entity.id}
+                      entityType={EntityType.TASK}
+                      properties={entity().properties}
+                      collapse={collapseController.collapser}
+                      onFilterByTag={props.onFilterByTag}
+                      class="ml-auto"
+                    />
+                  </div>
+                </PriorityCollapseOverflowSensor>
+              </Entity.Slot>
+            </div>
 
             <For each={props.columns}>
               {(column) => <TaskColumnCell column={column} row={row} />}

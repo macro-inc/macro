@@ -43,12 +43,14 @@ import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { Button, EmptyStatePanel } from '@ui';
 import deepEqual from 'fast-deep-equal';
 import {
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
   type JSX,
   Match,
   on,
+  onCleanup,
   type Setter,
   Show,
   Switch,
@@ -111,6 +113,64 @@ export type TaskListProps = {
   scrollStart?: number;
   stickyInset?: number;
 };
+
+/**
+ * Reports whether its scroller is scrolled sideways: it is a 1px mark at the
+ * rows' left edge, and has then left the scroller. It goes in the list's
+ * pinned slot, so a scroll down never moves it and no scroll listener runs.
+ * It reports `false` when it goes away.
+ */
+function SidewaysScrollMarker(props: {
+  scroller: HTMLElement | undefined;
+  onChange: (scrolled: boolean) => void;
+}) {
+  let mark!: HTMLDivElement;
+  createEffect(() => {
+    const root = props.scroller;
+    if (!root) return;
+    const report = props.onChange;
+    const observer = new IntersectionObserver(
+      (entries) =>
+        report(entries[entries.length - 1]?.isIntersecting === false),
+      { root }
+    );
+    observer.observe(mark);
+    onCleanup(() => {
+      observer.disconnect();
+      report(false);
+    });
+  });
+  return (
+    <div
+      ref={mark}
+      aria-hidden="true"
+      class="pointer-events-none absolute left-0 top-0 size-px"
+    />
+  );
+}
+
+/** A control in the header row: its column, and which of its controls it is. */
+type HeaderControl = { element: Element; column: string; index: number };
+
+const HEADER_CELLS = '[role="columnheader"][data-column]';
+const HEADER_CONTROLS = 'button, [tabindex]';
+
+function focusedControlOfHeader(list: HTMLElement): HeaderControl | undefined {
+  const element = document.activeElement;
+  const cell = element?.closest(HEADER_CELLS);
+  const column = cell?.getAttribute('data-column');
+  if (!element || !cell || !column || !list.contains(cell)) return undefined;
+  const controls = [...cell.querySelectorAll(HEADER_CONTROLS)];
+  return { element, column, index: controls.indexOf(element) };
+}
+
+function focusHeaderControl(list: HTMLElement, control: HeaderControl) {
+  const cell = [...list.querySelectorAll(HEADER_CELLS)].find(
+    (header) => header.getAttribute('data-column') === control.column
+  );
+  const controls = cell?.querySelectorAll<HTMLElement>(HEADER_CONTROLS);
+  controls?.[control.index]?.focus();
+}
 
 export function TaskList(props: TaskListProps) {
   const panel = useSplitPanelOrThrow();
@@ -241,9 +301,6 @@ export function TaskList(props: TaskListProps) {
       activeTab: state.tab,
     });
   const [viewport, setViewport] = createSignal<HTMLDivElement>();
-  createScrollTopFade(() =>
-    state.groupBy === 'none' ? viewport() : undefined
-  );
   const [grid, setGrid] = createSignal<HTMLDivElement>();
   const [timestampHeaderWidth, setTimestampHeaderWidth] =
     createSignal<number>();
@@ -309,6 +366,64 @@ export function TaskList(props: TaskListProps) {
   // The checkbox and the title come before the columns.
   const columnCount = () => columns().length + 2;
   const headerWidthChange = { timestamp: setTimestampHeaderWidth };
+  /** What the list shows under its header. */
+  const body = createMemo(() => {
+    if (forceEmptyState()) return 'empty';
+    if (source.isLoading()) return 'loading';
+    if (source.error()) return 'error';
+    return visibleRows().length === 0 ? 'empty' : 'rows';
+  });
+  // A list with a stored layout scrolls sideways once its columns don't
+  // fit. A width preview on an unmodified list does not: the header would
+  // move mid-drag. A host's scroller is a phone's, which has no columns.
+  const scrollsSideways = () =>
+    tableMode() && chosenColumns.modified() && !props.scrollContainer;
+  const header = () => (
+    <TaskListHeader
+      columns={columns()}
+      tableMode={tableMode()}
+      onColumnWidthChange={headerWidthChange}
+    />
+  );
+  const desktop = () => !isMobile() && !isTouchDevice();
+  // One scroll moves the header with the rows, so the desktop header is then
+  // inside the scroller, pinned above the rows.
+  const pinsHeader = () => desktop() && scrollsSideways() && body() === 'rows';
+  // A key press in the header that stores the first layout (a resize, a
+  // column move) gets a new header in the new place, and the focused control
+  // leaves the page with the old one: the new header's control takes the
+  // focus. The computation runs before the old header is removed, the effect
+  // after the new one is in place.
+  let focusedHeaderControl: HeaderControl | undefined;
+  createComputed(
+    on(
+      pinsHeader,
+      () => {
+        focusedHeaderControl = grid()
+          ? focusedControlOfHeader(grid()!)
+          : undefined;
+      },
+      { defer: true }
+    )
+  );
+  createEffect(
+    on(
+      pinsHeader,
+      () => {
+        const control = focusedHeaderControl;
+        focusedHeaderControl = undefined;
+        if (control && !control.element.isConnected)
+          focusHeaderControl(grid()!, control);
+      },
+      { defer: true }
+    )
+  );
+  // The pinned title shows an edge once the list is scrolled sideways.
+  const [scrolledSideways, setScrolledSideways] = createSignal(false);
+  // The fade masks the scroller's top edge, where a pinned header sits.
+  createScrollTopFade(() =>
+    state.groupBy === 'none' && !pinsHeader() ? viewport() : undefined
+  );
   const [assigningProjectTasks, setAssigningProjectTasks] =
     createSignal<string[]>();
   const tasksById = createMemo(() => {
@@ -575,6 +690,8 @@ export function TaskList(props: TaskListProps) {
           'size-full': !props.scrollContainer,
           'overflow-hidden': !props.scrollContainer,
           'task-list-table': tableMode(),
+          'task-list-sideways': scrollsSideways(),
+          'task-list-scrolled': scrolledSideways(),
         }}
         style={{
           '--task-updated-header-width':
@@ -610,13 +727,7 @@ export function TaskList(props: TaskListProps) {
           }}
         >
           <ListLayoutProvider ref={grid}>
-            <Show when={!isMobile() && !isTouchDevice()}>
-              <TaskListHeader
-                columns={columns()}
-                tableMode={tableMode()}
-                onColumnWidthChange={headerWidthChange}
-              />
-            </Show>
+            <Show when={desktop() && !pinsHeader()}>{header()}</Show>
             <SwipableRowProvider
               container={viewport}
               canSwipeLeft={canCompleteTask}
@@ -625,7 +736,7 @@ export function TaskList(props: TaskListProps) {
               triggerBehavior="spring-back"
             >
               <Switch>
-                <Match when={!forceEmptyState() && source.isLoading()}>
+                <Match when={body() === 'loading'}>
                   <Show
                     when={props.loadingContent !== undefined}
                     fallback={<TaskRowsSkeleton insideList />}
@@ -634,7 +745,7 @@ export function TaskList(props: TaskListProps) {
                   </Show>
                 </Match>
 
-                <Match when={!forceEmptyState() && source.error()}>
+                <Match when={body() === 'error'}>
                   <Show
                     when={props.errorContent !== undefined}
                     fallback={
@@ -656,7 +767,7 @@ export function TaskList(props: TaskListProps) {
                   </Show>
                 </Match>
 
-                <Match when={forceEmptyState() || visibleRows().length === 0}>
+                <Match when={body() === 'empty'}>
                   <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 text-sm text-ink-muted">
                     <Show
                       when={props.emptyContent !== undefined}
@@ -703,7 +814,7 @@ export function TaskList(props: TaskListProps) {
                   </div>
                 </Match>
 
-                <Match when={true}>
+                <Match when={body() === 'rows'}>
                   <ListViewport
                     ref={registerVirtualizer}
                     viewportRef={setViewport}
@@ -714,16 +825,25 @@ export function TaskList(props: TaskListProps) {
                     scrollStart={props.scrollStart}
                     stickyInset={props.stickyInset}
                     touchInset={!props.scrollContainer}
+                    pinnedStart={
+                      <>
+                        <Show when={scrollsSideways()}>
+                          <SidewaysScrollMarker
+                            scroller={viewport()}
+                            onChange={setScrolledSideways}
+                          />
+                        </Show>
+                        <Show when={pinsHeader()}>
+                          <div class="bg-panel">{header()}</div>
+                        </Show>
+                      </>
+                    }
                     start={
                       <>
                         <Show when={isTouchDevice() && !isMobile()}>
-                          <TaskListHeader
-                            columns={columns()}
-                            tableMode={tableMode()}
-                            onColumnWidthChange={headerWidthChange}
-                          />
+                          {header()}
                         </Show>
-                        {props.listStart}
+                        <div class="task-list-pane-cell">{props.listStart}</div>
                       </>
                     }
                     onScroll={() => {
@@ -903,7 +1023,7 @@ export function TaskList(props: TaskListProps) {
                               <div
                                 role="gridcell"
                                 aria-colspan={columnCount()}
-                                class="flex h-8 items-end px-3 pb-1 text-xs font-semibold text-ink-extra-muted"
+                                class="task-list-pane-cell flex h-8 items-end px-3 pb-1 text-xs font-semibold text-ink-extra-muted"
                               >
                                 {section().label}
                               </div>

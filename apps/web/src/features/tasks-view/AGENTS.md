@@ -47,4 +47,4 @@ only `TasksView` mounts saved-view sources, through the shared app GraphQL provi
 
 From `apps/web`:
 - `bun run test src/features/tasks-view`
-- `just test-functional task-tree.spec.ts task-columns.spec.ts` (Tree, Board status change, Display menu, column resize, move)
+- `just test-functional task-tree.spec.ts task-columns.spec.ts task-columns-scroll.spec.ts` (Tree, Board, menu, columns)

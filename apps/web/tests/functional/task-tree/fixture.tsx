@@ -4,6 +4,10 @@
 import '../../../src/index.css';
 import { CreateContextProvider } from '@app/features/command/context/create-context';
 import { TasksControls } from '@app/features/tasks-view/components/TasksControls';
+import {
+  TASK_BUILTIN_COLUMNS,
+  taskPropertyColumnId,
+} from '@app/features/tasks-view/core/task-columns';
 import type { TasksDataSource } from '@app/features/tasks-view/queries/use-tasks-query';
 import { TasksContent } from '@app/features/tasks-view/tasks-content';
 import { TasksViewProvider } from '@app/features/tasks-view/tasks-view-context';
@@ -55,7 +59,7 @@ import { MutationUndoProvider } from '@queries/undo';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createMemo, createRoot, createSignal } from 'solid-js';
 import { render } from 'solid-js/web';
-import { ABSENT_PARENT } from './data';
+import { ABSENT_PARENT, CUSTOM_PROPERTIES } from './data';
 
 // The spec serves the flags a URL stands for (`routeFixtureFlags` in
 // `flags.ts`): `?columns` is a person with the columns flag. `?layout=tree`
@@ -168,6 +172,19 @@ function boardSource(): TasksDataSource {
   };
 }
 
+// `?columns=8` is a stored layout of that many columns: the built-in ones,
+// then the custom properties.
+const columnCount = Number(search.get('columns'));
+const columns =
+  columnCount > 0
+    ? [
+        ...TASK_BUILTIN_COLUMNS.map((column) => ({ id: column.id })),
+        ...CUSTOM_PROPERTIES.map(({ id }) => ({
+          id: taskPropertyColumnId(id),
+        })),
+      ].slice(0, columnCount)
+    : undefined;
+
 // `?columns=0` is a signed-in person with no stored layout, for the columns
 // flag: the device keeps a column layout, and the property definitions are
 // read, only for a signed-in person.
@@ -258,7 +275,11 @@ function TaskTreeFixture() {
                           <MutationUndoProvider>
                             <TagSetsProvider tagSets={() => []}>
                               <TasksViewProvider
-                                initialState={{ layout, groupBy: 'status' }}
+                                initialState={{
+                                  layout,
+                                  groupBy: 'status',
+                                  columns,
+                                }}
                                 sourceFactory={(_state, options) =>
                                   layout === 'board'
                                     ? boardSource()

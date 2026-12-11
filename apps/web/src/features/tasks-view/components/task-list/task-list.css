@@ -70,8 +70,11 @@
 
 /* Tree layout: the ghost of a dragged task is faded, but its drop line keeps
    its full color. So the fade is on the row's cells, and inside the content
-   cell on everything but the drop line's box. */
-.task-drop-ghost .task-grid-row > :not(.task-tree-content),
+   cell on everything but the drop line's box. The checkbox and the content
+   cell are in `.task-pinned-cells`, which is not faded itself: it has no box
+   in most lists, and in a sideways-scrolling list its fill must stay opaque. */
+.task-drop-ghost .task-grid-row > :not(.task-pinned-cells),
+.task-drop-ghost .task-pinned-cells > :not(.task-tree-content),
 .task-drop-ghost .task-tree-content > :not(.task-tree-drop-column) {
   opacity: 0.5;
 }
@@ -88,6 +91,166 @@
 /* A resize must follow the pointer, not ease after it. */
 .task-list-table .task-grid-row.task-grid-icon-creator {
   transition: none;
+}
+
+/* A list with a stored layout scrolls sideways once its columns and the
+   title's 16rem no longer fit: everything in the list's scroller is at least
+   as wide as a row's tracks (`--task-table-tracks-width`, from the list root)
+   plus 1.5rem, the padding at both ends of a row and of the header. The
+   header is in the scroller too, so one scroll moves it with the rows. */
+.task-list-sideways [data-list-viewport] > * {
+  min-width: calc(var(--task-table-tracks-width) + 1.5rem);
+}
+
+/* A cell that spans its row (a group header, a section label, a group's
+   continuation, what a host puts above the rows) keeps the pane's width and
+   stays in view. The pane is the
+   list less its side padding: `px-2`, and `px-3` from 640px. */
+.task-list-sideways .task-list-pane-cell {
+  position: sticky;
+  left: 0;
+  width: calc(100cqw - 1rem);
+}
+
+@container task-list-table (min-width: 640px) {
+  .task-list-sideways .task-list-pane-cell {
+    width: calc(100cqw - 1.5rem);
+  }
+}
+
+/* The checkbox and the title stay at the left edge, over the columns that
+   scroll under them, on the opaque panel behind the list. A row's fill is
+   translucent, so a row's pinned box paints it again over the panel.
+
+   A task row pins one box that holds both cells, `.task-pinned-cells`, and
+   not each cell: Chrome gives every sticky element a compositor layer, and
+   the time of its layer pass in a scroll down grows with their number. The
+   header is one row, so its two cells stick on their own. */
+.task-list-sideways .task-pinned-cells,
+.task-list-sideways .task-grid-row > [data-column='indicator'],
+.task-list-sideways .task-grid-row > [data-column='content'] {
+  position: sticky;
+  left: 0;
+  z-index: 2;
+  /* The row's height, so no scrolled cell shows above or below. */
+  align-self: stretch;
+  background-color: var(--color-panel);
+}
+
+/* The fill a row's state gives it (`data-fill`), for its pinned box. It is
+   registered so that it does not inherit: a variable that inherits restyles
+   every cell in the row at each hover, and so does a rule with the row's
+   `:hover` in front of the box. The grid and the box ask for it by name. */
+@property --task-row-fill {
+  syntax: '<color>';
+  inherits: false;
+  initial-value: transparent;
+}
+
+.task-list-sideways [data-fill='hover']:hover {
+  --task-row-fill: var(--color-list-hover);
+}
+
+.task-list-sideways [data-fill='highlighted'] {
+  --task-row-fill: var(--color-list-highlighted);
+}
+
+.task-list-sideways [data-fill='selected'] {
+  --task-row-fill: var(--color-list-selected);
+}
+
+.task-list-sideways [data-fill='selected-highlighted'] {
+  --task-row-fill: var(--color-list-selected-highlighted);
+}
+
+.task-list-sideways [data-fill] > .task-grid-row,
+.task-list-sideways [data-fill] > .task-grid-row > .task-pinned-cells {
+  --task-row-fill: inherit;
+}
+
+.task-list-sideways .task-pinned-cells {
+  background-image: linear-gradient(
+    var(--task-row-fill),
+    var(--task-row-fill)
+  );
+}
+
+/* The box takes the two cells' tracks and lays them out as the grid did:
+   the checkbox 1rem wide, the title in the rest. */
+.task-list-sideways .task-pinned-cells {
+  display: flex;
+  grid-column: 1 / content-end;
+}
+
+/* A row's first pinned box reaches 0.25rem into the row's padding, where a
+   top-level task's tree caret overhangs the checkbox (one indent step back
+   from the title), so the caret stays whole at the list's edge. The header's
+   checkbox cell reaches as far, so its title stays over the rows' titles. */
+.task-list-sideways .task-pinned-cells,
+.task-list-sideways .task-grid-row > [data-column='indicator'] {
+  margin-inline-start: -0.25rem;
+  padding-inline-start: 0.25rem;
+}
+
+.task-list-sideways .task-pinned-cells > [data-column='indicator'] {
+  flex: none;
+  width: 1rem;
+  height: auto;
+}
+
+.task-list-sideways .task-pinned-cells > [data-column='content'] {
+  flex: 1;
+}
+
+.task-list-sideways .task-pinned-cells > [data-column='content'],
+.task-list-sideways .task-grid-row > [data-column='content'] {
+  display: flex;
+  align-items: center;
+}
+
+/* In the header the title sticks past the checkbox cell's 1.25rem and its
+   own 0.5rem margin, and covers that margin. */
+.task-list-sideways
+  .task-grid-row
+  > [data-column='indicator']
+  + [data-column='content'] {
+  left: 1.75rem;
+}
+
+.task-list-sideways
+  .task-grid-row
+  > [data-column='indicator']
+  + [data-column='content']::before {
+  position: absolute;
+  inset-block: 0;
+  right: 100%;
+  width: 0.5rem;
+  background: inherit;
+  content: '';
+}
+
+/* A hairline at the pinned title's right edge once the list is scrolled
+   sideways. `TaskList` sets the class. */
+.task-list-scrolled .task-pinned-cells,
+.task-list-scrolled .task-grid-row > [data-column='content'] {
+  box-shadow: 1px 0 0 0 var(--color-edge-muted);
+}
+
+/* A pinned title is positioned, so its thread lines and its drop line
+   measure from it and not from the row. They still span the row: its
+   0.125rem of padding above, and for the thread lines everything below, cut
+   at the row's edge. */
+.task-list-sideways .soup-list-entity {
+  overflow-y: clip;
+}
+
+.task-list-sideways .task-tree-rails {
+  top: -0.125rem;
+  bottom: -100vh;
+}
+
+.task-list-sideways .task-tree-drop-column {
+  inset-block: -0.125rem;
 }
 
 /* Other grid hosts hide Created By in medium containers. */

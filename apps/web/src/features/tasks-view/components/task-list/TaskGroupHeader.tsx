@@ -110,7 +110,11 @@ export function TaskGroupHeader(props: {
       role="row"
       class={isWide() ? SOUP_ROW_CLASS.wide : SOUP_ROW_CLASS.narrow}
     >
-      <div role="gridcell" aria-colspan={props.columnCount}>
+      <div
+        role="gridcell"
+        aria-colspan={props.columnCount}
+        class="task-list-pane-cell"
+      >
         {/* Desktop shares the email card's composer chrome: soft shadow in
             light mode, glass rim in dark mode. */}
         <Layer depth={3}>

@@ -106,6 +106,15 @@ vi.stubGlobal(
     disconnect() {}
   }
 );
+// jsdom has no intersections: a list with a layout watches for a sideways
+// scroll, which never happens here.
+vi.stubGlobal(
+  'IntersectionObserver',
+  class {
+    observe() {}
+    disconnect() {}
+  }
+);
 Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
   get(this: HTMLElement) {
     return this.parentElement;
@@ -1235,10 +1244,11 @@ it('redraws no row and no cell for a width preview: the list root changes, and t
   ]);
   const { attributes, built } = changes.stop();
   expect(built).toEqual([]);
-  expect(attributes.filter((change) => change.on === 'list')).toEqual([
-    { on: 'list', name: 'style' },
-    { on: 'list', name: 'style' },
-  ]);
+  // Each preview sets two variables on the root: the column's width, and
+  // the width of the whole table.
+  expect(attributes.filter((change) => change.on === 'list')).toEqual(
+    Array(4).fill({ on: 'list', name: 'style' })
+  );
   expect(attributes.filter((change) => change.on !== 'list')).toEqual([
     { on: 'dueDate resize handle', name: 'aria-valuenow' },
     { on: 'dueDate resize handle', name: 'aria-valuenow' },
@@ -1338,6 +1348,21 @@ it('takes no dropped column on the title: no insertion line, and the order stays
 
   expect(landing).toBeNull();
   expect(list.storedColumns()).toEqual(stored);
+});
+
+it('keeps the focus on a resize handle whose Right key sets the layout of an unmodified list', async () => {
+  await setTaskColumnsFlag(true);
+  const list = await mountTaskList(FAMILY, 'tree');
+  expect(list.storedColumns()).toBeUndefined();
+  list.view.getByRole('separator', { name: 'Resize Due date' }).focus();
+
+  fireEvent.keyDown(document.activeElement!, { key: 'ArrowRight' });
+
+  expect(list.storedColumns()).toBeDefined();
+  // The header moved into the scroller: the new header's handle has the focus.
+  expect(document.activeElement).toBe(
+    list.view.getByRole('separator', { name: 'Resize Due date' })
+  );
 });
 
 it('moves the focused column one place on Alt+Right and keeps the focus, which sets the layout of an unmodified list', async () => {
