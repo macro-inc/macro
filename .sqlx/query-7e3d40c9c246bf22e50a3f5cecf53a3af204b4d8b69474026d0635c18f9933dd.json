@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT record_type, record_id FROM crm_removed_records copy\n               WHERE removal_id = $1\n                 AND NOT EXISTS (SELECT 1 FROM crm_companies c WHERE c.id = copy.record_id)\n                 AND NOT EXISTS (SELECT 1 FROM crm_contacts c WHERE c.id = copy.record_id)\n               ORDER BY record_type, record_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "record_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "record_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "7e3d40c9c246bf22e50a3f5cecf53a3af204b4d8b69474026d0635c18f9933dd"
+}

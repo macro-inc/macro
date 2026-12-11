@@ -3,9 +3,10 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+#[cfg(feature = "trash_purge")]
+use super::helpers::purge_trash;
 use super::helpers::{insert_company, insert_company_alias};
 use crate::companies_repo::CompaniesRepositoryImpl;
-use crate::crm_trash::purge_expired_removals;
 use crm_core::email_rules::{EmailInclusionRule, EmailRuleSet};
 use crm_core::mailbox_removal::{
     RemovalCommand, RemovalError, RemovalKind, RemovalScope, RemovedRecord, SharedMailbox,
@@ -867,6 +868,7 @@ async fn a_merge_of_the_owners_rule_records_leaves_an_admin_stop_standing(pool: 
     assert_eq!(repo.standing_admin_stop(TEAM, &kims).await.unwrap(), None);
 }
 
+#[cfg(feature = "trash_purge")]
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures("fixtures/mailbox_removal.sql")
@@ -883,10 +885,7 @@ async fn the_trash_deletes_a_removal_for_good_once_its_time_is_over(pool: PgPool
         .unwrap()
         .removal_id
         .unwrap();
-    assert_eq!(
-        purge_expired_removals(&pool, Utc::now(), 10).await.unwrap(),
-        0
-    );
+    assert_eq!(purge_trash(&pool, Utc::now()).await.purged, 0);
     sqlx::query!(
         "UPDATE crm_record_removals SET purge_after = now() - interval '1 minute' WHERE id = $1",
         removal_id,
@@ -894,10 +893,7 @@ async fn the_trash_deletes_a_removal_for_good_once_its_time_is_over(pool: PgPool
     .execute(&pool)
     .await
     .unwrap();
-    assert_eq!(
-        purge_expired_removals(&pool, Utc::now(), 10).await.unwrap(),
-        1
-    );
+    assert_eq!(purge_trash(&pool, Utc::now()).await.purged, 1);
     let copies = sqlx::query_scalar!(
         r#"SELECT count(*) AS "n!" FROM crm_removed_records WHERE removal_id = $1"#,
         removal_id,

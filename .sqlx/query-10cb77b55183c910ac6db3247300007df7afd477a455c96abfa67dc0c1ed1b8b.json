@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM notification WHERE event_item_type = $1 AND event_item_id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "10cb77b55183c910ac6db3247300007df7afd477a455c96abfa67dc0c1ed1b8b"
+}

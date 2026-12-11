@@ -18,8 +18,8 @@ Part of Notifications: adapters behind the `notification_core` ports, one file p
 - `kafka_realtime`: Kafka-backed realtime notification delivery.
 - `websocket`: Uses `connection_gateway_client`.
 - `last_online_checker`: Implementation of [LastOnlineChecker] that delegates to [LastOnlineService].
-- `merge`: Notifications follow a merged entity to the one that stays.
-- also: `message_receipt_repository`, `mobile`, `notification_events`, `push_notification_checker`, `push_notification_event_queue`, `queue`, `rate_limit`, `repository`, `retention`, `section_settings`, `sns_endpoint`, `user_existence_checker`, `withdrawal`
+- `merge`: Notifications follow a merged entity to the kept one.
+- also: `message_receipt_repository`, `mobile`, `notification_events`, `push_notification_checker`, `push_notification_event_queue`, `queue`, `rate_limit`, `removal`, `repository`, `retention`, `section_settings`, `sns_endpoint`, `user_existence_checker`, `withdrawal`
 
 ## Start here
 

@@ -7,3 +7,5 @@
 pub mod merge;
 #[cfg(feature = "postgres")]
 pub mod pg_favorites_repo;
+#[cfg(feature = "postgres")]
+pub mod removal;

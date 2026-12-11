@@ -345,7 +345,8 @@ pub async fn removal<
 /// Put records from the Trash back under their own ids: every record of the
 /// removal, or the ones named. A company comes back with its people, and a
 /// person with their company. A record whose domain or address the CRM holds
-/// again is left out and leaves the Trash.
+/// again is left out: a mailbox removal's leaves the Trash, a deletion's stays
+/// in it.
 #[utoipa::path(
     post,
     path = "/crm/trash/{removal_id}/restore",

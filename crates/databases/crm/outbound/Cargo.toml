@@ -13,7 +13,9 @@ call_link = ["dep:call_core", "dep:macro_event_broker_core", "crm_core/call_link
 default = ["ai_tools", "call_link", "lookup", "crm_core/default"]
 lookup = []
 search = ["crm_core/search"]
-# The CRM Trash's expiry, for the deleted-item poller. Pulls only sqlx.
+# The CRM Trash's expiry, for the deleted-item poller, with what it deletes
+# alongside the records.
+trash_purge = ["dep:entity_kind", "dep:favorites_outbound", "dep:notification_outbound", "favorites_outbound/postgres"]
 
 [dependencies]
 image = { workspace = true, optional = true }
@@ -80,6 +82,7 @@ feature_flags_core = { workspace = true, features = ["test-utils"] }
 ai_toolset = { workspace = true }
 crm_inbound = { workspace = true, default-features = false }
 entity_access_outbound = { workspace = true, default-features = true }
+macro_event_broker_core = { workspace = true, default-features = false }
 macro_db_migrator = { workspace = true }
 macro_user_id = { workspace = true }
 rootcause = { workspace = true }

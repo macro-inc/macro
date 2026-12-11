@@ -15,7 +15,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `thread_exclusions`: Remote rollout gate for owner thread-exclusion writes.
 - `record_visibility`: Primary-backed owner/provenance facts and visibility gate.
 - `unfurl_resolver`, `company_logo_images`: Metadata resolver and logo uploads/proxy imports.
-- `crm_trash`: The CRM Trash's expiry.
+- `crm_trash`: The CRM Trash's expiry (`trash_purge`).
 - `record_merge`: Merges across every owner of rows that name the merged records.
 - `pipelines`: Atomic pipeline storage over the databases domain writer.
 - `email_rule_discovery`: Bounded live rule discovery for readers and owner authoring.

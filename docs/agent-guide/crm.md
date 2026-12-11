@@ -1359,7 +1359,7 @@ and the Team companies' domains a block may take; `POST /crm/record-deletions`
 with `blockDomains` adds those domains to the blocked domains, tagged with the
 deletion. One deletion takes at most 5,000 companies and people, the companies'
 people included (`deletion_too_large`). Pipeline entries naming a deleted record
-stay in their pipelines. Only `team_crm_settings.delete_records_role` (admins
+stay in their pipelines while it is in the Trash. Only `team_crm_settings.delete_records_role` (admins
 and owners by default) deletes or restores a deletion. Restore lifts the blocks
 of the companies it brings back; purge keeps the rest as ordinary blocks, and
 blocking the domain explicitly clears the tag. A deleted record CRM has again by
@@ -1371,6 +1371,16 @@ the Trash under `crm_company_removed` / `crm_contact_removed` (readers treat
 those as no parent), comes back with the record, and is deleted with its
 mentions once the Trash copy goes. The Trash lists a deletion as **Deleted by**
 its author.
+
+The deleted-item poller purges an expired removal in its own transaction
+(`crm_outbound::crm_trash`, feature `trash_purge`). For each copy CRM has no
+record of under its id, it deletes the pipeline rows whose primary cell names
+only purged records, trashed pipelines' included, through the databases write
+path as the removal's author, with merge's lock order (pipelines `FOR SHARE`,
+then tables). Then it deletes the record's own property values, every favorite
+and notification of it, and the removal itself. Other items' references to the
+record stay and read as unavailable. A removal that fails waits for the next run
+without holding up the rest.
 
 ### Exclude one thread from CRM
 

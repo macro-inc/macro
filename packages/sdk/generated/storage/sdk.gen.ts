@@ -2775,7 +2775,8 @@ export class Sdk extends HeyApiClient {
      * Put records from the Trash back under their own ids: every record of the
      * removal, or the ones named. A company comes back with its people, and a
      * person with their company. A record whose domain or address the CRM holds
-     * again is left out and leaves the Trash.
+     * again is left out: a mailbox removal's leaves the Trash, a deletion's stays
+     * in it.
      */
     public restoreCrmTrashRecords<ThrowOnError extends boolean = false>(options: Options<RestoreCrmTrashRecordsData, ThrowOnError>): RequestResult<RestoreCrmTrashRecordsResponses, RestoreCrmTrashRecordsErrors, ThrowOnError> {
         return (options.client ?? this.client).post<RestoreCrmTrashRecordsResponses, RestoreCrmTrashRecordsErrors, ThrowOnError>({

@@ -28,6 +28,8 @@ pub mod property_option_queries;
 pub mod query_error;
 /// Property values and references that follow a merged record.
 pub mod record_merge;
+/// The values a record deleted for good held itself.
+pub mod record_removal;
 pub mod tag_promotion_queries;
 #[cfg(test)]
 mod tag_promotion_test;

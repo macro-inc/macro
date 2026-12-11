@@ -28,8 +28,9 @@ export interface DeletionPreview {
 sync does not add them again. */
   domains: string[];
   /**
-   * Pipelines with an entry for one of them. Deleting the records leaves
-the entries in their pipelines.
+   * Pipelines with an entry for one of them. The entries wait in their
+pipelines while the records are in the Trash, and go when it deletes
+them for good.
    * @minimum 0
    */
   pipelines: number;

@@ -2,8 +2,9 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
 use uuid::Uuid;
 
+#[cfg(feature = "trash_purge")]
+use super::helpers::purge_trash;
 use crate::companies_repo::CompaniesRepositoryImpl;
-use crate::crm_trash::purge_expired_removals;
 use crm_core::mailbox_removal::{
     RemovalError, RemovalKind, RemovalScope, RemovedRecord, RestoreConflict, RestoreConflictReason,
     deletion::{DeletionCommand, DeletionSet, MAX_DELETE_CASCADE},
@@ -299,6 +300,7 @@ async fn an_explicit_block_of_the_same_domain_outlives_the_deletions_restore(poo
     );
 }
 
+#[cfg(feature = "trash_purge")]
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures("fixtures/mailbox_removal.sql")
@@ -311,7 +313,7 @@ async fn a_purged_deletions_blocks_stay_as_ordinary_blocks(pool: PgPool) {
         .await
         .unwrap();
     let later = chrono::Utc::now() + chrono::Duration::days(31);
-    assert_eq!(purge_expired_removals(&pool, later, 10).await.unwrap(), 1);
+    assert_eq!(purge_trash(&pool, later).await.purged, 1);
     assert_eq!(
         blocks(&pool).await,
         [
@@ -463,6 +465,7 @@ async fn a_deletion_keeps_its_records_discussions_in_the_trash_and_a_restore_bri
     assert_eq!((state(&pool).await, discussions(&pool).await), before);
 }
 
+#[cfg(feature = "trash_purge")]
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures("fixtures/mailbox_removal.sql")
@@ -477,7 +480,7 @@ async fn a_purge_deletes_the_parked_discussions_with_the_mentions_in_them(pool: 
         .unwrap();
 
     let later = chrono::Utc::now() + chrono::Duration::days(31);
-    assert_eq!(purge_expired_removals(&pool, later, 10).await.unwrap(), 1);
+    assert_eq!(purge_trash(&pool, later).await.purged, 1);
     assert_eq!(
         message_parents(&pool).await,
         [(CONTACT_NOTE, "crm_contact".to_owned())]

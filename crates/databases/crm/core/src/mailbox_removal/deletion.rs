@@ -79,8 +79,9 @@ pub struct DeletionPreview {
     pub companies: u32,
     /// People that would be deleted, those of deleted companies included.
     pub contacts: u32,
-    /// Pipelines with an entry for one of them. Deleting the records leaves
-    /// the entries in their pipelines.
+    /// Pipelines with an entry for one of them. The entries wait in their
+    /// pipelines while the records are in the Trash, and go when it deletes
+    /// them for good.
     pub pipelines: u32,
     /// Records with a discussion, which waits in the Trash with them.
     pub discussions: u32,

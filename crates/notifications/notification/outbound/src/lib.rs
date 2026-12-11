@@ -39,6 +39,8 @@ pub mod push_notification_checker;
 pub mod push_notification_event_queue;
 pub mod queue;
 pub mod rate_limit;
+/// Notifications about an entity deleted for good.
+pub mod removal;
 pub mod repository;
 pub mod retention;
 /// PostgreSQL storage for users' Chat section notification settings.

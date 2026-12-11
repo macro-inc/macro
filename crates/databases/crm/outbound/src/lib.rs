@@ -29,7 +29,12 @@ pub mod thread_exclusions;
 pub mod unfurl_resolver;
 
 /// The CRM Trash's expiry.
+#[cfg(feature = "trash_purge")]
 pub mod crm_trash;
+
+/// Locks on Macro database tables a CRM write changes.
+#[cfg(any(feature = "merge", feature = "trash_purge"))]
+mod database_locks;
 
 /// Merges across every owner of rows that name the merged records.
 #[cfg(feature = "merge")]

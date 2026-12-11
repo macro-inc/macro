@@ -17,6 +17,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `property_option_queries`: Property option query helpers.
 - `query_error`: Typed failures of the property queries that transactional writers compose.
 - `record_merge`: Property values and references that follow a merged record.
+- `record_removal`: The values a record deleted for good held itself.
 - `tag_promotion_queries`: Queries that move a personal label into a team tag set.
 - also: `task_property_queries`, `whole_day_dates`, `database_definition_writer`, `database_cell_writer`, `database_option_writer`
 

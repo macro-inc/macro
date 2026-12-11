@@ -23231,7 +23231,7 @@ export const previewCrmRecordDeletionResponse = zod
       .number()
       .min(previewCrmRecordDeletionResponsePipelinesMin)
       .describe(
-        'Pipelines with an entry for one of them. Deleting the records leaves\nthe entries in their pipelines.'
+        'Pipelines with an entry for one of them. The entries wait in their\npipelines while the records are in the Trash, and go when it deletes\nthem for good.'
       ),
     revision: zod
       .string()
@@ -23652,7 +23652,8 @@ export const getCrmTrashRemovalResponse = zod
  * @summary Put records from the Trash back under their own ids: every record of the
 removal, or the ones named. A company comes back with its people, and a
 person with their company. A record whose domain or address the CRM holds
-again is left out and leaves the Trash.
+again is left out: a mailbox removal's leaves the Trash, a deletion's stays
+in it.
  */
 export const restoreCrmTrashRecordsParams = zod.object({
   removal_id: zod.uuid().describe('The removal'),

@@ -14923,7 +14923,7 @@
     "/crm/trash/{removal_id}/restore": {
       "post": {
         "tags": ["crm::inbound::mailbox_removal"],
-        "summary": "Put records from the Trash back under their own ids: every record of the\nremoval, or the ones named. A company comes back with its people, and a\nperson with their company. A record whose domain or address the CRM holds\nagain is left out and leaves the Trash.",
+        "summary": "Put records from the Trash back under their own ids: every record of the\nremoval, or the ones named. A company comes back with its people, and a\nperson with their company. A record whose domain or address the CRM holds\nagain is left out: a mailbox removal's leaves the Trash, a deletion's stays\nin it.",
         "operationId": "restore_crm_trash_records",
         "parameters": [
           {
@@ -50650,7 +50650,7 @@
           "pipelines": {
             "type": "integer",
             "format": "int32",
-            "description": "Pipelines with an entry for one of them. Deleting the records leaves\nthe entries in their pipelines.",
+            "description": "Pipelines with an entry for one of them. The entries wait in their\npipelines while the records are in the Trash, and go when it deletes\nthem for good.",
             "minimum": 0
           },
           "revision": {

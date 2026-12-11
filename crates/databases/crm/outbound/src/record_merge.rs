@@ -44,6 +44,8 @@ use {
 
 use messages_outbound::record_merge::MergedParent;
 
+use crate::database_locks::lock_tables;
+
 use super::companies_repo::{
     CompaniesRepositoryImpl, MemberRules,
     contact_merge::{ContactMergeState, MergeContact},
@@ -995,7 +997,7 @@ async fn lock_database_cells(
         }
         // A database's row before its tables', as its writers take them: the
         // write path holds it FOR SHARE, and a table delete FOR UPDATE.
-        lock_tables(conn, &missing).await?;
+        lock_tables(conn, &missing).await.map_err(db)?;
         locked.extend(missing);
         locked.sort_unstable();
     }
@@ -1044,37 +1046,13 @@ async fn lock_pipelines_holding(
         .fetch_all(&mut *conn)
         .await
         .map_err(db)?;
-        lock_tables(conn, &tables).await?;
+        lock_tables(conn, &tables).await.map_err(db)?;
         locked.extend(missing);
         locked.sort_unstable();
         locked_tables.extend(tables);
         locked_tables.sort_unstable();
     }
     Err(CrmError::Contended.into())
-}
-
-/// Lock `tables` as their writers do: each database's row FOR SHARE, in id
-/// order, then the tables' version rows FOR UPDATE, which every writing
-/// batch holds until it commits.
-async fn lock_tables(conn: &mut PgConnection, tables: &[Uuid]) -> Result<(), MergeError> {
-    if tables.is_empty() {
-        return Ok(());
-    }
-    sqlx::query_scalar!(
-        "SELECT id FROM databases WHERE id = ANY(SELECT database_id FROM database_tables WHERE id = ANY($1)) ORDER BY id FOR SHARE",
-        tables,
-    )
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(db)?;
-    sqlx::query_scalar!(
-        "SELECT id FROM database_tables WHERE id = ANY($1) ORDER BY id FOR UPDATE",
-        tables,
-    )
-    .fetch_all(&mut *conn)
-    .await
-    .map_err(db)?;
-    Ok(())
 }
 
 /// Whether `scope`'s actor is still an admin or owner of the team, read in

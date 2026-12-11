@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT DISTINCT p.id AS \"pipeline_id!\", p.database_id AS \"database_id!\",\n                  r.table_id AS \"table_id!\", r.id AS \"row_id!\", ep.values AS \"values!\"\n           FROM UNNEST($1::text[]) AS record(id)\n           CROSS JOIN LATERAL (\n               SELECT ep.entity_id, ep.property_definition_id, ep.values FROM entity_properties ep\n               WHERE ep.entity_type = 'DATABASE_ROW'\n                 AND ep.values ->> 'type' = 'EntityReference'\n                 AND ep.values -> 'value' @> jsonb_build_array(jsonb_build_object('entity_id', record.id))\n               OFFSET 0\n           ) ep\n           JOIN database_rows r\n             ON r.id = (CASE\n                 WHEN ep.entity_id ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'\n                 THEN ep.entity_id\n             END)::uuid\n           JOIN crm_pipeline_entities p ON p.table_id = r.table_id\n           JOIN database_columns c\n             ON c.id = p.primary_column_id\n            AND c.table_id = r.table_id\n            AND c.property_definition_id = ep.property_definition_id\n           ORDER BY \"pipeline_id!\", \"row_id!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pipeline_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "database_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "table_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "row_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "values!",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "70cc21af4cfbc05dca89bf25fc784a12710a8c98f7037a6cce3728cf7d6acfe0"
+}

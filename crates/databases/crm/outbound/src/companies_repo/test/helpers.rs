@@ -143,3 +143,24 @@ pub(super) async fn count_companies_for_domain(
     .await?;
     Ok(count)
 }
+
+/// Run the CRM Trash purge as the deleted-item poller does, over the real
+/// databases write path, as of `now`.
+#[cfg(feature = "trash_purge")]
+pub(crate) async fn purge_trash(
+    pool: &PgPool,
+    now: chrono::DateTime<chrono::Utc>,
+) -> crate::crm_trash::PurgeReport {
+    let access = std::sync::Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
+        entity_access_outbound::PgAccessRepository::new(pool.clone()),
+    ));
+    let databases = databases_outbound::wiring::build_service(
+        pool.clone(),
+        access,
+        databases_outbound::gateway_event_publisher::NoOpTableEventPublisher,
+        macro_event_broker_core::NoopMacroEventBroker,
+    );
+    crate::crm_trash::CrmTrashPurge::new(pool.clone(), databases)
+        .purge_expired(now, 10)
+        .await
+}
