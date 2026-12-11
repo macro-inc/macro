@@ -83,13 +83,9 @@ pub struct IntegrationAnalytics {
 impl IntegrationAnalytics {
     /// PostHog analytics when `POSTHOG_API_KEY` is set, attributing each event
     /// to the user's team; otherwise analytics that record nothing.
-    pub fn from_config(config: &Config, db: &PgPool) -> Self {
-        let analytics = ProductAnalytics::new(
-            config.posthog_api_key.value(),
-            config.posthog_host.value(),
-            config.environment,
-            db,
-        );
+    pub fn from_config(config: &Config, url: service_urls::PosthogUrl, db: &PgPool) -> Self {
+        let analytics =
+            ProductAnalytics::new(config.posthog_api_key.value(), url, config.environment, db);
         if !analytics.is_enabled() {
             tracing::info!("POSTHOG_API_KEY unset; integration analytics disabled");
         }

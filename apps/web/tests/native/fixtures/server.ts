@@ -6,6 +6,7 @@ import type {
   GraphqlEmailExpr,
   SoupInput,
 } from '../../../src/lib/service-clients/service-storage/graphql/generated/graphql';
+import { flagPigAnswer, suiteFlags } from '../../flagpig-fake';
 import { bootstrapResponses } from './bootstrap';
 import capsules from './filter-capsules.json';
 import {
@@ -16,6 +17,7 @@ import {
   PEOPLE,
   TIMESTAMP,
 } from './filter-corpus';
+import { NATIVE_FLAGS } from './flags';
 import { accounts, fixtureId, mail, USER_ID } from './mail';
 
 const schema = buildSchema(
@@ -61,6 +63,9 @@ function storedTimeZone(
   if (!change) return null;
   return { timeZone: change, source: 'setting' };
 }
+
+/** The stack's flagPig, which the app reads at `/flagpig` on this origin. */
+const FLAGS = suiteFlags(NATIVE_FLAGS, true);
 
 export type RequestRecord = {
   method: string;
@@ -333,6 +338,8 @@ export function startFixtureServer(port = 0, filterMatrix = false) {
       requests.push(record);
       try {
         if (path === '/health') return json({ ok: true });
+        const flags = flagPigAnswer(path, FLAGS);
+        if (flags) return json(flags.body, flags.status);
         if (
           [
             '/websocket',

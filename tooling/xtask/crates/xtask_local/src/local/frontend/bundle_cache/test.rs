@@ -1,4 +1,5 @@
 use super::*;
+use crate::local::flagpig::FlagsSource;
 
 /// A throwaway repository with one tracked frontend file, one gitignored wasm
 /// package and one ignored `node_modules` file.
@@ -93,6 +94,26 @@ fn key_follows_sources_wasm_and_env_on_disk() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A bundle reads flags from flagPig or PostHog, so the source is in its key.
+#[test]
+fn the_flag_source_is_part_of_the_bundle_and_its_key() {
+    let source = |cmd: &Command| {
+        cmd.get_envs()
+            .find(|(name, _)| *name == "VITE_FEATURE_FLAGS_SOURCE")
+            .and_then(|(_, value)| value)
+            .map(|value| value.to_string_lossy().into_owned())
+    };
+    let flagpig =
+        super::super::static_build_command(crate::local::Mode::Local, FlagsSource::Flagpig);
+    let posthog =
+        super::super::static_build_command(crate::local::Mode::Local, FlagsSource::Posthog);
+    assert_eq!(source(&flagpig).as_deref(), Some("flagpig"));
+    assert_eq!(source(&posthog).as_deref(), Some("posthog"));
+    let dir = repo("flag-source");
+    assert_ne!(key(&dir, &flagpig).unwrap(), key(&dir, &posthog).unwrap());
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 /// A local stack's bundle takes the session-code handoff for SSO, and
 /// `run_dev`'s doesn't, so a bundle built without `VITE_LOCAL_STACK` must never
 /// be staged for a local stack, or the other way round.
@@ -104,15 +125,19 @@ fn only_local_stack_bundles_carry_the_local_stack_flag_in_their_key() {
             .and_then(|(_, value)| value)
             .map(|value| value.to_string_lossy().into_owned())
     };
-    let local = super::super::static_build_command(crate::local::Mode::Local);
+    let local = super::super::static_build_command(crate::local::Mode::Local, FlagsSource::Flagpig);
     assert_eq!(flag(&local).as_deref(), Some("true"));
     assert_eq!(
-        flag(&super::super::static_build_command(crate::local::Mode::Dev)),
+        flag(&super::super::static_build_command(
+            crate::local::Mode::Dev,
+            FlagsSource::Posthog
+        )),
         None
     );
 
     let dir = repo("local-stack");
-    let mut unflagged = super::super::static_build_command(crate::local::Mode::Local);
+    let mut unflagged =
+        super::super::static_build_command(crate::local::Mode::Local, FlagsSource::Flagpig);
     unflagged.env_remove("VITE_LOCAL_STACK");
     assert_ne!(
         key(&dir, &local).unwrap(),

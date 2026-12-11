@@ -19,14 +19,15 @@ use {
 use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
 
 /// The flag that sends a user's runs through the host's forwarder.
-pub const EGRESS_PROXY_FLAG: &str = "enable-code-execution-egress-proxy";
+pub const EGRESS_PROXY_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_CODE_EXECUTION_EGRESS_PROXY;
 
 /// How a user's runs reach the SDK hosts: through the host's forwarder when
 /// [`EGRESS_PROXY_FLAG`] is on for them, else directly. Fail-closed: with no
 /// flag client, or when their flags can't be read, runs go directly, as
 /// before.
 #[derive(Clone)]
-pub struct EgressRollout<Flags = feature_flags_outbound::posthog::PostHogFeatureFlags> {
+pub struct EgressRollout<Flags = feature_flags_outbound::FeatureFlagsClient> {
     flags: Option<Flags>,
     /// Each user's answer for a while, so a run doesn't wait on PostHog: a
     /// read for [`EGRESS_FLAG_TTL`], a failed one (direct) for

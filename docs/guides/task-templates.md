@@ -8,9 +8,8 @@ revision guards, calendar arithmetic, and reusable field configuration live in
 
 ## Rollout
 
-The web composer uses the PostHog flag `enable-task-templates`, enabled by default
-in development. `VITE_ENABLE_TASK_TEMPLATES=true` or `false` overrides it locally;
-other builds defer to PostHog. Until the flag resolves, template controls and
+The web composer uses the PostHog flag `enable-task-templates`; locally, set it
+in the stack's flagPig dashboard. Until the flag resolves, template controls and
 recovery stay inactive while ordinary task creation remains available. Turning
 the flag off hides desktop and touch template controls, stops template actions,
 and pauses template editing without discarding the task draft or template buffer.

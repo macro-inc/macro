@@ -5,7 +5,7 @@
 //! every open client within [`FLAG_TTL`] of a flip, hidden tabs and dev
 //! builds (where the client flag is forced on) included.
 
-use macro_env::Environment;
+use feature_flags_core::FlagRefresh;
 use std::time::Duration;
 use tokio::sync::Mutex;
 use tokio::time::Instant;
@@ -15,55 +15,46 @@ use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags
 mod test;
 
 /// The PostHog flag that turns the streamed sync off.
-pub(crate) const DISABLE_FLAG: &str = "disable-soup-sync-stream";
+pub(crate) const DISABLE_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::DISABLE_SOUP_SYNC_STREAM;
 
 /// The stable distinct id the flag is evaluated for: one decision for every
 /// task.
 const FLAG_CONTEXT: ServiceContext = ServiceContext::new("document-storage-service");
 
-/// How long one read of the flag is used: one PostHog request per task per
-/// this long, none per stream.
+/// How long one read of the flag is used, unless a [`FlagRefresh`] says
+/// otherwise: one PostHog request per task per this long, none per stream.
 const FLAG_TTL: Duration = Duration::from_secs(30);
 
-/// Whether the streamed sync is switched off.
-pub(crate) enum SyncStreamSwitch<F> {
-    /// Never off: a local stack has no PostHog project.
-    On,
-    /// Read from the flag, cached for [`FLAG_TTL`]. A failed read leaves
-    /// streams on.
-    Flag {
-        flags: F,
-        /// The last read and when it was made.
-        last: Mutex<Option<(Instant, bool)>>,
-    },
+/// Whether the streamed sync is switched off: read from the flag, cached for
+/// [`FLAG_TTL`]. A failed read leaves streams on.
+pub(crate) struct SyncStreamSwitch<F> {
+    flags: F,
+    ttl: Duration,
+    /// The last read and when it was made.
+    last: Mutex<Option<(Instant, bool)>>,
 }
 
 impl<F: ServiceFeatureFlags> SyncStreamSwitch<F> {
-    /// Never off in a local stack; elsewhere read from `flags`.
-    pub(crate) fn new(environment: Environment, flags: F) -> Self {
-        match environment {
-            Environment::Local => Self::On,
-            Environment::Develop | Environment::Production => Self::Flag {
-                flags,
-                last: Mutex::new(None),
-            },
+    /// Read from `flags`, re-read as `refresh` says.
+    pub(crate) fn new(flags: F, refresh: FlagRefresh) -> Self {
+        Self {
+            flags,
+            ttl: refresh.or(FLAG_TTL),
+            last: Mutex::new(None),
         }
     }
 
     /// Whether streams are refused now.
     pub(crate) async fn disabled(&self) -> bool {
-        let (flags, last) = match self {
-            Self::On => return false,
-            Self::Flag { flags, last } => (flags, last),
-        };
         // Held across the read, so concurrent stream starts wait for one read.
-        let mut last = last.lock().await;
+        let mut last = self.last.lock().await;
         if let Some((at, disabled)) = *last
-            && at.elapsed() < FLAG_TTL
+            && at.elapsed() < self.ttl
         {
             return disabled;
         }
-        let disabled = read(flags).await;
+        let disabled = read(&self.flags).await;
         *last = Some((Instant::now(), disabled));
         disabled
     }
@@ -74,7 +65,7 @@ impl<F: ServiceFeatureFlags> SyncStreamSwitch<F> {
 #[tracing::instrument(
     name = "soup.sync_stream.switch_read",
     skip_all,
-    fields(feature_flag.key = DISABLE_FLAG, feature_flag.enabled = tracing::field::Empty)
+    fields(feature_flag.key = DISABLE_FLAG.key(), feature_flag.enabled = tracing::field::Empty)
 )]
 async fn read<F: ServiceFeatureFlags>(flags: &F) -> bool {
     let disabled = match flags.load_service(FLAG_CONTEXT).await {

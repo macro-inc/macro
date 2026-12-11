@@ -287,7 +287,7 @@ async fn connection_providers(
                     .await
                     .inspect_err(|_| tracing::warn!("IMAP connection rollout unavailable"))
                     .is_ok_and(|snapshot| {
-                        snapshot.is_enabled(email_types::service::link::IMAP_CONNECTIONS_FLAG)
+                        snapshot.is_enabled(feature_flags_core::flags::ENABLE_IMAP_CONNECTIONS)
                     }),
                 None => false,
             }

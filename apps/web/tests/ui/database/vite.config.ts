@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, mergeConfig } from 'vite';
 import { createAppViteConfig } from '../../../vite.base.ts';
+import { fakeFlagPig } from '../../flagpig-fake';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const appConfig = createAppViteConfig();
@@ -9,6 +10,7 @@ const appConfig = createAppViteConfig();
 // cold dev server bundles every dependency before the first load.
 export default defineConfig(async (env) =>
   mergeConfig(await appConfig(env), {
+    plugins: [fakeFlagPig()],
     cacheDir: `${directory}.vite`,
     optimizeDeps: {
       entries: [

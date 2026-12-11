@@ -10,10 +10,15 @@ fn stack_frontend_uses_same_origin_with_an_instance_specific_server_target() {
         Instance::derive(Some("other-dev"), Some(20300)).unwrap(),
     ] {
         for mode in [Mode::Local, Mode::Dev] {
-            let env: std::collections::HashMap<_, _> = dev_env(&instance, mode, true)
-                .unwrap()
-                .into_iter()
-                .collect();
+            let env: std::collections::HashMap<_, _> = dev_env(
+                &instance,
+                mode,
+                true,
+                FlagsSource::resolve(mode, None).unwrap(),
+            )
+            .unwrap()
+            .into_iter()
+            .collect();
             assert_eq!(
                 env["MACRO_LOCAL_HOSTNAME"],
                 super::super::tls::hostname().unwrap()
@@ -34,17 +39,25 @@ fn stack_frontend_uses_same_origin_with_an_instance_specific_server_target() {
             } else {
                 assert!(!env.contains_key("VITE_AI_EDITING_WORKER_URL"));
             }
+            let flags = if mode == Mode::Local {
+                "flagpig"
+            } else {
+                "posthog"
+            };
+            assert_eq!(env["VITE_FEATURE_FLAGS_SOURCE"], flags);
             if mode == Mode::Local {
                 assert_eq!(env["VITE_LOCAL_STACK"], "true");
             } else {
                 assert!(!env.contains_key("VITE_LOCAL_STACK"));
             }
         }
-        let env: std::collections::HashMap<_, _> = dev_env(&instance, Mode::Local, false)
-            .unwrap()
-            .into_iter()
-            .collect();
+        let env: std::collections::HashMap<_, _> =
+            dev_env(&instance, Mode::Local, false, FlagsSource::Posthog)
+                .unwrap()
+                .into_iter()
+                .collect();
         assert_eq!(env["VITE_ENABLE_BROWSER_OTEL"], "false");
+        assert_eq!(env["VITE_FEATURE_FLAGS_SOURCE"], "posthog");
         assert!(!env.contains_key("VITE_OTEL_EXPORTER_URL"));
     }
 }

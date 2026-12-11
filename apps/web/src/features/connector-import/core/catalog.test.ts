@@ -18,7 +18,7 @@ const flagged = {
     provider.appSlug === 'hubspot'
       ? {
           ...provider,
-          flag: { key: 'enable-example-import', override: undefined },
+          flag: { key: 'enable-asana-import' as const, override: undefined },
         }
       : provider
   ),

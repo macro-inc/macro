@@ -12,6 +12,8 @@ vi.mock('@app/lib/analytics', () => ({
         if (options?.send_event !== false) exposures.push(key);
         return true;
       },
+      onFeatureFlags: () => () => {},
+      getFeatureFlagPayload: () => undefined,
     },
   },
 }));

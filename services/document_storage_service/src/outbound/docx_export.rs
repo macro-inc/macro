@@ -9,7 +9,7 @@ use documents_core::docx_export::{DocxExportStore, DocxLiveCopy, LiveBuild, Uplo
 use documents_core::docx_live::room_docx;
 use documents_core::ports::DocxLiveFlag;
 use documents_outbound::docx_live_flag::FlaggedDocxLive;
-use feature_flags_outbound::posthog::PostHogFeatureFlags;
+use feature_flags_outbound::FeatureFlagsClient as PostHogFeatureFlags;
 use model_owner::Owner;
 use s3_key::build_original_docx_key;
 use s3_key::document_key_url_path;

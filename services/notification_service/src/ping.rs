@@ -34,7 +34,8 @@ use uuid::Uuid;
 
 /// Turns pings on for a sender. The web app reads the same key
 /// to show their settings.
-pub(crate) const AGENT_NOTIFICATIONS_FLAG: &str = "enable-agent-notifications";
+pub(crate) const AGENT_NOTIFICATIONS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_AGENT_NOTIFICATIONS;
 
 /// The longest body, in characters once trimmed; longer ones are rejected,
 /// not cut. One or two sentences: the linked entity holds the detail, a row

@@ -6,7 +6,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use artifacts_core::ports::ArtifactsRollout;
 
 /// The flag key, the same one the web app reads.
-pub const ENABLE_ARTIFACTS: &str = "enable-artifacts";
+pub const ENABLE_ARTIFACTS: feature_flags_core::Flag = feature_flags_core::flags::ENABLE_ARTIFACTS;
 
 /// Artifacts rolled out by the `enable-artifacts` flag. A failed load
 /// counts as off.

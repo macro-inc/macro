@@ -12,6 +12,9 @@ use macro_env::Environment;
 use macro_env_var::{env_var, env_vars, maybe_env_vars};
 
 env_vars! {
+    /// PostHog project key per-user feature flags are read with.
+    #[derive(Debug, Clone)]
+    pub(crate) struct PosthogApiKey;
     #[derive(Debug, Clone)]
     pub(crate) struct AppleBundleId;
     #[derive(Debug, Clone)]
@@ -33,13 +36,6 @@ maybe_env_vars! {
     /// SES configuration set that publishes email delivery events. Unset sends without one.
     #[derive(Debug, Clone)]
     pub(crate) struct SesConfigurationSet;
-    /// PostHog project key for per-user feature flags. Unset leaves flagged
-    /// features off outside a local stack.
-    #[derive(Debug, Clone)]
-    pub(crate) struct PosthogApiKey;
-    /// PostHog ingestion origin. Unset uses the US cloud.
-    #[derive(Debug, Clone)]
-    pub(crate) struct PosthogHost;
 }
 
 env_var!(
@@ -104,12 +100,15 @@ pub struct Config {
     /// before this is configured, or sends fail.
     pub(crate) ses_configuration_set: SesConfigurationSet,
 
-    /// PostHog project key for per-user feature flags. Optional: without it
-    /// flagged features stay off outside a local stack.
+    /// PostHog project key for per-user feature flags.
     pub(crate) posthog_api_key: PosthogApiKey,
-
-    /// PostHog ingestion origin. Optional: defaults to the US cloud.
-    pub(crate) posthog_host: PosthogHost,
+    /// Where feature flags come from (`FEATURE_FLAGS_SOURCE`): `posthog`
+    /// (unset, every deployed config) or `flagpig` (local stacks only).
+    #[macro_config_default(feature_flags_outbound::FlagsSource::PostHog)]
+    pub(crate) feature_flags_source: feature_flags_outbound::FlagsSource,
+    /// Seconds between re-reads of polled and cached flags
+    /// (`FEATURE_FLAGS_REFRESH_SECS`); unset keeps each reader's own interval.
+    pub(crate) feature_flags_refresh_secs: Option<std::num::NonZeroU64>,
 }
 
 impl Config {

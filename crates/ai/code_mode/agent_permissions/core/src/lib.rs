@@ -16,7 +16,8 @@
 /// The PostHog flag that turns agent permissions on for a person: the
 /// harness gates their agents' programs, and the `/agent-permissions` API
 /// answers them. Off, everything behaves as before agent permissions.
-pub const AGENT_PERMISSIONS_FLAG: &str = "enable-agent-permissions";
+pub const AGENT_PERMISSIONS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_AGENT_PERMISSIONS;
 
 pub mod handle;
 pub mod memory_catalog;

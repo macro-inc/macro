@@ -55,8 +55,8 @@ no chunk is silently discarded from a continuing stream. Unsubscribe cancels
 pending dials and writes. DSS shutdown cancels and drains upgraded sync sessions.
 
 Deploy DSS before enabling the flag. Off or unknown values retain direct
-per-document sync-service sockets. Local stacks can set
-`VITE_SYNC_VIA_GATEWAY=true` or `false`. A source selects its transport for its
+per-document sync-service sockets. Local stacks set it in their flagPig
+dashboard. A source selects its transport for its
 lifetime; recreate document sessions after a flag update. Cached PostHog values
 can survive reload, so the flag is not an immediate kill switch for open sessions.
 

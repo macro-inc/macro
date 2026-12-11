@@ -124,16 +124,11 @@ impl ValidatedLocalAwsEndpoint {
 #[derive(Clone, PartialEq, Eq)]
 pub(crate) struct ValidatedPosthogConfig {
     api_key: Option<String>,
-    host: Option<String>,
 }
 
 impl ValidatedPosthogConfig {
     pub(crate) fn api_key(&self) -> Option<&str> {
         self.api_key.as_deref()
-    }
-
-    pub(crate) fn host(&self) -> Option<&str> {
-        self.host.as_deref()
     }
 }
 
@@ -141,7 +136,6 @@ impl fmt::Debug for ValidatedPosthogConfig {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ValidatedPosthogConfig")
             .field("has_api_key", &self.api_key.is_some())
-            .field("host", &self.host)
             .finish()
     }
 }
@@ -599,11 +593,9 @@ fn validate_local_aws_endpoint(raw: &str) -> Result<String, TargetRefusal> {
     Ok(url.as_str().trim_end_matches('/').to_owned())
 }
 
-/// Validate optional PostHog API key and host without ever echoing secrets.
+/// Validate the optional PostHog API key without ever echoing it.
 pub(crate) fn validate_posthog_config(
-    environment: Environment,
     api_key: Option<&str>,
-    host: Option<&str>,
 ) -> Result<ValidatedPosthogConfig, TargetRefusal> {
     let err = |reason: &'static str| TargetRefusal::InvalidPosthogConfig { reason };
 
@@ -625,44 +617,8 @@ pub(crate) fn validate_posthog_config(
         None => None,
     };
 
-    let validated_host = match host {
-        Some(raw_host) => {
-            validate_raw_url_bytes(raw_host).map_err(err)?;
-            let url = Url::parse(raw_host).map_err(|_| err("host is not a valid URL"))?;
-            if url.cannot_be_a_base()
-                || !url.username().is_empty()
-                || url.password().is_some()
-                || url.query().is_some()
-                || url.fragment().is_some()
-            {
-                return Err(err("host has unsupported URL fields"));
-            }
-
-            match environment {
-                Environment::Local => {
-                    if !matches!(url.scheme(), "http" | "https") {
-                        return Err(err("host must use http:// or https://"));
-                    }
-                    if url.scheme() == "http" {
-                        validate_loopback_host(url.host()).map_err(err)?;
-                    }
-                }
-                Environment::Develop | Environment::Production => {
-                    if url.scheme() != "https" {
-                        return Err(err("host must use https:// for remote environments"));
-                    }
-                    validate_non_loopback_host(url.host()).map_err(err)?;
-                }
-            }
-
-            Some(url.as_str().trim_end_matches('/').to_owned())
-        }
-        None => None,
-    };
-
     Ok(ValidatedPosthogConfig {
         api_key: validated_key,
-        host: validated_host,
     })
 }
 

@@ -1,8 +1,15 @@
 import { expect, type Page, test } from '@playwright/test';
+import { routeFlagPig } from '../flagpig-fake';
 
 const fixture = '/tests/functional/crm-email-privacy/index.html';
 
 test.beforeEach(async ({ page }) => {
+  // Selective contribution on, every other flag off.
+  await routeFlagPig(
+    page,
+    { 'enable-crm-selective-email-contribution': true },
+    { only: true }
+  );
   await page.routeWebSocket('**', (socket) => socket.close());
   await page.route('https://**', (route) => route.abort());
   await page.route('**/__macro_dev/**', (route) => route.abort());

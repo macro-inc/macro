@@ -47,7 +47,7 @@ use calendar_events_core::service::CalendarService;
 use calendar_events_outbound::pg::PgCalendarRepository;
 use connection_gateway_client::ConnectionGatewayClient;
 use email_service_rpc::client::EmailRpcClient;
-use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
+use feature_flags_outbound::LocalFeatureFlags;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
 use memory_outbound::pg_memory_repo::PgMemoryRepo;
 use rootcause::Report;
@@ -61,7 +61,7 @@ use {::jev_classifier_core::JevClassifier, ::jev_classifier_outbound::SystemOneJ
 use {email_core::focus::FocusService, email_outbound::FocusPgRepository};
 
 use crate::{
-    config::{Config, Environment},
+    config::Config,
     inbound::{backfill::run_backfills, kafka_consumer::run_focus_consumer, sweep::run_sweeps},
     metrics::{FocusMetrics, Metric, run_publisher},
     outbound::{
@@ -79,8 +79,6 @@ use crate::{
     },
 };
 
-/// PostHog's US ingestion origin, used when `POSTHOG_HOST` is unset.
-const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 /// Longest a poll of the flag definitions takes, as PostHog's SDKs allow. A
 /// poll holds up the flag checks waiting on it (classifications and looks)
 /// once every 5 minutes, or every 30 seconds while PostHog fails; checks
@@ -99,10 +97,15 @@ async fn main() -> Result<(), Report> {
         macro_rpc::tls::report_certificate_expiry(&internal_rpc_credentials.certificate_pem)?;
     let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()?;
 
+    let flag_settings = feature_flags_outbound::FlagSettings::new(
+        config.feature_flags_source,
+        config.feature_flags_refresh_secs,
+        config.environment,
+    )?;
     // Evaluated locally: PostHog bills each remote flag read, and the worker
     // checks an owner for every email event and each backfill look.
-    let flags = PostHogLocalFeatureFlags::new(
-        config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
+    let flags = LocalFeatureFlags::new(
+        &flag_settings,
         config.posthog_api_key.as_ref(),
         config
             .posthog_feature_flags_secure_api_key
@@ -110,7 +113,6 @@ async fn main() -> Result<(), Report> {
             .to_owned(),
         &[EMAIL_FOCUS_FLAG],
         FLAG_TIMEOUT,
-        config.environment,
     )?;
     let provider = config
         .typesafe_api_key
@@ -218,21 +220,16 @@ async fn main() -> Result<(), Report> {
     let brokers = config.kafka_brokers.to_string();
     // Drafts asked for ahead of time finish or stop with the worker.
     let ahead_drafts = TaskTracker::new();
-    let ahead_rollout = if matches!(config.environment, Environment::Local) {
-        AheadRollout::Everyone
-    } else {
-        AheadRollout::Flagged(PostHogLocalFeatureFlags::new(
-            config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
-            config.posthog_api_key.as_ref(),
-            config
-                .posthog_feature_flags_secure_api_key
-                .as_ref()
-                .to_owned(),
-            &[DRAFT_REPLY_FLAG],
-            FLAG_TIMEOUT,
-            config.environment,
-        )?)
-    };
+    let ahead_rollout = AheadRollout::Flagged(LocalFeatureFlags::new(
+        &flag_settings,
+        config.posthog_api_key.as_ref(),
+        config
+            .posthog_feature_flags_secure_api_key
+            .as_ref()
+            .to_owned(),
+        &[DRAFT_REPLY_FLAG],
+        FLAG_TIMEOUT,
+    )?);
     let email_rpc = EmailRpcClient::connect(
         &EmailServiceRpcUrl::new()?,
         &EmailServiceRpcIdentity::new()?,

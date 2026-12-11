@@ -70,6 +70,7 @@ pub fn frontend_path_prefixes() -> Vec<&'static str> {
             "/ai-editing",
             "/static-file",
             "/local-storage",
+            super::flagpig::PROXY_PREFIX,
         ])
         .collect()
 }
@@ -136,7 +137,17 @@ pub(super) fn caddyfile(instance: &Instance, mode: Mode, static_frontend: bool) 
     } else {
         ""
     };
-    let special_routes = SPECIAL_ROUTES.replace("SYNC_ORIGIN_HEADER", sync_origin);
+    // flagPig (API and dashboard) on every self-contained stack. Under
+    // `--flags posthog` nothing calls it, and the route answers 502.
+    let flagpig_route = if mode.spec().runs_local_infra {
+        super::flagpig::proxy_route()
+    } else {
+        String::new()
+    };
+    let special_routes = format!(
+        "{flagpig_route}{}",
+        SPECIAL_ROUTES.replace("SYNC_ORIGIN_HEADER", sync_origin)
+    );
     let computer_gateway = if mode == Mode::Local {
         format!(
             "\nhttp://:{{$COMPUTER_GATEWAY_PORT}} {{\n{}{special_routes}{static_block}}}\n",

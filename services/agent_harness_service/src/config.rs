@@ -17,6 +17,8 @@ use secretsmanager_client::LocalOrRemoteSecret;
 pub(crate) mod test;
 
 macro_env_var::env_vars!(
+    /// PostHog project token for feature flags and public MCP analytics.
+    pub struct PosthogApiKey;
     /// Local static file bucket, read only when using local AWS.
     pub struct StaticStorageBucket;
     /// Comma-separated Kafka bootstrap servers.
@@ -68,13 +70,8 @@ macro_env_var::env_vars!(
 );
 
 macro_env_var::maybe_env_vars!(
-    /// PostHog project token for feature flags and public MCP analytics. When
-    /// unset, both are off.
-    pub struct PosthogApiKey;
     /// PKCS#8 Ed25519 PEM for macrod operational log assertions.
     pub struct MacrodTelemetrySigningKey;
-    /// Regional PostHog ingestion origin; defaults to the US origin.
-    pub struct PosthogHost;
     /// Dedicated KMS key for encrypted per-owner Codex OAuth state.
     pub struct CodexOauthKmsKeyId;
     /// Rollout gate for sessions owned by a bot.
@@ -142,8 +139,13 @@ pub struct Config {
     pub agent_session_idle_timeout_secs: u64,
     /// Backend feature flags, evaluated using the authenticated session owner.
     pub posthog_api_key: PosthogApiKey,
-    /// Same regional origin as the frontend's PostHog project.
-    pub posthog_host: PosthogHost,
+    /// Where feature flags come from (`FEATURE_FLAGS_SOURCE`): `posthog`
+    /// (unset, every deployed config) or `flagpig` (local stacks only).
+    #[macro_config_default(feature_flags_outbound::FlagsSource::PostHog)]
+    pub feature_flags_source: feature_flags_outbound::FlagsSource,
+    /// Seconds between re-reads of polled and cached flags
+    /// (`FEATURE_FLAGS_REFRESH_SECS`); unset keeps each reader's own interval.
+    pub feature_flags_refresh_secs: Option<std::num::NonZeroU64>,
     /// Pinned Deno executable. Unset hosts do not advertise code execution.
     pub deno_binary: Option<String>,
     /// Default-off quota admission and prospective usage counting.

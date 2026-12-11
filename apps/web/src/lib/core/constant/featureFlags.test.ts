@@ -1,9 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-// PostHog answers "on" for every key, so a test can tell its answer from an
-// override that says "off".
-vi.mock('@app/lib/analytics', () => ({
-  analytics: { posthog: { isFeatureEnabled: () => true } },
+// The flag source answers "on" for every key, so a test can tell its answer
+// from an override that says "off".
+vi.mock('@app/lib/feature-flags/source', () => ({
+  featureFlagSource: () => ({ read: () => true, peek: () => true }),
 }));
 
 const STORAGE_KEY = 'macro:devtools:flag-overrides';
@@ -21,39 +21,31 @@ afterEach(() => {
 });
 
 describe('local flag overrides', () => {
-  it('beat env and default, on a remote and on an env-only flag', async () => {
+  it('beat the source on a remote flag, and env and default on an env-only flag', async () => {
     vi.stubEnv('VITE_TEST_ON', 'false');
     vi.stubEnv('VITE_TEST_OFF', 'true');
     const flags = await loadFlags(
-      '{"test-on":true,"test-off":false,"TEST_ON":true,"TEST_OFF":false}'
+      '{"enable-gantt":true,"enable-slides":false,"TEST_ON":true,"TEST_OFF":false}'
     );
 
-    const remoteOn = flags.defineFlag({
-      key: 'test-on',
-      env: 'TEST_ON',
-      default: false,
-    });
-    const remoteOff = flags.defineFlag({
-      key: 'test-off',
-      env: 'TEST_OFF',
-      default: true,
-    });
+    const remoteOn = flags.defineFlag({ key: 'enable-gantt' });
+    const remoteOff = flags.defineFlag({ key: 'enable-slides' });
     const envOn = flags.defineFlag({ env: 'TEST_ON', default: false });
     const envOff = flags.defineFlag({ env: 'TEST_OFF', default: true });
 
     expect(flags.isFeatureEnabled(remoteOn)).toBe(true);
     expect(flags.featureFlagAnswer(remoteOn)).toBe(true);
     expect(flags.isFeatureEnabled(remoteOff)).toBe(false);
+    expect(flags.featureFlagAnswer(remoteOff)).toBe(false);
     expect(envOn.enabled).toBe(true);
     expect(envOff.enabled).toBe(false);
     expect(flags.listFlags().slice(-3)).toEqual([
       {
-        id: 'test-off',
+        id: 'enable-slides',
         kind: 'remote',
-        key: 'test-off',
-        env: 'TEST_OFF',
-        default: true,
-        envOverride: true,
+        key: 'enable-slides',
+        default: undefined,
+        envOverride: undefined,
         localOverride: false,
         overridable: true,
       },
@@ -62,35 +54,32 @@ describe('local flag overrides', () => {
     ]);
   });
 
-  it('leave a flag they do not name to env, then default, then PostHog', async () => {
+  it('leave a flag they do not name to the source, or to env then default', async () => {
     vi.stubEnv('VITE_TEST_ENV', 'false');
-    const flags = await loadFlags('{"another-flag":true}');
+    const flags = await loadFlags('{"another-flag":false}');
 
-    const byEnv = flags.defineFlag({
-      key: 'test-env',
-      env: 'TEST_ENV',
-      default: true,
-    });
-    const byDefault = flags.defineFlag({ key: 'test-default', default: false });
-    const byPosthog = flags.defineFlag({ key: 'test-posthog' });
+    const byEnv = flags.defineFlag({ env: 'TEST_ENV', default: true });
+    const byDefault = flags.defineFlag({ env: 'TEST_DEFAULT', default: true });
+    const bySource = flags.defineFlag({ key: 'enable-task-tree' });
 
-    expect(flags.isFeatureEnabled(byEnv)).toBe(false);
-    expect(flags.isFeatureEnabled(byDefault)).toBe(false);
-    expect(flags.isFeatureEnabled(byPosthog)).toBe(true);
+    expect(byEnv.enabled).toBe(false);
+    expect(byDefault.enabled).toBe(true);
+    expect(flags.isFeatureEnabled(bySource)).toBe(true);
   });
 
   it('do not reach a flag that is not overridable', async () => {
-    const flags = await loadFlags('{"test-gate":true,"enable-devtools":true}');
+    const flags = await loadFlags(
+      '{"enable-recent-view":false,"enable-devtools":true}'
+    );
 
     const gate = flags.defineFlag({
-      key: 'test-gate',
-      default: false,
+      key: 'enable-recent-view',
       overridable: false,
     });
 
-    expect(gate.override).toBe(false);
+    expect(flags.isFeatureEnabled(gate)).toBe(true);
     // The flag that gates devtools is one of them.
-    expect(flags.enableDevtools.override).not.toBe(true);
+    expect(flags.enableDevtools.override).toBeUndefined();
     expect(
       flags.listFlags().find((flag) => flag.id === 'enable-devtools')
     ).toMatchObject({ localOverride: undefined, overridable: false });
@@ -98,17 +87,20 @@ describe('local flag overrides', () => {
 
   it.each([
     ['text that is not JSON', 'on'],
-    ['a value that is not a boolean', '{"test-flag":"true","TEST_FLAG":true}'],
+    [
+      'a value that is not a boolean',
+      '{"enable-fig-viewer":"true","TEST_FLAG":true}',
+    ],
     ['a list', '[true]'],
     ['null', 'null'],
   ])('are ignored when the stored value is %s', async (_, stored) => {
     const flags = await loadFlags(stored);
 
-    const remote = flags.defineFlag({ key: 'test-flag', default: false });
+    const remote = flags.defineFlag({ key: 'enable-fig-viewer' });
     const envOnly = flags.defineFlag({ env: 'TEST_FLAG', default: false });
 
     expect(flags.readStoredFlagOverrides()).toEqual({});
-    expect(flags.isFeatureEnabled(remote)).toBe(false);
+    expect(remote.override).toBeUndefined();
     expect(envOnly.enabled).toBe(false);
   });
 });

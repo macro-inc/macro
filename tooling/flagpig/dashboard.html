@@ -1,0 +1,261 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>flagPig</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Ccircle cx='16' cy='17' r='12' fill='%23f2a5b8'/%3E%3Cellipse cx='16' cy='20' rx='5' ry='3.6' fill='%23e07f99'/%3E%3C/svg%3E">
+<style>
+  /* Macro's tokens (apps/web/src/index.css): dark only. */
+  :root {
+    color-scheme: dark;
+    --surface-0: #0e0e0e; --surface-1: #121212;
+    --surface-2: color-mix(in oklch, var(--surface-0) 95%, var(--ink));
+    --surface-3: color-mix(in oklch, var(--surface-0) 92%, var(--ink));
+    --ink: oklch(1 0 0); --ink-muted: oklch(0.83 0 0); --ink-subtle: oklch(0.63 0 0);
+    --edge: oklch(1 0 0 / 10%); --divider: oklch(1 0 0 / 6%);
+    --accent: oklch(0.7 0.12 250); --accent-strong: oklch(0.55 0.16 255); --green: oklch(72.3% 0.219 149.579);
+    --amber: oklch(76.9% 0.188 70.08); --violet: oklch(60.6% 0.25 292.717);
+    --red: oklch(63.7% 0.237 25.331); --pig: oklch(0.8 0.09 0);
+    --shadow: 0 8px 24px -16px rgb(0 0 0 / 0.5), 0 2px 8px -6px rgb(0 0 0 / 0.4);
+    --sans: -apple-system, BlinkMacSystemFont, "Inter Variable", Inter, Roboto, "Helvetica Neue", Arial, "Noto Sans", sans-serif;
+    --mono: "Roboto Mono Variable", "Roboto Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 14px/1.45 var(--sans); color: var(--ink); background: var(--surface-0); -webkit-font-smoothing: antialiased; }
+  main { max-width: 1040px; margin: 0 auto; padding: 28px 24px 64px; }
+  button, input { font: inherit; color: inherit; }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .muted { color: var(--ink-subtle); }
+  header { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+  .mark { width: 40px; height: 40px; flex: none; }
+  h1 { font-size: 22px; letter-spacing: -0.01em; margin: 0; }
+  h1 span { color: var(--pig); }
+  .stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 22px 0 18px; }
+  .stat { background: var(--surface-1); border: 1px solid var(--divider); border-radius: 12px; padding: 12px 14px; }
+  .stat b { display: block; font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .stat small { color: var(--ink-subtle); font-size: 12px; }
+  .stat.on b { color: var(--green); }
+  .stat.local b { color: var(--violet); }
+  .panel { background: var(--surface-1); border: 1px solid var(--divider); border-radius: 14px; }
+  .field { height: 32px; padding: 0 10px; border-radius: 8px; border: 1px solid var(--edge); background: var(--surface-0); min-width: 0; }
+  .field::placeholder { color: var(--ink-subtle); }
+  .toolbar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 12px; border-bottom: 1px solid var(--divider); }
+  .search { position: relative; flex: 1 1 220px; }
+  .search .field { width: 100%; padding-left: 30px; }
+  .search svg { position: absolute; left: 9px; top: 9px; color: var(--ink-subtle); }
+  kbd { font: 11px var(--mono); border: 1px solid var(--edge); border-radius: 4px; padding: 0 4px; color: var(--ink-subtle); }
+  .chips { display: inline-flex; gap: 4px; padding: 3px; border-radius: 9px; background: var(--surface-2); }
+  .chip { border: 0; background: transparent; padding: 3px 10px; border-radius: 6px; cursor: pointer; color: var(--ink-muted); font-size: 13px; }
+  .chip[aria-pressed=true] { background: var(--surface-0); color: var(--ink); box-shadow: 0 1px 2px rgb(0 0 0 / .15); }
+  .chip i { font-style: normal; color: var(--ink-subtle); margin-left: 4px; font-variant-numeric: tabular-nums; }
+  ul { list-style: none; margin: 0; padding: 4px 0; }
+  li { display: grid; grid-template-columns: 1fr auto auto auto; gap: 14px; align-items: center; padding: 9px 14px; border-bottom: 1px solid var(--divider); }
+  li:last-child { border-bottom: 0; }
+  li:hover { background: color-mix(in oklch, var(--ink) 3%, transparent); }
+  .key { font-family: var(--mono); font-size: 13px; word-break: break-all; }
+  .badge { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; padding: 2px 9px; border-radius: 99px; background: color-mix(in oklch, var(--c) 14%, transparent); color: var(--c); }
+  .badge::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .local { --c: var(--violet); } .declared { --c: var(--green); }
+  .icon[hidden] { display: none; }
+  .icon.reset:hover { color: var(--accent); background: color-mix(in oklch, var(--accent) 12%, transparent); }
+  .desc { display: block; font: 12px var(--sans); color: var(--ink-subtle); word-break: normal; }
+  .switch { position: relative; width: 38px; height: 22px; border-radius: 99px; border: 0; padding: 0; cursor: pointer; background: var(--surface-3); transition: background .2s; flex: none; }
+  .switch::after { content: ""; position: absolute; top: 3px; left: 3px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgb(0 0 0 / .3); transition: transform .2s cubic-bezier(.16, 1, .3, 1); }
+  .switch[aria-checked=true] { background: var(--green); }
+  .switch[aria-checked=true]::after { transform: translateX(16px); }
+  .icon { border: 0; background: transparent; color: var(--ink-subtle); cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
+  .state { font-size: 12px; width: 24px; color: var(--ink-subtle); }
+  .empty { text-align: center; padding: 48px 16px; color: var(--ink-subtle); }
+  .empty svg { width: 72px; height: 72px; opacity: .8; }
+  .toast { position: fixed; right: 20px; bottom: 20px; max-width: min(420px, calc(100vw - 40px)); padding: 10px 14px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--edge); box-shadow: var(--shadow); transform: translateY(12px); opacity: 0; transition: .2s; pointer-events: none; }
+  .toast.show { transform: none; opacity: 1; }
+  .toast.error { border-color: color-mix(in oklch, var(--red) 50%, transparent); color: var(--red); }
+  @media (max-width: 640px) {
+    main { padding: 18px 14px 48px; }
+    .stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    li { grid-template-columns: 1fr auto; row-gap: 6px; }
+    kbd { display: none; }
+    li .badge { grid-column: 1; grid-row: 2; justify-self: start; }
+    li .state { display: none; }
+    .toolbar .chips { overflow-x: auto; max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <svg class="mark" viewBox="0 0 40 40" aria-hidden="true">
+      <path d="M8 9 L13 15 L7 16 Z M32 9 L27 15 L33 16 Z" fill="var(--pig)"/>
+      <circle cx="20" cy="22" r="14" fill="var(--pig)"/>
+      <circle cx="15" cy="19" r="1.7" fill="#2a1a20"/><circle cx="25" cy="19" r="1.7" fill="#2a1a20"/>
+      <ellipse cx="20" cy="26" rx="6" ry="4.2" fill="color-mix(in oklch, var(--pig) 75%, #b0405e)"/>
+      <circle cx="18" cy="26" r="1.1" fill="#2a1a20"/><circle cx="22" cy="26" r="1.1" fill="#2a1a20"/>
+    </svg>
+    <div>
+      <h1>flag<span>Pig</span></h1>
+      <div class="muted">This stack's feature flags · on or off for everyone</div>
+    </div>
+  </header>
+
+  <section class="stats" aria-label="Summary">
+    <div class="stat"><b id="n-total">–</b><small>flags</small></div>
+    <div class="stat on"><b id="n-on">–</b><small>on</small></div>
+    <div class="stat"><b id="n-off">–</b><small>off</small></div>
+    <div class="stat local"><b id="n-local">–</b><small>set locally</small></div>
+  </section>
+
+  <section class="panel">
+    <div class="toolbar">
+      <label class="search">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+        <input class="field" id="search" placeholder="Search flags" aria-label="Search flags" autocomplete="off">
+      </label>
+      <div class="chips" role="group" aria-label="State" data-filter="state"></div>
+      <div class="chips" role="group" aria-label="Source" data-filter="source"></div>
+      <kbd title="Focus search">/</kbd>
+    </div>
+    <ul id="rows"></ul>
+    <div class="empty" id="empty" hidden>
+      <svg viewBox="0 0 40 40" aria-hidden="true"><circle cx="20" cy="22" r="14" fill="var(--pig)"/><ellipse cx="20" cy="26" rx="6" ry="4.2" fill="color-mix(in oklch, var(--pig) 75%, #b0405e)"/><path d="M13 19h4M23 19h4" stroke="#2a1a20" stroke-width="1.6" stroke-linecap="round"/></svg>
+      <p id="empty-text">No declared flags: check feature-flags.json.</p>
+    </div>
+  </section>
+</main>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script>
+  // Relative URLs: the page works at `/` and behind the stack's `/flagpig/` route.
+  const $ = (id) => document.getElementById(id);
+  const filters = { state: 'all', source: 'all' };
+  const CHIPS = { state: ['all', 'on', 'off'], source: ['all', 'declared', 'local'] };
+  let flags = {};
+  let last = '';
+  let toastTimer;
+
+  function toast(text, error = false) {
+    const el = $('toast');
+    el.textContent = text;
+    el.className = `toast show${error ? ' error' : ''}`;
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), error ? 5000 : 2500);
+  }
+
+  async function call(method, path, body) {
+    const response = await fetch(path, {
+      method,
+      headers: body ? { 'Content-Type': 'application/json' } : undefined,
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await response.json().catch(() => ({}));
+    if (!response.ok) {
+      throw Object.assign(new Error(data.error || `${method} ${path}: ${response.status}`), { status: response.status });
+    }
+    return data;
+  }
+
+  async function load() {
+    const data = await call('GET', 'api/flags?detail=1');
+    // Re-render only on change, so a poll never steals keyboard focus.
+    const snapshot = JSON.stringify(data);
+    if (snapshot === last) return;
+    last = snapshot;
+    flags = data.flags;
+    render();
+  }
+  const matches = (flag, state, source) =>
+    (state === 'all' || flag.enabled === (state === 'on')) && (source === 'all' || flag.source === source);
+
+  function renderChips() {
+    for (const group of document.querySelectorAll('[data-filter]')) {
+      const kind = group.dataset.filter;
+      group.replaceChildren(...CHIPS[kind].map((value) => {
+        const chip = document.createElement('button');
+        chip.className = 'chip';
+        chip.type = 'button';
+        const count = Object.values(flags).filter((f) =>
+          kind === 'state' ? matches(f, value, 'all') : matches(f, 'all', value)).length;
+        chip.innerHTML = `${value === 'all' ? (kind === 'state' ? 'All' : 'Any source') : value}<i>${count}</i>`;
+        chip.dataset.value = value;
+        chip.setAttribute('aria-pressed', String(filters[kind] === value));
+        chip.addEventListener('click', () => {
+          filters[kind] = value;
+          render();
+          group.querySelector(`[data-value="${value}"]`).focus();
+        });
+        return chip;
+      }));
+    }
+  }
+
+  function render() {
+    const all = Object.values(flags);
+    $('n-total').textContent = all.length;
+    $('n-on').textContent = all.filter((f) => f.enabled).length;
+    $('n-off').textContent = all.filter((f) => !f.enabled).length;
+    $('n-local').textContent = all.filter((f) => f.source === 'local').length;
+    renderChips();
+    const query = $('search').value.trim().toLowerCase();
+    const keys = Object.keys(flags).filter((key) =>
+      (key.toLowerCase().includes(query) || (flags[key].description ?? '').toLowerCase().includes(query))
+      && matches(flags[key], filters.state, filters.source));
+    $('empty').hidden = keys.length > 0;
+    $('empty-text').textContent = all.length
+      ? 'No flags match. Clear the search or filters.'
+      : 'No declared flags: check feature-flags.json.';
+    $('rows').replaceChildren(...keys.map((key) => {
+      const flag = flags[key];
+      const li = document.createElement('li');
+      li.innerHTML = `<span class="key"></span><span class="badge ${flag.source}">${flag.source}</span>
+        <span class="state">${flag.enabled ? 'on' : 'off'}</span>
+        <span style="display:flex;gap:6px;align-items:center"><button class="switch" role="switch"></button>
+        <button class="icon reset" title="Back to the declared default" aria-label="Reset ${key}" ${flag.source === 'local' ? '' : 'hidden'}><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12a9 9 0 1 0 2.6-6.4M3 4v5h5"/></svg></button></span>`;
+      li.querySelector('.key').textContent = key;
+      if (flag.description) {
+        const desc = document.createElement('span');
+        desc.className = 'desc';
+        desc.textContent = `${flag.description} Default ${flag.default ? 'on' : 'off'}.`;
+        li.querySelector('.key').append(desc);
+      }
+      li.querySelector('.reset').addEventListener('click', () =>
+        act(() => call('POST', `api/flags/${encodeURIComponent(key)}/reset`), (r) => `${key} back to its default, ${r.enabled ? 'on' : 'off'}`));
+      const toggle = li.querySelector('.switch');
+      toggle.setAttribute('aria-checked', String(flag.enabled));
+      toggle.setAttribute('aria-label', key);
+      toggle.addEventListener('click', () => {
+        const enabled = !flag.enabled;
+        toggle.setAttribute('aria-checked', String(enabled));
+        act(() => call('PUT', `api/flags/${encodeURIComponent(key)}`, { enabled }), `${key} ${enabled ? 'on' : 'off'}`);
+      });
+      return li;
+    }));
+  }
+
+  async function act(run, done) {
+    try {
+      const result = await run();
+      toast(typeof done === 'function' ? done(result) : done);
+    } catch (error) {
+      toast(error.message, true);
+    }
+    await load().catch((error) => toast(error.message, true));
+  }
+
+  $('search').addEventListener('input', render);
+  document.addEventListener('keydown', (event) => {
+    if (event.key === '/' && !/INPUT|TEXTAREA/.test(document.activeElement.tagName)) {
+      event.preventDefault();
+      $('search').focus();
+    } else if (event.key === 'Escape' && document.activeElement === $('search')) {
+      $('search').value = '';
+      render();
+    }
+  });
+
+  load().catch((error) => toast(error.message, true));
+  // Flags the app or a service reads appear here as they are created.
+  setInterval(() => {
+    if (!document.hidden) load().catch(() => {});
+  }, 3000);
+</script>
+</body>
+</html>

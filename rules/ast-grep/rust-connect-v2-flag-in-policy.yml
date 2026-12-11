@@ -11,12 +11,21 @@ note: |-
   disagree. Bind to `McpConnectionsService`, `ApiConnectionsService` or
   `ConnectionManagementService` instead. A test that needs the flag on uses the
   connectors crate's shared fake, never the key. The rule matches string
-  literals, so comments may still name the rollout.
+  literals and the declared flag's const (`flags::CONNECT_V2`), so comments
+  may still name the rollout. The local stack's flagPig
+  wiring names it too: it only sets the flag's local value when the stack runs
+  the connector, and reads nothing.
 ignores:
   - crates/integrations/connectors/outbound/src/connect_v2_flag.rs
+  - tooling/xtask/crates/xtask_local/src/local/flagpig.rs
+  - tooling/xtask/crates/xtask_local/src/local/flagpig/test.rs
 rule:
   any:
     - kind: string_literal
       regex: connect-v2([^A-Za-z0-9_-]|$)
     - kind: raw_string_literal
       regex: connect-v2([^A-Za-z0-9_-]|$)
+    - kind: scoped_identifier
+      regex: (^|::)flags::CONNECT_V2$
+    - kind: use_declaration
+      regex: flags::(\{[^}]*)?\bCONNECT_V2\b

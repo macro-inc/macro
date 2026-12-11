@@ -41,7 +41,7 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
   writer's zone, which only GraphQL `setEntityProperty.timeZone` sends.
 - `ExternalChat` has no property-storage mapping; AI property and tag adapters
   omit legacy chat targets.
-- `WholeDayDates` uses `enable-whole-day-dates` (on locally, PostHog elsewhere,
-  off on missing client/failure). Cache 1 min, failures 10 s. When on, store
+- `WholeDayDates` uses `enable-whole-day-dates` from PostHog (off on missing
+  client/failure). Cache 1 min, failures 10 s, or the `FlagRefresh`. When on, store
   timeless dates at 00:00 UTC; descriptions request the writer's midnight.
   Imports, task date firings and project templates read the same port.

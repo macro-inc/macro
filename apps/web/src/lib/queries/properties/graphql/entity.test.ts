@@ -1,4 +1,4 @@
-import { enableWholeDayDates } from '@core/constant/featureFlags';
+import type * as FeatureFlags from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildDueDateDefaultProperty } from '@entity/extractors-property/property-helpers';
 import { optimisticContextOf } from '@graphql-cache/exchange/optimistic';
@@ -39,6 +39,18 @@ const graphqlClientState = vi.hoisted(() => ({
 }));
 const mapGraphqlPropertiesMock = vi.hoisted(() => vi.fn());
 
+// `enable-whole-day-dates` as each test sets it; every other flag as usual.
+const flags = vi.hoisted(() => ({ wholeDays: false }));
+vi.mock('@core/constant/featureFlags', async (importOriginal) => {
+  const actual = await importOriginal<typeof FeatureFlags>();
+  return {
+    ...actual,
+    isFeatureEnabled: (flag: FeatureFlags.Flag) =>
+      'key' in flag && flag.key === actual.enableWholeDayDates.key
+        ? flags.wholeDays
+        : actual.isFeatureEnabled(flag),
+  };
+});
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => {
     if (!graphqlClientState.current) throw new Error('GraphQL client not set');
@@ -412,7 +424,6 @@ describe('GraphQL entity property mutations', () => {
 
   it('sends a whole-day date as its UTC day with the writer zone only while whole days are on', async () => {
     const systemTimeZone = process.env.TZ;
-    const flagOverride = enableWholeDayDates.override;
     process.env.TZ = 'America/Los_Angeles';
     const sent: { value: unknown; timeZone?: string }[] = [];
     const exchange: Exchange = () => (operations) =>
@@ -463,9 +474,9 @@ describe('GraphQL entity property mutations', () => {
 
     try {
       const endOfDecember5 = new Date(2026, 11, 5, 23, 59, 59, 999);
-      enableWholeDayDates.override = false;
+      flags.wholeDays = false;
       await saveDueDate(endOfDecember5);
-      enableWholeDayDates.override = true;
+      flags.wholeDays = true;
       await saveDueDate(endOfDecember5);
 
       expect(sent).toEqual([
@@ -477,7 +488,7 @@ describe('GraphQL entity property mutations', () => {
       ]);
     } finally {
       process.env.TZ = systemTimeZone;
-      enableWholeDayDates.override = flagOverride;
+      flags.wholeDays = false;
     }
   });
 

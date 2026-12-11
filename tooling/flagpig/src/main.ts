@@ -1,0 +1,41 @@
+// flagPig: the local stack's feature-flag server.
+//   FLAGPIG_STATE=./flagpig.json PORT=8486 bun tooling/flagpig/src/main.ts
+// Serves exactly the flags declared in feature-flags.json (FLAGPIG_DECLARED,
+// default the repository root's), each at its default unless set locally.
+// FLAGPIG_ON / FLAGPIG_OFF (comma-separated declared keys) set those flags on
+// or off on every start, as local values.
+
+import { readFileSync } from 'node:fs';
+import { DEFAULT_PATH, readDeclarations } from './declared';
+import { createHandler } from './server';
+import { Store, startupFlags } from './store';
+
+const statePath = process.env.FLAGPIG_STATE;
+if (!statePath) {
+  console.error('flagpig: set FLAGPIG_STATE to the state file path');
+  process.exit(1);
+}
+const port = Number(process.env.PORT ?? '8486');
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error(`flagpig: PORT must be a port number, got ${process.env.PORT}`);
+  process.exit(1);
+}
+const declaredPath = process.env.FLAGPIG_DECLARED || DEFAULT_PATH;
+const declared = readDeclarations(declaredPath);
+
+const store = new Store(statePath, declared);
+store.putLocal(startupFlags(process.env));
+
+const dashboard = readFileSync(new URL('../dashboard.html', import.meta.url), 'utf8');
+
+// Every interface, not just loopback: the stack's containers reach flagPig on
+// `host.docker.internal`, Docker's host-gateway address, which differs by
+// setup (docker0's address on Linux unless the daemon sets
+// `host-gateway-ip`, a VM address under Docker Desktop, none when the
+// default bridge is off) and isn't reliably discoverable from here. The API
+// is unauthenticated, so this assumes a dev machine whose LAN or tailnet
+// peers are trusted, as with the stack's other host ports.
+const server = Bun.serve({ port, hostname: '0.0.0.0', fetch: createHandler({ store, dashboard }) });
+console.log(
+  `flagpig: listening on :${server.port}, state ${statePath}, ${Object.keys(declared).length} declared flags from ${declaredPath}`
+);

@@ -22,7 +22,8 @@ const DECISION_TIMEOUT: Duration = Duration::from_secs(3);
 /// asking for shows up early; the rest only adds latency and cost.
 const MAX_PROMPT_CHARS: usize = 4_000;
 /// PostHog flag gating Auto mode; the web composer reads the same key.
-pub const AUTO_MODE_FLAG: &str = "enable-composer-auto-mode";
+pub const AUTO_MODE_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_COMPOSER_AUTO_MODE;
 /// Probability of yes at or above which a prompt goes to a coding agent.
 const CODE_THRESHOLD: f32 = 0.5;
 const NEEDS_CODING_AGENT: &str = "Does this request need a coding agent working in a software \

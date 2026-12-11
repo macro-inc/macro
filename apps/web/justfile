@@ -302,10 +302,10 @@ test-channels-e2e instance *ARGS:
 
 # The bundle the email browser suite serves (tests/email-e2e): every service on
 # the page's own origin, where the suite's front proxies to the email stack.
-# Suggestions are off: they are on in a development build only, and replace
-# the suggested actions of Home that the suite covers.
+# Its flags come from flagPig at `/flagpig`: the front's (harness/front.ts), or
+# the local stack's on the full-stack tier.
 build-email-e2e: build-wasm
-    MODE=development NODE_ENV=production VITE_LOCAL_SERVERS=ALL VITE_LOCAL_BACKEND_ORIGIN=same-origin VITE_LOCAL_ONLY=true VITE_ENABLE_GRAPHQL_SOUP=true VITE_ENABLE_INBOX_RESYNC=true VITE_ENABLE_CRM_PHONE_NUMBERS=true VITE_ENABLE_SUGGESTIONS=false VITE_ENABLE_BROWSER_OTEL=false NODE_OPTIONS="{{node_heap}}" mj --name web-build-email-e2e -- bun run --bun build
+    MODE=development NODE_ENV=production VITE_LOCAL_SERVERS=ALL VITE_LOCAL_BACKEND_ORIGIN=same-origin VITE_LOCAL_ONLY=true VITE_FEATURE_FLAGS_SOURCE=flagpig VITE_ENABLE_INBOX_RESYNC=true VITE_ENABLE_BROWSER_OTEL=false NODE_OPTIONS="{{node_heap}}" mj --name web-build-email-e2e -- bun run --bun build
 
 # The built app in Chromium against the email stack; the root
 # `just email-e2e-browser` builds what this needs. Same LD_LIBRARY_PATH caveat

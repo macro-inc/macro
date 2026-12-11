@@ -1887,8 +1887,8 @@ marked done.
 
 ## Notification settings for one agent session
 
-Behind `enable-agent-session-notification-settings` (on in local development;
-`VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS` overrides it), a session's
+Behind `enable-agent-session-notification-settings` (locally, set in the
+stack's flagPig dashboard), a session's
 entity menu (right-click its row in the Agents list or Home, or the open
 session's title menu caret) has **Notification settings**, in a group of its
 own between separators, with the current choice under its name. On a phone the

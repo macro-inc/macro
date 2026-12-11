@@ -137,6 +137,10 @@ pub enum Port {
     /// The local connector service's public pages (`MACRO_LOCAL_CONNECTOR`):
     /// its issuer, where the browser consents.
     Connector = 8485,
+    /// flagPig, the stack's feature flags (API and dashboard), a host
+    /// process. Containers reach it on the host gateway; the browser goes
+    /// through the proxy.
+    FlagPig = 8486,
 }
 
 impl Port {

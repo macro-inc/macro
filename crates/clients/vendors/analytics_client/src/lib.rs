@@ -38,8 +38,8 @@ pub struct MetaConfig {
 pub struct PostHogConfig {
     /// PostHog project API key
     pub api_key: String,
-    /// PostHog host
-    pub host: String,
+    /// PostHog's origin.
+    pub host: service_urls::PosthogUrl,
 }
 
 /// Configuration for the analytics client.
@@ -78,7 +78,7 @@ impl AnalyticsClient {
 
         let posthog = config
             .posthog
-            .map(|c| Arc::new(PostHogProvider::new(c.api_key, c.host)));
+            .map(|c| Arc::new(PostHogProvider::new(c.api_key, c.host.as_ref().to_owned())));
 
         Self {
             google,

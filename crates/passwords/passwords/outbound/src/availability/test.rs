@@ -1,4 +1,5 @@
 use super::*;
+use feature_flags_core::FlagValue;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -88,7 +89,9 @@ async fn agent_vault_requires_both_keys_of_the_given_user_and_fails_closed() {
             (PASSWORDS_FLAG.into(), FlagValue::Boolean(passwords)),
         ]))
     };
-    let only = |key: &str| Ok(FlagSnapshot::new([(key.into(), FlagValue::Boolean(true))]));
+    let only = |key: feature_flags_core::Flag| {
+        Ok(FlagSnapshot::new([(key.into(), FlagValue::Boolean(true))]))
+    };
     for (result, expected) in [
         (keys(true, true), true),
         (keys(false, true), false),

@@ -66,8 +66,6 @@ maybe_env_vars!(
     pub struct ComposioApiKey;
     /// PostHog project token. When unset, integration analytics are not sent.
     pub struct PosthogApiKey;
-    /// PostHog ingestion origin. Falls back to the US origin when unset.
-    pub struct PosthogHost;
 );
 
 /// The configuration parameters for the application.
@@ -155,8 +153,13 @@ pub struct Config {
     pub composio_api_key: ComposioApiKey,
     /// PostHog project token for integration connect/disconnect analytics.
     pub posthog_api_key: PosthogApiKey,
-    /// PostHog ingestion origin for integration analytics.
-    pub posthog_host: PosthogHost,
+    /// Where feature flags come from (`FEATURE_FLAGS_SOURCE`): `posthog`
+    /// (unset, every deployed config) or `flagpig` (local stacks only).
+    #[macro_config_default(feature_flags_outbound::FlagsSource::PostHog)]
+    pub feature_flags_source: feature_flags_outbound::FlagsSource,
+    /// Seconds between re-reads of polled and cached flags
+    /// (`FEATURE_FLAGS_REFRESH_SECS`); unset keeps each reader's own interval.
+    pub feature_flags_refresh_secs: Option<std::num::NonZeroU64>,
     /// The internal api key
     pub internal_api_key: InternalApiKey,
     /// AI editing worker URL
@@ -203,6 +206,12 @@ impl Config {
     pub async fn connectors_config(
         &self,
     ) -> anyhow::Result<connectors_outbound::composition::ConnectorsConfig> {
+        let flags = feature_flags_outbound::FlagSettings::new(
+            self.feature_flags_source,
+            self.feature_flags_refresh_secs,
+            self.environment,
+        )
+        .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
         let mcp_credentials_key = connectors_outbound::composition::AesKey::try_from(
             self.mcp_credentials_key_secret_name.as_ref(),
         )
@@ -245,20 +254,12 @@ impl Config {
                 },
             )?,
             connector: agent_tools::connectors_config::connector_config(self.environment).await?,
-            connect_v2_local_rollout: agent_tools::connectors_config::connect_v2_local_rollout(
-                self.environment,
-            )?,
-            nango_local_rollout: agent_tools::connectors_config::nango_local_rollout(
-                self.environment,
-            )?,
-            composio_local_rollout: agent_tools::connectors_config::composio_local_rollout(
-                self.environment,
-            )?,
+            flag_refresh: flags.refresh(),
             client_jwks: agent_tools::connectors_config::connector_client_jwks().await?,
             feature_flags: agent_tools::connectors_config::feature_flags_config(
+                &flags,
                 self.posthog_api_key.value(),
-                self.posthog_host.value(),
-            ),
+            )?,
         })
     }
 
@@ -361,7 +362,8 @@ impl Config {
             nango_secret_key: NangoSecretKey::Unset,
             composio_api_key: ComposioApiKey::Unset,
             posthog_api_key: PosthogApiKey::Unset,
-            posthog_host: PosthogHost::Unset,
+            feature_flags_source: feature_flags_outbound::FlagsSource::PostHog,
+            feature_flags_refresh_secs: None,
             internal_api_key: InternalApiKey::Comptime(""),
             ai_editing_worker_url: AiEditingWorkerUrl::unwrap_new().to_string(),
             document_permission_jwt: DocumentPermissionJwt::Comptime("DOCUMENT_PERMISSION_JWT"),

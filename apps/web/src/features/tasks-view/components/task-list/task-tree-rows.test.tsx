@@ -60,8 +60,11 @@ import {
 } from '../../tests/task-tree-source';
 import type { TaskCreateOptions, TasksViewState } from '../../types';
 
-// The flag reads its override when its module loads.
-vi.hoisted(() => vi.stubEnv('VITE_ENABLE_TASK_TREE', 'true'));
+// Exercise the same flag source as a local stack.
+vi.hoisted(() => {
+  vi.stubEnv('VITE_FEATURE_FLAGS_SOURCE', 'flagpig');
+  vi.stubEnv('VITE_LOCAL_SERVERS', 'flagpig');
+});
 
 // jsdom lays nothing out, so the virtual list would draw one row. Report a
 // row's height for each element it measures and give elements a layout
@@ -157,6 +160,9 @@ let nameLookups: string[] = [];
 let createTaskRequests: unknown[] = [];
 let parentTaskSaves: { taskId: string; parentId: string }[] = [];
 vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+  if (String(input).endsWith('/api/flags')) {
+    return Response.json({ flags: { 'enable-task-tree': true } });
+  }
   const request = String(init?.body ?? '{}');
   if (String(input).endsWith('/documents/create_task')) {
     createTaskRequests.push(JSON.parse(request));
@@ -446,8 +452,11 @@ const PARENT_COLLAPSED_ROWS = [GROUP_ROW, rowOf('parent'), rowOf('other')];
 it('nests subtasks one level deeper, with a caret only on a task that has subtasks', async () => {
   const list = await mountTaskList(FAMILY, 'tree');
 
+  // The first mount may land before flagPig's first answer.
+  await vi.waitFor(() =>
+    expect(list.levels()).toEqual([null, '1', '2', '3', '1'])
+  );
   expect(list.rowIds()).toEqual(FAMILY_ROWS);
-  expect(list.levels()).toEqual([null, '1', '2', '3', '1']);
   expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('true');
   expect(list.caret('child')).not.toBeNull();
   expect(list.caret('grandchild')).toBeNull();

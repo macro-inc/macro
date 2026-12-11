@@ -20,6 +20,7 @@ These types are not in the hand-copied table.
 | `MicrosoftGraphUrl` | `crates/testing/outlook_emulator` |
 | `GoogleGenerativeAiApiUrl` | `crates/testing/model_emulator` |
 | `CapsolverApiUrl` | `crates/testing/capsolver_emulator` |
+| `PosthogUrl` | none: local stacks read flags from flagPig (`FlagPigUrl`) instead |
 | `DeadSimpleApiUrl` | `crates/testing/agent_mailbox_fake_vendor` |
 | `TypesafeApiUrl` | the model stand-in of `crates/testing/email_e2e` |
 | `NangoApiUrl` | none yet: wiremock in the Nango source's unit tests |
@@ -27,6 +28,14 @@ These types are not in the hand-copied table.
 A third-party host a browser also opens gets two types, because a container and
 a browser reach a local double at different addresses: `MicrosoftLoginUrl` for
 the calls a service makes and `MicrosoftLoginPageUrl` for the pages.
+
+## flagPig
+
+`FlagPigUrl` is the local stack's feature-flag server (`tooling/flagpig`),
+which services read with `FEATURE_FLAGS_SOURCE=flagpig`. It exists only
+locally: the default is its host port in every environment, and `xtask_local`
+sets `OVERRIDE_FLAG_PIG_URL` to its in-network address. The browser reaches it
+through `SERVER_HOSTS`, so it is not in the hand-copied table.
 
 ## Teammate runtime bucket
 

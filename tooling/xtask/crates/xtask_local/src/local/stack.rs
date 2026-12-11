@@ -20,6 +20,7 @@ use serde_json::json;
 
 use super::cli::{EnvArgs, InstanceArgs, RunArgs};
 use super::computers::{Computers, Fleet};
+use super::flagpig::FlagsSource;
 use super::instance::{Instance, Port};
 use super::local_env::Tunnels;
 use super::stage::Stage;
@@ -126,6 +127,10 @@ struct StackState {
     /// computers existed, which ran none.
     #[serde(default)]
     computers: Option<Fleet>,
+    /// `--flags`; absent in stacks recorded before flagPig, which take the
+    /// mode's default.
+    #[serde(default)]
+    flags: Option<FlagsSource>,
 }
 
 fn traces_on() -> bool {
@@ -133,6 +138,11 @@ fn traces_on() -> bool {
 }
 
 impl StackState {
+    /// The flag source the stack runs with, unless `requested` replaces it.
+    fn flags(&self, mode: Mode, requested: Option<FlagsSource>) -> Result<FlagsSource> {
+        FlagsSource::resolve(mode, requested.or(self.flags))
+    }
+
     fn computers(&self, mode: Mode, instance: &Instance) -> Computers {
         Computers::new(mode, self.computers.unwrap_or(Fleet::Off), instance)
     }
@@ -192,6 +202,7 @@ pub(super) fn record(
             preview_ssh_host,
             traces_enabled: args.traces.enabled(),
             computers: Some(plan.computers),
+            flags: Some(FlagsSource::resolve(mode, args.env.flags)?),
         },
     )
 }
@@ -374,6 +385,7 @@ fn update_running(stage: &Stage, args: &UpdateArgs) -> Result<Vec<String>> {
             },
             wire_otel: state.traces_enabled,
             computers: &state.computers(mode, &instance),
+            flags: state.flags(mode, args.env.flags)?,
         },
     )?;
     let only = if args.services.is_empty() {
@@ -562,6 +574,7 @@ fn remount(
             preview_ssh_host: state.preview_ssh_host.clone(),
             traces_enabled: state.traces_enabled,
             computers: state.computers,
+            flags: state.flags,
         },
     )?;
     super::build::BinariesDir::release_previous_gc_root(&instance.artifact_dir());
@@ -587,7 +600,7 @@ fn reload_static_frontend(
             instance.name()
         );
     }
-    frontend::build_static(stage, instance, mode)?;
+    frontend::build_static(stage, instance, mode, state.flags(mode, None)?)?;
     // build_static replaces the staged directory, so the container must be
     // recreated to establish a bind mount to the new inode.
     let mut up = super::compose_cmd(instance, env);

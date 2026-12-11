@@ -78,7 +78,7 @@ async fn with_its_creator_gone_the_team_owners_rollout_decides(pool: PgPool) {
     on.set(
         admin.clone(),
         Ok(FlagSnapshot::new([(
-            crate::AGENT_TEAMMATES_FLAG.to_owned(),
+            crate::AGENT_TEAMMATES_FLAG.into(),
             FlagValue::Boolean(true),
         )])),
     );
@@ -88,7 +88,7 @@ async fn with_its_creator_gone_the_team_owners_rollout_decides(pool: PgPool) {
     off.set(
         admin,
         Ok(FlagSnapshot::new([(
-            crate::AGENT_TEAMMATES_FLAG.to_owned(),
+            crate::AGENT_TEAMMATES_FLAG.into(),
             FlagValue::Boolean(false),
         )])),
     );

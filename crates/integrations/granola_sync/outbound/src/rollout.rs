@@ -5,7 +5,8 @@ use granola_sync_core::ports::{BackfillRollout, Result};
 use macro_user_id::user_id::MacroUserIdStr;
 
 /// PostHog flag that opts a user into history backfill.
-pub const BACKFILL_FLAG: &str = "enable-granola-backfill";
+pub const BACKFILL_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_GRANOLA_BACKFILL;
 
 /// Backfill runs only for users the flag enables. Without a flag client
 /// (no PostHog key) it runs for no one; a missing flag reads off.

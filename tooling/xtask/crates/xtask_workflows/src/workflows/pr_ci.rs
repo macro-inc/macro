@@ -154,7 +154,11 @@ const CALLS: &[Call] = &[
     Call {
         id: "repository-checks",
         name: "Repository checks",
-        workflow: || CallCodeCheckRepository::new().job(),
+        workflow: || {
+            CallCodeCheckRepository::new()
+                .secret_doppler_token(vars::DOPPLER_TOKEN)
+                .job()
+        },
         paths: None,
         gating: true,
     },

@@ -607,3 +607,16 @@ fn real_caddy_applies_the_generated_cookie_rules() {
     }
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn local_stacks_route_flagpig_through_the_proxy_and_vite() {
+    let local = caddyfile(&test_instance(), Mode::Local, false);
+    assert!(local.contains("redir /flagpig /flagpig/ 308"));
+    assert!(local.contains(
+        "handle_path /flagpig/* {\n        reverse_proxy host.docker.internal:{$FLAGPIG_PORT}"
+    ));
+    assert!(frontend_path_prefixes().contains(&"/flagpig"));
+
+    let dev = caddyfile(&test_instance(), Mode::Dev, false);
+    assert!(!dev.contains("{$FLAGPIG_PORT}"));
+}

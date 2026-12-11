@@ -163,11 +163,15 @@ async fn main() -> anyhow::Result<()> {
         macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
 
+    let flag_settings = email_service::outlook_flags::flag_settings(&config)?;
+    let flags =
+        email_service::outlook_flags::flag_client(&flag_settings, config.posthog_api_key.as_ref())?;
+    let flag_refresh = flag_settings.refresh();
     let contacts_ingress = Arc::new(email_service::composition::contacts_producer(
         aws_sdk_sqs::Client::new(&gmail_queue_aws_config),
         contacts_queue.to_string(),
-        config.environment,
-        email_service::outlook_flags::posthog(&config)?,
+        Some(flags.clone()),
+        flag_refresh,
     ));
 
     // One message per receive: messages are processed one at a time and only the one in
@@ -418,8 +422,8 @@ async fn main() -> anyhow::Result<()> {
             email_api_client_core::ports::AlwaysAllowRateLimiter,
         );
         // Newest-first imports and the live pass beside them follow
-        // `enable-outlook-import-live-pass`; without a PostHog key they are off.
-        let feature_flags = email_service::outlook_flags::posthog(&config)?;
+        // `enable-outlook-import-live-pass`.
+        let feature_flags = flags.clone();
         let live_import_pass = email_core::mailbox::live_pass::LiveImportPass::default();
         let switch = live_import_pass.clone();
         worker_tracker.spawn(email_service::outlook_flags::run(
@@ -430,6 +434,7 @@ async fn main() -> anyhow::Result<()> {
                 name: "outlook import live pass",
                 set: move |on| switch.set(on),
             },
+            flag_refresh,
             worker_cancellation_token.clone(),
         ));
         let mailbox_sync = email_core::mailbox::MailboxSyncService::new(
@@ -490,11 +495,10 @@ async fn main() -> anyhow::Result<()> {
         config.internal_api_key.to_string(),
         ConnectionGatewayUrl::new()?.to_string(),
     );
-    // Stalled removals finish once `enable-email-link-removal-recovery` is on;
-    // without a PostHog key it stays off.
+    // Stalled removals finish once `enable-email-link-removal-recovery` is on.
     let removal_recovery = email_core::mailbox::lifecycle::RemovalRecovery::default();
     worker_tracker.spawn(email_service::outlook_flags::run(
-        email_service::outlook_flags::posthog(&config)?,
+        flags.clone(),
         email_service::outlook_flags::ServiceFlag {
             key: email_service::outlook_flags::REMOVAL_RECOVERY_FLAG,
             context: email_service::outlook_flags::INBOX_LIFECYCLE_CONTEXT,
@@ -504,6 +508,7 @@ async fn main() -> anyhow::Result<()> {
                 move |on| switch.set(on)
             },
         },
+        flag_refresh,
         worker_cancellation_token.clone(),
     ));
     worker_tracker.spawn(email_service::mailbox_sync_worker::run_lifecycle(
@@ -658,7 +663,7 @@ async fn main() -> anyhow::Result<()> {
         .with_writes_enabled(config.outlook_writes_enabled),
         worker_cancellation_token.clone(),
     ));
-    let imap_flags = email_service::composition::imap_enrollment(&config)?;
+    let imap_flags = email_service::composition::imap_enrollment(flags.clone());
     worker_tracker.spawn(email_service::imap_runtime::recover(
         email_core::mailbox::imap_connection::ImapConnectionService {
             repository: email_service::outbound::imap_connection::PgImapConnections(db.clone()),

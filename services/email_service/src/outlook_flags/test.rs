@@ -16,7 +16,7 @@ async fn a_switch_follows_its_flag_and_is_off_while_the_flag_cannot_be_read() {
     on.set_service(
         OUTLOOK_SYNC_CONTEXT,
         Ok(FlagSnapshot::new([(
-            LIVE_IMPORT_PASS_FLAG.to_owned(),
+            LIVE_IMPORT_PASS_FLAG.into(),
             FlagValue::Boolean(true),
         )])),
     );
@@ -48,7 +48,7 @@ async fn removal_recovery_follows_its_own_service_and_is_off_without_the_flag() 
     flags.set_service(
         INBOX_LIFECYCLE_CONTEXT,
         Ok(FlagSnapshot::new([(
-            REMOVAL_RECOVERY_FLAG.to_owned(),
+            REMOVAL_RECOVERY_FLAG.into(),
             FlagValue::Boolean(true),
         )])),
     );

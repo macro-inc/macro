@@ -4,6 +4,7 @@ import { defineConfig } from 'vite';
 import solidPlugin from 'vite-plugin-solid';
 import solidSvg from 'vite-plugin-solid-svg';
 import tsconfigPaths from 'vite-tsconfig-paths';
+import { fakeFlagPig } from '../../flagpig-fake';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const webDirectory = fileURLToPath(new URL('../../../', import.meta.url));
@@ -16,6 +17,7 @@ export default defineConfig({
   root: directory,
   cacheDir: `${directory}/.vite`,
   plugins: [
+    fakeFlagPig(),
     solidPlugin(),
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}/tsconfig.json`] }),

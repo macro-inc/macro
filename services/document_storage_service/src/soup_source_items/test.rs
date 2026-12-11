@@ -38,7 +38,7 @@ impl ServiceFeatureFlags for Flags {
             .expect("an answer for every read");
         match answer {
             Ok(Some(enabled)) => Ok(FlagSnapshot::new([(
-                SOURCE_ITEMS_FLAG.to_owned(),
+                SOURCE_ITEMS_FLAG.into(),
                 FlagValue::Boolean(enabled),
             )])),
             Ok(None) => Ok(FlagSnapshot::default()),

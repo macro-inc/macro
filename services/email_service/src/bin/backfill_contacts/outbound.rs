@@ -6,7 +6,7 @@ use contacts_core::models::messages::ContactConnection;
 use contacts_core::ports::{ContactListIngress as _, ContactsIngress as _};
 use email_service::composition::{ContactsProducer, contacts_producer};
 use email_service::outbound::inbox_source::inbox_source;
-use email_service::outlook_flags::posthog_client;
+use feature_flags_outbound::{FeatureFlagsClient, FlagSettings, FlagsSource};
 use macro_env::Environment;
 use macro_queues::ContactsQueue;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -41,7 +41,6 @@ pub(crate) struct RawEnvConfig {
     pub(crate) contacts_queue: Option<String>,
     pub(crate) override_contacts_queue: Option<String>,
     pub(crate) posthog_api_key: Option<String>,
-    pub(crate) posthog_host: Option<String>,
     pub(crate) local_aws_url: Option<String>,
     pub(crate) aws_endpoint_url: Option<String>,
     pub(crate) aws_endpoint_url_sqs: Option<String>,
@@ -56,7 +55,6 @@ impl RawEnvConfig {
             contacts_queue: read_optional_env_var("CONTACTS_QUEUE")?,
             override_contacts_queue: read_optional_env_var(ContactsQueue::OVERRIDE_ENV_VAR_NAME)?,
             posthog_api_key: read_optional_env_var("POSTHOG_API_KEY")?,
-            posthog_host: read_optional_env_var("POSTHOG_HOST")?,
             local_aws_url: read_optional_env_var("LOCAL_AWS_URL")?,
             aws_endpoint_url: read_optional_env_var("AWS_ENDPOINT_URL")?,
             aws_endpoint_url_sqs: read_optional_env_var("AWS_ENDPOINT_URL_SQS")?,
@@ -148,6 +146,18 @@ impl ContactsBackfillStore for PgContactsBackfillStore {
     }
 }
 
+/// The flag reader for a run against a deployment: PostHog at its typed URL
+/// (`OVERRIDE_POSTHOG_URL` overrides it), with each reader's own refresh.
+/// This operator CLI's PostHog key is optional: without one, list-aware
+/// contact messages stay off.
+fn flag_client(
+    environment: Environment,
+    api_key: Option<&str>,
+) -> Result<Option<FeatureFlagsClient>, Report> {
+    let settings = FlagSettings::new(FlagsSource::PostHog, None, environment)?;
+    FeatureFlagsClient::optional(&settings, api_key, std::time::Duration::from_secs(3))
+}
+
 /// SQS + PostHog adapter implementing [`ContactsBackfillPublisher`].
 pub(crate) struct SqsContactsBackfillPublisher {
     producer: ContactsProducer,
@@ -161,14 +171,14 @@ impl SqsContactsBackfillPublisher {
         posthog: &ValidatedPosthogConfig,
     ) -> Result<Self, Report> {
         let sdk_config = build_aws_sdk_config(environment, local_aws_endpoint).await?;
-        let flags = posthog_client(environment, posthog.api_key(), posthog.host())
-            .map_err(|_| report!("invalid PostHog feature flag configuration"))?;
+        let flags = flag_client(environment, posthog.api_key())
+            .map_err(|error| report!("invalid PostHog feature flag configuration: {error}"))?;
 
         let producer = contacts_producer(
             aws_sdk_sqs::Client::new(&sdk_config),
             contacts_queue.as_str().to_owned(),
-            environment,
             flags,
+            feature_flags_core::FlagRefresh::default(),
         );
 
         Ok(Self { producer })

@@ -54,10 +54,8 @@ to internal users by email or a cohort, then a percentage of users who
 already have `connect-v2`. Turning it off for a user takes effect within a
 minute and gives their apps back to the connector.
 
-Local stacks: `NANGO_LOCAL_ROLLOUT=true` puts every user on it, PostHog
-unread; the local connector run sets it beside `CONNECT_V2_LOCAL_ROLLOUT`
-([running locally](../development/running-locally.md)). It is refused
-outside local.
+Local stacks read it from their flagPig like every other flag
+([running locally](../development/running-locally.md)).
 
 ## One-time setup, per Nango environment
 

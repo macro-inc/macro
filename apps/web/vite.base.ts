@@ -19,10 +19,12 @@ import { unexpectedCostlySelectors } from './scripts/costly-selectors';
 import { devCompression } from './scripts/dev-compression';
 import { devHttps } from './scripts/dev-https';
 import { devExternalSourcemaps } from './scripts/dev-sourcemaps';
+import { featureFlagDevValues } from './scripts/feature-flag-dev-values';
 import { hostedDevProxy } from './scripts/hosted-dev-proxy';
 import { keepImportMetaDev } from './scripts/keep-import-meta-dev';
-import { localDevServer } from './scripts/local-dev-server';
+import { featureFlagsLine, localDevServer } from './scripts/local-dev-server';
 import { sandboxedFrameBundle } from './scripts/sandboxed-frame-bundle';
+import { standaloneFlagPig } from './scripts/standalone-flagpig';
 
 function readShortSha(): string {
   try {
@@ -81,6 +83,21 @@ function gitBranchHmrPlugin(): Plugin {
       watchFile(headPath, { interval: 100 }, emit);
       server.ws.on('connection', emit);
       server.httpServer?.once('close', () => unwatchFile(headPath));
+    },
+  };
+}
+
+/** Prints where flags come from under the dev server's URLs, on every start. */
+function featureFlagsBanner(): Plugin {
+  return {
+    name: 'feature-flags-banner',
+    apply: 'serve',
+    configureServer(server) {
+      const printUrls = server.printUrls.bind(server);
+      server.printUrls = () => {
+        printUrls();
+        server.config.logger.info(`  ${featureFlagsLine(process.env)}`);
+      };
     },
   };
 }
@@ -719,6 +736,9 @@ export const createAppViteConfig = (): UserConfigFn => {
           root: './',
         }),
         gitBranchHmrPlugin(),
+        featureFlagsBanner(),
+        featureFlagDevValues(ENV_MODE),
+        standaloneFlagPig(),
         cloudFrontCompressionLimit(),
         posthogSourceMapLimit(),
         costlySelectorBudget(),
@@ -733,6 +753,7 @@ export const createAppViteConfig = (): UserConfigFn => {
           tsconfigpaths({
             root: './',
           }),
+          featureFlagDevValues(ENV_MODE),
           posthogSourceMapLimit(),
         ],
         rolldownOptions: {

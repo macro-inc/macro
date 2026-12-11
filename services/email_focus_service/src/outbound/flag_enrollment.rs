@@ -13,7 +13,8 @@ use rootcause::Report;
 mod test;
 
 /// Shows the Focus tab and puts the inboxes it shows in the rollout.
-pub const EMAIL_FOCUS_FLAG: &str = "enable-email-focus";
+pub const EMAIL_FOCUS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_EMAIL_FOCUS;
 
 /// Reads each user's flag on every check. The worker evaluates it locally
 /// from definitions polled every few minutes, so a check costs no request.

@@ -30,6 +30,15 @@ run_dev *ARGS:
 passwords_provision *ARGS:
   {{ xtask }} passwords-provision "$@"
 
+# Read or change a local stack's declared feature flags (feature-flags.json; dashboard at <proxy>/flagpig/).
+# Non-interactive; --json on any command; exit 0 done, 1 refused, 2 usage, 3 not answering.
+#   just flagpig list | get <key> | status | url
+#   just flagpig set enable-gantt on         # on/off, any case; your value wins over the declared default
+#   just flagpig unset enable-gantt          # back to its default in feature-flags.json
+#   just flagpig --instance agent-a --json list
+flagpig *ARGS:
+  @{{ xtask }} flagpig "$@"
+
 # Check tools/toolchain/ports/env for the local stack.
 doctor-local *ARGS:
   {{ xtask }} doctor-local "$@"

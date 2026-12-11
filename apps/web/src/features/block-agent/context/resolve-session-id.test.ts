@@ -14,6 +14,17 @@ const takeWarm = vi.hoisted(() =>
   vi.fn<() => { id?: string; claim: WarmClaim }>()
 );
 const replenishWarm = vi.hoisted(() => vi.fn<(userId: string) => void>());
+vi.mock('@core/constant/featureFlags', async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import('@core/constant/featureFlags')>();
+  return {
+    ...actual,
+    // The first prompt rides on the create (enable-first-prompt-on-create on).
+    isFeatureEnabled: (flag: Parameters<typeof actual.isFeatureEnabled>[0]) =>
+      flag === actual.enableFirstPromptOnCreate ||
+      actual.isFeatureEnabled(flag),
+  };
+});
 vi.mock('@queries/agent-session/warm', () => ({
   takeWarmAgentSession: takeWarm,
   replenishWarmAgentSession: replenishWarm,

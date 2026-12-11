@@ -8,7 +8,7 @@ use email_service_rpc::api::DraftAheadOutcome;
 use email_service_rpc::client::EmailRpcClient;
 use email_service_rpc::{CallError, DraftReplies};
 use feature_flags_core::FeatureFlags;
-use feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags;
+use feature_flags_outbound::LocalFeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 use tokio::sync::Semaphore;
@@ -27,21 +27,24 @@ const MAX_CONCURRENT_DRAFTS: usize = 4;
 const MAX_PENDING_DRAFTS: usize = 64;
 
 /// Draft reply's rollout, which the email service checks too.
-pub const DRAFT_REPLY_FLAG: &str = "enable-email-draft-reply";
+pub const DRAFT_REPLY_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_EMAIL_DRAFT_REPLY;
 
 /// Whose threads may be drafted ahead of time.
 #[derive(Clone)]
 pub enum AheadRollout {
-    /// Everyone: a local stack, as the email service has it there.
+    /// Everyone, for tests that don't exercise the rollout.
+    #[cfg(test)]
     Everyone,
     /// Owners with [`DRAFT_REPLY_FLAG`], evaluated locally from definitions
     /// polled for this flag alone, so it can never fail Focus's own flag reads.
-    Flagged(PostHogLocalFeatureFlags),
+    Flagged(LocalFeatureFlags),
 }
 
 impl AheadRollout {
     async fn allows(&self, owner: &MacroUserIdStr<'_>) -> bool {
         match self {
+            #[cfg(test)]
             Self::Everyone => true,
             Self::Flagged(flags) => flags
                 .load(owner)

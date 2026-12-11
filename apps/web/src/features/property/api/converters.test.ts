@@ -1,6 +1,19 @@
-import { enableWholeDayDates } from '@core/constant/featureFlags';
-import { afterEach, describe, expect, it } from 'vitest';
+import type * as FeatureFlags from '@core/constant/featureFlags';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { entityPropertyFromApi, propertyValueToApi } from './converters';
+
+// `enable-whole-day-dates` as each test sets it; every other flag as usual.
+const flags = vi.hoisted(() => ({ wholeDays: false }));
+vi.mock('@core/constant/featureFlags', async (importOriginal) => {
+  const actual = await importOriginal<typeof FeatureFlags>();
+  return {
+    ...actual,
+    isFeatureEnabled: (flag: FeatureFlags.Flag) =>
+      'key' in flag && flag.key === actual.enableWholeDayDates.key
+        ? flags.wholeDays
+        : actual.isFeatureEnabled(flag),
+  };
+});
 
 const definition = {
   id: 'trip',
@@ -154,10 +167,9 @@ describe('date property values', () => {
 
   describe('whole days', () => {
     const systemTimeZone = process.env.TZ;
-    const flagOverride = enableWholeDayDates.override;
     afterEach(() => {
       process.env.TZ = systemTimeZone;
-      enableWholeDayDates.override = flagOverride;
+      flags.wholeDays = false;
     });
     const read = (value: string) =>
       entityPropertyFromApi({
@@ -168,7 +180,7 @@ describe('date property values', () => {
 
     it('keep the stored instant with the flag off', () => {
       process.env.TZ = 'America/Los_Angeles';
-      enableWholeDayDates.override = false;
+      flags.wholeDays = false;
 
       expect(read('2026-12-05T00:00:00Z')).toEqual(
         new Date('2026-12-05T00:00:00Z')
@@ -183,7 +195,7 @@ describe('date property values', () => {
 
     it('read and write the same calendar day west of UTC with the flag on', () => {
       process.env.TZ = 'America/Los_Angeles';
-      enableWholeDayDates.override = true;
+      flags.wholeDays = true;
 
       expect(read('2026-12-05T00:00:00Z')).toEqual(new Date(2026, 11, 5));
       expect(read('2026-12-05T08:00:00Z')).toEqual(

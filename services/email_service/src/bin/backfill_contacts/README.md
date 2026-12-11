@@ -57,7 +57,7 @@ DATABASE_URL="postgres://..." \
 | `OVERRIDE_CONTACTS_QUEUE` | No | Standard `macro_queues` override (validated against `--env`; fails if it conflicts with `CONTACTS_QUEUE`). |
 | `LOCAL_AWS_URL` / `AWS_ENDPOINT_URL` / `AWS_ENDPOINT_URL_SQS` | Local `--execute` | Local SQS endpoint for `--env local --execute` (unless `CONTACTS_QUEUE` is already a loopback URL). Refused for `dev` and `prod`. |
 | `POSTHOG_API_KEY` | No | Optional PostHog project key for reading `contacts-list-writes`; omitted leaves list-aware writes off outside local. |
-| `POSTHOG_HOST` | No | Optional PostHog host URL override (validated against `--env`). |
+| `OVERRIDE_POSTHOG_URL` | No | Optional PostHog origin override (the typed `PosthogUrl`). |
 | `ENVIRONMENT` | No | If set, must agree with `--env` or the CLI refuses with exit code `3`. |
 
 Ambient `PG*` variables and `LOG_SENSITIVE_BODIES` are always refused (exit code

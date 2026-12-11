@@ -132,19 +132,22 @@ async fn run_server() -> anyhow::Result<()> {
         config.internal_api_key.to_string(),
         ConnectionGatewayUrl::new()?.to_string(),
     );
-    let service_flags = crate::outlook_flags::posthog(&config)?;
+    let flag_settings = crate::outlook_flags::flag_settings(&config)?;
+    let service_flags =
+        crate::outlook_flags::flag_client(&flag_settings, config.posthog_api_key.as_ref())?;
+    let flag_refresh = flag_settings.refresh();
     let contacts_ingress = std::sync::Arc::new(crate::composition::contacts_producer(
         aws_sdk_sqs::Client::new(&aws_config),
         macro_queues::ContactsQueue::new().to_string(),
-        config.environment,
-        service_flags.clone(),
+        Some(service_flags.clone()),
+        flag_refresh,
     ));
     let read_receipts = crate::composition::read_receipts(db.clone(), env)?;
     let agent_mailboxes =
         std::sync::Arc::new(crate::composition::agent_mailboxes::agent_mailboxes(
             &config,
             db.clone(),
-            crate::outlook_flags::posthog(&config)?,
+            Some(service_flags.clone()),
             macro_event_broker.clone(),
         )?);
     let pending_webhook_check =
@@ -156,8 +159,7 @@ async fn run_server() -> anyhow::Result<()> {
             macro_event_broker.clone(),
         )?);
     // The webhook reads the message a notification names once
-    // `enable-outlook-notified-message-reads` is on; without a PostHog key
-    // it stays off.
+    // `enable-outlook-notified-message-reads` is on.
     let notified_message_reads = email_core::mailbox::watches::NotifiedMessageReads::default();
     let background_cancellation = tokio_util::sync::CancellationToken::new();
     let background_tracker = TaskTracker::new();
@@ -176,6 +178,7 @@ async fn run_server() -> anyhow::Result<()> {
                 move |on| switch.set(on)
             },
         },
+        flag_refresh,
         background_cancellation.clone(),
     ));
     crate::composition::agent_mailboxes::spawn_relay(
@@ -204,7 +207,7 @@ async fn run_server() -> anyhow::Result<()> {
     let mailbox_action_chunks =
         email_core::models::mailbox_action::MailboxActionChunking::default();
     background_tracker.spawn(feature_flags_core::polling::run(
-        service_flags,
+        service_flags.clone(),
         feature_flags_core::polling::DefaultOffFlag {
             key: email_core::models::mailbox_action::MAILBOX_ACTION_CHUNKS_FLAG,
             name: "mailbox action chunks",
@@ -216,6 +219,7 @@ async fn run_server() -> anyhow::Result<()> {
                 move |enabled| switch.set(enabled)
             },
         },
+        flag_refresh,
         background_cancellation.clone().cancelled_owned(),
     ));
     let imap_engine = crate::composition::imap_engine(
@@ -229,6 +233,7 @@ async fn run_server() -> anyhow::Result<()> {
     .await?;
     let internal_rpc_port = crate::rpc::listen_port(config.environment)?;
     let state = api_context(ApiDependencies {
+        flags: service_flags.clone(),
         imap_engine,
         read_receipts,
         agent_mailboxes,

@@ -36,7 +36,7 @@ impl<F: FeatureFlags + 'static> ImportRollout for FlaggedImports<F> {
         .instrument(tracing::info_span!(
             "import.rollout",
             source = source.as_ref(),
-            flag
+            flag = flag.key()
         ))
         .await
     }

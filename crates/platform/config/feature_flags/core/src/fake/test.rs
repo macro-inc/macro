@@ -1,5 +1,9 @@
 use super::*;
-use crate::FlagValue;
+use crate::{Flag, FlagValue};
+
+const CODE: Flag = Flag::undeclared("code");
+const LAYOUT: Flag = Flag::undeclared("layout");
+const MISSING: Flag = Flag::undeclared("missing");
 
 #[tokio::test]
 async fn user_results_are_isolated_and_snapshots_remain_stable() {
@@ -23,18 +27,18 @@ async fn user_results_are_isolated_and_snapshots_remain_stable() {
 
     let snapshot = flags.load(&alice).await.unwrap();
     let bob_snapshot = flags.load(&bob).await.unwrap();
-    assert!(snapshot.is_enabled("code"));
-    assert!(snapshot.is_enabled("layout"));
-    assert_eq!(snapshot.variant("layout"), Some("compact"));
-    assert!(!bob_snapshot.is_enabled("code"));
-    assert_eq!(bob_snapshot.get("code"), Some(&FlagValue::Boolean(false)));
-    assert_eq!(bob_snapshot.variant("code"), None);
-    assert!(!bob_snapshot.is_enabled("missing"));
-    assert_eq!(bob_snapshot.get("missing"), None);
+    assert!(snapshot.is_enabled(CODE));
+    assert!(snapshot.is_enabled(LAYOUT));
+    assert_eq!(snapshot.variant(LAYOUT), Some("compact"));
+    assert!(!bob_snapshot.is_enabled(CODE));
+    assert_eq!(bob_snapshot.get(CODE), Some(&FlagValue::Boolean(false)));
+    assert_eq!(bob_snapshot.variant(CODE), None);
+    assert!(!bob_snapshot.is_enabled(MISSING));
+    assert_eq!(bob_snapshot.get(MISSING), None);
 
     flags.set(alice.clone(), Ok(FlagSnapshot::default()));
-    assert!(snapshot.is_enabled("code"));
-    assert!(!flags.load(&alice).await.unwrap().is_enabled("code"));
+    assert!(snapshot.is_enabled(CODE));
+    assert!(!flags.load(&alice).await.unwrap().is_enabled(CODE));
 }
 
 #[tokio::test]

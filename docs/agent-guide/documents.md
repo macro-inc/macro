@@ -8,7 +8,7 @@ direct sync-service WebSocket per document; on multiplexes document frames over
 a dedicated DSS `/sync/ws` socket. Confirm all DSS replicas have the sync
 endpoint before enabling; notification traffic still uses connection gateway.
 Verify two clients converge after concurrent edits, a large update, and a forced
-sync disconnect with pending edits. The historical flag name is unchanged. Local stacks can override with `VITE_SYNC_VIA_GATEWAY=true` or `false`.
+sync disconnect with pending edits. The historical flag name is unchanged. Local stacks set it in their flagPig dashboard.
 
 The document header has separate Share, Copy Share Link, and Side Panel buttons.
 They are borderless with a soft rounded background on hover. Share opens the
@@ -1087,9 +1087,9 @@ neither of which the local stack runs, so verify it against a deployed backend.
 ## Presentations (PowerPoint)
 
 Uploaded `.pptx` files open in the `pptx` block (`/app/pptx/<documentId>`).
-With the `enable-pptx-editor` PostHog flag (on by default in development
-builds; `ENABLE_PPTX_EDITOR` overrides it) the block is a full editor; with the
-flag off it offers the file for download, as before. The deck is parsed,
+With the `enable-pptx-editor` flag (on in hosted dev and by default on a
+local stack; set it there with `just flagpig set enable-pptx-editor on|off`)
+the block is a full editor; with the flag off it offers the file for download, as before. The deck is parsed,
 rendered, and edited by the Rust `pptx_engine` compiled to WebAssembly in a
 lazily created module worker, so the first open of a session pays a
 one-time ~6 MB module download.
@@ -3385,8 +3385,7 @@ starts with an empty canvas. Cancelling must leave no empty signature box.
 
 When `enable-docx-editor` is on, uploaded `.docx` files open at
 `/app/write/<id>` in an editor instead of the PDF preview. The flag is a
-PostHog flag that is on by default in dev mode; set `VITE_ENABLE_DOCX_EDITOR`
-to override it locally. The header label has a **Beta** badge. Pages are laid
+PostHog flag; locally, set it in the stack's flagPig dashboard. The header label has a **Beta** badge. Pages are laid
 out and drawn by Macro's own DOCX engine (Rust compiled to wasm, in a worker)
 as `<canvas>` sheets with Word's pagination, so the document's text is not
 in the DOM. Edits sync through the sync service as you type: every open copy

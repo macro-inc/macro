@@ -116,6 +116,30 @@ service_url! {
 }
 
 service_url! {
+    /// flagPig (`tooling/flagpig`): the local stack's feature-flag server,
+    /// read with `FEATURE_FLAGS_SOURCE=flagpig`. Only local stacks run one;
+    /// its host port by default, `OVERRIDE_FLAG_PIG_URL` in-network.
+    #[derive(Clone, Debug)]
+    pub struct FlagPigUrl {
+        local: "http://localhost:8486",
+        dev: "http://localhost:8486",
+        prod: "http://localhost:8486",
+    }
+}
+
+service_url! {
+    /// PostHog's US ingestion origin: where services read feature flags
+    /// (with `FEATURE_FLAGS_SOURCE=posthog`, the default) and send analytics
+    /// events. PostHog's host in every environment.
+    #[derive(Clone, Debug)]
+    pub struct PosthogUrl {
+        local: "https://us.i.posthog.com",
+        dev: "https://us.i.posthog.com",
+        prod: "https://us.i.posthog.com",
+    }
+}
+
+service_url! {
     /// Public integration callback base, preserving registered OAuth redirect URIs.
     pub struct CognitionPublicUrl {
         local: "http://localhost:8101/cognition",

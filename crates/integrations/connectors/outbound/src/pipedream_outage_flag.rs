@@ -7,7 +7,7 @@
 //! once, with [`unavailable`]. The web shows its outage notice off the same
 //! flag, so switching it off when Pipedream is back restores all of it.
 
-use feature_flags_core::FeatureFlags;
+use feature_flags_core::{FeatureFlags, FlagRefresh};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::collections::HashMap;
@@ -20,9 +20,11 @@ mod test;
 
 /// The PostHog flag that marks Pipedream as down. The web reads the same key
 /// for its outage notice.
-const PIPEDREAM_OUTAGE_FLAG_KEY: &str = "pipedream-outage-banner";
+const PIPEDREAM_OUTAGE_FLAG_KEY: feature_flags_core::Flag =
+    feature_flags_core::flags::PIPEDREAM_OUTAGE_BANNER;
 
-/// How long one user's answer is reused: every catalog request asks.
+/// How long one user's answer is reused, unless a [`FlagRefresh`] says
+/// otherwise: every catalog request asks.
 const CACHE_TTL: Duration = Duration::from_secs(60);
 
 /// How Pipedream's outage is named to users, who never see Pipedream itself.
@@ -65,14 +67,18 @@ pub(crate) struct CachedPipedreamOutageFlag<F> {
     flags: Option<F>,
     /// Each user's last successful answer and when it was read.
     cache: Mutex<HashMap<MacroUserIdStr<'static>, (bool, Instant)>>,
+    /// How long an answer is reused.
+    ttl: Duration,
 }
 
 impl<F: FeatureFlags + 'static> CachedPipedreamOutageFlag<F> {
-    /// Read the flag from `flags`, or answer off for everyone without one.
-    pub(crate) fn new(flags: Option<F>) -> Self {
+    /// Read the flag from `flags`, re-read as `refresh` says, or answer off
+    /// for everyone without one.
+    pub(crate) fn new(flags: Option<F>, refresh: FlagRefresh) -> Self {
         Self {
             flags,
             cache: Mutex::default(),
+            ttl: refresh.or(CACHE_TTL),
         }
     }
 
@@ -80,7 +86,7 @@ impl<F: FeatureFlags + 'static> CachedPipedreamOutageFlag<F> {
         let cache = self.cache.lock().ok()?;
         let (on, read_at) = cache.get(user)?;
 
-        (read_at.elapsed() < CACHE_TTL).then_some(*on)
+        (read_at.elapsed() < self.ttl).then_some(*on)
     }
 
     fn remember(&self, user: &MacroUserIdStr<'static>, on: bool) {
@@ -88,7 +94,7 @@ impl<F: FeatureFlags + 'static> CachedPipedreamOutageFlag<F> {
             return;
         };
 
-        cache.retain(|_, (_, read_at)| read_at.elapsed() < CACHE_TTL);
+        cache.retain(|_, (_, read_at)| read_at.elapsed() < self.ttl);
         cache.insert(user.clone(), (on, Instant::now()));
     }
 }

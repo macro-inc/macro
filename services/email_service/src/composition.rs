@@ -9,7 +9,7 @@ use crate::outbound::{
     email_api::{GmailApi, MicrosoftCredentialsClient},
     inbox_health::{PgInboxHealth, ProviderInboxHealth},
 };
-use feature_flags_outbound::posthog::PostHogFeatureFlags;
+use feature_flags_outbound::FeatureFlagsClient;
 use {
     contacts_core::list_writes::ContactListWrites, contacts_core::list_writes::ListWritesGate,
     contacts_core::service::SqsContactsIngress, contacts_outbound::ingress::SqsContactsQueue,
@@ -38,33 +38,31 @@ pub fn imap_gateway(
     }
 }
 
-/// Construct the shared flag loader; a missing project key fails the rollout closed.
+/// IMAP enrollment, gated on its flag read with `flags`.
 pub fn imap_enrollment(
-    config: &crate::config::Config,
-) -> anyhow::Result<crate::outbound::imap_connection::ImapEnrollment> {
-    Ok(crate::outbound::imap_connection::ImapEnrollment(
-        crate::outlook_flags::posthog(config)?,
-    ))
+    flags: FeatureFlagsClient,
+) -> crate::outbound::imap_connection::ImapEnrollment {
+    crate::outbound::imap_connection::ImapEnrollment(Some(flags))
 }
 
 /// The contacts queue every email path publishes through: legacy messages
 /// always, list-aware ones only once `contacts-list-writes` is on.
 pub type ContactsProducer =
-    ListWritesGate<SqsContactsIngress<SqsContactsQueue>, PostHogFeatureFlags>;
+    ListWritesGate<SqsContactsIngress<SqsContactsQueue>, FeatureFlagsClient>;
 
 /// The contacts producer for `queue_url`. `flags` is `None` without a PostHog
-/// key, which leaves list-aware messages off outside a local stack.
+/// key, which leaves list-aware messages off.
 pub fn contacts_producer(
     sqs: aws_sdk_sqs::Client,
     queue_url: String,
-    environment: macro_env::Environment,
-    flags: Option<PostHogFeatureFlags>,
+    flags: Option<FeatureFlagsClient>,
+    refresh: feature_flags_core::FlagRefresh,
 ) -> ContactsProducer {
     ListWritesGate {
         inner: SqsContactsIngress {
             queue: SqsContactsQueue::new(sqs, queue_url),
         },
-        writes: ContactListWrites::new(environment, flags),
+        writes: ContactListWrites::new(flags, refresh),
     }
 }
 

@@ -295,58 +295,28 @@ struct PendingHarnessWork {
     description: &'static str,
 }
 
-const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
-
 /// Compose the single per-session experiment resolver for this deployment.
 ///
-/// Production and development deployments always default every experiment OFF
-/// (`ExperimentDefaults::prod()`) and evaluate exclusively from PostHog.
-/// Local stacks (`Environment::Local`) accept explicit local-only env overrides
-/// (e.g. `ENABLE_SUBAGENT_ORCHESTRATOR=true`) so developers can exercise
-/// experiments without PostHog; prod and dev ignore them.
+/// Every experiment defaults OFF (`ExperimentDefaults::prod()`) and is read
+/// from the deployment's flag source: PostHog in dev and prod, the local
+/// stack's flagPig locally (flip `subagent-orchestrator` there).
 fn build_experiment_resolver(
-    environment: Environment,
-    feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    feature_flags: Option<feature_flags_outbound::FeatureFlagsClient>,
 ) -> (
     Arc<dyn agent_inmem_core::experiments::ExperimentResolver>,
     agent_inmem_core::experiments::AgentExperiments,
 ) {
     use agent_inmem_core::experiments::{
-        ExperimentDefaults, ExperimentOverrides, FlaggedExperimentResolver, StaticExperiments,
+        ExperimentDefaults, FlaggedExperimentResolver, StaticExperiments,
     };
 
-    let (defaults, overrides) = if matches!(environment, Environment::Local) {
-        (
-            ExperimentDefaults::local(),
-            ExperimentOverrides {
-                subagent_orchestrator: local_bool_env("ENABLE_SUBAGENT_ORCHESTRATOR"),
-                auto_skills: local_bool_env("ENABLE_AUTO_SKILLS"),
-                entity_routing: local_bool_env("ENABLE_ENTITY_ROUTING"),
-                first_delegate_sdk_guidance: local_bool_env(
-                    "EXPERIMENT_SUBAGENT_FIRST_DELEGATE_GUIDANCE",
-                ),
-            },
-        )
-    } else {
-        (ExperimentDefaults::prod(), ExperimentOverrides::default())
-    };
-    let deployment_experiments = defaults.apply(overrides);
+    let defaults = ExperimentDefaults::prod();
+    let deployment_experiments = defaults.apply(Default::default());
     let resolver: Arc<dyn agent_inmem_core::experiments::ExperimentResolver> = match feature_flags {
-        Some(flags) => {
-            Arc::new(FlaggedExperimentResolver::new(flags, defaults).with_overrides(overrides))
-        }
+        Some(flags) => Arc::new(FlaggedExperimentResolver::new(flags, defaults)),
         None => Arc::new(StaticExperiments(deployment_experiments)),
     };
     (resolver, deployment_experiments)
-}
-
-fn local_bool_env(name: &'static str) -> Option<bool> {
-    let raw = macro_env_var::maybe_read_env(name)?;
-    match raw.trim().to_ascii_lowercase().as_str() {
-        "1" | "true" | "yes" | "on" => Some(true),
-        "0" | "false" | "no" | "off" => Some(false),
-        _ => None,
-    }
 }
 
 /// Bridges [`code_mode::SessionScopes`] into [`agent_inmem_core::experiments::SessionScopeGuard`],
@@ -437,6 +407,12 @@ pub async fn run() -> anyhow::Result<()> {
         .context("failed to resolve agent harness service secrets")?;
     // Both CAPTCHA keys are required and non-blank: solving is never off.
     config.validate_captcha_keys()?;
+    let flag_settings = feature_flags_outbound::FlagSettings::new(
+        config.feature_flags_source,
+        config.feature_flags_refresh_secs,
+        config.environment,
+    )
+    .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
     let computer_fleet = config.computer_fleet()?;
     let non_user_owners = config.non_user_owners()?;
     let bot_id = BotId::new_from_uuid(config.harness_bot_id);
@@ -868,6 +844,7 @@ pub async fn run() -> anyhow::Result<()> {
                 Arc::new(auth_rpc_client.clone()),
             ),
         ),
+        &flag_settings,
         Arc::clone(&dss_rpc_client),
     )
     .await
@@ -977,28 +954,18 @@ pub async fn run() -> anyhow::Result<()> {
         None => None,
     };
     // One flag client for every per-user agent rollout.
-    let feature_flags = config
-        .posthog_api_key
-        .value()
-        .map(|key| {
-            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
-                config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
-                key.to_owned(),
-                std::time::Duration::from_secs(3),
-                config.environment,
-            )
-            .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))
-        })
-        .transpose()?;
+    let feature_flags = Some(
+        feature_flags_outbound::FeatureFlagsClient::new(
+            &flag_settings,
+            config.posthog_api_key.as_ref(),
+            std::time::Duration::from_secs(3),
+        )
+        .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?,
+    );
+    let flag_refresh = flag_settings.refresh();
     // Code runs reach the SDK hosts through the host's forwarder where the
-    // egress flag is on for the user they act as. In Local dev, skip PostHog
-    // lookups so ExecuteCode never stalls on unavailable local flags.
-    let code_egress =
-        code_mode::EgressRollout::new(if matches!(config.environment, Environment::Local) {
-            None
-        } else {
-            feature_flags.clone()
-        });
+    // egress flag is on for the user they act as.
+    let code_egress = code_mode::EgressRollout::new(feature_flags.clone());
     // Routine code steps run as their owner on the routines' executor.
     // Owners' zones from their primary calendars: routine code steps' run
     // time and the 9:00 a whole-day task date fires at.
@@ -1325,7 +1292,7 @@ pub async fn run() -> anyhow::Result<()> {
     // A delegating session's runs open through the harness, which is built
     // from this engine, so the engine gets them late-bound.
     let (experiment_resolver, deployment_experiments) =
-        build_experiment_resolver(config.environment, feature_flags.clone());
+        build_experiment_resolver(feature_flags.clone());
     let subagent_runs =
         Arc::new(agent_session_core::subagent_runs::LateBoundSubagentRuns::default());
     let subagent_turns = Arc::new(agent_session_core::subagent_runs::SubagentTurnWatch::default());
@@ -1620,8 +1587,8 @@ pub async fn run() -> anyhow::Result<()> {
             ),
         },
         writes: contacts_core::list_writes::ContactListWrites::new(
-            config.environment,
             feature_flags.clone(),
+            flag_refresh,
         ),
     });
     // The same message service the storage API composes, so an announcement
@@ -2829,19 +2796,14 @@ pub async fn run() -> anyhow::Result<()> {
         _ => None,
     };
     // Auto mode is limited to users with `enable-composer-auto-mode`.
-    let mode_flags = config
-        .posthog_api_key
-        .value()
-        .map(|key| {
-            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
-                config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
-                key.to_owned(),
-                std::time::Duration::from_secs(3),
-                config.environment,
-            )
-        })
-        .transpose()
-        .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    let mode_flags = Some(
+        feature_flags_outbound::FeatureFlagsClient::new(
+            &flag_settings,
+            config.posthog_api_key.as_ref(),
+            std::time::Duration::from_secs(3),
+        )
+        .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?,
+    );
     let mode_choice = agent_harness_inbound::mode_choice::agent_mode_choice_router(
         agent_harness_inbound::mode_choice::AgentModeChoiceRouterState::new(
             Arc::new(agent_harness_core::mode_choice::ModeChoiceServiceImpl::new(

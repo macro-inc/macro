@@ -107,9 +107,9 @@ const api = {
   > {
     const analytics = await initializeLocalPosthog();
     overrideRolloutFlags(analytics, false);
+    const { featureFlagSource } = await import('@app/lib/feature-flags/source');
     const overrideApplied =
-      analytics.posthog.isFeatureEnabled('disable-browser-turso-cache') ===
-      false;
+      featureFlagSource().read('disable-browser-turso-cache') === false;
     if (!overrideApplied) {
       return {
         overrideApplied: false,

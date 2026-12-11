@@ -9,16 +9,18 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use feature_flags_core::FeatureFlags;
+use feature_flags_core::{FeatureFlags, FlagRefresh};
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::Instrument;
 
-use properties_core::ports::{WholeDayDates, WholeDayDatesOff, WholeDayDatesOn};
+use properties_core::ports::{WholeDayDates, WholeDayDatesOff};
 
 /// Per-user rollout key in PostHog. A missing flag is off.
-pub const WHOLE_DAY_DATES_FLAG: &str = "enable-whole-day-dates";
+pub const WHOLE_DAY_DATES_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_WHOLE_DAY_DATES;
 
-/// How long a user's answer is reused.
+/// How long a user's answer is reused, unless a [`FlagRefresh`] says
+/// otherwise.
 const FLAG_TTL: Duration = Duration::from_secs(60);
 /// How long a failed read keeps the user off before asking again.
 const FLAG_FAILURE_TTL: Duration = Duration::from_secs(10);
@@ -37,8 +39,8 @@ pub struct FlaggedWholeDayDates<F> {
 }
 
 impl<F> FlaggedWholeDayDates<F> {
-    pub fn new(flags: F) -> Self {
-        Self::with_ttls(flags, FLAG_TTL, FLAG_FAILURE_TTL)
+    pub fn new(flags: F, refresh: FlagRefresh) -> Self {
+        Self::with_ttls(flags, refresh.or(FLAG_TTL), refresh.or(FLAG_FAILURE_TTL))
     }
 
     fn with_ttls(flags: F, ttl: Duration, failure_ttl: Duration) -> Self {
@@ -105,15 +107,14 @@ impl<F: FeatureFlags + 'static> WholeDayDates for FlaggedWholeDayDates<F> {
     }
 }
 
-/// The rollout a host composes: on for everyone on a local stack, each
-/// user's flag elsewhere, and off on a host without a flag client.
+/// The rollout a host composes: each user's flag, and off on a host
+/// without a flag client.
 pub fn whole_day_dates<F: FeatureFlags + 'static>(
-    local: bool,
     flags: Option<F>,
+    refresh: FlagRefresh,
 ) -> Arc<dyn WholeDayDates> {
-    match (local, flags) {
-        (true, _) => Arc::new(WholeDayDatesOn),
-        (false, Some(flags)) => Arc::new(FlaggedWholeDayDates::new(flags)),
-        (false, None) => Arc::new(WholeDayDatesOff),
+    match flags {
+        Some(flags) => Arc::new(FlaggedWholeDayDates::new(flags, refresh)),
+        None => Arc::new(WholeDayDatesOff),
     }
 }

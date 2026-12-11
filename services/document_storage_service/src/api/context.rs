@@ -1,7 +1,7 @@
 use contacts_core::list_writes::ListWritesGate;
 use contacts_core::service::SqsContactsIngress;
 use contacts_outbound::ingress::SqsContactsQueue;
-use feature_flags_outbound::posthog::PostHogFeatureFlags;
+use feature_flags_outbound::FeatureFlagsClient;
 
 use crate::{config::Config, service::s3::S3};
 use axum::extract::FromRef;
@@ -605,7 +605,7 @@ pub(crate) type DssChannelService = ChannelServiceImpl<
                 >,
             >,
             ContactsChannelDispatcher<
-                ListWritesGate<SqsContactsIngress<SqsContactsQueue>, PostHogFeatureFlags>,
+                ListWritesGate<SqsContactsIngress<SqsContactsQueue>, FeatureFlagsClient>,
             >,
             DssEventBroker,
         >,
@@ -656,7 +656,7 @@ pub(crate) type DssAgentPermissionsState =
         DssAgentPermissionsService,
         AuthorizationService,
         agent_permissions_outbound::flag::PermissionsFlag<
-            feature_flags_outbound::posthog::PostHogFeatureFlags,
+            feature_flags_outbound::FeatureFlagsClient,
         >,
     >;
 
@@ -842,7 +842,7 @@ pub(crate) type DssContactReads = contacts_core::list_reads::FlaggedContactReads
         Option<contacts_outbound::gateway::ConnectionGatewayNotifier>,
     >,
     contacts_outbound::repository::DbContactsRepository,
-    feature_flags_outbound::posthog::PostHogFeatureFlags,
+    feature_flags_outbound::FeatureFlagsClient,
 >;
 
 /// Type alias for the databases router state.
@@ -879,7 +879,9 @@ pub(crate) type ArtifactServiceType = artifacts_core::service::ArtifactService<
     artifacts_outbound::pg_versions::PgArtifactVersions,
     artifacts_outbound::s3_objects::S3ArtifactObjects,
     crate::outbound::artifacts::DssArtifactDocuments,
-    artifacts_outbound::flagged_rollout::FlaggedArtifacts<PostHogFeatureFlags>,
+    artifacts_outbound::flagged_rollout::FlaggedArtifacts<
+        feature_flags_outbound::FeatureFlagsClient,
+    >,
 >;
 
 /// The `/artifacts` routes' state.
@@ -1284,7 +1286,7 @@ pub(crate) struct ApiContext {
         rate_limit_outbound::redis::RedisRateLimitAdapter<redis::aio::ConnectionManager>,
     /// The operator's switch that turns the streamed sync off.
     pub sync_stream_switch: std::sync::Arc<
-        crate::api::graphql_soup::stream::switch::SyncStreamSwitch<PostHogFeatureFlags>,
+        crate::api::graphql_soup::stream::switch::SyncStreamSwitch<FeatureFlagsClient>,
     >,
     pub webhook_state: DssWebhookState,
     pub call_internal_state: DssCallInternalState,

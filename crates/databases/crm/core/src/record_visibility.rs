@@ -9,7 +9,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
 /// Shared with the web registry. Rollout is restricted to internal users.
-pub const PRIVATE_RECORDS_FLAG: &str = "enable-crm-private-records";
+pub const PRIVATE_RECORDS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_CRM_PRIVATE_RECORDS;
 
 /// A record's explicit visibility; a private parent further restricts a person.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -12,7 +12,9 @@ const posthogAnswers = vi.hoisted(() => new Map<string, boolean>());
 vi.mock('@app/lib/analytics', () => ({
   analytics: {
     posthog: {
+      __loaded: true,
       isFeatureEnabled: (key: string) => posthogAnswers.get(key),
+      onFeatureFlags: () => () => {},
     },
   },
 }));

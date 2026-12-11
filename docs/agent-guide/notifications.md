@@ -574,9 +574,8 @@ Agent pings** turns them off; a muted or snoozed entity stays quiet).
 Sending is behind the `enable-agent-notifications` flag, read for the sender:
 with it off the call answers 403 "agent notifications are not enabled for this
 account", and 503 when the flag cannot be read. The same flag shows the Agent
-pings setting, and its entry in settings search, in the web app. On a local
-stack both sides are on for everyone; `VITE_ENABLE_AGENT_NOTIFICATIONS=false`
-turns the web side off there. A deployment asks PostHog, and the notification
+pings setting, and its entry in settings search, in the web app. A local stack
+reads both sides from its flagPig. A deployment asks PostHog, and the notification
 service needs `POSTHOG_API_KEY` to do so: without it nobody can send.
 
 `body` is the whole message: required, at most 280 characters once trimmed

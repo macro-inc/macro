@@ -656,6 +656,7 @@ impl Stack {
             outlook,
             &format!("{}/{}", aws.url(), environment::UPLOADS_BUCKET),
             options.imap,
+            options.outlook_import_live_pass || options.imap,
         )
         .await?;
 
@@ -689,13 +690,16 @@ impl Stack {
                 macro_services: &macro_services,
                 queues,
             });
-            if options.outlook_import_live_pass || options.imap {
-                env.insert("POSTHOG_HOST".to_owned(), macro_services.posthog_url());
-                env.insert(
-                    "POSTHOG_API_KEY".to_owned(),
-                    crate::focus::POSTHOG_PROJECT_KEY.to_owned(),
-                );
-            }
+            // The services require a PostHog key; the stand-in answers their
+            // flags.
+            env.insert(
+                "OVERRIDE_POSTHOG_URL".to_owned(),
+                macro_services.posthog_url(),
+            );
+            env.insert(
+                "POSTHOG_API_KEY".to_owned(),
+                crate::focus::POSTHOG_PROJECT_KEY.to_owned(),
+            );
             env.insert(
                 "OVERRIDE_EMAIL_SERVICE_RPC_URL".to_owned(),
                 format!("https://localhost:{rpc_port}"),

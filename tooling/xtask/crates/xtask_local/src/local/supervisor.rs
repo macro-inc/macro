@@ -58,7 +58,8 @@ pub enum RunAction {
     Status(stack::StatusArgs),
     /// Block until the running bring-up or rebuild finishes.
     Wait(WaitArgs),
-    /// Print a log: the last job's, or `--service <name>`'s (`frontend` is Vite).
+    /// Print a log: the last job's, or `--service <name>`'s (`frontend` is
+    /// Vite, `flagpig` the stack's flagPig).
     Logs(LogsArgs),
     /// Rebuild changed services and reload them. Data survives.
     Rebuild(RebuildArgs),
@@ -84,7 +85,8 @@ pub struct WaitArgs {
 pub struct LogsArgs {
     #[command(flatten)]
     pub instance: InstanceArgs,
-    /// A compose service, or `frontend` for Vite. Defaults to the last job's log.
+    /// A compose service, `frontend` for Vite or `flagpig` for flagPig.
+    /// Defaults to the last job's log.
     #[arg(long)]
     pub service: Option<String>,
     /// Keep following the log.
@@ -598,6 +600,7 @@ pub fn start_detached(args: &RunLocalFlags, run: &RunArgs) -> Result<()> {
                  (`just run_local rebuild` picks up edits, `--fresh` wipes and restarts)",
                 instance.name()
             );
+            super::flagpig::restart_if_down(&Stage::from_env(), &instance)?;
             return finish_output(&instance, args.json);
         }
         StartDecision::Spawn => {
@@ -695,6 +698,7 @@ pub fn supervise(mode: Mode, flags: &RunLocalFlags, run: &RunArgs) -> Result<()>
                 &instance,
                 mode,
                 run.traces.enabled() && summary::port_open(4318),
+                super::flagpig::FlagsSource::resolve(mode, run.env.flags)?,
             )?
         } else {
             stage.note("Vite not started");
@@ -879,6 +883,7 @@ fn logs(args: &LogsArgs) -> Result<()> {
     let lines = args.lines.to_string();
     let path = match args.service.as_deref() {
         Some("frontend") => frontend::log_path(&instance),
+        Some("flagpig") => super::flagpig::log_path(&instance),
         Some(service) => {
             let mut compose = Command::new("docker");
             compose.args([
@@ -1016,6 +1021,10 @@ fn restart_frontend(instance: &Instance) -> Result<()> {
         }
         if frontend::read_pid(instance) != frontend_pid {
             println!("frontend restarted");
+            println!(
+                "feature flags: {}",
+                super::flagpig::running_summary_value(instance)
+            );
             return Ok(());
         }
     }
@@ -1043,6 +1052,7 @@ pub(super) fn stop_processes(instance: &Instance) {
         stop_process(pid, || supervisor_alive(instance));
     }
     frontend::stop_recorded(instance);
+    super::flagpig::stop_recorded(instance);
 }
 
 fn stop_process(pid: i32, is_alive: impl Fn() -> bool) {

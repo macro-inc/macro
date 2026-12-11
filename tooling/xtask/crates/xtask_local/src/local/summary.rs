@@ -8,9 +8,10 @@ use super::env_layer::ResolvedEnv;
 use super::instance::{Instance, Port};
 use super::{Mode, frontend, mailpit, proxy, sdk_webhook};
 
-/// The host-facing endpoints of an instance: (label, url, host port).
-/// Shared by the startup summary and `status-local`.
-pub fn endpoint_rows(instance: &Instance) -> Vec<(&'static str, String, u16)> {
+/// The host-facing endpoints of an instance: (label, url, host port), with
+/// flagPig only when the stack runs it. Shared by the startup summary and
+/// `status-local`.
+pub fn endpoint_rows(instance: &Instance, runs_flagpig: bool) -> Vec<(&'static str, String, u16)> {
     // Both attached and headless stacks expose the app through HTTPS.
     let frontend_url = if super::stack::frontend_is_static(instance) {
         frontend::static_url(instance)
@@ -18,9 +19,19 @@ pub fn endpoint_rows(instance: &Instance) -> Vec<(&'static str, String, u16)> {
         frontend::https_url(instance).unwrap_or_else(|_| frontend::static_url(instance))
     };
     let frontend_port = instance.port(Port::Proxy);
-    vec![
+    let mut rows = vec![
         ("frontend", frontend_url, frontend_port),
         ("proxy", proxy::url(instance), instance.port(Port::Proxy)),
+    ];
+    // A host process, not a container: this row is where status shows it.
+    if runs_flagpig {
+        rows.push((
+            "flagpig",
+            format!("http://localhost:{}", instance.port(Port::FlagPig)),
+            instance.port(Port::FlagPig),
+        ));
+    }
+    rows.extend([
         (
             "fusionauth",
             format!("http://localhost:{}", instance.port(Port::FusionAuth)),
@@ -54,7 +65,8 @@ pub fn endpoint_rows(instance: &Instance) -> Vec<(&'static str, String, u16)> {
             format!("localhost:{}", instance.port(Port::Kafka)),
             instance.port(Port::Kafka),
         ),
-    ]
+    ]);
+    rows
 }
 
 /// The `docker compose logs -f` invocation for the instance.
@@ -178,7 +190,8 @@ pub fn print(
     }
     // The frontend and mailpit rows come from the caller (they differ by
     // flow); the rest of the endpoint list is shared with `status-local`.
-    for (label, url, _port) in endpoint_rows(instance) {
+    let runs_flagpig = super::flagpig::runs(mode, &env.merged);
+    for (label, url, _port) in endpoint_rows(instance, runs_flagpig) {
         if label != "frontend" && !mode.spec().show_infra_in_summary {
             continue;
         }
@@ -194,6 +207,12 @@ pub fn print(
     {
         row("connector", connector);
     }
+    // flagPig's dashboard (`just flagpig` changes flags from a terminal), or
+    // PostHog: `run_dev` and `--flags posthog`.
+    row(
+        "feature flags",
+        super::flagpig::summary_value(instance, &env.merged),
+    );
     if let Some(url) = traces_url() {
         row("traces", url);
     }

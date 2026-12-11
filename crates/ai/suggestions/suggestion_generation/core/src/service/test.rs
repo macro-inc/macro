@@ -1083,13 +1083,13 @@ fn build_finding(
         flags.set(
             person(n),
             Ok(FlagSnapshot::new([
-                (SUGGESTIONS_FLAG.to_owned(), FlagValue::Boolean(suggestions)),
+                (SUGGESTIONS_FLAG.into(), FlagValue::Boolean(suggestions)),
                 (
-                    ROUTINE_SUGGESTIONS_FLAG.to_owned(),
+                    ROUTINE_SUGGESTIONS_FLAG.into(),
                     FlagValue::Boolean(routines),
                 ),
                 (
-                    ROUTINE_FIND_WORK_FLAG.to_owned(),
+                    ROUTINE_FIND_WORK_FLAG.into(),
                     FlagValue::Boolean(finding.is_some()),
                 ),
             ])),

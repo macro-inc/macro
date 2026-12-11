@@ -269,20 +269,20 @@ async fn run_server() -> anyhow::Result<()> {
         None => auth_client,
     };
     tracing::trace!("initialized auth client");
-    // Gates new Outlook connections per user (`enable-outlook`). Without a
-    // PostHog key the deployment switch alone decides.
-    let feature_flags = config
-        .posthog_api_key()
-        .map(|key| {
-            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
-                config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
-                key.to_owned(),
-                Duration::from_secs(3),
-                config.environment,
-            )
-        })
-        .transpose()
-        .map_err(|error| anyhow!("invalid feature flag configuration: {error}"))?;
+    // Gates new Outlook connections per user (`enable-outlook`), among others.
+    let flag_settings = feature_flags_outbound::FlagSettings::new(
+        config.feature_flags_source,
+        config.feature_flags_refresh_secs,
+        config.environment,
+    )
+    .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    let feature_flags = feature_flags_outbound::FeatureFlagsClient::new(
+        &flag_settings,
+        config.posthog_api_key.as_ref(),
+        Duration::from_secs(3),
+    )
+    .map_err(|error| anyhow!("invalid feature flag configuration: {error}"))?;
+    let flag_refresh = flag_settings.refresh();
     let microsoft_auth = microsoft_token_cipher.map(|cipher| {
         use crate::{
             domain::microsoft::{MicrosoftAuth, MicrosoftAuthService},
@@ -414,16 +414,9 @@ async fn run_server() -> anyhow::Result<()> {
                 None
             }
         },
-        posthog: config.posthog_api_key().map(|api_key| {
-            tracing::info!("configuring PostHog");
-            PostHogConfig {
-                api_key: api_key.to_string(),
-                host: config
-                    .posthog_host
-                    .value()
-                    .unwrap_or(DEFAULT_POSTHOG_HOST)
-                    .to_string(),
-            }
+        posthog: Some(PostHogConfig {
+            api_key: config.posthog_api_key.as_ref().to_owned(),
+            host: service_urls::PosthogUrl::new()?,
         }),
     }));
     tracing::trace!("initialized analytics client");
@@ -496,7 +489,7 @@ async fn run_server() -> anyhow::Result<()> {
                 macro_queues::ContactsQueue::new().to_string(),
             ),
         },
-        writes: ContactListWrites::new(config.environment, feature_flags.clone()),
+        writes: ContactListWrites::new(Some(feature_flags.clone()), flag_refresh),
     });
     let contacts_enqueuer = ContactsIngressEnqueuer::new(contacts_ingress.clone());
     let team_analytics = AnalyticsClientTeamAnalytics::new(analytics_client.clone());
@@ -670,10 +663,7 @@ async fn run_server() -> anyhow::Result<()> {
                 teams_repo_impl.clone(),
             ),
             plan_gateway,
-            feature_flags
-                .clone()
-                .map(hosted_runtimes_core::rollout::ComputerRollout::new)
-                .unwrap_or_default()
+            hosted_runtimes_core::rollout::ComputerRollout::new(feature_flags.clone())
                 .with_allowlist(config.computer_rollout_allowlist()?),
         ),
     );
@@ -764,13 +754,9 @@ async fn run_server() -> anyhow::Result<()> {
         )),
     )
     .map_err(|error| anyhow::anyhow!("{error:?}"))?;
-    let crm_access_rollout: Arc<dyn teams_core::crm_member_access::CrmAccessRollout> =
-        match feature_flags.clone() {
-            Some(flags) => Arc::new(crate::outbound::crm_member_access::FlaggedCrmAccessRollout(
-                flags,
-            )),
-            None => Arc::new(teams_core::crm_member_access::DisabledCrmAccessRollout),
-        };
+    let crm_access_rollout: Arc<dyn teams_core::crm_member_access::CrmAccessRollout> = Arc::new(
+        crate::outbound::crm_member_access::FlaggedCrmAccessRollout(feature_flags.clone()),
+    );
     let teams_service_impl = TeamServiceImpl::new_with_analytics(
         teams_repo_impl.clone(),
         customer_repo_impl,
@@ -789,11 +775,9 @@ async fn run_server() -> anyhow::Result<()> {
     .with_owned_entity_cleanup(team_owned_entity_cleanup)
     .with_crm_access_rollout(crm_access_rollout)
     .with_invite_rewarder(Arc::new(invite_rewards));
-    let computer_rollout = feature_flags
-        .clone()
-        .map(hosted_runtimes_core::rollout::ComputerRollout::new)
-        .unwrap_or_default()
-        .with_allowlist(config.computer_rollout_allowlist()?);
+    let computer_rollout =
+        hosted_runtimes_core::rollout::ComputerRollout::new(feature_flags.clone())
+            .with_allowlist(config.computer_rollout_allowlist()?);
     let computer_repo = hosted_runtimes_outbound::pg::PgComputerRepo::new(db.clone());
     let teams_service = Arc::new(teams_service_impl);
     let team_join_notifications = config
@@ -830,7 +814,7 @@ async fn run_server() -> anyhow::Result<()> {
             hosted_runtimes_outbound::pg::PgComputerRepo::new(db.clone()),
         ),
         agent_credentials::rollout::PgAgentCreators::new(db.clone()),
-        feature_flags.clone(),
+        Some(feature_flags.clone()),
         team_agents_outbound::setup_notices::IngressSetupNotices::new(
             notification_ingress_service.clone(),
             team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
@@ -844,7 +828,7 @@ async fn run_server() -> anyhow::Result<()> {
     ));
     let team_agent_oversight = Arc::new(team_agents_core::oversight::AgentOversight::new(
         team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
-        feature_flags.clone(),
+        Some(feature_flags.clone()),
         team_agents_outbound::email_service_mail::EmailServiceMailReader::new(email_rpc_client),
         team_agents_outbound::billing_model_costs::BillingAgentModelCosts(
             ai_billing_outbound::PgUsageReader::new(db.clone()),
@@ -853,7 +837,7 @@ async fn run_server() -> anyhow::Result<()> {
     let team_agent_own_costs = Arc::new(team_agents_core::own_costs::AgentOwnCosts::new(
         team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
         agent_credentials::rollout::PgAgentCreators::new(db.clone()),
-        feature_flags.clone(),
+        Some(feature_flags.clone()),
         team_agents_outbound::billing_model_costs::BillingAgentModelCosts(
             ai_billing_outbound::PgUsageReader::new(db.clone()),
         ),
@@ -863,7 +847,7 @@ async fn run_server() -> anyhow::Result<()> {
             team_agents_outbound::pg_team_agents_repo::PgTeamAgentsRepo::new(db.clone()),
             team_agents_outbound::team_membership::TeamsMembership::new(teams_service.clone()),
             agent_credentials::rollout::PgAgentCreators::new(db.clone()),
-            feature_flags.clone(),
+            Some(feature_flags.clone()),
             team_agents_outbound::calendar_time_zones::CalendarTimeZones(
                 calendar_events_core::service::CalendarService::new(
                     calendar_events_outbound::pg::PgCalendarRepository::new(db.clone()),
@@ -889,7 +873,8 @@ async fn run_server() -> anyhow::Result<()> {
                 Arc::new(contacts_outbound::repository::DbContactsRepository::new(
                     db.clone(),
                 )),
-                contacts_core::list_reads::ContactListReads::optional(feature_flags.clone()),
+                contacts_core::list_reads::ContactListReads::new(feature_flags.clone())
+                    .with_refresh(flag_refresh),
             ),
         ),
         teams_core::join_announcement::JoinAnnouncementServiceImpl::new(
@@ -1114,7 +1099,7 @@ async fn run_server() -> anyhow::Result<()> {
         signup_policy,
         rate_limit_service: rate_limit,
         event_broker: macro_event_broker.clone(),
-        email_connection_flags: feature_flags,
+        email_connection_flags: Some(feature_flags),
         calendar_scope_enabled: config.calendar_scope_enabled,
         google_authorization_url,
         account_link_state_key,
@@ -1314,8 +1299,6 @@ const STRIPE_INBOX_READS_PER_SECOND: u32 = 2;
 const STRIPE_AUDIT_READS_PER_SECOND: u32 = 5;
 const MICROSOFT_GRANT_CLEANUP_INTERVAL: Duration = Duration::from_secs(5 * 60);
 const IDENTITY_LINK_RELEASE_INTERVAL: Duration = Duration::from_secs(5 * 60);
-/// PostHog's US ingestion origin, used when `POSTHOG_HOST` is unset.
-const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
 // SAFETY: this is not a secret value
 const IOS_DEVELOPMENT_TEAM_ID: &str = "TY74Q77JBD";

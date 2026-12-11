@@ -23,6 +23,10 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
   `PR_TITLE`, `PR_NUMBER` and `PR_BASE`, which the repository checks workflow
   sets, and passes without `PR_TITLE`. Its docstring shows how to run it on a
   branch by hand.
+- `posthog_feature_flags.py` is the one check that reads the network: one
+  PostHog request (plus one to Doppler for the key). Without a key it prints
+  a `skipped:` line locally and fails in CI; the repository checks workflow
+  passes it `DOPPLER_TOKEN`. Its tests swap both reads for fakes.
 - `postmortem_files.py` validates every file under `postmortems/` with its own
   strict parser for the template's frontmatter subset; a new frontmatter key
   goes in its `REQUIRED` or `OPTIONAL` list.

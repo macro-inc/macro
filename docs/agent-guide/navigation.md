@@ -942,8 +942,7 @@ Home keeps its usual agent or classic chat composer.
 PostHog **enable-universal-input** is the only control for Universal Input in
 Command K and mobile Search. When enabled, the composer is available immediately;
 there is no Settings page, account-domain restriction, or saved opt-out.
-Development/local builds enable the flag by default. Use
-`VITE_ENABLE_UNIVERSAL_INPUT` for a local override; deployed builds follow PostHog.
+Deployed builds follow PostHog; locally, set it in the stack's flagPig dashboard.
 
 Command K’s Lexical input supports rich text and **@** mentions; there are no formatting
 or mention instruction cues and no Suggestions list beneath it. Its text is

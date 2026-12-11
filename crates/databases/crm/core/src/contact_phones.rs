@@ -16,7 +16,8 @@ use super::model::CrmError;
 pub const MAX_CONTACT_PHONES: usize = 10;
 
 /// Shared backend/web rollout key. Enable only after all servers understand phone storage.
-pub const CONTACT_PHONES_FLAG: &str = "enable-crm-phone-numbers";
+pub const CONTACT_PHONES_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_CRM_PHONE_NUMBERS;
 /// Global service evaluation identity, independent of the caller's authorization.
 pub const CONTACT_PHONES_FLAGS_CONTEXT: &str = "crm-phone-numbers";
 

@@ -41,37 +41,22 @@ fn the_harness_answer_maps_to_the_domain_outcome() {
 }
 
 #[tokio::test]
-async fn draft_reply_is_on_locally_and_off_without_posthog_elsewhere() {
+async fn draft_reply_is_off_when_posthog_cannot_answer() {
     let user = MacroUserIdStr::parse_from_str("macro|ada@example.com").unwrap();
-    let unreachable = || {
-        crate::outlook_flags::posthog_client(
-            Environment::Local,
-            Some("placeholder"),
-            Some("http://127.0.0.1:9"),
-        )
-        .unwrap()
-    };
+    let unreachable = feature_flags_outbound::FeatureFlagsClient::from_reader(
+        feature_flags_outbound::Reader::PostHog(
+            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
+                "http://127.0.0.1:9",
+                "placeholder".to_owned(),
+                std::time::Duration::from_secs(3),
+                macro_env::Environment::Local,
+            )
+            .unwrap(),
+        ),
+        macro_env::Environment::Local,
+    );
 
-    assert!(
-        FlagDraftReplyRollout::new(None, Environment::Local)
-            .enabled(&user)
-            .await
-    );
-    assert!(
-        FlagDraftReplyRollout::new(unreachable(), Environment::Local)
-            .enabled(&user)
-            .await
-    );
-    assert!(
-        !FlagDraftReplyRollout::new(None, Environment::Production)
-            .enabled(&user)
-            .await
-    );
-    assert!(
-        !FlagDraftReplyRollout::new(unreachable(), Environment::Develop)
-            .enabled(&user)
-            .await
-    );
+    assert!(!FlagDraftReplyRollout::new(unreachable).enabled(&user).await);
 }
 
 #[test]

@@ -176,7 +176,7 @@ pub struct Importable {
     apps: HashMap<ConnectorId, ImportSurface>,
     /// Apps importable through another surface only for users with a feature
     /// flag on, by flag key. Elsewhere `apps` decides.
-    flagged: HashMap<ConnectorId, (ImportSurface, &'static str)>,
+    flagged: HashMap<ConnectorId, (ImportSurface, feature_flags_core::Flag)>,
 }
 
 impl Importable {
@@ -198,23 +198,23 @@ impl Importable {
         mut self,
         app: ConnectorId,
         surface: ImportSurface,
-        flag: &'static str,
+        flag: feature_flags_core::Flag,
     ) -> Self {
         self.flagged.insert(app, (surface, flag));
         self
     }
 
     /// The flags some app's import waits on.
-    pub(crate) fn flags(&self) -> impl Iterator<Item = &'static str> + '_ {
+    pub(crate) fn flags(&self) -> impl Iterator<Item = feature_flags_core::Flag> + '_ {
         self.flagged.values().map(|(_, flag)| *flag)
     }
 
     /// What one user can import from: every app, and the flagged ones whose
     /// flag `enabled` says is on for them.
-    pub(crate) fn for_user(&self, enabled: impl Fn(&str) -> bool) -> Self {
+    pub(crate) fn for_user(&self, enabled: impl Fn(feature_flags_core::Flag) -> bool) -> Self {
         let mut apps = self.apps.clone();
         for (app, (surface, flag)) in &self.flagged {
-            if enabled(flag) {
+            if enabled(*flag) {
                 apps.insert(app.clone(), *surface);
             }
         }

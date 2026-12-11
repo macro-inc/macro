@@ -241,7 +241,8 @@ struct PostHogSink {
 }
 
 impl McpAnalytics {
-    /// Analytics that records nothing.
+    /// Analytics that records nothing, for tests.
+    #[cfg(test)]
     pub fn disabled() -> Self {
         Self { sink: None }
     }

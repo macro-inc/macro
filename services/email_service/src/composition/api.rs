@@ -50,6 +50,8 @@ use {
 
 /// Environment-derived dependencies of the production HTTP context.
 pub(crate) struct ApiDependencies {
+    /// The service's one flag reader.
+    pub flags: feature_flags_outbound::FeatureFlagsClient,
     pub read_receipts: crate::composition::ReadReceipts,
     pub agent_mailboxes: Arc<crate::composition::agent_mailboxes::AgentMailboxSvc>,
     pub agent_mail_arrivals: Arc<crate::composition::agent_mailboxes::MailArrivalsSvc>,
@@ -83,6 +85,7 @@ pub(crate) struct ApiDependencies {
 /// Wires the services for the production listener.
 pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiContext> {
     let ApiDependencies {
+        flags,
         imap_engine: engine,
         read_receipts,
         agent_mailboxes,
@@ -171,10 +174,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
             config.internal_api_key.as_ref(),
         )?,
         email_service.service(),
-        crate::outbound::draft_reply::FlagDraftReplyRollout::new(
-            crate::outlook_flags::posthog(&config)?,
-            config.environment,
-        ),
+        crate::outbound::draft_reply::FlagDraftReplyRollout::new(flags.clone()),
     ));
     let entity_access_service = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
         db.clone(),
@@ -352,7 +352,7 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
                 engine.clone(),
                 crate::composition::imap_provider_hints(),
             ),
-            enrollment: crate::composition::imap_enrollment(&config)?,
+            enrollment: crate::composition::imap_enrollment(flags),
         },
     );
     Ok(ApiContext {

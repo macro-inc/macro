@@ -4340,6 +4340,11 @@ impl CallCodeCheckRepository {
         Self(CallJob::new("./.github/workflows/code_check_repository.yml"))
     }
 
+    /// Passes the secret `DOPPLER_TOKEN`: Reads the PostHog key that posthog_feature_flags.py compares flags with..
+    pub fn secret_doppler_token(self, value: impl ToString) -> Self {
+        Self(self.0.add_secret("DOPPLER_TOKEN", value))
+    }
+
     /// Passes every secret the caller can read (`secrets: inherit`).
     pub fn inherit_secrets(self) -> Self {
         Self(self.0.inherit_secrets())

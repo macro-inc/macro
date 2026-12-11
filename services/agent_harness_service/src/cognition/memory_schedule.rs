@@ -9,7 +9,8 @@ use {scheduled_action_core::lambda, scheduled_action_core::models::Schedule};
 mod test;
 
 /// PostHog kill switch: while it is on, scheduled memory generation claims nobody.
-pub(crate) const PAUSE_FLAG: &str = "disable-memory-refresh";
+pub(crate) const PAUSE_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::DISABLE_MEMORY_REFRESH;
 
 /// The service identity the kill switch is evaluated for.
 pub(crate) const FLAG_CONTEXT: ServiceContext = ServiceContext::new("memory-refresh");
@@ -51,12 +52,12 @@ pub(crate) async fn paused<F: ServiceFeatureFlags>(flags: Option<&F>) -> bool {
     };
     match flags.load_service(FLAG_CONTEXT).await {
         Ok(snapshot) if snapshot.is_enabled(PAUSE_FLAG) => {
-            tracing::info!(flag = PAUSE_FLAG, "memory refresh paused");
+            tracing::info!(flag = PAUSE_FLAG.key(), "memory refresh paused");
             true
         }
         Ok(_) => false,
         Err(error) => {
-            tracing::warn!(error = ?error, flag = PAUSE_FLAG, "could not read memory refresh kill switch; running");
+            tracing::warn!(error = ?error, flag = PAUSE_FLAG.key(), "could not read memory refresh kill switch; running");
             false
         }
     }

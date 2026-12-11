@@ -20,7 +20,7 @@ mod test;
 
 /// PostHog flag that admits a user to new Outlook connections when the
 /// deployment switch is on. Reconnecting an existing inbox never reads it.
-pub const OUTLOOK_FLAG: &str = "enable-outlook";
+pub const OUTLOOK_FLAG: feature_flags_core::Flag = feature_flags_core::flags::ENABLE_OUTLOOK;
 
 /// The [`OUTLOOK_FLAG`] decision for one user, recorded as `outlook.flag`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
@@ -28,16 +28,9 @@ pub const OUTLOOK_FLAG: &str = "enable-outlook";
 pub enum OutlookFlag {
     On,
     Off,
-    /// The flags could not be loaded; new connections stay closed.
+    /// The flags could not be loaded, or no flag reader was given; new
+    /// connections stay closed.
     Error,
-    /// No flag provider is configured (local and tests); the switch decides.
-    Unconfigured,
-}
-
-impl OutlookFlag {
-    fn admits(self) -> bool {
-        matches!(self, Self::On | Self::Unconfigured)
-    }
 }
 
 #[derive(Debug, thiserror::Error, PartialEq, Eq, strum::IntoStaticStr)]
@@ -345,7 +338,7 @@ struct CachedToken {
 
 pub struct MicrosoftAuthService<R, P, F> {
     connections_enabled: bool,
-    /// `None` when no flag provider is configured; see [`OutlookFlag::Unconfigured`].
+    /// `None` until [`Self::with_feature_flags`]: new connections stay closed.
     feature_flags: Option<F>,
     repo: R,
     provider: P,
@@ -358,8 +351,8 @@ impl<R, P, F> MicrosoftAuthService<R, P, F> {
         self.connections_enabled = enabled;
         self
     }
-    pub fn with_feature_flags(mut self, feature_flags: Option<F>) -> Self {
-        self.feature_flags = feature_flags;
+    pub fn with_feature_flags(mut self, feature_flags: F) -> Self {
+        self.feature_flags = Some(feature_flags);
         self
     }
     pub fn new(repo: R, provider: P, cipher: Arc<dyn MicrosoftTokenCipher>) -> Self {
@@ -377,14 +370,14 @@ impl<R, P, F> MicrosoftAuthService<R, P, F> {
 impl<R, P, F: FeatureFlags> MicrosoftAuthService<R, P, F> {
     async fn outlook_flag(&self, user: &MacroUserIdStr<'_>) -> OutlookFlag {
         let flag = match &self.feature_flags {
-            None => OutlookFlag::Unconfigured,
+            None => OutlookFlag::Error,
             Some(feature_flags) => match feature_flags.load(user).await {
                 Ok(flags) if flags.is_enabled(OUTLOOK_FLAG) => OutlookFlag::On,
                 Ok(_) => OutlookFlag::Off,
                 Err(error) => {
                     tracing::warn!(
                         error = ?error,
-                        flag = OUTLOOK_FLAG,
+                        flag = OUTLOOK_FLAG.key(),
                         "feature flags unavailable; new Outlook connections stay closed"
                     );
                     OutlookFlag::Error
@@ -396,7 +389,7 @@ impl<R, P, F: FeatureFlags> MicrosoftAuthService<R, P, F> {
     }
 
     async fn admits_new_connection(&self, user: &MacroUserIdStr<'_>) -> bool {
-        self.connections_enabled && self.outlook_flag(user).await.admits()
+        self.connections_enabled && self.outlook_flag(user).await == OutlookFlag::On
     }
 }
 

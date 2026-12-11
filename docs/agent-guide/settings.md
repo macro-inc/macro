@@ -1040,7 +1040,7 @@ wrap under it whenever the name would otherwise show less than 6rem, or less
 than its whole width when it is shorter.
 
 While the PostHog flag `pipedream-outage-banner` is on (off by default
-everywhere; `VITE_PIPEDREAM_OUTAGE_BANNER=true` forces it locally), the page
+everywhere; locally, turn it on in the stack's flagPig dashboard), the page
 opens with a warning notice above the search, `role="status"`, that cannot be
 dismissed: "We're experiencing an outage with our third party integrations".
 The same notice tops the Agents workspace's main pane (new conversation, agent

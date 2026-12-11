@@ -260,16 +260,26 @@ async fn free_account_at_mixed_provider_limit_cannot_start_a_new_connection() {
             reconnecting: false,
         })
     });
+    let user = MacroUserIdStr::try_from("macro|person@example.com".to_string()).unwrap();
+    let mut flags = FakeFeatureFlags::default();
+    flags.set(
+        user.clone(),
+        Ok(FlagSnapshot::new([(
+            OUTLOOK_FLAG.into(),
+            FlagValue::Boolean(true),
+        )])),
+    );
     let service = Service::new(
         repo,
         MockMicrosoftIdentityProvider::new(),
         Arc::new(MockMicrosoftTokenCipher::new()),
-    );
+    )
+    .with_feature_flags(flags);
     assert!(matches!(
         service
             .start_link(
                 Uuid::now_v7(),
-                &MacroUserIdStr::parse_from_str("macro|person@example.com").unwrap(),
+                &user,
                 "https://macro.test/callback".into(),
                 None,
                 false,
@@ -305,7 +315,8 @@ async fn new_connections_need_the_switch_and_the_users_flag() {
         ),
         (true, true, Ok(FlagSnapshot::default()), false),
         (true, true, Err("PostHog unreachable".to_owned()), false),
-        (true, false, Err("never loaded".to_owned()), true),
+        // No flag reader: closed, whatever the switch says.
+        (true, false, Err("never loaded".to_owned()), false),
         (
             false,
             true,
@@ -325,8 +336,12 @@ async fn new_connections_need_the_switch_and_the_users_flag() {
             MockMicrosoftIdentityProvider::new(),
             Arc::new(MockMicrosoftTokenCipher::new()),
         )
-        .with_connections_enabled(switch)
-        .with_feature_flags(configured.then_some(flags));
+        .with_connections_enabled(switch);
+        let service = if configured {
+            service.with_feature_flags(flags)
+        } else {
+            service
+        };
         assert_eq!(
             service.new_connections_enabled(&user).await,
             admitted,
@@ -361,7 +376,7 @@ async fn flagged_off_user_cannot_start_a_new_connection() {
             MockMicrosoftIdentityProvider::new(),
             Arc::new(MockMicrosoftTokenCipher::new()),
         )
-        .with_feature_flags(Some(flags));
+        .with_feature_flags(flags);
         assert!(matches!(
             service
                 .start_link(
@@ -408,7 +423,7 @@ async fn flagged_on_user_starts_a_new_connection() {
         )])),
     );
     let service = Service::new(repo, provider, Arc::new(MockMicrosoftTokenCipher::new()))
-        .with_feature_flags(Some(flags));
+        .with_feature_flags(flags);
     let started = service
         .start_link(
             Uuid::now_v7(),
@@ -462,7 +477,7 @@ async fn reconnecting_an_inbox_never_depends_on_the_flag_or_the_switch() {
         flags.set(user.clone(), load);
         let service = Service::new(repo, provider, Arc::new(MockMicrosoftTokenCipher::new()))
             .with_connections_enabled(false)
-            .with_feature_flags(Some(flags));
+            .with_feature_flags(flags);
         assert!(
             service
                 .start_link(

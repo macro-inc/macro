@@ -406,29 +406,18 @@ fn resolve_local_aws_endpoint_requires_local_target_for_execute() {
 }
 
 #[test]
-fn posthog_config_redacts_api_key_and_validates_host() {
+fn posthog_config_redacts_api_key() {
     let key = "phc_secret_project_key_12345";
-    let cfg = validate_posthog_config(
-        Environment::Production,
-        Some(key),
-        Some("https://us.i.posthog.com"),
-    )
-    .expect("valid posthog config");
+    let cfg = validate_posthog_config(Some(key)).expect("valid posthog config");
     assert_eq!(cfg.api_key(), Some(key));
     assert!(!format!("{cfg:?}").contains(key));
 
-    let blank = validate_posthog_config(Environment::Develop, Some("   "), None)
-        .expect("blank key treated as none");
+    let blank = validate_posthog_config(Some("   ")).expect("blank key treated as none");
     assert_eq!(blank.api_key(), None);
 
-    let bad_key = validate_posthog_config(Environment::Develop, Some("phc_bad\nkey"), None)
-        .expect_err("control char in key rejected");
+    let bad_key =
+        validate_posthog_config(Some("phc_bad\nkey")).expect_err("control char in key rejected");
     assert!(!bad_key.to_string().contains("phc_bad"));
-
-    assert!(
-        validate_posthog_config(Environment::Production, None, Some("http://localhost:8000"))
-            .is_err()
-    );
 }
 
 #[test]

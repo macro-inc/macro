@@ -303,11 +303,8 @@ fn harness_with(flag: bool, events: bool, conditions: bool) -> Harness {
     flags.set(
         user(),
         Ok(FlagSnapshot::new([
-            (
-                ROUTINE_SUGGESTIONS_FLAG.to_owned(),
-                FlagValue::Boolean(flag),
-            ),
-            (EVENT_ROUTINES_FLAG.to_owned(), FlagValue::Boolean(events)),
+            (ROUTINE_SUGGESTIONS_FLAG.into(), FlagValue::Boolean(flag)),
+            (EVENT_ROUTINES_FLAG.into(), FlagValue::Boolean(events)),
         ])),
     );
     let repo = Arc::new(FakeRepo::default());

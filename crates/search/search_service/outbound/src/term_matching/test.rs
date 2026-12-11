@@ -65,7 +65,7 @@ const COLLEAGUE: &str = "macro|colleague@example.com";
 #[tokio::test(start_paused = true)]
 async fn a_search_never_waits_on_a_slow_provider() {
     let flags = SlowFlags::answering(true);
-    let rollout = FlaggedTermMatching::new(flags.clone());
+    let rollout = FlaggedTermMatching::new(flags.clone(), FlagRefresh::default());
 
     let started = Instant::now();
     let first_answer = rollout.dynamic_enabled_for(caller(PERSON)).await;
@@ -83,7 +83,7 @@ async fn a_search_never_waits_on_a_slow_provider() {
 #[tokio::test(start_paused = true)]
 async fn the_answer_flips_once_the_refresh_lands() {
     let flags = SlowFlags::answering(true);
-    let rollout = FlaggedTermMatching::new(flags.clone());
+    let rollout = FlaggedTermMatching::new(flags.clone(), FlagRefresh::default());
 
     assert!(!rollout.dynamic_enabled_for(caller(PERSON)).await);
     refresh_finishes().await;
@@ -101,7 +101,7 @@ async fn the_answer_flips_once_the_refresh_lands() {
 #[tokio::test(start_paused = true)]
 async fn searches_during_a_refresh_share_it() {
     let flags = SlowFlags::answering(true);
-    let rollout = FlaggedTermMatching::new(flags.clone());
+    let rollout = FlaggedTermMatching::new(flags.clone(), FlagRefresh::default());
 
     for _ in 0..50 {
         rollout.dynamic_enabled_for(caller(PERSON)).await;
@@ -118,7 +118,7 @@ async fn searches_during_a_refresh_share_it() {
 #[tokio::test(start_paused = true)]
 async fn each_caller_gets_their_own_refresh() {
     let flags = SlowFlags::answering(true);
-    let rollout = FlaggedTermMatching::new(flags.clone());
+    let rollout = FlaggedTermMatching::new(flags.clone(), FlagRefresh::default());
 
     rollout.dynamic_enabled_for(caller(PERSON)).await;
     refresh_finishes().await;
@@ -132,7 +132,7 @@ async fn each_caller_gets_their_own_refresh() {
 #[tokio::test(start_paused = true)]
 async fn an_unreachable_provider_is_remembered_as_off() {
     let flags = SlowFlags::unreachable();
-    let rollout = FlaggedTermMatching::new(flags.clone());
+    let rollout = FlaggedTermMatching::new(flags.clone(), FlagRefresh::default());
 
     for _ in 0..10 {
         assert!(!rollout.dynamic_enabled_for(caller(PERSON)).await);
@@ -144,7 +144,7 @@ async fn an_unreachable_provider_is_remembered_as_off() {
 
 #[tokio::test(start_paused = true)]
 async fn long_lapsed_answers_are_dropped() {
-    let rollout = FlaggedTermMatching::new(SlowFlags::answering(true));
+    let rollout = FlaggedTermMatching::new(SlowFlags::answering(true), FlagRefresh::default());
 
     rollout.dynamic_enabled_for(caller(PERSON)).await;
     refresh_finishes().await;

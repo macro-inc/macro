@@ -44,10 +44,13 @@ Local stack conventions used in examples: frontend `http://localhost:<fe>/app`, 
 `https://localhost:<be>` (checked-in self-signed cert; trust `infra/local/certs/ca.pem`), Mailpit `http://localhost:<mp>` (ports come from the `--instance`;
 e.g. the `lgtm` instance uses 27910 / 27909 / 27908).
 
-A headless browser (Playwright or Puppeteer) gets no PostHog feature flags:
-PostHog answers a `HeadlessChrome` user agent with an empty flag list, so
-every flagged surface reads off. Set a normal Chrome `userAgent` on the
-browser context when a check depends on a flag.
+Feature flags on a local stack come from its flagPig: flip one in the
+dashboard the stack prints at startup and the open app picks it up within a
+few seconds, no rebuild or reload. There are no `VITE_ENABLE_*` overrides for
+PostHog flags. Against hosted dev, a headless
+browser (Playwright or Puppeteer) gets no PostHog flags: PostHog answers a
+`HeadlessChrome` user agent with an empty flag list, so set a normal Chrome
+`userAgent` on the browser context when a check depends on a flag.
 
 For remote browser testing, trust `infra/local/certs/ca.pem` and open the
 printed `https://<hostname>:<proxy-port>/app/` URL. The launcher calls `hostname`

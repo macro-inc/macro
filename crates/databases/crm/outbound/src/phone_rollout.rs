@@ -25,7 +25,7 @@ impl<F: ServiceFeatureFlags + Send + Sync> ContactPhonesGate for FlaggedContactP
         name = "crm.contact_phones.availability",
         skip_all,
         fields(
-            feature_flag.key = CONTACT_PHONES_FLAG,
+            feature_flag.key = CONTACT_PHONES_FLAG.key(),
             outcome = tracing::field::Empty,
             attempts = tracing::field::Empty,
         )

@@ -45,7 +45,8 @@ mod topics;
 pub use topics::TOPICS_PER_GENERATION;
 
 /// The PostHog flag that turns suggestions on for a person.
-pub const SUGGESTIONS_FLAG: &str = "enable-suggestions";
+pub const SUGGESTIONS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_SUGGESTIONS;
 /// Most open suggestions a person may have.
 pub const OPEN_LIMIT: u32 = 30;
 /// Most suggestions one generation may add or bring back.
@@ -166,6 +167,13 @@ where
     /// it, accepting one fails.
     pub fn with_runs(mut self, sessions: Arc<dyn RunSessions>, agent: Uuid) -> Self {
         self.runs = Some(Runs { sessions, agent });
+        self
+    }
+
+    /// Re-read each person's flag as `refresh` says, not every
+    /// [`FLAG_KEPT_FOR`].
+    pub fn with_flag_refresh(mut self, refresh: feature_flags_core::FlagRefresh) -> Self {
+        self.flag_kept = Recent::new(refresh.or(FLAG_KEPT_FOR), PEOPLE_REMEMBERED);
         self
     }
 

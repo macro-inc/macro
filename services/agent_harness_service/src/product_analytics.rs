@@ -31,11 +31,11 @@ struct PostHogSink {
 }
 
 impl ProductAnalytics {
-    /// PostHog analytics when `api_key` is set; otherwise analytics that
-    /// record nothing. `host` falls back to the US ingestion origin.
+    /// PostHog analytics at `url` when `api_key` is set; otherwise analytics
+    /// that record nothing.
     pub fn new(
         api_key: Option<&str>,
-        host: Option<&str>,
+        url: service_urls::PosthogUrl,
         environment: Environment,
         db: &PgPool,
     ) -> Self {
@@ -45,7 +45,7 @@ impl ProductAnalytics {
         let client = AnalyticsClient::new(AnalyticsClientConfig {
             posthog: Some(PostHogConfig {
                 api_key: api_key.to_owned(),
-                host: host.unwrap_or("https://us.i.posthog.com").to_owned(),
+                host: url,
             }),
             ..AnalyticsClientConfig::default()
         });

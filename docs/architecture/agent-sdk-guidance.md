@@ -54,8 +54,8 @@ Its span records the Jev calls (`batches`), selected entities, bytes and
 status. A call that fails or misses the deadline loses only its own entities;
 the turn keeps what the other calls ranked.
 
-Local harnesses can set `EXPERIMENT_SUBAGENT_FIRST_DELEGATE_GUIDANCE=true` to
-try guide-first routing when normal entity routing is off. Only the original
+The `experiment-subagent-first-delegate-guidance` flag enables guide-first
+routing when normal entity routing is off. Local harnesses read it from flagPig. Only the original
 `Delegate` action tracked by the receiving replica can use the override. A
 complete ranking reserves space for relevant guides and their attached skills
 before optional indexes. An incomplete ranking, no relevant areas, guidance

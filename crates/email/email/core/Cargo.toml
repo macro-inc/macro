@@ -14,6 +14,7 @@ ai_schema = ["dep:schemars"]
 ai_tools = ["dep:schemars"]
 
 [dependencies]
+feature_flags_core = { workspace = true }
 imap_engine_core = { workspace = true, optional = true }
 html-escape = { workspace = true }
 soup_types = { workspace = true }

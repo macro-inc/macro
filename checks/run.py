@@ -4,6 +4,7 @@ Each `checks/checks/python/*.py` file is one check, run from the repository
 root. Checks in other languages get a sibling folder of `checks/checks/`.
 """
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -23,9 +24,14 @@ for check in sorted((here / "checks" / "python").glob("*.py")):
     print(result.stdout, end="")
     failed = failed or result.returncode != 0
 
+# The tests run git in temporary repositories and delete them afterwards. A
+# trace2 event target in the user's git config (a daemon that writes into each
+# repository's `.git` after every command) races that cleanup, so the tests
+# turn trace2 events off for their own git commands.
 tests = subprocess.run(
     [sys.executable, "-m", "unittest", "discover", "-q", "-s", here / "tests"],
     cwd=root,
+    env={**os.environ, "GIT_TRACE2_EVENT": "0"},
     stdout=subprocess.PIPE,
     stderr=subprocess.STDOUT,
     text=True,

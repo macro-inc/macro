@@ -163,11 +163,11 @@ fn flags(rollout: &Rollout) -> FakeFeatureFlags {
             user(person),
             Ok(FlagSnapshot::new([
                 (
-                    TEAMMATE_PEOPLE_FLAG.to_owned(),
+                    TEAMMATE_PEOPLE_FLAG.into(),
                     FlagValue::Boolean(rollout.people),
                 ),
                 (
-                    AGENT_TEAMMATES_FLAG.to_owned(),
+                    AGENT_TEAMMATES_FLAG.into(),
                     FlagValue::Boolean(rollout.teammates),
                 ),
             ])),

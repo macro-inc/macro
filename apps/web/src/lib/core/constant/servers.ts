@@ -1,6 +1,6 @@
 import { developmentProxyUrl } from './developmentProxy';
 
-const serverHostLocal: Servers = {
+const serverHostLocal: Required<Servers> = {
   'auth-service': 'http://localhost:8080',
   'auth-logout': 'http://localhost:3000', // TODO: make work with local fusionauth later
   'pdf-service': 'http://localhost:4567',
@@ -22,6 +22,8 @@ const serverHostLocal: Servers = {
   'agent-harness': 'http://localhost:8101',
   preview: 'http://localhost:8101/preview',
   'agent-git': 'http://localhost:8101/agent-git',
+  // The stack's feature-flag server (tooling/flagpig); local only.
+  flagpig: 'http://localhost:8486',
 } as const;
 
 const devServerSuffix = import.meta.env.MODE === 'development' ? '-dev' : '';
@@ -57,7 +59,10 @@ const directServerHostRemote = {
   'agent-git': `${gatewayHost}/agent-git`,
 } as const;
 
-type Servers = Record<keyof typeof directServerHostRemote, string>;
+/** flagPig runs only in local stacks: deployed builds have no `flagpig`. */
+type Servers = Record<keyof typeof directServerHostRemote, string> & {
+  flagpig?: string;
+};
 
 const serverHostRemote = Object.fromEntries(
   Object.entries(directServerHostRemote).map(([name, url]) => [
@@ -102,8 +107,10 @@ function resolveProxyOrigin(configured: string | undefined) {
   }
 }
 
+// Unit tests (MODE `test`) choose local servers the same way, so a test can
+// stub VITE_LOCAL_SERVERS (e.g. to read flags from a fake flagPig).
 export const SERVER_HOSTS: Servers =
-  import.meta.env.MODE === 'development'
+  import.meta.env.MODE === 'development' || import.meta.env.MODE === 'test'
     ? selectLocalServers()
     : serverHostRemote;
 
@@ -143,6 +150,7 @@ function proxyServers(): Servers | undefined {
     'image-proxy-service': `${proxyOrigin}/image-proxy`,
     'scheduled-action': `${proxyOrigin}/scheduled-action`,
     'agent-git': `${proxyOrigin}/agent-git`,
+    flagpig: `${proxyOrigin}/flagpig`,
   };
 }
 
@@ -158,7 +166,7 @@ function selectLocalServers(): Servers {
   }
 
   function assertValidName(name: string): name is keyof Servers {
-    if (!(name in serverHostRemote))
+    if (!(name in serverHostLocal))
       throw new Error(`unknown server name ${name}`);
     return true;
   }
@@ -255,6 +263,8 @@ const nativeSessionServices = {
   preview: SERVER_HOSTS['preview'],
   // Agent workspaces' git remotes; the app only mints clone tokens there.
   'agent-git': SERVER_HOSTS['agent-git'],
+  // Cookie-less and local only.
+  flagpig: undefined,
 } satisfies Record<keyof Servers, string | undefined>;
 
 /**

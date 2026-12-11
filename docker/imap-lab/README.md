@@ -45,9 +45,11 @@ docker compose -p macro-imap-lab -f docker/imap-lab/compose.yaml stop
 Run `bash docker/imap-lab/prepare.sh` and supply `--env-file
 docker/imap-lab/browser-profile` to `just run_local --no-doppler --instance imap-mail`.
 This explicit local profile starts Dovecot on the instance's services network,
-relays submission to a dedicated Mailpit, and serves connection enrollment,
-Outlook and CRM phone rollout flags on an internal Caddy listener. Authentication,
-email, document storage and the agent harness use that listener in this profile.
+and relays submission to a dedicated Mailpit. The connection enrollment, Outlook
+and CRM phone flags (`enable-imap-connections`, `enable-outlook`,
+`enable-crm-phone-numbers`) come from the stack's flagPig like every other flag:
+their declared defaults in `feature-flags.json` are on (`just flagpig list`
+shows them).
 The ordinary application Mailpit retains its authentication settings for sign-up
 mail. No other local stack needs to turn on the profile.
 Connect your sign-in address in Email (any lab mailbox address works too). For

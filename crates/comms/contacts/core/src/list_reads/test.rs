@@ -57,7 +57,7 @@ impl FeatureFlags for &'static Flags {
         };
         match answer {
             Ok(Some(enabled)) => Ok(FlagSnapshot::new([(
-                CONTACT_LIST_READS_FLAG.to_owned(),
+                CONTACT_LIST_READS_FLAG.into(),
                 FlagValue::Boolean(enabled),
             )])),
             Ok(None) => Ok(FlagSnapshot::default()),

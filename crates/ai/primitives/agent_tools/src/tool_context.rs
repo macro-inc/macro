@@ -350,8 +350,10 @@ pub struct ChannelSideEffectClients {
     /// The host's environment, which turns list-aware contact changes on in
     /// a local stack.
     pub environment: macro_env::Environment,
-    /// Reads `contacts-list-writes` elsewhere; `None` keeps those changes off.
-    pub feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    /// Reads `contacts-list-writes` and other rollouts; `None` keeps them off.
+    pub feature_flags: Option<feature_flags_outbound::FeatureFlagsClient>,
+    /// How often cached flag answers are re-read.
+    pub flag_refresh: feature_flags_core::FlagRefresh,
     /// Reads the size of images and videos an agent attaches without one.
     /// Build it with a timeout: it runs while a message is being sent.
     pub static_files: static_file_service_client::StaticFileServiceClient,
@@ -414,7 +416,7 @@ fn channel_event_dispatcher(
                 macro_queues::ContactsQueue::new().to_string(),
             ),
         },
-        writes: ContactListWrites::new(clients.environment, clients.feature_flags.clone()),
+        writes: ContactListWrites::new(clients.feature_flags.clone(), clients.flag_refresh),
     });
     let side_effects = ChannelSideEffectService::new(
         PgChannelSideEffectContext::new(pool.clone()),
@@ -647,7 +649,7 @@ pub type ToolCrmToolContext =
 /// Build the CRM AI tool context from a Postgres pool.
 pub fn build_crm_tool_context(
     pool: sqlx::PgPool,
-    flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    flags: Option<feature_flags_outbound::FeatureFlagsClient>,
     logo_images: Arc<dyn crm_core::company_logo::CompanyLogoImages>,
 ) -> ToolCrmToolContext {
     let entity_access_service =
@@ -753,7 +755,7 @@ pub fn merge_sharing_notices<I: notification_core::service::NotificationIngress>
 pub fn build_merge_tool_context(
     pool: sqlx::PgPool,
     databases: &ToolDatabasesToolContext,
-    feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    feature_flags: Option<feature_flags_outbound::FeatureFlagsClient>,
     event_broker: MaybeToolEventBroker,
     notices: Option<Arc<dyn crm_core::record_merge::service::MergeNotices>>,
 ) -> ToolMergeToolContext {
@@ -1649,7 +1651,7 @@ pub fn build_databases_tool_context(
 pub type ToolContactsService = FlaggedContactReads<
     ContactsDomainService<DbContactsRepository, Option<ConnectionGatewayNotifier>>,
     DbContactsRepository,
-    feature_flags_outbound::posthog::PostHogFeatureFlags,
+    feature_flags_outbound::FeatureFlagsClient,
 >;
 
 /// Type alias for the SQL tools' context: SQL over the same databases
@@ -1677,7 +1679,7 @@ pub fn build_databases_sql_tool_context(
     databases: &ToolDatabasesToolContext,
     soup_service: Arc<ToolSoupService>,
     pool: sqlx::PgPool,
-    flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    flags: Option<feature_flags_outbound::FeatureFlagsClient>,
 ) -> ToolDatabasesSqlToolContext {
     DatabasesSqlToolContext::new(DatabasesSql::new(
         databases.service.clone(),

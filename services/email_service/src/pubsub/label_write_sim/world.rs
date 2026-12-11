@@ -275,8 +275,8 @@ impl World {
                     sqs_sdk.clone(),
                     format!("{services_url}/queue/contacts"),
                     // No flags: list-aware contacts messages stay off.
-                    macro_env::Environment::Develop,
                     None,
+                    feature_flags_core::FlagRefresh::default(),
                 )),
                 email_api.clone(),
                 wiring::redis_client(redis_client.clone()),
@@ -342,8 +342,8 @@ impl World {
                     sqs_sdk.clone(),
                     format!("{services_url}/queue/contacts"),
                     // No flags: list-aware contacts messages stay off.
-                    macro_env::Environment::Develop,
                     None,
+                    feature_flags_core::FlagRefresh::default(),
                 )),
                 email_api.clone(),
                 wiring::redis_client(redis_client.clone()),

@@ -29,8 +29,8 @@ use super::instance::{Instance, Port};
 use super::internal_rpc::{RpcService, SLACK_IMPORT_WORKER_CONTAINER};
 use super::inventory::{OPENBAO_IMAGE, RustService, services_for_mode};
 use super::{
-    Mode, agent_mailbox_fake_vendor, capsolver_emulator, google_emulator, microsoft_emulator,
-    model_emulator, repo_root,
+    Mode, agent_mailbox_fake_vendor, capsolver_emulator, flagpig, google_emulator,
+    microsoft_emulator, model_emulator, repo_root,
 };
 
 #[cfg(test)]
@@ -83,7 +83,7 @@ pub fn tls_certs_dir() -> PathBuf {
 /// of ours, so they have no modes in the inventory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sidecars {
-    /// Run real IMAP/submission and deterministic mail rollout flags for this local instance.
+    /// Run real IMAP/submission for this local instance.
     pub imap_lab: bool,
     /// Forwards real Gmail watch notifications to the email service. On when
     /// the env carries the forwarder's service-account key.
@@ -106,6 +106,10 @@ pub struct Sidecars {
     /// The connector service, built from the macro-inc/connect checkout the
     /// env names (`MACRO_LOCAL_CONNECTOR`).
     pub connector: bool,
+    /// flagPig, the stack's flag source (a host process, not a container:
+    /// the services get the host gateway to reach it). On for every
+    /// self-contained stack unless it runs with `--flags posthog`.
+    pub flagpig: bool,
 }
 
 impl Sidecars {
@@ -122,6 +126,7 @@ impl Sidecars {
             capsolver_emulator: capsolver_emulator::stands_in(mode, env),
             agent_mailbox_fake_vendor: agent_mailbox_fake_vendor::stands_in(mode, env),
             connector: super::connector::checkout(mode, env).is_some(),
+            flagpig: flagpig::runs(mode, env),
         }
     }
 }
@@ -161,33 +166,15 @@ pub fn generate(
         if let Some(libraries) = &runtime_libraries {
             environment.push(("LD_LIBRARY_PATH", libraries.as_str()));
         }
+        // The IMAP engine runs inside both email processes.
         if sidecars.imap_lab
-            && matches!(
-                svc.compose_name,
-                "authentication-service"
-                    | "email_service"
-                    | "email_pubsub_workers"
-                    | "document_storage_service"
-                    | "agent_harness_service"
-            )
+            && matches!(svc.compose_name, "email_service" | "email_pubsub_workers")
+            && let Some(ca) = imap_lab_ca.as_deref()
         {
             environment.extend([
-                ("POSTHOG_HOST", "http://imap-lab-flags:8080"),
-                ("POSTHOG_API_KEY", "local-posthog-project-key"),
+                ("IMAP_TEST_TRUST_ROOT_PEM", ca),
+                ("IMAP_TEST_ENDPOINT_MAP", r#"{"maillab.example.net:993":"imap-lab-dovecot:31993","maillab.example.net:143":"imap-lab-dovecot:31143","maillab.example.net:465":"imap-lab-dovecot:31465","maillab.example.net:587":"imap-lab-dovecot:31587"}"#),
             ]);
-            // The engine runs inside both email processes.
-            if matches!(svc.compose_name, "email_service" | "email_pubsub_workers")
-                && let Some(ca) = imap_lab_ca.as_deref()
-            {
-                environment.extend([
-                    ("IMAP_TEST_TRUST_ROOT_PEM", ca),
-                    ("IMAP_TEST_ENDPOINT_MAP", r#"{"maillab.example.net:993":"imap-lab-dovecot:31993","maillab.example.net:143":"imap-lab-dovecot:31143","maillab.example.net:465":"imap-lab-dovecot:31465","maillab.example.net:587":"imap-lab-dovecot:31587"}"#),
-                ]);
-            }
-        } else if sidecars.outlook_emulator
-            && svc.compose_name == microsoft_emulator::AUTHENTICATION_SERVICE
-        {
-            environment.extend(microsoft_emulator::authentication_service_env());
         }
         // Each service's own internal-RPC leaf: per container, so it wins
         // over the shared env file (Doppler and the boot stubs).
@@ -215,6 +202,10 @@ pub fn generate(
             restart: Some(SERVICE_RESTART.to_string()),
             ..Default::default()
         };
+        // flagPig runs on the host; services reach it through the gateway.
+        if sidecars.flagpig {
+            s.extra_hosts = vec![flagpig::HOST_GATEWAY.to_string()];
+        }
         let ports = published_ports(mode, instance, svc);
         if !ports.is_empty() {
             s.ports = dct::Ports::Short(ports);
@@ -606,8 +597,12 @@ fn add_proxy_service(
                 ("PROXY_PORT", &proxy_port.to_string()),
                 ("COMPUTER_GATEWAY_PORT", &computer_gateway_port.to_string()),
                 ("VITE_PORT", &instance.port(Port::Frontend).to_string()),
+                (
+                    flagpig::PROXY_PORT_ENV,
+                    &instance.port(Port::FlagPig).to_string(),
+                ),
             ]),
-            extra_hosts: vec!["host.docker.internal:host-gateway".to_string()],
+            extra_hosts: vec![flagpig::HOST_GATEWAY.to_string()],
             ports: dct::Ports::Short(ports),
             volumes,
             networks: dct::Networks::Simple(vec!["services".to_string(), "databases".to_string()]),
@@ -994,21 +989,6 @@ fn add_imap_lab(services: &mut IndexMap<String, Option<dct::Service>>) {
                 )),
             ],
             networks: net_aliases(&[("services", &["imap-lab-dovecot"])]),
-            ..Default::default()
-        }),
-    );
-    services.insert(
-        "imap-lab-flags".into(),
-        Some(dct::Service {
-            image: Some(CADDY_IMAGE.into()),
-            volumes: vec![dct::Volumes::Simple(format!(
-                "{}:/etc/caddy/Caddyfile:ro",
-                dir.join("flags.Caddyfile").display()
-            ))],
-            networks: net_aliases(&[
-                ("services", &["imap-lab-flags"]),
-                ("auth", &["imap-lab-flags"]),
-            ]),
             ..Default::default()
         }),
     );

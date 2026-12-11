@@ -565,7 +565,7 @@ impl FeatureFlags for Flags {
     async fn load(&self, user: &MacroUserIdStr<'_>) -> Result<FlagSnapshot, Report> {
         let agent = user.as_ref().ends_with(AGENT_EMAIL_DOMAIN);
         Ok(FlagSnapshot::new([(
-            AGENT_TEAMMATES_FLAG.to_owned(),
+            AGENT_TEAMMATES_FLAG.into(),
             FlagValue::Boolean(!agent && self.0.load(Ordering::SeqCst)),
         )]))
     }

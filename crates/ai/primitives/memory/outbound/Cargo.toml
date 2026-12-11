@@ -13,6 +13,8 @@ anyhow = { workspace = true }
 async-trait = { workspace = true }
 chrono = { workspace = true }
 futures = { workspace = true }
+feature_flags_outbound = { workspace = true, default-features = false }
+macro_config = { workspace = true }
 macro_env = { workspace = true }
 macro_env_var = { workspace = true }
 macro_user_id = { workspace = true }

@@ -3,7 +3,8 @@ use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 
 /// Shared with the web registry; missing flags remain off in every environment.
-pub const ENABLE_CRM_THREAD_EXCLUSIONS: &str = "enable-crm-thread-exclusions";
+pub const ENABLE_CRM_THREAD_EXCLUSIONS: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_CRM_THREAD_EXCLUSIONS;
 
 /// Loads the authenticated caller's rollout snapshot without granting ownership.
 pub struct FlaggedThreadExclusions<F>(pub F);

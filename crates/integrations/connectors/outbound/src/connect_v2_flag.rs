@@ -7,7 +7,7 @@
 //! counts as both off.
 
 use connectors_core::ports::{RolloutFlagReader, RolloutFlags};
-use feature_flags_core::FeatureFlags;
+use feature_flags_core::{FeatureFlags, FlagRefresh};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -18,17 +18,18 @@ mod test;
 
 /// The PostHog flag that puts a user on the connector service (ConnectV2).
 /// The web reads the same key.
-const CONNECT_V2_FLAG_KEY: &str = "connect-v2";
+const CONNECT_V2_FLAG_KEY: feature_flags_core::Flag = feature_flags_core::flags::CONNECT_V2;
 
 /// The PostHog flag that lets Nango Cloud serve its apps to a user. It counts
 /// only beside [`CONNECT_V2_FLAG_KEY`]. The web reads the same key.
-const NANGO_FLAG_KEY: &str = "nango";
+const NANGO_FLAG_KEY: feature_flags_core::Flag = feature_flags_core::flags::NANGO;
 
 /// The PostHog flag that lets Composio serve its apps to a user. It counts
 /// only beside [`CONNECT_V2_FLAG_KEY`].
-const COMPOSIO_FLAG_KEY: &str = "composio";
+const COMPOSIO_FLAG_KEY: feature_flags_core::Flag = feature_flags_core::flags::COMPOSIO;
 
-/// How long one user's answer is reused: every resolution asks.
+/// How long one user's answer is reused, unless a [`FlagRefresh`] says
+/// otherwise: every resolution asks.
 const CACHE_TTL: Duration = Duration::from_secs(60);
 
 /// The rollout flags, read through a per-user cache.
@@ -39,50 +40,26 @@ pub struct CachedRolloutFlags<F> {
     /// Each user's last successful answer and when it was read. Failed reads
     /// are not cached, so the next resolution tries again.
     cache: Mutex<HashMap<MacroUserIdStr<'static>, (RolloutFlags, Instant)>>,
-    /// A local stack's switches: each flag set here is on for everyone,
-    /// whatever the provider says.
-    everyone_on: RolloutFlags,
+    /// How long an answer is reused.
+    ttl: Duration,
 }
 
 impl<F: FeatureFlags + 'static> CachedRolloutFlags<F> {
-    /// Read the flags from `flags`, or answer off for everyone without one.
-    pub fn new(flags: Option<F>) -> Self {
+    /// Read the flags from `flags`, re-read as `refresh` says, or answer off
+    /// for everyone without one.
+    pub fn new(flags: Option<F>, refresh: FlagRefresh) -> Self {
         Self {
             flags,
             cache: Mutex::default(),
-            everyone_on: RolloutFlags::default(),
+            ttl: refresh.or(CACHE_TTL),
         }
-    }
-
-    /// Put every user on `connect-v2` when `on` (local stacks), whatever the
-    /// provider says.
-    #[must_use]
-    pub fn everyone_on_connect_v2(mut self, on: bool) -> Self {
-        self.everyone_on.connect_v2 = on;
-        self
-    }
-
-    /// Put every user on `nango` when `on` (local stacks), whatever the
-    /// provider says. It still counts only beside `connect-v2`.
-    #[must_use]
-    pub fn everyone_on_nango(mut self, on: bool) -> Self {
-        self.everyone_on.nango = on;
-        self
-    }
-
-    /// Put every user on `composio` when `on` (local stacks), whatever the
-    /// provider says. It still counts only beside `connect-v2`.
-    #[must_use]
-    pub fn everyone_on_composio(mut self, on: bool) -> Self {
-        self.everyone_on.composio = on;
-        self
     }
 
     fn cached(&self, user: &MacroUserIdStr<'static>) -> Option<RolloutFlags> {
         let cache = self.cache.lock().ok()?;
         let (flags, read_at) = cache.get(user)?;
 
-        (read_at.elapsed() < CACHE_TTL).then_some(*flags)
+        (read_at.elapsed() < self.ttl).then_some(*flags)
     }
 
     fn remember(&self, user: &MacroUserIdStr<'static>, flags: RolloutFlags) {
@@ -90,7 +67,7 @@ impl<F: FeatureFlags + 'static> CachedRolloutFlags<F> {
             return;
         };
 
-        cache.retain(|_, (_, read_at)| read_at.elapsed() < CACHE_TTL);
+        cache.retain(|_, (_, read_at)| read_at.elapsed() < self.ttl);
         cache.insert(user.clone(), (flags, Instant::now()));
     }
 
@@ -121,26 +98,10 @@ impl<F: FeatureFlags + 'static> RolloutFlagReader for CachedRolloutFlags<F> {
         &self,
         user: &MacroUserIdStr<'static>,
     ) -> Result<RolloutFlags, rootcause::Report> {
-        let local = self.everyone_on;
-        if local.connect_v2 && local.nango && local.composio {
-            return Ok(local);
-        }
         let Some(flags) = &self.flags else {
-            return Ok(local);
+            return Ok(RolloutFlags::default());
         };
 
-        match self.provider(flags, user).await {
-            Ok(read) => Ok(RolloutFlags {
-                connect_v2: read.connect_v2 || local.connect_v2,
-                nango: read.nango || local.nango,
-                composio: read.composio || local.composio,
-            }),
-            // A local switch holds through a provider outage; the rest is off.
-            Err(error) if local != RolloutFlags::default() => {
-                tracing::warn!(error = ?error, "could not read the rollout flags; answering the local switches only");
-                Ok(local)
-            }
-            Err(error) => Err(error),
-        }
+        self.provider(flags, user).await
     }
 }

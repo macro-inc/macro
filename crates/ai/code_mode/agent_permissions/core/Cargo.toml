@@ -6,6 +6,7 @@ publish = false
 description = "Per-person agent permission policies: which SDK methods an agent's code may call without asking, only after asking, or never."
 
 [dependencies]
+feature_flags_core = { workspace = true }
 agent_session_id = { workspace = true }
 bot_id = { workspace = true, features = ["schema"] }
 chrono = { workspace = true }

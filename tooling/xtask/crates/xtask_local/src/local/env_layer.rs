@@ -23,6 +23,7 @@ use std::process::Command;
 use anyhow::{Context, Result, bail};
 
 use super::computers::Computers;
+use super::flagpig::FlagsSource;
 use super::instance::Instance;
 use super::local_env::Tunnels;
 use super::{Mode, local_env};
@@ -46,6 +47,8 @@ pub struct ResolveOptions<'a> {
     pub tunnels: Tunnels<'a>,
     pub wire_otel: bool,
     pub computers: &'a Computers,
+    /// Where services read feature flags (`--flags`).
+    pub flags: FlagsSource,
 }
 
 /// Resolve and materialize the environment for `mode`/`instance`.
@@ -64,6 +67,7 @@ pub fn resolve(
         tunnels,
         wire_otel,
         computers,
+        flags,
     } = options;
 
     // Base = Doppler (`lcl_personal`/`dev_personal`); it supplies the
@@ -166,6 +170,12 @@ pub fn resolve(
             env.insert(key, v);
         }
     }
+
+    // The flag source: flagPig's address and a short refresh, or real
+    // PostHog, which needs Doppler's keys. Over every other layer, so a stale
+    // Doppler or env-file value can't select another source.
+    env.extend(super::flagpig::env(flags, instance));
+    super::flagpig::check_posthog_keys(mode, flags, &env)?;
 
     // A local stack with no real Google client runs the Gmail emulator in
     // Google's place. Decided last, on the env the services will see, so a

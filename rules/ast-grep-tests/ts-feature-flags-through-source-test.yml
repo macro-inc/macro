@@ -1,0 +1,21 @@
+id: ts-feature-flags-through-source
+valid:
+  - |
+    const on = isFeatureEnabled(enableFoo);
+  - |
+    const on = featureFlagSource().read('enable-foo');
+  - |
+    posthog.capture('event');
+  - |
+    flags.isFeatureEnabled(enableFoo);
+invalid:
+  - |
+    posthog.isFeatureEnabled('enable-foo');
+  - |
+    analytics.posthog.isFeatureEnabled('enable-foo');
+  - |
+    posthog.getFeatureFlag('enable-foo');
+  - |
+    analytics.posthog.getFeatureFlagPayload('enable-foo');
+  - |
+    posthog.getFeatureFlagResult('enable-foo');

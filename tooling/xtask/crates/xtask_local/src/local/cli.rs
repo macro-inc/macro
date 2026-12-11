@@ -42,6 +42,9 @@ enum Cmd {
     LocalstackProvision(InstanceArgs),
     /// Give every team its Passwords vault namespace in the instance's OpenBao.
     PasswordsProvision(InstanceArgs),
+    /// Read or change the instance's declared feature flags in its flagPig:
+    /// list, get, set <key> on|off, unset <key>, sync, drift, status, url.
+    Flagpig(FlagpigArgs),
     /// Preflight checks (docker, toolchain, ports, env sources, images).
     DoctorLocal(InstanceArgs),
     /// Show an instance's endpoints and container states without starting anything.
@@ -100,6 +103,16 @@ pub struct InstanceArgs {
     pub port_base: Option<u16>,
 }
 
+/// `just flagpig`: an instance, then the flagPig CLI's arguments.
+#[derive(Args, Clone, Default)]
+pub struct FlagpigArgs {
+    #[command(flatten)]
+    pub instance: InstanceArgs,
+    /// Passed to `tooling/flagpig/src/cli.ts`.
+    #[arg(trailing_var_arg = true, allow_hyphen_values = true, required = true)]
+    pub args: Vec<String>,
+}
+
 /// An instance plus the computers fleet its compose is rendered for.
 #[derive(Args, Clone, Default)]
 pub struct ComposeArgs {
@@ -117,6 +130,11 @@ pub struct EnvArgs {
     /// Overlay this dotenv (above defaults + Doppler, below process env).
     #[arg(long)]
     pub env_file: Option<PathBuf>,
+    /// Where services and the frontend read feature flags: `flagpig` (the
+    /// stack's own flagPig, the default for local stacks) or `posthog` (real
+    /// PostHog, needs Doppler; always for run_dev).
+    #[arg(long, value_enum)]
+    pub flags: Option<super::flagpig::FlagsSource>,
 }
 
 #[derive(Args, Clone, Default)]
@@ -297,7 +315,13 @@ fn run(cli: Cli) -> Result<()> {
                 a.instance.port_base,
             )?;
             let mode = if a.dev { Mode::Dev } else { Mode::Local };
-            super::validate::local_env(&instance, mode, a.env.no_doppler, a.env.env_file.as_deref())
+            super::validate::local_env(
+                &instance,
+                mode,
+                a.env.no_doppler,
+                a.env.env_file.as_deref(),
+                super::flagpig::FlagsSource::resolve(mode, a.env.flags)?,
+            )
         }
         Cmd::KafkaProvision(a) => {
             super::kafka::ensure_available("kafka-provision")?;
@@ -314,6 +338,15 @@ fn run(cli: Cli) -> Result<()> {
                 &super::stage::Stage::from_env_cli(false),
                 &instance,
             )
+        }
+        Cmd::Flagpig(mut a) => {
+            // `--instance` may also come after the verb (`list --instance n`).
+            let args = super::flagpig::take_instance_args(&mut a.instance, a.args)?;
+            let instance = super::instance::Instance::resolve(
+                a.instance.instance.as_deref(),
+                a.instance.port_base,
+            )?;
+            super::flagpig::run_cli(&instance, &args)
         }
         Cmd::DoctorLocal(a) => super::doctor::run(&a),
         Cmd::StatusLocal(a) => {

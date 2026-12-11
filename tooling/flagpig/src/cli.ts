@@ -1,0 +1,164 @@
+// `just flagpig ...`: read and change a running flagPig over its HTTP API.
+// Non-interactive, one command per call; `--json` prints the API's answer.
+//   bun tooling/flagpig/src/cli.ts [--url http://localhost:8486] [--json] <command>
+// flagPig serves only the flags declared in feature-flags.json: declare a new
+// one there. Exit codes: 0 done, 1 refused (undeclared flag),
+// 2 usage error, 3 flagPig not answering.
+
+export const USAGE = `usage: flagpig [--json] <command>
+  list                     every declared flag: value, source, default
+  get <key>                one flag (exit 1 if it isn't declared)
+  set <key> on|off         set a local value (wins over the declared default)
+  unset <key>              drop the local value: back to the declared default
+  status                   health and counts
+  url                      the dashboard's URL`;
+
+export const EXIT = { ok: 0, refused: 1, usage: 2, unreachable: 3 } as const;
+
+export class CliError extends Error {
+  constructor(
+    message: string,
+    readonly code: number
+  ) {
+    super(message);
+  }
+}
+
+export type Command =
+  | { kind: 'list' | 'status' | 'url' }
+  | { kind: 'get' | 'unset'; key: string }
+  | { kind: 'set'; key: string; enabled: boolean };
+
+const usage = (why?: string) => new CliError(why ? `${why}\n${USAGE}` : USAGE, EXIT.usage);
+
+/** `on`/`off` in any case; anything else is refused. */
+function onOff(word: string | undefined): boolean {
+  const value = word?.toLowerCase();
+  if (value === 'on') return true;
+  if (value === 'off') return false;
+  throw usage(`expected on or off, got ${word ?? 'nothing'}`);
+}
+
+export function parse(args: string[]): Command {
+  const [verb, ...rest] = args;
+  const arity = (n: number) => {
+    if (rest.length !== n) throw usage(`${verb} takes ${n} argument${n === 1 ? '' : 's'}`);
+  };
+  switch (verb) {
+    case 'list':
+    case 'status':
+    case 'url':
+      arity(0);
+      return { kind: verb };
+    case 'get':
+    case 'unset':
+      arity(1);
+      return { kind: verb, key: rest[0] };
+    case 'set':
+      arity(2);
+      return { kind: verb, key: rest[0], enabled: onOff(rest[1]) };
+    default:
+      throw usage(verb ? `unknown command ${verb}` : undefined);
+  }
+}
+
+type Json = Record<string, unknown>;
+type FlagDetail = { enabled: boolean; source: string; default?: boolean; description?: string };
+
+async function call(base: string, method: string, path: string, body?: unknown): Promise<Json> {
+  const response = await fetch(new URL(path, base), {
+    method,
+    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  }).catch((error: Error) => {
+    throw new CliError(`flagPig is not answering at ${base} (${error.message}); is the stack up?`, EXIT.unreachable);
+  });
+  const data = (await response.json().catch(() => ({}))) as Json;
+  if (!response.ok) throw new CliError(String(data.error ?? `${method} ${path}: ${response.status}`), EXIT.refused);
+  return data;
+}
+
+const onOffText = (enabled: unknown) => (enabled ? 'on' : 'off');
+
+async function flags(base: string): Promise<{ flags: Record<string, FlagDetail> }> {
+  return (await call(base, 'GET', 'api/flags?detail=1')) as never;
+}
+
+/** Runs `command`; returns the JSON answer and its text form. */
+export async function run(
+  base: string,
+  dashboard: string,
+  command: Command
+): Promise<{ json: unknown; text: string }> {
+  const flag = (key: string) => `api/flags/${encodeURIComponent(key)}`;
+  switch (command.kind) {
+    case 'list': {
+      const data = await flags(base);
+      const width = Math.max(4, ...Object.keys(data.flags).map((key) => key.length));
+      const lines = Object.entries(data.flags).map(
+        ([key, f]) => `${key.padEnd(width)}  ${onOffText(f.enabled).padEnd(3)}  ${f.source.padEnd(8)}  default ${onOffText(f.default)}`
+      );
+      return { json: data, text: lines.join('\n') };
+    }
+    case 'get': {
+      const found = (await flags(base)).flags[command.key];
+      if (!found) throw new CliError(`${command.key} is not declared in feature-flags.json`, EXIT.refused);
+      const json = { key: command.key, ...found };
+      return { json, text: `${command.key} ${onOffText(found.enabled)} (${found.source}; default ${onOffText(found.default)})` };
+    }
+    case 'set': {
+      const json = await call(base, 'PUT', flag(command.key), { enabled: command.enabled });
+      return { json, text: `${command.key} ${onOffText(command.enabled)}` };
+    }
+    case 'unset': {
+      const json = await call(base, 'POST', `${flag(command.key)}/reset`);
+      return { json, text: `${command.key} ${onOffText(json.enabled)} (${json.source})` };
+    }
+    case 'status': {
+      const s = await call(base, 'GET', 'api/status');
+      const text = [
+        `flagPig at ${base} (dashboard ${dashboard})`,
+        `${s.flags} declared flags, ${s.on} on`,
+        `sources: ${Object.entries(s.bySource as Json).map(([k, n]) => `${n} ${k}`).join(', ')}`,
+      ].join('\n');
+      return { json: { ...s, url: base, dashboard }, text };
+    }
+    case 'url':
+      return { json: { url: base, dashboard }, text: dashboard };
+  }
+}
+
+/** Splits `--json`, `--url <base>` and `--dashboard <url>` from the command. */
+export function options(args: string[]): { json: boolean; base: string; dashboard?: string; rest: string[] } {
+  let json = false;
+  let base = 'http://localhost:8486/';
+  let dashboard: string | undefined;
+  const rest: string[] = [];
+  for (let i = 0; i < args.length; i++) {
+    const arg = args[i];
+    if (arg === '--json') json = true;
+    else if (arg === '--url' || arg === '--dashboard') {
+      const value = args[++i];
+      if (!value) throw usage(`${arg} needs a URL`);
+      if (arg === '--url') base = `${value.replace(/\/$/, '')}/`;
+      else dashboard = value;
+    } else rest.push(arg);
+  }
+  return { json, base, dashboard, rest };
+}
+
+if (import.meta.main) {
+  let json = process.argv.includes('--json');
+  try {
+    const parsed = options(process.argv.slice(2));
+    json = parsed.json;
+    const result = await run(parsed.base, parsed.dashboard ?? parsed.base, parse(parsed.rest));
+    console.log(json ? JSON.stringify(result.json, null, 2) : result.text);
+  } catch (error) {
+    const code = error instanceof CliError ? error.code : EXIT.refused;
+    const message = (error as Error).message;
+    if (json) console.log(JSON.stringify({ error: message, exit: code }));
+    else console.error(message);
+    process.exit(code);
+  }
+}

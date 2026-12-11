@@ -11,7 +11,6 @@ use {
     time_tracking_outbound::kafka_events::BrokerTimeEntryEventPublisher,
     time_tracking_outbound::pg_time_repo::PgTimeTrackingRepository,
     time_tracking_outbound::rollout::FlaggedTimeTracking,
-    time_tracking_outbound::rollout::LocalTimeTracking,
     time_tracking_outbound::rollout::TimeTrackingOff,
 };
 
@@ -40,13 +39,11 @@ pub fn build_time_tracking_tool_context(
     event_broker: ToolEventBroker,
     gateway: ConnectionGatewayClient,
     session_update_tracker: TaskTracker,
-    environment: macro_env::Environment,
-    flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    flags: Option<feature_flags_outbound::FeatureFlagsClient>,
 ) -> ToolTimeTrackingToolContext {
-    let rollout: Arc<dyn TimeTrackingRollout> = match (environment, flags) {
-        (macro_env::Environment::Local, _) => Arc::new(LocalTimeTracking),
-        (_, Some(flags)) => Arc::new(FlaggedTimeTracking(flags)),
-        (_, None) => Arc::new(TimeTrackingOff),
+    let rollout: Arc<dyn TimeTrackingRollout> = match flags {
+        Some(flags) => Arc::new(FlaggedTimeTracking(flags)),
+        None => Arc::new(TimeTrackingOff),
     };
     TimeTrackingToolContext {
         service: Arc::new(TimeTrackingServiceImpl::new(

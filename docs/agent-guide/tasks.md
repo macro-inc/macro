@@ -179,11 +179,10 @@ same drawer. Mobile supports List only. Opening a Board, Tree or Gantt link, or
 restoring one of those layouts, automatically selects List and replaces that host's
 layout URL parameter without adding history or clearing search, sorting,
 grouping, or filters. Desktop supports List and Board, plus Gantt when the
-PostHog `enable-gantt` flag is enabled, or when running the local hot-reload
-preview. This flag also gates project-task and Projects collection timelines. When the flag is disabled or still loading,
+`enable-gantt` flag is on (by default on a local stack; set it there with
+`just flagpig set enable-gantt on|off`). This flag also gates project-task and Projects collection timelines. When the flag is disabled or still loading,
 saved Gantt layouts and Gantt URLs render List without clearing the selected
-layout, so enabling the flag restores Gantt. The local override is
-`VITE_ENABLE_GANTT=true` (or `false` to force it off). Tree follows the same
+layout, so enabling the flag restores Gantt. Tree follows the same
 rules behind its own flag; see [Tree layout](#tree-layout).
 
 **Keyboard:** **H** and **←** collapse the focused item or its parent group.
@@ -1422,8 +1421,8 @@ the centered composer dialog. Both layouts are views in
 `apps/web/src/features/task-composer/views` composing the shared
 `TaskComposer` parts.
 
-Task templates require `enable-task-templates` (on by default in development;
-local override `VITE_ENABLE_TASK_TEMPLATES`). With the flag disabled or loading,
+Task templates require `enable-task-templates` (locally, set in the stack's
+flagPig dashboard). With the flag disabled or loading,
 verify desktop and phone composers still create ordinary tasks and pin selected
 properties, without template controls or template requests. Saved template edits
 must remain separate from the task draft. Disable the flag during an edit or save:

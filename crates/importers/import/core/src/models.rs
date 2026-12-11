@@ -112,7 +112,7 @@ impl ImportSource {
     /// out, shared with the web registry and the connectors listing; `None`
     /// for an import that is on for everyone. Every source decides here:
     /// there is no default.
-    pub fn rollout_flag(self) -> Option<&'static str> {
+    pub fn rollout_flag(self) -> Option<feature_flags_core::Flag> {
         match self {
             ImportSource::Linear
             | ImportSource::Jira
@@ -120,10 +120,12 @@ impl ImportSource {
             | ImportSource::Slack
             | ImportSource::Hubspot => None,
             // Off until proved against a real Attio workspace.
-            ImportSource::Attio => Some("enable-attio-import"),
-            ImportSource::Asana => Some("enable-asana-import"),
-            ImportSource::Clickup => Some("enable-clickup-import"),
-            ImportSource::GoogleDrive => Some("enable-google-drive-import"),
+            ImportSource::Attio => Some(feature_flags_core::flags::ENABLE_ATTIO_IMPORT),
+            ImportSource::Asana => Some(feature_flags_core::flags::ENABLE_ASANA_IMPORT),
+            ImportSource::Clickup => Some(feature_flags_core::flags::ENABLE_CLICKUP_IMPORT),
+            ImportSource::GoogleDrive => {
+                Some(feature_flags_core::flags::ENABLE_GOOGLE_DRIVE_IMPORT)
+            }
         }
     }
 

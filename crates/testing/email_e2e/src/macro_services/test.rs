@@ -11,7 +11,7 @@ async fn stopping_lets_a_held_request_go() {
     let outlook = outlook_emulator::OutlookEmulator::start(outlook_emulator::Seed::default())
         .await
         .unwrap();
-    let services = MacroServices::start(nowhere, &outlook, nowhere, false)
+    let services = MacroServices::start(nowhere, &outlook, nowhere, false, false)
         .await
         .unwrap();
     let mut held = services.hold_next("contacts", "GET", "/held");

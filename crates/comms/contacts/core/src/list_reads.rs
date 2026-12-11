@@ -17,7 +17,7 @@ use crate::ports::{
     CorrespondentsService, PeopleNamingService, PeopleSearchService,
 };
 use crate::service::{people_named_with, search_people_with};
-use feature_flags_core::FeatureFlags;
+use feature_flags_core::{FeatureFlags, FlagRefresh};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::collections::{HashMap, HashSet};
@@ -30,9 +30,11 @@ use tokio::time::Instant;
 mod test;
 
 /// The per-viewer PostHog flag that selects the list-aware directory reads.
-pub const CONTACT_LIST_READS_FLAG: &str = "contacts-list-reads";
+pub const CONTACT_LIST_READS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::CONTACTS_LIST_READS;
 
-/// How long one viewer's answer is used, so a viewer's reads load the flag
+/// How long one viewer's answer is used, unless a [`FlagRefresh`] says
+/// otherwise, so a viewer's reads load the flag
 /// about once every five minutes per process rather than once per request.
 const DECISION_LIFETIME: Duration = Duration::from_secs(300);
 
@@ -54,6 +56,7 @@ pub struct ContactListReads<F> {
     /// `None` without a flag provider (a deployment with no PostHog key):
     /// every viewer reads the legacy graph.
     flags: Option<F>,
+    lifetime: Duration,
     decisions: Mutex<Decisions>,
 }
 
@@ -72,8 +75,8 @@ struct Decision {
 }
 
 impl Decision {
-    fn is_current(&self, now: Instant) -> bool {
-        now.duration_since(self.started) < DECISION_LIFETIME
+    fn is_current(&self, now: Instant, lifetime: Duration) -> bool {
+        now.duration_since(self.started) < lifetime
     }
 }
 
@@ -88,8 +91,15 @@ impl<F> ContactListReads<F> {
     pub fn optional(flags: Option<F>) -> Self {
         Self {
             flags,
+            lifetime: DECISION_LIFETIME,
             decisions: Mutex::new(Decisions::default()),
         }
+    }
+
+    /// Re-read each viewer's flag as `refresh` says.
+    pub fn with_refresh(mut self, refresh: FlagRefresh) -> Self {
+        self.lifetime = refresh.or(DECISION_LIFETIME);
+        self
     }
 
     fn decisions(&self) -> MutexGuard<'_, Decisions> {
@@ -104,7 +114,7 @@ impl<F> ContactListReads<F> {
         let now = Instant::now();
         let mut decisions = self.decisions();
         if let Some(decision) = decisions.by_viewer.get(viewer)
-            && decision.is_current(now)
+            && decision.is_current(now, self.lifetime)
         {
             return decision.clone();
         }
@@ -113,8 +123,8 @@ impl<F> ContactListReads<F> {
         if decisions.prune_at.is_none_or(|prune_at| prune_at <= now) {
             decisions
                 .by_viewer
-                .retain(|_, decision| decision.is_current(now));
-            decisions.prune_at = Some(now + DECISION_LIFETIME);
+                .retain(|_, decision| decision.is_current(now, self.lifetime));
+            decisions.prune_at = Some(now + self.lifetime);
         }
         let decision = Arc::new(Decision {
             started: now,
@@ -145,7 +155,7 @@ impl<F: FeatureFlags> ContactListReads<F> {
 #[tracing::instrument(
     name = "contacts.list_reads_flag.read",
     skip_all,
-    fields(feature_flag.key = CONTACT_LIST_READS_FLAG, feature_flag.enabled = tracing::field::Empty)
+    fields(feature_flag.key = CONTACT_LIST_READS_FLAG.key(), feature_flag.enabled = tracing::field::Empty)
 )]
 async fn read<F: FeatureFlags>(flags: &F, viewer: &MacroUserIdStr<'_>) -> DirectorySource {
     let enabled = match flags.load(viewer).await {

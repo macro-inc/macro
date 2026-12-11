@@ -19,7 +19,7 @@ and owns CRDT state; browser envelopes come from
 - Dropping a downstream route cancels its task, including pending dials and
   writes.
 - Deploy the updated DSS before enabling PostHog `sync-via-gateway`;
-  `VITE_SYNC_VIA_GATEWAY=true` opts local clients in.
+  locally, turn it on in the stack's flagPig dashboard.
 
 ## Checks
 

@@ -145,6 +145,12 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         .resolve_remote_secrets(Environment::new_or_prod(), &secretsmanager_client)
         .await
         .context("failed to resolve cognition secrets")?;
+    let flag_settings = feature_flags_outbound::FlagSettings::new(
+        config.feature_flags_source,
+        config.feature_flags_refresh_secs,
+        config.environment,
+    )
+    .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
     let non_user_owners = config.non_user_owners()?;
     let dynamodb_client = aws_sdk_dynamodb::Client::new(&aws_config);
     let queue_aws_client = aws_sdk_sqs::Client::new(&aws_config);
@@ -394,10 +400,10 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         macro_event_broker: macro_event_broker.clone(),
         environment: config.environment,
         feature_flags: agent_tools::service_feature_flags(
+            &flag_settings,
             config.posthog_api_key.value(),
-            config.posthog_host.value(),
-            config.environment,
         )?,
+        flag_refresh: flag_settings.refresh(),
         static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
             internal_api_key.clone(),
             service_urls::StaticFileServiceUrl::new()?.to_string(),
@@ -405,8 +411,8 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         ),
     };
     let whole_days = properties_outbound::whole_day_dates::whole_day_dates(
-        matches!(config.environment, macro_env::Environment::Local),
         side_effect_clients.feature_flags.clone(),
+        side_effect_clients.flag_refresh,
     );
     let lexical_client_for_tools = (*lexical_client).clone();
     let document_tool_context = DocumentToolContext::new(
@@ -662,22 +668,8 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
 
     // One flag client for this server's per-user rollouts. Without a PostHog
     // key there is none: Granola backfill stays off and memory refresh runs.
-    let feature_flags = config
-        .posthog_api_key
-        .value()
-        .map(|key| {
-            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
-                config
-                    .posthog_host
-                    .value()
-                    .unwrap_or(crate::DEFAULT_POSTHOG_HOST),
-                key.to_owned(),
-                std::time::Duration::from_secs(3),
-                config.environment,
-            )
-            .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))
-        })
-        .transpose()?;
+    let feature_flags =
+        agent_tools::service_feature_flags(&flag_settings, config.posthog_api_key.value())?;
     let granola_sync: Option<Arc<dyn granola_sync_core::service::SyncService>> =
         Some(Arc::new(granola_sync_core::service::Service {
             repo: granola_sync_outbound::pg_repo::PgSyncRepository::new(
@@ -721,7 +713,6 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         macro_event_broker.clone(),
         connection_gateway_client.as_ref().clone(),
         event_broker_tracker.clone(),
-        config.environment,
         side_effect_clients.feature_flags.clone(),
     );
 
@@ -1024,7 +1015,8 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
 
     // The `/connectors` routes and the public callbacks over the process's
     // connectors, recording connects and disconnects for product analytics.
-    let integration_analytics = IntegrationAnalytics::from_config(&config, &db);
+    let integration_analytics =
+        IntegrationAnalytics::from_config(&config, service_urls::PosthogUrl::new()?, &db);
     let connectors_state = connectors_inbound::axum_router::ConnectorsRouterState::new(
         composed.connectors.clone(),
         composed.catalog.clone(),
@@ -1086,7 +1078,7 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         )),
         // Without a PostHog key translation stays off.
         Arc::new(message_translation_outbound::FlagTranslationRollout(
-            feature_flags.clone(),
+            agent_tools::service_feature_flags(&flag_settings, config.posthog_api_key.value())?,
         )),
     ));
     let router = api::build_router(ApiContext {

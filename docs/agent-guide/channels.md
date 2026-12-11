@@ -1050,9 +1050,9 @@ show no Merge button. Merged and closed PRs show no Merge button. Expanded sessi
 collapse control. The card never expands in place.
 
 Built-in provider agents are offered before account setup, each within its own
-rollout: `@cursor` requires the `enable-cursor-agents` flag (local override:
-`VITE_ENABLE_CURSOR_AGENTS`), and `@codex` requires `enable-codex-agents` (local override:
-`VITE_ENABLE_CODEX_AGENTS`). Outside a rollout the entry is absent from
+rollout: `@cursor` requires the `enable-cursor-agents` flag, and `@codex`
+requires `enable-codex-agents` (locally, both in the stack's flagPig
+dashboard). Outside a rollout the entry is absent from
 the mention menu and from task agent assignees, even when that bot is already a
 channel participant. Custom agents keep their channel visibility rules
 regardless of which harness they use.
@@ -1432,8 +1432,8 @@ notifications along with the other notifications for that thread.
 
 ## Marking notifications done in the channel gutter
 
-Desktop only, behind `enable-channel-notification-gutter`, which is on in
-local development (`VITE_ENABLE_CHANNEL_NOTIFICATION_GUTTER` overrides it).
+Desktop only, behind `enable-channel-notification-gutter` (locally, set in the
+stack's flagPig dashboard).
 Open a channel in a pane at least 1400px wide, so the list docks in the
 gutter, with unread notifications from another account: new top-level
 messages, a thread reply, and a mention. Then narrow the pane to see the
@@ -1571,9 +1571,8 @@ Re-selecting the open conversation refreshes its read state and jumps to latest.
 ### Sidebar redesign rollout
 
 `enable-chat-sidebar-sections` gates the desktop sidebar and touch section tabs,
-not channel or direct-message creation. It defaults on in development; deployed
-builds defer to PostHog. Set `VITE_ENABLE_CHAT_SIDEBAR_SECTIONS=true` or `false`
-locally. Both layouts wait for the flag result. When off, desktop restores
+not channel or direct-message creation. Deployed builds follow PostHog; locally,
+set it in the stack's flagPig dashboard. Both layouts wait for the flag result. When off, desktop restores
 **All**, **Recent**, and **Threads** (the latter still requires
 `enable-channel-threads-preview`); phone restores its original Recent feed and
 wrapping pins. Saved desktop tabs survive switching the flag on and off.
@@ -1620,8 +1619,8 @@ New. All contains optional Favorites and independently paginated Team channels,
 Channels, and DMs. Channels lists joined public and private channels. Each group
 collapses and sorts independently; open groups split the available height.
 
-`enable-channel-threads-preview` adds a **Threads** tab. It is on in development;
-`VITE_ENABLE_CHANNEL_THREADS_PREVIEW` overrides it locally. **All threads** clears
+`enable-channel-threads-preview` adds a **Threads** tab (locally, set in the
+stack's flagPig dashboard). **All threads** clears
 the channel filter, while the Conversations section lists channels and DMs with
 threads the user participates in. Scrolling loads more. Selecting a conversation
 filters the thread view instead of opening that conversation. On desktop, Threads
@@ -1783,7 +1782,7 @@ Failed saves roll back and show an error toast.
 ### Sections
 
 Sections reuse channel labels. The existing `enable-channel-tags` flag controls
-section management; `VITE_ENABLE_CHANNEL_TAGS=true` enables it locally.
+section management; locally, turn it on in the stack's flagPig dashboard.
 Turning the flag off hides section controls and stops label reads without
 deleting saved labels. Channel and direct-message creation remain independent of
 the label service and its feature flag.

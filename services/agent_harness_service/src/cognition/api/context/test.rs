@@ -514,7 +514,6 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
             "http://localhost".to_string(),
         ),
         TaskTracker::new(),
-        macro_env::Environment::Local,
         None,
     );
 
@@ -942,9 +941,7 @@ fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Comp
             composio: None,
             connector: None,
             feature_flags: None,
-            connect_v2_local_rollout: false,
-            nango_local_rollout: false,
-            composio_local_rollout: false,
+            flag_refresh: feature_flags_core::FlagRefresh::default(),
             client_jwks: None,
         },
         pool,

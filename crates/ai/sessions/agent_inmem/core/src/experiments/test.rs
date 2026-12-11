@@ -74,21 +74,15 @@ async fn flagged_resolver_loads_one_snapshot_and_fails_closed() {
     fake.set(
         enabled.clone(),
         Ok(FlagSnapshot::new([
-            (
-                SUBAGENT_ORCHESTRATOR_FLAG.to_owned(),
-                FlagValue::Boolean(true),
-            ),
-            (AUTO_SKILLS_FLAG.to_owned(), FlagValue::Boolean(true)),
+            (SUBAGENT_ORCHESTRATOR_FLAG.into(), FlagValue::Boolean(true)),
+            (AUTO_SKILLS_FLAG.into(), FlagValue::Boolean(true)),
         ])),
     );
     fake.set(
         disabled.clone(),
         Ok(FlagSnapshot::new([
-            (
-                SUBAGENT_ORCHESTRATOR_FLAG.to_owned(),
-                FlagValue::Boolean(false),
-            ),
-            (AUTO_SKILLS_FLAG.to_owned(), FlagValue::Boolean(false)),
+            (SUBAGENT_ORCHESTRATOR_FLAG.into(), FlagValue::Boolean(false)),
+            (AUTO_SKILLS_FLAG.into(), FlagValue::Boolean(false)),
         ])),
     );
     fake.set(absent.clone(), Ok(FlagSnapshot::default()));
@@ -130,11 +124,8 @@ async fn overrides_precede_snapshot_and_defaults() {
     fake.set(
         owner.clone(),
         Ok(FlagSnapshot::new([
-            (
-                SUBAGENT_ORCHESTRATOR_FLAG.to_owned(),
-                FlagValue::Boolean(true),
-            ),
-            (AUTO_SKILLS_FLAG.to_owned(), FlagValue::Boolean(false)),
+            (SUBAGENT_ORCHESTRATOR_FLAG.into(), FlagValue::Boolean(true)),
+            (AUTO_SKILLS_FLAG.into(), FlagValue::Boolean(false)),
         ])),
     );
     let resolver = FlaggedExperimentResolver::new(fake, ExperimentDefaults::prod()).with_overrides(

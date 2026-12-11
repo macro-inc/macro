@@ -1,10 +1,7 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { invoke } from '@app/lib/tauri/invoke';
-import {
-  disableAutoUpdateUi,
-  enableAutoUpdateUiOverride,
-} from '@core/constant/featureFlags';
+import { disableAutoUpdateUi } from '@core/constant/featureFlags';
 import { NATIVE_APP_TAB_ITEM } from '@core/constant/settingsTabsConfig';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isPlatform } from '@core/util/platform';
@@ -160,8 +157,7 @@ export function NativeAppPage(props: { updates?: NativeAppUpdates }) {
   const disableAutoUpdateUiFlag = useFeatureFlag(disableAutoUpdateUi);
   // The over-the-air bundle and its updates stay out of sight where the flag
   // asks; the desktop app's own updater is not over the air.
-  const showOta = () =>
-    enableAutoUpdateUiOverride ?? !disableAutoUpdateUiFlag().enabled;
+  const showOta = () => !disableAutoUpdateUiFlag().enabled;
   // Read once loaded, never while pending: a pending read would suspend the
   // settings tab's boundary and blank the page until every IPC call answers.
   const [versionResource] = createResource(installedVersion);

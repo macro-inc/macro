@@ -35,9 +35,6 @@ use {
 };
 use {rate_limit_core::RateLimitServiceImpl, rate_limit_outbound::redis::RedisRateLimitAdapter};
 
-/// PostHog's US origin, used when `POSTHOG_HOST` is unset.
-const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
-
 async fn connect_to_database(config: &Config) -> anyhow::Result<sqlx::PgPool> {
     let (min_connections, max_connections): (u32, u32) = match config.environment {
         Environment::Production => (5, 30),
@@ -107,25 +104,26 @@ async fn main() -> anyhow::Result<()> {
 
     // `GET /contacts` and `GET /contacts/search` read each viewer's directory
     // from the legacy graph or the list-aware tables, by the per-viewer
-    // `contacts-list-reads` flag. Without a PostHog key, or when a flag read
-    // fails, a viewer reads the legacy graph.
-    let flags = config
-        .posthog_api_key()
-        .map(|key| {
-            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
-                config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
-                key.to_owned(),
-                // Interactive reads fall back to the legacy graph promptly.
-                Duration::from_millis(300),
-                config.environment,
-            )
-        })
-        .transpose()
-        .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error:?}"))?;
+    // `contacts-list-reads` flag. When a flag read fails, a viewer reads the
+    // legacy graph.
+    let flag_settings = feature_flags_outbound::FlagSettings::new(
+        config.feature_flags_source,
+        config.feature_flags_refresh_secs,
+        config.environment,
+    )
+    .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    let flags = feature_flags_outbound::FeatureFlagsClient::new(
+        &flag_settings,
+        config.posthog_api_key.as_ref(),
+        // Interactive reads fall back to the legacy graph promptly.
+        Duration::from_millis(300),
+    )
+    .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error:?}"))?;
+    let flag_refresh = flag_settings.refresh();
     let contact_reads = Arc::new(FlaggedContactReads::new(
         service.clone(),
         Arc::new(DbContactsRepository::new(db.clone())),
-        ContactListReads::optional(flags),
+        ContactListReads::new(flags).with_refresh(flag_refresh),
     ));
 
     let worker = ContactsWorker::new(sqs_worker, service.clone());

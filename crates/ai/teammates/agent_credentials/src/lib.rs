@@ -14,7 +14,8 @@ pub use rollout::{AgentCreators, FakeAgentCreators, agent_teammates_enabled};
 /// The rollout key for agent teammates, evaluated per user and fail-closed
 /// wherever an agent teammate surface is served. For an agent's own calls it
 /// is evaluated for the agent's creator: see [`rollout`].
-pub const AGENT_TEAMMATES_FLAG: &str = "enable-agent-teammates";
+pub const AGENT_TEAMMATES_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_AGENT_TEAMMATES;
 
 /// A credential did not match the service's fixed prefix and random-secret shape.
 /// The error deliberately never includes the supplied credential.

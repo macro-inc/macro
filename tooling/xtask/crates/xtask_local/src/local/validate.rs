@@ -14,6 +14,7 @@ use super::agent_mailbox_fake_vendor;
 use super::build::{BinariesDir, runtime_image_tag};
 use super::capsolver_emulator;
 use super::computers::{Computers, Fleet};
+use super::flagpig::{self, FlagsSource};
 use super::google_emulator;
 use super::instance::Port;
 use super::inventory::services_for_mode;
@@ -68,6 +69,7 @@ fn local_compose_flavor(
             tunnels: Tunnels::default(),
             wire_otel: true,
             computers,
+            flags: FlagsSource::resolve(mode, None)?,
         },
     )?;
     let sidecars = gen_compose::Sidecars::from_env(mode, &resolved.merged);
@@ -192,6 +194,27 @@ fn local_compose_flavor(
             Some(_) => {}
         }
     }
+    // flagPig runs on the host, never as a container: every service reaches
+    // it through the host gateway.
+    if services.contains_key("flagpig") {
+        failures.push("flagpig runs on the host, not as a container".into());
+    }
+    if sidecars.flagpig {
+        for svc in services_for_mode(mode) {
+            let maps_host = services
+                .get(svc.compose_name)
+                .and_then(|node| node.get("extra_hosts"))
+                // Compose renders the mapping as a list or a map by version.
+                .is_some_and(|hosts| hosts.to_string().contains(flagpig::HOST));
+            if !maps_host {
+                failures.push(format!(
+                    "{} cannot reach flagPig: no {} host",
+                    svc.compose_name,
+                    flagpig::HOST_GATEWAY
+                ));
+            }
+        }
+    }
     if sidecars.gmail_forwarder {
         match services.get("gmail_forwarder") {
             None => failures.push(
@@ -227,6 +250,7 @@ fn local_compose_flavor(
                 " + agent_mailbox_fake_vendor"
             ),
             (sidecars.gmail_forwarder, " + gmail_forwarder"),
+            (sidecars.flagpig, " + flagpig"),
         ]
         .iter()
         .filter(|(on, _)| *on)
@@ -342,9 +366,10 @@ pub fn local_env(
     mode: Mode,
     no_doppler: bool,
     env_file: Option<&std::path::Path>,
+    flags: FlagsSource,
 ) -> Result<()> {
     for static_frontend in [true, false] {
-        local_env_flavor(instance, mode, no_doppler, env_file, static_frontend)?;
+        local_env_flavor(instance, mode, no_doppler, env_file, flags, static_frontend)?;
     }
     Ok(())
 }
@@ -354,6 +379,7 @@ fn local_env_flavor(
     mode: Mode,
     no_doppler: bool,
     env_file: Option<&std::path::Path>,
+    flags: FlagsSource,
     static_frontend: bool,
 ) -> Result<()> {
     let resolved = env_layer::resolve(
@@ -365,6 +391,7 @@ fn local_env_flavor(
             static_frontend,
             tunnels: Tunnels::default(),
             wire_otel: true,
+            flags,
             // run_local's default fleet, which needs no host state to resolve.
             computers: &Computers::new(mode, Fleet::Docker, instance),
         },
@@ -413,6 +440,17 @@ fn local_env_flavor(
                         "{key}={v} is not a local endpoint (expected host '{host}')"
                     ));
                 }
+            }
+            // Every service reads flags from the source this run chose.
+            if env.get("FEATURE_FLAGS_SOURCE").map(String::as_str) != Some(flags.as_str()) {
+                failures.push(format!(
+                    "FEATURE_FLAGS_SOURCE={:?} is not this run's flag source {}",
+                    env.get("FEATURE_FLAGS_SOURCE"),
+                    flags.as_str()
+                ));
+            }
+            if flags == FlagsSource::Flagpig {
+                require(&mut failures, "OVERRIDE_FLAG_PIG_URL");
             }
             // The post-login redirect must point at where this flavor
             // actually serves the app (localhost for static, machine hostname

@@ -6,6 +6,7 @@ version = "0.1.0"
 description = "Test support: runs the real email_service and pubsub_workers binaries against the Gmail and Outlook emulators, and the end-to-end email scenarios written on top."
 
 [dependencies]
+feature_flags_core = { workspace = true }
 entity_access_outbound = { workspace = true, default-features = true }
 ai_toolset = { workspace = true }
 authentication_service_rpc = { workspace = true }
@@ -64,5 +65,4 @@ macro_authorization_outbound = {workspace = true,  default-features = true}
 [dev-dependencies]
 chrono = { workspace = true }
 macro_env = { workspace = true }
-feature_flags_core = {workspace = true, default-features = false}
 feature_flags_outbound = {workspace = true, default-features = false}

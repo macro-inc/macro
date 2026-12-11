@@ -1,6 +1,7 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig, mergeConfig } from 'vite';
 import { createAppViteConfig } from '../../../vite.base.ts';
+import { fakeFlagPig } from '../../flagpig-fake';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const appConfig = createAppViteConfig();
@@ -10,6 +11,7 @@ const appConfig = createAppViteConfig();
 // than re-bundling mid-load, which leaves the page on stale chunk URLs.
 export default defineConfig(async (env) =>
   mergeConfig(await appConfig(env), {
+    plugins: [fakeFlagPig()],
     cacheDir: `${directory}.vite`,
     optimizeDeps: { entries: ['tests/ui/i18n/menus.html'] },
   })

@@ -76,10 +76,12 @@ use super::ports::{
 mod test;
 
 /// The PostHog flag that turns routine suggestions on for a person.
-pub const ROUTINE_SUGGESTIONS_FLAG: &str = "enable-routine-suggestions";
+pub const ROUTINE_SUGGESTIONS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_ROUTINE_SUGGESTIONS;
 /// The PostHog flag that has a person's onboarding find the work in their
 /// last month of mail, and draft routines from it in a session of its own.
-pub const ROUTINE_FIND_WORK_FLAG: &str = "routine-suggestions-find-work";
+pub const ROUTINE_FIND_WORK_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ROUTINE_SUGGESTIONS_FIND_WORK;
 /// Inbox messages a brief holds.
 pub const INBOX_MESSAGES: u16 = 100;
 /// Suggestions shown per surface: AI's, then Macro's templates.

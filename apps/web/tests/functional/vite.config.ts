@@ -2,6 +2,7 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type PluginOption } from 'vite';
 import { createAppViteConfig } from '../../vite.base';
+import { fakeFlagPig } from '../flagpig-fake';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const port = Number(process.env.FUNCTIONAL_TEST_PORT ?? 4191);
@@ -29,7 +30,7 @@ export default defineConfig(async (environment) => {
   return {
     ...app,
     base: '/',
-    plugins: withoutShippingChecks(app.plugins),
+    plugins: [...withoutShippingChecks(app.plugins), fakeFlagPig()],
     worker: {
       ...app.worker,
       plugins: () => withoutShippingChecks(app.worker?.plugins?.()),

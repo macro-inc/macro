@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import type { Page } from '@playwright/test';
 import type { CatalogPage } from '../../../src/lib/service-clients/service-cognition/generated/schemas/catalogPage';
 import type { Connector } from '../../../src/lib/service-clients/service-cognition/generated/schemas/connector';
+import { flagPigAnswer, suiteFlags } from '../../flagpig-fake';
 import { developmentAuthority, STACK_ADDRESS_FAMILY, send } from './http';
 
 export const DIST =
@@ -418,9 +419,21 @@ async function readBody(request: IncomingMessage): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
+/**
+ * The flags the suite's bundle reads from its flagPig at `/flagpig` (the
+ * full-stack tier reads the local stack's). Suggestions are off: they replace
+ * the suggested actions of Home that the suite covers.
+ */
+const FLAGS = suiteFlags(
+  { 'enable-suggestions': false, 'enable-crm-phone-numbers': true },
+  true
+);
+
 function builtInStubs(options: FrontOptions): Stub {
   const { user } = options;
   return ({ method, path }) => {
+    const flags = method === 'GET' ? flagPigAnswer(path, FLAGS) : undefined;
+    if (flags) return { status: flags.status, json: flags.body };
     if (method === 'GET' && path === '/cognition/connectors') {
       return { json: [] satisfies Connector[] };
     }

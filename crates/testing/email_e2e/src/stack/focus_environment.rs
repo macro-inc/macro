@@ -62,7 +62,7 @@ pub(crate) fn focus_env(
         // The worker classifies an inbox only while its owner, or a user it
         // is linked to, has the Focus flag, which it reads from PostHog's
         // definitions.
-        ("POSTHOG_HOST", stand_ins.flags_url()),
+        ("OVERRIDE_POSTHOG_URL", stand_ins.flags_url()),
         (
             "POSTHOG_API_KEY",
             crate::focus::POSTHOG_PROJECT_KEY.to_owned(),

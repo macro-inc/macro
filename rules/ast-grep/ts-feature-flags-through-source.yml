@@ -1,0 +1,23 @@
+id: ts-feature-flags-through-source
+language: typescript
+severity: error
+message: Read feature flags through the flag source (defineFlag, useFeatureFlag, isFeatureEnabled, featureFlagSource), never posthog-js directly; only apps/web/src/lib/feature-flags/ talks to PostHog's flag API.
+files:
+  - apps/web/src/**
+  - apps/web/tests/**
+ignores:
+  - apps/web/src/lib/feature-flags/**
+  - '**/*.test.ts'
+  - '**/*.test.tsx'
+rule:
+  kind: call_expression
+  has:
+    field: function
+    kind: member_expression
+    all:
+      - has:
+          field: property
+          regex: ^(isFeatureEnabled|getFeatureFlag[A-Za-z]*)$
+      - has:
+          field: object
+          regex: (^|\.)posthog$

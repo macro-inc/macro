@@ -128,7 +128,7 @@ icon or More menu to edit appearance.
 Editing requires `enable-entity-appearance`; disabled or loading flags hide all
 entry points, and disabling closes an open picker. Saved appearance remains
 visible, including public/read-only views; API/SDK access and permissions do not
-change. Development defaults on; `VITE_ENABLE_ENTITY_APPEARANCE` overrides it.
+change. Locally, set it in the stack's flagPig dashboard.
 
 Desktop header icons use a compact 344px anchored popover; desktop menu entries
 use the same picker inside a submenu, with a matching skeleton while its code

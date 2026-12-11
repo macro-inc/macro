@@ -11,9 +11,7 @@ export type DevtoolsGate = 'loading' | 'allowed' | 'denied';
  * Whether this user may use devtools. Every devtools entry point asks here,
  * and nowhere else decides.
  *
- * The flag must be on. Then either the build forces devtools on (dev mode, or
- * VITE_ENABLE_DEVTOOLS=true in a preview build), or the user has the admin
- * panel permission.
+ * The flag must be on and the user must have the admin panel permission.
  */
 export function useDevtoolsGate(): Accessor<DevtoolsGate> {
   const flag = useFeatureFlag(enableDevtools);
@@ -23,7 +21,7 @@ export function useDevtoolsGate(): Accessor<DevtoolsGate> {
   return () => {
     if (flag().loading) return 'loading';
     if (!flag().enabled) return 'denied';
-    if (enableDevtools.override === true || hasAdminPanel()) return 'allowed';
+    if (hasAdminPanel()) return 'allowed';
     // Unknown while user info loads, and after a load that failed.
     return user.isAuthenticated() === undefined ? 'loading' : 'denied';
   };

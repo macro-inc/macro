@@ -2,7 +2,10 @@
 # Source: tooling/xtask/crates/xtask_workflows/src/workflows/code_check_repository.rs
 name: repository checks
 on:
-  workflow_call: {}
+  workflow_call:
+    secrets:
+      DOPPLER_TOKEN:
+        description: Reads the PostHog key that posthog_feature_flags.py compares flags with.
 permissions:
   contents: read
 jobs:
@@ -30,3 +33,5 @@ jobs:
           if [ "$PR_AUTHOR" = "dependabot[bot]" ]; then unset PR_TITLE; fi
           python3 checks/run.py
         shell: bash
+        env:
+          DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}

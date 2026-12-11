@@ -38,7 +38,8 @@ mod test;
 
 /// The per-user flag that shows the People pane, evaluated for the viewer.
 /// The web reads the same key.
-pub const TEAMMATE_PEOPLE_FLAG: &str = "enable-teammate-people";
+pub const TEAMMATE_PEOPLE_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_TEAMMATE_PEOPLE;
 
 /// Characters in a [`PersonKey`].
 const PERSON_KEY_CHARS: usize = 16;

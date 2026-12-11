@@ -84,6 +84,7 @@ import_asana = { workspace = true }
 connectors_core = {workspace = true, default-features = false}
 connectors_inbound = {workspace = true, default-features = false}
 connectors_outbound = {workspace = true, features = ["macro_env_var", "providers"], default-features = true}
+feature_flags_core = { workspace = true, default-features = false }
 feature_flags_outbound = {workspace = true, default-features = false}
 import_attio_outbound = {workspace = true, default-features = false}
 import_hubspot_outbound = {workspace = true, default-features = false}

@@ -17,7 +17,8 @@ use agent_session_core::model::SessionRelease;
 /// PostHog kill switch: on for a session's owner, a release that kept the
 /// session is not tried again and its worker retires, as before retries
 /// existed. Missing or unreadable flags keep retrying.
-pub const IDLE_RELEASE_NO_RETRY_FLAG: &str = "disable-agent-idle-release-retry";
+pub const IDLE_RELEASE_NO_RETRY_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::DISABLE_AGENT_IDLE_RELEASE_RETRY;
 
 /// Whether an idle release that kept `owner`'s session is tried again.
 pub(super) trait IdleReleaseRetry: Send + Sync {

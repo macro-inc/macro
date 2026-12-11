@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { localDevServer } from './local-dev-server';
+import { featureFlagsLine, localDevServer } from './local-dev-server';
 
 describe('localDevServer', () => {
   it('lets browser HMR infer the page origin and leaves hosted dev unproxied', () => {
@@ -70,5 +70,23 @@ describe('localDevServer', () => {
         })
       ).toThrow(/MACRO_LOCAL_BACKEND_ROUTES/);
     }
+  });
+});
+
+describe('featureFlagsLine', () => {
+  it("names the stack's flagPig dashboard behind its proxy, or PostHog", () => {
+    expect(
+      featureFlagsLine({
+        VITE_FEATURE_FLAGS_SOURCE: 'flagpig',
+        MACRO_LOCAL_BACKEND_PROXY: 'https://localhost:20100',
+      })
+    ).toBe('feature flags: https://localhost:20100/flagpig/');
+    expect(featureFlagsLine({ VITE_FEATURE_FLAGS_SOURCE: 'flagpig' })).toBe(
+      'feature flags: http://localhost:8486/'
+    );
+    expect(featureFlagsLine({ VITE_FEATURE_FLAGS_SOURCE: 'posthog' })).toBe(
+      'feature flags: PostHog'
+    );
+    expect(featureFlagsLine({})).toBe('feature flags: PostHog');
   });
 });

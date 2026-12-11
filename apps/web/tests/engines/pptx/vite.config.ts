@@ -6,6 +6,7 @@ import solidSvg from 'vite-plugin-solid-svg';
 import wasm from 'vite-plugin-wasm';
 import tsconfigPaths from 'vite-tsconfig-paths';
 import { sandboxedFrameBundle } from '../../../scripts/sandboxed-frame-bundle.ts';
+import { fakeFlagPig } from '../../flagpig-fake';
 
 const directory = fileURLToPath(new URL('.', import.meta.url));
 const webDirectory = fileURLToPath(new URL('../../../', import.meta.url));
@@ -26,6 +27,7 @@ export default defineConfig({
   define: { __PPTX_CORPUS_URL__: JSON.stringify(`/@fs${corpusDirectory}`) },
   cacheDir: `${directory}/.vite`,
   plugins: [
+    fakeFlagPig(),
     solidPlugin(),
     solidSvg({ defaultAsComponent: true }),
     tsconfigPaths({ projects: [`${webDirectory}/tsconfig.json`] }),

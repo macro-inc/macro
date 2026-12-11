@@ -27,14 +27,11 @@ impl FeatureFlags for CountingFlags {
         match &self.answer {
             Ok(flags) => Ok(FlagSnapshot::new([
                 (
-                    CONNECT_V2_FLAG_KEY.to_owned(),
+                    CONNECT_V2_FLAG_KEY.into(),
                     FlagValue::Boolean(flags.connect_v2),
                 ),
-                (NANGO_FLAG_KEY.to_owned(), FlagValue::Boolean(flags.nango)),
-                (
-                    COMPOSIO_FLAG_KEY.to_owned(),
-                    FlagValue::Boolean(flags.composio),
-                ),
+                (NANGO_FLAG_KEY.into(), FlagValue::Boolean(flags.nango)),
+                (COMPOSIO_FLAG_KEY.into(), FlagValue::Boolean(flags.composio)),
             ])),
             Err(message) => Err(rootcause::report!("{message}")),
         }
@@ -56,11 +53,6 @@ const BOTH: RolloutFlags = RolloutFlags {
     nango: true,
     composio: false,
 };
-const ALL: RolloutFlags = RolloutFlags {
-    connect_v2: true,
-    nango: true,
-    composio: true,
-};
 const COMPOSIO: RolloutFlags = RolloutFlags {
     connect_v2: true,
     nango: false,
@@ -73,7 +65,7 @@ fn loads(flag: &CachedRolloutFlags<CountingFlags>) -> usize {
 
 #[tokio::test]
 async fn reads_the_flags_once_per_user_within_the_cache_window() {
-    let flag = CachedRolloutFlags::new(Some(CountingFlags::new(Ok(BOTH))));
+    let flag = CachedRolloutFlags::new(Some(CountingFlags::new(Ok(BOTH))), FlagRefresh::default());
 
     assert_eq!(flag.read(&user()).await.unwrap(), BOTH);
     assert_eq!(flag.read(&user()).await.unwrap(), BOTH);
@@ -82,7 +74,10 @@ async fn reads_the_flags_once_per_user_within_the_cache_window() {
 
 #[tokio::test]
 async fn a_failed_read_is_an_error_and_is_not_cached() {
-    let flag = CachedRolloutFlags::new(Some(CountingFlags::new(Err("down".to_owned()))));
+    let flag = CachedRolloutFlags::new(
+        Some(CountingFlags::new(Err("down".to_owned()))),
+        FlagRefresh::default(),
+    );
 
     assert!(flag.read(&user()).await.is_err());
     assert!(flag.read(&user()).await.is_err());
@@ -91,9 +86,15 @@ async fn a_failed_read_is_an_error_and_is_not_cached() {
 
 #[tokio::test]
 async fn each_flag_reads_its_own_key() {
-    let off = CachedRolloutFlags::new(Some(CountingFlags::new(Ok(OFF))));
-    let connect_v2 = CachedRolloutFlags::new(Some(CountingFlags::new(Ok(CONNECT_V2))));
-    let composio = CachedRolloutFlags::new(Some(CountingFlags::new(Ok(COMPOSIO))));
+    let off = CachedRolloutFlags::new(Some(CountingFlags::new(Ok(OFF))), FlagRefresh::default());
+    let connect_v2 = CachedRolloutFlags::new(
+        Some(CountingFlags::new(Ok(CONNECT_V2))),
+        FlagRefresh::default(),
+    );
+    let composio = CachedRolloutFlags::new(
+        Some(CountingFlags::new(Ok(COMPOSIO))),
+        FlagRefresh::default(),
+    );
 
     assert_eq!(off.read(&user()).await.unwrap(), OFF);
     assert_eq!(connect_v2.read(&user()).await.unwrap(), CONNECT_V2);
@@ -102,47 +103,7 @@ async fn each_flag_reads_its_own_key() {
 
 #[tokio::test]
 async fn without_a_flag_provider_nobody_is_flagged() {
-    let flag = CachedRolloutFlags::<CountingFlags>::new(None);
+    let flag = CachedRolloutFlags::<CountingFlags>::new(None, FlagRefresh::default());
 
     assert_eq!(flag.read(&user()).await.unwrap(), OFF);
-}
-
-#[tokio::test]
-async fn a_local_stack_puts_everyone_on_without_reading_the_provider() {
-    let flag = CachedRolloutFlags::new(Some(CountingFlags::new(Ok(OFF))))
-        .everyone_on_connect_v2(true)
-        .everyone_on_nango(true)
-        .everyone_on_composio(true);
-
-    assert_eq!(flag.read(&user()).await.unwrap(), ALL);
-    assert_eq!(loads(&flag), 0);
-}
-
-#[tokio::test]
-async fn a_local_composio_switch_still_reads_the_rest_from_the_provider() {
-    let flag =
-        CachedRolloutFlags::new(Some(CountingFlags::new(Ok(BOTH)))).everyone_on_composio(true);
-
-    assert_eq!(flag.read(&user()).await.unwrap(), ALL);
-    assert_eq!(loads(&flag), 1);
-}
-
-#[tokio::test]
-async fn a_local_connect_v2_switch_still_reads_nango_from_the_provider() {
-    let flag = CachedRolloutFlags::new(Some(CountingFlags::new(Ok(RolloutFlags {
-        connect_v2: false,
-        nango: true,
-        composio: false,
-    }))))
-    .everyone_on_connect_v2(true);
-
-    assert_eq!(flag.read(&user()).await.unwrap(), BOTH);
-}
-
-#[tokio::test]
-async fn a_local_switch_holds_through_a_provider_outage() {
-    let flag = CachedRolloutFlags::new(Some(CountingFlags::new(Err("down".to_owned()))))
-        .everyone_on_connect_v2(true);
-
-    assert_eq!(flag.read(&user()).await.unwrap(), CONNECT_V2);
 }

@@ -745,6 +745,8 @@ jobs:
     if: needs.start.outputs.run == 'true'
     name: Repository checks
     uses: ./.github/workflows/code_check_repository.yml
+    secrets:
+      DOPPLER_TOKEN: ${{ secrets.DOPPLER_TOKEN }}
   conventions:
     needs:
       - start

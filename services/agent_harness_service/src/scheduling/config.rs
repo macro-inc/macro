@@ -58,8 +58,13 @@ pub struct Config {
     /// PostHog project token for routine run analytics. When unset, runs are
     /// not recorded.
     pub posthog_api_key: agent_harness_service::cognition::config::PosthogApiKey,
-    /// PostHog ingestion origin. Falls back to the US origin when unset.
-    pub posthog_host: agent_harness_service::cognition::config::PosthogHost,
+    /// Where feature flags come from (`FEATURE_FLAGS_SOURCE`): `posthog`
+    /// (unset, every deployed config) or `flagpig` (local stacks only).
+    #[macro_config_default(feature_flags_outbound::FlagsSource::PostHog)]
+    pub feature_flags_source: feature_flags_outbound::FlagsSource,
+    /// Seconds between re-reads of polled and cached flags
+    /// (`FEATURE_FLAGS_REFRESH_SECS`); unset keeps each reader's own interval.
+    pub feature_flags_refresh_secs: Option<std::num::NonZeroU64>,
 }
 
 impl Config {

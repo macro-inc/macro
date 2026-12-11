@@ -49,7 +49,8 @@ const FORWARD_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(30);
 const BODY_LIMIT: usize = 32 * 1024 * 1024;
 /// The PostHog flag that turns the Outlook import live pass on, as
 /// `email_service::outlook_flags::LIVE_IMPORT_PASS_FLAG` names it.
-const LIVE_IMPORT_PASS_FLAG: &str = "enable-outlook-import-live-pass";
+const LIVE_IMPORT_PASS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_OUTLOOK_IMPORT_LIVE_PASS;
 
 /// A request one of the email services made to another Macro service.
 #[derive(Clone, Debug)]
@@ -130,6 +131,7 @@ impl ServiceRequest {
 #[derive(Clone)]
 struct Routes {
     imap: bool,
+    live_import_pass: bool,
     http: reqwest::Client,
     /// Where the stand-ins tell callers to upload bytes: a bucket of the
     /// scenario's object storage.
@@ -216,12 +218,15 @@ pub(crate) struct MacroServices {
 
 impl MacroServices {
     /// Starts the servers. `gmail_url` is the Gmail emulator's base URL;
-    /// `outlook` answers the authentication service's internal API.
+    /// `outlook` answers the authentication service's internal API. Its flag
+    /// evaluation turns on the Outlook live import pass with
+    /// `live_import_pass` and IMAP enrollment with `imap`.
     pub(crate) async fn start(
         gmail_url: &str,
         outlook: &OutlookEmulator,
         uploads_url: &str,
         imap: bool,
+        live_import_pass: bool,
     ) -> Result<Self, Report> {
         let requests = Arc::new(Mutex::new(Vec::new()));
         let gmail_token_requests = GmailTokenRequests::default();
@@ -235,6 +240,7 @@ impl MacroServices {
             .context("could not build the stand-in's HTTP client")?;
         let routes = Routes {
             imap,
+            live_import_pass,
             http: http.clone(),
             uploads_url: uploads_url.to_owned(),
             requests: requests.clone(),
@@ -718,15 +724,19 @@ fn stand_in_answer(
 }
 
 /// PostHog's flag evaluation, in the shape `feature_flags_outbound::posthog`
-/// reads. IMAP enrollment is active only for stacks running the IMAP lab.
+/// reads. IMAP enrollment is active only for stacks running the IMAP lab,
+/// and the live import pass only for stacks that ask for it; every other
+/// flag is off.
 async fn flags(State(routes): State<Routes>) -> axum::Json<Value> {
     let mut flags = serde_json::Map::new();
-    flags.insert(
-        LIVE_IMPORT_PASS_FLAG.to_owned(),
-        serde_json::json!({ "key": LIVE_IMPORT_PASS_FLAG, "enabled": true }),
-    );
+    if routes.live_import_pass {
+        flags.insert(
+            LIVE_IMPORT_PASS_FLAG.into(),
+            serde_json::json!({ "key": LIVE_IMPORT_PASS_FLAG.key(), "enabled": true }),
+        );
+    }
     if routes.imap {
-        let key = "enable-imap-connections";
+        let key = feature_flags_core::flags::ENABLE_IMAP_CONNECTIONS.key();
         flags.insert(
             key.to_owned(),
             serde_json::json!({ "key": key, "enabled": true }),

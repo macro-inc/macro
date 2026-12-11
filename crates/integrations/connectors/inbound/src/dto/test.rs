@@ -206,7 +206,7 @@ fn a_flagged_import_changes_surface_only_for_users_with_its_flag_on() {
         .with_flagged(
             drive(),
             ImportSurface::DownloadApi,
-            "enable-google-drive-import",
+            feature_flags_core::flags::ENABLE_GOOGLE_DRIVE_IMPORT,
         );
     let connector = |slug, surfaces| {
         Connector::new(

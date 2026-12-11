@@ -25,7 +25,7 @@ fn flag(on: bool) -> Result<FlagSnapshot, String> {
 
 #[tokio::test]
 async fn the_flag_turns_whole_days_on_for_that_person() {
-    let rollout = whole_day_dates(false, Some(flags_for(flag(true))));
+    let rollout = whole_day_dates(Some(flags_for(flag(true))), FlagRefresh::default());
 
     assert!(rollout.enabled_for(&person()).await);
 }
@@ -37,20 +37,15 @@ async fn a_flag_that_is_off_missing_or_failing_keeps_whole_days_as_before() {
         Ok(FlagSnapshot::default()),
         Err("flag service unavailable".to_string()),
     ] {
-        let rollout = whole_day_dates(false, Some(flags_for(result.clone())));
+        let rollout = whole_day_dates(Some(flags_for(result.clone())), FlagRefresh::default());
         assert!(!rollout.enabled_for(&person()).await, "{result:?}");
     }
 }
 
 #[tokio::test]
-async fn a_local_stack_has_whole_days_on_and_a_host_without_flags_has_them_off() {
+async fn a_host_without_flags_has_whole_days_off() {
     assert!(
-        whole_day_dates(true, Some(flags_for(flag(false))))
-            .enabled_for(&person())
-            .await
-    );
-    assert!(
-        !whole_day_dates::<FakeFeatureFlags>(false, None)
+        !whole_day_dates::<FakeFeatureFlags>(None, FlagRefresh::default())
             .enabled_for(&person())
             .await
     );
@@ -84,7 +79,8 @@ impl FeatureFlags for CountedFlags {
 #[tokio::test]
 async fn each_person_is_asked_once_for_many_dates() {
     for result in [flag(true), Err("flag service unavailable".to_string())] {
-        let rollout = FlaggedWholeDayDates::new(CountedFlags::new(result.clone()));
+        let rollout =
+            FlaggedWholeDayDates::new(CountedFlags::new(result.clone()), FlagRefresh::default());
         let first = rollout.enabled_for(&person()).await;
         for _ in 0..5 {
             assert_eq!(rollout.enabled_for(&person()).await, first, "{result:?}");

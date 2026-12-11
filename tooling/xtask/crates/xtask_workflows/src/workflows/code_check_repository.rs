@@ -9,11 +9,18 @@
 //! the base the PR's changes are diffed against, so the job needs no API
 //! token. The title reaches the script through an env var, never interpolated
 //! into shell code. Dependabot PRs get no title, so the PR checks pass for them.
+//!
+//! `posthog_feature_flags.py` compares PostHog's flags with
+//! `feature-flags.json` and fails in CI without a key: the job passes it
+//! `DOPPLER_TOKEN`, and the script reads the PostHog key from Doppler with it.
+//! Dependabot PRs get no secrets, so that comparison is skipped for them.
 
 use gh_workflow::expr::typed::{Str, github};
-use gh_workflow::{Event, Job, Level, Permissions, Step, Workflow, WorkflowCall};
+use gh_workflow::{
+    Event, Job, Level, Permissions, Step, Workflow, WorkflowCall, WorkflowCallSecret,
+};
 
-use crate::workflows::{runners, steps};
+use crate::workflows::{runners, steps, vars};
 
 /// Build the workflow.
 pub fn code_check_repository() -> Workflow {
@@ -23,7 +30,14 @@ pub fn code_check_repository() -> Workflow {
             contents: Some(Level::Read),
             ..Default::default()
         })
-        .on(Event::default().workflow_call(WorkflowCall::default()))
+        .on(
+            Event::default().workflow_call(WorkflowCall::default().add_secret(
+                vars::DOPPLER_TOKEN.0,
+                WorkflowCallSecret::default().description(
+                    "Reads the PostHog key that posthog_feature_flags.py compares flags with.",
+                ),
+            )),
+        )
         .add_job("checks", checks())
 }
 
@@ -49,6 +63,7 @@ fn checks() -> Job {
                     "if [ \"$PR_AUTHOR\" = \"dependabot[bot]\" ]; then unset PR_TITLE; fi\n",
                     "python3 checks/run.py\n",
                 ))
-                .shell("bash"),
+                .shell("bash")
+                .add_env(("DOPPLER_TOKEN", vars::DOPPLER_TOKEN)),
         )
 }

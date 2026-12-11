@@ -71,6 +71,7 @@ pub(crate) fn config_values() -> serde_json::Value {
         "AGENT_BROWSER_PROXY_KMS_KEY_ID": "test-kms-id",
         "HARNESS_BOT_ID": "00000000-0000-0000-0000-000000000001",
         "INTERNAL_API_KEY": "test-key",
+        "POSTHOG_API_KEY": "phc_test",
         "DOCUMENT_STORAGE_SERVICE_AUTH_KEY": "test-key",
         "MACRO_API_TOKEN_PRIVATE_SECRET_KEY": "signing-secret-name",
         "MACRO_API_TOKEN_ISSUER": "test-issuer",
@@ -179,6 +180,7 @@ fn values() -> serde_json::Value {
     let mut values = serde_json::json!({
         "ENVIRONMENT": "local",
         "HARNESS_BOT_ID": "00000000-0000-0000-0000-000000000001",
+        "POSTHOG_API_KEY": "phc_test",
         "AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS": 500,
         "AI_USAGE_INCLUDED_ALLOWANCE_CENTS": 1500,
         "AI_USAGE_BUSINESS_INCLUDED_ALLOWANCE_CENTS": 4500,

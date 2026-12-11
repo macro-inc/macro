@@ -14,6 +14,7 @@ use anyhow::{Context, Result};
 mod bundle_cache;
 
 use super::content_key;
+use super::flagpig::FlagsSource;
 
 use super::instance::{Instance, Port};
 use super::{Mode, proxy, repo_root, stage::Stage};
@@ -212,7 +213,7 @@ const LOCAL_STACK_ENV: &str = "VITE_LOCAL_STACK";
 /// The `vite build` that [`build_static`] runs. Its env is part of the bundle
 /// cache key, so a bundle built with different settings, such as
 /// `VITE_LOCAL_STACK`, is never reused.
-fn static_build_command(mode: Mode) -> Command {
+fn static_build_command(mode: Mode, flags: FlagsSource) -> Command {
     let mut cmd = Command::new("bun");
     cmd.current_dir(app_dir())
         .args(["run", "--bun", "build"])
@@ -220,7 +221,8 @@ fn static_build_command(mode: Mode) -> Command {
         .env("NODE_ENV", "production")
         .env("VITE_LOCAL_SERVERS", "ALL")
         .env("VITE_LOCAL_BACKEND_ORIGIN", "same-origin")
-        .env("VITE_LOCAL_ONLY", "true");
+        .env("VITE_LOCAL_ONLY", "true")
+        .envs(super::flagpig::frontend_env(flags));
     if mode.spec().runs_local_infra {
         cmd.env("VITE_AI_EDITING_WORKER_URL", "/ai-editing");
     }
@@ -248,11 +250,16 @@ fn static_build_command(mode: Mode) -> Command {
 ///
 /// Bundles are cached machine-wide by everything the build reads (see
 /// [`bundle_cache`]), so an unchanged frontend is staged without rebuilding.
-pub fn build_static(stage: &Stage, instance: &Instance, mode: Mode) -> Result<()> {
+pub fn build_static(
+    stage: &Stage,
+    instance: &Instance,
+    mode: Mode,
+    flags: FlagsSource,
+) -> Result<()> {
     // Held through staging: `dist/` is shared until it's copied out.
     let _build_lock = lock_checkout_build(stage)?;
     prepare_dependencies(stage)?;
-    let mut cmd = static_build_command(mode);
+    let mut cmd = static_build_command(mode, flags);
     if stage.is_dry_run() {
         return stage.run("Building frontend bundle", &mut cmd);
     }
@@ -319,7 +326,12 @@ pub fn build_static(stage: &Stage, instance: &Instance, mode: Mode) -> Result<()
 /// and exercises the real browser -> proxy -> collector path. Left unset
 /// otherwise. This overrides the bare-dev defaults in apps/web/.env.local
 /// (Vite lets process env win).
-fn dev_env(instance: &Instance, mode: Mode, traces_enabled: bool) -> Result<Vec<(String, String)>> {
+fn dev_env(
+    instance: &Instance,
+    mode: Mode,
+    traces_enabled: bool,
+    flags: FlagsSource,
+) -> Result<Vec<(String, String)>> {
     let mut env = vec![
         (
             "PORT".to_string(),
@@ -353,6 +365,10 @@ fn dev_env(instance: &Instance, mode: Mode, traces_enabled: bool) -> Result<Vec<
     if mode == Mode::Local {
         env.push((LOCAL_STACK_ENV.to_string(), "true".to_string()));
     }
+    env.extend(
+        super::flagpig::frontend_env(flags)
+            .map(|(name, value)| (name.to_string(), value.to_string())),
+    );
     if traces_enabled {
         env.push((
             "VITE_OTEL_EXPORTER_URL".to_string(),
@@ -544,6 +560,7 @@ pub fn start(
     instance: &Instance,
     mode: Mode,
     traces_enabled: bool,
+    flags: FlagsSource,
 ) -> Result<Option<Frontend>> {
     if stage.is_dry_run() {
         stage.note(&format!(
@@ -584,7 +601,7 @@ pub fn start(
         // pipe closes and EXIT_ON_STDIN_EOF stops Vite instead of leaving it
         // holding the port.
         .stdin(Stdio::piped());
-    for (k, v) in dev_env(instance, mode, traces_enabled)? {
+    for (k, v) in dev_env(instance, mode, traces_enabled, flags)? {
         cmd.env(k, v);
     }
     instance.ensure_artifact_dir()?;

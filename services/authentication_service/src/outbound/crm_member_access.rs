@@ -4,7 +4,7 @@ use std::{future::Future, pin::Pin};
 use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags};
 use {teams_core::crm_member_access::CrmAccessRollout, teams_core::model::TeamError};
 
-const FLAG: &str = "enable-crm-member-access-changes";
+const FLAG: feature_flags_core::Flag = feature_flags_core::flags::ENABLE_CRM_MEMBER_ACCESS_CHANGES;
 const CONTEXT: ServiceContext = ServiceContext::new("team-crm-member-access");
 
 /// A fresh global decision for each preference change; reads never use this gate.

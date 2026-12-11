@@ -248,9 +248,9 @@ FusionAuth's `microsoft` identity provider and the services' Microsoft URLs
 (`OVERRIDE_MICROSOFT_GRAPH_URL`, `OVERRIDE_MICROSOFT_LOGIN_URL`,
 `OVERRIDE_MICROSOFT_LOGIN_PAGE_URL`, with the emulator's OAuth client and the
 Outlook switches, in `xtask_local`'s `microsoft_emulator.rs`) point at it.
-The authentication service runs without a PostHog key there, so
-`OUTLOOK_CONNECTIONS_ENABLED` alone admits new Outlook connections, not the
-`enable-outlook` flag. Nothing talks to Microsoft.
+New Outlook connections also need the `enable-outlook` flag, which the
+stack's flagPig serves (on by default; see [Feature flags](#feature-flags)).
+Nothing talks to Microsoft.
 
 - **Continue with Microsoft** opens the emulator's page in place of Microsoft's.
   Pick one of the seeded users (`ada@example.com`, `bob@example.com`,
@@ -302,14 +302,12 @@ MACRO_LOCAL_CONNECTOR=~/connect just run_local --instance <name>
   copy and the `fake-vendor` feature (nothing in the checkout changes), and
   runs it as `connector` with its own Postgres and LocalStack KMS. The
   services get `CONNECTOR_CLIENT_ID`, the key, `CONNECTOR_GRANT_KMS_KEY_ID`
-  and the connector's URLs; `CONNECT_V2_LOCAL_ROLLOUT=true` puts every user
-  on the `connect-v2` flag (unset it to see the flag-off behaviour), and
-  `NANGO_LOCAL_ROLLOUT=true` puts every user on the `nango` flag, which
-  turns Nango on only with a `NANGO_SECRET_KEY` in your `local/lcl_personal`
-  ([Nango runbook](../runbooks/nango.md)), and `COMPOSIO_LOCAL_ROLLOUT=true`
-  does the same for `composio` with a `COMPOSIO_API_KEY`
-  ([Composio runbook](../runbooks/composio.md)). All three are refused
-  outside local.
+  and the connector's URLs. The stack turns the `connect-v2`, `nango` and
+  `composio` flags on in its flagPig at every start (`FLAGPIG_ON`), and off
+  in a stack without the connector; turn one off in flagPig to see the
+  flag-off behaviour. Nango comes on only with a `NANGO_SECRET_KEY` in your
+  `local/lcl_personal` ([Nango runbook](../runbooks/nango.md)), Composio only
+  with a `COMPOSIO_API_KEY` ([Composio runbook](../runbooks/composio.md)).
 - The connector's pages are `http://localhost:<connector port>` (the run's
   summary prints it), so consent from a browser on this machine.
 - By default it serves its fake vendor: connect **Fake App** in Settings →
@@ -365,6 +363,72 @@ absent, blank, or the `BootStubEnv` placeholder) starts the CapSolver emulator
   lists what the harness sent. See the crate's `AGENTS.md`.
 
 With a real CapSolver key in the environment the emulator does not start.
+
+### Feature flags
+
+Every local stack reads its feature flags from **flagPig**
+(`tooling/flagpig`), a small bun flag server the stack runs on the host, not
+as a container: the bring-up starts it (pid and log in
+`infra/local/generated/<instance>/run/`, `just run_local logs --service
+flagpig`), it outlives the `run_local` that started it as the containers do,
+and `run_local stop`, `stack down` or the next bring-up stops it. The proxy and
+the services reach it through the host gateway (`host.docker.internal`). The
+services and the web app read on/off values from it instead of
+PostHog (`FEATURE_FLAGS_SOURCE=flagpig`, `VITE_FEATURE_FLAGS_SOURCE=flagpig`),
+and re-read them every 2 seconds (`FEATURE_FLAGS_REFRESH_SECS=2`), so a flip
+shows without a restart or rebuild. Flags are on or off for everyone: no
+cohorts, per-user targeting or variants.
+
+- **Dashboard:** `<proxy>/flagpig/`, e.g. `https://localhost:8090/flagpig/` on
+  the default instance (the startup summary prints it as `feature flags`).
+  Search, toggle and reset flags. The
+  API is on the stack's flagPig port too, `http://localhost:8486` on the
+  default instance.
+- **Declared flags only:** `feature-flags.json` at the repository root
+  declares every PostHog key the code reads, with a description, its local
+  `default` and, for some, a `dev` value for hosted dev (development-mode web
+  builds read it instead of PostHog; services read it only for a flag PostHog
+  lacks). flagPig serves exactly those flags, each at its default until you
+  set it, and reads the file on start. A new flag goes in this file first:
+  an undeclared flag doesn't compile in either runtime (Rust reads take a
+  const generated from the file, web reads a declared key). `just check` and CI also fail when PostHog's flags and
+  the file's keys differ.
+- **CLI** (for agents too: non-interactive, `--json` on every command):
+  `just flagpig list | get <key> | set <key> on|off | unset <key> | status |
+  url`, plus `--instance <name>` for a named stack. `unset` returns a flag to
+  its declared default. Exit codes: 0 done, 1 refused (undeclared flag),
+  2 usage, 3 flagPig not answering (stack down).
+- **No PostHog:** flagPig serves `feature-flags.json`'s defaults and your
+  local edits, nothing else; it never reads or writes PostHog. Drift between
+  PostHog and the file is caught by the `posthog_feature_flags.py` check (in
+  `just check` and CI).
+- **Flags the stack sets**: on every start the stack sets the connector's
+  rollout flags on when it runs the connector (`MACRO_LOCAL_CONNECTOR`) and
+  off when it doesn't, as your own values (`FLAGPIG_ON` / `FLAGPIG_OFF` in
+  flagPig's env). A flip in the dashboard holds until the next start.
+- State lives in `infra/local/generated/<instance>/flagpig.json` and survives
+  restarts; delete it to start over. An edit to `feature-flags.json` reaches
+  a running stack's flagPig on the next start.
+
+`just run_local --flags posthog` skips flagPig and connects the services and
+the app to real PostHog instead (needs Doppler). `run_dev` always reads
+PostHog.
+
+**Frontend only.** The Vite dev server on its own reads flagPig when asked
+to, and then starts one itself (a bun process on `:8486`, state in
+`infra/local/generated/.standalone/flagpig.json`, stopped with the dev
+server; one already answering there is reused). The first dev server owns
+it: closing that one stops flagPig, and a second dev server reads flags off
+until it restarts:
+
+```sh
+cd apps/web
+VITE_FEATURE_FLAGS_SOURCE=flagpig VITE_LOCAL_SERVERS=flagpig bun run dev
+```
+
+Its dashboard is `http://localhost:8486/`; `just flagpig` (default instance)
+talks to it. The rest of the app uses hosted dev unless `VITE_LOCAL_SERVERS`
+lists more.
 
 ### IMAP and SMTP mailboxes
 
@@ -975,7 +1039,7 @@ mount. A prebuilt Nix bundle uses its own recorded closure.
 
 The `run_local` start flags also apply to `stack up`. This includes `--instance`, `--no-doppler`, `--no-build`, and `--binaries-dir`. Every flow records the same state, so `stack update` works on a `run_local` instance. With no recorded stack it bootstraps through `stack up` only if the instance has no volumes; otherwise it refuses, unless you pass `--wipe-if-unrecorded`.
 
-A static frontend (`stack up`, or `run_local --static-frontend`) is built once and served by the proxy at `<proxy>/app/`. The bundle counts as local, as the dev server does: flags, routes and tools gated on `LOCAL_ONLY` are on. It resolves its backend from the origin it is served on, so the same stack works on localhost or behind any hostname without a rebuild.
+A static frontend (`stack up`, or `run_local --static-frontend`) is built once and served by the proxy at `<proxy>/app/`. The bundle counts as local, as the dev server does: routes and tools gated on `LOCAL_ONLY` are on (flags come from flagPig). It resolves its backend from the origin it is served on, so the same stack works on localhost or behind any hostname without a rebuild.
 
 Both frontends prepare the browser WebAssembly packages through `bun run dev:prepare`, in the background while the services build. A package whose sources match one any worktree on the machine has built is copied from `~/.cache/macro-local/wasm-pkgs` instead of compiled; later starts reuse the generated packages when they are current. The static bundle is cached in `~/.cache/macro-local/frontend-bundles`, keyed by the frontend sources as they are on disk (`apps/web`, `packages`, `static_assets`, the root manifests, uncommitted and untracked files included), the generated wasm packages and every `VITE_*` variable, so a stack whose frontend hasn't changed skips `vite build`. Instances started from one worktree share those packages and `apps/web/dist`, so their frontend builds take turns: a start that has to wait says so. See [Integration Secrets](#integration-secrets) for credential-free startup limitations.
 

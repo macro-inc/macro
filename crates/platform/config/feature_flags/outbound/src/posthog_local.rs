@@ -8,6 +8,8 @@
 //! rollout percentage. Any other definition fails the load: it never guesses.
 
 use feature_flags_core::FeatureFlags;
+use feature_flags_core::Flag;
+use feature_flags_core::FlagRefresh;
 use feature_flags_core::FlagSnapshot;
 use feature_flags_core::FlagValue;
 use macro_env::Environment;
@@ -25,10 +27,12 @@ use super::posthog::{environment_value, parse_origin};
 #[cfg(test)]
 mod test;
 
-/// How often the definitions are polled once read: a flag change reaches the
-/// service within this. PostHog bills an unchanged poll as one flag request.
+/// How often the definitions are polled once read, unless a [`FlagRefresh`]
+/// says otherwise: a flag change reaches the service within this. PostHog
+/// bills an unchanged poll as one flag request.
 pub const POLL_INTERVAL: Duration = Duration::from_secs(5 * 60);
-/// How soon a failed poll is tried again.
+/// How soon a failed poll is tried again, unless a [`FlagRefresh`] says
+/// otherwise.
 const RETRY_INTERVAL: Duration = Duration::from_secs(30);
 /// How long definitions are used after the last successful poll. Past this,
 /// loads fail rather than evaluate a rollout that may have been stepped back.
@@ -53,6 +57,8 @@ struct Inner {
     secret_key: String,
     keys: Vec<String>,
     environment: Environment,
+    poll_interval: Duration,
+    retry_interval: Duration,
     state: Mutex<State>,
 }
 
@@ -79,6 +85,7 @@ impl PostHogLocalFeatureFlags {
     /// `project_key` is the project token; `secret_key` is a project secret
     /// API key with `feature_flag:read`, or the feature flags secure API key.
     /// `keys` names the flags to evaluate. `timeout` bounds each poll.
+    /// `refresh` replaces [`POLL_INTERVAL`] and the retry interval when set.
     ///
     /// Each load evaluates with the person properties `distinct_id` (the
     /// exact Macro user ID), `email` (the address in that ID, which the web
@@ -88,11 +95,12 @@ impl PostHogLocalFeatureFlags {
         host: &str,
         project_key: &str,
         secret_key: String,
-        keys: &[&str],
+        keys: &[Flag],
         timeout: Duration,
+        refresh: FlagRefresh,
         environment: Environment,
     ) -> Result<Self, Report> {
-        let mut endpoint = parse_origin(host)?;
+        let mut endpoint = parse_origin(host, "PostHog")?;
         for (name, key) in [("project key", project_key), ("secret key", &secret_key)] {
             if key.trim().is_empty() || key.trim() != key {
                 return Err(rootcause::report!(
@@ -100,8 +108,8 @@ impl PostHogLocalFeatureFlags {
                 ));
             }
         }
-        if keys.is_empty() || keys.iter().any(|key| key.is_empty()) {
-            return Err(rootcause::report!("Name at least one nonblank flag key"));
+        if keys.is_empty() {
+            return Err(rootcause::report!("Name at least one flag"));
         }
         if timeout.is_zero() || std::time::Instant::now().checked_add(timeout).is_none() {
             return Err(rootcause::report!(
@@ -124,8 +132,10 @@ impl PostHogLocalFeatureFlags {
                 client,
                 endpoint,
                 secret_key,
-                keys: keys.iter().map(|key| (*key).to_owned()).collect(),
+                keys: keys.iter().map(|flag| flag.key().to_owned()).collect(),
                 environment,
+                poll_interval: refresh.or(POLL_INTERVAL),
+                retry_interval: refresh.or(RETRY_INTERVAL),
                 state: Mutex::default(),
             }),
         })
@@ -140,7 +150,7 @@ impl Inner {
             match self.poll(state.definitions.as_ref()).await {
                 Ok(definitions) => {
                     state.definitions = Some(definitions);
-                    state.next_poll = Some(Instant::now() + POLL_INTERVAL);
+                    state.next_poll = Some(Instant::now() + self.poll_interval);
                 }
                 Err(error) => {
                     tracing::warn!(error = ?error, "PostHog flag definitions poll failed");
@@ -149,7 +159,7 @@ impl Inner {
                     if matches!(error, PollError::HttpStatus(401 | 402)) {
                         state.definitions = None;
                     }
-                    state.next_poll = Some(Instant::now() + RETRY_INTERVAL);
+                    state.next_poll = Some(Instant::now() + self.retry_interval);
                 }
             }
         }

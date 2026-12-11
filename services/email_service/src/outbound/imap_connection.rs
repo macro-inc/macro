@@ -869,7 +869,7 @@ impl ImapConnectionGateway for ImapConnectionClient {
 }
 
 #[derive(Clone)]
-pub struct ImapEnrollment(pub Option<feature_flags_outbound::posthog::PostHogFeatureFlags>);
+pub struct ImapEnrollment(pub Option<feature_flags_outbound::FeatureFlagsClient>);
 impl ImapConnectionEnrollment for ImapEnrollment {
     async fn enabled(&self, actor: &MacroUserIdStr<'_>) -> bool {
         use feature_flags_core::FeatureFlags;
@@ -879,11 +879,11 @@ impl ImapConnectionEnrollment for ImapEnrollment {
             .await
             .inspect_err(|_| {
                 tracing::warn!(
-                    feature_flag = email_types::service::link::IMAP_CONNECTIONS_FLAG,
+                    feature_flag = feature_flags_core::flags::ENABLE_IMAP_CONNECTIONS.key(),
                     "IMAP enrollment flag unavailable; new connections remain disabled"
                 );
             })
-            .map(|snapshot| snapshot.is_enabled(email_types::service::link::IMAP_CONNECTIONS_FLAG))
+            .map(|snapshot| snapshot.is_enabled(feature_flags_core::flags::ENABLE_IMAP_CONNECTIONS))
             .unwrap_or(false)
     }
 }

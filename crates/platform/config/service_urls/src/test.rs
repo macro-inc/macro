@@ -951,6 +951,25 @@ fn google_oauth_token_info_url_honors_the_standard_override() {
 }
 
 #[test]
+fn posthog_url_is_posthogs_origin_everywhere() {
+    assert_parses_for_all_environments(PosthogUrl::default_for_environment);
+    for environment in ENVS {
+        assert_eq!(
+            PosthogUrl::default_for_environment(environment).as_ref(),
+            "https://us.i.posthog.com"
+        );
+    }
+    assert_eq!(PosthogUrl::OVERRIDE_ENV_VAR_NAME, "OVERRIDE_POSTHOG_URL");
+}
+
+#[test]
+fn flag_pig_url_is_the_local_stack_port() {
+    assert_parses_for_all_environments(FlagPigUrl::default_for_environment);
+    assert_eq!(FlagPigUrl::LOCAL, "http://localhost:8486");
+    assert_eq!(FlagPigUrl::OVERRIDE_ENV_VAR_NAME, "OVERRIDE_FLAG_PIG_URL");
+}
+
+#[test]
 fn grouped_urls_lists_every_field() {
     let service_urls = TestServiceUrls::default_for_environment(macro_env::Environment::Develop);
 

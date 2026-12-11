@@ -46,8 +46,6 @@ use {
     macro_authorization_outbound::PgUserApiKeyAuthorizer,
 };
 
-/// PostHog's US origin, used when `POSTHOG_HOST` is unset.
-const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 /// Flag reads on the stream path fail closed promptly.
 const FLAG_TIMEOUT: Duration = Duration::from_millis(300);
 /// Requests slower than this log a warning (a stream's open, not its life).
@@ -78,7 +76,7 @@ const CRM_VISIBILITY_REVISION_HEADER: &str = "x-macro-crm-visibility-revision";
 type EntityAccess = entity_access_core::service::EntityAccessServiceImpl<
     entity_access_outbound::PgAccessRepository,
 >;
-type Flags = feature_flags_outbound::posthog::PostHogFeatureFlags;
+type Flags = feature_flags_outbound::FeatureFlagsClient;
 type ContactReads = contacts_core::list_reads::FlaggedContactReads<
     contacts_core::service::ContactsDomainService<
         contacts_outbound::repository::DbContactsRepository,
@@ -145,13 +143,19 @@ async fn run() -> anyhow::Result<()> {
         )),
     ));
 
-    let flags = Flags::new(
-        config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
-        config.posthog_api_key.as_ref().to_owned(),
-        FLAG_TIMEOUT,
+    let flag_settings = feature_flags_outbound::FlagSettings::new(
+        config.feature_flags_source,
+        config.feature_flags_refresh_secs,
         config.environment,
     )
     .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    let flags = Flags::new(
+        &flag_settings,
+        config.posthog_api_key.as_ref(),
+        FLAG_TIMEOUT,
+    )
+    .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    let flag_refresh = flag_settings.refresh();
 
     let entity_access = Arc::new(EntityAccess::new(
         entity_access_outbound::PgAccessRepository::new(db.clone()),
@@ -167,7 +171,7 @@ async fn run() -> anyhow::Result<()> {
         Arc::new(contacts_outbound::repository::DbContactsRepository::new(
             db.clone(),
         )),
-        contacts_core::list_reads::ContactListReads::new(flags.clone()),
+        contacts_core::list_reads::ContactListReads::new(flags.clone()).with_refresh(flag_refresh),
     ));
     let installation_claims = || {
         outbound::event_stream::InstallationClaims::new(
@@ -222,7 +226,7 @@ async fn run() -> anyhow::Result<()> {
     // The email family streams live only once its default-off flag is on.
     let switches = Arc::new(event_stream_core::switches::StreamSwitches::default());
     consumers.spawn(feature_flags_core::polling::run(
-        Some(flags.clone()),
+        flags.clone(),
         feature_flags_core::polling::DefaultOffFlag {
             key: event_stream_core::switches::PUBLIC_EVENT_STREAM_EMAIL_FLAG,
             name: "live email event streams",
@@ -234,6 +238,7 @@ async fn run() -> anyhow::Result<()> {
                 move |enabled| switches.set_email(enabled)
             },
         },
+        flag_refresh,
         cancellation.clone().cancelled_owned(),
     ));
     consumers.spawn(run_live_stream_consumer(

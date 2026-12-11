@@ -59,8 +59,8 @@ async fn effects(
             sqs_sdk.clone(),
             unused_url.to_string(),
             // No flags: list-aware contacts messages stay off.
-            macro_env::Environment::Develop,
             None,
+            feature_flags_core::FlagRefresh::default(),
         )),
         email_api,
         redis_client: RedisClient::new(redis_client, 60),

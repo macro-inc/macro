@@ -3,6 +3,7 @@
 //! AI-tools environment, and the pieces every host's configuration shares.
 
 use anyhow::Context;
+use feature_flags_outbound::FeatureFlagsClient;
 use macro_env::Environment;
 use macro_env_var::maybe_env_var;
 use secretsmanager_client::{SecretManager, SecretsManager};
@@ -11,7 +12,6 @@ use {
     connectors_outbound::composition::ComposioSettings,
     connectors_outbound::composition::ConnectorConfig,
     connectors_outbound::composition::ConnectorsConfig,
-    connectors_outbound::composition::FeatureFlagsConfig,
     connectors_outbound::composition::NangoConfig, connectors_outbound::composition::NangoSettings,
     connectors_outbound::composition::OAuthClientMetadata,
     connectors_outbound::composition::PIPEDREAM_DEFAULT_API_URL,
@@ -45,13 +45,8 @@ maybe_env_var! {
         ComposioApiKey,
         /// PostHog project token.
         PosthogApiKey,
-        /// Regional PostHog origin; defaults to the US origin.
-        PosthogHost,
     }
 }
-
-/// PostHog's US ingestion origin, used when `POSTHOG_HOST` is unset.
-const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
 /// The connectors configuration of a host that reads the shared AI-tools
 /// environment, or `None` without the MCP credentials key (no connectors on
@@ -61,6 +56,7 @@ const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 /// and no webhook.
 pub async fn connectors_config_from_env(
     environment: Environment,
+    flags: &feature_flags_outbound::FlagSettings,
 ) -> anyhow::Result<Option<ConnectorsConfig>> {
     let env = ConnectorsEnv::new();
     // A set but blank variable is unset.
@@ -115,15 +111,10 @@ pub async fn connectors_config_from_env(
             api_key: value!(composio_api_key),
         })?,
         connector: connector_config(environment).await?,
-        connect_v2_local_rollout: connect_v2_local_rollout(environment)?,
-        nango_local_rollout: nango_local_rollout(environment)?,
-        composio_local_rollout: composio_local_rollout(environment)?,
+        flag_refresh: flags.refresh(),
         // Only the agent harness publishes the client's keys.
         client_jwks: None,
-        feature_flags: feature_flags_config(
-            value!(posthog_api_key).as_deref(),
-            value!(posthog_host).as_deref(),
-        ),
+        feature_flags: feature_flags_config(flags, value!(posthog_api_key).as_deref())?,
     }))
 }
 
@@ -255,21 +246,20 @@ pub fn pre_registered_providers() -> PreRegisteredProviders {
     })
 }
 
-/// The PostHog project the `connect-v2` rollout flag is read from, or `None`
-/// without a project token: nobody is on ConnectV2.
+/// The reader the `connect-v2` rollout flag is read through, or `None` when
+/// flags come from PostHog and there is no project token: nobody is on
+/// ConnectV2. Optional for the same hosts as
+/// `service_feature_flags` (build_context).
 pub fn feature_flags_config(
+    flags: &feature_flags_outbound::FlagSettings,
     api_key: Option<&str>,
-    host: Option<&str>,
-) -> Option<FeatureFlagsConfig> {
-    let api_key = api_key.filter(|key| !key.trim().is_empty())?;
-    Some(FeatureFlagsConfig {
-        host: host
-            .filter(|host| !host.trim().is_empty())
-            .unwrap_or(DEFAULT_POSTHOG_HOST)
-            .to_owned(),
-        api_key: api_key.to_owned(),
-    })
+) -> anyhow::Result<Option<FeatureFlagsClient>> {
+    FeatureFlagsClient::optional(flags, api_key, FLAG_READ_TIMEOUT)
+        .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))
 }
+
+/// How long one read of the rollout flag may take before it counts as off.
+const FLAG_READ_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(3);
 
 maybe_env_var! {
     struct ConnectorEnv {
@@ -288,17 +278,6 @@ maybe_env_var! {
         /// Local stacks only: where the browser reaches the connector's
         /// authorize page when it poses as dev's host.
         ConnectorAuthorizeOrigin,
-        /// Local stacks only: `true` puts every user on ConnectV2, PostHog
-        /// unread.
-        ConnectV2LocalRollout,
-        /// Local stacks only: `true` puts every user on the `nango` flag,
-        /// PostHog unread. Nango still needs `NANGO_SECRET_KEY` and counts
-        /// only beside ConnectV2.
-        NangoLocalRollout,
-        /// Local stacks only: `true` puts every user on the `composio` flag,
-        /// PostHog unread. Composio still needs `COMPOSIO_API_KEY` and counts
-        /// only beside ConnectV2.
-        ComposioLocalRollout,
         /// The KMS keys (ids or ARNs, comma-separated) whose public halves
         /// Macro publishes as the connector's client at
         /// `/connectors/jwks.json`: every key allowed to sign as the client,
@@ -374,54 +353,6 @@ pub async fn connector_config(environment: Environment) -> anyhow::Result<Option
         grant_cipher,
         authorize_origin,
     }))
-}
-
-/// Whether a local stack puts everyone on ConnectV2
-/// (`CONNECT_V2_LOCAL_ROLLOUT=true`). Refused outside local.
-pub fn connect_v2_local_rollout(environment: Environment) -> anyhow::Result<bool> {
-    let env = ConnectorEnv::new();
-    local_switch(
-        "CONNECT_V2_LOCAL_ROLLOUT",
-        env.connect_v2_local_rollout
-            .as_ref()
-            .and_then(|value| value.value()),
-        environment,
-    )
-}
-
-/// Whether a local stack puts everyone on the `nango` flag
-/// (`NANGO_LOCAL_ROLLOUT=true`). Refused outside local.
-pub fn nango_local_rollout(environment: Environment) -> anyhow::Result<bool> {
-    let env = ConnectorEnv::new();
-    local_switch(
-        "NANGO_LOCAL_ROLLOUT",
-        env.nango_local_rollout
-            .as_ref()
-            .and_then(|value| value.value()),
-        environment,
-    )
-}
-
-/// Whether a local stack puts everyone on the `composio` flag
-/// (`COMPOSIO_LOCAL_ROLLOUT=true`). Refused outside local.
-pub fn composio_local_rollout(environment: Environment) -> anyhow::Result<bool> {
-    let env = ConnectorEnv::new();
-    local_switch(
-        "COMPOSIO_LOCAL_ROLLOUT",
-        env.composio_local_rollout
-            .as_ref()
-            .and_then(|value| value.value()),
-        environment,
-    )
-}
-
-/// A local stack's `true` switch named `name`, refused outside local.
-fn local_switch(name: &str, value: Option<&str>, environment: Environment) -> anyhow::Result<bool> {
-    let on = connector_value(value).is_some_and(|value| value == "true");
-    if on && !matches!(environment, Environment::Local) {
-        anyhow::bail!("{name} is for local stacks only");
-    }
-    Ok(on)
 }
 
 /// The public keys to publish as the connector's client

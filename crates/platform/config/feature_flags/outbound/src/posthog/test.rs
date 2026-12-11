@@ -1,4 +1,5 @@
 use super::*;
+use feature_flags_core::Flag;
 use serde_json::{Value, json};
 use wiremock::{
     Mock, MockServer, ResponseTemplate,
@@ -58,15 +59,21 @@ async fn loads_once_per_user_and_reads_a_stable_snapshot() {
     let provider = loader(&server);
     let snapshot = provider.load(&alice).await.unwrap();
     let bob_snapshot = provider.clone().load(&bob).await.unwrap();
-    assert!(!bob_snapshot.is_enabled("code"));
+    assert!(!bob_snapshot.is_enabled(Flag::undeclared("code")));
     for _ in 0..3 {
-        assert!(snapshot.is_enabled("code"));
-        assert!(snapshot.is_enabled("layout"));
-        assert_eq!(snapshot.variant("layout"), Some("compact"));
-        assert_eq!(snapshot.get("off"), Some(&FlagValue::Boolean(false)));
-        assert_eq!(snapshot.variant("off"), None);
-        assert!(!snapshot.is_enabled("missing"));
-        assert_eq!(snapshot.get("missing"), None);
+        assert!(snapshot.is_enabled(Flag::undeclared("code")));
+        assert!(snapshot.is_enabled(Flag::undeclared("layout")));
+        assert_eq!(
+            snapshot.variant(Flag::undeclared("layout")),
+            Some("compact")
+        );
+        assert_eq!(
+            snapshot.get(Flag::undeclared("off")),
+            Some(&FlagValue::Boolean(false))
+        );
+        assert_eq!(snapshot.variant(Flag::undeclared("off")), None);
+        assert!(!snapshot.is_enabled(Flag::undeclared("missing")));
+        assert_eq!(snapshot.get(Flag::undeclared("missing")), None);
     }
     assert_eq!(server.received_requests().await.unwrap().len(), 2);
 }
@@ -102,8 +109,8 @@ async fn a_dev_only_flag_stays_off_in_prod_for_the_same_user() {
         .load(&user())
         .await
         .unwrap();
-    assert!(!prod.is_enabled("dev-only"));
-    assert!(dev.is_enabled("dev-only"));
+    assert!(!prod.is_enabled(Flag::undeclared("dev-only")));
+    assert!(dev.is_enabled(Flag::undeclared("dev-only")));
 }
 
 #[test]
@@ -332,7 +339,7 @@ async fn service_evaluation_uses_explicit_context_and_the_same_strict_transport(
             .load_service(ServiceContext::new("passwords-v1"))
             .await
             .unwrap()
-            .is_enabled("enable-passwords-v1")
+            .is_enabled(feature_flags_core::flags::ENABLE_PASSWORDS_V1)
     );
     for response in [
         json!({"flags":{},"errorsWhileComputingFlags":true}),
@@ -406,8 +413,8 @@ async fn dev_only_service_flag_stays_off_in_prod_for_the_same_service_context() 
     .load_service(context)
     .await
     .unwrap();
-    assert!(!prod.is_enabled("enable-passwords-v1"));
-    assert!(dev.is_enabled("enable-passwords-v1"));
+    assert!(!prod.is_enabled(feature_flags_core::flags::ENABLE_PASSWORDS_V1));
+    assert!(dev.is_enabled(feature_flags_core::flags::ENABLE_PASSWORDS_V1));
     let requests = server.received_requests().await.unwrap();
     assert_eq!(requests.len(), 2);
     for request in requests {

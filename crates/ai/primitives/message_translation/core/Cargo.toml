@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+feature_flags_core = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 async-trait = { workspace = true }
 futures = { workspace = true }

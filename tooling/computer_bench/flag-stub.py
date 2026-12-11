@@ -1,5 +1,5 @@
 """A PostHog /flags stand-in for a local bench stack: every caller gets the
-flags computers need, on. Point POSTHOG_HOST at it (README.md)."""
+flags computers need, on. Point OVERRIDE_POSTHOG_URL at it (README.md)."""
 
 import argparse
 import http.server

@@ -39,9 +39,7 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, UnreachableAuthService) {
         composio: None,
         connector: None,
         feature_flags: None,
-        connect_v2_local_rollout: false,
-        nango_local_rollout: false,
-        composio_local_rollout: false,
+        flag_refresh: feature_flags_core::FlagRefresh::default(),
         client_jwks: None,
     };
     let redis = Arc::new(redis::Client::open("redis://127.0.0.1:9").unwrap());
@@ -279,14 +277,4 @@ async fn composio_builds_with_only_its_key(pool: PgPool) {
     });
 
     assert!(build(config, pool, redis, auth_service).is_ok());
-}
-
-/// The local Composio rollout is refused outside a local stack.
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn the_local_composio_rollout_is_refused_outside_local(pool: PgPool) {
-    let (mut config, redis, auth_service) = setup();
-    config.environment = Environment::Develop;
-    config.composio_local_rollout = true;
-
-    assert!(build(config, pool, redis, auth_service).is_err());
 }

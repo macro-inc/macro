@@ -58,7 +58,8 @@ pub trait DocxExportStore: Send + Sync {
 
 /// The rollout flag, evaluated for the document's owner: while it is off,
 /// server readers of a Word document read the upload, as before.
-pub const DOCX_LIVE_EXPORT_FLAG: &str = "docx-live-export";
+pub const DOCX_LIVE_EXPORT_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::DOCX_LIVE_EXPORT;
 
 /// A Word document's collaborative room: the document as edited in Macro.
 pub trait DocxLiveCopy: Send + Sync {

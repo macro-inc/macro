@@ -204,11 +204,7 @@ fn resolve_startup_config(
         Err(refusal) => return Ok(StartupDecision::Refused(refusal)),
     };
 
-    let posthog = match validate_posthog_config(
-        environment,
-        raw_env.posthog_api_key.as_deref(),
-        raw_env.posthog_host.as_deref(),
-    ) {
+    let posthog = match validate_posthog_config(raw_env.posthog_api_key.as_deref()) {
         Ok(config) => config,
         Err(refusal) => return Ok(StartupDecision::Refused(refusal)),
     };

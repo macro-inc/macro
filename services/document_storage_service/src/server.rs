@@ -223,8 +223,6 @@ use {
 const SOUP_CONSUMER_RESTART_MAX_DELAY_SECS: u64 = 60;
 const SOUP_CONSUMER_RESTART_ALERT_THRESHOLD: u32 = 5;
 
-const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
-
 fn soup_consumer_restart_delay(consecutive_failures: u32) -> Duration {
     let exponent = consecutive_failures.saturating_sub(1).min(6);
     Duration::from_secs((1_u64 << exponent).min(SOUP_CONSUMER_RESTART_MAX_DELAY_SECS))
@@ -257,6 +255,12 @@ async fn run_server() -> anyhow::Result<()> {
         .await
         .context("expected to be able to resolve config secrets")?;
     let non_user_owners = config.non_user_owners()?;
+    let flag_settings = feature_flags_outbound::FlagSettings::new(
+        config.feature_flags_source,
+        config.feature_flags_refresh_secs,
+        config.environment,
+    )
+    .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
 
     tracing::trace!("initialized config");
 
@@ -444,18 +448,21 @@ async fn run_server() -> anyhow::Result<()> {
     // This process's one connectors composition: the agent API and the
     // Macro agent's tools read connections only through it. `None` where the
     // MCP credentials key is not configured.
-    let connectors = match agent_tools::connectors_config::connectors_config_from_env(env).await? {
-        Some(connectors_config) => Some(
-            connectors_outbound::composition::compose(
-                connectors_config,
-                db.clone(),
-                Arc::new(redis_client.clone()),
-                auth_rpc_client.as_ref().clone(),
-            )
-            .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?,
-        ),
-        None => None,
-    };
+    let connectors =
+        match agent_tools::connectors_config::connectors_config_from_env(env, &flag_settings)
+            .await?
+        {
+            Some(connectors_config) => Some(
+                connectors_outbound::composition::compose(
+                    connectors_config,
+                    db.clone(),
+                    Arc::new(redis_client.clone()),
+                    auth_rpc_client.as_ref().clone(),
+                )
+                .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?,
+            ),
+            None => None,
+        };
     // One real signed login to the connector with this service's own client
     // key, so a key or JWKS mistake shows at deploy. Never fails startup.
     if let Some(check) = connectors
@@ -516,27 +523,27 @@ async fn run_server() -> anyhow::Result<()> {
 
     let frecency_storage = FrecencyPgStorage::new(db.clone());
     let frecency_service = FrecencyQueryServiceImpl::new(frecency_storage.clone());
-    let flags = feature_flags_outbound::posthog::PostHogFeatureFlags::new(
-        config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
-        config.posthog_api_key.as_ref().to_owned(),
+    let flags = feature_flags_outbound::FeatureFlagsClient::new(
+        &flag_settings,
+        config.posthog_api_key.as_ref(),
         // Availability checks on interactive paths must fail closed promptly.
         Duration::from_millis(300),
-        config.environment,
     )
     .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    let flag_refresh = flag_settings.refresh();
     // Read once here and fixed for this task's lifetime; a flip reaches the
     // listings at the next start.
     let soup_source_items_enabled = crate::soup_source_items::read_at_startup(&flags).await;
     let sync_stream_switch = Arc::new(
         crate::api::graphql_soup::stream::switch::SyncStreamSwitch::new(
-            config.environment,
             flags.clone(),
+            flag_refresh,
         ),
     );
     let mailbox_action_chunks =
         email_core::models::mailbox_action::MailboxActionChunking::default();
     consumer_tracker.spawn(feature_flags_core::polling::run(
-        Some(flags.clone()),
+        flags.clone(),
         feature_flags_core::polling::DefaultOffFlag {
             key: email_core::models::mailbox_action::MAILBOX_ACTION_CHUNKS_FLAG,
             name: "mailbox action chunks",
@@ -548,6 +555,7 @@ async fn run_server() -> anyhow::Result<()> {
                 move |enabled| switch.set(enabled)
             },
         },
+        flag_refresh,
         consumer_cancellation_token.clone().cancelled_owned(),
     ));
     let entity_access_service =
@@ -1187,31 +1195,17 @@ async fn run_server() -> anyhow::Result<()> {
     let (passwords_availability, passwords_agent_availability): (
         Arc<dyn passwords_core::ports::Availability>,
         Arc<dyn passwords_core::agent::ports::AgentAvailability>,
-    ) = match config.environment {
-        Environment::Local => {
-            let availability = Arc::new(passwords_outbound::availability::PasswordAvailability {
-                flags: passwords_outbound::availability::LocalPasswordsFlags,
-                provider_configured: config.openbao_address.value().is_some(),
-            });
-            (availability.clone(), availability)
-        }
-        _ => {
-            let availability = Arc::new(passwords_outbound::availability::PasswordAvailability {
-                flags: flags.clone(),
-                provider_configured: config.openbao_address.value().is_some(),
-            });
-            (availability.clone(), availability)
-        }
+    ) = {
+        let availability = Arc::new(passwords_outbound::availability::PasswordAvailability {
+            flags: flags.clone(),
+            provider_configured: config.openbao_address.value().is_some(),
+        });
+        (availability.clone(), availability)
     };
-    // Time tracking writes need `enable-time-tracking` for the caller. A local
-    // stack has it on without a PostHog flag, as Passwords does.
-    let time_tracking_rollout: Arc<dyn time_tracking_core::ports::TimeTrackingRollout> =
-        match config.environment {
-            Environment::Local => Arc::new(time_tracking_outbound::rollout::LocalTimeTracking),
-            _ => Arc::new(time_tracking_outbound::rollout::FlaggedTimeTracking(
-                flags.clone(),
-            )),
-        };
+    // Time tracking writes need `enable-time-tracking` for the caller.
+    let time_tracking_rollout: Arc<dyn time_tracking_core::ports::TimeTrackingRollout> = Arc::new(
+        time_tracking_outbound::rollout::FlaggedTimeTracking(flags.clone()),
+    );
     let time_tracking_service =
         Arc::new(time_tracking_core::service::TimeTrackingServiceImpl::new(
             time_tracking_outbound::pg_time_repo::PgTimeTrackingRepository::new(db.clone()),
@@ -1347,14 +1341,12 @@ async fn run_server() -> anyhow::Result<()> {
         call_outbound::channel_threads::MessageChannelThreads::new(call_root_poster.clone()),
     ));
     let search_term_matching: Arc<dyn search_service_core::term_matching::TermMatchingRollout> =
-        match config.environment {
-            Environment::Local => {
-                Arc::new(search_service_outbound::term_matching::LocalTermMatching)
-            }
-            _ => Arc::new(
-                search_service_outbound::term_matching::FlaggedTermMatching::new(flags.clone()),
+        Arc::new(
+            search_service_outbound::term_matching::FlaggedTermMatching::new(
+                flags.clone(),
+                flag_refresh,
             ),
-        };
+        );
     let call_public_rate_limiter = RateLimitServiceImpl {
         repo: RedisRateLimitAdapter {
             redis: redis_client.clone(),
@@ -1431,7 +1423,7 @@ async fn run_server() -> anyhow::Result<()> {
     let contact_reads = Arc::new(contacts_core::list_reads::FlaggedContactReads::new(
         contacts_service,
         contact_lists.clone(),
-        contacts_core::list_reads::ContactListReads::new(flags.clone()),
+        contacts_core::list_reads::ContactListReads::new(flags.clone()).with_refresh(flag_refresh),
     ));
     let webhook_delivery_repository =
         webhook_outbound::PgWebhookDeliveryRepository::new(db.clone());
@@ -1737,8 +1729,8 @@ async fn run_server() -> anyhow::Result<()> {
                 queue: contacts_ingress.queue.clone(),
             },
             writes: contacts_core::list_writes::ContactListWrites::new(
-                config.environment,
                 Some(flags.clone()),
+                flag_refresh,
             ),
         })),
     )
@@ -1979,6 +1971,7 @@ async fn run_server() -> anyhow::Result<()> {
             gmail_client::GmailClient::without_watch(),
             email_outbound::GmailTokenProviderImpl::lazy(redis_client.clone(), send_as_auth_client),
         ),
+        &flag_settings,
         Arc::new(late_bound_search.clone()),
     )
     .await
@@ -2386,7 +2379,8 @@ async fn run_server() -> anyhow::Result<()> {
                 Arc::new(contacts_outbound::repository::DbContactsRepository::new(
                     readonly_db.clone(),
                 )),
-                contacts_core::list_reads::ContactListReads::new(flags.clone()),
+                contacts_core::list_reads::ContactListReads::new(flags.clone())
+                    .with_refresh(flag_refresh),
             )),
         ));
 
@@ -3322,8 +3316,8 @@ async fn run_server() -> anyhow::Result<()> {
         initiative_service: initiative_service.clone(),
         project_template_applications: Arc::new(project_templates_outbound::application::PgProjectApplications::new(db.clone())),
         whole_day_dates: properties_outbound::whole_day_dates::whole_day_dates(
-            matches!(config.environment, Environment::Local),
             Some(flags.clone()),
+            flag_refresh,
         ),
         initiative_state: InitiativeRouterState::new(
             initiative_service,

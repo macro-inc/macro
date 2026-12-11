@@ -16,7 +16,8 @@ use macro_event_topics::{MacroEmailTopic, Topic as _};
 use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Streams the email family live when on (default off).
-pub const PUBLIC_EVENT_STREAM_EMAIL_FLAG: &str = "public-event-stream-email";
+pub const PUBLIC_EVENT_STREAM_EMAIL_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::PUBLIC_EVENT_STREAM_EMAIL;
 
 /// The service context the stream's switches are evaluated under.
 pub const STREAM_SWITCHES_CONTEXT: &str = "public-event-stream";

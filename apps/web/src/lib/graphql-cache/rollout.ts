@@ -1,4 +1,4 @@
-import { analytics } from '@app/lib/analytics';
+import { featureFlagSource } from '@app/lib/feature-flags/source';
 import { disableBrowserTursoCache } from '@core/constant/featureFlags';
 import { isTauri } from '@core/util/platform';
 import { unsupportedBrowserReason } from './host/browser-support';
@@ -24,8 +24,6 @@ export function getBrowserTursoCacheRolloutDecision(): BrowserTursoCacheRolloutD
     isTauri: false,
     browserSupported: unsupportedBrowserReason() === undefined,
     disableEnvOverride: disableBrowserTursoCache.override,
-    posthogDisable: analytics.posthog.isFeatureEnabled(
-      disableBrowserTursoCache.key
-    ),
+    posthogDisable: featureFlagSource().read(disableBrowserTursoCache.key),
   });
 }

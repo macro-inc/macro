@@ -82,33 +82,26 @@ maybe_env_var! {
         EnableGmailOpsQueue,
         EnableNotificationQueue,
         PosthogApiKey,
-        PosthogHost,
     }
 }
-
-/// PostHog's US ingestion origin, used when `POSTHOG_HOST` is unset.
-const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
 maybe_env_var! {
     struct GoogleGenerativeAiApiKey;
 }
 
-/// A PostHog client for service-wide flags, or `None` without a project key.
+/// The flag reader for service-wide flags, from the host's flag settings,
+/// or `None` when flags come from PostHog and there is no project key. The
+/// key is optional because these tools are built into hosts whose Doppler
+/// configs have none (the MCP server).
 pub fn service_feature_flags(
+    flags: &feature_flags_outbound::FlagSettings,
     posthog_api_key: Option<&str>,
-    posthog_host: Option<&str>,
-    environment: Environment,
-) -> anyhow::Result<Option<feature_flags_outbound::posthog::PostHogFeatureFlags>> {
-    let Some(key) = posthog_api_key.filter(|key| !key.trim().is_empty()) else {
-        return Ok(None);
-    };
-    feature_flags_outbound::posthog::PostHogFeatureFlags::new(
-        posthog_host.unwrap_or(DEFAULT_POSTHOG_HOST),
-        key.to_owned(),
+) -> anyhow::Result<Option<feature_flags_outbound::FeatureFlagsClient>> {
+    feature_flags_outbound::FeatureFlagsClient::optional(
+        flags,
+        posthog_api_key,
         std::time::Duration::from_secs(3),
-        environment,
     )
-    .map(Some)
     .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))
 }
 
@@ -235,6 +228,7 @@ pub async fn build_tool_service_context_from_env(
     recorder: Arc<dyn ai_usage_core::UsageRecorder>,
     connectors: Option<&connectors_outbound::composition::Composed>,
     sender_provider: impl email_core::senders::EmailSenderProvider,
+    flags: &feature_flags_outbound::FlagSettings,
     search_client: Arc<dyn document_storage_rpc::DynSearch>,
 ) -> anyhow::Result<ToolServiceContext> {
     let env = ToolContextEnvVars::new()?;
@@ -449,16 +443,13 @@ pub async fn build_tool_service_context_from_env(
         macro_event_broker: macro_event_broker.clone(),
         environment,
         feature_flags: service_feature_flags(
+            flags,
             maybe_env
                 .posthog_api_key
                 .as_ref()
                 .and_then(|key| key.value()),
-            maybe_env
-                .posthog_host
-                .as_ref()
-                .and_then(|host| host.value()),
-            environment,
         )?,
+        flag_refresh: flags.refresh(),
         static_files: static_file_service_client::StaticFileServiceClient::with_timeout(
             env.internal_api_key.to_string(),
             service_urls::StaticFileServiceUrl::new()?.to_string(),
@@ -534,8 +525,8 @@ pub async fn build_tool_service_context_from_env(
     .with_illustrator_files(Arc::new(document_files));
 
     let whole_days = properties_outbound::whole_day_dates::whole_day_dates(
-        matches!(side_effect_clients.environment, Environment::Local),
         side_effect_clients.feature_flags.clone(),
+        side_effect_clients.flag_refresh,
     );
     let properties_tool_context = crate::tool_context::build_properties_tool_context(
         properties_service.clone(),
@@ -660,7 +651,6 @@ pub async fn build_tool_service_context_from_env(
         side_effect_clients.macro_event_broker.clone(),
         side_effect_clients.connection_gateway.as_ref().clone(),
         session_update_tracker,
-        side_effect_clients.environment,
         side_effect_clients.feature_flags.clone(),
     );
 
@@ -921,7 +911,7 @@ pub async fn build_tool_service_context_from_env(
 /// Which users may plan an import still being rolled out: its flag where the
 /// host has a flag client, off where it has none.
 pub fn import_rollout(
-    flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    flags: Option<feature_flags_outbound::FeatureFlagsClient>,
 ) -> Arc<dyn import_core::ports::ImportRollout> {
     match flags {
         Some(flags) => Arc::new(import_outbound::import_rollout::FlaggedImports(flags)),

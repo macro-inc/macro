@@ -45,7 +45,8 @@ const CLEAR_TIMEOUT: Duration = Duration::from_secs(5);
 const MAX_DIGEST_STEPS: usize = 10;
 /// The PostHog flag that turns summaries off. Unset, unreadable or without a
 /// flag client, summaries stay on.
-pub const KILL_SWITCH_FLAG: &str = "disable-agent-activity-summary";
+pub const KILL_SWITCH_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::DISABLE_AGENT_ACTIVITY_SUMMARY;
 
 /// What a turn's tool calls look like right now: the newest steps, worded as
 /// the session's own activity rows already show them to every reader.

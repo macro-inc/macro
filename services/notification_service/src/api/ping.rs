@@ -39,7 +39,6 @@ use crate::ping::outbound::bots::BotAgentProfiles;
 use crate::ping::outbound::channel_messages::ChannelMessageLinks;
 use crate::ping::outbound::entity_access::EntityAccessLinks;
 use crate::ping::outbound::feed_visibility::FeedCandidateVisibility;
-use crate::ping::outbound::flags::NotificationFlags;
 use crate::ping::{PingDraft, PingError, PingOutcome, PingSender, Pings};
 use crate::wiring::SoupCandidates;
 
@@ -49,7 +48,7 @@ pub(crate) type EntityAccess = EntityAccessServiceImpl<PgAccessRepository>;
 pub(crate) type MessageReads = MessageService<PgMessageRepository, NoMessageEventPublisher>;
 
 pub(crate) type Notifications = Pings<
-    NotificationFlags,
+    feature_flags_outbound::FeatureFlagsClient,
     EntityAccessLinks<EntityAccess>,
     FeedCandidateVisibility<SoupCandidates, EntityAccessFeedViewers<EntityAccess>>,
     ChannelMessageLinks<EntityAccess, MessageReads>,

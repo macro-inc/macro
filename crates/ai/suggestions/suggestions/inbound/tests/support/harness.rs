@@ -310,7 +310,7 @@ pub async fn harness(pool: PgPool, flag: bool) -> Harness {
         flags.set(
             user(id),
             Ok(FlagSnapshot::new([(
-                SUGGESTIONS_FLAG.to_owned(),
+                SUGGESTIONS_FLAG.into(),
                 FlagValue::Boolean(flag),
             )])),
         );

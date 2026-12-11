@@ -25,11 +25,9 @@ import {
   SettingsPage,
   SettingsSheetContext,
 } from '@app/features/settings/primitives';
-import { analytics } from '@app/lib/analytics/analytics';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
-import { enableCrmSelectiveEmailContribution } from '@core/constant/featureFlags';
 import type { CrmCompanyEntity } from '@entity';
 import { DEFAULT_THEMES } from '@theme/constants';
 import { applyTheme } from '@theme/utils/themeUtils';
@@ -148,23 +146,6 @@ function CrmEmailPrivacyFixture() {
     setPreset(next);
     setPolicy(policyFor(next));
   };
-
-  analytics.posthog.getFeatureFlagResult = ((key: string) =>
-    key === enableCrmSelectiveEmailContribution.key
-      ? {
-          key,
-          enabled: true,
-          variant: undefined,
-          payload: undefined,
-          reason: undefined,
-        }
-      : {
-          key,
-          enabled: false,
-          variant: undefined,
-          payload: undefined,
-          reason: undefined,
-        }) as typeof analytics.posthog.getFeatureFlagResult;
 
   const policySource: EmailPolicySource = {
     scope: () => `team-${preset()}`,

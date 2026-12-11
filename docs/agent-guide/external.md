@@ -5,7 +5,7 @@ the chats added from them (entity type `external_chat`, one provider per
 chat). WhatsApp is the only provider today. The view, its rail button, its More-views entry on
 mobile and the `g x` shortcut exist only with the `enable-whatsapp-linked`
 flag; a deep link with the flag off goes to Home once the flag resolves. Turn
-it on locally with `VITE_ENABLE_WHATSAPP_LINKED=true`.
+it on locally in the stack's flagPig dashboard.
 The WhatsApp page opens with the WhatsApp `TutorialSidebarItem` (from `features/video-tutorials`, shaped like the page's chat rows) once that video is in its catalog, above the chats whether or not an account is linked.
 
 ## Where it is

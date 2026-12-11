@@ -26,7 +26,7 @@ impl FeatureFlags for Handle {
             return Err(rootcause::report!("posthog is down").into_dynamic());
         }
         Ok(FlagSnapshot::new([(
-            AGENT_PERMISSIONS_FLAG.to_owned(),
+            AGENT_PERMISSIONS_FLAG.into(),
             FlagValue::Boolean(this.on.load(Ordering::SeqCst)),
         )]))
     }
@@ -256,7 +256,7 @@ impl FeatureFlags for Slow {
         self.reads.fetch_add(1, Ordering::SeqCst);
         tokio::time::sleep(self.delay).await;
         Ok(FlagSnapshot::new([(
-            AGENT_PERMISSIONS_FLAG.to_owned(),
+            AGENT_PERMISSIONS_FLAG.into(),
             FlagValue::Boolean(true),
         )]))
     }

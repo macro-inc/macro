@@ -67,9 +67,9 @@ connector (or Nango).
 Create the flag in PostHog (boolean, off) before rolling out, if it is not
 there yet: a missing flag reads as off for everyone.
 
-Local stacks: `COMPOSIO_LOCAL_ROLLOUT=true` puts every user on it, PostHog
-unread; the local connector run sets it beside `CONNECT_V2_LOCAL_ROLLOUT`.
-It is refused outside local. Composio still needs a developer's
+Local stacks read it from flagPig like every flag. It starts off there; a
+stack running the connector (`MACRO_LOCAL_CONNECTOR`) turns it on beside
+`connect-v2` at every start. Composio still needs a developer's
 `COMPOSIO_API_KEY` to come on.
 
 ## Doppler keys

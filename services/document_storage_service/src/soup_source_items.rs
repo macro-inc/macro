@@ -12,7 +12,8 @@ use {feature_flags_core::ServiceContext, feature_flags_core::ServiceFeatureFlags
 mod test;
 
 /// The PostHog flag that turns `source_items` reads on.
-pub(crate) const SOURCE_ITEMS_FLAG: &str = "enable-soup-source-items";
+pub(crate) const SOURCE_ITEMS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_SOUP_SOURCE_ITEMS;
 
 /// The stable distinct id the flag is evaluated for: one decision for every
 /// task, the same identity as the sync stream kill switch.
@@ -32,7 +33,7 @@ const RETRY_DELAY: Duration = Duration::from_millis(500);
     name = "soup.source_items.flag_read",
     skip_all,
     fields(
-        feature_flag.key = SOURCE_ITEMS_FLAG,
+        feature_flag.key = SOURCE_ITEMS_FLAG.key(),
         feature_flag.enabled = tracing::field::Empty,
         attempts = tracing::field::Empty,
     )

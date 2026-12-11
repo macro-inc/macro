@@ -93,8 +93,6 @@ maybe_env_vars! {
     /// Optional Meta test event code — routes events to Meta's test events
     /// view instead of production tracking.
     pub struct MetaTestEventCode;
-    /// PostHog host; defaults to the project's US region.
-    pub struct PosthogHost;
 }
 
 /// The configuration parameters for the application.
@@ -106,8 +104,13 @@ pub struct Config {
     pub passwords_jwt_kms_key_id: PasswordsJwtKmsKeyId,
     /// Required PostHog project key for backend feature flags.
     pub posthog_api_key: PosthogApiKey,
-    /// PostHog host (optional)
-    pub posthog_host: PosthogHost,
+    /// Where feature flags come from (`FEATURE_FLAGS_SOURCE`): `posthog`
+    /// (unset, every deployed config) or `flagpig` (local stacks only).
+    #[macro_config_default(feature_flags_outbound::FlagsSource::PostHog)]
+    pub feature_flags_source: feature_flags_outbound::FlagsSource,
+    /// Seconds between re-reads of polled and cached flags
+    /// (`FEATURE_FLAGS_REFRESH_SECS`); unset keeps each reader's own interval.
+    pub feature_flags_refresh_secs: Option<std::num::NonZeroU64>,
     /// Default-off quota admission and prospective usage counting.
     #[macro_config_default(ai_usage_core::AiUsageEnforcement::Disabled)]
     pub enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement,

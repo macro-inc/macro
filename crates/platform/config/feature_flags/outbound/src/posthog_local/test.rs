@@ -7,7 +7,7 @@ use wiremock::{
 
 const PROJECT_KEY: &str = "test-project-key";
 const SECRET_KEY: &str = "test-secret-key";
-const FLAG: &str = "enable-rollout";
+const FLAG: Flag = Flag::undeclared("enable-rollout");
 const TIMEOUT: Duration = Duration::from_secs(2);
 
 /// posthog-python's `test_simple_flag_consistency`: whether
@@ -21,6 +21,7 @@ fn loader(server: &MockServer, environment: Environment) -> PostHogLocalFeatureF
         SECRET_KEY.to_owned(),
         &[FLAG],
         TIMEOUT,
+        feature_flags_core::FlagRefresh::default(),
         environment,
     )
     .unwrap()
@@ -36,7 +37,7 @@ fn person(property: &str, operator: &str, value: Value) -> Value {
 
 fn flag(groups: Value) -> Value {
     json!({
-        "id": 1, "key": FLAG, "name": "Rollout", "active": true, "deleted": false,
+        "id": 1, "key": FLAG.key(), "name": "Rollout", "active": true, "deleted": false,
         "ensure_experience_continuity": false,
         "filters": {"groups": groups, "multivariate": null, "payloads": {}},
     })
@@ -337,18 +338,19 @@ async fn other_flags_are_neither_read_nor_returned() {
 
     let snapshot = flags.load(&user("ada@staff.example")).await.unwrap();
     assert!(snapshot.is_enabled(FLAG));
-    assert_eq!(snapshot.get("someone-elses"), None);
+    assert_eq!(snapshot.get(Flag::undeclared("someone-elses")), None);
 }
 
 #[test]
 fn rejects_bad_configuration() {
-    let new = |host: &str, project: &str, secret: &str, keys: &[&str], timeout| {
+    let new = |host: &str, project: &str, secret: &str, keys: &[Flag], timeout| {
         PostHogLocalFeatureFlags::new(
             host,
             project,
             secret.to_owned(),
             keys,
             timeout,
+            feature_flags_core::FlagRefresh::default(),
             Environment::Local,
         )
         .is_err()
@@ -451,7 +453,7 @@ async fn buckets_by_the_macro_user_id() {
     let mut inside = 0;
     for i in 0..200 {
         let email = format!("user{i}@elsewhere.example");
-        let expected = bucket(FLAG, &format!("macro|{email}")) <= 0.5;
+        let expected = bucket(FLAG.key(), &format!("macro|{email}")) <= 0.5;
         let actual = enabled(&flags, &email).await.unwrap();
         assert_eq!(actual, Some(expected), "{email}");
         inside += usize::from(expected);

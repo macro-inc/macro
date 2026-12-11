@@ -69,9 +69,9 @@ remove those compatibility resource declarations; do not delete the retained
 Doppler values while historical-image rollback is still needed. `APP_BASE_URL`
 is also ignored by the new harness; other services may still consume it.
 
-`POSTHOG_API_KEY` and `POSTHOG_HOST` are already typed harness fields. They
-drive feature flags and the public MCP and integration analytics; when the key
-is unset, analytics are off.
+`POSTHOG_API_KEY` is a required harness field; it drives feature flags and the
+public MCP and integration analytics. PostHog's origin is the typed
+`PosthogUrl`; the Doppler `POSTHOG_HOST` value is no longer read.
 
 ## Prepare preview stack outputs
 

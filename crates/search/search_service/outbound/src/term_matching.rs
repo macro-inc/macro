@@ -6,17 +6,19 @@ use std::{
     time::Duration,
 };
 
-use feature_flags_core::FeatureFlags;
+use feature_flags_core::{FeatureFlags, FlagRefresh};
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use tokio::time::Instant;
 use tracing::Instrument;
 
 use search_service_core::term_matching::TermMatchingRollout;
 
-const ENABLE_DYNAMIC_SEARCH_TERM_MATCHING: &str = "enable-dynamic-search-term-matching";
+const ENABLE_DYNAMIC_SEARCH_TERM_MATCHING: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_DYNAMIC_SEARCH_TERM_MATCHING;
 
-/// How long one caller's answer counts as current. After it, the next search
-/// still gets that answer and starts a refresh.
+/// How long one caller's answer counts as current, unless a [`FlagRefresh`]
+/// says otherwise. After it, the next search still gets that answer and
+/// starts a refresh.
 const DECISION_LIFETIME: Duration = Duration::from_secs(300);
 
 /// How long a lapsed answer is kept for a caller who has stopped searching.
@@ -36,6 +38,7 @@ pub struct FlaggedTermMatching<F> {
 
 struct Shared<F> {
     flags: F,
+    lifetime: Duration,
     decisions: Mutex<Decisions>,
 }
 
@@ -55,11 +58,13 @@ struct Decision {
 }
 
 impl<F> FlaggedTermMatching<F> {
-    /// Wrap a flag provider; nothing is remembered yet.
-    pub fn new(flags: F) -> Self {
+    /// Wrap a flag provider, re-reading answers as `refresh` says; nothing
+    /// is remembered yet.
+    pub fn new(flags: F, refresh: FlagRefresh) -> Self {
         Self {
             shared: Arc::new(Shared {
                 flags,
+                lifetime: refresh.or(DECISION_LIFETIME),
                 decisions: Mutex::new(Decisions::default()),
             }),
         }
@@ -95,13 +100,13 @@ impl<F> Shared<F> {
             decisions
                 .by_caller
                 .retain(|_, decision| decision.expires_at + LAPSED_DECISION_RETENTION > now);
-            decisions.prune_at = Some(now + DECISION_LIFETIME);
+            decisions.prune_at = Some(now + self.lifetime);
         }
         decisions.by_caller.insert(
             caller.to_owned(),
             Decision {
                 enabled,
-                expires_at: now + DECISION_LIFETIME,
+                expires_at: now + self.lifetime,
             },
         );
     }
@@ -139,7 +144,8 @@ impl<F: FeatureFlags + 'static> TermMatchingRollout for FlaggedTermMatching<F> {
     }
 }
 
-/// Local stacks have no flag provider: dynamic matching is on for everyone.
+/// Dynamic matching on for everyone, for tests that don't exercise the
+/// rollout.
 pub struct LocalTermMatching;
 
 #[async_trait::async_trait]

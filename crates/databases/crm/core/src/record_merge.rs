@@ -21,7 +21,7 @@ use uuid::Uuid;
 use super::model::CrmError;
 
 /// The rollout flag for merging, evaluated for the acting user.
-pub const MERGE_FLAG: &str = "enable-crm-merge";
+pub const MERGE_FLAG: feature_flags_core::Flag = feature_flags_core::flags::ENABLE_CRM_MERGE;
 
 /// The most records one merge folds into the one that stays. The merge holds
 /// the team's exclusive email-privacy lock while it runs, so it stays small.

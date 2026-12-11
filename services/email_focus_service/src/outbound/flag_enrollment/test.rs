@@ -18,7 +18,7 @@ async fn each_owner_is_enrolled_by_their_own_flag_and_a_failed_read_is_an_error(
     flags.set(
         ada.clone(),
         Ok(FlagSnapshot::new([(
-            EMAIL_FOCUS_FLAG.to_owned(),
+            EMAIL_FOCUS_FLAG.into(),
             FlagValue::Boolean(true),
         )])),
     );
@@ -71,7 +71,7 @@ mod with_posthog_and_the_database {
         Mock::given(method("GET"))
             .and(path("/flags/definitions"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"flags": [{
-                "key": EMAIL_FOCUS_FLAG, "active": true,
+                "key": EMAIL_FOCUS_FLAG.key(), "active": true,
                 "filters": {"groups": [{"properties": [
                     {"key": "email", "type": "person", "operator": "icontains", "value": "@acme.example"},
                     {"key": "environment", "type": "person", "operator": "exact", "value": ["prod"]},
@@ -94,6 +94,7 @@ mod with_posthog_and_the_database {
                     "test-secret-key".to_owned(),
                     &[EMAIL_FOCUS_FLAG],
                     Duration::from_secs(2),
+                    feature_flags_core::FlagRefresh::default(),
                     Environment::Production,
                 )
                 .unwrap(),
@@ -140,7 +141,7 @@ mod with_posthog_and_the_database {
         Mock::given(method("GET"))
             .and(path("/flags/definitions"))
             .respond_with(ResponseTemplate::new(200).set_body_json(json!({"flags": [{
-                "key": EMAIL_FOCUS_FLAG, "active": true,
+                "key": EMAIL_FOCUS_FLAG.key(), "active": true,
                 "filters": {"groups": [{"properties": [
                     {"key": "email", "type": "person", "operator": "exact", "value": [email]},
                 ], "rollout_percentage": 100}]},
@@ -168,6 +169,7 @@ mod with_posthog_and_the_database {
                     "test-secret-key".to_owned(),
                     &[EMAIL_FOCUS_FLAG],
                     Duration::from_secs(2),
+                    feature_flags_core::FlagRefresh::default(),
                     Environment::Production,
                 )
                 .unwrap(),

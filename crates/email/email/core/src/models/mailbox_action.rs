@@ -13,7 +13,8 @@ use uuid::Uuid;
 pub const MAX_MAILBOX_COMMAND_TARGETS: usize = 64;
 
 /// Backend rollout key; missing or unreadable evaluations keep chunking off.
-pub const MAILBOX_ACTION_CHUNKS_FLAG: &str = "enable-mailbox-action-chunks";
+pub const MAILBOX_ACTION_CHUNKS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_MAILBOX_ACTION_CHUNKS;
 /// Shared service identity used by flag-aware organization-action writers.
 pub const MAILBOX_ACTION_FLAGS_CONTEXT: &str = "email-mailbox-actions";
 

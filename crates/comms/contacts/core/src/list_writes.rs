@@ -6,8 +6,7 @@
 
 use crate::models::{list::InboxSource, messages::ContactConnection};
 use crate::ports::{ContactListIngress, ContactsIngress};
-use feature_flags_core::{ServiceContext, ServiceFeatureFlags};
-use macro_env::Environment;
+use feature_flags_core::{FlagRefresh, ServiceContext, ServiceFeatureFlags};
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use std::collections::HashSet;
@@ -19,38 +18,41 @@ use tokio::time::Instant;
 mod test;
 
 /// The PostHog flag that turns list-aware directory messages on.
-pub const CONTACT_LIST_WRITES_FLAG: &str = "contacts-list-writes";
+pub const CONTACT_LIST_WRITES_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::CONTACTS_LIST_WRITES;
 
 /// The stable distinct id the flag is evaluated for, in every service that
 /// produces directory changes, so the rollout is one global decision.
 pub const CONTACT_LIST_WRITES_CONTEXT: ServiceContext = ServiceContext::new("contacts-list-writes");
 
-/// How long one read of the flag is used, so a busy producer reads it about
-/// once a minute rather than once per event.
+/// How long one read of the flag is used, unless a [`FlagRefresh`] says
+/// otherwise, so a busy producer reads it about once a minute rather than
+/// once per event.
 const FLAG_TTL: Duration = Duration::from_secs(60);
 
 /// Whether list-aware directory messages are sent.
 pub enum ContactListWrites<F> {
-    /// The same answer always: on in a local stack, off without flags.
-    Fixed(bool),
+    /// Off: a host without flags.
+    Off,
     /// Read from the flag, cached for a minute. A failed or missing read is off.
     Flag {
         /// The service flag evaluator.
         flags: F,
+        /// How long one read is used.
+        ttl: Duration,
         /// The last read and when it was made.
         last: Mutex<Option<(Instant, bool)>>,
     },
 }
 
 impl<F: ServiceFeatureFlags> ContactListWrites<F> {
-    /// On in a local stack, which has no PostHog project; elsewhere read from
-    /// `flags`, and off without them.
-    pub fn new(environment: Environment, flags: Option<F>) -> Self {
-        match (environment, flags) {
-            (Environment::Local, _) => Self::Fixed(true),
-            (_, None) => Self::Fixed(false),
-            (_, Some(flags)) => Self::Flag {
+    /// Read from `flags`, re-read as `refresh` says; off without them.
+    pub fn new(flags: Option<F>, refresh: FlagRefresh) -> Self {
+        match flags {
+            None => Self::Off,
+            Some(flags) => Self::Flag {
                 flags,
+                ttl: refresh.or(FLAG_TTL),
                 last: Mutex::new(None),
             },
         }
@@ -58,14 +60,14 @@ impl<F: ServiceFeatureFlags> ContactListWrites<F> {
 
     /// Whether to send list-aware messages now.
     pub async fn enabled(&self) -> bool {
-        let (flags, last) = match self {
-            Self::Fixed(enabled) => return *enabled,
-            Self::Flag { flags, last } => (flags, last),
+        let (flags, ttl, last) = match self {
+            Self::Off => return false,
+            Self::Flag { flags, ttl, last } => (flags, ttl, last),
         };
         // Held across the read, so concurrent events wait for one read.
         let mut last = last.lock().await;
         if let Some((at, enabled)) = *last
-            && at.elapsed() < FLAG_TTL
+            && at.elapsed() < *ttl
         {
             return enabled;
         }
@@ -79,7 +81,7 @@ impl<F: ServiceFeatureFlags> ContactListWrites<F> {
 #[tracing::instrument(
     name = "contacts.list_writes_flag.read",
     skip_all,
-    fields(feature_flag.key = CONTACT_LIST_WRITES_FLAG, feature_flag.enabled = tracing::field::Empty)
+    fields(feature_flag.key = CONTACT_LIST_WRITES_FLAG.key(), feature_flag.enabled = tracing::field::Empty)
 )]
 async fn read<F: ServiceFeatureFlags>(flags: &F) -> bool {
     let enabled = match flags.load_service(CONTACT_LIST_WRITES_CONTEXT).await {

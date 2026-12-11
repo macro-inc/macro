@@ -93,7 +93,7 @@ struct Flags(bool);
 impl FeatureFlags for Flags {
     async fn load(&self, _: &MacroUserIdStr<'_>) -> Result<FlagSnapshot, Report> {
         Ok(FlagSnapshot::new([(
-            AGENT_TEAMMATES_FLAG.to_owned(),
+            AGENT_TEAMMATES_FLAG.into(),
             FlagValue::Boolean(self.0),
         )]))
     }

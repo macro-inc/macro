@@ -8,7 +8,7 @@ a failed load returns `Err`, leaving fallback policy to the caller.
 Tests enable the `test-utils` feature on `feature_flags_core` to use the in-memory loader.
 
 ```rust
-use feature_flags_core::{FeatureFlags, FlagSnapshot, FlagValue};
+use feature_flags_core::{FeatureFlags, FlagSnapshot, FlagValue, flags};
 use feature_flags_core::fake::FakeFeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 
@@ -16,16 +16,41 @@ use macro_user_id::user_id::MacroUserIdStr;
 let user_id = MacroUserIdStr::parse_from_str("macro|person@example.com")?;
 let mut feature_flags = FakeFeatureFlags::default();
 feature_flags.set(user_id.clone(), Ok(FlagSnapshot::new([
-    ("agent-code-mode".into(), FlagValue::Boolean(true)),
-    ("layout".into(), FlagValue::Variant("compact".into())),
+    (flags::ENABLE_ACTIVITY_FEED.key().into(), FlagValue::Boolean(true)),
 ])));
-let flags = feature_flags.load(&user_id).await?;
-assert!(flags.is_enabled("agent-code-mode"));
-assert_eq!(flags.variant("layout"), Some("compact"));
-assert_eq!(flags.get("missing"), None);
+let snapshot = feature_flags.load(&user_id).await?;
+assert!(snapshot.is_enabled(flags::ENABLE_ACTIVITY_FEED));
+assert_eq!(snapshot.get(flags::ENABLE_TIME_TRACKING), None);
 # Ok(())
 # }
 ```
+
+## Declared flags
+
+Every flag is declared in the repository's `feature-flags.json`
+(description, local default, optional hosted-dev fallback; flagPig seeds it).
+Reads take a `Flag` (`FlagSnapshot::is_enabled`, `variant`, `get`,
+`DefaultOffFlag::key`, `LocalFeatureFlags::new`), and the only `Flag`s are
+the consts in `feature_flags_core::flags`, which `core/build.rs` generates
+from that file, one per key: `enable-activity-feed` is
+`flags::ENABLE_ACTIVITY_FEED`. Reading an undeclared flag is a compile error;
+there is no run-time check. Cargo reruns the build script when the file
+changes, and the script refuses a malformed file (unsorted or repeated keys,
+a key that isn't kebab-case, an empty description, an unknown field).
+
+A const holds only its key and `dev` value, so a binary contains the flags it
+reads, never the file. In hosted dev (`Environment::Develop`) the readers
+(`FeatureFlagsClient`, `LocalFeatureFlags`) mark each snapshot
+`in_hosted_dev`, and `dev` is a fallback: a flag PostHog's answer doesn't
+include at all (no such PostHog flag) reads its `dev` value; a flag PostHog
+answers, on or off, reads PostHog's answer. So turning a flag off in PostHog
+turns it off for hosted dev's services. (The web app's development builds
+differ: there `dev` wins over PostHog; see the `feature-flags` skill.) Local
+stacks and production never read `dev`.
+
+Fakes and tests build snapshots keyed by `flag.key()`. `Flag::undeclared`
+(feature `test-utils`) makes a flag the file doesn't declare, for this
+crate's adapter tests; consumers use the declared consts.
 
 Pass the authenticated user identifier used by frontend PostHog identification.
 Do not substitute an email address, derive a new ID, or share one user's snapshot
@@ -43,10 +68,83 @@ load of the same key for actor cohorts; configure the service context explicitly
 alongside those actors rather than using an owner identity for background work.
 `FakeFeatureFlags::set_service` configures service results independently of users.
 
-`polling::run` refreshes a composition-owned `DefaultOffFlag` every 60 seconds,
-starting with an immediate read. It disables the switch before the first load
-and on missing or failed evaluations; cancellation interrupts an in-flight read.
-The consuming service owns the key, stable context and synchronous setter.
+`polling::run` refreshes a composition-owned `DefaultOffFlag` every 60 seconds
+(or the `FlagRefresh` interval), starting with an immediate read. It disables
+the switch before the first load and on missing or failed evaluations;
+cancellation interrupts an in-flight read. The consuming service owns the key,
+stable context and synchronous setter.
+
+## Configuration
+
+No configuration is loaded from the environment by this crate. Each service
+declares two fields in its own `MacroConfig`, loaded once at startup with the
+rest of its config:
+
+- `FEATURE_FLAGS_SOURCE` (`feature_flags_outbound::FlagsSource`, with
+  `#[macro_config_default(FlagsSource::PostHog)]`): `posthog` (unset, every
+  deployed config; origin `service_urls::PosthogUrl`) or `flagpig` (local
+  stacks; origin `service_urls::FlagPigUrl`). flagPig is refused in every
+  environment but `local`.
+- `FEATURE_FLAGS_REFRESH_SECS` (`Option<NonZeroU64>`): how often polled and
+  cached flags are re-read. Unset, as in every deployed environment, each
+  reader keeps its own interval (`FlagRefresh::or(default)`); local stacks set
+  2 seconds so a flag changed in flagPig shows without a restart.
+
+The composition root turns them and its `environment` into one `FlagSettings`
+(which reads the typed URLs itself), builds every reader from it, and passes `settings.refresh()`
+to every poller, the local evaluation adapter and each consumer's TTL cache.
+
+## One reader, chosen by config
+
+Consumers stay generic over `FeatureFlags` / `ServiceFeatureFlags`. A
+composition root builds its reader with one constructor and never decides a
+flag by environment:
+
+```rust,no_run
+use feature_flags_outbound::{FeatureFlagsClient, FlagSettings, FlagsSource, Reader};
+use macro_env::Environment;
+use std::time::Duration;
+
+# fn example() -> Result<(), rootcause::Report> {
+// In a service: its config's `FEATURE_FLAGS_SOURCE`, `FEATURE_FLAGS_REFRESH_SECS`
+// and environment. The origins come from `PosthogUrl` and `FlagPigUrl`.
+let settings = FlagSettings::new(
+    FlagsSource::FlagPig,
+    None, // FEATURE_FLAGS_REFRESH_SECS unset
+    Environment::Local,
+)?;
+let flags = FeatureFlagsClient::optional(
+    &settings,
+    None, // flagPig needs no PostHog key
+    Duration::from_secs(3),
+)?;
+assert!(matches!(flags.map(|flags| flags.reader().clone()), Some(Reader::FlagPig(_))));
+# Ok(())
+# }
+```
+
+Each load is one `feature_flags.load` span (fields `source`, `flags`, and
+`context` for a service load); don't wrap the client in a type that only adds
+a span. With PostHog and no key, `optional` returns `None` and the caller's
+flags are off; `new` requires the key (see below for which hosts use which). Email focus's local evaluation has the same
+choice behind `LocalFeatureFlags::new`.
+
+## A missing PostHog key
+
+`FeatureFlagsClient::new` requires the project key: use it in every host whose
+Doppler `dev` and `prd` configs have `POSTHOG_API_KEY` (authentication,
+contacts, document storage, email, email focus, event stream, notification,
+the agent harness). `FeatureFlagsClient::optional` (a blank or missing key:
+no client, flags read off) is for hosts without one: the agent schedule
+worker, the tools built into the MCP server (`agent_tools`), and the
+`backfill_contacts` operator CLI. Each optional call site says why.
+
+## flagPig adapter
+
+`FlagPigFeatureFlags` reads the local stack's flagPig (`tooling/flagpig`):
+each load is one `GET /api/flags` (`{"flags": {key: bool}}`), the same answer
+for every user and service context. flagPig lists exactly the declared flags;
+a key it doesn't list is missing (off).
 
 ## PostHog adapter
 
@@ -70,8 +168,9 @@ let feature_flags = PostHogFeatureFlags::new(
 
 The constructor rejects blank keys, zero timeouts, and hosts with credentials,
 paths, queries, or fragments. There is no silently disabled configuration. HTTP
-is accepted for local tests/self-hosting; production should use HTTPS. No
-configuration is loaded from the environment by this crate.
+is accepted for local tests/self-hosting; production should use HTTPS. The
+adapter reads no configuration itself; `FeatureFlagsClient` passes it the
+origin from `PosthogUrl`.
 
 Each load makes one POST to `/flags/?v=2` with the project token and exact Macro
 user ID. `evaluation_runtime: "server"` requests server/all-runtime flags;
@@ -114,7 +213,8 @@ checks a flag too often to pay for a remote load each time (the email focus
 worker checks an owner per email event). It polls
 `GET /flags/definitions?token=<project key>` with a project secret key
 (`Authorization: Bearer`) at most every 5 minutes, sending the last `ETag` so an
-unchanged poll is a `304`; a failed poll is retried after 30 seconds. A `401`
+unchanged poll is a `304`; a failed poll is retried after 30 seconds. A
+`FlagRefresh` replaces both intervals. A `401`
 or `402` (revoked key, quota) drops the definitions at once. Each poll is a
 `feature_flags.definitions_poll` span, and a named flag absent from the
 definitions is logged.
@@ -129,8 +229,9 @@ let feature_flags = PostHogLocalFeatureFlags::new(
     "https://us.i.posthog.com",
     "injected-project-token",
     "injected-secret-key".to_owned(),
-    &["enable-email-focus"],
+    &[feature_flags_core::flags::ENABLE_EMAIL_FOCUS],
     Duration::from_secs(10), // Bounds each poll.
+    feature_flags_core::FlagRefresh::default(), // Each poller's own interval.
     Environment::Develop,
 )?;
 # Ok(())

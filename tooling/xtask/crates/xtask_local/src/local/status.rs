@@ -37,7 +37,8 @@ pub fn run(instance: &Instance) -> Result<()> {
         "  {}",
         dim.apply_to("endpoints (● listening / ○ not answering)")
     );
-    for (label, url, port) in summary::endpoint_rows(instance) {
+    let runs_flagpig = super::flagpig::running(instance);
+    for (label, url, port) in summary::endpoint_rows(instance, runs_flagpig) {
         let dot = if listening(port) { &up } else { &down };
         println!(
             "  {dot} {}{}",

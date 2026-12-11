@@ -67,6 +67,7 @@ pub async fn build_tool_service_context(
         // one), and the email tools cannot look up send-as aliases.
         None,
         email_core::senders::UnavailableEmailSenderProvider,
+        &config.flags,
         Arc::new(UnavailableSearch),
     )
     .await

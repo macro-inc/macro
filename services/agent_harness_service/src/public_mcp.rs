@@ -84,7 +84,7 @@ pub async fn router(
         ),
         rollout,
     ));
-    let analytics = build_analytics(config, db);
+    let analytics = build_analytics(config, service_urls::PosthogUrl::new()?, db);
     let item_base_url = service_urls::AppServiceUrl::new()?.to_string();
     let static_file_base_url =
         url::Url::parse(service_urls::StaticFileServiceUrl::new()?.as_ref())?;
@@ -275,20 +275,16 @@ async fn build_auth_proxy(
     Ok((auth_proxy, backfill))
 }
 
-/// PostHog MCP analytics when `POSTHOG_API_KEY` is set; otherwise disabled.
-fn build_analytics(config: &Config, db: sqlx::PgPool) -> McpAnalytics {
-    let Some(api_key) = config.posthog_api_key.value() else {
-        tracing::info!("POSTHOG_API_KEY unset; MCP analytics disabled");
-        return McpAnalytics::disabled();
-    };
+/// PostHog MCP analytics.
+fn build_analytics(
+    config: &Config,
+    url: service_urls::PosthogUrl,
+    db: sqlx::PgPool,
+) -> McpAnalytics {
     let client = AnalyticsClient::new(AnalyticsClientConfig {
         posthog: Some(PostHogConfig {
-            api_key: api_key.to_owned(),
-            host: config
-                .posthog_host
-                .value()
-                .unwrap_or("https://us.i.posthog.com")
-                .to_owned(),
+            api_key: config.posthog_api_key.as_ref().to_owned(),
+            host: url,
         }),
         ..AnalyticsClientConfig::default()
     });

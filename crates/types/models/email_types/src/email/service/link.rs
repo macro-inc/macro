@@ -52,9 +52,6 @@ impl Link {
     }
 }
 
-/// User rollout shared by the chooser and IMAP account enrollment.
-pub const IMAP_CONNECTIONS_FLAG: &str = "enable-imap-connections";
-
 #[derive(Debug, Clone, Copy, ToSchema, Serialize, Deserialize, PartialEq, Eq)]
 pub enum UserProvider {
     Gmail,

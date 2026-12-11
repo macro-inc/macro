@@ -31,6 +31,11 @@ import { samplingKey, samplingRates, telemetryEnvironment } from './sampling';
 import { startTypingBurstTelemetry } from './typing-burst';
 import { initializeUiOperationTelemetry } from './ui-operation';
 
+/**
+ * Whether this page exports browser telemetry. `VITE_ENABLE_BROWSER_OTEL` is a
+ * build switch for tooling (the Android benchmark, `just run_local --traces`)
+ * and wins; otherwise the `enable-browser-otel` flag decides.
+ */
 async function browserTelemetryEnabled(hasExporter: boolean): Promise<boolean> {
   const override = import.meta.env.VITE_ENABLE_BROWSER_OTEL;
 
@@ -39,12 +44,13 @@ async function browserTelemetryEnabled(hasExporter: boolean): Promise<boolean> {
 
   if (import.meta.hot) return hasExporter;
 
-  if (!import.meta.env.VITE_POSTHOG_API_KEY) return false;
-
-  const { analytics } = await import('@app/lib/analytics');
+  const { featureFlagSource } = await import('@app/lib/feature-flags/source');
+  const flags = featureFlagSource();
   const flag = 'enable-browser-otel';
-  const current = analytics.posthog.isFeatureEnabled(flag);
+  const current = flags.read(flag);
   if (current !== undefined) return current;
+  // No answer will come: PostHog never started, or the source is down.
+  if (flags.unreachable()) return false;
 
   return new Promise((resolve) => {
     let unsubscribe: (() => void) | undefined;
@@ -58,11 +64,8 @@ async function browserTelemetryEnabled(hasExporter: boolean): Promise<boolean> {
       resolve(enabled);
     };
 
-    unsubscribe = analytics.posthog.onFeatureFlags((_flags, _variants, ctx) => {
-      finish(
-        !ctx?.errorsLoading &&
-          (analytics.posthog.isFeatureEnabled(flag) ?? false)
-      );
+    unsubscribe = flags.subscribe(() => {
+      finish(!flags.unreachable() && (flags.read(flag) ?? false));
     });
 
     if (settled) unsubscribe();

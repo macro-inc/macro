@@ -10,7 +10,6 @@ schema = ["dep:utoipa"]
 [dependencies]
 chrono = { workspace = true }
 feature_flags_core = { workspace = true }
-macro_env = { workspace = true }
 strum = { workspace = true }
 tokio = { workspace = true }
 macro_user_id = { workspace = true }

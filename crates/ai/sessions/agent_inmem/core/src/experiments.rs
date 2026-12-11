@@ -18,11 +18,15 @@ use macro_user_id::user_id::MacroUserIdStr;
 #[cfg(test)]
 mod test;
 
-/// PostHog key controlling top-level subagent delegation.
-pub const SUBAGENT_ORCHESTRATOR_FLAG: &str = "subagent-orchestrator";
+/// PostHog flag controlling top-level subagent delegation.
+pub const SUBAGENT_ORCHESTRATOR_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::SUBAGENT_ORCHESTRATOR;
 
 /// PostHog key controlling automatic skill routing and SDK entity routing.
-pub const AUTO_SKILLS_FLAG: &str = "auto-skills";
+pub const AUTO_SKILLS_FLAG: feature_flags_core::Flag = feature_flags_core::flags::AUTO_SKILLS;
+/// PostHog flag guiding the first subagent delegation toward SDK discovery.
+pub const FIRST_DELEGATE_GUIDANCE_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::EXPERIMENT_SUBAGENT_FIRST_DELEGATE_GUIDANCE;
 
 /// Experimental capabilities active for one in-memory agent session.
 ///
@@ -73,7 +77,12 @@ impl AgentExperiments {
                 defaults.entity_routing,
                 overrides.entity_routing,
             ),
-            first_delegate_sdk_guidance: overrides.first_delegate_sdk_guidance.unwrap_or(false),
+            first_delegate_sdk_guidance: eval_flag(
+                snapshot,
+                FIRST_DELEGATE_GUIDANCE_FLAG,
+                false,
+                overrides.first_delegate_sdk_guidance,
+            ),
         }
     }
 
@@ -95,7 +104,7 @@ impl AgentExperiments {
 
 fn eval_flag(
     snapshot: &FlagSnapshot,
-    key: &str,
+    key: feature_flags_core::Flag,
     default: bool,
     override_value: Option<bool>,
 ) -> bool {

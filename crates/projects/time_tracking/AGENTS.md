@@ -16,7 +16,7 @@ Entry and timer rules are one constant or function each in
 - The client chooses an entry's day (a timer's start in the stopping device's
   zone); never derive it on read.
 - Writes need `enable-time-tracking` (a failed flag load is off); reports and
-  entry lists answer with it off. Only the local environment is always on.
+  entry lists answer with it off.
 - Tools mint the requesting user's receipt, never a bot's.
 - Events carry the new total, never the note. Consumers start at the latest
   offset: events published before a consumer sees the topic get no live patch

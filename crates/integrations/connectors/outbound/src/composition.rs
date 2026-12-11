@@ -55,7 +55,7 @@ use connectors_core::ports::{
     HostedAppsReader, OverlayCatalog, RolloutFlagReader, RolloutFlags, ServerDirectory, Source,
     SourceKind,
 };
-use feature_flags_outbound::posthog::PostHogFeatureFlags;
+use feature_flags_outbound::FeatureFlagsClient;
 use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
@@ -63,7 +63,6 @@ use rootcause::Report;
 use rootcause::compat::IntoRootcause as _;
 use sqlx::PgPool;
 use std::sync::Arc;
-use std::time::Duration;
 use url::Url;
 
 #[cfg(test)]
@@ -94,9 +93,6 @@ pub use crate::pipedream::api::{
 };
 pub use connectors_core::models::ClientJwks;
 
-/// How long one read of the rollout flag may take before it counts as off.
-const FLAG_READ_TIMEOUT: Duration = Duration::from_secs(3);
-
 /// What [`build`] needs from the process's configuration.
 pub struct ConnectorsConfig {
     /// Where this process runs: which addresses user servers may resolve
@@ -126,32 +122,15 @@ pub struct ConnectorsConfig {
     /// OAuth clients (`CONNECTOR_CLIENT_ID`). Without it, nobody is on
     /// ConnectV2, whatever the flag says.
     pub connector: Option<ConnectorConfig>,
-    /// The flag provider, when this process has its key. Without one,
-    /// nobody is on ConnectV2.
-    pub feature_flags: Option<FeatureFlagsConfig>,
-    /// A local stack's switch putting every user on ConnectV2, PostHog
-    /// unread. Refused outside [`Environment::Local`].
-    pub connect_v2_local_rollout: bool,
-    /// A local stack's switch putting every user on the `nango` flag,
-    /// PostHog unread. It counts only beside ConnectV2 and with Nango's key.
-    /// Refused outside [`Environment::Local`].
-    pub nango_local_rollout: bool,
-    /// A local stack's switch putting every user on the `composio` flag,
-    /// PostHog unread. It counts only beside ConnectV2 and with Composio's
-    /// key. Refused outside [`Environment::Local`].
-    pub composio_local_rollout: bool,
+    /// The flag reader, when this process has one (PostHog without a key
+    /// has none). Without one, nobody is on ConnectV2.
+    pub feature_flags: Option<FeatureFlagsClient>,
+    /// How often the cached flag answers are re-read.
+    pub flag_refresh: feature_flags_core::FlagRefresh,
     /// The public keys this process publishes as the connector's client
     /// (`GET /connectors/jwks.json`), read at startup; `None` publishes
     /// nothing (the route answers 404).
     pub client_jwks: Option<ClientJwks>,
-}
-
-/// The PostHog project the rollout flag is read from.
-pub struct FeatureFlagsConfig {
-    /// The project's regional ingestion origin.
-    pub host: String,
-    /// The project token.
-    pub api_key: String,
 }
 
 /// Pipedream's client settings, and where it reports connect-flow outcomes.
@@ -357,22 +336,14 @@ pub fn compose<Auth: ProviderTokens + AccountLinks>(
         .transpose()?;
     let composio_apps = composio.as_ref().map(|(_, apps)| Arc::clone(apps));
 
-    let posthog = config
-        .feature_flags
-        .map(|flags| {
-            PostHogFeatureFlags::new(
-                &flags.host,
-                flags.api_key,
-                FLAG_READ_TIMEOUT,
-                config.environment,
-            )
-        })
-        .transpose()?;
+    let posthog = config.feature_flags.clone();
     // The Pipedream outage switch reads PostHog whether or not the
     // connector is configured; the catalog and the Pipedream source share
     // it.
-    let outage: Arc<dyn PipedreamOutage> =
-        Arc::new(CachedPipedreamOutageFlag::new(posthog.clone()));
+    let outage: Arc<dyn PipedreamOutage> = Arc::new(CachedPipedreamOutageFlag::new(
+        posthog.clone(),
+        config.flag_refresh,
+    ));
 
     let mut sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
     if let Some(client) = &pipedream {
@@ -399,28 +370,11 @@ pub fn compose<Auth: ProviderTokens + AccountLinks>(
     // The rollout flag. A process without the connector reads nobody as on,
     // so a flag set before the connector's config is in place takes nothing
     // away.
-    if config.connect_v2_local_rollout && !matches!(config.environment, Environment::Local) {
-        return Err(rootcause::report!(
-            "the local ConnectV2 rollout is for local stacks only"
-        ));
-    }
-    if config.nango_local_rollout && !matches!(config.environment, Environment::Local) {
-        return Err(rootcause::report!(
-            "the local Nango rollout is for local stacks only"
-        ));
-    }
-    if config.composio_local_rollout && !matches!(config.environment, Environment::Local) {
-        return Err(rootcause::report!(
-            "the local Composio rollout is for local stacks only"
-        ));
-    }
     let flags = connector.as_ref().and(posthog);
-    let flag = SharedFlag(Arc::new(
-        CachedRolloutFlags::new(flags)
-            .everyone_on_connect_v2(config.connect_v2_local_rollout && connector.is_some())
-            .everyone_on_nango(config.nango_local_rollout && connector.is_some())
-            .everyone_on_composio(config.composio_local_rollout && connector.is_some()),
-    ));
+    let flag = SharedFlag(Arc::new(CachedRolloutFlags::new(
+        flags,
+        config.flag_refresh,
+    )));
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
     let native_directory = Arc::new(NativeAppDirectory::new(
@@ -504,7 +458,7 @@ impl OverlayCatalog for SharedOverlays {
 /// One rollout flag and its per-user cache, read by the services and the
 /// catalog.
 #[derive(Clone)]
-struct SharedFlag(Arc<CachedRolloutFlags<PostHogFeatureFlags>>);
+struct SharedFlag(Arc<CachedRolloutFlags<FeatureFlagsClient>>);
 
 impl RolloutFlagReader for SharedFlag {
     async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<RolloutFlags, Report> {

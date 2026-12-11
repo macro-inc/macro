@@ -44,3 +44,16 @@ export function localDevServer(
     ),
   };
 }
+
+/**
+ * The line the dev server prints under its URLs: where this build's flags are
+ * flipped. A local stack's flagPig dashboard sits behind the stack's proxy;
+ * without one, flagPig's own port (`SERVER_HOSTS.flagpig`).
+ */
+export function featureFlagsLine(env: Record<string, string | undefined>): string {
+  if (env.VITE_FEATURE_FLAGS_SOURCE !== 'flagpig') return 'feature flags: PostHog';
+
+  const proxy = env.MACRO_LOCAL_BACKEND_PROXY;
+  const dashboard = proxy ? `${proxy}/flagpig/` : 'http://localhost:8486/';
+  return `feature flags: ${dashboard}`;
+}

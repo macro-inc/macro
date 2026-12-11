@@ -522,8 +522,8 @@ An existing Macro call can keep its schedule during point metadata edits; adding
 a new Macro call requires giving the event a duration first.
 
 Calendar reads come from the local GraphQL cache when `enable-graphql-calendar`
-is on (PostHog in production, on by default in dev; set `VITE_ENABLE_GRAPHQL_CALENDAR=false` to test reads
-without the cache). A viewport read without the cache (the flag off, no cache host,
+is on (PostHog in deployed builds; locally, turn it off in the stack's flagPig
+dashboard to test reads without the cache). A viewport read without the cache (the flag off, no cache host,
 an older native engine, or a direct read past the deadline) asks the server's
 GraphQL `CalendarOccurrences` through the fetch-only client, which writes nothing
 to the cache (`fetchUncached` in `calendar/graphql/network.ts`). The web app

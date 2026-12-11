@@ -15,6 +15,7 @@ fn stack_state_roundtrips() {
         preview_ssh_host: None,
         traces_enabled: false,
         computers: Some(Fleet::Docker),
+        flags: Some(FlagsSource::Posthog),
     };
     let json = serde_json::to_string(&state).unwrap();
     let back: StackState = serde_json::from_str(&json).unwrap();
@@ -22,6 +23,11 @@ fn stack_state_roundtrips() {
     assert_eq!(back.frontend, "static");
     assert_eq!(back.binaries_dir, Some(PathBuf::from("/tmp/binaries")));
     assert_eq!(back.computers, Some(Fleet::Docker));
+    assert_eq!(back.flags(Mode::Local, None).unwrap(), FlagsSource::Posthog);
+    assert_eq!(
+        back.flags(Mode::Local, Some(FlagsSource::Flagpig)).unwrap(),
+        FlagsSource::Flagpig
+    );
     assert!(mode_from_label(&back.mode).is_ok());
     assert!(mode_from_label("nonsense").is_err());
 }
@@ -34,6 +40,10 @@ fn legacy_stack_state_has_no_binaries_dir() {
     assert_eq!(state.computers, None);
     let instance = Instance::derive(Some("legacy-state"), None).unwrap();
     assert_eq!(state.computers(Mode::Local, &instance).fleet(), Fleet::Off);
+    assert_eq!(
+        state.flags(Mode::Local, None).unwrap(),
+        FlagsSource::Flagpig
+    );
 }
 
 #[test]
@@ -53,6 +63,7 @@ fn clearing_state_invalidates_a_previous_headless_stack() {
             preview_ssh_host: None,
             traces_enabled: true,
             computers: None,
+            flags: None,
         },
     )
     .unwrap();

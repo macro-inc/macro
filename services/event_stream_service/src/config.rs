@@ -3,18 +3,13 @@
 use datastore_env_vars::{DatabaseUrl, RedisUri};
 use macro_auth::InternalApiKey;
 use macro_env::Environment;
-use macro_env_var::{env_vars, maybe_env_vars};
+use macro_env_var::env_vars;
 
 env_vars! {
     /// Comma-separated Kafka bootstrap servers.
     pub struct KafkaBrokers;
     /// PostHog project key for the stream-switch flags.
     pub struct PosthogApiKey;
-}
-
-maybe_env_vars! {
-    /// PostHog host; PostHog's US origin when unset.
-    pub struct PosthogHost;
 }
 
 /// Everything the event stream service reads from its environment.
@@ -38,6 +33,11 @@ pub struct Config {
     pub internal_api_key: InternalApiKey,
     /// PostHog project key.
     pub posthog_api_key: PosthogApiKey,
-    /// PostHog host (optional).
-    pub posthog_host: PosthogHost,
+    /// Where feature flags come from (`FEATURE_FLAGS_SOURCE`): `posthog`
+    /// (unset, every deployed config) or `flagpig` (local stacks only).
+    #[macro_config_default(feature_flags_outbound::FlagsSource::PostHog)]
+    pub feature_flags_source: feature_flags_outbound::FlagsSource,
+    /// Seconds between re-reads of polled and cached flags
+    /// (`FEATURE_FLAGS_REFRESH_SECS`); unset keeps each reader's own interval.
+    pub feature_flags_refresh_secs: Option<std::num::NonZeroU64>,
 }

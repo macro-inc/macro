@@ -97,7 +97,8 @@ async fn providers_offer_outlook_only_when_the_switch_and_the_users_flag_allow()
             false,
         ),
         (true, true, Err("PostHog unreachable".to_owned()), false),
-        (true, false, Err("never loaded".to_owned()), true),
+        // No flag reader: closed, whatever the switch says.
+        (true, false, Err("never loaded".to_owned()), false),
         (
             false,
             true,
@@ -116,8 +117,12 @@ async fn providers_offer_outlook_only_when_the_switch_and_the_users_flag_allow()
             MockMicrosoftIdentityProvider::new(),
             Arc::new(MockMicrosoftTokenCipher::new()),
         )
-        .with_connections_enabled(switch)
-        .with_feature_flags(configured.then_some(flags));
+        .with_connections_enabled(switch);
+        let service = if configured {
+            service.with_feature_flags(flags)
+        } else {
+            service
+        };
         let providers = connection_providers(
             Some(&service),
             &user,
@@ -146,7 +151,9 @@ async fn an_imap_offer_is_independent_of_microsoft_consent() {
     flags.set(
         user.clone(),
         Ok(FlagSnapshot::new([(
-            email_types::service::link::IMAP_CONNECTIONS_FLAG.into(),
+            feature_flags_core::flags::ENABLE_IMAP_CONNECTIONS
+                .key()
+                .into(),
             FlagValue::Boolean(true),
         )])),
     );
@@ -193,7 +200,7 @@ async fn flagged_off_user_gets_404_for_a_new_link_but_can_reconnect() {
     );
     let service =
         MicrosoftAuthService::new(repo, provider, Arc::new(MockMicrosoftTokenCipher::new()))
-            .with_feature_flags(Some(flags));
+            .with_feature_flags(flags);
 
     let refused = start_outlook_link(
         &service,

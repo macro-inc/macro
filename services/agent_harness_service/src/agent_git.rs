@@ -68,7 +68,7 @@ pub(crate) async fn router<Auth, Voices>(
     pool: PgPool,
     authorization: MacroAuthorizationState<Auth>,
     git_tasks: TaskTracker,
-    feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    feature_flags: Option<feature_flags_outbound::FeatureFlagsClient>,
     voices: Voices,
 ) -> anyhow::Result<Router>
 where

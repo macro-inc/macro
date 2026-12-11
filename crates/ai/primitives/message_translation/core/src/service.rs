@@ -156,7 +156,8 @@ pub trait TextMasking: Send + Sync {
 }
 
 /// The flag key the web client and this service share.
-pub const TRANSLATION_FLAG: &str = "enable-message-translation";
+pub const TRANSLATION_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_MESSAGE_TRANSLATION;
 
 /// Whether translation is turned on for a user. Fails closed: an adapter
 /// answers `false` when it cannot tell.

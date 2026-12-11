@@ -17,6 +17,7 @@ test-utils = []
 service = ["docx_live", "dep:entity_access_management_core", "dep:foreign_entity_core", "dep:github_pull_requests_core"]
 
 [dependencies]
+feature_flags_core = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 activity_core = { workspace = true, default-features = false }
 agent_attribution = { workspace = true }

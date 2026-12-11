@@ -1,7 +1,7 @@
 # In-app feature tours
 
-Tours are behind the `enable-in-app-tours` PostHog flag, including on the
-local dev server; set `VITE_ENABLE_IN_APP_TOURS=true` to turn them on locally. With it on, desktop views show a
+Tours are behind the `enable-in-app-tours` PostHog flag; turn it on locally in
+the stack's flagPig dashboard. With it on, desktop views show a
 floating feature tour until it is dismissed: Home, Email,
 Documents, Tasks, Channels, Calendar, Customers, Agents, Calls, and Folders. Tours
 are not mounted on narrow screens or primary touch devices, including their videos

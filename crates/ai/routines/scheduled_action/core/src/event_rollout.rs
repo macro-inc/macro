@@ -10,20 +10,24 @@ use rootcause::Report;
 mod test;
 
 /// PostHog rollout shared with the web app's trigger menu.
-pub const EVENT_ROUTINES_FLAG: &str = "enable-event-routines";
+pub const EVENT_ROUTINES_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_EVENT_ROUTINES;
 
 /// PostHog rollout of the `email.labeled` trigger, on top of
 /// [`EVENT_ROUTINES_FLAG`], shared with the web app's trigger menu.
-pub const EMAIL_LABELED_FLAG: &str = "enable-email-labeled-trigger";
+pub const EMAIL_LABELED_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_EMAIL_LABELED_TRIGGER;
 
 /// PostHog rollout of the `task.due` and `task.starting` triggers, on top
 /// of [`EVENT_ROUTINES_FLAG`], shared with the web app's trigger menu.
-pub const TASK_DATE_TRIGGERS_FLAG: &str = "enable-task-date-triggers";
+pub const TASK_DATE_TRIGGERS_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_TASK_DATE_TRIGGERS;
 
 /// PostHog rollout of sub-routine definitions (a routine's `sub_routines`
 /// and a spawned routine's `inputs`). Replicas older than them refuse a task
 /// holding either, so they are written only once every replica reads them.
-pub const SUB_ROUTINES_FLAG: &str = "enable-routine-sub-routines";
+pub const SUB_ROUTINES_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_ROUTINE_SUB_ROUTINES;
 
 /// Whether a user may save event triggers and have them run.
 pub trait EventRoutineRollout: Send + Sync + 'static {
@@ -77,44 +81,17 @@ impl EventRoutineRollout for EventRoutinesOff {
 }
 
 /// Reads [`EVENT_ROUTINES_FLAG`], [`EMAIL_LABELED_FLAG`] and
-/// [`TASK_DATE_TRIGGERS_FLAG`] for each owner.
+/// [`TASK_DATE_TRIGGERS_FLAG`] for each owner. In hosted dev the trigger
+/// flags read on while PostHog has no such flag (their `dev` value in
+/// `feature-flags.json`); once PostHog has one, PostHog decides.
 #[derive(Debug, Clone)]
 pub struct FlaggedEventRoutines<F> {
     flags: F,
-    email_labels_without_flag: bool,
-    task_dates_without_flag: bool,
-    sub_routines_without_flag: bool,
 }
 
 impl<F> FlaggedEventRoutines<F> {
     pub fn new(flags: F) -> Self {
-        Self {
-            flags,
-            email_labels_without_flag: false,
-            task_dates_without_flag: false,
-            sub_routines_without_flag: false,
-        }
-    }
-
-    /// Whether `email.labeled` is on while PostHog has no such flag: in
-    /// development, before the production rollout is set up.
-    pub fn with_email_labels_without_flag(mut self, enabled: bool) -> Self {
-        self.email_labels_without_flag = enabled;
-        self
-    }
-
-    /// Whether `task.due` and `task.starting` are on while PostHog has no
-    /// such flag: in development, before the production rollout is set up.
-    pub fn with_task_dates_without_flag(mut self, enabled: bool) -> Self {
-        self.task_dates_without_flag = enabled;
-        self
-    }
-
-    /// Whether sub-routines are on while PostHog has no such flag, or can't
-    /// be read: only on a local stack, whose replicas all run the same code.
-    pub fn with_sub_routines_without_flag(mut self, enabled: bool) -> Self {
-        self.sub_routines_without_flag = enabled;
-        self
+        Self { flags }
     }
 }
 
@@ -126,38 +103,21 @@ impl<F: FeatureFlags + 'static> EventRoutineRollout for FlaggedEventRoutines<F> 
 
     #[tracing::instrument(name = "routine.email_labeled_flag", err, skip_all)]
     async fn email_labels_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
-        let snapshot = self.flags.load(user).await?;
-        Ok(match snapshot.get(EMAIL_LABELED_FLAG) {
-            Some(_) => snapshot.is_enabled(EMAIL_LABELED_FLAG),
-            None => self.email_labels_without_flag,
-        })
+        Ok(self.flags.load(user).await?.is_enabled(EMAIL_LABELED_FLAG))
     }
 
     #[tracing::instrument(name = "routine.task_date_triggers_flag", err, skip_all)]
     async fn task_dates_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
-        let snapshot = self.flags.load(user).await?;
-        Ok(match snapshot.get(TASK_DATE_TRIGGERS_FLAG) {
-            Some(_) => snapshot.is_enabled(TASK_DATE_TRIGGERS_FLAG),
-            None => self.task_dates_without_flag,
-        })
+        Ok(self
+            .flags
+            .load(user)
+            .await?
+            .is_enabled(TASK_DATE_TRIGGERS_FLAG))
     }
 
     #[tracing::instrument(name = "routine.sub_routines_flag", err, skip_all)]
     async fn sub_routines_enabled_for(&self, user: &MacroUserIdStr<'_>) -> Result<bool, Report> {
-        let snapshot = match self.flags.load(user).await {
-            Ok(snapshot) => snapshot,
-            // A local stack often has no working PostHog key; its flag
-            // can't be read there, so it reads as unset.
-            Err(error) if self.sub_routines_without_flag => {
-                tracing::debug!(error = %error, "feature flags unavailable; sub-routines on without their flag");
-                return Ok(true);
-            }
-            Err(error) => return Err(error),
-        };
-        Ok(match snapshot.get(SUB_ROUTINES_FLAG) {
-            Some(_) => snapshot.is_enabled(SUB_ROUTINES_FLAG),
-            None => self.sub_routines_without_flag,
-        })
+        Ok(self.flags.load(user).await?.is_enabled(SUB_ROUTINES_FLAG))
     }
 }
 

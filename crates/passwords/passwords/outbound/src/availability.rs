@@ -5,13 +5,10 @@ use passwords_core::{
     models::{Actor, Error},
     ports::Availability,
 };
-use {
-    feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot,
-    feature_flags_core::FlagValue,
-};
+use {feature_flags_core::FeatureFlags, feature_flags_core::FlagSnapshot};
 
 /// Per-user rollout key shared with the web registry.
-pub const PASSWORDS_FLAG: &str = "enable-passwords-v1";
+pub const PASSWORDS_FLAG: feature_flags_core::Flag = feature_flags_core::flags::ENABLE_PASSWORDS_V1;
 /// The agent teammates product flag: agent routes require it with
 /// `PASSWORDS_FLAG`. There is no separate agent vault flag.
 pub use agent_credentials::AGENT_TEAMMATES_FLAG;
@@ -65,19 +62,6 @@ impl<F: FeatureFlags> AgentAvailability for PasswordAvailability<F> {
     }
 }
 
-/// Explicit local-only development snapshot, selected at the composition root.
-pub struct LocalPasswordsFlags;
-impl FeatureFlags for LocalPasswordsFlags {
-    async fn load(
-        &self,
-        _: &macro_user_id::user_id::MacroUserIdStr<'_>,
-    ) -> Result<FlagSnapshot, rootcause::Report> {
-        Ok(FlagSnapshot::new([
-            (PASSWORDS_FLAG.into(), FlagValue::Boolean(true)),
-            (AGENT_TEAMMATES_FLAG.into(), FlagValue::Boolean(true)),
-        ]))
-    }
-}
 #[cfg(test)]
 mod test;
 

@@ -14,7 +14,8 @@ mod test;
 
 /// Remote rollout key; missing/failed evaluations must refuse new activations.
 /// Existing stored policies remain enforced independently of this flag.
-pub const SELECTIVE_EMAIL_CONTRIBUTION_FLAG: &str = "enable-crm-selective-email-contribution";
+pub const SELECTIVE_EMAIL_CONTRIBUTION_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_CRM_SELECTIVE_EMAIL_CONTRIBUTION;
 /// Supported rule format, distinct from the member's policy revision.
 pub const EMAIL_RULE_SCHEMA_VERSION: u16 = 1;
 /// Maximum authoring selectors, checked before resolving live references.

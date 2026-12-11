@@ -102,7 +102,7 @@ async fn asks_only_for_owners_with_draft_reply() {
         .and(path("/flags/definitions"))
         .respond_with(
             ResponseTemplate::new(200).set_body_json(serde_json::json!({"flags": [{
-                "key": DRAFT_REPLY_FLAG, "active": true,
+                "key": DRAFT_REPLY_FLAG.key(), "active": true,
                 "filters": {"groups": [{"properties": [
                     {"key": "email", "type": "person", "operator": "icontains", "value": "@acme.example"},
                 ], "rollout_percentage": 100}]},
@@ -110,15 +110,21 @@ async fn asks_only_for_owners_with_draft_reply() {
         )
         .mount(&posthog)
         .await;
-    let flags = PostHogLocalFeatureFlags::new(
-        &posthog.uri(),
-        "test-project-key",
-        "test-secret-key".to_owned(),
-        &[DRAFT_REPLY_FLAG],
-        Duration::from_secs(2),
+    let flags = LocalFeatureFlags::from_reader(
+        feature_flags_outbound::LocalReader::PostHog(
+            feature_flags_outbound::posthog_local::PostHogLocalFeatureFlags::new(
+                &posthog.uri(),
+                "test-project-key",
+                "test-secret-key".to_owned(),
+                &[DRAFT_REPLY_FLAG],
+                Duration::from_secs(2),
+                feature_flags_core::FlagRefresh::default(),
+                macro_env::Environment::Production,
+            )
+            .unwrap(),
+        ),
         macro_env::Environment::Production,
-    )
-    .unwrap();
+    );
     let drafts = FakeDrafts::default();
     let tracker = TaskTracker::new();
     let ahead = AheadDrafts::new(

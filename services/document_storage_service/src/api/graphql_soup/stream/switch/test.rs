@@ -24,7 +24,7 @@ impl ServiceFeatureFlags for Flags {
         self.reads.fetch_add(1, Ordering::SeqCst);
         match self.answer {
             Ok(Some(enabled)) => Ok(FlagSnapshot::new([(
-                DISABLE_FLAG.to_owned(),
+                DISABLE_FLAG.into(),
                 FlagValue::Boolean(enabled),
             )])),
             Ok(None) => Ok(FlagSnapshot::default()),
@@ -34,14 +34,11 @@ impl ServiceFeatureFlags for Flags {
 }
 
 fn reads(switch: &SyncStreamSwitch<Flags>) -> usize {
-    match switch {
-        SyncStreamSwitch::On => 0,
-        SyncStreamSwitch::Flag { flags, .. } => flags.reads.load(Ordering::SeqCst),
-    }
+    switch.flags.reads.load(Ordering::SeqCst)
 }
 
 fn switch(answer: Result<Option<bool>, ()>) -> SyncStreamSwitch<Flags> {
-    SyncStreamSwitch::new(Environment::Production, Flags::new(answer))
+    SyncStreamSwitch::new(Flags::new(answer), FlagRefresh::default())
 }
 
 #[tokio::test]
@@ -54,13 +51,6 @@ async fn the_flag_turns_streams_off() {
 #[tokio::test]
 async fn streams_stay_on_when_the_flag_cannot_be_read() {
     assert!(!switch(Err(())).disabled().await);
-}
-
-#[tokio::test]
-async fn a_local_stack_is_never_switched_off() {
-    let switch = SyncStreamSwitch::new(Environment::Local, Flags::new(Ok(Some(true))));
-    assert!(!switch.disabled().await);
-    assert_eq!(reads(&switch), 0);
 }
 
 #[tokio::test(start_paused = true)]

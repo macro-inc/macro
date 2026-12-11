@@ -17,7 +17,7 @@ impl FeatureFlags for CountingFlags {
         self.loads.fetch_add(1, Ordering::SeqCst);
         match &self.answer {
             Ok(on) => Ok(FlagSnapshot::new([(
-                PIPEDREAM_OUTAGE_FLAG_KEY.to_owned(),
+                PIPEDREAM_OUTAGE_FLAG_KEY.into(),
                 FlagValue::Boolean(*on),
             )])),
             Err(message) => Err(rootcause::report!("{message}")),
@@ -26,10 +26,13 @@ impl FeatureFlags for CountingFlags {
 }
 
 fn flag(answer: Result<bool, String>) -> CachedPipedreamOutageFlag<CountingFlags> {
-    CachedPipedreamOutageFlag::new(Some(CountingFlags {
-        answer,
-        loads: AtomicUsize::new(0),
-    }))
+    CachedPipedreamOutageFlag::new(
+        Some(CountingFlags {
+            answer,
+            loads: AtomicUsize::new(0),
+        }),
+        FlagRefresh::default(),
+    )
 }
 
 fn loads(flag: &CachedPipedreamOutageFlag<CountingFlags>) -> usize {
@@ -56,7 +59,7 @@ async fn a_failed_read_is_off_and_is_not_cached() {
 
 #[tokio::test]
 async fn without_a_flag_provider_the_switch_is_off() {
-    let flag = CachedPipedreamOutageFlag::<CountingFlags>::new(None);
+    let flag = CachedPipedreamOutageFlag::<CountingFlags>::new(None, FlagRefresh::default());
 
     assert!(!flag.in_outage(&user()).await);
 }

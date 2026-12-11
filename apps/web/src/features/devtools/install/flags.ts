@@ -1,5 +1,5 @@
-import { analytics } from '@app/lib/analytics';
 import { registerDevtoolsSource } from '@app/lib/devtools';
+import { featureFlagSource } from '@app/lib/feature-flags/source';
 import { reloadApp } from '@app/observability/reload';
 import {
   FLAG_OVERRIDES_STORAGE_KEY,
@@ -32,9 +32,7 @@ export default function install(): () => void {
         const posthog =
           entry.key === undefined
             ? undefined
-            : analytics.posthog.isFeatureEnabled(entry.key, {
-                send_event: false,
-              });
+            : featureFlagSource().peek(entry.key);
         return flagRow(entry, posthog, stored);
       });
       return { flags };

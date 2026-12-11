@@ -1,5 +1,5 @@
 use super::*;
-use http_body_util::{BodyExt as _, Full};
+use http_body_util::Full;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 

@@ -60,7 +60,7 @@ impl PostHogFeatureFlags {
         timeout: Duration,
         environment: Environment,
     ) -> Result<Self, Report> {
-        let mut endpoint = parse_origin(host)?;
+        let mut endpoint = parse_origin(host, "PostHog")?;
         if project_key.trim().is_empty() || project_key.trim() != project_key {
             return Err(rootcause::report!(
                 "PostHog project key must be nonblank without surrounding whitespace"
@@ -167,8 +167,9 @@ impl ServiceFeatureFlags for PostHogFeatureFlags {
 
 /// Parse a PostHog origin: HTTP(S), with a host and no credentials, path,
 /// query or fragment.
-pub(crate) fn parse_origin(host: &str) -> Result<Url, Report> {
-    let origin = Url::parse(host).map_err(|_| rootcause::report!("Invalid PostHog origin"))?;
+pub(crate) fn parse_origin(host: &str, server: &str) -> Result<Url, Report> {
+    let origin =
+        Url::parse(host).map_err(|error| rootcause::report!("Invalid {server} origin: {error}"))?;
     if !matches!(origin.scheme(), "https" | "http")
         || origin.host_str().is_none()
         || !origin.username().is_empty()
@@ -177,7 +178,9 @@ pub(crate) fn parse_origin(host: &str) -> Result<Url, Report> {
         || origin.query().is_some()
         || origin.fragment().is_some()
     {
-        return Err(rootcause::report!("PostHog host must be an HTTP(S) origin"));
+        return Err(rootcause::report!(
+            "{server} host must be an HTTP(S) origin"
+        ));
     }
     Ok(origin)
 }

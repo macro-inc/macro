@@ -13,7 +13,7 @@ fn user(id: &str) -> MacroUserIdStr<'static> {
 
 fn rollout(on: bool) -> Result<FlagSnapshot, String> {
     Ok(FlagSnapshot::new([(
-        AGENT_TEAMMATES_FLAG.to_owned(),
+        AGENT_TEAMMATES_FLAG.into(),
         FlagValue::Boolean(on),
     )]))
 }

@@ -788,7 +788,7 @@ where
         routine_analytics::RoutineAnalytics(
             agent_harness_service::product_analytics::ProductAnalytics::new(
                 config.posthog_api_key.value(),
-                config.posthog_host.value(),
+                service_urls::PosthogUrl::new()?,
                 environment,
                 &db,
             ),
@@ -831,40 +831,24 @@ where
     drop(execution_rx);
 
     let conditions = classifier.map(|classifier| ConditionGate::new(event_content, classifier));
-    let routine_flags = config
-        .posthog_api_key
-        .value()
-        .map(|key| {
-            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
-                config
-                    .posthog_host
-                    .value()
-                    .unwrap_or("https://us.i.posthog.com"),
-                key.to_owned(),
-                Duration::from_secs(3),
-                config.environment,
-            )
-        })
-        .transpose()
-        .map_err(|error| anyhow::anyhow!("invalid routine feature flag configuration: {error}"))?;
-    // Event routines follow each owner's PostHog flag; without PostHog no one has it.
-    // `email.labeled`, `task.due` and `task.starting` are on in development
-    // until PostHog has their flags. Sub-routines are on without their flag
-    // only locally: a shared environment rolls out over replicas, and one
-    // older than sub-routines refuses a task holding them.
-    let in_development = matches!(
+    let flag_settings = feature_flags_outbound::FlagSettings::new(
+        config.feature_flags_source,
+        config.feature_flags_refresh_secs,
         config.environment,
-        macro_env::Environment::Develop | macro_env::Environment::Local
-    );
-    let event_routines = routine_flags.clone().map(|flags| {
-        FlaggedEventRoutines::new(flags)
-            .with_email_labels_without_flag(in_development)
-            .with_task_dates_without_flag(in_development)
-            .with_sub_routines_without_flag(matches!(
-                config.environment,
-                macro_env::Environment::Local
-            ))
-    });
+    )
+    .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    let flag_refresh = flag_settings.refresh();
+    // The schedule worker's Doppler configs (agent-schedule-service) have no
+    // PostHog key, so its flags are optional: without one they read off.
+    let routine_flags = feature_flags_outbound::FeatureFlagsClient::optional(
+        &flag_settings,
+        config.posthog_api_key.value(),
+        Duration::from_secs(3),
+    )
+    .map_err(|error| anyhow::anyhow!("invalid routine feature flag configuration: {error}"))?;
+    // Event routines follow each owner's flag; with PostHog and no key no one has it.
+    // Hosted dev reads the trigger flags' `dev` values from feature-flags.json.
+    let event_routines = routine_flags.clone().map(FlaggedEventRoutines::new);
     let event_dispatch = EventDispatchService::new(
         Arc::clone(&event_repo),
         Arc::clone(&event_access),
@@ -890,8 +874,8 @@ where
             ),
             owner_zones,
             whole_days: properties_outbound::whole_day_dates::whole_day_dates(
-                matches!(config.environment, macro_env::Environment::Local),
                 routine_flags.clone(),
+                flag_refresh,
             ),
         },
     );
@@ -1124,6 +1108,7 @@ where
             Arc::new(RoutineCards(Arc::clone(&suggestions))),
             routine_flags.clone(),
         )
+        .with_flag_refresh(flag_refresh)
         // Accepting a background prompt suggestion runs it in a hidden session of the
         // in-process Macro agent, as the person, billed as their agent usage.
         .with_runs(

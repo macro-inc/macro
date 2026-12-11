@@ -3,7 +3,7 @@
 
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
-use macro_env_var::{env_vars, maybe_env_vars};
+use macro_env_var::env_vars;
 
 env_vars! {
     /// The connection URL for the Macro database.
@@ -17,11 +17,6 @@ env_vars! {
     /// `enable-email-focus` definition and evaluate it for each inbox's owner
     /// and the users it is linked to.
     pub struct PosthogFeatureFlagsSecureApiKey;
-}
-
-maybe_env_vars! {
-    /// PostHog host; defaults to the project's US region.
-    pub struct PosthogHost;
 }
 
 /// The email focus worker's configuration.
@@ -41,12 +36,17 @@ pub struct Config {
     pub typesafe_api_key: jev_classifier_outbound::TypesafeApiKey,
     /// The PostHog project the Focus rollout's flag is in.
     pub posthog_api_key: PosthogApiKey,
+    /// Where feature flags come from (`FEATURE_FLAGS_SOURCE`): `posthog`
+    /// (unset, every deployed config) or `flagpig` (local stacks only).
+    #[macro_config_default(feature_flags_outbound::FlagsSource::PostHog)]
+    pub feature_flags_source: feature_flags_outbound::FlagsSource,
+    /// Seconds between re-reads of polled and cached flags
+    /// (`FEATURE_FLAGS_REFRESH_SECS`); unset keeps each reader's own interval.
+    pub feature_flags_refresh_secs: Option<std::num::NonZeroU64>,
     /// Reads the Focus rollout: an inbox is classified while the
     /// `enable-email-focus` flag of its owner, or of a user it is linked to,
     /// is on.
     pub posthog_feature_flags_secure_api_key: PosthogFeatureFlagsSecureApiKey,
-    /// PostHog host (optional).
-    pub posthog_host: PosthogHost,
     /// Seconds between sweeps for threads the event stream missed.
     #[macro_config_default(3600)]
     pub focus_sweep_interval_secs: u64,

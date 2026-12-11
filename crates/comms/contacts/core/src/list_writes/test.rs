@@ -112,21 +112,9 @@ async fn send_everything<I: ContactsIngress + ContactListIngress>(ingress: &I) {
 }
 
 #[tokio::test]
-async fn a_local_stack_sends_list_messages_without_reading_a_flag() {
-    let flags = Flags::new(Err(()));
-    let writes = ContactListWrites::new(Environment::Local, Some(flags));
-    assert!(writes.enabled().await);
-    let ContactListWrites::Fixed(_) = writes else {
-        panic!("a local stack reads no flag");
-    };
-}
-
-#[tokio::test]
-async fn a_deployment_without_flags_sends_none() {
-    for environment in [Environment::Develop, Environment::Production] {
-        let writes = ContactListWrites::<Flags>::new(environment, None);
-        assert!(!writes.enabled().await);
-    }
+async fn a_host_without_flags_sends_none() {
+    let writes = ContactListWrites::<Flags>::new(None, FlagRefresh::default());
+    assert!(!writes.enabled().await);
 }
 
 #[tokio::test]
@@ -137,14 +125,14 @@ async fn a_deployment_follows_the_flag_and_reads_off_when_it_cannot_tell() {
         (Ok(None), false),
         (Err(()), false),
     ] {
-        let writes = ContactListWrites::new(Environment::Production, Some(Flags::new(answer)));
+        let writes = ContactListWrites::new(Some(Flags::new(answer)), FlagRefresh::default());
         assert_eq!(writes.enabled().await, expected, "{answer:?}");
     }
 }
 
 #[tokio::test(start_paused = true)]
 async fn the_flag_is_read_about_once_a_minute() {
-    let writes = ContactListWrites::new(Environment::Develop, Some(Flags::new(Ok(Some(true)))));
+    let writes = ContactListWrites::new(Some(Flags::new(Ok(Some(true)))), FlagRefresh::default());
     let ContactListWrites::Flag { flags, .. } = &writes else {
         panic!("a deployment with flags reads them");
     };
@@ -161,7 +149,7 @@ async fn the_flag_is_read_about_once_a_minute() {
 
 #[tokio::test(start_paused = true)]
 async fn a_failed_read_is_off_until_the_next_read() {
-    let writes = ContactListWrites::new(Environment::Develop, Some(Flags::new(Err(()))));
+    let writes = ContactListWrites::new(Some(Flags::new(Err(()))), FlagRefresh::default());
     let ContactListWrites::Flag { flags, .. } = &writes else {
         panic!("a deployment with flags reads them");
     };
@@ -173,7 +161,7 @@ async fn a_failed_read_is_off_until_the_next_read() {
 
 #[tokio::test]
 async fn while_off_only_legacy_messages_are_sent() {
-    let (gate, sent) = gate(ContactListWrites::Fixed(false));
+    let (gate, sent) = gate(ContactListWrites::Off);
 
     send_everything(&gate).await;
 
@@ -183,7 +171,10 @@ async fn while_off_only_legacy_messages_are_sent() {
 
 #[tokio::test]
 async fn while_on_every_message_is_sent() {
-    let (gate, sent) = gate(ContactListWrites::Fixed(true));
+    let (gate, sent) = gate(ContactListWrites::new(
+        Some(Flags::new(Ok(Some(true)))),
+        FlagRefresh::default(),
+    ));
 
     send_everything(&gate).await;
 

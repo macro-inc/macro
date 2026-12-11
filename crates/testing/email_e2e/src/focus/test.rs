@@ -16,6 +16,7 @@ fn worker_flags(stand_ins: &FocusStandIns) -> PostHogLocalFeatureFlags {
         POSTHOG_SECRET_KEY.to_owned(),
         &[FOCUS_FLAG],
         Duration::from_secs(10),
+        feature_flags_core::FlagRefresh::default(),
         Environment::Local,
     )
     .unwrap()

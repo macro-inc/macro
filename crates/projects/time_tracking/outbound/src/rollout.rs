@@ -9,7 +9,8 @@ use macro_user_id::user_id::MacroUserIdStr;
 use time_tracking_core::ports::TimeTrackingRollout;
 
 /// Per-user rollout key, shared with the web registry. A missing flag is off.
-pub const TIME_TRACKING_FLAG: &str = "enable-time-tracking";
+pub const TIME_TRACKING_FLAG: feature_flags_core::Flag =
+    feature_flags_core::flags::ENABLE_TIME_TRACKING;
 
 /// The rollout read from the caller's feature flags; failing to load them is off.
 pub struct FlaggedTimeTracking<F>(pub F);
@@ -25,17 +26,6 @@ impl<F: FeatureFlags> TimeTrackingRollout for FlaggedTimeTracking<F> {
                 false
             }
         }
-    }
-}
-
-/// A local stack has time tracking on for everyone; the composition root
-/// chooses it only for the local environment.
-pub struct LocalTimeTracking;
-
-#[async_trait::async_trait]
-impl TimeTrackingRollout for LocalTimeTracking {
-    async fn enabled_for(&self, _user_id: &MacroUserIdStr<'_>) -> bool {
-        true
     }
 }
 

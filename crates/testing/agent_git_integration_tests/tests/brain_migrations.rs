@@ -74,7 +74,7 @@ impl feature_flags_core::FeatureFlags for Rollout {
         _: &MacroUserIdStr<'_>,
     ) -> Result<feature_flags_core::FlagSnapshot, rootcause::Report> {
         Ok(feature_flags_core::FlagSnapshot::new([(
-            agent_credentials::AGENT_TEAMMATES_FLAG.to_owned(),
+            agent_credentials::AGENT_TEAMMATES_FLAG.into(),
             feature_flags_core::FlagValue::Boolean(true),
         )]))
     }
