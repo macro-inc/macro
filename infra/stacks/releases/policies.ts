@@ -154,9 +154,9 @@ export function releasePublishTrustPolicy() {
         Condition: {
           StringEquals: {
             ...PUBLISHER_CLAIMS,
-            [`${GITHUB_OIDC}:sub`]: `repo:${REPOSITORY}:environment:releases-publish`,
           },
           StringLike: {
+            [`${GITHUB_OIDC}:sub`]: `repo:${REPOSITORY}:ref:refs/tags/v*`,
             [`${GITHUB_OIDC}:ref`]: 'refs/tags/v*',
             [`${GITHUB_OIDC}:job_workflow_ref`]: [
               `${REPOSITORY}/.github/workflows/build_desktop_on_tag.yml@refs/tags/v*`,
@@ -243,7 +243,7 @@ export function cefPublishTrustPolicy() {
         Condition: {
           StringEquals: {
             ...PUBLISHER_CLAIMS,
-            [`${GITHUB_OIDC}:sub`]: `repo:${REPOSITORY}:environment:releases-cef-publish`,
+            [`${GITHUB_OIDC}:sub`]: `repo:${REPOSITORY}:ref:refs/heads/main`,
             [`${GITHUB_OIDC}:ref`]: 'refs/heads/main',
             [`${GITHUB_OIDC}:job_workflow_ref`]: `${REPOSITORY}/.github/workflows/build_cef_codecs.yml@refs/heads/main`,
           },

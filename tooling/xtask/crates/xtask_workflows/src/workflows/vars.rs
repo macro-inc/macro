@@ -270,7 +270,7 @@ pub fn concurrency(prefix: &str) -> Concurrency {
     Concurrency::new(format!("{prefix}-{run_or_ref}")).cancel_in_progress(true)
 }
 
-/// Explicit opt-in after the release publisher environments and IAM roles exist.
+/// Explicit opt-in after the release publisher IAM roles exist.
 pub const RELEASES_S3_PUBLISH_ENABLED: Var = Var("RELEASES_S3_PUBLISH_ENABLED");
 /// The CloudFront distribution serving public release artifacts.
 pub const RELEASES_CLOUDFRONT_DISTRIBUTION_ID: Var = Var("RELEASES_CLOUDFRONT_DISTRIBUTION_ID");

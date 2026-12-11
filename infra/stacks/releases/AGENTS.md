@@ -15,9 +15,9 @@
 
 ## Gotchas
 
-- Before deploying, create the GitHub environments in `macro-inc/macro-internal`.
-  Restrict `releases-publish` to tags matching `v*` and
-  `releases-cef-publish` to the `main` branch.
+- Publisher OIDC trust policies pin `macro-inc/macro-internal` (`repository_id`),
+  `sub`, `ref`, and `job_workflow_ref` directly (`refs/tags/v*` for release
+  publishing, `refs/heads/main` for CEF publishing) without GitHub environments.
 - The prod [observability stack](../observability/README.md) owns the GitHub
   OIDC provider. This stack trusts its ARN.
 - The `refs/tags/v*` condition enforces version tags in AWS STS, which does

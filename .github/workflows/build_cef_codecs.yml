@@ -451,8 +451,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    environment:
-      name: releases-cef-publish
     concurrency:
       group: releases-s3-cef
       cancel-in-progress: false

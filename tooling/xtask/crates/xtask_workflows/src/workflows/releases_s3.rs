@@ -1,7 +1,7 @@
 //! Shared OIDC job wiring for the standalone S3 release publisher.
 
 use gh_workflow::expr::typed::{Bool, Expr, Str, github};
-use gh_workflow::{Concurrency, Environment, Job, Level, Permissions, Run, Step};
+use gh_workflow::{Concurrency, Job, Level, Permissions, Run, Step};
 
 use super::actions::{AwsActionsConfigureAwsCredentials, OvenShSetupBun};
 use super::{runners, vars};
@@ -40,19 +40,15 @@ impl Product {
     }
 
     pub(super) fn job(&self) -> Job {
-        let (environment, group) = if matches!(self, Self::CefCodecs) {
-            ("releases-cef-publish", "releases-s3-cef".to_owned())
+        let group = if matches!(self, Self::CefCodecs) {
+            "releases-s3-cef".to_owned()
         } else {
-            (
-                "releases-publish",
-                format!("releases-s3-{}", self.command()),
-            )
+            format!("releases-s3-{}", self.command())
         };
         Job::default()
             .name(format!("Publish {} to S3", self.command()))
             .runs_on(runners::GITHUB_LINUX)
             .timeout_minutes(30u32)
-            .environment(Environment::default().name(environment))
             .concurrency(Concurrency::new(group).cancel_in_progress(false))
             .permissions(Permissions {
                 contents: Some(Level::Read),

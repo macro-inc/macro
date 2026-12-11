@@ -28,20 +28,18 @@ pub(in crate::workflows) fn assert_publish_job(
         condition.contains("github.repository == 'macro-inc/macro-internal'"),
         "{condition}"
     );
-    let (role, environment, reference) = if command == "cef-codecs" {
+    let (role, reference) = if command == "cef-codecs" {
         (
             "arn:aws:iam::569036502058:role/releases/releases-cef-publish-prod",
-            "releases-cef-publish",
             "github.ref == 'refs/heads/main'",
         )
     } else {
         (
             "arn:aws:iam::569036502058:role/releases/releases-publish-prod",
-            "releases-publish",
             "startsWith(github.ref, 'refs/tags/v')",
         )
     };
-    assert_eq!(job["environment"]["name"].as_str(), Some(environment));
+    assert!(job["environment"].is_null());
     assert!(condition.contains(reference), "{condition}");
     let steps = job["steps"].as_sequence().expect("S3 publish steps");
     let setup = steps

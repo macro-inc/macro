@@ -20,7 +20,7 @@ const OIDC_PRINCIPAL = {
 };
 
 describe('release publisher', () => {
-  test('trusts only the named environment and release workflows on v* tags', () => {
+  test('trusts only the release workflows on v* tags in this repository', () => {
     expect(releasePublishTrustPolicy()).toEqual({
       Version: '2012-10-17',
       Statement: [
@@ -32,10 +32,10 @@ describe('release publisher', () => {
             StringEquals: {
               'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
               'token.actions.githubusercontent.com:repository_id': '1488978957',
-              'token.actions.githubusercontent.com:sub':
-                'repo:macro-inc/macro-internal:environment:releases-publish',
             },
             StringLike: {
+              'token.actions.githubusercontent.com:sub':
+                'repo:macro-inc/macro-internal:ref:refs/tags/v*',
               'token.actions.githubusercontent.com:ref': 'refs/tags/v*',
               'token.actions.githubusercontent.com:job_workflow_ref': [
                 'macro-inc/macro-internal/.github/workflows/build_desktop_on_tag.yml@refs/tags/v*',
@@ -91,7 +91,7 @@ describe('release publisher', () => {
 });
 
 describe('CEF publisher', () => {
-  test('trusts only the CEF workflow and environment on main', () => {
+  test('trusts only the CEF workflow on main in this repository', () => {
     expect(cefPublishTrustPolicy()).toEqual({
       Version: '2012-10-17',
       Statement: [
@@ -104,7 +104,7 @@ describe('CEF publisher', () => {
               'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
               'token.actions.githubusercontent.com:repository_id': '1488978957',
               'token.actions.githubusercontent.com:sub':
-                'repo:macro-inc/macro-internal:environment:releases-cef-publish',
+                'repo:macro-inc/macro-internal:ref:refs/heads/main',
               'token.actions.githubusercontent.com:ref': 'refs/heads/main',
               'token.actions.githubusercontent.com:job_workflow_ref':
                 'macro-inc/macro-internal/.github/workflows/build_cef_codecs.yml@refs/heads/main',

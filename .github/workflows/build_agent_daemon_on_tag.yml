@@ -1212,8 +1212,6 @@ jobs:
     permissions:
       contents: read
       id-token: write
-    environment:
-      name: releases-publish
     concurrency:
       group: releases-s3-macrod
       cancel-in-progress: false
