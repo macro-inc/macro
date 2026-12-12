@@ -38,7 +38,7 @@ alwaysApply: false
 - **FE-32** Style on the markup; `@utility` in `index.css` is only for styles
   shared by many components.
 - Menus and pickers: skeletons at the loaded position and size (FE-68); a list
-  that can scroll goes in `MenuScrollArea`, which shows its bar on overflow.
+  that can scroll goes in `MenuScrollArea`; `scroll-fade-y` fades its edges.
 - Menu actions share one glyph across header/context/mobile menus
   ([canonical icons](../../../apps/web/src/components/icon/system/README.md#menu-action-icons))
   in normal icon color (accent only for active state). Follow

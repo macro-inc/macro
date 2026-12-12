@@ -21,8 +21,9 @@ type PropertyValueIconProps = {
   class?: string;
 };
 
-const knownPropertyIds = new Set<string>(
-  Object.values(PROPERTY_OPTION_IDS).flatMap((group) => Object.values(group))
+/** Fixed ids of other properties' options, which are never a Status. */
+const otherPropertyOptionIds = new Set<string>(
+  Object.values(PROPERTY_OPTION_IDS.PRIORITY)
 );
 
 /**
@@ -39,7 +40,7 @@ const knownPropertyIds = new Set<string>(
 export const PropertyValueIcon: Component<PropertyValueIconProps> = (props) => {
   const status = () => props.status ?? props.optionId;
   const isTaskStatus = () =>
-    !knownPropertyIds.has(props.optionId) && isKnownTaskStatus(status());
+    !otherPropertyOptionIds.has(props.optionId) && isKnownTaskStatus(status());
   return (
     <Switch>
       {/* Priority */}

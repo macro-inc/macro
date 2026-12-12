@@ -7,6 +7,7 @@ import { RecoverTaskDrafts } from '@block-md/component/RecoverTaskDrafts';
 import { TaskComposerPropertyEditor } from '@block-md/component/TaskComposerPropertyEditor';
 import { SimilarTasksSection } from '@block-md/component/TaskDuplicateList';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
+import { ScrollArea } from '@core/component/ScrollArea';
 import { fireAndForget } from '@core/util/fireAndForget';
 import PaperclipIcon from '@icon/system/regular/paperclip.svg';
 import { Property } from '@property';
@@ -28,7 +29,7 @@ import {
 } from '@property/utils/start-due';
 import { propertyDisplayName } from '@property/utils/system-labels';
 import { Key } from '@solid-primitives/keyed';
-import { Button, EntityComposer, Scroll, ToggleSwitch, Tooltip } from '@ui';
+import { Button, EntityComposer, ToggleSwitch, Tooltip } from '@ui';
 import {
   type Component,
   createContext,
@@ -251,18 +252,25 @@ function Body() {
   const editorConfig = composer.createEditorConfig();
   return (
     <EntityComposer.Body class="mb-0">
-      <Scroll>
-        <MarkdownShell
-          config={editorConfig}
-          onConnect={composer.onBodyReady}
-          initialState={initialState}
-          initialValue={initialState ? undefined : initialValue || undefined}
-          placeholder={
-            composer.props.placeholder ?? t('tasksView.addDescription')
-          }
-          portalScope={composer.portalScope()}
-        />
-      </Scroll>
+      <ScrollArea.Root class="h-full w-full">
+        <ScrollArea.Viewport class="h-full flex-auto">
+          <div>
+            <MarkdownShell
+              config={editorConfig}
+              onConnect={composer.onBodyReady}
+              initialState={initialState}
+              initialValue={
+                initialState ? undefined : initialValue || undefined
+              }
+              placeholder={
+                composer.props.placeholder ?? t('tasksView.addDescription')
+              }
+              portalScope={composer.portalScope()}
+            />
+          </div>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar />
+      </ScrollArea.Root>
     </EntityComposer.Body>
   );
 }

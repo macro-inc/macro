@@ -16,6 +16,7 @@ import {
   isRectFlushWith,
 } from '@core/component/LexicalMarkdown/utils';
 import type { PortalScope } from '@core/component/ScopedPortal';
+import { ScrollArea } from '@core/component/ScrollArea';
 import { toast } from '@core/component/Toast/Toast';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { createSkill } from '@core/util/create';
@@ -28,7 +29,7 @@ import XIcon from '@icon/system/regular/x.svg';
 import { mergeRegister } from '@lexical/utils';
 import { Telemetry } from '@macro-inc/observability';
 import { skillDescriptionProblem } from '@queries/storage/skill-description';
-import { Button, Hotkey, Input, Scroll } from '@ui';
+import { Button, Hotkey, Input } from '@ui';
 import {
   $getRoot,
   COMMAND_PRIORITY_NORMAL,
@@ -462,14 +463,19 @@ export function ComposeSkill(props: ComposeSkillProps) {
         </div>
 
         <div class="overflow-auto scrollbar-hidden mb-6 min-h-24 grow px-2">
-          <Scroll>
-            <MarkdownShell
-              config={editorConfig}
-              initialValue={props.initialContent || undefined}
-              placeholder={props.placeholder ?? 'Add instructions...'}
-              portalScope={portalScope()}
-            />
-          </Scroll>
+          <ScrollArea.Root class="h-full w-full">
+            <ScrollArea.Viewport class="h-full flex-auto">
+              <div>
+                <MarkdownShell
+                  config={editorConfig}
+                  initialValue={props.initialContent || undefined}
+                  placeholder={props.placeholder ?? 'Add instructions...'}
+                  portalScope={portalScope()}
+                />
+              </div>
+            </ScrollArea.Viewport>
+            <ScrollArea.Scrollbar />
+          </ScrollArea.Root>
         </div>
       </div>
 

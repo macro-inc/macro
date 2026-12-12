@@ -2,7 +2,8 @@ import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownS
 import type { EditorBuilder } from '@core/component/LexicalMarkdown/builder/types';
 import type { TagMentionLifecycle } from '@core/component/LexicalMarkdown/plugins/tags';
 import type { PortalScope } from '@core/component/ScopedPortal';
-import { EntityComposer, Scroll } from '@ui';
+import { ScrollArea } from '@core/component/ScrollArea';
+import { EntityComposer } from '@ui';
 import type { Accessor } from 'solid-js';
 import { ComposeTaskTitleEditor } from '../../task-composer/components/title-editor';
 
@@ -39,17 +40,22 @@ export function DocumentFields(props: {
         />
       </EntityComposer.Title>
       <EntityComposer.Body>
-        <Scroll>
-          <MarkdownShell
-            config={props.editor}
-            value={props.value}
-            initialValue={props.initialValue}
-            disabled={props.disabled}
-            placeholder="Add content..."
-            portalScope={props.portalScope}
-            ariaLabel={props.bodyLabel ?? 'Document body'}
-          />
-        </Scroll>
+        <ScrollArea.Root class="h-full w-full">
+          <ScrollArea.Viewport class="h-full flex-auto">
+            <div>
+              <MarkdownShell
+                config={props.editor}
+                value={props.value}
+                initialValue={props.initialValue}
+                disabled={props.disabled}
+                placeholder="Add content..."
+                portalScope={props.portalScope}
+                ariaLabel={props.bodyLabel ?? 'Document body'}
+              />
+            </div>
+          </ScrollArea.Viewport>
+          <ScrollArea.Scrollbar />
+        </ScrollArea.Root>
       </EntityComposer.Body>
     </EntityComposer.Main>
   );

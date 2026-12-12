@@ -4,7 +4,7 @@ import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
 import type { EditorControls } from '@core/component/LexicalMarkdown/builder/types';
-import { Scroll } from '@ui';
+import { ScrollArea } from '@core/component/ScrollArea';
 
 /** The Markdown body of the project composer, edited like a new task's. */
 export function ProjectDescriptionComposer(props: {
@@ -46,14 +46,19 @@ export function ProjectDescriptionComposer(props: {
   props.ref(handle.controls);
 
   return (
-    <Scroll>
-      <MarkdownShell
-        config={config}
-        initialValue={props.initialValue || undefined}
-        disabled={props.disabled}
-        placeholder={t('tasksView.addDescriptionPlaceholder')}
-        portalScope={panel?.handle.isPopover() ? 'local' : 'block'}
-      />
-    </Scroll>
+    <ScrollArea.Root class="h-full w-full">
+      <ScrollArea.Viewport class="h-full flex-auto">
+        <div>
+          <MarkdownShell
+            config={config}
+            initialValue={props.initialValue || undefined}
+            disabled={props.disabled}
+            placeholder={t('tasksView.addDescriptionPlaceholder')}
+            portalScope={panel?.handle.isPopover() ? 'local' : 'block'}
+          />
+        </div>
+      </ScrollArea.Viewport>
+      <ScrollArea.Scrollbar />
+    </ScrollArea.Root>
   );
 }

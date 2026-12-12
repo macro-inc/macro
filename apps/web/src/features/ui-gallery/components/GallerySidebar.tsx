@@ -1,5 +1,6 @@
+import { ScrollArea } from '@core/component/ScrollArea';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
-import { Badge, InputGroup, Scroll, SideNav } from '@ui';
+import { Badge, InputGroup, SideNav } from '@ui';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { type DocEntry, filterEntries, groupEntries } from '../registry';
 
@@ -38,46 +39,51 @@ export function GallerySidebar(props: {
         </InputGroup>
       </div>
 
-      <Scroll class="flex-1 min-h-0">
-        <SideNav class="w-full">
-          <For each={groups()}>
-            {(group) => (
-              <SideNav.Group label={group.category}>
-                <For each={group.entries}>
-                  {(entry) => (
-                    <SideNav.Item
-                      active={entry.slug === props.selected}
-                      onSelect={() => props.onSelect(entry.slug)}
-                    >
-                      {entry.doc.name}
-                    </SideNav.Item>
-                  )}
-                </For>
+      <ScrollArea.Root class="h-full w-full flex-1 min-h-0">
+        <ScrollArea.Viewport class="h-full flex-auto">
+          <div>
+            <SideNav class="w-full">
+              <For each={groups()}>
+                {(group) => (
+                  <SideNav.Group label={group.category}>
+                    <For each={group.entries}>
+                      {(entry) => (
+                        <SideNav.Item
+                          active={entry.slug === props.selected}
+                          onSelect={() => props.onSelect(entry.slug)}
+                        >
+                          {entry.doc.name}
+                        </SideNav.Item>
+                      )}
+                    </For>
+                  </SideNav.Group>
+                )}
+              </For>
+
+              <Show when={matches().length === 0}>
+                <p class="px-2 py-4 text-sm text-ink-subtle">
+                  No components match “{query()}”.
+                </p>
+              </Show>
+
+              <SideNav.Group label="Meta">
+                <SideNav.Item
+                  active={props.selected === COVERAGE_SLUG}
+                  onSelect={() => props.onSelect(COVERAGE_SLUG)}
+                >
+                  <span class="flex items-center gap-2">
+                    Coverage
+                    <Badge variant="outline" size="sm">
+                      {props.entries.length}
+                    </Badge>
+                  </span>
+                </SideNav.Item>
               </SideNav.Group>
-            )}
-          </For>
-
-          <Show when={matches().length === 0}>
-            <p class="px-2 py-4 text-sm text-ink-subtle">
-              No components match “{query()}”.
-            </p>
-          </Show>
-
-          <SideNav.Group label="Meta">
-            <SideNav.Item
-              active={props.selected === COVERAGE_SLUG}
-              onSelect={() => props.onSelect(COVERAGE_SLUG)}
-            >
-              <span class="flex items-center gap-2">
-                Coverage
-                <Badge variant="outline" size="sm">
-                  {props.entries.length}
-                </Badge>
-              </span>
-            </SideNav.Item>
-          </SideNav.Group>
-        </SideNav>
-      </Scroll>
+            </SideNav>
+          </div>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar />
+      </ScrollArea.Root>
     </div>
   );
 }

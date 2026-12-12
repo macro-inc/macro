@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { MenuScrollArea } from '@core/component/ScrollArea';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isEditableInput } from '@core/util/isEditableInput';
@@ -410,7 +411,8 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
     >
       <Show when={!props.isLoading} fallback={<PropertyOptionRowsSkeleton />}>
         <Show when={!props.error}>
-          <div>
+          {/* A flex column, so the list shrinks when the screen has less room. */}
+          <div class="flex min-h-0 flex-col">
             <Show when={showSearchInput()}>
               <div class="relative">
                 <DropdownSearchInput
@@ -448,8 +450,9 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
                 </div>
               }
             >
-              <div class="p-1.5">
-                <div class="max-h-50 overflow-y-auto overflow-x-hidden scrollbar-hidden">
+              <div class="flex min-h-0 flex-col p-1.5">
+                {/* Tall enough for the seven built-in statuses and one more row. */}
+                <MenuScrollArea class="max-h-64 scroll-fade-y">
                   <Show
                     when={selectableItems().length > 0}
                     fallback={
@@ -576,7 +579,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
                       }}
                     </For>
                   </Show>
-                </div>
+                </MenuScrollArea>
               </div>
             </Show>
           </div>

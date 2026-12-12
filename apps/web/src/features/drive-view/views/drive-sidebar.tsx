@@ -14,6 +14,7 @@ import { SidebarRoutineSuggestions } from '@app/features/routine-suggestions/rou
 import { TutorialSidebarItem } from '@app/features/video-tutorials';
 import { t } from '@app/lib/i18n';
 import { useFavoriteDisplayName } from '@app/util/favorites';
+import { ScrollArea } from '@core/component/ScrollArea';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { EntityIcon } from '@entity/extractors/entity-icon';
@@ -22,7 +23,7 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import UploadIcon from '@icon/system/regular/upload-simple.svg';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { useDragDropContext } from '@thisbeyond/solid-dnd';
-import { Button, cn, Scroll } from '@ui';
+import { Button, cn } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { DriveNavigation } from '../components/drive-navigation';
@@ -41,48 +42,54 @@ function DriveDatabases(props: { onNavigate?: () => void }) {
   createScrollTopFade(scrollRoot);
 
   return (
-    <Scroll
-      fill={false}
-      scrollRef={setScrollRoot}
+    <ScrollArea.Root
       class={cn(
-        sidebar.databases().length > DATABASE_SCROLL_THRESHOLD &&
-          'max-h-[calc(10*var(--sidebar-row-height)+9*var(--sidebar-row-gap))] touch:max-h-[calc(10*2.75rem+9*var(--sidebar-row-gap))]'
+        'w-full',
+        cn(
+          sidebar.databases().length > DATABASE_SCROLL_THRESHOLD &&
+            'max-h-[calc(10*var(--sidebar-row-height)+9*var(--sidebar-row-gap))] touch:max-h-[calc(10*2.75rem+9*var(--sidebar-row-gap))]'
+        )
       )}
     >
-      <ViewSidebar.Nav aria-label={t('drive.databases')}>
-        <For each={sidebar.databases()}>
-          {(database) => (
-            <ViewSidebar.Item
-              title={database.name}
-              onClick={(event) => {
-                actions.openShortcut(database, event);
-                props.onNavigate?.();
-              }}
-            >
-              <ViewSidebar.Icon>
-                <span class="size-4">
-                  <EntityIcon entity={database} />
-                </span>
-              </ViewSidebar.Icon>
-              <span class="truncate">{database.name}</span>
-            </ViewSidebar.Item>
-          )}
-        </For>
-      </ViewSidebar.Nav>
-      <Show when={sidebar.databasesError()}>
-        <div class="p-3 text-sm text-ink-muted">
-          {t('drive.databasesLoadFailed')}
-          <Button
-            variant="ghost"
-            onClick={() =>
-              fireAndForget(sidebar.retryDatabases(), 'drive-view')
-            }
-          >
-            {t('drive.tryAgain')}
-          </Button>
+      <ScrollArea.Viewport ref={setScrollRoot} class="flex-auto">
+        <div>
+          <ViewSidebar.Nav aria-label={t('drive.databases')}>
+            <For each={sidebar.databases()}>
+              {(database) => (
+                <ViewSidebar.Item
+                  title={database.name}
+                  onClick={(event) => {
+                    actions.openShortcut(database, event);
+                    props.onNavigate?.();
+                  }}
+                >
+                  <ViewSidebar.Icon>
+                    <span class="size-4">
+                      <EntityIcon entity={database} />
+                    </span>
+                  </ViewSidebar.Icon>
+                  <span class="truncate">{database.name}</span>
+                </ViewSidebar.Item>
+              )}
+            </For>
+          </ViewSidebar.Nav>
+          <Show when={sidebar.databasesError()}>
+            <div class="p-3 text-sm text-ink-muted">
+              {t('drive.databasesLoadFailed')}
+              <Button
+                variant="ghost"
+                onClick={() =>
+                  fireAndForget(sidebar.retryDatabases(), 'drive-view')
+                }
+              >
+                {t('drive.tryAgain')}
+              </Button>
+            </div>
+          </Show>
         </div>
-      </Show>
-    </Scroll>
+      </ScrollArea.Viewport>
+      <ScrollArea.Scrollbar />
+    </ScrollArea.Root>
   );
 }
 

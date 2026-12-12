@@ -2,12 +2,13 @@ import {
   ViewSidebar,
   CollapsibleSection as WorkspaceSection,
 } from '@app/components/view-shell';
+import { ScrollArea } from '@core/component/ScrollArea';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretUpIcon from '@icon/system/regular/caret-up.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { Button, cn, Scroll, Tooltip } from '@ui';
+import { Button, cn, Tooltip } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
 import { Skeleton } from '@ui/components/Skeleton';
 import {
@@ -45,26 +46,32 @@ function SectionScrollArea(props: {
 
   return (
     <div class={cn('relative min-h-0 flex-1', props.containerClass)}>
-      <Scroll
-        scrollRef={(element) => {
-          setScrollRoot(element);
-          props.contentRef(element);
-        }}
-      >
-        <div role="group" class={props.class}>
-          <Suspense
-            fallback={
-              <RailListSkeleton
-                variant="channel"
-                label="Loading conversations"
-                count={4}
-              />
-            }
-          >
-            {props.children}
-          </Suspense>
-        </div>
-      </Scroll>
+      <ScrollArea.Root class="h-full w-full">
+        <ScrollArea.Viewport
+          ref={(element) => {
+            setScrollRoot(element);
+            props.contentRef(element);
+          }}
+          class="h-full flex-auto"
+        >
+          <div>
+            <div role="group" class={props.class}>
+              <Suspense
+                fallback={
+                  <RailListSkeleton
+                    variant="channel"
+                    label="Loading conversations"
+                    count={4}
+                  />
+                }
+              >
+                {props.children}
+              </Suspense>
+            </div>
+          </div>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar />
+      </ScrollArea.Root>
       <Show when={activity.direction()}>
         {(direction) => (
           <Tooltip

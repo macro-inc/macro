@@ -1,5 +1,6 @@
 import { t } from '@app/lib/i18n';
-import { cn, Scroll } from '@ui';
+import { ScrollArea } from '@core/component/ScrollArea';
+import { cn } from '@ui';
 import {
   createMemo,
   For,
@@ -14,6 +15,9 @@ import { HEADER_HEIGHT, useGantt } from './gantt-context';
 import { ganttTicks } from './gantt-date';
 import { GanttHourGrid } from './gantt-hours';
 import { GanttCursorGuide } from './gantt-markers';
+
+/** Room each scrollbar leaves for the other's gutter where they meet. */
+const SCROLLBAR_CORNER = 8;
 
 export function GanttChart(
   props: ParentProps<{ class?: string; label?: string }>
@@ -108,28 +112,27 @@ export function GanttChart(
     });
   });
   return (
-    <Scroll
-      class={cn('min-h-0 min-w-0 flex-1', props.class)}
-      orientation="both"
-      scrollbars="both"
-      autoHide={false}
-      verticalScrollbarInset={HEADER_HEIGHT}
-      scrollRef={(viewport) => {
-        element = viewport;
-      }}
-      viewportProps={{
-        'aria-label':
-          props.label ?? gantt.say(() => t('tasksView.timelineChart')),
-        class: pan.panning()
-          ? 'cursor-grabbing select-none [&_*]:cursor-grabbing'
-          : undefined,
-        tabIndex: 0,
-        style: { 'overscroll-behavior': 'none', 'overflow-anchor': 'none' },
-        onScroll: () => {
+    <ScrollArea.Root
+      class={cn('h-full w-full min-h-0 min-w-0 flex-1', props.class)}
+    >
+      <ScrollArea.Viewport
+        ref={(viewport: HTMLDivElement) => {
+          element = viewport;
+        }}
+        aria-label={
+          props.label ?? gantt.say(() => t('tasksView.timelineChart'))
+        }
+        class={cn(
+          'h-full flex-auto',
+          pan.panning() && 'cursor-grabbing select-none [&_*]:cursor-grabbing'
+        )}
+        tabIndex={0}
+        style={{ 'overscroll-behavior': 'none', 'overflow-anchor': 'none' }}
+        onScroll={() => {
           gantt.updateViewport();
           updateGuide();
-        },
-        onPointerMove: (event) => {
+        }}
+        onPointerMove={(event) => {
           if (
             event.target.closest(
               '[data-gantt-label], [data-gantt-group-header]'
@@ -142,28 +145,39 @@ export function GanttChart(
           pointerX = event.clientX;
           if (gantt.editing()) return;
           gantt.setGuide(gantt.pointToDay(event.clientX));
-        },
-        onPointerLeave: () => {
+        }}
+        onPointerLeave={() => {
           pointerX = undefined;
           if (!gantt.editing()) gantt.setGuide(undefined);
-        },
-      }}
-      contentProps={{
-        style: {
-          position: 'relative',
-          isolation: 'isolate',
-          width: `${gantt.width()}px`,
-          'min-height': '100%',
-          'padding-bottom': '32px',
-        },
-      }}
-    >
-      <Show when={gantt.scale() === 'hour'} fallback={<GridLines />}>
-        <GanttHourGrid />
-      </Show>
-      <GanttCursorGuide />
-      {props.children}
-    </Scroll>
+        }}
+      >
+        <div
+          style={{
+            position: 'relative',
+            isolation: 'isolate',
+            width: `${gantt.width()}px`,
+            'min-height': '100%',
+            'padding-bottom': '32px',
+          }}
+        >
+          <Show when={gantt.scale() === 'hour'} fallback={<GridLines />}>
+            <GanttHourGrid />
+          </Show>
+          <GanttCursorGuide />
+          {props.children}
+        </div>
+      </ScrollArea.Viewport>
+      {/* Each bar stops short of the corner the other one runs along. */}
+      <ScrollArea.Scrollbar
+        autoHide={false}
+        insets={{ start: HEADER_HEIGHT, end: SCROLLBAR_CORNER }}
+      />
+      <ScrollArea.Scrollbar
+        horizontal
+        autoHide={false}
+        insets={{ start: 0, end: SCROLLBAR_CORNER }}
+      />
+    </ScrollArea.Root>
   );
 }
 

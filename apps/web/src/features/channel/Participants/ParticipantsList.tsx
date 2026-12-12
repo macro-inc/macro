@@ -1,5 +1,6 @@
+import { ScrollArea } from '@core/component/ScrollArea';
 import type { ChannelParticipant } from '@queries/channel/types';
-import { Scroll } from '@ui';
+
 import { type Accessor, createSignal, Show } from 'solid-js';
 import { Virtualizer } from 'virtua/solid';
 import { ParticipantsEmptyState } from './ParticipantsEmptyState';
@@ -19,31 +20,40 @@ export function ParticipantsList(props: {
   const [scrollRoot, setScrollRoot] = createSignal<HTMLDivElement>();
 
   return (
-    <Scroll aria-label="Participants list" scrollRef={setScrollRoot}>
-      <Show
-        when={props.participants().length > 0}
-        fallback={<ParticipantsEmptyState searchQuery={props.searchQuery()} />}
-      >
-        <div class="px-2 py-1">
-          <Virtualizer
-            data={props.participants()}
-            scrollRef={scrollRoot()}
-            startMargin={4}
+    <ScrollArea.Root class="h-full w-full" aria-label="Participants list">
+      <ScrollArea.Viewport ref={setScrollRoot} class="h-full flex-auto">
+        <div>
+          <Show
+            when={props.participants().length > 0}
+            fallback={
+              <ParticipantsEmptyState searchQuery={props.searchQuery()} />
+            }
           >
-            {(participant) => (
-              <ParticipantsListItem
-                participant={participant}
-                currentUserId={props.currentUserId}
-                editable={props.editable}
-                onClick={(event) =>
-                  props.onParticipantClick(participant.user_id, event)
-                }
-                onRemove={() => props.onRemoveParticipant(participant.user_id)}
-              />
-            )}
-          </Virtualizer>
+            <div class="px-2 py-1">
+              <Virtualizer
+                data={props.participants()}
+                scrollRef={scrollRoot()}
+                startMargin={4}
+              >
+                {(participant) => (
+                  <ParticipantsListItem
+                    participant={participant}
+                    currentUserId={props.currentUserId}
+                    editable={props.editable}
+                    onClick={(event) =>
+                      props.onParticipantClick(participant.user_id, event)
+                    }
+                    onRemove={() =>
+                      props.onRemoveParticipant(participant.user_id)
+                    }
+                  />
+                )}
+              </Virtualizer>
+            </div>
+          </Show>
         </div>
-      </Show>
-    </Scroll>
+      </ScrollArea.Viewport>
+      <ScrollArea.Scrollbar />
+    </ScrollArea.Root>
   );
 }

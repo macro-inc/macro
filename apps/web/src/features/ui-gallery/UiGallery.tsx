@@ -1,5 +1,6 @@
+import { ScrollArea } from '@core/component/ScrollArea';
 import { useSearchParams } from '@solidjs/router';
-import { Scroll, ToggleSwitch } from '@ui';
+import { ToggleSwitch } from '@ui';
 import { createMemo, createSignal, Show } from 'solid-js';
 import './gallery.css';
 import {
@@ -63,11 +64,19 @@ export default function UiGallery() {
         />
 
         <div class="flex-1 min-w-0 flex flex-col">
-          <Scroll class="flex-1 min-h-0 p-4 select-children">
-            <Show when={entry()} fallback={<CoveragePage onSelect={select} />}>
-              {(found) => <DocPage entry={found()} showCode={showCode()} />}
-            </Show>
-          </Scroll>
+          <ScrollArea.Root class="h-full w-full flex-1 min-h-0 p-4 select-children">
+            <ScrollArea.Viewport class="h-full flex-auto">
+              <div>
+                <Show
+                  when={entry()}
+                  fallback={<CoveragePage onSelect={select} />}
+                >
+                  {(found) => <DocPage entry={found()} showCode={showCode()} />}
+                </Show>
+              </div>
+            </ScrollArea.Viewport>
+            <ScrollArea.Scrollbar />
+          </ScrollArea.Root>
         </div>
       </div>
     </>

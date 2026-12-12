@@ -1,7 +1,7 @@
+import { ScrollArea } from '@core/component/ScrollArea';
 import type { ParentProps } from 'solid-js';
 import { children, Show, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
-import { Scroll } from './Scroll';
 import type { SurfaceProps } from './Surface';
 import { Surface } from './Surface';
 
@@ -92,9 +92,15 @@ function PanelBody(props: BodyProps) {
           </div>
         }
       >
-        <Scroll class={props.class} style={{ 'grid-area': 'body' }}>
-          {resolved()}
-        </Scroll>
+        <ScrollArea.Root
+          class={cn('h-full w-full', props.class)}
+          style={{ 'grid-area': 'body' }}
+        >
+          <ScrollArea.Viewport class="h-full flex-auto">
+            <div>{resolved()}</div>
+          </ScrollArea.Viewport>
+          <ScrollArea.Scrollbar />
+        </ScrollArea.Root>
       </Show>
     </Show>
   );

@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { ScrollArea } from '@core/component/ScrollArea';
 import ChatIcon from '@icon/system/regular/chat-circle.svg';
 import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
@@ -6,7 +7,7 @@ import EnvelopeIcon from '@icon/system/regular/envelope.svg';
 import PaperPlaneIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import XIcon from '@icon/system/regular/x.svg';
-import { Button, Card, Dialog, Panel, Scroll, Spinner } from '@ui';
+import { Button, Card, Dialog, Panel, Spinner } from '@ui';
 import { type Component, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { SuggestionItemParts } from '../context/suggestions-source';
@@ -274,20 +275,31 @@ export function SuggestionDialog(props: {
                   </Card.Header>
                   <Show when={work().text}>
                     {(text) => (
-                      // Scroll's scrollbar takes keyboard focus when a long draft overflows.
-                      <Scroll class="max-h-64" fill={false}>
-                        <Card.Body>
-                          <p
-                            class="text-sm leading-5 wrap-break-word whitespace-pre-wrap"
-                            classList={{
-                              'text-ink': !work().sends,
-                              'text-ink-muted': work().sends,
-                            }}
-                          >
-                            {text()}
-                          </p>
-                        </Card.Body>
-                      </Scroll>
+                      // The draft holds nothing focusable, so the region takes
+                      // focus itself and a long draft scrolls with the keyboard.
+                      <ScrollArea.Root class="w-full max-h-64">
+                        <ScrollArea.Viewport
+                          tabIndex={0}
+                          role="region"
+                          aria-label={work().heading}
+                          class="flex-auto outline-none focus-visible:ring focus-visible:ring-inset focus-visible:ring-accent"
+                        >
+                          <div>
+                            <Card.Body>
+                              <p
+                                class="text-sm leading-5 wrap-break-word whitespace-pre-wrap"
+                                classList={{
+                                  'text-ink': !work().sends,
+                                  'text-ink-muted': work().sends,
+                                }}
+                              >
+                                {text()}
+                              </p>
+                            </Card.Body>
+                          </div>
+                        </ScrollArea.Viewport>
+                        <ScrollArea.Scrollbar />
+                      </ScrollArea.Root>
                     )}
                   </Show>
                   <Show when={status()}>

@@ -1,4 +1,5 @@
 import { TraceFlow, useFlow } from '@app/observability/flow';
+import { ScrollArea } from '@core/component/ScrollArea';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { DocumentEntity } from '@entity';
 import {
@@ -20,7 +21,7 @@ import {
 } from '@macro-inc/collaboration/collab/wal';
 import { MARKDOWN_LORO_SCHEMA } from '@macro-inc/lexical-core/markdown-loro-schema';
 import type { Span } from '@macro-inc/observability';
-import { Scroll } from '@ui';
+
 import type { ResultAsync } from 'neverthrow';
 import {
   createEffect,
@@ -309,27 +310,32 @@ export function MarkdownDocumentContent(props: MarkdownDocumentContentProps) {
 
   return (
     <div class="w-full grow overflow-hidden relative" data-block-content>
-      <Scroll
-        class="relative"
-        scrollRef={(element) => {
-          state.editor.setMd({
-            scrollContainer: element,
-          });
-        }}
-      >
-        <div class="relative portal-scope touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-          <Suspense fallback={<MarkdownSkeleton insideScroll />}>
-            <TraceFlow name="doc.editor">
-              <Notebook
-                loroManager={loroManager}
-                documentId={documentId}
-                hotkeyScope={props.hotkeyScope}
-                autoFocus={props.autoFocus ?? false}
-              />
-            </TraceFlow>
-          </Suspense>
-        </div>
-      </Scroll>
+      <ScrollArea.Root class="h-full w-full relative">
+        <ScrollArea.Viewport
+          ref={(element) => {
+            state.editor.setMd({
+              scrollContainer: element,
+            });
+          }}
+          class="h-full flex-auto"
+        >
+          <div>
+            <div class="relative portal-scope touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
+              <Suspense fallback={<MarkdownSkeleton insideScroll />}>
+                <TraceFlow name="doc.editor">
+                  <Notebook
+                    loroManager={loroManager}
+                    documentId={documentId}
+                    hotkeyScope={props.hotkeyScope}
+                    autoFocus={props.autoFocus ?? false}
+                  />
+                </TraceFlow>
+              </Suspense>
+            </div>
+          </div>
+        </ScrollArea.Viewport>
+        <ScrollArea.Scrollbar />
+      </ScrollArea.Root>
     </div>
   );
 }

@@ -160,7 +160,7 @@ export function EditorPopover(props: EditorPopoverProps) {
       mount={props.mount}
       {...contentTabIndexProps()}
       class={cn(
-        'max-h-96 overflow-hidden flex flex-col w-full max-w-70 p-0 text-sm',
+        'max-h-[min(24rem,var(--kb-popper-content-available-height,24rem))] overflow-hidden flex flex-col w-full max-w-70 p-0 text-sm',
         isInsideHoverCard && 'z-nested-action-menu!',
         props.class
       )}

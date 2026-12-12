@@ -79,9 +79,10 @@ Task status rings use a 2.25-unit stroke: `task-created` is a plain hollow ring,
 `task-in-progress` adds a counterclockwise half pie from 12 o'clock, and
 `task-in-review` adds a counterclockwise three-quarter pie. Both pies use a 6-unit
 radius with a 1.875-unit gap to the ring's inner edge. Not started keeps its
-neutral color, with no shadow or highlight. Completed and Canceled use the
-status-specific `task-completed-fill` and `task-canceled-fill` discs with transparent
-check and cross cutouts; keep generic check-circle and x-circle icons separate.
+neutral color, with no shadow or highlight. Completed, Canceled, and Duplicate use
+the status-specific `task-completed-fill`, `task-canceled-fill`, and
+`task-duplicate-fill` discs with transparent check, cross, and equals cutouts; keep
+generic check-circle and x-circle icons separate. Duplicate keeps the Canceled color.
 Empty priority uses `../wide-priority-none.svg`: the same 18×12 ascending bars,
 color, and display box as Low/Medium/High, with all three bars at 30% opacity in
 the SVG and no additional empty-icon dimming. Empty assignees use

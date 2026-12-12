@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import BlockedMark from '@icon/system/fill/task-blocked-badge-fill.svg';
 import StatusCanceled from '@icon/system/fill/task-canceled-fill.svg';
 import StatusDone from '@icon/system/fill/task-completed-fill.svg';
+import StatusDuplicate from '@icon/system/fill/task-duplicate-fill.svg';
 import StatusBacklog from '@icon/system/regular/circle-dashed.svg';
 import StatusCreated from '@icon/system/regular/task-created.svg';
 import StatusInProgress from '@icon/system/regular/task-in-progress.svg';
@@ -57,7 +58,7 @@ const STATUS_ICONS: Record<
     color: 'text-task-status-canceled',
   },
   [PROPERTY_OPTION_IDS.STATUS.DUPLICATE]: {
-    icon: StatusCanceled,
+    icon: StatusDuplicate,
     label: () => t('entityActions.taskStatusDuplicate'),
     color: 'text-task-status-canceled',
   },

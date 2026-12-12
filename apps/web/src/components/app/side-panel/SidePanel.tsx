@@ -3,6 +3,7 @@ import { t } from '@app/lib/i18n';
 import { usePreference } from '@app/preferences/use-preference';
 import { useMaybeBlockAliasedName } from '@core/block';
 import { Resize, ResizeZoneContext } from '@core/component/Resize/Resize';
+import { ScrollArea } from '@core/component/ScrollArea';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isMobile } from '@core/mobile/isMobile';
@@ -12,7 +13,7 @@ import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
 import InfoIcon from '@icon/system/regular/info.svg';
 import SidePanelIcon from '@icon/system/regular/sidebar-simple.svg';
 import { Accordion } from '@kobalte/core/accordion';
-import { Button, ButtonGroup, CountBadge, Panel, Scroll } from '@ui';
+import { Button, ButtonGroup, CountBadge, Panel } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import {
@@ -414,28 +415,33 @@ function SidePanelLayoutInner(
             'absolute inset-0 flex flex-col bg-surface z-split-panel-chrome'
           )}
         >
-          <Scroll>
-            {/* Full-frame mobile: the overlay spans the whole panel, so the
+          <ScrollArea.Root class="h-full w-full">
+            <ScrollArea.Viewport class="h-full flex-auto">
+              <div>
+                {/* Full-frame mobile: the overlay spans the whole panel, so the
                 content must clear the floating header islands + status bar. */}
-            <div class="w-full max-w-2xl mx-auto min-w-0 touch:pt-(--mobile-content-inset-top)">
-              <div class="px-2 pt-2">
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  class="gap-2 px-2 text-ink-muted"
-                  onClick={() => props.setIsOpen(false)}
-                >
-                  <ArrowLeft class="size-4" />
-                  Back to content
-                </Button>
+                <div class="w-full max-w-2xl mx-auto min-w-0 touch:pt-(--mobile-content-inset-top)">
+                  <div class="px-2 pt-2">
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      class="gap-2 px-2 text-ink-muted"
+                      onClick={() => props.setIsOpen(false)}
+                    >
+                      <ArrowLeft class="size-4" />
+                      Back to content
+                    </Button>
+                  </div>
+                  <SidePanelOutlet
+                    sections={props.sections}
+                    openIds={props.openIds}
+                    setOpenIds={props.setOpenIds}
+                  />
+                </div>
               </div>
-              <SidePanelOutlet
-                sections={props.sections}
-                openIds={props.openIds}
-                setOpenIds={props.setOpenIds}
-              />
-            </div>
-          </Scroll>
+            </ScrollArea.Viewport>
+            <ScrollArea.Scrollbar />
+          </ScrollArea.Root>
         </div>
       </Show>
       <Show when={isTouchDevice()}>
@@ -689,10 +695,15 @@ function SidePanelOutlet(props: {
     <Show
       when={props.floating}
       fallback={
-        <Scroll class="flex flex-col min-h-0">
-          <Metadata />
-          <Sections />
-        </Scroll>
+        <ScrollArea.Root class="h-full w-full flex flex-col min-h-0">
+          <ScrollArea.Viewport class="h-full flex-auto">
+            <div>
+              <Metadata />
+              <Sections />
+            </div>
+          </ScrollArea.Viewport>
+          <ScrollArea.Scrollbar />
+        </ScrollArea.Root>
       }
     >
       <div

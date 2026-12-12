@@ -182,7 +182,6 @@ export type {
 export { ProgressPill, ProgressRing } from './components/ProgressPill';
 export type { RadioGroupProps, RadioGroupSize } from './components/RadioGroup';
 export { RadioGroup } from './components/RadioGroup';
-export { Scroll } from './components/Scroll';
 export type {
   SecretInputAutocomplete,
   SecretInputProps,

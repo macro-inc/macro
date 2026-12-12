@@ -65,6 +65,12 @@ function Scrollbar(props: {
   onScrollIntent?: (delta: number) => void;
   /** False keeps the bar shown whenever the viewport overflows. */
   autoHide?: boolean;
+  /** `hover` shows the bar only while hovered, not on scrolling or mounting. */
+  reveal?: 'scroll' | 'hover';
+  /** Shows the bar as hovering would, for a surface beyond the viewport. */
+  revealed?: boolean;
+  /** Milliseconds the bar stays shown once its reveal ends. */
+  hideDelay?: number;
 }) {
   const context = useScrollArea();
   return (

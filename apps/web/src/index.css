@@ -1687,6 +1687,78 @@ a {
   }
 }
 
+/* Fades a vertical scroll container's top or bottom edge while its content
+   continues past that edge. The container's own scroll timeline drives each
+   fade: the top one grows over the first --scroll-fade-size of scroll and the
+   bottom one shrinks over the last. A container that doesn't overflow has an
+   inactive timeline, so it shows no fade; neither does a browser without
+   scroll-driven animations.
+
+   A finished animation keeps its value when its timeline goes inactive, so a
+   scrolled list filtered until it fits would stay faded. --scroll-fade-on
+   scales both fades by an animation that ends past the last scroll position:
+   it never finishes, so it drops to 0 with the overflow. */
+@property --scroll-fade-on {
+  syntax: '<number>';
+  inherits: false;
+  initial-value: 0;
+}
+
+@property --scroll-fade-top {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@property --scroll-fade-bottom {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+
+@keyframes scroll-fade-on {
+  from,
+  to {
+    --scroll-fade-on: 1;
+  }
+}
+
+@keyframes scroll-fade-top {
+  to {
+    --scroll-fade-top: var(--scroll-fade-size);
+  }
+}
+
+@keyframes scroll-fade-bottom {
+  from {
+    --scroll-fade-bottom: var(--scroll-fade-size);
+  }
+}
+
+@utility scroll-fade-y {
+  @supports (animation-timeline: scroll()) {
+    --scroll-fade-size: calc(var(--spacing) * 6);
+    mask-image: linear-gradient(
+      to bottom,
+      transparent,
+      black calc(var(--scroll-fade-top) * var(--scroll-fade-on)),
+      black calc(100% - var(--scroll-fade-bottom) * var(--scroll-fade-on)),
+      transparent
+    );
+    /* Longhands, not the shorthand: minifying the shorthand writes a 0s
+       duration, which ends a scroll-driven animation at once. */
+    animation-name: scroll-fade-on, scroll-fade-top, scroll-fade-bottom;
+    animation-duration: auto;
+    animation-timing-function: linear;
+    animation-fill-mode: both;
+    animation-timeline: scroll(self y);
+    animation-range:
+      0 calc(100% + 1px),
+      0 var(--scroll-fade-size),
+      calc(100% - var(--scroll-fade-size)) 100%;
+  }
+}
+
 /* Shared text-field styling so inputs look the same across every settings tab.
    Apply to an <input>; pair with a width utility (e.g. `w-full`) as needed. */
 @utility settings-input {
