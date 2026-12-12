@@ -1,5 +1,7 @@
 //! Opt-in service/enrollment tracing; stdout remains the daemon protocol.
 pub(crate) mod operational;
+#[cfg(test)]
+mod test;
 
 use hosted_runtimes_core::ids::ComputerId;
 use opentelemetry::trace::TracerProvider;
@@ -42,14 +44,28 @@ pub(crate) enum Exporter {
 impl Exporter {
     /// The standard variables: `OTEL_EXPORTER_OTLP_ENDPOINT`, and
     /// `OTEL_EXPORTER_OTLP_PROTOCOL` (`grpc` by default, or `http/protobuf`).
-    /// None without an endpoint; an unknown protocol fails loudly.
+    /// None without an endpoint, or with a protocol macrod doesn't speak: the
+    /// desktop app passes the user's shell environment, whose OTel settings
+    /// may be another tool's, so macrod warns and runs without telemetry.
     pub(crate) fn from_environment() -> Option<Self> {
-        let endpoint = OtelExporterOtlpEndpoint::new()?.to_string();
-        let protocol = OtelExporterOtlpProtocol::new().map(|protocol| protocol.to_string());
-        Some(
-            Self::parse(endpoint, protocol.as_deref())
-                .expect("OTEL_EXPORTER_OTLP_PROTOCOL must be grpc or http/protobuf"),
+        Self::from_values(
+            OtelExporterOtlpEndpoint::new().map(|endpoint| endpoint.to_string()),
+            OtelExporterOtlpProtocol::new()
+                .map(|protocol| protocol.to_string())
+                .as_deref(),
         )
+    }
+
+    fn from_values(endpoint: Option<String>, protocol: Option<&str>) -> Option<Self> {
+        let exporter = Self::parse(endpoint?, protocol);
+        if exporter.is_none() {
+            // Stderr: in service mode stdout is the daemon protocol.
+            eprintln!(
+                "macrod ignores OTEL_EXPORTER_OTLP_PROTOCOL={}; supported: grpc, http/protobuf",
+                protocol.unwrap_or_default()
+            );
+        }
+        exporter
     }
 
     fn parse(endpoint: String, protocol: Option<&str>) -> Option<Self> {
@@ -112,37 +128,7 @@ pub(crate) fn install(exporter: Option<Exporter>) -> Telemetry {
     let computer_id = std::fs::read_to_string(crate::computer::ENROLLED_MARKER)
         .ok()
         .and_then(|value| uuid::Uuid::parse_str(value.lines().next()?.trim()).ok());
-    let provider = exporter.map(|exporter| {
-        let exporter = match exporter {
-            Exporter::Grpc(endpoint) => opentelemetry_otlp::SpanExporter::builder()
-                .with_tonic()
-                .with_endpoint(endpoint)
-                .build(),
-            Exporter::Http { endpoint, computer } => opentelemetry_otlp::SpanExporter::builder()
-                .with_http()
-                .with_endpoint(format!("{}/v1/traces", endpoint.trim_end_matches('/')))
-                .with_headers(
-                    computer
-                        .map(|computer| (COMPUTER_HEADER.to_owned(), computer.to_string()))
-                        .into_iter()
-                        .collect(),
-                )
-                .build(),
-        }
-        .expect("invalid macrod OTLP exporter configuration");
-        SdkTracerProvider::builder()
-            .with_resource(
-                opentelemetry_sdk::Resource::builder()
-                    .with_service_name("macrod")
-                    .with_attributes(
-                        computer_id
-                            .map(|id| opentelemetry::KeyValue::new("computer_id", id.to_string())),
-                    )
-                    .build(),
-            )
-            .with_batch_exporter(exporter)
-            .build()
-    });
+    let provider = exporter.and_then(|exporter| tracer_provider(exporter, computer_id));
     opentelemetry::global::set_text_map_propagator(
         opentelemetry_sdk::propagation::TraceContextPropagator::new(),
     );
@@ -165,6 +151,54 @@ pub(crate) fn install(exporter: Option<Exporter>) -> Telemetry {
         .with(layer)
         .init();
     Telemetry(provider)
+}
+
+/// The provider exporting to `exporter`, or None (with a warning on stderr)
+/// when the exporter can't be built: macrod runs without telemetry rather
+/// than fail to start over it.
+fn tracer_provider(
+    exporter: Exporter,
+    computer_id: Option<uuid::Uuid>,
+) -> Option<SdkTracerProvider> {
+    let exporter = match exporter {
+        Exporter::Grpc(endpoint) => opentelemetry_otlp::SpanExporter::builder()
+            .with_tonic()
+            .with_endpoint(endpoint)
+            .build(),
+        Exporter::Http { endpoint, computer } => opentelemetry_otlp::SpanExporter::builder()
+            .with_http()
+            .with_endpoint(format!("{}/v1/traces", endpoint.trim_end_matches('/')))
+            .with_headers(
+                computer
+                    .map(|computer| (COMPUTER_HEADER.to_owned(), computer.to_string()))
+                    .into_iter()
+                    .collect(),
+            )
+            .build(),
+    };
+    let exporter = match exporter {
+        Ok(exporter) => exporter,
+        Err(error) => {
+            eprintln!(
+                "macrod runs without telemetry: invalid OTLP exporter configuration: {error}"
+            );
+            return None;
+        }
+    };
+    Some(
+        SdkTracerProvider::builder()
+            .with_resource(
+                opentelemetry_sdk::Resource::builder()
+                    .with_service_name("macrod")
+                    .with_attributes(
+                        computer_id
+                            .map(|id| opentelemetry::KeyValue::new("computer_id", id.to_string())),
+                    )
+                    .build(),
+            )
+            .with_batch_exporter(exporter)
+            .build(),
+    )
 }
 
 pub(crate) fn exported_span(metadata: &tracing::Metadata<'_>) -> bool {
