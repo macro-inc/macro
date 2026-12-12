@@ -56,18 +56,25 @@ pub struct Config {
     pub mcp: McpSettings,
 }
 
-/// Local MCP server preferences. `MACROD_NO_AUTO_START=1` disables auto-start too.
+/// Local MCP server preferences. `MACROD_NO_AUTO_START=1` disables auto-start
+/// and `MACROD_NO_AUTO_CONFIGURE_MCP=1` disables post-pairing auto-configuration.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct McpSettings {
     /// Automatically start `macrod service --ignore-stdin-eof` in the background
     /// when a paired config exists but the daemon is stopped. On by default.
     pub auto_start: bool,
+    /// Automatically configure detected coding harnesses (`macrod setup-mcp`)
+    /// after pairing completes. On by default; skipped on hosted Macro computers.
+    pub auto_configure: bool,
 }
 
 impl Default for McpSettings {
     fn default() -> Self {
-        Self { auto_start: true }
+        Self {
+            auto_start: true,
+            auto_configure: true,
+        }
     }
 }
 

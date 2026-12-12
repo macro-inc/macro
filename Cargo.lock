@@ -19166,6 +19166,7 @@ dependencies = [
  "serde_json",
  "strum 0.27.2",
  "thiserror 2.0.18",
+ "toml_edit 0.22.27",
  "uuid",
  "workspace-hack",
 ]
@@ -33394,6 +33395,7 @@ dependencies = [
  "tokio-rustls",
  "tokio-stream",
  "tokio-util",
+ "toml_datetime 0.6.11",
  "toml_edit 0.22.27",
  "tonic",
  "tower 0.5.3",

@@ -12,10 +12,14 @@
 #   MACROD_INSTALL_DIR   the install folder; default %LOCALAPPDATA%\Programs\macrod
 #   MACROD_UPDATE_SOURCE a mirror (URL or folder) holding latest.json and the
 #                        release archives, instead of GitHub releases
+#   MACROD_NO_SERVICE=1   (--no-service) skip Windows Scheduled Task install
+#   MACROD_NO_SETUP_MCP=1 (--no-setup-mcp) skip local MCP harness setup
 
 # A script block, so `irm | iex` leaves no variables behind in the caller's
 # session and a failure does not close it.
 & {
+    param([string[]]$InstallerArgs = @())
+
     $ErrorActionPreference = 'Stop'
     $ProgressPreference = 'SilentlyContinue'
     # Windows PowerShell 5.1 may still default to TLS 1.0, which GitHub refuses.
@@ -27,6 +31,18 @@
         else { Join-Path $env:LOCALAPPDATA 'Programs\macrod' }
     $version = if ($env:MACROD_VERSION) { $env:MACROD_VERSION } else { 'latest' }
     $source = if ($env:MACROD_UPDATE_SOURCE) { $env:MACROD_UPDATE_SOURCE.TrimEnd('/', '\') } else { $null }
+    $installService = -not ($env:MACROD_NO_SERVICE -and $env:MACROD_NO_SERVICE -notin @('0', 'false'))
+    $setupMcp = -not ($env:MACROD_NO_SETUP_MCP -and $env:MACROD_NO_SETUP_MCP -notin @('0', 'false'))
+
+    foreach ($arg in $InstallerArgs) {
+        switch ($arg) {
+            '--no-service' { $installService = $false }
+            '-NoService' { $installService = $false }
+            '--no-setup-mcp' { $setupMcp = $false }
+            '-NoSetupMcp' { $setupMcp = $false }
+            default { throw "macrod install: unknown option $arg" }
+        }
+    }
 
     if (-not [Environment]::Is64BitOperatingSystem) {
         throw 'macrod install: 64-bit Windows is required'
@@ -102,8 +118,43 @@
             $env:Path = "$env:Path;$installDir"
         }
         Write-Host "Installed $(& $launcher --version) to $launcher"
+
+        if ($setupMcp) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                & $launcher setup-mcp --quiet
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Warning "macrod install: MCP setup exited with code $LASTEXITCODE (run 'macrod setup-mcp' later)"
+                    $global:LASTEXITCODE = 0
+                }
+            } catch {
+                Write-Warning "macrod install: MCP setup did not complete: $_"
+                $global:LASTEXITCODE = 0
+            } finally {
+                $ErrorActionPreference = $prevEap
+            }
+        }
+
+        if ($installService) {
+            $prevEap = $ErrorActionPreference
+            $ErrorActionPreference = 'Continue'
+            try {
+                & $launcher service-unit install
+                if ($LASTEXITCODE -ne 0) {
+                    Write-Warning "macrod install: background service setup exited with code $LASTEXITCODE (run 'macrod service-unit install' later)"
+                    $global:LASTEXITCODE = 0
+                }
+            } catch {
+                Write-Warning "macrod install: background service setup did not complete: $_"
+                $global:LASTEXITCODE = 0
+            } finally {
+                $ErrorActionPreference = $prevEap
+            }
+        }
+
         Write-Host 'Run: macrod'
     } finally {
         Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
     }
-}
+} @(if ($PSCommandPath) { $args })

@@ -53,6 +53,12 @@ pub(super) fn render(frame: &mut Frame, app: &App, area: Rect) {
                     },
                 ));
             }
+            if !app.mcp_harnesses.is_empty() {
+                lines.push(field(
+                    "MCP",
+                    Span::styled(app.mcp_harnesses.join(", "), Style::new().fg(ACCENT)),
+                ));
+            }
             lines.push(Line::raw(""));
             lines.push(Line::styled(
                 if app.serving() {

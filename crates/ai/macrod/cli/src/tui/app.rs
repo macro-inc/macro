@@ -122,6 +122,8 @@ pub(crate) struct App {
     pub(crate) selected_setting: usize,
     pub(crate) form: ConfigForm,
     pub(crate) agents: Vec<DetectedAgent>,
+    /// Coding harnesses currently configured with `macrod` MCP on this machine.
+    pub(crate) mcp_harnesses: Vec<&'static str>,
     pub(crate) status: Option<(String, bool)>,
     pub(crate) spinner: usize,
     pub(crate) logs: LogBuffer,
@@ -151,6 +153,7 @@ impl App {
             .filter(HarnessCredentials::is_valid);
         let form = ConfigForm::load(config_path)?;
         let agents = agent_catalog::discover(&PathCommands::discover());
+        let mcp_harnesses = crate::mcp_setup::configured_harness_names();
         Ok(Self {
             operational_logs: tokio::sync::watch::Sender::new(Default::default()),
             config_path: config_path.to_owned(),
@@ -166,6 +169,7 @@ impl App {
             selected_setting: 0,
             form,
             agents,
+            mcp_harnesses,
             status: None,
             spinner: 0,
             logs,
@@ -265,6 +269,14 @@ impl App {
         } else {
             None
         };
+        // Avoid synchronous 7-file / PATH scanning on every 3s tick; refresh
+        // MCP status only on startup or an explicit manual refresh (`r`).
+        if self.last_refresh.is_none()
+            && let Ok(harnesses) =
+                tokio::task::spawn_blocking(crate::mcp_setup::configured_harness_names).await
+        {
+            self.mcp_harnesses = harnesses;
+        }
         let Some(api) = self.api() else {
             self.snapshot = Snapshot::default();
             return;
@@ -362,6 +374,15 @@ impl App {
                 }
                 self.credentials = Some(credentials);
                 self.mode = Mode::Normal;
+                let mcp_config = self.config.clone();
+                if let Ok(configured) = tokio::task::spawn_blocking(move || {
+                    crate::mcp_setup::auto_configure_after_pairing(&mcp_config)
+                })
+                .await
+                    && !configured.is_empty()
+                {
+                    self.mcp_harnesses = configured;
+                }
                 self.restart_daemon().await;
                 if self.serving() {
                     self.ok("paired and serving");

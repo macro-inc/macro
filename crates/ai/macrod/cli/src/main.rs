@@ -34,6 +34,7 @@ mod harness;
 mod herdr;
 mod log_file;
 mod mcp_server;
+mod mcp_setup;
 mod native_bridge;
 mod private_file;
 mod profiles;
@@ -42,6 +43,7 @@ mod retry_delay;
 mod runtime;
 mod self_knowledge;
 mod service;
+mod service_unit;
 mod telemetry;
 mod trigger;
 mod tui;
@@ -191,6 +193,32 @@ enum Command {
         /// Named profile, `~/.macrod/profiles/<name>.toml`, to connect to.
         #[arg(long)]
         profile: Option<ProfileName>,
+    },
+    /// Safely configure `macrod` MCP and `/macro-rc` across detected coding harnesses.
+    SetupMcp {
+        /// Report current MCP configuration status without modifying any files.
+        #[arg(long, conflicts_with = "uninstall")]
+        status: bool,
+        /// Remove only the `macrod` MCP server entry and managed `/macro-rc` files.
+        #[arg(long, conflicts_with = "status")]
+        uninstall: bool,
+        /// Restrict to a comma-separated list of harnesses (claude,codex,cursor,windsurf,opencode,antigravity,gemini).
+        #[arg(long, value_delimiter = ',')]
+        only: Option<Vec<macrod_core::setup_mcp::McpHarness>>,
+        /// Suppress routine output (useful for installer and post-pairing hooks).
+        #[arg(long)]
+        quiet: bool,
+        /// Overwrite hand-edited `/macro-rc` files that lack the managed marker.
+        #[arg(long)]
+        force: bool,
+    },
+    /// Install, uninstall, or inspect the OS background service unit for `macrod`.
+    ServiceUnit {
+        /// Named profile, `~/.macrod/profiles/<name>.toml`.
+        #[arg(long)]
+        profile: Option<ProfileName>,
+        #[command(subcommand)]
+        action: service_unit::ServiceUnitAction,
     },
 }
 
@@ -399,6 +427,36 @@ async fn main() -> ExitCode {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(error) => {
                     eprintln!("macrod mcp: {error:?}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        Some(Command::SetupMcp {
+            status,
+            uninstall,
+            only,
+            quiet,
+            force,
+        }) => {
+            return match mcp_setup::run(mcp_setup::SetupMcpOptions {
+                status,
+                uninstall,
+                only,
+                quiet,
+                force,
+            }) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("macrod setup-mcp: {error:?}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        Some(Command::ServiceUnit { action, profile }) => {
+            return match service_unit::run(action, profile) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("macrod service-unit: {error:?}");
                     ExitCode::FAILURE
                 }
             };

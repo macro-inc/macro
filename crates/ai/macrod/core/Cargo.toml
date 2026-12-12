@@ -16,5 +16,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 strum = { workspace = true }
 thiserror = { workspace = true }
+toml_edit = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

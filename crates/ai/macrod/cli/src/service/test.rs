@@ -187,3 +187,40 @@ fn creating_a_config_requires_an_agent() {
     .expect_err("creation without an agent must fail");
     assert!(format!("{error}").contains("--agent"));
 }
+
+#[tokio::test]
+async fn system_service_mode_exits_cleanly_when_config_missing_or_unpaired() {
+    let directory = tempfile::tempdir().expect("temp dir");
+    let missing_path = directory.path().join("macrod.toml");
+
+    // Missing config under `--ignore-stdin-eof` exits cleanly (status 0) so
+    // launchd / systemd / Task Scheduler do not crash-loop before pairing.
+    run(ServiceOptions {
+        ignore_stdin_eof: true,
+        config: Some(missing_path.clone()),
+        profile: None,
+        agent: None,
+        workspace: None,
+    })
+    .await
+    .expect("missing config under ignore_stdin_eof must exit Ok(())");
+
+    // Unpaired config also exits cleanly without taking a long-lived lock.
+    std::fs::write(
+        &missing_path,
+        format!(
+            "[workspace]\npath = \"{}\"\n",
+            directory.path().display().to_string().replace('\\', "\\\\")
+        ),
+    )
+    .expect("write unpaired config");
+    run(ServiceOptions {
+        ignore_stdin_eof: true,
+        config: Some(missing_path),
+        profile: None,
+        agent: None,
+        workspace: None,
+    })
+    .await
+    .expect("unpaired config under ignore_stdin_eof must exit Ok(())");
+}

@@ -98,7 +98,7 @@ try {
     Publish $V1
     $env:MACROD_UPDATE_SOURCE = $mirrorUrl
     $env:MACROD_INSTALL_DIR = $installDir
-    & $installer
+    & $installer --no-service --no-setup-mcp
     $launcher = Join-Path $installDir 'macrod.exe'
     Check ((& $launcher --version) -eq "macrod $V1") "install.ps1 installed $V1 from the HTTP mirror"
 

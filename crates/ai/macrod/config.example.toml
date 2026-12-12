@@ -49,6 +49,8 @@ repo_url = "https://github.com/macro-inc/macro"
 
 # Optional: local MCP server (`macrod mcp`) preferences. Set auto_start = false
 # (or MACROD_NO_AUTO_START=1) to prevent `macrod mcp` from starting a stopped
-# paired daemon automatically.
+# paired daemon automatically, and auto_configure = false (or
+# MACROD_NO_AUTO_CONFIGURE_MCP=1) to opt out of automatic harness configuration.
 # [mcp]
 # auto_start = true
+# auto_configure = true

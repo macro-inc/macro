@@ -175,6 +175,7 @@ tokio-retry = { version = "0.3.2", default-features = false, features = ["rand"]
 tokio-rustls = { version = "0.26.4", default-features = false, features = ["aws_lc_rs", "logging", "tls12"] }
 tokio-stream = { version = "0.1.18", features = ["fs", "net", "sync"] }
 tokio-util = { version = "0.7.18", features = ["codec", "compat", "io", "rt"] }
+toml_datetime = { version = "0.6.11", default-features = false, features = ["serde"] }
 toml_edit = { version = "0.22.27", features = ["serde"] }
 tonic = { version = "0.14.6", default-features = false, features = ["channel", "codegen", "gzip", "router", "server", "zstd"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "log"] }
@@ -365,6 +366,7 @@ tokio-retry = { version = "0.3.2", default-features = false, features = ["rand"]
 tokio-rustls = { version = "0.26.4", default-features = false, features = ["aws_lc_rs", "logging", "tls12"] }
 tokio-stream = { version = "0.1.18", features = ["fs", "net", "sync"] }
 tokio-util = { version = "0.7.18", features = ["codec", "compat", "io", "rt"] }
+toml_datetime = { version = "0.6.11", default-features = false, features = ["serde"] }
 toml_edit = { version = "0.22.27", features = ["serde"] }
 tonic = { version = "0.14.6", default-features = false, features = ["channel", "codegen", "gzip", "router", "server", "zstd"] }
 tower = { version = "0.5.3", default-features = false, features = ["balance", "buffer", "limit", "load-shed", "log"] }

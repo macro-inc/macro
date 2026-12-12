@@ -33,8 +33,14 @@ install_for() {
   shift
   local home="$work/home-$shell-$RANDOM"
   mkdir -p "$home"
+  if [ -n "${PRE_CREATE_CLAUDE_DIR:-}" ]; then
+    mkdir -p "$home/.claude"
+  fi
   env -i HOME="$home" PATH="$base_path" SHELL="/bin/$shell" \
-    MACROD_UPDATE_SOURCE="$mirror" MACROD_NO_MODIFY_PATH="${MACROD_NO_MODIFY_PATH:-}" \
+    MACROD_UPDATE_SOURCE="$mirror" \
+    MACROD_NO_MODIFY_PATH="${MACROD_NO_MODIFY_PATH:-}" \
+    MACROD_NO_SERVICE="${MACROD_NO_SERVICE:-}" \
+    MACROD_NO_SETUP_MCP="${MACROD_NO_SETUP_MCP:-}" \
     sh "$installer" "$@" >"$home.log" 2>&1 ||
     { cat "$home.log" >&2; fail "$shell: install.sh failed"; }
   echo "$home"
@@ -62,7 +68,12 @@ for shell in ${INSTALLER_TEST_SHELLS:-bash zsh fish}; do
     fail "$shell is not installed here"
     continue
   fi
-  home=$(install_for "$shell")
+  # Avoid mutating the host macOS GUI launchd session during isolated PATH checks.
+  if [ "$(uname -s)" = Darwin ]; then
+    home=$(MACROD_NO_SERVICE=1 install_for "$shell")
+  else
+    home=$(install_for "$shell")
+  fi
   expected="$home/.local/bin/macrod"
   resolved=$(resolve_in_new_shell "$shell" "$home" || true)
   [ "$resolved" = "$expected" ] || fail "$shell: a new shell resolves macrod to '$resolved', not $expected"
@@ -74,8 +85,13 @@ for shell in ${INSTALLER_TEST_SHELLS:-bash zsh fish}; do
 
   # A second run (an update by hand) changes nothing.
   before=$(startup_lines "$home")
-  env -i HOME="$home" PATH="$base_path" SHELL="/bin/$shell" MACROD_UPDATE_SOURCE="$mirror" sh "$installer" >"$home.second.log" 2>&1 ||
-    fail "$shell: second install failed"
+  if [ "$(uname -s)" = Darwin ]; then
+    env -i HOME="$home" PATH="$base_path" SHELL="/bin/$shell" MACROD_UPDATE_SOURCE="$mirror" MACROD_NO_SERVICE=1 sh "$installer" >"$home.second.log" 2>&1 ||
+      fail "$shell: second install failed"
+  else
+    env -i HOME="$home" PATH="$base_path" SHELL="/bin/$shell" MACROD_UPDATE_SOURCE="$mirror" sh "$installer" >"$home.second.log" 2>&1 ||
+      fail "$shell: second install failed"
+  fi
   after=$(startup_lines "$home")
   [ "$before" = "$after" ] || fail "$shell: the second run changed startup files ($before -> $after lines)"
   count=$({ cat "$home"/.bashrc "$home"/.zshrc "$home"/.config/fish/conf.d/macrod.fish 2>/dev/null || true; } | grep -cF "$marker" || true)
@@ -84,11 +100,25 @@ for shell in ${INSTALLER_TEST_SHELLS:-bash zsh fish}; do
   echo "ok $shell: $(grep -h '^Added' "$home.log" | tr '\n' ' ')"
 done
 
-home=$(install_for bash --no-modify-path)
+home=$(install_for bash --no-modify-path --no-service --no-setup-mcp)
 [ ! -e "$home/.bashrc" ] || fail "--no-modify-path wrote $home/.bashrc"
-home=$(MACROD_NO_MODIFY_PATH=1 install_for zsh)
+[ ! -e "$home/.config/systemd/user/macrod.service" ] || fail "--no-service wrote systemd unit"
+[ ! -e "$home/Library/LaunchAgents/com.macro.macrod.plist" ] || fail "--no-service wrote launchd plist"
+home=$(MACROD_NO_MODIFY_PATH=1 MACROD_NO_SERVICE=1 MACROD_NO_SETUP_MCP=1 PRE_CREATE_CLAUDE_DIR=1 install_for zsh)
 [ ! -e "$home/.zshrc" ] || fail "MACROD_NO_MODIFY_PATH wrote $home/.zshrc"
-echo "ok --no-modify-path"
+[ ! -e "$home/.config/systemd/user/macrod.service" ] || fail "MACROD_NO_SERVICE wrote systemd unit"
+[ ! -e "$home/Library/LaunchAgents/com.macro.macrod.plist" ] || fail "MACROD_NO_SERVICE wrote launchd plist"
+[ ! -e "$home/.claude.json" ] || fail "MACROD_NO_SETUP_MCP wrote $home/.claude.json"
+echo "ok --no-modify-path --no-service --no-setup-mcp"
+
+# Verify default MCP setup configures a detected harness when not opted out.
+home=$(MACROD_NO_SERVICE=1 PRE_CREATE_CLAUDE_DIR=1 install_for bash --no-modify-path)
+[ -f "$home/.claude.json" ] || fail "default install did not configure detected Claude Code"
+grep -q '"macrod"' "$home/.claude.json" || fail "default install did not write macrod MCP entry"
+[ -f "$home/.claude/skills/macro-rc/SKILL.md" ] || fail "default install did not write /macro-rc skill"
+home=$(MACROD_NO_SERVICE=1 PRE_CREATE_CLAUDE_DIR=1 install_for bash --no-modify-path --no-setup-mcp)
+[ ! -e "$home/.claude.json" ] || fail "--no-setup-mcp wrote $home/.claude.json"
+echo "ok setup-mcp hook and --no-setup-mcp"
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures installer check(s) failed" >&2

@@ -137,6 +137,12 @@ fn runtime_lines(app: &App, width: u16) -> Vec<Line<'static>> {
             Style::new().fg(DIM),
         )),
     }
+    if !app.mcp_harnesses.is_empty() {
+        lines.push(row(
+            "MCP",
+            Span::styled(app.mcp_harnesses.join(", "), Style::new().fg(ACCENT)),
+        ));
+    }
     lines.push(Line::from(vec![
         Span::styled("  Change these on the web: ", Style::new().fg(DIM)),
         Span::styled(app.config.macro_api.settings_url(), Style::new().fg(ACCENT)),

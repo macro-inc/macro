@@ -837,11 +837,15 @@ pub(crate) async fn claim_pairing_until_done(
                     harness_id = %credentials.harness_id,
                     "background pairing completed and saved credentials"
                 );
-                if auto_start_after_claim
-                    && let Ok(config) = Config::load(&target.config_path)
-                    && auto_start_enabled(&config)
-                {
-                    let _ = auto_start_and_wait(home, target).await;
+                if let Ok(config) = Config::load(&target.config_path) {
+                    let mcp_config = config.clone();
+                    let _ = tokio::task::spawn_blocking(move || {
+                        crate::mcp_setup::auto_configure_after_pairing(&mcp_config)
+                    })
+                    .await;
+                    if auto_start_after_claim && auto_start_enabled(&config) {
+                        let _ = auto_start_and_wait(home, target).await;
+                    }
                 }
                 return true;
             }

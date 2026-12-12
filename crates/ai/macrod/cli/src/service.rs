@@ -110,6 +110,33 @@ pub fn emit_fatal(error: &rootcause::Report) -> std::io::Result<()> {
 pub async fn run(options: ServiceOptions) -> rootcause::Result<()> {
     let selection = ConfigSelection::resolve(options.config.clone(), options.profile.clone())?;
     let path = selection.path.clone();
+
+    // When launched by an OS background service manager (`--ignore-stdin-eof`
+    // without setup flags), exit cleanly (status 0) if the profile has not been
+    // created or paired yet so launchd / systemd / Task Scheduler never
+    // crash-loop or hold `macrod.toml.lock` while the user runs `macrod`.
+    if options.ignore_stdin_eof && !options.wants_setup() {
+        if !path.exists() {
+            tracing::info!(
+                path = %path.display(),
+                "no config yet for background service; exiting cleanly until paired"
+            );
+            return Ok(());
+        }
+        if let Ok(config) = Config::load(&path)
+            && !config
+                .credentials
+                .as_ref()
+                .is_some_and(HarnessCredentials::is_valid)
+        {
+            tracing::info!(
+                path = %path.display(),
+                "config is not paired yet for background service; exiting cleanly until paired"
+            );
+            return Ok(());
+        }
+    }
+
     // Held until exit: the TUI shares this config, and one harness must not
     // be served twice.
     let _lock: ConfigLock = config::lock(&path)?;
@@ -247,6 +274,11 @@ async fn pair(
             ClaimStatus::Pending => {}
             ClaimStatus::Claimed(credentials) => {
                 ConfigForm::load(&selection.path)?.persist_credentials(&credentials)?;
+                let mcp_config = config.clone();
+                let _ = tokio::task::spawn_blocking(move || {
+                    crate::mcp_setup::auto_configure_after_pairing(&mcp_config)
+                })
+                .await;
                 emit(&Event::Paired {
                     harness_id: credentials.harness_id.to_string(),
                 })

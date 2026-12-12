@@ -301,6 +301,8 @@ def run_case(case, releases, v1, v2):
         "TERM": "xterm-256color",
         "MACROD_UPDATE_SOURCE": mirror.url,
         "MACROD_UPDATE_CHECK_SECONDS": "1",
+        "MACROD_NO_SERVICE": "1",
+        "MACROD_NO_SETUP_MCP": "1",
         "RUST_LOG": "info",
     }
     subprocess.run(["sh", INSTALLER], env=env, check=True)
@@ -311,7 +313,7 @@ def run_case(case, releases, v1, v2):
     base = f"http://127.0.0.1:{gateway.port}"
     workspace = os.path.join(work, "workspace")
     os.makedirs(workspace)
-    os.makedirs(os.path.join(home, ".macrod"))
+    os.makedirs(os.path.join(home, ".macrod"), exist_ok=True)
     with open(os.path.join(home, ".macrod", "macrod.toml"), "w") as config:
         config.write(f"""
 [macro]

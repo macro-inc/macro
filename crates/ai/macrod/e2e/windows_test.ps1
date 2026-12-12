@@ -40,14 +40,17 @@ try {
     Publish $V1
     $env:MACROD_UPDATE_SOURCE = $mirror
     $env:MACROD_INSTALL_DIR = $installDir
-    & $installer
+    & $installer --no-service --no-setup-mcp
     $launcher = Join-Path $installDir 'macrod.exe'
     Check (Test-Path (Join-Path $installDir "versions\$V1\macrod-core.exe")) "install.ps1 lays out versions\$V1"
     $shells = Version-In-New-Shells
     Check ($shells[0] -eq "macrod $V1") "a new PowerShell runs $V1 ($($shells[0]))"
     Check ($shells[1] -eq "macrod $V1") "a new cmd runs $V1 ($($shells[1]))"
 
+    $env:MACROD_NO_SERVICE = '1'
+    $env:MACROD_NO_SETUP_MCP = '1'
     & $installer
+    Remove-Item Env:MACROD_NO_SERVICE, Env:MACROD_NO_SETUP_MCP -ErrorAction SilentlyContinue
     $entries = ([Environment]::GetEnvironmentVariable('Path', 'User') -split ';') | Where-Object { $_ -eq $installDir }
     Check (@($entries).Count -eq 1) 'a second install adds no second PATH entry'
 
@@ -68,11 +71,26 @@ try {
     Check ((Get-FileHash $launcher).Hash -eq $launcherHash) 'the launcher itself is unchanged'
     Check (-not (Test-Path (Join-Path $installDir "versions\$V1"))) "the launcher pruned $V1"
 
+    # Verify Windows Scheduled Task install/status/uninstall end to end using an
+    # isolated test profile (UTF-16LE BOM + per-user LogonTrigger UserId).
+    $testProfile = 'e2e_win_test'
+    $installOut = (& $launcher service-unit install --profile $testProfile) -join "`n"
+    Check ($LASTEXITCODE -eq 0) "service-unit install succeeds on Windows ($installOut)"
+    $statusOut = (& $launcher service-unit status --profile $testProfile) -join "`n"
+    Check ($LASTEXITCODE -eq 0 -and $statusOut -match 'Installed:\s+yes') "service-unit status reports Installed: yes"
+    $uninstallOut = (& $launcher service-unit uninstall --profile $testProfile) -join "`n"
+    Check ($LASTEXITCODE -eq 0) "service-unit uninstall succeeds on Windows ($uninstallOut)"
+    $statusAfter = (& $launcher service-unit status --profile $testProfile) -join "`n"
+    Check ($LASTEXITCODE -eq 0 -and $statusAfter -match 'Installed:\s+no') "service-unit status reports Installed: no after uninstall"
+
     # clap rejects an unknown flag with exit code 2.
     & $launcher --not-a-macrod-flag 2>$null | Out-Null
     Check ($LASTEXITCODE -eq 2) "the launcher passes the core's exit code through ($LASTEXITCODE)"
     Write-Host 'all Windows checks passed'
 } finally {
+    if ($launcher -and (Test-Path $launcher)) {
+        & $launcher service-unit uninstall --profile e2e_win_test 2>$null | Out-Null
+    }
     [Environment]::SetEnvironmentVariable('Path', $userPathBefore, 'User')
     Remove-Item $work -Recurse -Force -ErrorAction SilentlyContinue
 }

@@ -7,6 +7,8 @@
 #
 # Options (flags after `sh -s --` when piped, or environment variables):
 #   --no-modify-path / MACROD_NO_MODIFY_PATH=1  leave shell startup files alone
+#   --no-service / MACROD_NO_SERVICE=1          skip OS background service install
+#   --no-setup-mcp / MACROD_NO_SETUP_MCP=1      skip local MCP harness setup
 #   MACROD_VERSION       a release tag to install (v2026.10.18.0); default latest
 #   MACROD_INSTALL_DIR   where the binary goes; default ~/.local/bin
 #   MACROD_UPDATE_SOURCE a mirror (URL or directory) holding latest.json and
@@ -23,9 +25,21 @@ case "${MACROD_NO_MODIFY_PATH:-}" in
   "" | 0 | false) ;;
   *) modify_path=0 ;;
 esac
+install_service=1
+case "${MACROD_NO_SERVICE:-}" in
+  "" | 0 | false) ;;
+  *) install_service=0 ;;
+esac
+setup_mcp=1
+case "${MACROD_NO_SETUP_MCP:-}" in
+  "" | 0 | false) ;;
+  *) setup_mcp=0 ;;
+esac
 for arg in "$@"; do
   case "$arg" in
     --no-modify-path) modify_path=0 ;;
+    --no-service) install_service=0 ;;
+    --no-setup-mcp) setup_mcp=0 ;;
     *)
       echo "macrod install: unknown option $arg" >&2
       exit 2
@@ -148,6 +162,18 @@ if [ "$modify_path" = 1 ]; then
       ;;
     *) add_to_startup_file "$HOME/.profile" "$posix_line" ;;
   esac
+fi
+
+if [ "$setup_mcp" = 1 ]; then
+  if ! "$install_dir/macrod" setup-mcp --quiet; then
+    echo "macrod install: warning: MCP setup did not complete (run 'macrod setup-mcp' later)" >&2
+  fi
+fi
+
+if [ "$install_service" = 1 ]; then
+  if ! "$install_dir/macrod" service-unit install; then
+    echo "macrod install: warning: background service setup did not complete (run 'macrod service-unit install' later)" >&2
+  fi
 fi
 
 case ":$PATH:" in

@@ -14,6 +14,8 @@ pub mod mux;
 pub mod permission;
 pub mod policy;
 pub mod ports;
+pub mod service_unit;
+pub mod setup_mcp;
 pub mod transcript;
 
 /// Alias for [`model`] so callers can reference domain types via `macrod_core::domain`.
