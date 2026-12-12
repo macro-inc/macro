@@ -1,6 +1,7 @@
 //! Select stream recipients using current session access, including document inheritance.
 
 use super::{
+    error::AgentSessionError,
     model::AgentSessionId,
     ports::{AgentSessionRepo, SessionViewAccess},
 };
@@ -11,6 +12,9 @@ use entity_access_core::{
 use macro_user_id::user_id::MacroUserIdStr;
 use messages_core::models::MessageParent;
 use std::collections::HashSet;
+
+#[cfg(test)]
+mod test;
 
 /// Users tracking a session or a parent that renders its response chip.
 pub trait SessionSubscriptions: Send + Sync + 'static {
@@ -55,11 +59,12 @@ impl<Repo: AgentSessionRepo, Access: EntityAccessService, Subscriptions: Session
         &self,
         id: AgentSessionId,
     ) -> Result<Vec<MacroUserIdStr<'static>>, rootcause::Report> {
-        let session = self
-            .repo
-            .get(id)
-            .await
-            .map_err(|error| rootcause::report!(error))?;
+        // A session deleted after its event was queued has no one left to tell.
+        let session = match self.repo.get(id).await {
+            Ok(session) => session,
+            Err(AgentSessionError::NotFound(_)) => return Ok(Vec::new()),
+            Err(error) => return Err(rootcause::report!(error).into()),
+        };
         let mut candidates = self
             .subscriptions
             .candidates(id, session.thread_parent.as_ref())
