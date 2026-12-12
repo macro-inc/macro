@@ -1,6 +1,7 @@
 import type { OutsideMember } from '@core/util/member-address-match';
 import {
   type CacheHost,
+  MAX_RECORD_SELECTION_PAGE_SIZE,
   readRecordsByKeys,
   type SearchDocumentWire,
   selectRecords,
@@ -34,12 +35,14 @@ export type CachedGraphqlChannel = {
  * selecting it would leave that channel out. */
 async function readOutsideMembers(
   cacheHost: Pick<CacheHost, 'readRecordsByKeys'>,
-  recordKeys: string[]
+  recordKeys: string[],
+  options: Parameters<typeof readRecordsByKeys>[3] = {}
 ): Promise<Map<string, OutsideMember[]>> {
   const records = await readRecordsByKeys(
     cacheHost,
     selectRecords(GraphqlChannelOutsideMembersFragmentDoc),
-    recordKeys
+    recordKeys,
+    options
   );
   return new Map(
     records.records.map(({ recordKey, record }) => [
@@ -55,13 +58,46 @@ async function readOutsideMembers(
   );
 }
 
+const CHANNEL_RECORD_PREFIX = 'GraphqlSoupChannel:';
+
+/** The outside members the cache holds for `channelIds`, by channel id, for
+ * the records that have them: the read Cmd+K's rows take, for the channels a
+ * typed search found that a list has only the ids of, such as the search
+ * service's results. Read in batches the cache accepts, ahead of the lists
+ * already on screen. */
+export async function readCachedChannelOutsideMembers(
+  cacheHost: Pick<CacheHost, 'readRecordsByKeys'>,
+  channelIds: readonly string[]
+): Promise<Map<string, OutsideMember[]>> {
+  const members = new Map<string, OutsideMember[]>();
+  for (
+    let start = 0;
+    start < channelIds.length;
+    start += MAX_RECORD_SELECTION_PAGE_SIZE
+  ) {
+    const byRecordKey = await readOutsideMembers(
+      cacheHost,
+      channelIds
+        .slice(start, start + MAX_RECORD_SELECTION_PAGE_SIZE)
+        .map((id) => `${CHANNEL_RECORD_PREFIX}${id}`),
+      { priority: 'typed-search' }
+    );
+    for (const [recordKey, outsideMembers] of byRecordKey)
+      members.set(
+        recordKey.slice(CHANNEL_RECORD_PREFIX.length),
+        outsideMembers
+      );
+  }
+  return members;
+}
+
 /** Materializes supplied cached GraphQL channel search hits. */
 export async function materializeCachedGraphqlChannels(
   cacheHost: Pick<CacheHost, 'readRecordsByKeys'>,
   documents: SearchDocumentWire[]
 ): Promise<CachedGraphqlChannel[]> {
   const channelDocuments = documents.filter((document) =>
-    document.recordKey.startsWith('GraphqlSoupChannel:')
+    document.recordKey.startsWith(CHANNEL_RECORD_PREFIX)
   );
   if (channelDocuments.length === 0) return [];
 

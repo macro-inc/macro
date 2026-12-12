@@ -608,3 +608,241 @@ it('lists a channel its customer finds, naming the customer by name, or by addre
   // Only the server's list finds a channel on the device.
   expect(olderLocally.has('older')).toBe(false);
 });
+
+it("names the customer beside a channel the service found by their name, from the device's record when the pool has no list for it", async () => {
+  const viewer = 'macro|viewer@example.com';
+  const ana = {
+    name: 'Ana Customer',
+    email: 'ana@copper.example',
+    domain: 'copper.example',
+  };
+  const pooled: ChannelEntity = {
+    type: 'channel',
+    id: 'pooled',
+    name: 'Support x south',
+    ownerId: viewer,
+    channelType: 'private',
+    participantIds: [viewer, 'macro|ana@copper.example'],
+    outsideMembers: [ana],
+  };
+  const fromService = (id: string, name: string) => ({
+    type: 'channel' as const,
+    id,
+    name,
+    ownerId: viewer,
+    channelType: 'private' as const,
+    search: {
+      nameHighlight: null,
+      senderHighlightTerms: null,
+      contentHitData: null,
+      source: 'service' as const,
+    },
+  });
+  // A directory row: its participants, without the server's list.
+  const northFromDirectory: ChannelEntity = {
+    type: 'channel',
+    id: 'north',
+    name: 'Support x north',
+    ownerId: viewer,
+    channelType: 'private',
+    participantIds: [viewer, 'macro|ana@copper.example'],
+  };
+  // The device holds the list for the channels the pool has none for, but
+  // one synced before the server sent it.
+  const read = vi.fn(async (channelIds: readonly string[]) => {
+    await Promise.resolve();
+    return new Map(
+      channelIds.flatMap((id) =>
+        id === 'north' || id === 'east' ? [[id, [ana]] as const] : []
+      )
+    );
+  });
+  const [text, setText] = createSignal('');
+  const { state, dispose } = createRoot((dispose) => ({
+    state: createSearchState({
+      surface: () => 'search',
+      text,
+      localPool: () => [{ data: pooled }, { data: northFromDirectory }],
+      viewerId: () => viewer,
+      unbrokenTermsOnly: () => true,
+      readChannelOutsideMembers: read,
+      buildRequest: ({ query, matchType }) => ({
+        params: {},
+        body: { query, match_type: matchType },
+      }),
+    }),
+    dispose,
+  }));
+  const members = (entities: EntityData[]) =>
+    new Map(
+      entities.map((entity) => [
+        entity.id,
+        isSearchEntity(entity) ? entity.search.matchedMember : 'none',
+      ])
+    );
+
+  setText('customer');
+  vi.advanceTimersByTime(300);
+  setQuery({
+    isSuccess: true,
+    isFetching: false,
+    data: [
+      fromService('north', 'Support x north'),
+      fromService('pooled', 'Support x south'),
+      fromService('older', 'Old support'),
+    ],
+  });
+  await vi.waitFor(() =>
+    expect(members(state.serviceSearchResults())).toEqual(
+      new Map([
+        ['north', 'Ana Customer'],
+        ['pooled', 'Ana Customer'],
+        ['older', undefined],
+      ])
+    )
+  );
+  setText('ana customer');
+  vi.advanceTimersByTime(300);
+  setQuery({
+    isSuccess: true,
+    isFetching: false,
+    data: [
+      fromService('north', 'Support x north'),
+      fromService('east', 'Support x east'),
+    ],
+  });
+  await vi.waitFor(() =>
+    expect(members(state.serviceSearchResults()).get('east')).toBe(
+      'Ana Customer'
+    )
+  );
+  dispose();
+
+  // Only channels the pool has no list for are read, each once.
+  expect(read.mock.calls).toEqual([[['north', 'older']], [['east']]]);
+});
+
+it.each([2_000, 4_000])(
+  "reads the members of only the service's channels the pool doesn't list, with %i pooled",
+  async (pooledCount) => {
+    const viewer = 'macro|viewer@example.com';
+    const channel = (id: string): ChannelEntity => ({
+      type: 'channel',
+      id,
+      name: `Support ${id}`,
+      ownerId: viewer,
+      channelType: 'private',
+      participantIds: [viewer],
+      outsideMembers: [],
+    });
+    const pool = Array.from({ length: pooledCount }, (_, index) => ({
+      data: channel(`pooled-${index}`),
+    }));
+    const page = Array.from({ length: 50 }, (_unused, index) => {
+      const {
+        participantIds: _,
+        outsideMembers: __,
+        ...found
+      } = channel(index % 2 ? `pooled-${index}` : `unpooled-${index}`);
+      return {
+        ...found,
+        search: {
+          nameHighlight: null,
+          senderHighlightTerms: null,
+          contentHitData: null,
+          source: 'service' as const,
+        },
+      };
+    });
+    const read = vi.fn(async (_channelIds: readonly string[]) => new Map());
+    const [text, setText] = createSignal('');
+    const dispose = createRoot((dispose) => {
+      createSearchState({
+        surface: () => 'search',
+        text,
+        localPool: () => pool,
+        viewerId: () => viewer,
+        readChannelOutsideMembers: read,
+        buildRequest: ({ query, matchType }) => ({
+          params: {},
+          body: { query, match_type: matchType },
+        }),
+      });
+      return dispose;
+    });
+
+    setText('support');
+    vi.advanceTimersByTime(300);
+    setQuery({ isSuccess: true, isFetching: false, data: page });
+    await vi.advanceTimersByTimeAsync(0);
+    dispose();
+
+    expect(read).toHaveBeenCalledOnce();
+    expect(read.mock.calls[0][0]).toHaveLength(25);
+  }
+);
+
+it('asks again for channels whose read failed or came before the device had a cache', async () => {
+  const viewer = 'macro|viewer@example.com';
+  const fromService = (id: string) => ({
+    type: 'channel' as const,
+    id,
+    name: `Support ${id}`,
+    ownerId: viewer,
+    channelType: 'private' as const,
+    search: {
+      nameHighlight: null,
+      senderHighlightTerms: null,
+      contentHitData: null,
+      source: 'service' as const,
+    },
+  });
+  const answers = [
+    () => Promise.reject<undefined>(new Error('read failed')),
+    () => Promise.resolve(undefined),
+    () => Promise.resolve(new Map<string, never[]>()),
+  ];
+  const read = vi.fn(
+    (_channelIds: readonly string[]) =>
+      answers.shift()?.() ?? Promise.resolve(undefined)
+  );
+  const [text, setText] = createSignal('');
+  const dispose = createRoot((dispose) => {
+    createSearchState({
+      surface: () => 'search',
+      text,
+      viewerId: () => viewer,
+      // As the Search view does, so rows don't drop between searches.
+      keepRowsWhileSearching: () => true,
+      readChannelOutsideMembers: read,
+      buildRequest: ({ query, matchType }) => ({
+        params: {},
+        body: { query, match_type: matchType },
+      }),
+    });
+    return dispose;
+  });
+  const land = async (query: string, ids: string[]) => {
+    setText(query);
+    vi.advanceTimersByTime(300);
+    setQuery({
+      isSuccess: true,
+      isFetching: false,
+      data: ids.map(fromService),
+    });
+    await vi.advanceTimersByTimeAsync(0);
+  };
+
+  await land('ana', ['north']);
+  await land('ana c', ['north', 'east']);
+  await land('ana cu', ['north', 'east', 'west']);
+  await land('ana cus', ['north', 'east', 'west', 'south']);
+  dispose();
+
+  expect(read.mock.calls).toEqual([
+    [['north']],
+    [['north', 'east']],
+    [['north', 'east', 'west']],
+    [['south']],
+  ]);
+});

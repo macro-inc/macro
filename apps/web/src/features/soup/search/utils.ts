@@ -190,6 +190,14 @@ export type ChannelMembers = {
   outsideMembers?: readonly OutsideMember[];
 };
 
+/** Whether a result may show a member beside its name: a DM, or a group
+ * chat called after its people, already shows the person. */
+export function showsMatchedMember(entity: EntityData): boolean {
+  if (entity.type !== 'channel') return false;
+  if (entity.channelType === 'direct_message') return false;
+  return !(entity.channelType === 'private' && isNamedForPeople(entity.name));
+}
+
 /**
  * The member to show beside a channel result's name. For a word holding `@`,
  * the address it found the channel by, when the name holds none of the typed
@@ -205,10 +213,7 @@ export function shownMatchedMember(
   viewerId: string | undefined,
   query: string
 ): string | undefined {
-  if (entity.type !== 'channel') return undefined;
-  if (entity.channelType === 'direct_message') return undefined;
-  if (entity.channelType === 'private' && isNamedForPeople(entity.name))
-    return undefined;
+  if (!showsMatchedMember(entity)) return undefined;
   if (query.includes('@'))
     return onlyMemberAddressMatch(
       entity.name,

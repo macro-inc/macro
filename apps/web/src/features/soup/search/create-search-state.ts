@@ -1,8 +1,10 @@
 import { analytics } from '@app/lib/analytics';
 import { arrayEquals } from '@core/util/compareUtils';
 import { debouncedDependent } from '@core/util/debounce';
+import { fireAndForget } from '@core/util/fireAndForget';
 import {
   memberAddressMatch,
+  type OutsideMember,
   otherMemberAddresses,
   outsideMemberMatch,
 } from '@core/util/member-address-match';
@@ -14,10 +16,14 @@ import {
   validateSearchServiceText,
 } from '@queries/soup/search';
 import { straightenQuotes } from '@queries/soup/search-quotes';
+import { ReactiveMap } from '@solid-primitives/map';
+import { ResultAsync } from 'neverthrow';
 import {
   type Accessor,
+  batch,
   createEffect,
   createMemo,
+  on,
   onCleanup,
   untrack,
 } from 'solid-js';
@@ -29,6 +35,7 @@ import {
   nameFuzzySearchFilter,
   orderByNameMatch,
   shownMatchedMember,
+  showsMatchedMember,
 } from './utils';
 
 const LOCAL_SEARCH_DEBOUNCE_MS = 20;
@@ -76,6 +83,13 @@ export type CreateSearchStateOptions = {
   /** Match each typed word in the local pool only whole or as a run from a
    * word's start (`createSoupFreshSearch`). */
   unbrokenTermsOnly?: Accessor<boolean>;
+  /** The outside members the device holds for channels, by id, or
+   * undefined while it has no cache to read. A service result lists none,
+   * and the local pool only those of the channels in it, so without this a
+   * channel found by its customer's name shows no one. */
+  readChannelOutsideMembers?: (
+    channelIds: readonly string[]
+  ) => Promise<ReadonlyMap<string, readonly OutsideMember[]> | undefined>;
 };
 
 /**
@@ -270,6 +284,30 @@ export function createSearchState(options: CreateSearchStateOptions) {
         )
       )
   );
+  // The outside members read for service results the pool doesn't list,
+  // each channel once per search state. A failed read, or one before the
+  // device has a cache, asks again when the results next change.
+  const readMembers = new ReactiveMap<string, readonly OutsideMember[]>();
+  const askedMembers = new Set<string>();
+  const readMembersOf = async (
+    read: NonNullable<CreateSearchStateOptions['readChannelOutsideMembers']>,
+    channelIds: readonly string[]
+  ) => {
+    const result = await ResultAsync.fromPromise(
+      read(channelIds),
+      (error) => error
+    );
+    const answer = result.isOk() ? result.value : undefined;
+    if (!answer) {
+      for (const id of channelIds) askedMembers.delete(id);
+      // fireAndForget reports it, cache navigations aside.
+      if (result.isErr()) throw result.error;
+      return;
+    }
+    batch(() => {
+      for (const [id, members] of answer) readMembers.set(id, members);
+    });
+  };
   // A service result keeps its object while the member shown beside it
   // stays, so its row isn't redrawn on every keystroke. Local rows are new
   // objects on every keystroke anyway.
@@ -289,7 +327,10 @@ export function createSearchState(options: CreateSearchStateOptions) {
         entity,
         {
           participantIds: entity.participantIds ?? pooled?.participantIds,
-          outsideMembers: entity.outsideMembers ?? pooled?.outsideMembers,
+          outsideMembers:
+            entity.outsideMembers ??
+            pooled?.outsideMembers ??
+            readMembers.get(entity.id),
         },
         viewerId,
         query
@@ -350,6 +391,29 @@ export function createSearchState(options: CreateSearchStateOptions) {
 
     return searchQuery.data ?? [];
   }, []);
+  const unlistedServiceChannelIds = createMemo(
+    () =>
+      serviceRows().flatMap((entity) =>
+        entity.type === 'channel' &&
+        showsMatchedMember(entity) &&
+        !entity.outsideMembers &&
+        !poolMembers().get(entity.id)?.outsideMembers
+          ? [entity.id]
+          : []
+      ),
+    [],
+    { equals: arrayEquals }
+  );
+  createEffect(
+    on(unlistedServiceChannelIds, (channelIds) => {
+      const read = options.readChannelOutsideMembers;
+      if (!read) return;
+      const unasked = channelIds.filter((id) => !askedMembers.has(id));
+      if (unasked.length === 0) return;
+      for (const id of unasked) askedMembers.add(id);
+      fireAndForget(readMembersOf(read, unasked), 'soup-search');
+    })
+  );
   const serviceSearchResults = createMemo(() =>
     withMatchedMembers(serviceRows())
   );
