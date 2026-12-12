@@ -1,3 +1,4 @@
+import { getWebOrigin } from '@core/util/webOrigin';
 import type { DocumentMentionInfo } from '@macro-inc/lexical-core';
 
 /** Replace Macro document-mention elements with portable HTML links. */
@@ -8,6 +9,9 @@ export function convertDocumentMentionsToLinks(
     '[data-document-mention="true"]'
   );
   const mentions: DocumentMentionInfo[] = [];
+  // These links leave the app (emails, event descriptions), so they must use
+  // the web origin, not the desktop app's tauri://localhost.
+  const origin = getWebOrigin();
 
   mentionElements.forEach((element) => {
     const collapsed = element.getAttribute('data-collapsed');
@@ -27,7 +31,7 @@ export function convertDocumentMentionsToLinks(
     }
 
     const link = document.createElement('a');
-    link.href = `${window.location.origin}/app/${mention.blockName}/${mention.documentId}`;
+    link.href = `${origin}/app/${mention.blockName}/${mention.documentId}`;
     link.textContent = mention.documentName;
 
     // Preserve mention data attributes so importing this HTML into Macro can

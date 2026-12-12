@@ -1,6 +1,5 @@
 import { savedViewCopyName } from '@app/features/saved-views/core/saved-view';
 import { t } from '@app/lib/i18n';
-import { replacePaneSearchParams } from '@app/lib/split-router';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
@@ -60,8 +59,8 @@ import {
   type TaskSavedViewIssue,
 } from '../filters/task-saved-view';
 import { useTaskFilters } from '../filters/use-task-filters';
-import { tasksTabSearch, tasksTabSearchCodec } from '../tasks-tab-search';
 import { useTasksView } from '../tasks-view-context';
+import { savedViewLink } from './saved-view-link';
 
 const LAYOUT_LABELS = {
   get list() {
@@ -506,16 +505,9 @@ export function TaskSavedViewsList(props: {
 }
 
 async function copySavedViewLink(id: string) {
-  const params = tasksTabSearchCodec.serialize({
-    ...tasksTabSearch.defaults,
-    savedView: id,
-  });
-  if (!params) return;
-  const url = new URL('/app/component/tasks', window.location.origin);
-  replacePaneSearchParams(url.searchParams, [
-    { [tasksTabSearch.namespace]: params },
-  ]);
-  const copied = await writeClipboardData({ 'text/plain': url.toString() });
+  const url = savedViewLink(id);
+  if (!url) return;
+  const copied = await writeClipboardData({ 'text/plain': url });
   if (!copied) toast.failure(t('tasksView.copyLinkFailed'));
   return copied;
 }

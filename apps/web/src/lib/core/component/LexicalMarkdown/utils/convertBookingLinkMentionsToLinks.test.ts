@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import { getWebOrigin } from '@core/util/webOrigin';
 import { describe, expect, it } from 'vitest';
 import { convertBookingLinkMentionsToLinks } from './convertBookingLinkMentionsToLinks';
 import { convertDocumentMentionsToLinks } from './convertDocumentMentionsToLinks';
@@ -84,8 +86,6 @@ describe('convertDocumentMentionsToLinks', () => {
     const { mentions, link } = convert(MENTION.replace('%s', ''));
     expect(mentions[0]?.collapsed).toBeUndefined();
     expect(link?.hasAttribute('data-collapsed')).toBe(false);
-    expect(link?.getAttribute('href')).toBe(
-      `${window.location.origin}/app/md/doc-1`
-    );
+    expect(link?.getAttribute('href')).toBe(`${getWebOrigin()}/app/md/doc-1`);
   });
 });
