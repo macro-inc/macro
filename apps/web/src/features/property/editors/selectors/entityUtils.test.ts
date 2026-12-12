@@ -42,7 +42,6 @@ import {
   getEntitySearchText,
   getEntityTimestampedItem,
   getEntityType,
-  getEntityTypePluralLabel,
   PICKABLE_ENTITY_TYPES,
   sortEntitiesWithSelfFirst,
   useQuickAccessEntities,
@@ -760,7 +759,6 @@ describe('DATABASE_ROW entity support', () => {
     expect(allowsEntityType('DATABASE_ROW', 'DATABASE_ROW')).toBe(true);
     expect(allowsEntityType(undefined, 'DATABASE_ROW')).toBe(true);
     expect(allowsEntityType('TASK', 'DATABASE_ROW')).toBe(false);
-    expect(getEntityTypePluralLabel('DATABASE_ROW')).toBe('database rows');
 
     const row = databaseRowToEntity({
       id: 'row-1',

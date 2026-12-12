@@ -56,7 +56,7 @@ export function EntityDetailTopBar(
       >
         <ViewShell.TopBarTitle>
           <ViewBreadcrumbs.Outlet
-            aria-label="Task location"
+            aria-label={t('tasksView.projectLocation')}
             activeItem={titleMenu()}
             data-compact={barCollapse.compactLocation() ? '' : undefined}
             class={cn(

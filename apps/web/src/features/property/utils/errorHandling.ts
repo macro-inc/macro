@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import type { Result } from '../types';
 
@@ -7,27 +8,51 @@ import type { Result } from '../types';
  */
 export const ERROR_MESSAGES = {
   // Property operations
-  PROPERTY_FETCH: 'Unable to load properties',
-  PROPERTY_SAVE: 'Unable to save property',
-  PROPERTY_DELETE: 'Unable to delete property',
-  PROPERTY_ADD: 'Unable to add property',
-  PROPERTY_CREATE: 'Unable to create property',
-  PROPERTY_NAME_TAKEN: 'A property with that name already exists',
+  get PROPERTY_FETCH() {
+    return t('taskProperties.errorPropertyFetch');
+  },
+  get PROPERTY_SAVE() {
+    return t('taskProperties.errorPropertySave');
+  },
+  get PROPERTY_DELETE() {
+    return t('taskProperties.errorPropertyDelete');
+  },
+  get PROPERTY_ADD() {
+    return t('taskProperties.errorPropertyAdd');
+  },
+  get PROPERTY_CREATE() {
+    return t('taskProperties.errorPropertyCreate');
+  },
+  get PROPERTY_NAME_TAKEN() {
+    return t('taskProperties.errorPropertyNameTaken');
+  },
 
   // Option operations
-  OPTION_FETCH: 'Unable to load options',
-  OPTION_ADD: 'Unable to add option',
-  OPTION_CREATE: 'Unable to create option',
+  get OPTION_FETCH() {
+    return t('taskProperties.errorOptionFetch');
+  },
+  get OPTION_ADD() {
+    return t('taskProperties.errorOptionAdd');
+  },
+  get OPTION_CREATE() {
+    return t('taskProperties.errorOptionCreate');
+  },
 
   // Validation
-  VALIDATION_REQUIRED: 'This field is required',
-  VALIDATION_DUPLICATE: 'Duplicate values not allowed',
-  VALIDATION_MIN_OPTIONS: 'At least one option required',
-} as const;
+  get VALIDATION_REQUIRED() {
+    return t('taskProperties.errorRequired');
+  },
+  get VALIDATION_DUPLICATE() {
+    return t('taskProperties.errorDuplicate');
+  },
+  get VALIDATION_MIN_OPTIONS() {
+    return t('taskProperties.errorMinOptions');
+  },
+};
 
 /** Why a property can't be created under a built-in property's name. */
 export function builtInNameMessage(builtInName: string): string {
-  return `${builtInName} is a built-in property, so another property can’t use its name.`;
+  return t('taskProperties.builtInName', { name: builtInName });
 }
 
 /**

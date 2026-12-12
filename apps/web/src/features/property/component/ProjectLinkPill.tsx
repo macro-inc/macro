@@ -11,6 +11,7 @@ import { useProperty } from '../core/context';
 import { usePropertyEntityDisplay } from '../hooks';
 import type { Property as PropertyValue } from '../types';
 import { getEntityValues } from '../utils';
+import { propertyDisplayName } from '../utils/system-labels';
 import { EntityDisplayName } from './EntityDisplayName';
 
 /**
@@ -46,7 +47,7 @@ export function ProjectLinkPill(props: {
     props.property.specificEntityType === 'INITIATIVE'
       ? t('entityActions.changeProject')
       : t('entityActions.changeEntity', {
-          property: props.property.displayName,
+          property: propertyDisplayName(props.property),
         });
 
   return (

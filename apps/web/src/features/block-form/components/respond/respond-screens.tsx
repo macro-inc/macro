@@ -3,7 +3,10 @@ import { percentagePointsText } from '@app/features/database/core/column-inferen
 import CheckCircle from '@icon/system/regular/check-circle.svg';
 import Lock from '@icon/system/regular/lock.svg';
 import Prohibit from '@icon/system/regular/prohibit.svg';
-import { formatTimeRange } from '@property/utils/formatting';
+import {
+  formatTimeRange,
+  UNTRANSLATED_LOCALE,
+} from '@property/utils/formatting';
 import { Button, cn } from '@ui';
 import { For, type JSX, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -209,7 +212,7 @@ export function AnswerValue(props: {
         return (
           <span>
             {range
-              ? formatTimeRange(range)
+              ? formatTimeRange(range, UNTRANSLATED_LOCALE)
               : `${answer.value.start} – ${answer.value.end}`}
           </span>
         );

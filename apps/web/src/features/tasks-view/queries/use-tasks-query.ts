@@ -13,6 +13,7 @@ import {
   useSearchContext,
 } from '@app/features/soup';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
+import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { visibleTreeRows } from '@app/util/tree';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
@@ -27,14 +28,17 @@ import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
 import { statusOf } from '@property/core/task-dependencies';
 import { createTaskDependencyStatesSource } from '@property/queries/task-dependencies';
+import { systemOptionLabel } from '@property/utils/system-labels';
 import { isCompletedStatus } from '@property/utils/task-status';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { createGroupedSoupQueries } from '@queries/soup/grouped/create-grouped-soup-queries';
+import { NOT_SET_GROUP_KEY } from '@queries/soup/grouped/types';
 import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import type { TagSetResponse } from '@service-properties/generated/schemas/tagSetResponse';
 import { mapGraphqlProperties } from '@service-storage/graphql-soup';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
+import { match } from 'ts-pattern';
 import { validate as validateUuid } from 'uuid';
 import { sortTasks } from '../constants';
 import {
@@ -258,6 +262,36 @@ function dateGroupLabel(
         ? TASK_START_DATE_BUCKETS
         : undefined;
   return buckets?.find((bucket) => bucket.id === key)?.label;
+}
+
+/** A group's heading in the interface language; the server names groups in English. */
+function taskGroupLabel(
+  groupBy: TasksViewState['groupBy'],
+  key: string,
+  label: string
+): string {
+  if (key === NOT_SET_GROUP_KEY) {
+    return match(groupBy)
+      .with('status', () => t('tasksView.noStatus'))
+      .with('priority', () => t('tasksView.noPriority'))
+      .with('assignee', () => t('viewMenus.unassigned'))
+      .with('project', () => t('tasksView.noProject'))
+      .otherwise(() => label);
+  }
+  if (groupBy === 'date') return dateBucketLabel(key) ?? label;
+  return dateGroupLabel(groupBy, key) ?? systemOptionLabel(key, label) ?? label;
+}
+
+function dateBucketLabel(key: string): string | undefined {
+  return match(key)
+    .with('today', () => t('viewMenus.startDateToday'))
+    .with('yesterday', () => t('tasksView.groupYesterday'))
+    .with('this_week', () => t('tasksView.groupThisWeek'))
+    .with('last_week', () => t('tasksView.groupLastWeek'))
+    .with('this_month', () => t('tasksView.groupThisMonth'))
+    .with('last_month', () => t('tasksView.groupLastMonth'))
+    .with('older', () => t('tasksView.groupOlder'))
+    .otherwise(() => undefined);
 }
 
 /** Query, service search, and row assembly owned by the production Tasks view. */
@@ -578,7 +612,7 @@ export function useTasksDataSource(
         );
         const taskGroup: SoupGroup<TaskEntityWithProperties> = {
           id: group.key,
-          label: dateGroupLabel(state.groupBy, group.key) ?? group.label,
+          label: taskGroupLabel(state.groupBy, group.key, group.label),
           entities,
           count: group.totalCount,
         };

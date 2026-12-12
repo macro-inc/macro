@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import { CollabMarkdownEditor } from '@core/collab-surface/CollabMarkdownEditor';
 import { Button } from '@ui';
@@ -34,7 +35,7 @@ function DescriptionSession(props: {
         sourceId={props.projectId}
         session={session}
         canEdit={() => props.canEdit}
-        label="Project description"
+        label={t('tasksView.projectDescription')}
         namespace="project-description"
         class="min-h-24 mt-1.5 text-base"
         loadingFallback={<ProjectDescriptionSkeleton />}
@@ -42,13 +43,13 @@ function DescriptionSession(props: {
         onError={() => props.onSettledChange?.(true)}
         placeholder={
           props.canEdit
-            ? "Add a description. Press '/' for commands, '@' to mention…"
-            : 'No description'
+            ? t('tasksView.projectDescriptionPlaceholder')
+            : t('tasksView.noDescription')
         }
       />
       <Show when={session.connectionError()}>
         <Button variant="ghost" size="sm" onClick={props.onRetry}>
-          Retry description
+          {t('tasksView.retryDescription')}
         </Button>
       </Show>
     </>

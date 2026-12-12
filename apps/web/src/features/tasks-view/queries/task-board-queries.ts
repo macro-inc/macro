@@ -1,5 +1,6 @@
 import { createProjectIdentityQuery } from '@app/features/projects/queries/project-identity';
 import type { FacetSelection, SortSelection } from '@app/features/soup';
+import { t } from '@app/lib/i18n';
 import {
   buildStartDateDefaultProperty,
   soupPropertyToProperty,
@@ -151,7 +152,9 @@ export function createTaskBoardQueries(options: {
 
     if (options.grouping() === 'project') {
       if (column.label !== column.id) return column.label;
-      return projectMap().get(column.id)?.name ?? 'Project unavailable';
+      return (
+        projectMap().get(column.id)?.name ?? t('tasksView.projectUnavailable')
+      );
     }
 
     return column.label;

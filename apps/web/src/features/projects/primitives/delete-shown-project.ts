@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { type Accessor, createSignal, onCleanup } from 'solid-js';
 import type { ProjectSource } from '../context/projects-context';
 import { canDeleteProject, type ProjectDetail } from '../core/project';
@@ -22,7 +23,7 @@ export function createShownProjectDelete(options: ShownProjectDeleteOptions) {
   const run = async () => {
     const project = options.project();
     if (!canDeleteProject(project)) {
-      setError('Only the project owner can delete it.');
+      setError(t('tasksView.deleteProjectOwnerOnly'));
       return;
     }
     const projectId = project.id;
@@ -33,7 +34,9 @@ export function createShownProjectDelete(options: ShownProjectDeleteOptions) {
     } catch (failure) {
       if (!alive || options.project().id !== projectId) return;
       setError(
-        failure instanceof Error ? failure.message : 'Could not delete project.'
+        failure instanceof Error
+          ? failure.message
+          : t('tasksView.deleteProjectFailed')
       );
       return;
     }

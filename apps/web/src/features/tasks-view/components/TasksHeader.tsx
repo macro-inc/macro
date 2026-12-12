@@ -133,7 +133,7 @@ export function TasksHeader(props: TasksHeaderProps) {
     scopeId: panel.splitHotkeyScope,
     enabled: () => panel.isPanelActive() && !isTouchDevice(),
     search: {
-      description: 'Search tasks',
+      description: () => t('tasksView.searchTasks'),
       run: () => {
         focusSearch?.();
         return true;
@@ -147,7 +147,7 @@ export function TasksHeader(props: TasksHeaderProps) {
         actionsRef={setActions}
         title={
           <div class="flex min-w-0 items-center gap-1">
-            <ViewBreadcrumbs.Outlet aria-label="Task location" />
+            <ViewBreadcrumbs.Outlet aria-label={t('tasksView.taskLocation')} />
             <TaskSavedViewMenu />
           </div>
         }
@@ -160,7 +160,7 @@ export function TasksHeader(props: TasksHeaderProps) {
         />
         <TasksCreateAction presentation="toolbar" />
         <ListHeaderSearch
-          label="Search tasks"
+          label={t('tasksView.searchTasks')}
           value={state.search}
           onValueChange={(search) => setState('search', search)}
           focusResults={props.focusSearchResults}

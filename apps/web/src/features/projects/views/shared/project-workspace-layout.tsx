@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { SidePanel } from '@components/app/side-panel';
 import { EntityMetadata } from '@components/app/side-panel/EntityMetadata';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property';
@@ -56,7 +57,7 @@ export function ProjectWorkspaceLayout(
       </SidePanel.Footer>
       <SidePanel.Section
         id="properties"
-        title="Properties"
+        title={t('tasksView.projectPropertiesSection')}
         defaultOpen
         order={1}
         render={(renderSection) => (

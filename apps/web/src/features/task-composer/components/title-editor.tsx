@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { EmojiMenu } from '@core/component/LexicalMarkdown/component/menu/EmojiMenu';
 import { TagsMenu } from '@core/component/LexicalMarkdown/component/menu/TagsMenu';
 import { createLexicalWrapper } from '@core/component/LexicalMarkdown/context/LexicalWrapperContext';
@@ -287,7 +288,7 @@ export function ComposeTaskTitleEditor(props: {
     <div class="relative w-full">
       <div
         role="textbox"
-        aria-label={props.label ?? 'Title'}
+        aria-label={props.label ?? t('tasksView.title')}
         contentEditable={!props.disabled()}
         autofocus={props.autofocus}
         class="ph-no-capture w-full text-xl/7 font-medium outline-none whitespace-pre-wrap wrap-break-word [&_p]:my-0! [&_p:empty]:min-h-7"
@@ -312,7 +313,7 @@ export function ComposeTaskTitleEditor(props: {
       </Show>
       <Show when={showPlaceholder()}>
         <div class="pointer-events-none absolute top-0 text-xl/7 font-medium text-ink-placeholder">
-          {props.placeholder ?? 'New task'}
+          {props.placeholder ?? t('viewMenus.newTask')}
         </div>
       </Show>
     </div>

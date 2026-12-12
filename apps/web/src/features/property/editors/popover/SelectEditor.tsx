@@ -15,6 +15,7 @@ import { useProperty } from '../../core/context';
 import { PropertyEmptyIcon } from '../../extractors/PropertyEmpty';
 import type { PropertyApiValues, SelectProperty } from '../../types';
 import { formatOptionValue, isSelectProperty } from '../../utils';
+import { propertyNameInSentence } from '../../utils/system-labels';
 import { TaskStatusBlockers } from '../../views/task-status-blockers';
 import {
   PropertyOptionRowsSkeleton,
@@ -112,7 +113,13 @@ function SelectEditorBody(props: { taskId?: string }) {
         <PropertyOptionSelector
           config={{
             isMultiSelect: property.isMultiSelect,
-            placeholder: `${property.isMultiSelect ? 'Add' : 'Change'} ${property.displayName.toLowerCase()}...`,
+            placeholder: property.isMultiSelect
+              ? t('taskProperties.addValuePlaceholder', {
+                  property: propertyNameInSentence(property),
+                })
+              : t('taskProperties.changeValuePlaceholder', {
+                  property: propertyNameInSentence(property),
+                }),
             inputType:
               property.valueType === 'SELECT_NUMBER' ? 'number' : 'text',
             canAddOption: property.isSystemProperty ? undefined : canAddOption,
@@ -152,7 +159,9 @@ function SelectEditorBody(props: { taskId?: string }) {
           clearOption={
             !property.isMultiSelect && !property.isRequired
               ? {
-                  label: `No ${property.displayName.toLowerCase()}`,
+                  label: t('taskProperties.noNamedValue', {
+                    property: propertyNameInSentence(property),
+                  }),
                   icon: (
                     <PropertyEmptyIcon
                       propertyDefinitionId={property.propertyDefinitionId}

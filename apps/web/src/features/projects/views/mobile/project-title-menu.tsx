@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { MobileHeader } from '@components/app/mobile-header/mobile-header';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { isMobile } from '@core/mobile/isMobile';
@@ -21,7 +22,7 @@ export function MobileProjectTitleMenu(props: ProjectTitleMenuViewProps) {
         <button
           type="button"
           class="flex h-full min-w-0 max-w-[min(65vw,18rem)] items-center gap-1.5"
-          aria-label={`${props.project.name} actions`}
+          aria-label={t('viewMenus.viewActions', { name: props.project.name })}
           aria-haspopup="dialog"
           onClick={open}
         >

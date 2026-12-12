@@ -1,4 +1,5 @@
 import { PROJECTS_DOCS_URL } from '@app/constants/docs-links';
+import { t } from '@app/lib/i18n';
 import EmptyStateNoFilterMatchGraphic from '@design/empty-state-no-filter-match.svg';
 import EmptyStateTasksGraphic from '@design/empty-state-tasks.svg';
 import BookOpenIcon from '@icon/system/regular/book-open.svg';
@@ -18,14 +19,17 @@ export function ProjectsEmptyState(props: {
         <EmptyStatePanel
           centered
           graphic={EmptyStateTasksGraphic}
-          title="No projects yet"
-          description="Group related tasks into a project to track them together."
+          title={t('tasksView.noProjectsYet')}
+          description={t('tasksView.noProjectsYetDescription')}
           primaryAction={{
-            label: 'New project',
+            get label() {
+              return t('viewMenus.newProject');
+            },
             icon: PlusIcon,
             onClick: props.onCreate,
           }}
           documentationUrl={PROJECTS_DOCS_URL}
+          documentationLabel={t('common.documentation')}
           documentationIcon={BookOpenIcon}
         />
       }
@@ -33,8 +37,8 @@ export function ProjectsEmptyState(props: {
       <EmptyStatePanel
         centered
         graphic={EmptyStateNoFilterMatchGraphic}
-        title="No projects in this view"
-        description="Try adjusting or clearing your filters to see more results."
+        title={t('tasksView.noProjectsInView')}
+        description={t('tasksView.noFilterMatchesDescription')}
       >
         <Show when={props.onClearFilters}>
           {(clear) => (

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type CollisionDetector,
@@ -63,7 +64,7 @@ export function GanttGroupDrag(
   const [active, setActive] = createSignal<DragItem>();
   const [target, setTarget] = createSignal<string>();
   const [pending, setPending] = createSignal<string[]>([]);
-  const [error, setError] = createSignal<string>();
+  const [failed, setFailed] = createSignal(false);
   const [preview, setPreview] = createSignal<{
     element: HTMLElement;
     rect: DOMRectReadOnly;
@@ -134,7 +135,7 @@ export function GanttGroupDrag(
       await props.onMove(move);
     } catch {
       if (alive && attemptScope === props.scope) {
-        setError('Could not move item. Try again.');
+        setFailed(true);
       }
     } finally {
       if (alive) setPending((ids) => ids.filter((id) => id !== move.id));
@@ -194,7 +195,7 @@ export function GanttGroupDrag(
           });
         }
         suppressClick = true;
-        setError(undefined);
+        setFailed(false);
         gantt.setGuide(undefined);
         gantt.setEditing(true);
       }}
@@ -255,12 +256,12 @@ export function GanttGroupDrag(
           </div>
         </Layer>
       </DragOverlay>
-      <Show when={error()}>
+      <Show when={failed()}>
         <p
           role="alert"
           class="absolute bottom-4 left-1/2 z-50 -translate-x-1/2 rounded-md bg-tooltip px-3 py-2 text-xs text-ink shadow-sm"
         >
-          {error()}
+          {gantt.say(() => t('tasksView.timelineMoveFailed'))}
         </p>
       </Show>
     </DragDropProvider>

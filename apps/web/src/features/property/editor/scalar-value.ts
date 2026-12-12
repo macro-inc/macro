@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { NUMBER_DECIMAL_PLACES } from '../constants';
 import type {
   Property,
@@ -95,11 +96,14 @@ export function resolveScalarSubmit(options: {
 
   if (options.valueType === 'NUMBER') {
     if (PARTIAL_NUMBER_PREFIX_PATTERN.test(trimmed)) {
-      return { kind: 'incomplete', message: 'Enter a valid number' };
+      return {
+        kind: 'incomplete',
+        message: t('taskProperties.enterValidNumber'),
+      };
     }
     const parsed = parseScalarNumber(trimmed);
     if (parsed === null) {
-      return { kind: 'invalid', message: 'Enter a valid number' };
+      return { kind: 'invalid', message: t('taskProperties.enterValidNumber') };
     }
     return {
       kind: 'save',

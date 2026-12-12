@@ -1,3 +1,4 @@
+import { savedViewCopyName } from '@app/features/saved-views/core/saved-view';
 import { t } from '@app/lib/i18n';
 import { replacePaneSearchParams } from '@app/lib/split-router';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
@@ -63,19 +64,31 @@ import { tasksTabSearch, tasksTabSearchCodec } from '../tasks-tab-search';
 import { useTasksView } from '../tasks-view-context';
 
 const LAYOUT_LABELS = {
-  list: 'List',
-  board: 'Board',
-  gantt: 'Gantt',
-  tree: 'Tree',
+  get list() {
+    return t('viewMenus.layoutList');
+  },
+  get board() {
+    return t('viewMenus.layoutBoard');
+  },
+  get gantt() {
+    return t('viewMenus.layoutGantt');
+  },
+  get tree() {
+    return t('tasksView.layoutTree');
+  },
 };
 
 function sortDirectionLabel(sort: TaskSavedViewConfig['sort'][number]) {
-  if (isTaskDateSort(sort.id)) return 'missing last';
+  if (isTaskDateSort(sort.id)) return t('tasksView.sortMissingLast');
   if (sort.id === 'status' || sort.id === 'priority')
-    return sort.reversed ? 'reverse order' : 'option order';
+    return sort.reversed
+      ? t('tasksView.sortReverseOrder')
+      : t('tasksView.sortOptionOrder');
   if (sort.id === 'title')
     return sort.reversed ? t('viewMenus.sortZToA') : t('viewMenus.sortAToZ');
-  return sort.reversed ? 'oldest first' : 'newest first';
+  return sort.reversed
+    ? t('tasksView.sortOldestFirst')
+    : t('tasksView.sortNewestFirst');
 }
 
 function TaskSavedViewSummary(props: {
@@ -93,8 +106,11 @@ function TaskSavedViewSummary(props: {
     const filter = props.config.dueDate;
     if (!filter) return;
     if (filter.type === 'range')
-      return `Custom range (${filter.start ?? 'Any'} – ${filter.end ?? 'Any'})`;
-    if (filter.type === 'has_due_date') return 'Has due date';
+      return t('viewMenus.customRangeSummary', {
+        start: filter.start ?? t('viewMenus.any'),
+        end: filter.end ?? t('viewMenus.any'),
+      });
+    if (filter.type === 'has_due_date') return t('viewMenus.hasDueDate');
     return TASK_DUE_DATE_BUCKETS.find((bucket) => bucket.id === filter.type)
       ?.label;
   };
@@ -102,8 +118,11 @@ function TaskSavedViewSummary(props: {
     const filter = props.config.startDate;
     if (!filter) return;
     if (filter.type === 'range')
-      return `Custom range (${filter.start ?? 'Any'} – ${filter.end ?? 'Any'})`;
-    if (filter.type === 'has_start_date') return 'Has start date';
+      return t('viewMenus.customRangeSummary', {
+        start: filter.start ?? t('viewMenus.any'),
+        end: filter.end ?? t('viewMenus.any'),
+      });
+    if (filter.type === 'has_start_date') return t('viewMenus.hasStartDate');
     return TASK_START_DATE_BUCKETS.find((bucket) => bucket.id === filter.type)
       ?.label;
   };
@@ -119,64 +138,96 @@ function TaskSavedViewSummary(props: {
     <>
       <Show when={props.omittedFilters?.length}>
         <p role="alert" class="rounded-lg bg-failure-bg p-3 text-failure-ink">
-          Unsupported filters or view settings will not be copied. If no filters
-          are supported, the copy will be unfiltered. The original view stays
-          unchanged.
+          {t('tasksView.copyOmitsUnsupported')}
         </p>
       </Show>
       <For each={filters.groups().filter((group) => group.id !== 'project')}>
         {(group) => (
           <Show when={(selection().facets[group.id] ?? []).length}>
             <p>
-              {group.label}:{' '}
-              {(selection().facets[group.id] ?? [])
-                .map((id) => {
-                  if (group.id === 'assignees' || group.id === 'created-by')
-                    return id === TASK_VIEWER
-                      ? 'Me'
-                      : (people().get(id)?.label ?? 'Unavailable option');
-                  return (
-                    group.options.find((option) => option.id === id)?.label ??
-                    'Unavailable option'
-                  );
-                })
-                .join(', ')}
+              {t('tasksView.summaryLine', {
+                label: group.label,
+                value: (selection().facets[group.id] ?? [])
+                  .map((id) => {
+                    if (group.id === 'assignees' || group.id === 'created-by')
+                      return id === TASK_VIEWER
+                        ? t('viewMenus.me')
+                        : (people().get(id)?.label ??
+                            t('viewMenus.unavailableOption'));
+                    return (
+                      group.options.find((option) => option.id === id)?.label ??
+                      t('viewMenus.unavailableOption')
+                    );
+                  })
+                  .join(', '),
+              })}
             </p>
           </Show>
         )}
       </For>
       <Show when={projects().length}>
         <p>
-          Project:{' '}
-          {projects()
-            .map((option) => option.label)
-            .join(', ')}
+          {t('tasksView.summaryLine', {
+            label: t('viewMenus.project'),
+            value: projects()
+              .map((option) => option.label)
+              .join(', '),
+          })}
         </p>
       </Show>
-      <Show when={dueDateLabel()}>{(label) => <p>Due date: {label()}</p>}</Show>
-      <Show when={startDateLabel()}>
-        {(label) => <p>Start date: {label()}</p>}
+      <Show when={dueDateLabel()}>
+        {(label) => (
+          <p>
+            {t('tasksView.summaryLine', {
+              label: t('viewMenus.dueDate'),
+              value: label(),
+            })}
+          </p>
+        )}
       </Show>
-      <p>Layout: {LAYOUT_LABELS[props.config.layout]}</p>
+      <Show when={startDateLabel()}>
+        {(label) => (
+          <p>
+            {t('tasksView.summaryLine', {
+              label: t('viewMenus.startDate'),
+              value: label(),
+            })}
+          </p>
+        )}
+      </Show>
       <p>
-        Group by:{' '}
-        {
-          TASK_GROUP_OPTIONS.find(
-            (option) => option.id === props.config.groupBy
-          )?.label
-        }
+        {t('tasksView.summaryLine', {
+          label: t('viewMenus.layout'),
+          value: LAYOUT_LABELS[props.config.layout],
+        })}
       </p>
       <p>
-        Sort:{' '}
-        {props.config.sort
-          .map(
-            (sort) =>
-              `${TASK_SORT_OPTIONS.find((option) => option.id === sort.id)?.label} (${sortDirectionLabel(sort)})`
-          )
-          .join(', ') || 'Default'}
+        {t('tasksView.summaryLine', {
+          label: t('viewMenus.groupBy'),
+          value:
+            TASK_GROUP_OPTIONS.find(
+              (option) => option.id === props.config.groupBy
+            )?.label ?? '',
+        })}
+      </p>
+      <p>
+        {t('tasksView.summaryLine', {
+          label: t('viewMenus.sort'),
+          value:
+            props.config.sort
+              .map((sort) =>
+                t('tasksView.sortSummary', {
+                  sort:
+                    TASK_SORT_OPTIONS.find((option) => option.id === sort.id)
+                      ?.label ?? sort.id,
+                  direction: sortDirectionLabel(sort),
+                })
+              )
+              .join(', ') || t('tasksView.sortDefault'),
+        })}
       </p>
       <Show when={state.search.trim()}>
-        <p>Search text is not included.</p>
+        <p>{t('tasksView.searchTextNotSaved')}</p>
       </Show>
     </>
   );
@@ -238,8 +289,8 @@ function useCreateTaskSavedViewDialog(owner = getOwner()) {
         sharedTeamId: draft.sharedTeamId,
         appearance: draft.appearance,
         config: savedViews.capture().unwrapOr(draft.config),
-        title: 'Save view',
-        submitLabel: 'Save view',
+        title: t('viewMenus.saveView'),
+        submitLabel: t('viewMenus.saveView'),
         summary: (
           <TaskSavedViewSummary
             config={readTaskSavedView(draft.config).config}
@@ -271,7 +322,9 @@ function useCreateTaskSavedViewDialog(owner = getOwner()) {
       toast.failure(captured.error);
       return;
     }
-    const name = record ? `${record.name.slice(0, 113)} (copy)` : 'New view';
+    const name = record
+      ? savedViewCopyName(record.name)
+      : t('viewMenus.newView');
     let handle: DialogHandle | undefined;
     startSavedView(
       captured.value,
@@ -353,7 +406,7 @@ function TaskSavedViewMenuItems(props: {
     <SavedViewMenuItems
       mobile={props.mobile}
       editLabel={t('viewMenus.editView')}
-      deleteLabel="Delete"
+      deleteLabel={t('common.delete')}
       owned={props.record.ownerId === viewerId()}
       appearance={
         <SavedViewAppearanceMenu view={props.record} defer={props.defer} />
@@ -421,7 +474,7 @@ export function TaskSavedViewsList(props: {
             </SavedViewListEntries>
           </SavedViewList.Items>
           <Show when={views().loading() && !items()}>
-            <Skeleton.List label="Loading views" count={3} />
+            <Skeleton.List label={t('tasksView.loadingViews')} count={3} />
           </Show>
           <Show when={views().error()}>
             <Button
@@ -429,7 +482,7 @@ export function TaskSavedViewsList(props: {
               variant="ghost"
               onClick={() => fireAndForget(views().refresh(), 'saved-views')}
             >
-              Retry loading views
+              {t('viewMenus.retryLoadingViews')}
             </Button>
           </Show>
           <Show when={views().hasMore()}>
@@ -439,7 +492,7 @@ export function TaskSavedViewsList(props: {
               disabled={views().loadingMore()}
               onClick={() => fireAndForget(views().loadMore(), 'saved-views')}
             >
-              Load more views
+              {t('viewMenus.loadMoreViews')}
             </Button>
           </Show>
           <SavedViewCreateButton
@@ -463,7 +516,7 @@ async function copySavedViewLink(id: string) {
     { [tasksTabSearch.namespace]: params },
   ]);
   const copied = await writeClipboardData({ 'text/plain': url.toString() });
-  if (!copied) toast.failure('Could not copy link');
+  if (!copied) toast.failure(t('tasksView.copyLinkFailed'));
   return copied;
 }
 
@@ -477,7 +530,7 @@ export function TaskSaveViewButton() {
   return (
     <Show when={visible()}>
       <Button variant="primary" onClick={() => create()}>
-        Save view
+        {t('viewMenus.saveView')}
       </Button>
     </Show>
   );
@@ -503,14 +556,14 @@ export function TaskSavedViewCreateBanner(props: TaskSavedViewDialogProps) {
         class="flex shrink-0 items-center gap-2 bg-accent-bg px-3 py-2 text-sm"
       >
         <InfoIcon class="size-4 shrink-0 text-accent" aria-hidden="true" />
-        <span class="min-w-0 flex-1">Save these filters as a view</span>
+        <span class="min-w-0 flex-1">{t('tasksView.saveFiltersAsView')}</span>
         <Button size="sm" variant="primary" onClick={showCreate}>
           <BookmarkIcon class="size-4" aria-hidden="true" />
-          Save view
+          {t('viewMenus.saveView')}
         </Button>
         <Show when={creating()}>
           <Button size="sm" variant="ghost" onClick={leaveSavedView}>
-            Cancel
+            {t('common.cancel')}
           </Button>
         </Show>
       </div>
@@ -571,8 +624,8 @@ export function TaskSavedViewMenu() {
             ref={trigger}
             size="icon-md"
             variant="ghost"
-            aria-label="Saved view actions"
-            tooltip="Saved view actions"
+            aria-label={t('tasksView.savedViewActions')}
+            tooltip={t('tasksView.savedViewActions')}
           >
             <DotsIcon class="size-4" />
           </Dropdown.Trigger>
@@ -655,7 +708,10 @@ export function TaskSavedViewActions(props: TaskSavedViewDialogProps = {}) {
         <Show
           when={savedViews?.view().kind === 'new'}
           fallback={
-            <HeaderActionGroup label="Saved view actions" size="md">
+            <HeaderActionGroup
+              label={t('tasksView.savedViewActions')}
+              size="md"
+            >
               <Show when={selected()?.record.ownerId === viewerId()}>
                 <ButtonGroup.Button
                   variant="primary"
@@ -663,36 +719,39 @@ export function TaskSavedViewActions(props: TaskSavedViewDialogProps = {}) {
                   disabled={update.isPending || !!selected()?.issues.length}
                   title={
                     selected()?.issues.length
-                      ? 'Update the app or remove unsupported settings before saving.'
+                      ? t('tasksView.removeUnsupportedBeforeSaving')
                       : undefined
                   }
                   onClick={() => fireAndForget(save(), 'saved-views')}
                 >
-                  Save changes
+                  {t('viewMenus.saveChanges')}
                 </ButtonGroup.Button>
               </Show>
               <ButtonGroup.Button
                 variant="ghost"
                 onClick={() => savedViews?.reset()}
               >
-                Reset
+                {t('viewMenus.reset')}
               </ButtonGroup.Button>
             </HeaderActionGroup>
           }
         >
           <div class="flex items-center gap-2">
             <Button variant="primary" onClick={() => showCreate()}>
-              Save view
+              {t('viewMenus.saveView')}
             </Button>
             <Button variant="ghost" onClick={leaveSavedView}>
-              Cancel
+              {t('common.cancel')}
             </Button>
           </div>
         </Show>
       </Show>
       <Show when={failure()}>
         {(error) => (
-          <HeaderActionGroup label="Saved view save error" size="md">
+          <HeaderActionGroup
+            label={t('tasksView.savedViewSaveError')}
+            size="md"
+          >
             <Tooltip.Root measureTarget={() => errorMessage}>
               <Tooltip.Trigger
                 as="span"
@@ -715,14 +774,14 @@ export function TaskSavedViewActions(props: TaskSavedViewDialogProps = {}) {
                 variant="ghost"
                 onClick={() => fireAndForget(reload(), 'saved-views')}
               >
-                Reload saved view
+                {t('tasksView.reloadSavedView')}
               </ButtonGroup.Button>
             </Show>
             <ButtonGroup.Button
               variant="ghost"
               onClick={() => showCreate(selected()?.record)}
             >
-              Duplicate
+              {t('viewMenus.duplicate')}
             </ButtonGroup.Button>
           </HeaderActionGroup>
         )}
@@ -742,7 +801,7 @@ export function TaskSavedViewFailure() {
     <div class="flex h-full flex-col items-center justify-center gap-4 p-6 text-sm">
       <p role="alert">{message()}</p>
       <Button variant="ghost" onClick={() => setTab('my-tasks')}>
-        Return to Tasks
+        {t('tasksView.returnToTasks')}
       </Button>
     </div>
   );
@@ -786,26 +845,26 @@ export function TaskSavedViewWarning() {
   };
   const failure = () =>
     !update.isPending && lastRequest?.isCurrent() ? update.error : null;
-  const labels: Record<string, string> = {
-    statusOptionIds: 'Status',
-    priorityOptionIds: 'Priority',
-    assignees: 'Assignee',
-    creators: 'Created by',
-    tags: 'Tags',
-    kind: 'View type',
-    version: 'View version',
-    filters: 'Filters',
-    layout: 'Layout',
-    groupBy: 'Group by',
-    sort: 'Sort',
-    columns: 'Columns',
+  const labels: Record<string, () => string> = {
+    statusOptionIds: () => t('viewMenus.status'),
+    priorityOptionIds: () => t('viewMenus.priority'),
+    assignees: () => t('viewMenus.assignee'),
+    creators: () => t('viewMenus.createdBy'),
+    tags: () => t('viewMenus.tags'),
+    kind: () => t('tasksView.viewType'),
+    version: () => t('tasksView.viewVersion'),
+    filters: () => t('viewMenus.filters'),
+    layout: () => t('viewMenus.layout'),
+    groupBy: () => t('viewMenus.groupBy'),
+    sort: () => t('viewMenus.sort'),
+    columns: () => t('viewMenus.columns'),
   };
   const skipped = () =>
     [
       ...new Set(
         issues().map(({ path }) => {
           const field = path[0] === 'filters' ? (path[1] ?? path[0]) : path[0];
-          return labels[field] ?? field ?? 'Saved definition';
+          return labels[field]?.() ?? field ?? t('tasksView.savedDefinition');
         })
       ),
     ].join(', ');
@@ -817,8 +876,10 @@ export function TaskSavedViewWarning() {
       >
         <WarningIcon class="mt-0.5 size-4 shrink-0" />
         <div class="min-w-0 flex-1">
-          <p class="font-medium">Some saved settings were skipped.</p>
-          <p class="break-words">Skipped settings: {skipped()}</p>
+          <p class="font-medium">{t('tasksView.savedSettingsSkipped')}</p>
+          <p class="break-words">
+            {t('tasksView.skippedSettings', { settings: skipped() })}
+          </p>
           <Show when={failure()}>
             {(error) => <p>{savedViewErrorMessage(error())}</p>}
           </Show>
@@ -831,7 +892,9 @@ export function TaskSavedViewWarning() {
               disabled={update.isPending}
               onClick={() => fireAndForget(removeUnsupported(), 'saved-views')}
             >
-              {update.isPending ? 'Saving…' : 'Remove & save'}
+              {update.isPending
+                ? t('tasksView.saving')
+                : t('tasksView.removeAndSave')}
             </Button>
             <Show
               when={failure()?.graphQLErrors[0]?.extensions.code === 'CONFLICT'}
@@ -841,7 +904,7 @@ export function TaskSavedViewWarning() {
                 variant="ghost"
                 onClick={() => fireAndForget(reload(), 'saved-views')}
               >
-                Reload saved view
+                {t('tasksView.reloadSavedView')}
               </Button>
             </Show>
           </div>

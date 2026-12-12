@@ -1,8 +1,14 @@
-import { formatClockTime } from '@app/components/date-time-range/clock-format';
+import {
+  dateTimeSeparator,
+  formatClockTime,
+} from '@app/components/date-time-range/clock-format';
+import { formatLocale, t } from '@app/lib/i18n';
 import { getPropertyOptionLabel } from '@entity/utils/task-properties';
 import { NUMBER_DECIMAL_PLACES } from '../constants';
 import type { DateRangeValue, Property, PropertyOptionValue } from '../types';
+import { localeDateFormat } from './date-format';
 import { clockIs12Hour } from './start-due';
+import { systemOptionLabel } from './system-labels';
 
 type PropertyValueUnion = string | number | Date | boolean;
 
@@ -25,20 +31,34 @@ export function formatNumber(value: number): string {
   return NUMBER_FORMAT.format(rounded === 0 ? 0 : rounded);
 }
 
-// One formatter for every date: toLocaleDateString builds one per call,
-// which a table of a thousand dates pays for a thousand times.
-const DATE_FORMAT = new Intl.DateTimeFormat('en-US', {
+/** The locale surfaces not translated yet keep their dates and values in. */
+export const UNTRANSLATED_LOCALE = 'en-US';
+
+const DAY_YEAR: Intl.DateTimeFormatOptions = {
   month: 'short',
   day: 'numeric',
   year: 'numeric',
-});
+};
 
+const DAY_TIME: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit',
+};
+
+// One formatter for every date: toLocaleDateString builds one per call,
+// which a table of a thousand dates pays for a thousand times.
 /**
- * Format a date value for display
+ * Format a date value for display, in the interface language unless `locale`
+ * names another
  */
-export function formatDate(value: Date | string): string {
+export function formatDate(
+  value: Date | string,
+  locale: string = formatLocale()
+): string {
   const date = typeof value === 'string' ? new Date(value) : value;
-  return DATE_FORMAT.format(date);
+  return localeDateFormat('day-year', DAY_YEAR, locale).format(date);
 }
 
 /**
@@ -53,41 +73,48 @@ export function formatDateValue(
   now = new Date()
 ): string {
   if (!hasTime || !showTime) return formatDate(value);
-  const day = new Intl.DateTimeFormat('en-US', {
-    month: 'short',
-    day: 'numeric',
-    ...(value.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }),
-  }).format(value);
+  const day =
+    value.getFullYear() === now.getFullYear()
+      ? localeDateFormat('day', { month: 'short', day: 'numeric' }).format(
+          value
+        )
+      : formatDate(value);
+  const locale = formatLocale();
   const time = formatClockTime(value, clockIs12Hour() ? '12-hour' : '24-hour', {
     compact: true,
+    locale,
   });
-  return `${day}, ${time}`;
+  return `${day}${dateTimeSeparator(locale)}${time}`;
 }
-
-const DATE_TIME_FORMAT = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  hour: 'numeric',
-  minute: '2-digit',
-});
 
 /**
  * A time range, compact where its ends share a day, month or year: all day
  * `Oct 9 – 13, 2026`; timed `Oct 9, 9:00 AM – 5:00 PM` or
- * `Oct 9, 9:00 AM – Oct 13, 5:00 PM`.
+ * `Oct 9, 9:00 AM – Oct 13, 5:00 PM`, on the calendar's 12- or 24-hour clock.
  */
-export function formatTimeRange(range: DateRangeValue): string {
-  return (range.allDay ? DATE_FORMAT : DATE_TIME_FORMAT).formatRange(
-    range.start,
-    range.end
-  );
+export function formatTimeRange(
+  range: DateRangeValue,
+  locale: string = formatLocale()
+): string {
+  if (range.allDay) {
+    return localeDateFormat('day-year', DAY_YEAR, locale).formatRange(
+      range.start,
+      range.end
+    );
+  }
+  const hour12 = clockIs12Hour();
+  return localeDateFormat(
+    `day-time-${hour12 ? 12 : 24}`,
+    { ...DAY_TIME, hour12 },
+    locale
+  ).formatRange(range.start, range.end);
 }
 
 /**
  * Format a boolean value for display
  */
 export function formatBoolean(value: boolean): string {
-  return value ? 'True' : 'False';
+  return value ? t('taskProperties.valueTrue') : t('taskProperties.valueFalse');
 }
 
 /**
@@ -161,7 +188,9 @@ const formatOptionValueById = (
 ): string => {
   const option = options?.find((opt) => opt.id === optionId);
   if (option) return formatOptionValue(option);
-  return getPropertyOptionLabel(optionId) ?? optionId;
+  return (
+    systemOptionLabel(optionId) ?? getPropertyOptionLabel(optionId) ?? optionId
+  );
 };
 
 /**
@@ -169,18 +198,27 @@ const formatOptionValueById = (
  * Takes a PropertyOption object and extracts its display value
  */
 export const formatOptionValue = (option: {
+  id?: string;
+  source_option_id?: string | null;
   value: PropertyOptionValue;
 }): string => {
   const optionValue = option.value;
   if ('type' in optionValue && 'value' in optionValue) {
     if (optionValue.type === 'string') {
-      return optionValue.value;
+      return (
+        (option.id &&
+          systemOptionLabel(
+            option.source_option_id ?? option.id,
+            optionValue.value
+          )) ||
+        optionValue.value
+      );
     }
     if (optionValue.type === 'number') {
       return optionValue.value.toString();
     }
   }
-  return 'No value';
+  return t('taskProperties.noValue');
 };
 
 /**

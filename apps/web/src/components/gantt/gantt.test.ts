@@ -1,3 +1,4 @@
+import { interfaceLanguageReady, setInterfaceLanguage } from '@app/lib/i18n';
 import {
   cleanup,
   fireEvent,
@@ -254,6 +255,40 @@ it('opens timeline settings without crashing and changes the calendar grid indep
   await waitFor(() => expect(gantt.gridScale()).toBe('month'));
   expect(gantt.scale()).toBe('week');
 });
+it('speaks the interface language, or English for a host not translated yet', async () => {
+  setInterfaceLanguage('de');
+  await interfaceLanguageReady(10_000);
+  try {
+    for (const [english, today, settings, locale] of [
+      [false, 'Heute', 'Zeitachseneinstellungen', 'de'],
+      [true, 'Today', 'Timeline settings', 'en-US'],
+    ] as const) {
+      let gantt!: ReturnType<typeof useGantt>;
+      const view = render(() =>
+        createComponent(Gantt.Root, {
+          range: { start: 0, end: 100 },
+          english,
+          get children() {
+            return createComponent(() => {
+              gantt = useGantt();
+              return [
+                createComponent(Gantt.TodayButton, {}),
+                createComponent(Gantt.Settings, {}),
+              ];
+            }, {});
+          },
+        })
+      );
+      expect(view.getByRole('button', { name: today })).not.toBeNull();
+      expect(view.getByRole('button', { name: settings })).not.toBeNull();
+      expect(gantt.locale()).toBe(locale);
+      view.unmount();
+    }
+  } finally {
+    setInterfaceLanguage('en');
+  }
+});
+
 function chartFixture(initialWidth = 1000, drawer = false) {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-01T12:00:00'));

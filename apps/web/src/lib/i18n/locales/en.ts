@@ -65,6 +65,7 @@ import routineSuggestions from './en/routine-suggestions';
 import routineTemplates from './en/routine-templates';
 import routinesList from './en/routines-list';
 import runtimeSharing from './en/runtime-sharing';
+import savedViews from './en/saved-views';
 import searchOperators from './en/search-operators';
 import searchResults from './en/search-results';
 import settingsAgents from './en/settings-agents';
@@ -81,6 +82,8 @@ import subRoutines from './en/sub-routines';
 import suggestions from './en/suggestions';
 import tabs from './en/tabs';
 import taskDates from './en/task-dates';
+import taskProperties from './en/task-properties';
+import tasksView from './en/tasks-view';
 import teamAgents from './en/team-agents';
 import teamJoin from './en/team-join';
 import teamMembers from './en/team-members';
@@ -167,6 +170,7 @@ export default {
   settingsBilling,
   settingsEmail,
   runtimeSharing,
+  savedViews,
   searchOperators,
   searchResults,
   settingsIntegrations,
@@ -179,6 +183,8 @@ export default {
   subRoutines,
   tabs,
   taskDates,
+  taskProperties,
+  tasksView,
   teamAgents,
   teamJoin,
   teamMembers,

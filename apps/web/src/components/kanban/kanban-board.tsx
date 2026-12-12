@@ -567,6 +567,8 @@ function Cards(props: {
   footer?: JSX.Element;
   /** What the cards are, for each column's accessible name. */
   itemsLabel?: string;
+  /** Each column's whole accessible name, for a caller that translates it. */
+  laneLabel?: (columnLabel: string) => string;
 }) {
   const board = useBoardContext();
   const lane = useColumnContext();
@@ -638,7 +640,9 @@ function Cards(props: {
       class="min-h-0 flex-auto"
       viewportProps={{
         role: 'region',
-        'aria-label': `${lane.column().label} ${props.itemsLabel ?? 'items'}`,
+        'aria-label':
+          props.laneLabel?.(lane.column().label) ??
+          `${lane.column().label} ${props.itemsLabel ?? 'items'}`,
         'aria-labelledby': lane.headerId,
         tabindex: 0,
         'data-kanban-board-scroll': lane.column().id,

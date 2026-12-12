@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property/property-helpers';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property, PropertyApiValues } from '@property/types';
@@ -42,7 +43,7 @@ export function failedProjectDraft(
     error:
       error instanceof Error && error.message
         ? error.message
-        : 'Could not create project.',
+        : t('tasksView.createProjectFailed'),
   };
 }
 

@@ -1,10 +1,14 @@
+import { t } from '@app/lib/i18n';
 import { Skeleton } from '@ui/components/Skeleton';
 import { For, Show } from 'solid-js';
 import type { ProjectSection } from '../core/project';
 
 export function ProjectDescriptionSkeleton() {
   return (
-    <Skeleton.Root label="Loading project description" class="min-h-24">
+    <Skeleton.Root
+      label={t('tasksView.loadingProjectDescription')}
+      class="min-h-24"
+    >
       <Skeleton.Text
         lines={3}
         size="base"
@@ -18,7 +22,10 @@ export function ProjectDescriptionSkeleton() {
 /** Matches the overview's content width, insets, and wrapping property pills. */
 export function ProjectContentSkeleton(props: { section: ProjectSection }) {
   return (
-    <Skeleton.Root label="Loading project" class="h-full overflow-y-auto">
+    <Skeleton.Root
+      label={t('tasksView.loadingProject')}
+      class="h-full overflow-y-auto"
+    >
       <Show
         when={props.section === 'overview'}
         fallback={
@@ -119,7 +126,7 @@ function ProjectTimeSkeleton() {
 export function ProjectRowsSkeleton(props: { label?: string; class?: string }) {
   return (
     <Skeleton.List
-      label={props.label ?? 'Loading projects'}
+      label={props.label ?? t('tasksView.loadingProjects')}
       count={6}
       variant="entity"
       class={props.class}

@@ -1007,9 +1007,7 @@ describe('pickerTimeOptions', () => {
     setInterfaceLanguage('en');
   });
 
-  // The picker isn't translated yet: German lengths ("2 Std.") beside its
-  // English labels would mix two languages in one list.
-  it("keeps due times' lengths English in another interface language", async () => {
+  it("gives due times' lengths in the interface language", async () => {
     setInterfaceLanguage('de');
     await interfaceLanguageReady(10_000);
     expect(formatDuration(120)).toBe('2 Std.');
@@ -1025,7 +1023,7 @@ describe('pickerTimeOptions', () => {
     );
 
     expect(options.find((option) => option.value === '16:00')?.detail).toBe(
-      '2h'
+      '2 Std.'
     );
   });
 });

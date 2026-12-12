@@ -3,6 +3,7 @@ import { t } from '@app/lib/i18n';
 import { useQuickAccess } from '@core/context/quickAccess';
 import { Property } from '@property';
 import type { EntityProperty, PropertyApiValues } from '@property/types';
+import { propertyDisplayName } from '@property/utils/system-labels';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { createMemo, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -73,7 +74,7 @@ export function CustomerContactPill(props: {
                   fallback={
                     <Property.Empty
                       propertyDefinitionId={shown().propertyDefinitionId}
-                      label={shown().displayName}
+                      label={propertyDisplayName(shown())}
                       iconClass="size-3 touch:size-4 shrink-0"
                     />
                   }

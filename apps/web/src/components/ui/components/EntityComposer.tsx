@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { type ComponentProps, type JSX, splitProps } from 'solid-js';
@@ -54,8 +55,8 @@ function Expand(props: HeaderActionProps) {
       variant="ghost"
       size="icon-md"
       tabIndex={-1}
-      aria-label="Continue editing in split"
-      tooltip="Continue editing in split"
+      aria-label={t('common.continueInSplit')}
+      tooltip={t('common.continueInSplit')}
     >
       <ArrowsOutIcon class="size-4 shrink-0 pointer-events-none" />
     </Button>
@@ -70,8 +71,8 @@ function Close(props: HeaderActionProps) {
       variant="ghost"
       size="icon-md"
       tabIndex={-1}
-      aria-label="Close"
-      tooltip="Close"
+      aria-label={t('common.close')}
+      tooltip={t('common.close')}
     >
       <XIcon class="size-4 shrink-0 pointer-events-none" />
     </Button>

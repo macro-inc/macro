@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { ingestLocalSnapshot } from '@core/collab-surface/createCollabSurface';
 import type { CollabMarkdownSession } from '@core/collab-surface/types';
 import { createLoroManager } from '@macro-inc/collaboration/collab/manager';
@@ -72,7 +73,7 @@ export function createProjectDescriptionSession<Access>(
         setConnectionError(
           error instanceof Error
             ? error.message
-            : 'Could not load the project description.'
+            : t('tasksView.loadProjectDescriptionFailed')
         );
     }
   })();

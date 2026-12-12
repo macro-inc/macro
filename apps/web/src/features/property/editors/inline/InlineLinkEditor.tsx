@@ -150,7 +150,9 @@ export function InlineLinkEditor(props: { emptyValue?: JSX.Element }) {
         fallback={
           <Show when={!hasValue(property())}>
             <div class="text-ink-muted px-2 py-0.5 bg-transparent inline-block shrink-0 rounded-sm">
-              {props.emptyValue ?? <PropertyEmpty label="Empty" />}
+              {props.emptyValue ?? (
+                <PropertyEmpty label={t('taskProperties.empty')} />
+              )}
             </div>
           </Show>
         }
@@ -188,7 +190,7 @@ export function InlineLinkEditor(props: { emptyValue?: JSX.Element }) {
                   fireAndForget(handleAddLink(), 'property-editor');
               }, 100);
             }}
-            placeholder="Enter URL..."
+            placeholder={t('taskProperties.enterUrl')}
             readOnly={isSaving()}
             class="text-left px-2 py-0.5 bg-transparent focus:outline-none text-ink inline-block shrink-0 rounded-sm"
           />

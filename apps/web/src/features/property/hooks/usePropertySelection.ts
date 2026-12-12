@@ -2,6 +2,7 @@ import type { EntityType } from '@service-properties/generated/schemas/entityTyp
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import type { PropertyDefinitionDomain } from '../types';
 import { isPickableProperty } from '../utils/pickable-property';
+import { propertyDisplayName } from '../utils/system-labels';
 
 export function usePropertySelection(
   existingPropertyIds: () => string[],
@@ -39,7 +40,10 @@ export function usePropertySelection(
 
     return filtered.filter((property) => {
       const name = property.displayName.toLowerCase();
-      if (name.includes(query)) {
+      if (
+        name.includes(query) ||
+        propertyDisplayName(property).toLowerCase().includes(query)
+      ) {
         return true;
       }
 

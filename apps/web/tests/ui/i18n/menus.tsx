@@ -125,6 +125,7 @@ const PARAGRAPH_MESSAGES = new Set([
   'movePickerSearch',
   'noOptionsMatch',
   'propertyValuesUnavailable',
+  'showDetailsUnseen',
   'teamMembersUnavailable',
 ]);
 const LABEL_MENUS: (typeof MENUS)[number][] = LABEL_NAMESPACES.map(

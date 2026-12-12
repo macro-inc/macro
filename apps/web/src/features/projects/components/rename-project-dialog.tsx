@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { RENAME_FIELD_ATTRIBUTE } from '@entity/utils/rename-field-focus';
 import { ActionDialogShell, Button, Dialog, TextField } from '@ui';
@@ -52,20 +53,24 @@ export function RenameProjectDialog(props: {
         >
           <ActionDialogShell.Body>
             <ActionDialogShell.Header>
-              <ActionDialogShell.Title>Rename project</ActionDialogShell.Title>
+              <ActionDialogShell.Title>
+                {t('tasksView.renameProject')}
+              </ActionDialogShell.Title>
             </ActionDialogShell.Header>
             <TextField value={value()} onChange={setValue}>
-              <TextField.Label>Name</TextField.Label>
+              <TextField.Label>
+                {t('tasksView.renameProjectName')}
+              </TextField.Label>
               <TextField.Input
                 {...{ [RENAME_FIELD_ATTRIBUTE]: '' }}
-                placeholder="Project name"
+                placeholder={t('tasksView.projectName')}
                 readOnly={pending()}
                 onFocus={(event) => event.currentTarget.select()}
               />
             </TextField>
             <Show when={failed()}>
               <p role="alert" class="text-sm text-failure">
-                Could not rename project. Please try again.
+                {t('tasksView.renameProjectFailed')}
               </p>
             </Show>
           </ActionDialogShell.Body>
@@ -76,10 +81,10 @@ export function RenameProjectDialog(props: {
               disabled={pending()}
               onClick={() => props.onOpenChange(false)}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button type="submit" variant="primary" disabled={!canSubmit()}>
-              {pending() ? 'Saving…' : 'Save name'}
+              {pending() ? t('tasksView.savingName') : t('tasksView.saveName')}
             </Button>
           </ActionDialogShell.Footer>
         </form>

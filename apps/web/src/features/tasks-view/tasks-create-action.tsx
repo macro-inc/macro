@@ -1,4 +1,5 @@
 import { TagEditorDialog } from '@app/features/property/tags/TagEditorDialog';
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import { useCurrentTeamQuery } from '@queries/team/teams';
@@ -40,13 +41,13 @@ export function TasksCreateAction(props: {
         class="w-96 max-w-[calc(100vw-2rem)] p-4"
       >
         <Dialog.Title class="mb-3 text-base font-semibold">
-          Choose a parent task
+          {t('tasksView.chooseParentTask')}
         </Dialog.Title>
         <PropertyEntitySelector
           config={{
             isMultiSelect: false,
             specificEntityType: EntityType.TASK,
-            placeholder: 'Search tasks',
+            placeholder: t('tasksView.searchTasks'),
           }}
           onClose={() => setParentPickerOpen(false)}
           selectedOptions={() => new Set<string>()}

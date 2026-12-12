@@ -1,4 +1,5 @@
 import { SearchBar } from '@app/components/view-shell/SearchBar';
+import { t } from '@app/lib/i18n';
 import MagnifyingGlassIcon from '@icon/system/regular/magnifying-glass.svg';
 import { Button } from '@ui';
 import { createSignal, createUniqueId, Show } from 'solid-js';
@@ -11,7 +12,8 @@ export function ProjectTaskSearch(props: {
   const [expanded, setExpanded] = createSignal(Boolean(props.value));
   const inputId = createUniqueId();
   let trigger: HTMLButtonElement | undefined;
-  const label = () => `Search in ${props.projectName}`;
+  const label = () =>
+    t('drive.searchFolderPlaceholder', { name: props.projectName });
 
   const close = () => {
     props.onValueChange('');

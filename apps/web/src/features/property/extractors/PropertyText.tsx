@@ -208,11 +208,11 @@ function extractText(property: Property, timedDates: boolean): string {
     if (entities.length === 0) return '';
     if (property.specificEntityType === 'USER') {
       if (entities.some((entity) => isBotPrincipalId(entity.entity_id))) {
-        return `${entities.length} assignees`;
+        return t('taskProperties.assigneesCount', { count: entities.length });
       }
-      return entities.length === 2 ? '2 people' : `${entities.length} people`;
+      return t('taskProperties.peopleCount', { count: entities.length });
     }
-    return entities.length === 1 ? '1 item' : `${entities.length} items`;
+    return t('taskProperties.itemsCount', { count: entities.length });
   }
 
   if (isLinkProperty(property)) {

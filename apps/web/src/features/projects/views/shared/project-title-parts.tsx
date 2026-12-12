@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { BlockTool } from '@components/app/block-tool';
 import { SplitFileMenu } from '@components/app/split-layout/components/SplitFileMenu';
 import {
@@ -53,7 +54,7 @@ export function ProjectTitleActions(props: {
           ownerId: props.project.ownerId,
           appearance: props.project.appearance,
         }}
-        triggerLabel="Project actions"
+        triggerLabel={t('entityActions.projectActions')}
         ops={[]}
         tools={props.tools}
       />

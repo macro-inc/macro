@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import {
   getDisplayName,
@@ -27,7 +28,9 @@ export function usePropertyUserDisplay(id: Accessor<string>) {
     getDisplayNameParts(tryMacroId(id()), { emailFallback: 'local-part' });
   const name = () =>
     isAgent()
-      ? (profile()?.name ?? firstPartyBotName(id()) ?? 'Agent')
+      ? (profile()?.name ??
+        firstPartyBotName(id()) ??
+        t('taskProperties.agent'))
       : getDisplayName(tryMacroId(id()));
 
   // Only a team agent's name waits on its profile; Macro's and partners' are

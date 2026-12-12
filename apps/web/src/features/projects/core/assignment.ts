@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 export type ProjectAssignmentResult = { taskId: string; error?: string };
 
 const CONCURRENT_SAVES = 25;
@@ -25,8 +26,8 @@ export async function assignProjectTasks(
           result.status === 'fulfilled'
             ? undefined
             : projectId
-              ? 'Could not set the project. You need edit access to the task and the project.'
-              : 'Could not remove this task from its project.',
+              ? t('tasksView.setProjectNoAccess')
+              : t('tasksView.removeFromProjectFailed'),
       }))
     );
   }

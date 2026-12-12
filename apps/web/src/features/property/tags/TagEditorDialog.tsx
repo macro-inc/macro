@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import TagIcon from '@icon/system/regular/tag-simple.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import XIcon from '@icon/system/regular/x.svg';
@@ -93,7 +94,9 @@ export function TagEditorDialog(props: {
   });
 
   const title = () =>
-    props.mode?.type === 'create' ? 'Create tag' : 'Edit tag';
+    props.mode?.type === 'create'
+      ? t('taskProperties.createTag')
+      : t('taskProperties.editTag');
   const pending = () =>
     createTag.isPending || updateTag.isPending || deleteTag.isPending;
   const trimmedLabel = () => label().trim();
@@ -194,8 +197,8 @@ export function TagEditorDialog(props: {
             {title()}
           </Dialog.Title>
           <Dialog.CloseButton
-            aria-label="Close"
-            tooltip="Close"
+            aria-label={t('common.close')}
+            tooltip={t('common.close')}
             as={Button}
             variant="ghost"
             size="icon-sm"
@@ -206,7 +209,7 @@ export function TagEditorDialog(props: {
         </CommandMenuShell.Header>
         <CommandMenuShell.Body>
           <div class="bg-surface">
-            <EditorRow label="Name">
+            <EditorRow label={t('taskProperties.fieldName')}>
               <input
                 ref={nameInputRef}
                 value={label()}
@@ -215,11 +218,11 @@ export function TagEditorDialog(props: {
                   if (event.key === 'Enter' && canSubmit()) submit();
                 }}
                 class="h-9 w-full rounded-md border border-edge-muted bg-surface px-3 text-sm text-ink outline-none placeholder:text-ink-placeholder focus:border-accent"
-                placeholder="Tag name"
+                placeholder={t('taskProperties.tagNamePlaceholder')}
               />
             </EditorRow>
 
-            <EditorRow label="Color">
+            <EditorRow label={t('taskProperties.fieldColor')}>
               <ColorSwatches
                 value={color()}
                 onChange={(option) => setColor(option.color)}
@@ -227,18 +230,18 @@ export function TagEditorDialog(props: {
             </EditorRow>
 
             <Show when={props.mode?.type === 'create'}>
-              <EditorRow label="Sharing">
+              <EditorRow label={t('taskProperties.fieldSharing')}>
                 <Tabs
-                  aria-label="Sharing"
+                  aria-label={t('taskProperties.fieldSharing')}
                   size="sm"
                   touch="inset"
                   options={[
                     {
                       value: 'team',
-                      label: 'Team',
+                      label: t('taskProperties.ownerTeam'),
                       disabled: !props.teamAvailable,
                     },
-                    { value: 'user', label: 'Personal' },
+                    { value: 'user', label: t('taskProperties.ownerPersonal') },
                   ]}
                   value={scope()}
                   onChange={setScope}
@@ -256,7 +259,7 @@ export function TagEditorDialog(props: {
               onClick={remove}
             >
               <TrashIcon class="size-4" />
-              Delete
+              {t('common.delete')}
             </Button>
           </Show>
           <div class="ml-auto flex items-center gap-2">
@@ -266,7 +269,7 @@ export function TagEditorDialog(props: {
               disabled={pending()}
               onClick={close}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -274,7 +277,7 @@ export function TagEditorDialog(props: {
               disabled={!canSubmit() || pending()}
               onClick={submit}
             >
-              Save
+              {t('taskProperties.save')}
               <Hotkey shortcut="cmd+enter" theme="current" />
             </Button>
           </div>

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { cn, Scroll } from '@ui';
 import {
   createMemo,
@@ -117,7 +118,8 @@ export function GanttChart(
         element = viewport;
       }}
       viewportProps={{
-        'aria-label': props.label ?? 'Gantt timeline',
+        'aria-label':
+          props.label ?? gantt.say(() => t('tasksView.timelineChart')),
         class: pan.panning()
           ? 'cursor-grabbing select-none [&_*]:cursor-grabbing'
           : undefined,

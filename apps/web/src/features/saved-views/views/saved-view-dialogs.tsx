@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Dialog, type ManagedDialogProps } from '@ui';
 import { type Accessor, createEffect, type JSX, on, onCleanup } from 'solid-js';
@@ -127,11 +128,15 @@ export function SavedViewDialog(
         }
         title={
           props.title ??
-          (props.mode === 'edit' ? `Edit “${props.record.name}”` : 'Save view')
+          (props.mode === 'edit'
+            ? t('savedViews.editTitle', { name: props.record.name })
+            : t('viewMenus.saveView'))
         }
         submitLabel={
           props.submitLabel ??
-          (props.mode === 'edit' ? 'Save changes' : 'Save view')
+          (props.mode === 'edit'
+            ? t('viewMenus.saveChanges')
+            : t('viewMenus.saveView'))
         }
         pending={mutation().isPending}
         error={savedViewErrorMessage(mutation().error)}

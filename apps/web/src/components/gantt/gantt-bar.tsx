@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { cn, Layer } from '@ui';
 import { endOfDay, startOfDay } from 'date-fns';
 import {
@@ -188,16 +189,28 @@ export function GanttBar(
       {(bar) => {
         const dates = () => {
           const exact = timedRange();
-          if (exact) return formatGanttTimeRange(exact, local.wholeDay);
-          return `${formatGanttDay(bar().start)} → ${bar().end === undefined ? 'No end date' : formatGanttDay(bar().end!)}`;
+          const locale = gantt.locale();
+          if (exact) return formatGanttTimeRange(exact, local.wholeDay, locale);
+          const end = bar().end;
+          return `${formatGanttDay(bar().start, true, locale)} → ${end === undefined ? gantt.say(() => t('tasksView.timelineNoEndDate')) : formatGanttDay(end, true, locale)}`;
         };
-        const description = () =>
-          `${local.title ?? 'Timeline item'}: ${dates()}`;
+        const description = () => {
+          const title = local.title;
+          const shown = dates();
+          return gantt.say(() =>
+            t('tasksView.timelineItemDates', {
+              title: title ?? t('tasksView.timelineItem'),
+              dates: shown,
+            })
+          );
+        };
         const dragged = () => {
           const exact = timedRange();
+          const locale = gantt.locale();
           if (exact)
-            return `${formatGanttInstant(exact.start, local.wholeDay === 'start')} → ${formatGanttInstant(exact.end, local.wholeDay === 'end')}`;
-          return `${formatGanttDay(bar().start)} → ${bar().end === undefined ? '' : formatGanttDay(bar().end!)}`;
+            return `${formatGanttInstant(exact.start, local.wholeDay === 'start', locale)} → ${formatGanttInstant(exact.end, local.wholeDay === 'end', locale)}`;
+          const end = bar().end;
+          return `${formatGanttDay(bar().start, true, locale)} → ${end === undefined ? '' : formatGanttDay(end, true, locale)}`;
         };
         const position = () => ({
           left: `${gantt.labelWidth() + bar().left}px`,

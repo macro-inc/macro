@@ -1,4 +1,5 @@
 import type { SearchableOptionSourceFactory } from '@app/features/next-soup/soup-view/filters-bar/option-source';
+import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { useUserId } from '@core/context/user';
 import { useContactFilterOptions } from '@core/user/use-contact-filter-options';
@@ -12,19 +13,21 @@ export function taskViewerOption(
 ) {
   return {
     id: TASK_VIEWER,
-    label: 'Me',
+    get label() {
+      return t('viewMenus.me');
+    },
     content: () =>
       showRelativeHint ? (
-        <Tooltip label="Matches whoever opens this saved view." as="span">
-          Me
+        <Tooltip label={t('tasksView.viewerHint')} as="span">
+          {t('viewMenus.me')}
         </Tooltip>
       ) : (
-        'Me'
+        t('viewMenus.me')
       ),
     icon: () => (
       <UserIcon
         id={viewer ?? ''}
-        name="Me"
+        name={t('viewMenus.me')}
         size="sm"
         class="size-3.5"
         suppressClick

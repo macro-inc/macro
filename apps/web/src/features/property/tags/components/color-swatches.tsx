@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { cn, Tooltip } from '@ui';
 import { For } from 'solid-js';
 import { TagDot } from '../TagDot';
@@ -18,7 +19,7 @@ export function ColorSwatches(props: {
   return (
     <div
       role="radiogroup"
-      aria-label="Color"
+      aria-label={t('taskProperties.fieldColor')}
       class="flex flex-wrap items-center"
       classList={{
         'gap-2': props.size !== 'sm',

@@ -86,7 +86,7 @@ function DesktopTasksControls(
     scopeId: panel.splitHotkeyScope,
     enabled: panel.isPanelActive,
     filter: {
-      description: 'Filter tasks',
+      description: () => t('tasksView.filterTasks'),
       run: () => {
         if (!filterTrigger) return false;
 
@@ -95,7 +95,7 @@ function DesktopTasksControls(
       },
     },
     sort: {
-      description: 'Sort tasks',
+      description: () => t('tasksView.sortTasks'),
       // A sort menu hidden with the header's view options has no trigger to
       // open beside. The Display menu stays during a search; the dropdown goes.
       condition: () =>
@@ -121,12 +121,12 @@ function DesktopTasksControls(
 
   return (
     <>
-      <HeaderActionGroup label="Task filters" size="md">
+      <HeaderActionGroup label={t('tasksView.taskFilters')} size="md">
         <div class="shrink-0" ref={tourTarget(TASKS_TOUR.filter)}>
           <ListFilterDropdown
             grouped
             size={filters.activeCount() ? 'md' : 'icon-md'}
-            label="Filter tasks"
+            label={t('tasksView.filterTasks')}
             activeCount={filters.activeCount()}
             groups={filters.groups()}
             open={openMenu() === 'filters'}
@@ -137,7 +137,7 @@ function DesktopTasksControls(
             onSelectionChange={filters.setSelected}
             onClear={filters.clear}
             aiFilter={{
-              placeholder: 'Filter with AI…',
+              placeholder: t('tasksView.filterWithAi'),
               onSubmit: filters.applyDescription,
             }}
           />
@@ -161,10 +161,10 @@ function DesktopTasksControls(
         }
       >
         <div class={cn('contents', props.hideLayout && 'hidden')}>
-          <HeaderActionGroup label="Task layout" size="md">
+          <HeaderActionGroup label={t('tasksView.taskLayout')} size="md">
             <ButtonGroup.Button
-              aria-label="List"
-              tooltip="List"
+              aria-label={t('viewMenus.layoutList')}
+              tooltip={t('viewMenus.layoutList')}
               variant="ghost"
               size="icon-md"
               aria-pressed={state.layout === 'list'}
@@ -173,8 +173,8 @@ function DesktopTasksControls(
               <ListIcon class="size-4" />
             </ButtonGroup.Button>
             <ButtonGroup.Button
-              aria-label="Board"
-              tooltip="Board"
+              aria-label={t('viewMenus.layoutBoard')}
+              tooltip={t('viewMenus.layoutBoard')}
               variant="ghost"
               size="icon-md"
               aria-pressed={state.layout === 'board'}
@@ -184,8 +184,8 @@ function DesktopTasksControls(
             </ButtonGroup.Button>
             <Show when={treeEnabled()}>
               <ButtonGroup.Button
-                aria-label="Tree"
-                tooltip="Tree"
+                aria-label={t('tasksView.layoutTree')}
+                tooltip={t('tasksView.layoutTree')}
                 variant="ghost"
                 size="icon-md"
                 aria-pressed={state.layout === 'tree'}
@@ -196,8 +196,8 @@ function DesktopTasksControls(
             </Show>
             <Show when={ganttEnabled()}>
               <ButtonGroup.Button
-                aria-label="Gantt"
-                tooltip="Gantt"
+                aria-label={t('viewMenus.layoutGantt')}
+                tooltip={t('viewMenus.layoutGantt')}
                 variant="ghost"
                 size="icon-md"
                 aria-pressed={state.layout === 'gantt'}
@@ -209,12 +209,12 @@ function DesktopTasksControls(
           </HeaderActionGroup>
         </div>
         <div class={cn('contents', props.hideViewOptions && 'hidden')}>
-          <HeaderActionGroup label="Task view options" size="md">
+          <HeaderActionGroup label={t('tasksView.taskViewOptions')} size="md">
             <Show when={!isSearching()}>
               <ListSortDropdown
                 grouped
                 size="icon-md"
-                label="Sort tasks"
+                label={t('tasksView.sortTasks')}
                 value={primarySort()}
                 options={taskSortOptions(startDates())}
                 open={openMenu() === 'sort'}
@@ -226,7 +226,7 @@ function DesktopTasksControls(
             <ListGroupDropdown
               grouped
               size="icon-md"
-              label="Group by"
+              label={t('viewMenus.groupBy')}
               value={state.groupBy}
               options={groupOptions()}
               onChange={(groupBy) => setState('groupBy', groupBy)}

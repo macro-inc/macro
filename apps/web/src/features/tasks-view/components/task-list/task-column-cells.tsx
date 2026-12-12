@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { Entity, OwnerLabel, type TaskEntityWithProperties } from '@entity';
 import {
   buildStartDateDefaultProperty,
@@ -300,7 +301,7 @@ export const TASK_COLUMN_RENDERERS: Record<
         >
           <OwnerLabel
             ownerId={props.row.entity.ownerId}
-            viewerLabel="Me"
+            viewerLabel={t('viewMenus.me')}
             iconOnly={avatarOnly()}
             nameTooltip
             iconClass="@max-[840px]/u-list:size-5"

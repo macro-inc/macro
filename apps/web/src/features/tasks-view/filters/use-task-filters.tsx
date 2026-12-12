@@ -38,21 +38,13 @@ import {
   TASK_PRIORITY_OPTIONS,
   TASK_STATUS_OPTIONS,
   TASK_VIEWER,
+  taskFilterOptionLabel,
 } from './task-facets';
 import { taskPeopleSource, taskViewerOption } from './task-people-options';
 import {
   taskProjectSource,
   useTaskProjectLabels,
 } from './task-project-options';
-
-const AI_FILTER_STALE_MESSAGE =
-  'The account or filters changed. Try the request again.';
-const AI_FILTER_UNAVAILABLE_MESSAGE =
-  'AI filtering is unavailable right now. Try again in a moment.';
-const AI_FILTER_UNREADABLE_MESSAGE =
-  'The AI reply could not be read. Try rephrasing your request.';
-const AI_FILTER_NOTHING_MATCHED_MESSAGE =
-  'Nothing in that request maps to a filter. Try naming a status, priority, person, or tag.';
 
 export type TaskFilterGroupId =
   | 'status'
@@ -167,6 +159,7 @@ export function useTaskFilters() {
           'status',
           TASK_STATUS_OPTIONS.map((option) => ({
             ...option,
+            label: taskFilterOptionLabel(option),
             icon: () => (
               <PropertyValueIcon
                 optionId={option.propertyOptionId}
@@ -183,6 +176,7 @@ export function useTaskFilters() {
           'priority',
           TASK_PRIORITY_OPTIONS.map((option) => ({
             ...option,
+            label: taskFilterOptionLabel(option),
             icon: () => (
               <PropertyValueIcon
                 optionId={option.propertyOptionId}
@@ -372,22 +366,23 @@ export function useTaskFilters() {
       () => !disposed && inputScope() === scope
     );
     if (disposed || inputScope() !== scope)
-      return { status: 'error', message: AI_FILTER_STALE_MESSAGE };
+      return { status: 'error', message: t('tasksView.aiFilterStale') };
     if (result.isErr()) {
       return {
         status: 'error',
         message: match(result.error)
-          .with({ code: 'UNAVAILABLE' }, () => AI_FILTER_UNAVAILABLE_MESSAGE)
-          .with({ code: 'UNREADABLE' }, () => AI_FILTER_UNREADABLE_MESSAGE)
-          .with(
-            { code: 'UNRESOLVED_PEOPLE' },
-            () =>
-              'A person is unknown, ambiguous, or unavailable. Use a full name or email address.'
+          .with({ code: 'UNAVAILABLE' }, () =>
+            t('tasksView.aiFilterUnavailable')
           )
-          .with({ code: 'STALE' }, () => AI_FILTER_STALE_MESSAGE)
+          .with({ code: 'UNREADABLE' }, () => t('tasksView.aiFilterUnreadable'))
+          .with({ code: 'UNRESOLVED_PEOPLE' }, () =>
+            t('tasksView.aiFilterUnresolvedPeople')
+          )
+          .with({ code: 'STALE' }, () => t('tasksView.aiFilterStale'))
           .with(
             { code: 'NO_FILTERS' },
-            ({ unresolved }) => unresolved ?? AI_FILTER_NOTHING_MATCHED_MESSAGE
+            ({ unresolved }) =>
+              unresolved ?? t('tasksView.aiFilterNothingMatched')
           )
           .exhaustive(),
       };

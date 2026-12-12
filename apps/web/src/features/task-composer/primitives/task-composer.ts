@@ -1,4 +1,5 @@
 import type { TemplateContents } from '@app/features/templates/core/contents';
+import { t } from '@app/lib/i18n';
 import {
   createTaskComposerProperties,
   createTaskWithProperties,
@@ -51,7 +52,6 @@ import {
   createSignal,
   on,
   onCleanup,
-  onMount,
   untrack,
 } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
@@ -243,8 +243,8 @@ export function createTaskComposer(
   const sharesWithTeam = () => (team() ? shareWithTeam() : false);
   const sharingHint = () =>
     shareWithTeam()
-      ? 'Visible to your whole team'
-      : 'Only you and people you share with';
+      ? t('tasksView.visibleToTeam')
+      : t('tasksView.visibleToSharedOnly');
   const [taskCreating, setIsCreating] = createSignal(false);
   const isCreating = () => taskCreating() || isSavingTemplate();
   const [tagLayoutMode, setTagLayoutMode] =
@@ -501,7 +501,7 @@ export function createTaskComposer(
     const taskTitle = title().trim();
     const taskContent = content().trim();
     if (!taskTitle && !inSplit) {
-      setErrorMessage('Please give this task a title');
+      setErrorMessage(t('tasksView.titleRequired'));
       return;
     }
     const id = recovered?.id ?? crypto.randomUUID();
@@ -584,17 +584,21 @@ export function createTaskComposer(
     if (!draftSessionActive || currentUserId() !== draftOwner) return;
     if (!createdTask) {
       if (!started) {
-        setErrorMessage(
-          'Unable to save this draft on your device. Keep the composer open and try again.'
-        );
+        setErrorMessage(t('tasksView.draftSaveFailed'));
         return;
       }
       if (!inSplit && !keepOpen) props.onCreateFailure?.();
       pendingSplit?.cancel();
-      toast.failure('Task creation was not confirmed', {
-        subtext:
-          'Your draft is saved on this device. Check Tasks before retrying.',
-        actions: [{ label: 'Recover draft', onClick: () => recoverDraft(id) }],
+      toast.failure(t('tasksView.creationUnconfirmed'), {
+        subtext: t('tasksView.draftSavedCheckTasks'),
+        actions: [
+          {
+            get label() {
+              return t('tasksView.recoverDraft');
+            },
+            onClick: () => recoverDraft(id),
+          },
+        ],
       });
       return;
     }
@@ -656,12 +660,12 @@ export function createTaskComposer(
     ed && initializeEditorEmpty(ed);
   };
 
-  onMount(() => host.setDisplayName('New task'));
+  createEffect(() => host.setDisplayName(t('viewMenus.newTask')));
 
   registerHotkey({
     hotkey: 'cmd+enter',
     scopeId: composeHotkeyScope,
-    description: 'Create task',
+    description: () => t('tasksView.createTask'),
     keyDownHandler: () => {
       fireAndForget(createTask(), 'compose-task');
       return true;

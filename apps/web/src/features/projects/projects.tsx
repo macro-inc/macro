@@ -8,6 +8,7 @@ import {
 } from '@app/features/next-soup/actions';
 import { TasksCreateAction } from '@app/features/tasks-view/tasks-create-action';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { createSearchParams } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
@@ -107,7 +108,10 @@ export function createProjectsContext(): ProjectsContext {
         const result = await throwOnErr(() => applyProjectTemplate(request));
         if (result.state !== 'complete')
           throw new Error(
-            `Created ${result.completedTasks} of ${result.totalTasks} starter tasks. Retry to finish this project; clear the draft to start a different project.`
+            t('tasksView.starterTasksIncomplete', {
+              completed: result.completedTasks,
+              count: result.totalTasks,
+            })
           );
         return throwOnErr(() => initiativeClient.get(result.projectId));
       }
@@ -150,16 +154,18 @@ function ProjectsContent(props: ParentProps<{ fallback?: JSX.Element }>) {
     <ErrorBoundary
       fallback={(_, reset) => (
         <div role="alert" class="p-4">
-          Could not load projects.{' '}
+          {t('tasksView.loadProjectsFailedPeriod')}{' '}
           <Button variant="ghost" onClick={reset}>
-            Try again
+            {t('tasksView.tryAgain')}
           </Button>
         </div>
       )}
     >
       <Suspense
         fallback={
-          props.fallback ?? <Skeleton.List label="Loading projects" count={3} />
+          props.fallback ?? (
+            <Skeleton.List label={t('tasksView.loadingProjects')} count={3} />
+          )
         }
       >
         <ProjectsProvider context={context}>{props.children}</ProjectsProvider>

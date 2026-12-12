@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -261,10 +262,14 @@ export function createTagPickerSession(props: {
   const clearAllRowIndex = () => filteredItems().length;
   const createRowIndex = () =>
     filteredItems().length + (showClearAllRow() ? 1 : 0);
-  const teamName = () => currentTeamQuery.data?.team.name?.trim() || 'Team';
+  const teamName = () =>
+    currentTeamQuery.data?.team.name?.trim() || t('taskProperties.ownerTeam');
   const scopeOptions = createMemo<{ scope: TagScope; label: string }[]>(() => [
-    { scope: 'team', label: `Shared with ${teamName()}` },
-    { scope: 'user', label: 'Personal' },
+    {
+      scope: 'team',
+      label: t('taskProperties.sharedWith', { team: teamName() }),
+    },
+    { scope: 'user', label: t('taskProperties.ownerPersonal') },
   ]);
   const selectedColor = () =>
     TAG_COLOR_OPTIONS[selectedColorIndex()]?.color ?? DEFAULT_TAG_COLOR;

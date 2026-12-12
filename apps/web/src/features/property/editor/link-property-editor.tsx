@@ -31,6 +31,10 @@ import {
   removeLinkValue,
 } from '../utils/linkValues';
 import { PropertyDataTypeIcon } from '../utils/PropertyDataTypeIcon';
+import {
+  propertyDisplayName,
+  propertyNameInSentence,
+} from '../utils/system-labels';
 import { createGuardedHighlight } from './guarded-highlight';
 import { type SavedValueState, SavedValueStatus } from './saved-value-status';
 
@@ -68,7 +72,11 @@ export function LinkPropertyEditor(props: {
   };
 
   createEffect(() => {
-    props.setPlaceholder(`Enter URL for ${props.property.displayName}`);
+    props.setPlaceholder(
+      t('taskProperties.enterUrlFor', {
+        property: propertyDisplayName(props.property),
+      })
+    );
   });
 
   createEffect(
@@ -153,7 +161,9 @@ export function LinkPropertyEditor(props: {
         <Show
           when={waitsForLinks()}
           fallback={
-            <CommandMenuEmptyState>Type or paste a URL</CommandMenuEmptyState>
+            <CommandMenuEmptyState>
+              {t('taskProperties.typeOrPasteUrl')}
+            </CommandMenuEmptyState>
           }
         >
           <SavedValueStatus
@@ -190,11 +200,18 @@ export function LinkPropertyEditor(props: {
                       <span class="min-w-0 flex-1 truncate text-left text-sm font-medium">
                         <Show
                           when={addsToLinks()}
-                          fallback={`Set ${props.property.displayName} to `}
+                          fallback={
+                            <>
+                              {t('taskProperties.setLinkTo', {
+                                property: propertyDisplayName(props.property),
+                              })}{' '}
+                              <span class="text-ink-muted">{setRow().url}</span>
+                            </>
+                          }
                         >
-                          {'Add '}
+                          {t('taskProperties.addLink')}{' '}
+                          <span class="text-ink-muted">{setRow().url}</span>
                         </Show>
-                        <span class="text-ink-muted">{setRow().url}</span>
                       </span>
                     }
                   >
@@ -214,14 +231,18 @@ export function LinkPropertyEditor(props: {
                   <span class="min-w-0 flex-1 truncate text-left text-sm">
                     {linkRow().url}
                   </span>
-                  <span class="shrink-0 text-xs text-ink-muted">Remove</span>
+                  <span class="shrink-0 text-xs text-ink-muted">
+                    {t('taskProperties.remove')}
+                  </span>
                 </>
               )}
             </Match>
             <Match when={row.type === 'clear'}>
               <CircleDashedEmpty class="size-4 text-ink-muted opacity-50" />
               <span class="min-w-0 flex-1 truncate text-left text-ink-muted">
-                Clear all {props.property.displayName.toLowerCase()}
+                {t('taskProperties.clearAll', {
+                  property: propertyNameInSentence(props.property),
+                })}
               </span>
             </Match>
           </Switch>

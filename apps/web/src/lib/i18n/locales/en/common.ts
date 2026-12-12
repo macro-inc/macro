@@ -117,4 +117,6 @@ export default {
   team: 'Team',
   guest: 'Guest',
   guestAuthor: '{{name}} (Guest)',
+  documentation: 'Documentation',
+  continueInSplit: 'Continue editing in split',
 };

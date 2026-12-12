@@ -6,6 +6,7 @@ import {
 } from '@app/features/next-soup/actions';
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { SoupEntityContextMenu } from '@app/features/soup';
+import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
@@ -170,7 +171,7 @@ export function TasksGantt(props: { ref?: (element: HTMLDivElement) => void }) {
           try {
             await source.refresh?.();
           } catch {
-            toast.failure('Task moved, but the timeline could not refresh');
+            toast.failure(t('tasksView.timelineRefreshFailed'));
           }
         },
       }}

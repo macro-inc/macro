@@ -46,6 +46,10 @@ import { useProperty } from '../../core/context';
 import { useAssignableAgents } from '../../queries/agent-assignees';
 import type { EntityProperty, PropertyApiValues } from '../../types';
 import { isEntityProperty } from '../../utils';
+import {
+  propertyDisplayName,
+  propertyNameInSentence,
+} from '../../utils/system-labels';
 import { PickerRowsSkeleton } from '../picker-skeleton';
 import {
   assigneeOptions,
@@ -442,7 +446,9 @@ function EntityEditorSelector(
   return (
     <>
       <Suspense
-        fallback={<PickerRowsSkeleton label="Loading options" search />}
+        fallback={
+          <PickerRowsSkeleton label={t('common.loadingOptions')} search />
+        }
       >
         <PropertyEntitySelector
           config={{
@@ -529,7 +535,13 @@ function pickerWording(
   return {
     placeholder:
       entityPicker?.placeholder ??
-      `${property.isMultiSelect ? 'Add' : 'Change'} ${property.displayName.toLowerCase()}...`,
+      (property.isMultiSelect
+        ? t('taskProperties.addValuePlaceholder', {
+            property: propertyNameInSentence(property),
+          })
+        : t('taskProperties.changeValuePlaceholder', {
+            property: propertyNameInSentence(property),
+          })),
     emptyMessage: entityPicker?.emptyMessage,
   };
 }
@@ -554,7 +566,8 @@ function createAgentMenu(options: {
   const ctx = useProperty();
   const layout = useSplitLayout();
   const agentName = (id: string) =>
-    options.named().find((user) => user.id === id)?.name || 'Agent';
+    options.named().find((user) => user.id === id)?.name ||
+    t('taskProperties.agent');
   const projectId = options.selfFilter?.blockId;
   // A project asks before a new agent joins it while tasks are already in
   // it; a task never asks.
@@ -735,7 +748,7 @@ function EntitySheetBody(props: EntityEditorBodyProps) {
           ctx.editorSection() === 'agents-only' &&
           listsAgents(draft.property, props.selfFilter)
             ? t('agentAssignee.assignToAgent')
-            : draft.property.displayName
+            : propertyDisplayName(draft.property)
         }
         onDone={() => fireAndForget(draft.closeAndSave(), 'property-editor')}
       />

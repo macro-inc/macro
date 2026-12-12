@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isEditableInput } from '@core/util/isEditableInput';
@@ -378,7 +379,11 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
             <PlusIcon class="size-3" />
           </Show>
         </div>
-        <p>Add "{dropdown.searchQuery().trim()}"</p>
+        <p>
+          {t('taskProperties.addOptionNamed', {
+            name: dropdown.searchQuery().trim(),
+          })}
+        </p>
       </div>
     </div>
   );
@@ -428,7 +433,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
                     when={isValidNewOption() && props.onAddOption}
                     fallback={
                       <div class="text-center py-6 text-ink-muted">
-                        No options available
+                        {t('viewMenus.noOptionsAvailable')}
                       </div>
                     }
                   >
@@ -449,7 +454,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
                     when={selectableItems().length > 0}
                     fallback={
                       <div class="text-center py-4 text-ink-muted">
-                        No options match your search
+                        {t('taskProperties.noOptionsMatch')}
                       </div>
                     }
                   >
@@ -585,7 +590,7 @@ const OPTION_ROW_WIDTHS = [96, 72, 120, 84, 104] as const;
 /** A select popover's option rows while its options load. */
 export function PropertyOptionRowsSkeleton() {
   return (
-    <Skeleton.Root label="Loading options" class="flex flex-col p-1">
+    <Skeleton.Root label={t('common.loadingOptions')} class="flex flex-col p-1">
       <For each={OPTION_ROW_WIDTHS}>
         {(width) => (
           <span class="flex h-8 items-center gap-2 px-2">

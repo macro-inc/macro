@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { err, ok, type Result } from 'neverthrow';
 import { match } from 'ts-pattern';
 
@@ -42,7 +43,7 @@ export function removeLinkValue(links: string[], url: string): string[] | null {
 
 export function linkValueErrorMessage(error: LinkValueError): string {
   return match(error)
-    .with({ kind: 'invalid' }, () => 'Please enter a valid URL')
-    .with({ kind: 'duplicate' }, () => 'This URL has already been added')
+    .with({ kind: 'invalid' }, () => t('taskProperties.invalidUrl'))
+    .with({ kind: 'duplicate' }, () => t('taskProperties.duplicateUrl'))
     .exhaustive();
 }

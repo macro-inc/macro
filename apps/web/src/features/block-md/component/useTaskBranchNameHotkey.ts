@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import { TOKENS } from '@core/hotkey/tokens';
 import { copyBranchNameToClipboard } from '@core/util/branchName';
@@ -19,7 +20,7 @@ export function useTaskBranchNameHotkey(options: {
         hotkey: 'shift+cmd+b',
         scopeId,
         hotkeyToken: TOKENS.entity.action.copyBranchName,
-        description: 'Copy branch name',
+        description: () => t('entityActions.copyBranchNameCommand'),
         keyDownHandler: () => {
           fireAndForget(
             copyBranchNameToClipboard(options.documentId()),

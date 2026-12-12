@@ -12,6 +12,7 @@ import { startDueEditorFor } from '@property/editors/popover/start-due-editor-fo
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import { isDateProperty } from '@property/utils';
+import { localeDateFormat } from '@property/utils/date-format';
 import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
 import { cn } from '@ui/utils/classname';
 import { For, Show } from 'solid-js';
@@ -103,7 +104,9 @@ export function ProjectRowColumns(
     const date = new Date(props.row.project.updatedAt);
     return Number.isNaN(date.getTime())
       ? ''
-      : date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
+      : localeDateFormat('day', { month: 'short', day: 'numeric' }).format(
+          date
+        );
   };
 
   return (

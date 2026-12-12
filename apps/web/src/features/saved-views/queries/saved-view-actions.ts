@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { createUrqlMutation } from '@app/lib/urql-solid/create-urql-mutation';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
@@ -22,9 +23,7 @@ import type { CreateSavedView, UpdateSavedView } from '../core/saved-view';
 type Options = { refresh: () => Promise<unknown> };
 const unconfirmed = () =>
   new CombinedError({
-    networkError: new Error(
-      'The server did not confirm the saved view change.'
-    ),
+    networkError: new Error(t('savedViews.unconfirmed')),
   });
 export const savedViewErrorMessage = (error: CombinedError | null) =>
   error?.graphQLErrors[0]?.message ?? error?.message;

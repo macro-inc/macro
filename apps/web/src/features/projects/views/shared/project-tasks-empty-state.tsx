@@ -36,6 +36,7 @@ export function ProjectTasksEmptyState(props: {
       title={copy().title}
       description={copy().description}
       documentationUrl={PROJECTS_DOCS_URL}
+      documentationLabel={t('common.documentation')}
       documentationIcon={BookOpenIcon}
       primaryActionContent={
         props.onCreateTask && (

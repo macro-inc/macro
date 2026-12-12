@@ -9,6 +9,7 @@ import { isOpenStatus } from '../../core/task-dependencies';
 import { SYSTEM_PROPERTY_IDS } from '../../identifiers';
 import type { PropertyApiValues, Property as PropertyValue } from '../../types';
 import { getSelectedTaskStatus } from '../../utils';
+import { propertyDisplayName } from '../../utils/system-labels';
 import { TaskDependencyHoverCard } from '../../views/task-dependency-hover-card';
 import { TaskDependencyPills } from '../../views/task-dependency-pills';
 
@@ -49,7 +50,7 @@ export function TaskSidePanelDependencyRow(props: {
   return (
     <div class="contents group/property-row">
       <span class="min-w-0 self-center truncate text-ink-muted">
-        {props.property.displayName}
+        {propertyDisplayName(props.property)}
       </span>
       <div class="min-w-0 max-w-full self-center">
         <TaskDependencyPills

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import type { ListNavActions } from '@core/util/useListKeyBindings';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
@@ -32,6 +33,7 @@ import type {
   PropertyDefinitionDomain,
 } from '../types';
 import { PropertyDataTypeIcon } from '../utils/PropertyDataTypeIcon';
+import { propertyDisplayName } from '../utils/system-labels';
 import {
   getExistingBooleanValue,
   getExistingTextOrNumberValue,
@@ -55,8 +57,8 @@ function ScalarPropertyHeader(props: {
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label="Back to properties"
-            tooltip="Back to properties"
+            aria-label={t('taskProperties.backToProperties')}
+            tooltip={t('taskProperties.backToProperties')}
             onClick={() => onBack()()}
             class="-ml-1.5 shrink-0"
           >
@@ -72,11 +74,11 @@ function ScalarPropertyHeader(props: {
         as="span"
         class="min-w-0 flex-1 truncate text-sm font-semibold text-ink"
       >
-        {props.property.displayName}
+        {propertyDisplayName(props.property)}
       </Dialog.Title>
       <Dialog.CloseButton
-        aria-label="Close"
-        tooltip="Close"
+        aria-label={t('common.close')}
+        tooltip={t('common.close')}
         as={Button}
         variant="ghost"
         size="icon-sm"
@@ -229,10 +231,14 @@ export function ScalarPropertyEditor(props: {
               inputMode={isNumber() ? 'decimal' : undefined}
               size="md"
               variant="outline"
-              aria-label={props.property.displayName}
+              aria-label={propertyDisplayName(props.property)}
               aria-invalid={validationError() ? true : undefined}
               aria-describedby={validationError() ? errorId : undefined}
-              placeholder={isNumber() ? 'Enter a number...' : 'Type a value...'}
+              placeholder={
+                isNumber()
+                  ? t('taskProperties.enterNumber')
+                  : t('taskProperties.typeValue')
+              }
               value={draft()}
               onInput={(event) => {
                 setSubmitAttempted(false);
@@ -249,7 +255,7 @@ export function ScalarPropertyEditor(props: {
                   size="md"
                   onClick={clearExisting}
                 >
-                  Clear
+                  {t('common.clear')}
                 </Button>
               </Show>
               <Button
@@ -259,7 +265,9 @@ export function ScalarPropertyEditor(props: {
                 class="gap-2"
                 disabled={!canSubmit()}
               >
-                {isClearingOnSubmit() ? 'Clear' : 'Save'}
+                {isClearingOnSubmit()
+                  ? t('common.clear')
+                  : t('taskProperties.save')}
                 <Hotkey shortcut="enter" theme="current" />
               </Button>
             </div>
@@ -325,8 +333,18 @@ export function BooleanPropertyEditor(props: {
 
   const rows = createMemo<BooleanRow[]>(() => {
     const base: BooleanRow[] = [
-      { type: 'value', value: true, label: 'True', shortcut: '1' },
-      { type: 'value', value: false, label: 'False', shortcut: '2' },
+      {
+        type: 'value',
+        value: true,
+        label: t('taskProperties.valueTrue'),
+        shortcut: '1',
+      },
+      {
+        type: 'value',
+        value: false,
+        label: t('taskProperties.valueFalse'),
+        shortcut: '2',
+      },
     ];
     if (existingValue() !== null) {
       base.push({ type: 'clear' });
@@ -404,7 +422,9 @@ export function BooleanPropertyEditor(props: {
             containerRef = el;
           }}
           tabIndex={0}
-          aria-label={`${props.property.displayName} options`}
+          aria-label={t('taskProperties.propertyOptionsLabel', {
+            property: propertyDisplayName(props.property),
+          })}
           aria-activedescendant={`property-boolean-option-${selectedIndex()}`}
           class="rounded-lg outline-none keyboard-focus:focus-visible:outline-2 keyboard-focus:focus-visible:-outline-offset-2 keyboard-focus:focus-visible:outline-edge-focus"
           onKeyDown={handleKeyDown}
@@ -429,7 +449,7 @@ export function BooleanPropertyEditor(props: {
                 <Match when={row.type === 'clear'}>
                   <CircleDashedEmpty class="size-4 shrink-0 text-ink-muted opacity-50" />
                   <span class="min-w-0 flex-1 truncate text-sm font-medium text-ink-muted">
-                    Clear value
+                    {t('taskProperties.clearValue')}
                   </span>
                 </Match>
                 <Match when={row.type === 'value' && row}>

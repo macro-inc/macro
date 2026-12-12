@@ -20,6 +20,7 @@ import { useAssigneeEditor } from '../agent-assignee/assignee-editor-context';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import { Property } from '../property';
 import { getEntityValues, hasValue } from '../utils';
+import { propertyDisplayName } from '../utils/system-labels';
 import { EntityLinkPill } from './EntityLinkPill';
 import { ProjectLinkPill } from './ProjectLinkPill';
 import { SourceLinkPill } from './SourceLinkPill';
@@ -110,7 +111,9 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
               }
             >
               <span class="shrink-0 text-ink-muted">
-                {property().displayName}:
+                {t('taskProperties.nameLabel', {
+                  name: propertyDisplayName(property()),
+                })}
               </span>
             </Show>
             <Show
@@ -163,7 +166,7 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
                         label={
                           props.prefix ??
                           props.emptyLabel ??
-                          property().displayName
+                          propertyDisplayName(property())
                         }
                         iconClass={props.iconClass}
                       />
@@ -222,12 +225,16 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
                     class={props.class}
                     iconClass={props.iconClass}
                     fallback={pill()}
-                    label={props.showLabel ? property().displayName : undefined}
+                    label={
+                      props.showLabel
+                        ? propertyDisplayName(property())
+                        : undefined
+                    }
                     openLabel={(name) =>
                       t('entityActions.openEntityNamed', { name })
                     }
                     changeLabel={t('entityActions.changeEntity', {
-                      property: property().displayName,
+                      property: propertyDisplayName(property()),
                     })}
                   />
                 </Match>

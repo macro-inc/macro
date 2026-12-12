@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { Button } from '@ui/components/Button';
 import { DatePicker } from '@ui/components/DatePicker';
 import { Dialog } from '@ui/components/Dialog';
@@ -11,14 +12,26 @@ export type TaskDateRangeDraft = {
 
 const COPY = {
   due: {
-    title: 'Due date range',
-    description: 'Include tasks due on these dates.',
-    name: 'Due date',
+    get title() {
+      return t('tasksView.dueDateRange');
+    },
+    get description() {
+      return t('tasksView.dueDateRangeDescription');
+    },
+    get name() {
+      return t('viewMenus.dueDate');
+    },
   },
   start: {
-    title: 'Start date range',
-    description: 'Include tasks starting on these dates.',
-    name: 'Start date',
+    get title() {
+      return t('tasksView.startDateRange');
+    },
+    get description() {
+      return t('tasksView.startDateRangeDescription');
+    },
+    get name() {
+      return t('viewMenus.startDate');
+    },
   },
 };
 
@@ -49,13 +62,13 @@ export function TaskDueDateRangeDialog(props: {
           {copy().title}
         </Dialog.Title>
         <p class="text-sm text-ink-muted">
-          {copy().description} Leave either end empty for an open-ended range.
+          {copy().description} {t('tasksView.openEndedRangeHint')}
         </p>
         <div class="grid grid-cols-2 gap-3">
           <label class="flex flex-col gap-1 text-sm">
-            From
+            {t('viewMenus.from')}
             <DatePicker
-              aria-label={`${copy().name} from`}
+              aria-label={t('tasksView.rangeFrom', { name: copy().name })}
               value={props.value?.start ?? ''}
               max={props.value?.end || undefined}
               onChange={(start) =>
@@ -64,9 +77,9 @@ export function TaskDueDateRangeDialog(props: {
             />
           </label>
           <label class="flex flex-col gap-1 text-sm">
-            Through
+            {t('viewMenus.through')}
             <DatePicker
-              aria-label={`${copy().name} through`}
+              aria-label={t('tasksView.rangeThrough', { name: copy().name })}
               value={props.value?.end ?? ''}
               min={props.value?.start || undefined}
               onChange={(end) =>
@@ -76,9 +89,11 @@ export function TaskDueDateRangeDialog(props: {
           </label>
         </div>
         <div class="flex justify-end gap-2">
-          <Button onClick={() => props.onChange(undefined)}>Cancel</Button>
+          <Button onClick={() => props.onChange(undefined)}>
+            {t('common.cancel')}
+          </Button>
           <Button variant="accent" disabled={!valid()} onClick={props.onApply}>
-            Apply
+            {t('tasksView.apply')}
           </Button>
         </div>
       </div>

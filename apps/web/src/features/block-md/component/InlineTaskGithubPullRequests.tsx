@@ -184,10 +184,10 @@ function InlineTaskGithubPullRequestsContent(props: {
           variant="secondary"
           size="sm"
           tooltip={{
-            content: 'Copy branch name',
+            content: t('entityActions.copyBranchNameCommand'),
             hotkey: TOKENS.entity.action.copyBranchName,
           }}
-          aria-label="Copy branch name"
+          aria-label={t('entityActions.copyBranchNameCommand')}
           class={badgeTriggerClasses({
             variant: 'outline',
             size: 'sm',

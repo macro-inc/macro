@@ -1,4 +1,5 @@
 import type { SoupGroupHeaderRow } from '@app/features/soup';
+import { t } from '@app/lib/i18n';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -15,6 +16,7 @@ import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
+import { systemOptionLabel } from '@property/utils/system-labels';
 import { systemTaskStatusId } from '@property/utils/task-status';
 import { ComposerSurface, cn, Layer } from '@ui';
 import { createMemo, Match, Show, Switch } from 'solid-js';
@@ -85,10 +87,14 @@ export function TaskGroupHeader(props: {
     unnamedProjectId() ? 'INITIATIVE' : undefined
   );
   const label = createMemo(() => {
-    if (!props.row.groupId) return props.row.label || 'Not set';
+    if (!props.row.groupId) return props.row.label || t('tasksView.notSet');
 
     if (props.groupBy === 'status' || props.groupBy === 'priority') {
-      return getPropertyOptionLabel(props.row.groupId) ?? props.row.label;
+      return (
+        systemOptionLabel(props.row.groupId) ??
+        getPropertyOptionLabel(props.row.groupId) ??
+        props.row.label
+      );
     }
 
     if (props.groupBy === 'project') {

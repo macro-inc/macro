@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import type { IUser } from '@core/user';
 import { idToDisplayName, idToEmail } from '@core/user/util';
@@ -7,7 +8,9 @@ export function userFromId(id: string): IUser {
   return {
     id,
     email: isBotPrincipalId(id) ? '' : idToEmail(id),
-    name: isBotPrincipalId(id) ? 'Agent' : idToDisplayName(id),
+    name: isBotPrincipalId(id)
+      ? t('taskProperties.agent')
+      : idToDisplayName(id),
   };
 }
 

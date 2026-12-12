@@ -3,6 +3,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { Show } from 'solid-js';
 import { useProperty } from '../../core/context';
 import type { DateRangeProperty, DateRangeValue } from '../../types';
+import { propertyDisplayName } from '../../utils/system-labels';
 import { isDateRangeProperty } from '../../utils/typeGuards';
 import { EditorPopover } from './EditorPopover';
 
@@ -39,7 +40,7 @@ function DateRangeEditorBody(props: { property: DateRangeProperty }) {
     // The range fields open their date and time lists inside.
     <EditorPopover class="portal-scope w-max max-w-[calc(100vw-1rem)] overflow-visible">
       <TimeRangeEditor
-        subject={props.property.displayName}
+        subject={propertyDisplayName(props.property)}
         range={props.property.value ?? undefined}
         onChange={(range) => {
           fireAndForget(commit(range), 'property-editor');

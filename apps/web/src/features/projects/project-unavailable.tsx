@@ -3,6 +3,7 @@ import {
   useShareRequests,
 } from '@app/features/access-requests/access-requests';
 import { shareEntity } from '@app/features/access-requests/core/types';
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button } from '@ui';
 import { createMemo, createSignal, Match, Switch } from 'solid-js';
@@ -52,15 +53,12 @@ export function ProjectUnavailable(props: {
           role="alert"
           class="p-6 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1.5rem)]"
         >
-          <p>
-            Project unavailable. It may have been deleted, or you may no longer
-            have access.
-          </p>
+          <p>{t('tasksView.projectUnavailableBody')}</p>
           <Button
             variant="ghost"
             onClick={() => fireAndForget(retry(), 'projects')}
           >
-            Try again
+            {t('tasksView.tryAgain')}
           </Button>
         </div>
       }

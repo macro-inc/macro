@@ -371,7 +371,7 @@ function TagPickerSheetBody(props: {
   return (
     <>
       <PickerSheet.Header
-        title="Tags"
+        title={t('viewMenus.tags')}
         onDone={() => fireAndForget(session.saveAndClose(), 'tag-picker')}
       />
       <PickerSheet.Body>
@@ -505,7 +505,7 @@ export function TagPickerList(props: {
         <>
           <DropdownSearchInput
             value={session.search()}
-            placeholder="Change or add tags"
+            placeholder={t('taskProperties.changeOrAddTagsShort')}
             onInput={session.setSearch}
             inputRef={(element) => {
               searchInput = element;
@@ -540,8 +540,8 @@ export function TagPickerList(props: {
                 fallback={
                   <div class="px-2 py-4 text-center text-ink-muted">
                     {session.hasTags()
-                      ? 'No tags match your search'
-                      : 'No tags available'}
+                      ? t('taskProperties.noTagsMatch')
+                      : t('taskProperties.noTagsAvailable')}
                   </div>
                 }
               >
@@ -583,7 +583,9 @@ export function TagPickerList(props: {
                     >
                       <CircleDashedEmpty class="size-3 shrink-0 text-ink-extra-muted" />
                       <div class="min-w-0 flex-1 text-left">
-                        <p class="truncate text-ink-muted">Clear all tags</p>
+                        <p class="truncate text-ink-muted">
+                          {t('taskProperties.clearAllTags')}
+                        </p>
                       </div>
                     </DropdownSelectableRow>
                   </div>
@@ -670,8 +672,10 @@ function TagPickerRow(props: {
               type="button"
               variant="ghost"
               size="icon-sm"
-              tooltip="View tagged items"
-              aria-label={`View all items with tag ${label()}`}
+              tooltip={t('taskProperties.viewTaggedItems')}
+              aria-label={t('taskProperties.viewItemsWithTag', {
+                name: label(),
+              })}
               class={tagActionButtonClass}
               onMouseDown={(event) => {
                 event.preventDefault();
@@ -689,8 +693,8 @@ function TagPickerRow(props: {
               type="button"
               variant="ghost"
               size="icon-sm"
-              tooltip="Edit tag"
-              aria-label={`Edit ${label()}`}
+              tooltip={t('taskProperties.editTag')}
+              aria-label={t('taskProperties.editNamed', { name: label() })}
               class={tagActionButtonClass}
               onMouseDown={(event) => {
                 event.preventDefault();
@@ -755,7 +759,7 @@ function CreateTagRow(props: {
         <PlusIcon class="size-3" />
       </div>
       <span class="min-w-0 flex-1 truncate">
-        Create new tag "{props.label}"
+        {t('taskProperties.createNewTagNamed', { name: props.label })}
       </span>
     </div>
   );
@@ -806,7 +810,9 @@ function CreateTagFlow(props: {
           <BackIcon class="size-4" />
         </Button>
         <span class="flex min-w-0 items-center gap-1.5 text-xs text-ink-extra-muted">
-          <span class="truncate">Create tag "{props.label}"</span>
+          <span class="truncate">
+            {t('taskProperties.createTagNamed', { name: props.label })}
+          </span>
           <TagDot color={selectedColor()} />
         </span>
       </div>
@@ -825,7 +831,9 @@ function CreateTagFlow(props: {
                 <Show
                   when={props.pending && props.selectedScopeIndex === index()}
                 >
-                  <span class="text-xs text-ink-muted">Creating...</span>
+                  <span class="text-xs text-ink-muted">
+                    {t('taskProperties.creatingTag')}
+                  </span>
                 </Show>
               </DropdownSelectableRow>
             )}

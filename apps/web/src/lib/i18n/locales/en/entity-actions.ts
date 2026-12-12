@@ -392,4 +392,18 @@ export default {
   // HTML files in the code block.
   showHtmlCode: 'Show code',
   showHtmlRendered: 'Show rendered',
+  copyAsPrompt: 'Copy as prompt',
+  agentOptions: 'Agent options',
+  mcpSetupInstructions: 'MCP setup instructions',
+  openInAgentGroup: 'Open in',
+  generatePromptFailed: 'Failed to generate prompt',
+  details: 'Details',
+  hideDetails: 'Hide details',
+  showDetails: 'Show details',
+  showDetailsUnseen: {
+    one: 'Show details, {{count}} unseen item',
+    other: 'Show details, {{count}} unseen items',
+  },
+  hideSidePanel: 'Hide Side Panel',
+  showSidePanel: 'Show Side Panel',
 };

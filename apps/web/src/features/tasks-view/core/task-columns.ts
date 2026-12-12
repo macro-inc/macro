@@ -1,7 +1,9 @@
 import type { ColumnSpec } from '@app/components/list/columns/column-layout';
+import { t } from '@app/lib/i18n';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyDefinitionDomain } from '@property/types';
 import { isPickableProperty } from '@property/utils/pickable-property';
+import { propertyDisplayName } from '@property/utils/system-labels';
 
 /** The host props that remove a built-in column from a task list. */
 export type TaskColumnHostHides = {
@@ -45,14 +47,18 @@ const ASSIGNEES_NAME_MIN_WIDTH = 120;
 export const TASK_BUILTIN_COLUMNS = [
   {
     id: 'dueDate',
-    label: 'Due date',
+    get label() {
+      return t('viewMenus.dueDate');
+    },
     defaultWidth: 144,
     minWidth: 64,
     defaultShown: true,
   },
   {
     id: 'initiative',
-    label: 'Project',
+    get label() {
+      return t('viewMenus.project');
+    },
     defaultWidth: 136,
     minWidth: 64,
     defaultShown: true,
@@ -60,7 +66,9 @@ export const TASK_BUILTIN_COLUMNS = [
   },
   {
     id: 'assignees',
-    label: 'Assignees',
+    get label() {
+      return t('tasksView.assignees');
+    },
     defaultWidth: 152,
     minWidth: 64,
     defaultShown: true,
@@ -69,14 +77,18 @@ export const TASK_BUILTIN_COLUMNS = [
   },
   {
     id: 'timestamp',
-    label: 'Updated',
+    get label() {
+      return t('viewMenus.updated');
+    },
     defaultWidth: 80,
     minWidth: 56,
     defaultShown: true,
   },
   {
     id: 'createdBy',
-    label: 'Created by',
+    get label() {
+      return t('viewMenus.createdBy');
+    },
     defaultWidth: 136,
     // As wide as an unmodified list draws it, so its first resize leaves it be.
     minWidth: 32,
@@ -187,7 +199,9 @@ export function taskPropertyColumns(
       (definition): TaskColumn => ({
         kind: 'property',
         id: taskPropertyColumnId(definition.id),
-        label: definition.displayName,
+        get label() {
+          return propertyDisplayName(definition);
+        },
         defaultWidth: PROPERTY_COLUMN_DEFAULT_WIDTH,
         minWidth: PROPERTY_COLUMN_MIN_WIDTH,
         definition,

@@ -53,6 +53,7 @@ import type {
   PropertyApiValues,
   PropertyDefinitionDomain,
 } from '../types';
+import { propertyNameInSentence } from '../utils/system-labels';
 import { createGuardedHighlight } from './guarded-highlight';
 import { useEntitiesForProperty } from './hooks/useEntitiesForProperty';
 import { type SavedValueState, SavedValueStatus } from './saved-value-status';
@@ -70,6 +71,32 @@ type EntityPropertyRow =
 /** Saves once the person confirms; a declined pick saves nothing. */
 async function saveOnceConfirmed(answer: Promise<boolean>, save: () => void) {
   if (await answer) save();
+}
+
+const SEARCH_FOR_ENTITY: Record<string, () => string> = {
+  USER: () => t('taskProperties.searchForUser'),
+  DOCUMENT: () => t('taskProperties.searchForDocument'),
+  CHANNEL: () => t('taskProperties.searchForChannel'),
+  PROJECT: () => t('taskProperties.searchForFolder'),
+  CHAT: () => t('taskProperties.searchForChat'),
+  COMPANY: () => t('taskProperties.searchForCompany'),
+  CONTACT: () => t('taskProperties.searchForContact'),
+  THREAD: () => t('taskProperties.searchForThread'),
+  TASK: () => t('taskProperties.searchForTask'),
+  INITIATIVE: () => t('taskProperties.searchForInitiative'),
+  DATABASE_ROW: () => t('taskProperties.searchForDatabaseRow'),
+  CALENDAR_EVENT: () => t('taskProperties.searchForCalendarEvent'),
+  CALL_RECORD: () => t('taskProperties.searchForCallRecord'),
+};
+
+function searchForEntityPlaceholder(
+  property: { specificEntityType?: string | null } | undefined
+): string {
+  const type = property?.specificEntityType;
+  return (
+    (type ? SEARCH_FOR_ENTITY[type]?.() : undefined) ??
+    t('taskProperties.searchForEntity')
+  );
 }
 
 function selectedEntityRefs(
@@ -149,10 +176,7 @@ export function EntityPropertyEditor(props: {
   });
 
   createEffect(() => {
-    const entityTypeLabel =
-      props.property?.specificEntityType?.toLowerCase().replaceAll('_', ' ') ||
-      'entity';
-    props.setPlaceholder(`Search for ${entityTypeLabel}...`);
+    props.setPlaceholder(searchForEntityPlaceholder(props.property));
   });
 
   createEffect(() => {
@@ -407,7 +431,8 @@ export function EntityPropertyEditor(props: {
       useProjectAgentGuard({
         projectId,
         agentName: (id) =>
-          users()?.find((user) => user.id === id)?.name || 'Agent',
+          users()?.find((user) => user.id === id)?.name ||
+          t('taskProperties.agent'),
         owner: editorOwner,
       })
     );
@@ -477,8 +502,8 @@ export function EntityPropertyEditor(props: {
                   <Switch
                     fallback={
                       props.searchValue().trim()
-                        ? 'No matching entities found'
-                        : 'No entities available'
+                        ? t('taskProperties.noMatchingEntities')
+                        : t('taskProperties.noEntitiesAvailable')
                     }
                   >
                     <Match when={isAssignees() && team.isError()}>
@@ -493,7 +518,9 @@ export function EntityPropertyEditor(props: {
             <SavedValueStatus
               state={props.savedValueState}
               valuesLabel={
-                props.property?.displayName.toLowerCase() ?? 'values'
+                props.property
+                  ? propertyNameInSentence(props.property)
+                  : t('taskProperties.values')
               }
             />
           </Show>
@@ -546,8 +573,11 @@ export function EntityPropertyEditor(props: {
               <Match when={row.type === 'clear'}>
                 <CircleDashedEmpty class="size-4 text-ink-muted opacity-50" />
                 <span class="min-w-0 flex-1 truncate text-ink-muted">
-                  Clear all{' '}
-                  {props.property?.displayName.toLowerCase() ?? 'entities'}
+                  {t('taskProperties.clearAll', {
+                    property: props.property
+                      ? propertyNameInSentence(props.property)
+                      : t('taskProperties.entities'),
+                  })}
                 </span>
               </Match>
               <Match when={row.type === 'entity' && row.entity}>

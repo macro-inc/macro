@@ -1,4 +1,5 @@
 import { SearchBar } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -39,11 +40,16 @@ export function ProjectAssignment(props: {
       }
       setRemaining(failed.map((item) => item.taskId));
       setError(
-        `${failed.length} tasks could not be updated. ${failed[0].error}`
+        t('tasksView.tasksNotUpdatedWithError', {
+          count: failed.length,
+          error: failed[0].error ?? '',
+        })
       );
     } catch (error) {
       setError(
-        error instanceof Error ? error.message : 'Could not set project.'
+        error instanceof Error
+          ? error.message
+          : t('tasksView.setProjectFailedPeriod')
       );
     }
   };
@@ -57,12 +63,13 @@ export function ProjectAssignment(props: {
     >
       <div class="flex flex-col gap-3 p-4">
         <Dialog.Title>
-          Add to project
-          {remaining().length > 1 ? ` for ${remaining().length} tasks` : ''}
+          {remaining().length > 1
+            ? t('tasksView.addTasksToProject', { count: remaining().length })
+            : t('tasksView.addToProject')}
         </Dialog.Title>
         <SearchBar
-          label="Search projects"
-          placeholder="Search projects"
+          label={t('viewMenus.searchProjectsLabel')}
+          placeholder={t('viewMenus.searchProjectsLabel')}
           value={search()}
           onValueChange={setSearch}
           onEscape={close}
@@ -73,7 +80,7 @@ export function ProjectAssignment(props: {
           disabled={commands.pending()}
           onClick={() => fireAndForget(assign(), 'projects')}
         >
-          No project
+          {t('taskProperties.noProject')}
         </Button>
         <div class="max-h-80 overflow-y-auto">
           <For each={source.rows()}>
@@ -94,24 +101,26 @@ export function ProjectAssignment(props: {
                 />
                 <span class="truncate">{row.project.name}</span>
                 <Show when={!canEditProject(row.project)}>
-                  <span class="ml-auto text-xs text-ink-muted">Read only</span>
+                  <span class="ml-auto text-xs text-ink-muted">
+                    {t('tasksView.readOnly')}
+                  </span>
                 </Show>
               </Button>
             )}
           </For>
         </div>
         <Show when={source.loading()}>
-          <Skeleton.List label="Loading projects" count={5} />
+          <Skeleton.List label={t('tasksView.loadingProjects')} count={5} />
         </Show>
         <Show when={source.error()}>
           <p role="alert" class="text-sm text-failure">
-            Could not load projects.
+            {t('tasksView.loadProjectsFailedPeriod')}
           </p>
           <Button
             variant="ghost"
             onClick={() => fireAndForget(source.refresh(), 'projects')}
           >
-            Try again
+            {t('tasksView.tryAgain')}
           </Button>
         </Show>
         <Show
@@ -120,7 +129,7 @@ export function ProjectAssignment(props: {
           }
         >
           <p class="py-4 text-center text-sm text-ink-muted">
-            No matching projects
+            {t('tasksView.noMatchingProjects')}
           </p>
         </Show>
         <Show when={source.hasMore()}>
@@ -129,7 +138,7 @@ export function ProjectAssignment(props: {
             disabled={source.loadingMore()}
             onClick={() => fireAndForget(source.loadMore(), 'projects')}
           >
-            Load more projects
+            {t('tasksView.loadMoreProjects')}
           </Button>
         </Show>
         <Show when={error()}>
@@ -141,12 +150,12 @@ export function ProjectAssignment(props: {
         </Show>
         <Show when={commands.pending()}>
           <p role="status" class="text-sm text-ink-muted">
-            Updating tasks…
+            {t('tasksView.updatingTasks')}
           </p>
         </Show>
         <div class="flex justify-end">
           <Button variant="ghost" disabled={commands.pending()} onClick={close}>
-            Cancel
+            {t('common.cancel')}
           </Button>
         </div>
       </div>

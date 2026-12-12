@@ -261,3 +261,35 @@ export function formatClockRange(
   });
   return `${from}${separator}${to}`;
 }
+
+const DATE_TIME_SEPARATORS = new Map<string, string>();
+
+/**
+ * What `locale` writes between a day and its time of day: `, ` in English
+ * (`Oct 9, 5 PM`), a space in Japanese (`10月9日 17:00`), ` klo ` in Finnish.
+ */
+export function dateTimeSeparator(locale: string): string {
+  let separator = DATE_TIME_SEPARATORS.get(locale);
+  if (separator === undefined) {
+    const sample = new Date(2026, 0, 15, 9, 30);
+    const day: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' };
+    const withTime = new Intl.DateTimeFormat(locale, {
+      ...day,
+      hour: 'numeric',
+      minute: '2-digit',
+      hour12: false,
+    }).formatToParts(sample);
+    const beforeHour =
+      withTime[withTime.findIndex((part) => part.type === 'hour') - 1];
+    const dayAlone = new Intl.DateTimeFormat(locale, day).formatToParts(sample);
+    const last = dayAlone[dayAlone.length - 1];
+    // A day written alone already ends with its own suffix, such as 日.
+    const dayEnd = last?.type === 'literal' ? last.value : '';
+    const literal = beforeHour?.type === 'literal' ? beforeHour.value : '';
+    separator =
+      (literal.startsWith(dayEnd) ? literal.slice(dayEnd.length) : literal) ||
+      ' ';
+    DATE_TIME_SEPARATORS.set(locale, separator);
+  }
+  return separator;
+}

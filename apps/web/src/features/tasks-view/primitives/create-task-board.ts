@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { taskStatusCategory } from '@property/utils/task-status';
 import {
   type Accessor,
@@ -39,7 +40,10 @@ export function createTaskBoard(options: {
   ) => Promise<TaskBoardMove | undefined>;
 }) {
   const [pending, setPending] = createSignal<string[]>([]);
-  const [error, setError] = createSignal<{ scope: string; text: string }>();
+  const [error, setError] = createSignal<{
+    scope: string;
+    text: () => string;
+  }>();
   const [placements, setPlacements] = createSignal<readonly Placement[]>([]);
   const currentPlacements = createMemo(() =>
     placements().filter(
@@ -172,7 +176,7 @@ export function createTaskBoard(options: {
           if (previous) retained.push(previous);
           return retained;
         });
-      setError({ scope, text: 'Could not move task. Refresh or try again.' });
+      setError({ scope, text: () => t('tasksView.moveFailed') });
       return false;
     } finally {
       setPending((ids) => ids.filter((id) => id !== request.id));
@@ -186,7 +190,7 @@ export function createTaskBoard(options: {
       return undefined;
     }
 
-    return current?.text;
+    return current?.text();
   };
 
   return {

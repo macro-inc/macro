@@ -1,4 +1,5 @@
 import { createTaskWithProperties } from '@app/features/block-md/util/taskComposerProperties';
+import { t } from '@app/lib/i18n';
 import type { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
@@ -78,9 +79,7 @@ export function openSubtaskComposer(
           )
         )
       ) {
-        toast.failure(
-          'Task created, but its parent could not be confirmed. Open the task to set its parent; do not create it again.'
-        );
+        toast.failure(t('tasksView.parentUnconfirmed'));
       }
     }
     return created;

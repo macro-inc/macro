@@ -1,3 +1,4 @@
+import { formatLocale } from '@app/lib/i18n';
 import { match } from 'ts-pattern';
 
 export type GanttDate = string | Date | null | undefined;
@@ -51,8 +52,12 @@ export function ganttDateFromDay(day: number): Date {
   date.setHours(0, 0, 0, 0);
   return date;
 }
-export function formatGanttDay(day: number, includeYear = true): string {
-  return new Intl.DateTimeFormat('en-US', {
+export function formatGanttDay(
+  day: number,
+  includeYear = true,
+  locale = formatLocale()
+): string {
+  return new Intl.DateTimeFormat(locale, {
     month: 'short',
     day: 'numeric',
     ...(includeYear ? { year: 'numeric' as const } : {}),
@@ -62,9 +67,10 @@ export function formatGanttDay(day: number, includeYear = true): string {
 
 export function formatGanttMonth(
   day: number,
-  format: 'long' | 'short' = 'long'
+  format: 'long' | 'short' = 'long',
+  locale = formatLocale()
 ): string {
-  return new Intl.DateTimeFormat('en-US', {
+  return new Intl.DateTimeFormat(locale, {
     month: format,
     timeZone: 'UTC',
   }).format(new Date(day * DAY_MS));
@@ -178,7 +184,8 @@ function nextMonth(day: number): number {
 export function ganttTicks(
   range: GanttRange,
   scale: GanttScale,
-  visible: GanttRange = range
+  visible: GanttRange = range,
+  locale = formatLocale()
 ): GanttTick[] {
   const first = Math.max(range.start, Math.floor(visible.start));
   const last = Math.min(range.end, Math.ceil(visible.end));
@@ -186,7 +193,7 @@ export function ganttTicks(
 
   // Roughly weekly marks divide each real month evenly instead of drifting with weekdays.
   if (scale === 'week') {
-    return ganttTicks(range, 'month', visible)
+    return ganttTicks(range, 'month', visible, locale)
       .flatMap((month) => {
         const start = monthStart(month.start);
         const length = nextMonth(start) - start;
@@ -214,7 +221,7 @@ export function ganttTicks(
     const next = scale === 'month' ? nextMonth(cursor) : cursor + 1;
     const label =
       scale === 'month'
-        ? formatGanttMonth(cursor)
+        ? formatGanttMonth(cursor, 'long', locale)
         : String(new Date(cursor * DAY_MS).getUTCDate());
     ticks.push({
       start: Math.max(cursor, range.start),

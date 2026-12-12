@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { err, ok } from 'neverthrow';
 import { z } from 'zod';
 import {
@@ -43,11 +44,10 @@ export function captureProjectSavedView(
 
 export function decodeProjectSavedView(value: unknown) {
   const parsed = definitionSchema.safeParse(value);
-  if (!parsed.success)
-    return err('This project view contains unsupported settings.');
+  if (!parsed.success) return err(t('tasksView.unsupportedProjectView'));
   const { dueAfter, dueBefore } = parsed.data.settings;
   if (dueAfter && dueBefore && dueAfter > dueBefore)
-    return err('The start date must not follow the end date.');
+    return err(t('tasksView.startAfterEnd'));
   return ok(parsed.data);
 }
 

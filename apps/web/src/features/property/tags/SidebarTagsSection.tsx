@@ -1,4 +1,5 @@
 import { CollapsibleSection, ViewSidebar } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import type { TagScope } from '@service-properties/generated/schemas/tagScope';
@@ -81,18 +82,18 @@ export function SidebarTagsSection(props: SidebarTagsSectionProps) {
   return (
     <CollapsibleSection.Root
       sectionId="tags"
-      sectionLabel="Tags"
+      sectionLabel={t('viewMenus.tags')}
       open={props.open}
       onOpenChange={props.onOpenChange}
     >
       <CollapsibleSection.Header>
         <CollapsibleSection.Trigger class="flex-1">
-          <span class="min-w-0 truncate">Tags</span>
+          <span class="min-w-0 truncate">{t('viewMenus.tags')}</span>
           <CollapsibleSection.Indicator />
         </CollapsibleSection.Trigger>
         <CollapsibleSection.Action
           type="button"
-          aria-label="New tag"
+          aria-label={t('taskProperties.newTag')}
           onClick={() => setCreating(true)}
         >
           <PlusIcon class="size-3.5" />
@@ -105,14 +106,20 @@ export function SidebarTagsSection(props: SidebarTagsSectionProps) {
             <Show
               when={tagsReady()}
               fallback={
-                <Skeleton.List label="Loading tags" variant="nav" count={3} />
+                <Skeleton.List
+                  label={t('taskProperties.loadingTags')}
+                  variant="nav"
+                  count={3}
+                />
               }
             >
-              <p class="px-3 py-2 text-sm text-ink-extra-muted">No tags yet</p>
+              <p class="px-3 py-2 text-sm text-ink-extra-muted">
+                {t('taskProperties.noTagsYet')}
+              </p>
             </Show>
           }
         >
-          <ViewSidebar.Nav aria-label="Tags">
+          <ViewSidebar.Nav aria-label={t('viewMenus.tags')}>
             <TagTree
               nodes={tree()}
               activeIds={props.activeIds}

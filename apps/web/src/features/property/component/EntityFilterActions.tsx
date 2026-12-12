@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import FilterIcon from '@icon/system/regular/funnel-simple.svg';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import { For, Show } from 'solid-js';
@@ -5,6 +6,7 @@ import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
 import type { Property } from '../types';
 import { getEntityValues } from '../utils/typeGuards';
 import { EntityDisplayName } from './EntityDisplayName';
+import { NamedPhrase } from './NamedPhrase';
 
 /** A hover card's "Filter by <name>" row for each person or project a property holds, as tag chips offer for their tag. */
 export function EntityFilterActions(props: {
@@ -51,11 +53,15 @@ function EntityFilterAction(props: {
     >
       <FilterIcon class="size-3.5 shrink-0 text-ink-muted" />
       <span class="min-w-0 max-w-[30ch] truncate">
-        Filter by{' '}
-        <EntityDisplayName
-          name={entity.name()}
-          loading={entity.isLoading()}
-          class="font-medium"
+        <NamedPhrase
+          phrase={(name) => t('taskProperties.filterByNamed', { name })}
+          name={
+            <EntityDisplayName
+              name={entity.name()}
+              loading={entity.isLoading()}
+              class="font-medium"
+            />
+          }
         />
       </span>
     </button>

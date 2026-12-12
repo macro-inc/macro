@@ -18,12 +18,18 @@ export function GanttHeader(props: ParentProps<{ class?: string }>) {
       ...tick,
       label: formatGanttMonth(
         tick.start,
-        gantt.scale() === 'month' ? 'short' : 'long'
+        gantt.scale() === 'month' ? 'short' : 'long',
+        gantt.locale()
       ),
     }))
   );
   const ticks = createMemo(() =>
-    ganttTicks(gantt.range(), gantt.scale(), gantt.visibleRange())
+    ganttTicks(
+      gantt.range(),
+      gantt.scale(),
+      gantt.visibleRange(),
+      gantt.locale()
+    )
   );
   const left = (day: number) =>
     (day - gantt.range().start) * gantt.pixelsPerDay();

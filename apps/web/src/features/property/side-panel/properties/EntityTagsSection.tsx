@@ -27,7 +27,7 @@ export function EntityTagsSection(props: EntityTagsSectionProps) {
     <Show when={isTaggableEntityType(props.entityType)}>
       <SidePanel.Section
         id="tags"
-        title="Tags"
+        title={t('viewMenus.tags')}
         defaultOpen
         order={props.order}
         actions={
@@ -49,12 +49,17 @@ export function EntityTagsSection(props: EntityTagsSectionProps) {
         <Show
           when={isAvailable()}
           fallback={
-            <span class="text-xs text-ink-extra-muted">Tags unavailable</span>
+            <span class="text-xs text-ink-extra-muted">
+              {t('taskProperties.tagsUnavailable')}
+            </span>
           }
         >
           <Suspense
             fallback={
-              <Skeleton.Root label="Loading tags" class="flex gap-1.5">
+              <Skeleton.Root
+                label={t('documentLoading.tags')}
+                class="flex gap-1.5"
+              >
                 <Skeleton.Box radius="full" class="h-6 w-16" />
                 <Skeleton.Box radius="full" class="h-6 w-20" />
               </Skeleton.Root>

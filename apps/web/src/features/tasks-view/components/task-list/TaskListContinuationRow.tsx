@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -34,20 +35,20 @@ export function TaskListContinuationRow(props: {
           when={props.failed}
           fallback={
             <Skeleton.Row
-              label="Loading more tasks"
+              label={t('tasksView.loadingMoreTasks')}
               variant="entity"
               class="w-full"
             />
           }
         >
-          <span>Couldn’t load more tasks.</span>
+          <span>{t('tasksView.loadMoreFailed')}</span>
           <Button
             variant="secondary"
             size="xs"
             data-owns-enter
             onClick={props.onLoad}
           >
-            Retry
+            {t('common.retry')}
           </Button>
         </Show>
       </div>

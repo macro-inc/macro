@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useMaybeBlockId } from '@core/block';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -45,6 +46,7 @@ import {
   Switch,
 } from 'solid-js';
 import { useMaybePropertiesContext } from '../../context/PropertiesContext';
+import { SYSTEM_PROPERTY_IDS } from '../../identifiers';
 import {
   getPropertyDataTypeDropdownOptions,
   PropertyDataTypeIcon,
@@ -56,6 +58,7 @@ import {
   builtInPropertySuggestion,
 } from '../../utils/builtInSuggestion';
 import { builtInNameMessage, ERROR_MESSAGES } from '../../utils/errorHandling';
+import { propertyDisplayName } from '../../utils/system-labels';
 
 // Derive DataTypeValue from the dropdown options
 type DataTypeValue = ReturnType<
@@ -161,8 +164,8 @@ const OptionInput: Component<OptionInputProps<string | number>> = (props) => {
               data-option-id={option().id}
             />
             <Button
-              aria-label="Remove option"
-              tooltip="Remove option"
+              aria-label={t('taskProperties.removeOption')}
+              tooltip={t('taskProperties.removeOption')}
               variant="ghost"
               size="icon-sm"
               onClick={() => props.onRemove(option().id)}
@@ -659,11 +662,11 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
             as="span"
             class="min-w-0 flex-1 truncate text-sm font-semibold text-ink-extra-muted"
           >
-            Create property
+            {t('taskProperties.createProperty')}
           </Dialog.Title>
           <Dialog.CloseButton
-            aria-label="Close"
-            tooltip="Close"
+            aria-label={t('common.close')}
+            tooltip={t('common.close')}
             as={Button}
             variant="ghost"
             size="icon-sm"
@@ -681,7 +684,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
               </div>
             </Show>
 
-            <EditorRow label="Name">
+            <EditorRow label={t('taskProperties.fieldName')}>
               <input
                 id="property-name"
                 ref={propertyNameInputRef}
@@ -693,7 +696,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
                     handleCreateProperty();
                   }
                 }}
-                placeholder="Property name"
+                placeholder={t('taskProperties.propertyNamePlaceholder')}
                 class={inputClass}
               />
             </EditorRow>
@@ -702,7 +705,14 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
               <Match when={reservedBuiltIn()}>
                 {(builtIn) => (
                   <NameNote>
-                    <p>{builtInNameMessage(builtIn().display_name)}</p>
+                    <p>
+                      {builtInNameMessage(
+                        propertyDisplayName({
+                          propertyDefinitionId: builtIn().id,
+                          displayName: builtIn().display_name,
+                        })
+                      )}
+                    </p>
                     <Show when={canUseBuiltIn(builtIn().id)}>
                       <Button
                         variant="secondary"
@@ -715,7 +725,12 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
                           )
                         }
                       >
-                        Use {builtIn().display_name}
+                        {t('taskProperties.useBuiltIn', {
+                          name: propertyDisplayName({
+                            propertyDefinitionId: builtIn().id,
+                            displayName: builtIn().display_name,
+                          }),
+                        })}
                       </Button>
                     </Show>
                   </NameNote>
@@ -725,13 +740,15 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
                 {(suggestion) => (
                   <NameNote>
                     <p>
-                      The built-in {suggestion().name} property already links
-                      items to CRM {suggestion().records}, and they show on each{' '}
-                      {suggestion().record}’s record.
+                      {suggestion().propertyDefinitionId ===
+                      SYSTEM_PROPERTY_IDS.CONTACTS
+                        ? t('taskProperties.builtInLinksContacts')
+                        : t('taskProperties.builtInLinksCompanies')}
                       <Show when={!selectedTypeLinksCrmRecords()}>
                         {' '}
-                        The {selectedDataTypeOption().label} type can’t link to
-                        CRM records.
+                        {t('taskProperties.typeCannotLinkCrm', {
+                          type: selectedDataTypeOption().label,
+                        })}
                       </Show>
                     </p>
                     <Show
@@ -748,7 +765,13 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
                           )
                         }
                       >
-                        Use {suggestion().name}
+                        {t('taskProperties.useBuiltIn', {
+                          name: propertyDisplayName({
+                            propertyDefinitionId:
+                              suggestion().propertyDefinitionId,
+                            displayName: suggestion().name,
+                          }),
+                        })}
                       </Button>
                     </Show>
                   </NameNote>
@@ -756,7 +779,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
               </Match>
             </Switch>
 
-            <EditorRow label="Type">
+            <EditorRow label={t('taskProperties.fieldType')}>
               <Select<DataTypeOption>
                 options={dataTypeDropdownOptions}
                 value={selectedDataTypeOption()}
@@ -831,14 +854,14 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
             </EditorRow>
 
             <Show when={hasTeam()}>
-              <EditorRow label="Owner">
+              <EditorRow label={t('taskProperties.fieldOwner')}>
                 <Tabs
-                  aria-label="Owner"
+                  aria-label={t('taskProperties.fieldOwner')}
                   size="sm"
                   touch="inset"
                   options={[
-                    { value: 'team', label: 'Team' },
-                    { value: 'user', label: 'Personal' },
+                    { value: 'team', label: t('taskProperties.ownerTeam') },
+                    { value: 'user', label: t('taskProperties.ownerPersonal') },
                   ]}
                   value={selectedPropertyScope()}
                   onChange={setPropertyScope}
@@ -847,14 +870,20 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
             </Show>
 
             <Show when={shouldShowMultiSelect()}>
-              <EditorRow label="Selection">
+              <EditorRow label={t('taskProperties.fieldSelection')}>
                 <Tabs
-                  aria-label="Selection"
+                  aria-label={t('taskProperties.fieldSelection')}
                   size="sm"
                   touch="inset"
                   options={[
-                    { value: 'single', label: 'Single' },
-                    { value: 'multi', label: 'Multi' },
+                    {
+                      value: 'single',
+                      label: t('taskProperties.selectionSingle'),
+                    },
+                    {
+                      value: 'multi',
+                      label: t('taskProperties.selectionMulti'),
+                    },
                   ]}
                   value={isMultiSelect() ? 'multi' : 'single'}
                   onChange={(value) => setIsMultiSelect(value === 'multi')}
@@ -863,7 +892,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
             </Show>
 
             <Show when={shouldShowOptions()}>
-              <EditorRow label="Options" align="start">
+              <EditorRow label={t('taskProperties.fieldOptions')} align="start">
                 <div>
                   <Show
                     when={selectedDataType() === 'select_string'}
@@ -888,7 +917,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
                             ''
                           )
                         }
-                        placeholder="Number"
+                        placeholder={t('taskProperties.numberPlaceholder')}
                       />
                     }
                   >
@@ -912,7 +941,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
                           ''
                         )
                       }
-                      placeholder="Option value"
+                      placeholder={t('taskProperties.optionValuePlaceholder')}
                     />
                   </Show>
                 </div>
@@ -929,7 +958,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
               onClick={close}
               disabled={pending()}
             >
-              Cancel
+              {t('common.cancel')}
             </Button>
             <Button
               variant="primary"
@@ -938,7 +967,7 @@ export const CreatePropertyModal: Component<CreatePropertyModalProps> = (
               disabled={!canSubmit()}
               loading={pending()}
             >
-              Create
+              {t('taskProperties.create')}
               <Hotkey shortcut="cmd+enter" theme="current" />
             </Button>
           </div>

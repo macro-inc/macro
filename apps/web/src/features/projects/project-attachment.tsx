@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useUserId } from '@core/context/user';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -14,7 +15,7 @@ export function ProjectAttachment(props: { id: string }) {
   return (
     <Show
       when={!query.isPending}
-      fallback={<Skeleton.Chip label="Loading project" />}
+      fallback={<Skeleton.Chip label={t('tasksView.loadingProject')} />}
     >
       <ProjectChip
         reference={

@@ -12,6 +12,10 @@ export type GanttContext = {
   setScale: (scale: GanttScale) => void;
   /** Whether the chart shows times of day: Gantt.Root's `hours`. */
   hours: Accessor<boolean>;
+  /** The locale for dates: `en-US` while Gantt.Root's `english` is set. */
+  locale: Accessor<string>;
+  /** `read()`, answering in English while Gantt.Root's `english` is set. */
+  say: <T>(read: () => T) => T;
   maxPixelsPerDay: Accessor<number>;
   pixelsPerDay: Accessor<number>;
   zoomAt: (clientX: number, wheelDelta: number) => void;

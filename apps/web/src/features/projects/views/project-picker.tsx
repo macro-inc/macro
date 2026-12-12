@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -50,12 +51,12 @@ export function ProjectPicker(props: {
       if (!failed.length) return;
       toast.failure(
         failed.length === 1
-          ? 'Could not set project'
-          : `${failed.length} tasks could not be updated`,
+          ? t('tasksView.setProjectFailed')
+          : t('tasksView.tasksNotUpdated', { count: failed.length }),
         { subtext: failed[0].error }
       );
     } catch (error) {
-      toast.failure('Could not set project', {
+      toast.failure(t('tasksView.setProjectFailed'), {
         subtext: error instanceof Error ? error.message : undefined,
       });
     }
@@ -127,18 +128,18 @@ export function ProjectPicker(props: {
             searchInputRef = element;
           }}
           onInput={dropdown.setSearchQuery}
-          placeholder="Add to project..."
+          placeholder={t('tasksView.addToProjectPlaceholder')}
         />
       </Show>
       <div class="p-1.5">
         <Switch>
           <Match when={source.error()}>
             <div role="alert" class="text-center py-4 text-ink-muted">
-              Could not load projects
+              {t('tasksView.loadProjectsFailed')}
             </div>
           </Match>
           <Match when={source.loading() && !source.rows()?.length}>
-            <Skeleton.List label="Loading projects" count={5} />
+            <Skeleton.List label={t('tasksView.loadingProjects')} count={5} />
           </Match>
           <Match when={true}>
             <div
@@ -173,7 +174,7 @@ export function ProjectPicker(props: {
                               class="size-3.5 text-ink-extra-muted"
                             />
                             <p class="flex-1 min-w-0 truncate text-ink-muted">
-                              No project
+                              {t('taskProperties.noProject')}
                             </p>
                           </>
                         }
@@ -204,8 +205,8 @@ export function ProjectPicker(props: {
               >
                 <div class="text-center py-4 text-ink-muted">
                   {dropdown.searchQuery().trim()
-                    ? 'No projects match your search'
-                    : 'No projects available'}
+                    ? t('tasksView.noProjectsMatchSearch')
+                    : t('tasksView.noProjectsAvailable')}
                 </div>
               </Show>
             </div>

@@ -34,6 +34,7 @@ import { ContextMenu } from '@kobalte/core/context-menu';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import type { Property } from '@property/types';
 import { formatOptionValue } from '@property/utils/formatting';
+import { propertyDisplayName } from '@property/utils/system-labels';
 import { Dropdown } from '@ui';
 import {
   type Component,
@@ -281,7 +282,7 @@ function drawerGroups(
               items: entry.options.map((option) => ({
                 id: `${entry.id}:${option.id}`,
                 label: t('entityActions.propertyOption', {
-                  property: entry.property.displayName,
+                  property: propertyDisplayName(entry.property),
                   option: option.label,
                 }),
                 onClick: () => entry.choose(option.id),

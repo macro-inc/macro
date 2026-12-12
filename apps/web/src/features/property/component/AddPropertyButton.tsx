@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import {
   type BadgeSize,
@@ -25,7 +26,7 @@ export function AddPropertyButton(props: {
       })}
     >
       <PlusIcon class="size-3 shrink-0" />
-      <span>Add property</span>
+      <span>{t('taskProperties.addProperty')}</span>
     </button>
   );
 }

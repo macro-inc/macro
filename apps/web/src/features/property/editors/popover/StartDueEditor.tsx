@@ -12,6 +12,7 @@ import {
   type StartDue,
   startDueOf,
 } from '../../utils/start-due';
+import { propertyDisplayName } from '../../utils/system-labels';
 import { StartDueSelector } from '../selectors/StartDueSelector';
 import { EditorPopover } from './EditorPopover';
 
@@ -75,7 +76,7 @@ export function StartDueSheetEditor(props: StartDueEditorProps) {
     <Show when={isDateProperty(ctx.property())}>
       <PickerSheet.Root open={ctx.editorOpen()} onCancel={ctx.closeEditor}>
         <PickerSheet.Header
-          title={ctx.property().displayName}
+          title={propertyDisplayName(ctx.property())}
           onDone={ctx.closeEditor}
         />
         <PickerSheet.Body>

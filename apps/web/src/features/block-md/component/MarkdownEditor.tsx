@@ -127,16 +127,10 @@ false && fileFolderDrop;
 const EDITOR_CLICK_TARGET_HEIGHT = 80;
 
 function getBlankMarkdownPlaceholder(canEdit: boolean) {
-  if (!canEdit) return 'This document is blank...';
-
-  const hints = [
-    "'/' for commands",
-    "'@' to reference files",
-    "';' for snippets",
-  ];
-  if (ENABLE_MARKDOWN_AI_GENERATE) hints.push("'space' for AI writing");
-
-  return `Press ${hints.join(', ')}...`;
+  if (!canEdit) return t('markdownEditor.blankReadOnly');
+  return ENABLE_MARKDOWN_AI_GENERATE
+    ? t('markdownEditor.blankPlaceholderWithAi')
+    : t('markdownEditor.blankPlaceholder');
 }
 
 export function MarkdownEditor(props: {

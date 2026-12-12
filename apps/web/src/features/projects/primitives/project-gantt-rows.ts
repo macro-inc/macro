@@ -5,6 +5,7 @@ import {
 import type { SoupGroup } from '@app/features/soup/collection/types';
 import type { Property } from '@property/types';
 import { type Accessor, createMemo } from 'solid-js';
+import { noGroupValueLabel } from '../core/group-labels';
 import type {
   ProjectListEntity,
   ProjectListGroupBy,
@@ -47,7 +48,7 @@ export function createProjectGanttRows(options: {
       }
     }
     if (!property?.isRequired) {
-      add('', grouping === 'assignee' ? 'Unassigned' : `No ${grouping}`);
+      add('', noGroupValueLabel(grouping));
     }
     return [...current.values()];
   });

@@ -1,4 +1,5 @@
 import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import { SidePanel } from '@components/app/side-panel';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
@@ -22,8 +23,10 @@ export function TaskDetailPane(props: ParentProps<{ documentId: string }>) {
         <ViewShell.TopBar>
           <ViewShell.TopBarTitle>
             <ViewBreadcrumbs.Outlet
-              aria-label="Task location"
-              fallback={<Skeleton.Breadcrumb label="Loading task" />}
+              aria-label={t('tasksView.taskLocation')}
+              fallback={
+                <Skeleton.Breadcrumb label={t('tasksView.loadingTask')} />
+              }
             />
           </ViewShell.TopBarTitle>
           <ViewShell.TopBarActions>

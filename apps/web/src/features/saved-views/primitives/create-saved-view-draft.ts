@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { Result } from 'neverthrow';
 import { type Accessor, batch, createEffect, createMemo, on } from 'solid-js';
 import { createStore } from 'solid-js/store';
@@ -148,7 +149,7 @@ export function createSavedViewDraft<Config, Issue>(options: {
     if (currentViewer && options.source.data() === null)
       return {
         kind: 'unavailable',
-        message: 'This saved view is unavailable or you no longer have access.',
+        message: t('savedViews.unavailable'),
       };
     const snapshot = state.confirmed;
     const identity = currentViewer ? options.source.data() : undefined;
@@ -171,7 +172,7 @@ export function createSavedViewDraft<Config, Issue>(options: {
     if (currentViewer && options.source.error())
       return {
         kind: 'unavailable',
-        message: 'This saved view could not be loaded. Try again.',
+        message: t('savedViews.loadFailed'),
       };
     return { kind: 'loading' };
   });

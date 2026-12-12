@@ -80,9 +80,10 @@ export function GanttUndatedChip(
       ? ganttBarGeometry(range, gantt.range(), gantt.pixelsPerDay())
       : ganttTimedBarGeometry(range, gantt.range(), gantt.pixelsPerDay());
     if (!('left' in geometry)) return undefined;
+    const locale = gantt.locale();
     const caption = range.allDay
-      ? `${formatGanttDay(geometry.start)} → ${formatGanttDay(geometry.end ?? geometry.start)}`
-      : `${formatGanttInstant(range.start)} → ${formatGanttInstant(range.end)}`;
+      ? `${formatGanttDay(geometry.start, true, locale)} → ${formatGanttDay(geometry.end ?? geometry.start, true, locale)}`
+      : `${formatGanttInstant(range.start, false, locale)} → ${formatGanttInstant(range.end, false, locale)}`;
     return { left: geometry.left, width: geometry.width, caption };
   });
   const left = () =>

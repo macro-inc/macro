@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import CheckIcon from '@icon/system/regular/check.svg';
 import GearIcon from '@icon/system/regular/gear-six.svg';
 import { Dropdown } from '@ui';
@@ -23,14 +24,16 @@ export function GanttSettings() {
       <Dropdown.Trigger
         variant="secondary"
         size="icon-md"
-        aria-label="Timeline settings"
-        tooltip="Timeline settings"
+        aria-label={gantt.say(() => t('tasksView.timelineSettings'))}
+        tooltip={gantt.say(() => t('tasksView.timelineSettings'))}
       >
         <GearIcon class="size-4" />
       </Dropdown.Trigger>
       <Dropdown.Content class="w-60 max-w-[calc(100vw-1rem)]">
         <Dropdown.Group>
-          <Dropdown.GroupLabel>Period</Dropdown.GroupLabel>
+          <Dropdown.GroupLabel>
+            {gantt.say(() => t('tasksView.timelinePeriod'))}
+          </Dropdown.GroupLabel>
           <Dropdown.RadioGroup
             value={gantt.scale()}
             onChange={(value) => {
@@ -45,21 +48,33 @@ export function GanttSettings() {
             }}
           >
             <Show when={gantt.hours()}>
-              <SettingOption value="hour">Hours</SettingOption>
+              <SettingOption value="hour">
+                {gantt.say(() => t('tasksView.timelineHours'))}
+              </SettingOption>
             </Show>
-            <SettingOption value="day">Day</SettingOption>
-            <SettingOption value="week">Week</SettingOption>
-            <SettingOption value="month">Month</SettingOption>
+            <SettingOption value="day">
+              {gantt.say(() => t('tasksView.timelineDay'))}
+            </SettingOption>
+            <SettingOption value="week">
+              {gantt.say(() => t('tasksView.timelineWeek'))}
+            </SettingOption>
+            <SettingOption value="month">
+              {gantt.say(() => t('tasksView.timelineMonth'))}
+            </SettingOption>
           </Dropdown.RadioGroup>
         </Dropdown.Group>
         <Dropdown.Group>
-          <Dropdown.GroupLabel>Grid spacing</Dropdown.GroupLabel>
+          <Dropdown.GroupLabel>
+            {gantt.say(() => t('tasksView.timelineGridSpacing'))}
+          </Dropdown.GroupLabel>
           <Dropdown.CheckboxItem
             checked={gantt.gridVisible()}
             onChange={gantt.setGridVisible}
             closeOnSelect={false}
           >
-            <span class="flex-1">Show grid lines</span>
+            <span class="flex-1">
+              {gantt.say(() => t('tasksView.timelineShowGridLines'))}
+            </span>
           </Dropdown.CheckboxItem>
           <Dropdown.RadioGroup
             value={gantt.gridScale()}
@@ -69,13 +84,21 @@ export function GanttSettings() {
               }
             }}
           >
-            <SettingOption value="day">Daily</SettingOption>
-            <SettingOption value="week">Weekly</SettingOption>
-            <SettingOption value="month">Monthly</SettingOption>
+            <SettingOption value="day">
+              {gantt.say(() => t('tasksView.timelineDaily'))}
+            </SettingOption>
+            <SettingOption value="week">
+              {gantt.say(() => t('tasksView.timelineWeekly'))}
+            </SettingOption>
+            <SettingOption value="month">
+              {gantt.say(() => t('tasksView.timelineMonthly'))}
+            </SettingOption>
           </Dropdown.RadioGroup>
         </Dropdown.Group>
         <Dropdown.Group>
-          <Dropdown.GroupLabel>Line style</Dropdown.GroupLabel>
+          <Dropdown.GroupLabel>
+            {gantt.say(() => t('tasksView.timelineLineStyle'))}
+          </Dropdown.GroupLabel>
           <Dropdown.RadioGroup
             value={gantt.gridStyle()}
             onChange={(value) => {
@@ -84,8 +107,12 @@ export function GanttSettings() {
               }
             }}
           >
-            <SettingOption value="solid">Solid</SettingOption>
-            <SettingOption value="dashed">Dashed</SettingOption>
+            <SettingOption value="solid">
+              {gantt.say(() => t('tasksView.timelineSolid'))}
+            </SettingOption>
+            <SettingOption value="dashed">
+              {gantt.say(() => t('tasksView.timelineDashed'))}
+            </SettingOption>
           </Dropdown.RadioGroup>
         </Dropdown.Group>
       </Dropdown.Content>

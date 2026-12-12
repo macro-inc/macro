@@ -1,3 +1,4 @@
+import { formatLocale, inEnglishWhen } from '@app/lib/i18n';
 import { cn } from '@ui';
 import {
   batch,
@@ -71,6 +72,8 @@ export function GanttRoot(
      * drawn at hours zoom is timed rather than whole days.
      */
     hours?: boolean;
+    /** Keeps the chart's text and dates in English, for a host not translated yet. */
+    english?: boolean;
     /**
      * Whether the label drawer starts open; by default it is open on wide
      * charts. Its toggle still opens and closes it.
@@ -281,6 +284,8 @@ export function GanttRoot(
   const context: GanttContext = {
     today,
     now,
+    locale: () => (props.english ? 'en-US' : formatLocale()),
+    say: (read) => inEnglishWhen(props.english, read),
     range,
     scale,
     setScale: (value) => {

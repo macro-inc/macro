@@ -67,7 +67,6 @@ import {
   getEntitySearchText,
   getEntityTimestampedItem,
   getEntityType,
-  getEntityTypePluralLabel,
   getMaxLocalResults,
   isChannelEntity,
   quickAccessItemToEntity,
@@ -112,6 +111,30 @@ type EntityInputProps = {
   /** Reports a row explicitly highlighted by pointer or keyboard, not the default row. */
   onHighlightedEntity?: (entity: CombinedEntity | undefined) => void;
 };
+
+const NO_ENTITIES_FOUND: Partial<Record<EntityType, () => string>> = {
+  USER: () => t('taskProperties.noUsersFound'),
+  DOCUMENT: () => t('taskProperties.noDocumentsFound'),
+  CHANNEL: () => t('taskProperties.noChannelsFound'),
+  PROJECT: () => t('taskProperties.noProjectsFound'),
+  CHAT: () => t('taskProperties.noChatsFound'),
+  COMPANY: () => t('taskProperties.noCompaniesFound'),
+  CONTACT: () => t('taskProperties.noContactsFound'),
+  THREAD: () => t('taskProperties.noEmailsFound'),
+  TASK: () => t('taskProperties.noTasksFound'),
+  INITIATIVE: () => t('taskProperties.noProjectsFound'),
+  DATABASE_ROW: () => t('taskProperties.noDatabaseRowsFound'),
+};
+
+function noEntitiesFoundMessage(
+  entityType: EntityType | EntityType[] | null | undefined
+): string {
+  const message =
+    entityType && !Array.isArray(entityType)
+      ? NO_ENTITIES_FOUND[entityType]
+      : undefined;
+  return message?.() ?? t('taskProperties.noEntitiesFound');
+}
 
 const MAX_LIST_HEIGHT = 192;
 /** The people list's height when an Agents section follows it. */
@@ -1234,7 +1257,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
             <div class="text-center py-4 text-ink-muted text-sm">
               {addressMessage() ??
                 props.config.emptyMessage ??
-                `No ${getEntityTypePluralLabel(props.config.specificEntityType)} found`}
+                noEntitiesFoundMessage(props.config.specificEntityType)}
             </div>
           </Show>
         )}

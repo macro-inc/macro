@@ -2,10 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('@entity', () => ({ isTaskEntity: () => false }));
 
-import {
-  getPropertyDataTypeDropdownOptions,
-  getPropertyDefinitionTypeDisplay,
-} from './display';
+import { getPropertyDataTypeDropdownOptions } from './display';
 import {
   entityTypeToItemType,
   macroEntityToPropertyEntityType,
@@ -40,20 +37,6 @@ describe('parseEntityType', () => {
       value: 'entity:DATABASE_ROW',
       label: 'Database row',
     });
-    expect(
-      getPropertyDefinitionTypeDisplay({
-        dataType: 'ENTITY',
-        specificEntityType: 'DATABASE_ROW',
-        isMultiSelect: false,
-      })
-    ).toBe('Single-Select Database row');
-    expect(
-      getPropertyDefinitionTypeDisplay({
-        dataType: 'ENTITY',
-        specificEntityType: 'DATABASE_ROW',
-        isMultiSelect: true,
-      })
-    ).toBe('Multi-Select Database row');
   });
 
   it('rejects an entity type the properties service does not have', () => {

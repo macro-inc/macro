@@ -1,4 +1,5 @@
 import type { EntityAppearance } from '@app/features/entity-appearance/core/appearance';
+import { t } from '@app/lib/i18n';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import {
   type Bucket,
@@ -265,12 +266,12 @@ export function getEntityName(entity: CombinedEntity): string {
     return name;
   }
   if (entity.kind === 'database_row') {
-    return entity.data.title || 'Untitled row';
+    return entity.data.title || t('viewMenus.untitledRow');
   }
 
   const data = entity.data;
   if (data.type === 'email') {
-    return data.name ?? 'No Subject';
+    return data.name ?? t('taskProperties.noSubject');
   }
   return data.name ?? '';
 }
@@ -283,7 +284,7 @@ export function getEntitySearchText(entity: CombinedEntity): string {
     return `${name} | ${email}`;
   }
   if (entity.kind === 'database_row') {
-    return `${entity.data.title || 'Untitled row'} | ${entity.data.databaseName} ${entity.data.tableName}`;
+    return `${entity.data.title || t('viewMenus.untitledRow')} | ${entity.data.databaseName} ${entity.data.tableName}`;
   }
   if (entity.data.type === 'crm_contact') {
     return `${entity.data.name} | ${entity.data.email}`;
@@ -481,37 +482,4 @@ export function getMaxLocalResults(
   // rosters, which have no pagination, retain the local display caps.
   if (!hasExplicitUserPool) return availableResultCount;
   return hasSearchTerm ? MAX_SEARCH_RESULTS : MAX_VISIBLE_ENTITIES_NO_SEARCH;
-}
-
-/** The kind a picker lists, in its empty-state message. */
-export function getEntityTypePluralLabel(
-  entityType: EntityType | EntityType[] | null | undefined
-): string {
-  if (!entityType || Array.isArray(entityType)) return 'entities';
-  switch (entityType) {
-    case 'USER':
-      return 'users';
-    case 'DOCUMENT':
-      return 'documents';
-    case 'CHANNEL':
-      return 'channels';
-    case 'PROJECT':
-      return 'projects';
-    case 'CHAT':
-      return 'chats';
-    case 'COMPANY':
-      return 'companies';
-    case 'CONTACT':
-      return 'contacts';
-    case 'THREAD':
-      return 'emails';
-    case 'TASK':
-      return 'tasks';
-    case 'INITIATIVE':
-      return 'projects';
-    case 'DATABASE_ROW':
-      return 'database rows';
-    default:
-      return 'entities';
-  }
 }

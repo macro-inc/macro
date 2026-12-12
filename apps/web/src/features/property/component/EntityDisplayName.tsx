@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { Skeleton, type SkeletonLineSize } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
@@ -17,7 +18,10 @@ export function EntityDisplayName(props: {
       when={props.loading && !props.name}
       fallback={<span class={cn('truncate', props.class)}>{props.name}</span>}
     >
-      <Skeleton.Root label="Loading name" class="inline-flex min-w-0">
+      <Skeleton.Root
+        label={t('taskProperties.loadingName')}
+        class="inline-flex min-w-0"
+      >
         <Skeleton.Line size={props.size ?? 'sm'} width={64} />
       </Skeleton.Root>
     </Show>

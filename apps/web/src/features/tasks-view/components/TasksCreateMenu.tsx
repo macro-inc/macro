@@ -27,8 +27,8 @@ export function TasksCreateMenu(props: {
         presentation={props.presentation}
         aria-label={
           props.onCreateProject
-            ? 'New task, subtask, project, or tag'
-            : 'New task, subtask, or tag'
+            ? t('tasksView.createMenuWithProject')
+            : t('tasksView.createMenu')
         }
         menu
       />

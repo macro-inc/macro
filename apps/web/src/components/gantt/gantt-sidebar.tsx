@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import SidebarIcon from '@icon/system/regular/sidebar-simple.svg';
 import { Button, cn, Layer, Surface } from '@ui';
 import {
@@ -15,16 +16,18 @@ import { useGantt } from './gantt-context';
 /** Compose with labelWidth={0}; row labels share the calendar's native vertical scroll. */
 export function GanttSidebarToggle() {
   const gantt = useGantt();
+  const toggleLabel = () => {
+    const open = gantt.sidebar.open();
+    return gantt.say(() =>
+      open ? t('tasksView.timelineHideItems') : t('tasksView.timelineShowItems')
+    );
+  };
   onCleanup(() => gantt.sidebar.setTrigger(undefined));
   return (
     <div class="absolute left-3 top-2 z-40">
       <Button
-        aria-label={
-          gantt.sidebar.open() ? 'Hide timeline items' : 'Show timeline items'
-        }
-        tooltip={
-          gantt.sidebar.open() ? 'Hide timeline items' : 'Show timeline items'
-        }
+        aria-label={toggleLabel()}
+        tooltip={toggleLabel()}
         ref={gantt.sidebar.setTrigger}
         size="icon-md"
         variant="secondary"
@@ -124,10 +127,11 @@ export function GanttLabel(
  * Header dates fade out under them rather than running into them.
  */
 export function GanttControls(props: ParentProps) {
+  const gantt = useGantt();
   return (
     <div
       role="group"
-      aria-label="Timeline controls"
+      aria-label={gantt.say(() => t('tasksView.timelineControls'))}
       class="absolute right-0 top-2 z-40 flex items-center gap-2 bg-panel pr-3 pl-2 before:pointer-events-none before:absolute before:inset-y-0 before:right-full before:w-8 before:bg-gradient-to-l before:from-panel before:to-transparent"
     >
       {props.children}

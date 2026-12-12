@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import EmptyStateNoFilterMatchGraphic from '@design/empty-state-no-filter-match.svg';
 import { Button } from '@ui/components/Button';
 import {
@@ -64,7 +65,7 @@ function Columns(props: {
   return (
     <KanbanBoard.Columns
       endColumn={props.endColumn}
-      aria-label={props['aria-label'] ?? 'Task board'}
+      aria-label={props['aria-label'] ?? t('tasksView.taskBoard')}
     >
       {(column) => (
         <Show when={columnsById().get(column().id)}>
@@ -83,6 +84,7 @@ function Cards(props: {
   children(task: Accessor<TaskBoardTask>): JSX.Element;
   empty?: JSX.Element;
   footer?: JSX.Element;
+  /** What the cards are, for a board other than Tasks; Tasks names its own. */
   itemsLabel?: string;
 }) {
   const column = useContext(TaskColumnContext);
@@ -94,7 +96,12 @@ function Cards(props: {
     <KanbanBoard.Cards
       empty={props.empty}
       footer={props.footer}
-      itemsLabel={props.itemsLabel ?? 'tasks'}
+      itemsLabel={props.itemsLabel}
+      laneLabel={
+        props.itemsLabel
+          ? undefined
+          : (column) => t('tasksView.boardColumnTasks', { column })
+      }
     >
       {(id) => (
         <Show when={tasksById().get(id)}>{(task) => props.children(task)}</Show>
@@ -131,21 +138,24 @@ function HiddenColumns(props: {
   onReveal(): void;
 }) {
   return (
-    <KanbanBoard.ColumnPlaceholder aria-label="Hidden columns">
+    <KanbanBoard.ColumnPlaceholder aria-label={t('tasksView.hiddenColumns')}>
       <div aria-hidden="true" class="h-20 w-32 shrink-0 text-ink-extra-muted">
         <EmptyStateNoFilterMatchGraphic class="size-full" />
       </div>
       <h2
         class="text-sm font-medium"
         title={
-          props.partial ? `At least ${props.count} hidden columns` : undefined
+          props.partial
+            ? t('tasksView.atLeastHiddenColumns', { count: props.count })
+            : undefined
         }
       >
-        {props.count}
-        {props.partial ? '+' : ''} hidden
+        {props.partial
+          ? t('tasksView.hiddenCountPartial', { count: props.count })
+          : t('tasksView.hiddenCount', { count: props.count })}
       </h2>
       <Button size="sm" variant="secondary" onClick={props.onReveal}>
-        Reveal hidden columns
+        {t('tasksView.revealHiddenColumns')}
       </Button>
     </KanbanBoard.ColumnPlaceholder>
   );

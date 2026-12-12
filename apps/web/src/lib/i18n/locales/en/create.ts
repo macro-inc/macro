@@ -113,22 +113,7 @@ export default {
     one: '{{count}} week before the day used',
     other: '{{count}} weeks before the day used',
   },
-  templateDateKind: 'Date type',
   templateFixedDate: 'Fixed date',
-  templateRelativeDate: 'Relative date',
-  templateDaysAfterToday: 'Days from the apply date',
-  templateDaysAfterStart: 'Days after start (or apply date)',
-  templateApplyDate: 'Apply date',
-  templateNoDate: 'No date',
-  templateStartOffset: {
-    one: 'Apply date {{offset}} day',
-    other: 'Apply date {{offset}} days',
-  },
-  templateDueOffset: {
-    one: 'Start {{offset}} day',
-    other: 'Start {{offset}} days',
-  },
-  // Creatable entries: label, command description, launcher hint
   emailLabel: 'Email',
   emailDescription: 'Create email',
   agentLabel: 'Agent',
@@ -496,7 +481,6 @@ export default {
   taskTemplateNone: 'No template',
   taskTemplateNew: 'New template',
   taskTemplateEdit: 'Edit template',
-  taskTemplateShareVisibility: 'Share with team',
   taskTemplateSelected: 'Template: {{name}}',
   taskTemplateSwitchTitle: 'Switch template?',
   taskTemplateSwitchBody:
@@ -512,22 +496,12 @@ export default {
   taskTemplateNoMatches: 'No templates found',
   taskTemplateLoadError: 'Could not load task templates.',
   taskTemplateRetry: 'Try again',
-  taskTemplateCreate: 'Create template',
-  taskTemplateSaveTitle: 'Save task template',
-  taskTemplateEditTitle: 'Edit task template',
   taskTemplateName: 'Template name',
-  taskTemplateProperties: 'Properties',
-  taskTemplateRemoveProperty: 'Remove property {{name}}',
-  taskTemplateDescription: 'Description template',
-  taskTemplateMarkdownHint:
-    'Supports Markdown, including headings and checklists.',
   taskTemplateShareWithTeam: 'Share with {{name}}',
   taskTemplateNamePlaceholder: 'Template name',
   taskTemplateSave: 'Save template',
-  taskTemplateSaving: 'Saving…',
   taskTemplateCancel: 'Cancel',
   taskTemplateEditNamed: 'Edit template {{name}}',
-  taskTemplateDeleteNamed: 'Delete template {{name}}',
   taskTemplateDeleteTitle: 'Delete “{{name}}”?',
   taskTemplateDeleteBody:
     'This removes the template for everyone who can use it. Existing tasks are unchanged.',
@@ -538,7 +512,6 @@ export default {
   taskTemplateDeleteError: 'Could not delete the template. Try again.',
   taskTemplateConflict:
     'This template changed. Reopen it to load the latest version before saving.',
-  taskTemplateSaved: 'Task template saved',
   taskTemplateUnavailableProperties:
     'Some template properties are no longer available and were not applied.',
 };

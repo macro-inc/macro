@@ -154,7 +154,7 @@ export function CreateProject(props: {
       checked={composer.shareWithTeam()}
       disabled={fieldsDisabled()}
       onChange={composer.setShareWithTeam}
-      label="Share with my team"
+      label={t('tasksView.shareWithMyTeam')}
       labelClass="min-w-0 truncate text-xs text-ink-muted font-normal"
     />
   );
@@ -184,7 +184,7 @@ export function CreateProject(props: {
           ? props.templateEditor.mode === 'new'
             ? t('create.projectTemplateNew')
             : t('create.projectTemplateEdit')
-          : 'New project'
+          : t('viewMenus.newProject')
       }
       onSubmit={(event) => {
         event.preventDefault();
@@ -261,7 +261,7 @@ export function CreateProject(props: {
                 titleInput?.focus();
               }}
             >
-              Clear Draft
+              {t('tasksView.clearDraft')}
             </Button>
           </Show>
           <Show when={props.onContinueInSplit}>
@@ -277,9 +277,9 @@ export function CreateProject(props: {
             <input
               ref={titleInput}
               autofocus={!props.templateEditor}
-              aria-label="Project name"
+              aria-label={t('tasksView.projectName')}
               {...{ [PROJECT_NAME_ATTRIBUTE]: '' }}
-              placeholder="Project name"
+              placeholder={t('tasksView.projectName')}
               class="ph-no-capture w-full min-w-0 text-xl/7 font-medium outline-none bg-transparent placeholder:text-ink-placeholder"
               value={composer.name()}
               required={!props.templateEditor}
@@ -378,7 +378,7 @@ export function CreateProject(props: {
             </EntityComposer.Properties>
             <Show when={definitions.loading()}>
               <Skeleton.Root
-                label="Loading properties"
+                label={t('tasksView.loadingProperties')}
                 class="flex flex-wrap gap-2"
               >
                 <Skeleton.Box radius="full" class="h-6 w-24" />
@@ -389,8 +389,7 @@ export function CreateProject(props: {
             </Show>
             <Show when={definitions.error()}>
               <p role="status" class="text-xs text-ink-muted">
-                Properties are unavailable. You can set them after creating the
-                project.
+                {t('tasksView.projectPropertiesUnavailable')}
               </p>
             </Show>
           </div>
@@ -407,8 +406,7 @@ export function CreateProject(props: {
         </Show>
         <Show when={composer.recovering()}>
           <p class="px-2 pt-2 text-xs text-ink-muted">
-            Retry to finish the same project. Clear Draft starts a different
-            project.
+            {t('tasksView.projectRetryHint')}
           </p>
         </Show>
         <EntityComposer.Footer class="items-center flex-wrap">
@@ -454,8 +452,8 @@ export function CreateProject(props: {
               {props.templateEditor
                 ? t('create.projectTemplateSave')
                 : composer.recovering()
-                  ? 'Retry creation'
-                  : 'Create Project'}
+                  ? t('tasksView.retryCreation')
+                  : t('tasksView.createProject')}
             </EntityComposer.Submit>
           </div>
         </EntityComposer.Footer>

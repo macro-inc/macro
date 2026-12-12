@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { EntityAppearance } from '../../entity-appearance/core/appearance';
 /** A saved definition grants access to its filters, never to matching items. */
 export type SavedView = {
@@ -53,4 +54,15 @@ export function appendSavedViewDraft(
     }));
   if (draft) entries.push({ kind: 'draft', draft });
   return entries;
+}
+
+/** A saved view's name is at most this long, on the server and in the dialog. */
+export const SAVED_VIEW_NAME_MAX_LENGTH = 120;
+
+/** "Name (copy)" in the interface language, cut so the suffix always fits. */
+export function savedViewCopyName(name: string): string {
+  const suffixLength = t('viewMenus.copyName', { name: '' }).length;
+  return t('viewMenus.copyName', {
+    name: name.slice(0, SAVED_VIEW_NAME_MAX_LENGTH - suffixLength),
+  });
 }

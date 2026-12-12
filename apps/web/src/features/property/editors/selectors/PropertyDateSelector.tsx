@@ -7,9 +7,11 @@ import type { DateProperty } from '@property/types';
 import { useSearchInputFocus } from '@property/utils/focus';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { formatDate } from '../../utils/formatting';
+import { propertyNameInSentence } from '../../utils/system-labels';
 
 type DateSelectorProps = {
-  property: Pick<DateProperty, 'displayName'>;
+  property: Pick<DateProperty, 'displayName'> &
+    Partial<Pick<DateProperty, 'propertyDefinitionId'>>;
   selectedDate?: Date | null;
   /** Seeds the search, e.g. with the key that opened the selector. */
   initialQuery?: string;
@@ -51,7 +53,7 @@ export const PropertyDateSelector = (props: DateSelectorProps) => {
         a.getDate() === b.getDate()
       }
       placeholder={t('taskDates.setDate', {
-        name: props.property.displayName.toLowerCase(),
+        name: propertyNameInSentence(props.property),
       })}
       searchIcon={<SearchIcon class="size-4 text-ink-muted" />}
       hasClear={props.selectedDate != null}

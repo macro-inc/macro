@@ -1,4 +1,5 @@
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
+import { propertyDisplayName } from './system-labels';
 import { propertyNameMatches } from './transforms';
 
 /** A built-in property that a new property's name duplicates. */
@@ -59,6 +60,10 @@ export function builtInPropertyNamed<
   return definitions.find(
     (definition) =>
       definition.is_system &&
-      propertyNameMatches(definition.id, definition.display_name, typed)
+      (propertyNameMatches(definition.id, definition.display_name, typed) ||
+        propertyDisplayName({
+          id: definition.id,
+          displayName: definition.display_name,
+        }).toLowerCase() === typed)
   );
 }

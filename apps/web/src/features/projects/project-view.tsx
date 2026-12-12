@@ -8,7 +8,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import SplitIcon from '@icon/system/regular/square-half.svg';
-import { createEffect, onMount } from 'solid-js';
+import { createEffect } from 'solid-js';
 import type { ProjectDetail } from './core/project';
 import { type ProjectRoute, projectRouteId } from './core/route';
 import {
@@ -96,7 +96,7 @@ async function settleProjectSubmission(
       },
       { referredFrom: null, preferNewSplit }
     );
-  toast.success('Project created', {
+  toast.success(t('tasksView.projectCreated'), {
     dismissStyle: 'icon',
     actions: [
       {
@@ -121,7 +121,7 @@ export function CreateProjectView(props: {
 }) {
   const layout = useSplitLayout();
   const panel = useSplitPanelOrThrow();
-  onMount(() => panel.handle.setDisplayName('New project'));
+  createEffect(() => panel.handle.setDisplayName(t('viewMenus.newProject')));
   // A full composer returns its split to Projects; a submitted one also
   // leaves history, so Back does not reopen an empty composer.
   const close = (mergeHistory?: boolean) => {

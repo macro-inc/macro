@@ -1,7 +1,9 @@
+import { t } from '@app/lib/i18n';
 import { type JSX, Show } from 'solid-js';
 import { useProperty } from '../../core/context';
 import { PropertyEmpty } from '../../extractors/PropertyEmpty';
 import { formatPropertyValue } from '../../utils';
+import { propertyNameInSentence } from '../../utils/system-labels';
 import { useInlineEditor } from '../hooks/useInlineEditor';
 
 /**
@@ -39,7 +41,11 @@ export function InlineTextEditor(props: { emptyValue?: JSX.Element }) {
         >
           <Show
             when={hasValue()}
-            fallback={props.emptyValue ?? <PropertyEmpty label="Empty" />}
+            fallback={
+              props.emptyValue ?? (
+                <PropertyEmpty label={t('taskProperties.empty')} />
+              )
+            }
           >
             <span class="block max-w-full">
               {formatPropertyValue(property(), property().value as string)}
@@ -55,7 +61,9 @@ export function InlineTextEditor(props: { emptyValue?: JSX.Element }) {
             el.setSelectionRange(el.value.length, el.value.length);
           }, 0);
         }}
-        placeholder={`Set ${property().displayName}...`}
+        placeholder={t('taskProperties.setValuePlaceholder', {
+          property: propertyNameInSentence(property()),
+        })}
         value={editor.inputValue()}
         onInput={(e) => editor.setInputValue(e.currentTarget.value)}
         onBlur={editor.save}

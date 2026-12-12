@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-router/mention-links';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
@@ -50,7 +51,7 @@ export function ProjectDescriptionComposer(props: {
         config={config}
         initialValue={props.initialValue || undefined}
         disabled={props.disabled}
-        placeholder="Add description..."
+        placeholder={t('tasksView.addDescriptionPlaceholder')}
         portalScope={panel?.handle.isPopover() ? 'local' : 'block'}
       />
     </Scroll>

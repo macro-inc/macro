@@ -1,5 +1,6 @@
 import type { ListControlOption } from '@app/components/view-shell/ListDropdowns';
 import { MobileFilterDrawer } from '@app/components/view-shell/MobileFilterDrawer';
+import { t } from '@app/lib/i18n';
 import { shownPage } from '@components/app/mobile/close-on-navigation';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -105,10 +106,10 @@ export function TasksFilterDrawer(props: { inline?: boolean }) {
         open={open()}
         onOpenChange={setOpen}
         onContentPresentChange={afterClose}
-        triggerLabel="Open task filters"
+        triggerLabel={t('tasksView.openFilters')}
         triggerIcon={columns.flag() ? 'filter' : 'controls'}
         inline={props.inline}
-        label="Task list controls"
+        label={t('tasksView.listControls')}
         activeCount={filters.activeCount()}
         onClear={filters.clear}
         contentOverlay={() => (
@@ -123,7 +124,7 @@ export function TasksFilterDrawer(props: { inline?: boolean }) {
         {/* With `enable-task-columns` the Display menu beside this drawer has Sort and Group. */}
         <Show when={!columns.flag() && !state.search.trim()}>
           <MobileDrawer.Label id="task-sort-label" class="pt-4">
-            Sort
+            {t('viewMenus.sort')}
           </MobileDrawer.Label>
           <MobileDrawer.Section
             role="radiogroup"
@@ -149,7 +150,7 @@ export function TasksFilterDrawer(props: { inline?: boolean }) {
 
         <Show when={!columns.flag()}>
           <MobileDrawer.Label id="task-group-label" class="pt-4">
-            Group
+            {t('viewMenus.group')}
           </MobileDrawer.Label>
           <MobileDrawer.Section
             role="radiogroup"
@@ -173,7 +174,9 @@ export function TasksFilterDrawer(props: { inline?: boolean }) {
           </MobileDrawer.Section>
         </Show>
 
-        <MobileDrawer.Label class="pt-4">Filters</MobileDrawer.Label>
+        <MobileDrawer.Label class="pt-4">
+          {t('viewMenus.filters')}
+        </MobileDrawer.Label>
         <Accordion
           multiple
           collapsible

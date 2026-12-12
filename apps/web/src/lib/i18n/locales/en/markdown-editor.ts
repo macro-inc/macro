@@ -19,4 +19,9 @@ export default {
   missingContact: 'Missing contact',
   missingDatabase: 'Missing database',
   missingCall: 'Missing call',
+  blankReadOnly: 'This document is blank...',
+  blankPlaceholder:
+    "Press '/' for commands, '@' to reference files, ';' for snippets...",
+  blankPlaceholderWithAi:
+    "Press '/' for commands, '@' to reference files, ';' for snippets, 'space' for AI writing...",
 };

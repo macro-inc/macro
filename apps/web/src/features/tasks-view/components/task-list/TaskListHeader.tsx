@@ -14,6 +14,7 @@ import {
   type ListColumnResize,
 } from '@app/components/list/ListColumnHeader';
 import type { SortSelection } from '@app/features/soup';
+import { t } from '@app/lib/i18n';
 import { createFlip } from '@app/util/flip';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getScrollParentElement } from '@core/util/scrollParent';
@@ -340,7 +341,7 @@ export function TaskListHeader(props: {
             style={{ 'grid-area': 'indicator' }}
           />
           <SortableHeader
-            label="Task"
+            label={t('viewMenus.task')}
             area="content"
             column="content"
             sortId="title"

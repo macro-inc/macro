@@ -1,4 +1,5 @@
 import {
+  dateTimeSeparator,
   formatClockRange,
   formatClockTime,
 } from '@app/components/date-time-range/clock-format';
@@ -10,6 +11,7 @@ import {
 import type { GanttDate } from '@app/components/gantt/gantt-date';
 import { toGanttInstant } from '@app/components/gantt/gantt-time';
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
+import { formatLocale } from '@app/lib/i18n';
 import {
   addDays,
   addHours,
@@ -25,6 +27,7 @@ import {
 import { match } from 'ts-pattern';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { Property } from '../types';
+import { localeDateFormat } from './date-format';
 import { isDateProperty } from './typeGuards';
 
 /** Which end of a task's or project's dates the picker sets. */
@@ -57,16 +60,15 @@ export type StartDue = {
   wholeDay?: DateField;
 };
 
-const DAY_FORMAT = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-});
+const dayFormat = () =>
+  localeDateFormat('day', { month: 'short', day: 'numeric' });
 
-const DAY_YEAR_FORMAT = new Intl.DateTimeFormat('en-US', {
-  month: 'short',
-  day: 'numeric',
-  year: 'numeric',
-});
+const dayYearFormat = () =>
+  localeDateFormat('day-year', {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+  });
 
 /**
  * The range a dates cell shows when a start is set: `Nov 23 → Nov 27`, the
@@ -83,22 +85,22 @@ function formatStartDue(
   if (!start) return undefined;
   if (!due) {
     const format =
-      start.getFullYear() === now.getFullYear() ? DAY_FORMAT : DAY_YEAR_FORMAT;
+      start.getFullYear() === now.getFullYear() ? dayFormat() : dayYearFormat();
     return `${format.format(start)} →`;
   }
   if (isSameDay(start, due)) {
     const format =
-      due.getFullYear() === now.getFullYear() ? DAY_FORMAT : DAY_YEAR_FORMAT;
+      due.getFullYear() === now.getFullYear() ? dayFormat() : dayYearFormat();
     return format.format(due);
   }
   if (start.getFullYear() !== due.getFullYear()) {
-    return `${DAY_YEAR_FORMAT.format(start)} → ${DAY_YEAR_FORMAT.format(due)}`;
+    return `${dayYearFormat().format(start)} → ${dayYearFormat().format(due)}`;
   }
   const end =
     due.getFullYear() === now.getFullYear()
-      ? DAY_FORMAT.format(due)
-      : DAY_YEAR_FORMAT.format(due);
-  return `${DAY_FORMAT.format(start)} → ${end}`;
+      ? dayFormat().format(due)
+      : dayYearFormat().format(due);
+  return `${dayFormat().format(start)} → ${end}`;
 }
 
 /** Whether times read on a 12-hour clock, as the calendar shows them. */
@@ -122,21 +124,22 @@ export function formatStartDueCompact(
     return formatStartDue({ start, due }, now);
   }
   const clock = clockIs12Hour() ? '12-hour' : '24-hour';
+  const locale = formatLocale();
   const withYear =
     (start && start.getFullYear() !== now.getFullYear()) ||
     (due && due.getFullYear() !== now.getFullYear());
   const day = (date: Date) =>
-    (withYear ? DAY_YEAR_FORMAT : DAY_FORMAT).format(date);
+    (withYear ? dayYearFormat() : dayFormat()).format(date);
   const at = (end: DateField, date: Date) =>
     wholeDay === end
       ? day(date)
-      : `${day(date)}, ${formatClockTime(date, clock, { compact: true })}`;
+      : `${day(date)}${dateTimeSeparator(locale)}${formatClockTime(date, clock, { compact: true, locale })}`;
   if (!start) return due ? at('due', due) : undefined;
   if (!due) return `${at('start', start)} →`;
   if (wholeDay === 'start') return at('due', due);
   if (wholeDay === 'due') return `${at('start', start)} → ${day(due)}`;
   if (start.getTime() === due.getTime()) return at('due', due);
-  return `${day(start)}, ${formatClockRange(start, due, clock, { separator: '–' })}`;
+  return `${day(start)}${dateTimeSeparator(locale)}${formatClockRange(start, due, clock, { separator: '–', locale })}`;
 }
 
 /** `day` at the local clock time `minutes` past its midnight, whatever DST does that day. */
@@ -171,9 +174,7 @@ export function pickerTimeOptions(
 ): TimeOption[] {
   const { start, due, wholeDay } = dates;
   if (field === 'due' && start && (!due || isSameDay(start, due))) {
-    // The task date picker isn't translated yet, so its lengths stay English
-    // beside its English labels.
-    const ends = endTimeOptions(format(start, 'HH:mm'), hour12, true);
+    const ends = endTimeOptions(format(start, 'HH:mm'), hour12);
     // Beside a date without a time there is no length to label times with.
     return wholeDay
       ? ends.map((option) => ({ ...option, detail: undefined }))

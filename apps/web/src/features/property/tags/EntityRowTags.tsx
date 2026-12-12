@@ -1,4 +1,5 @@
 import type { PriorityCollapser } from '@app/components/priority-collapse/createPriorityCollapser';
+import { t } from '@app/lib/i18n';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
 import FilterIcon from '@icon/system/regular/funnel-simple.svg';
@@ -28,6 +29,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { NamedPhrase } from '../component/NamedPhrase';
 import { LabelIcon, LabelPill, type RowLabel } from './LabelPill';
 import { TagDot } from './TagDot';
 import { type EditableTag, TagEditorDialog } from './TagEditorDialog';
@@ -62,8 +64,10 @@ function HoverTagRow(props: {
             type="button"
             variant="ghost"
             size="icon-sm"
-            tooltip="Filter by tag"
-            aria-label={`Filter by ${props.tag.label}`}
+            tooltip={t('taskProperties.filterByTag')}
+            aria-label={t('taskProperties.filterByNamed', {
+              name: props.tag.label,
+            })}
             class={hoverMenuIconButtonClass}
             onMouseDown={(event) => {
               event.preventDefault();
@@ -83,8 +87,8 @@ function HoverTagRow(props: {
         type="button"
         variant="ghost"
         size="icon-sm"
-        tooltip="Edit tag"
-        aria-label={`Edit ${props.tag.label}`}
+        tooltip={t('taskProperties.editTag')}
+        aria-label={t('taskProperties.editNamed', { name: props.tag.label })}
         class={hoverMenuIconButtonClass}
         onMouseDown={(event) => {
           event.preventDefault();
@@ -168,14 +172,17 @@ function TagHoverContent(props: {
           >
             <FilterIcon class="size-3.5 shrink-0 text-ink-muted" />
             <span class={hoverMenuLabelClass}>
-              Filter by <span class="font-medium">{props.tag.label}</span>
+              <NamedPhrase
+                phrase={(name) => t('taskProperties.filterByNamed', { name })}
+                name={<span class="font-medium">{props.tag.label}</span>}
+              />
             </span>
           </button>
         )}
       </Show>
       <button
         type="button"
-        aria-label={`Edit ${props.tag.label}`}
+        aria-label={t('taskProperties.editNamed', { name: props.tag.label })}
         class="flex w-full min-w-0 items-center gap-2 whitespace-nowrap rounded-md px-2 py-1.5 text-left hover:bg-hover"
         onClick={(event) => {
           event.preventDefault();
@@ -185,7 +192,10 @@ function TagHoverContent(props: {
       >
         <PencilIcon class="size-3.5 shrink-0 text-ink-muted" />
         <span class={hoverMenuLabelClass}>
-          Edit <span class="font-medium">{props.tag.label}</span>
+          <NamedPhrase
+            phrase={(name) => t('taskProperties.editNamed', { name })}
+            name={<span class="font-medium">{props.tag.label}</span>}
+          />
         </span>
       </button>
     </div>
@@ -301,7 +311,7 @@ function TagOverflow(props: {
     const plus = props.visibleCount > 0 ? '+' : '';
     if (props.labels.length > 0)
       return `${plus}${props.tags.length + props.labels.length}`;
-    return `${plus}${props.tags.length} ${props.tags.length === 1 ? 'tag' : 'tags'}`;
+    return `${plus}${t('taskProperties.tagsCount', { count: props.tags.length })}`;
   };
 
   return (
@@ -334,7 +344,7 @@ function TagOverflow(props: {
             class:
               'max-w-[14ch] gap-1.5 border-edge bg-surface-2 touch:min-h-0',
           })}
-          triggerLabel="Edit tags"
+          triggerLabel={t('taskProperties.editTags')}
           onActiveChange={onActiveChange}
           withClickBlock={props.withClickBlock}
         >
@@ -544,19 +554,21 @@ function InlineTagsPillFace(props: {
   const first = () => props.tags[0];
   const dots = () => props.tags.slice(0, MAX_OVERFLOW_DOTS);
   const label = () =>
-    `${props.tags.length} ${props.tags.length === 1 ? 'Tag' : 'Tags'}`;
+    t('taskProperties.tagCount', { count: props.tags.length });
   return (
     <>
       <span class="inline-flex min-w-0 items-center gap-1">
         <Switch>
           <Match when={props.tags.length === 0 && props.showAddButton}>
             <PlusIcon class="size-3 shrink-0" />
-            <span>Add tags</span>
+            <span>{t('taskProperties.addTags')}</span>
           </Match>
           <Match when={props.tags.length === 0}>
             <span class="inline-flex min-w-0 items-center gap-1 opacity-50">
               <CircleDashedEmpty class="size-3 shrink-0" />
-              <span class="min-w-0 truncate @max-2xl/u-list:hidden">Tags</span>
+              <span class="min-w-0 truncate @max-2xl/u-list:hidden">
+                {t('viewMenus.tags')}
+              </span>
             </span>
           </Match>
           <Match when={props.tags.length === 1 && first()}>
@@ -615,8 +627,8 @@ function inlineTagsTriggerClass(props: InlineTagsPillProps, count: number) {
 
 function inlineTagsTriggerLabel(props: InlineTagsPillProps, count: number) {
   return count === 0 && props.showAddButton
-    ? 'Add tags'
-    : 'Change or select tags';
+    ? t('taskProperties.addTags')
+    : t('taskProperties.changeOrSelectTags');
 }
 
 export function InlineTagsPill(props: InlineTagsPillProps) {

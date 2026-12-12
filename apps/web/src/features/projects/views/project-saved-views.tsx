@@ -1,3 +1,4 @@
+import { savedViewCopyName } from '@app/features/saved-views/core/saved-view';
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
@@ -148,7 +149,7 @@ function createProjectViewDialogs(views: ProjectViews, owner = getOwner()) {
       : views.draft.capture();
     if (captured.isErr()) return toast.failure(captured.error);
     const name = record
-      ? t('viewMenus.copyName', { name: record.name.slice(0, 113) })
+      ? savedViewCopyName(record.name)
       : t('viewMenus.newView');
     let handle: ReturnType<typeof open>;
     views.start(

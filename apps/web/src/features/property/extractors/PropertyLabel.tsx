@@ -1,5 +1,6 @@
 import { cn } from '@ui';
 import type { Property } from '../types';
+import { propertyDisplayName } from '../utils/system-labels';
 
 type Props = {
   property: Property;
@@ -12,7 +13,7 @@ type Props = {
 export function PropertyLabel(props: Props) {
   return (
     <span class={cn('truncate', props.class)}>
-      {props.property.displayName}
+      {propertyDisplayName(props.property)}
     </span>
   );
 }

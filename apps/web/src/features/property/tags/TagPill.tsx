@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { badgeTriggerClasses, cn } from '@ui';
 import { TagDot } from './TagDot';
 import { TagPicker, type TagPickerSourceProps } from './TagPicker';
@@ -39,7 +40,8 @@ export function TagPill(props: TagPillProps) {
       replaceTag={props.replaceTag}
       triggerClass={tagPillClasses(props.class)}
       triggerLabel={
-        props.triggerLabel ?? `Change or select tag ${props.tag.label}`
+        props.triggerLabel ??
+        t('taskProperties.changeOrSelectTag', { name: props.tag.label })
       }
       onOpenChange={props.onOpenChange}
       onActiveChange={props.onActiveChange}

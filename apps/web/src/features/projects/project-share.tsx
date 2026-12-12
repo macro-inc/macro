@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import { useShareModal } from '@core/component/TopBar/shareModal';
@@ -22,8 +23,8 @@ export function useProjectShareModal(
     try {
       await commands.setMembers(id, memberIds);
     } catch (error) {
-      toast.failure('Could not update collaborators', {
-        subtext: 'Please try again',
+      toast.failure(t('tasksView.updateCollaboratorsFailed'), {
+        subtext: t('common.pleaseTryAgain'),
       });
       throw error;
     }
@@ -80,8 +81,8 @@ export function ProjectShareLauncher(props: {
       () => !source.loading() && !source.project(),
       (unavailable) => {
         if (!unavailable) return;
-        toast.failure('Could not open sharing for this project', {
-          subtext: 'Please try again',
+        toast.failure(t('tasksView.openProjectSharingFailed'), {
+          subtext: t('common.pleaseTryAgain'),
         });
         props.onClose();
       }

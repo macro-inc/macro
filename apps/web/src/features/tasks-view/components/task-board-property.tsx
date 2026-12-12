@@ -13,6 +13,7 @@ import { isOpenStatus } from '@property/core/task-dependencies';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property as PropertyValue } from '@property/types';
+import { propertyDisplayName } from '@property/utils/system-labels';
 import {
   getEntityValues,
   getSelectedTaskStatus,
@@ -132,7 +133,7 @@ export function TaskBoardProperty(props: {
             >
               <Property.Pill
                 variant="ghost"
-                aria-label={shown().displayName}
+                aria-label={propertyDisplayName(shown())}
                 class={
                   props.iconOnly
                     ? 'min-h-6 min-w-6 justify-center p-0.5'
@@ -211,7 +212,7 @@ export function TaskBoardProperty(props: {
                         property={shown()}
                         resolveSingleEntity={isProject()}
                         class={`min-w-0 truncate ${isDate() && props.dueDateUrgency === 'danger' ? 'text-failure' : ''} ${isDate() && props.dueDateUrgency === 'warning' ? 'text-warning light-mode:text-[color-mix(in_srgb,var(--color-warning)_60%,var(--color-ink))]' : ''}`}
-                        fallback={<span>{shown().displayName}</span>}
+                        fallback={<span>{propertyDisplayName(shown())}</span>}
                       />
                     }
                   >

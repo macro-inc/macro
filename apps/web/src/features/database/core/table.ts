@@ -1,9 +1,11 @@
+import { inEnglish } from '@app/lib/i18n';
 import { markdownToPlainText } from '@macro-inc/lexical-core/utils/parsers';
 import {
   formatBoolean,
   formatDate,
   formatNumber,
   formatTimeRange,
+  UNTRANSLATED_LOCALE,
 } from '@property/utils/formatting';
 import { fromCellDate } from './cell-date';
 import { cellTimeRange } from './cell-date-range';
@@ -134,7 +136,8 @@ export function formatCellValue(
     return relatedRowIds(value)
       .map((id) => column.relation?.labels?.[id] ?? 'Unavailable record')
       .join(', ');
-  if (column.dataType === 'BOOLEAN') return formatBoolean(Boolean(value));
+  if (column.dataType === 'BOOLEAN')
+    return inEnglish(() => formatBoolean(Boolean(value)));
   if (column.isMultiSelect) {
     try {
       const values: unknown = JSON.parse(String(value));
@@ -146,11 +149,11 @@ export function formatCellValue(
   if (column.dataType === 'STRING') return markdownToPlainText(String(value));
   if (column.dataType === 'DATE') {
     const date = fromCellDate(value);
-    if (date) return formatDate(date);
+    if (date) return formatDate(date, UNTRANSLATED_LOCALE);
   }
   if (column.dataType === 'DATE_RANGE') {
     const range = cellTimeRange(value);
-    if (range) return formatTimeRange(range);
+    if (range) return formatTimeRange(range, UNTRANSLATED_LOCALE);
   }
   if (column.dataType === 'NUMBER' && typeof value === 'number') {
     if (column.percentage) return `${formatNumber(value * 100)}%`;

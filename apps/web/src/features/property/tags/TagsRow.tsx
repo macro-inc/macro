@@ -157,7 +157,9 @@ export function TagsRow(props: {
               when={props.canEdit}
               fallback={
                 <Show when={!hasTags()}>
-                  <span class="text-ink-extra-muted">No tags</span>
+                  <span class="text-ink-extra-muted">
+                    {t('taskProperties.noTags')}
+                  </span>
                 </Show>
               }
             >

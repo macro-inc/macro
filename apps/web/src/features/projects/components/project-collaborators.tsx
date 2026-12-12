@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { ShareOptions } from '@core/component/TopBar/ShareButton';
 import { UserIcon } from '@core/component/UserIcon';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -42,7 +43,9 @@ export function ProjectCollaborators(props: {
               permissions="edit"
               allowedAccessLevels={['edit']}
               disabled={!owner() || props.pending}
-              label={`Access for ${props.getUserName(id)}`}
+              label={t('tasksView.accessForPerson', {
+                name: props.getUserName(id),
+              })}
               setPermissions={(level) => {
                 if (level === null)
                   fireAndForget(
@@ -66,7 +69,7 @@ export function ProjectCollaborators(props: {
           }}
         >
           <Dropdown.Trigger disabled={props.pending} variant="secondary">
-            Manage collaborators
+            {t('tasksView.manageCollaborators')}
           </Dropdown.Trigger>
           <Dropdown.Content portalScope="local" class="min-w-72 p-3">
             <PropertyEntitySelector
@@ -75,7 +78,7 @@ export function ProjectCollaborators(props: {
               config={{
                 specificEntityType: 'USER',
                 isMultiSelect: true,
-                placeholder: 'Add collaborators',
+                placeholder: t('tasksView.addCollaborators'),
               }}
             />
             <div class="mt-3 flex justify-end gap-2">
@@ -85,7 +88,7 @@ export function ProjectCollaborators(props: {
                 disabled={props.pending}
                 onClick={() => setPicking(false)}
               >
-                Cancel
+                {t('common.cancel')}
               </Button>
               <Button
                 size="sm"
@@ -93,7 +96,7 @@ export function ProjectCollaborators(props: {
                 disabled={props.pending}
                 onClick={() => fireAndForget(save([...selected()]), 'projects')}
               >
-                Save collaborators
+                {t('tasksView.saveCollaborators')}
               </Button>
             </div>
           </Dropdown.Content>
