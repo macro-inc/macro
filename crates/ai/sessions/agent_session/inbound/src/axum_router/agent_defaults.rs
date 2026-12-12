@@ -87,7 +87,7 @@ impl From<AgentDefaultsBody> for AgentDefaults {
     )
 )]
 /// Read where the caller's new conversations start.
-#[tracing::instrument(skip_all, fields(actor = %caller.acting_entity()), err(Debug))]
+#[tracing::instrument(skip_all, err(Debug))]
 pub async fn get_agent_defaults<
     T: AgentSessionService,
     Access: EntityAccessService,
@@ -120,7 +120,6 @@ pub async fn get_agent_defaults<
 #[tracing::instrument(
     skip_all,
     fields(
-        actor = %caller.acting_entity(),
         chat_set = req.chat.is_some(),
         code_set = req.code.is_some(),
     ),

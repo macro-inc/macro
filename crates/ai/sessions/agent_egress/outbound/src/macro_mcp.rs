@@ -131,14 +131,14 @@ where
             let mut cached = self.cached.lock().expect("token cache poisoned");
             match usable(cached.get(&key).cloned()) {
                 Some(live) => {
-                    tracing::debug!(%owner, "macro api token cache hit");
+                    tracing::debug!("macro api token cache hit");
                     return Ok(live.token);
                 }
                 // A stale entry is evicted now rather than on capacity
                 // pressure: there is no reason to keep a dead credential.
                 None => {
                     let expired = cached.pop(&key).is_some();
-                    tracing::debug!(%owner, expired, "macro api token cache miss; minting");
+                    tracing::debug!(expired, "macro api token cache miss; minting");
                 }
             }
         }
@@ -295,7 +295,7 @@ impl MacroApiTokenSigner {
 
 impl MacroApiTokenSigner {
     /// Mint a fresh owner token with a bounded lifetime for a short execution.
-    #[tracing::instrument(skip_all, err, fields(%owner))]
+    #[tracing::instrument(skip_all, err)]
     pub async fn mint_for(
         &self,
         owner: &MacroUserIdStr<'static>,

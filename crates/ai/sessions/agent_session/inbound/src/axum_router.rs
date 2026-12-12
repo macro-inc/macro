@@ -948,7 +948,7 @@ impl From<AgentSessionPreview> for AgentSessionPreviewDto {
 /// cannot open, so access is answered per id in the body rather than
 /// enforced on the request. The caller learns the fields a chip shows for
 /// sessions they may view, and only existence for the rest.
-#[tracing::instrument(skip_all, fields(actor = %caller.acting_entity()), err(Debug))]
+#[tracing::instrument(skip_all, err(Debug))]
 pub async fn preview_agent_sessions_handler<
     T: AgentSessionService,
     Access: EntityAccessService,
@@ -1128,7 +1128,6 @@ pub(crate) fn control_principal(
 #[tracing::instrument(
     skip_all,
     fields(
-        actor = %caller.acting_entity(),
         session_id = %session_id,
         agent.action.name = req.action.as_ref(),
     ),
@@ -1234,7 +1233,7 @@ pub async fn get_agent_session_queue_handler<
 /// Replace a queued prompt's text before it dispatches.
 #[tracing::instrument(
     skip_all,
-    fields(actor = %caller.acting_entity(), session_id = %session_id, %action_id),
+    fields(session_id = %session_id, %action_id),
     err(Debug)
 )]
 pub async fn edit_queued_action_handler<
@@ -1294,7 +1293,7 @@ pub async fn edit_queued_action_handler<
 /// action that already went out answers 404.
 #[tracing::instrument(
     skip_all,
-    fields(actor = %caller.acting_entity(), session_id = %session_id, %action_id),
+    fields(session_id = %session_id, %action_id),
     err(Debug)
 )]
 pub async fn remove_queued_action_handler<
@@ -1343,7 +1342,7 @@ pub async fn remove_queued_action_handler<
 /// cancels the turn in flight, so this entry dispatches when that turn ends.
 #[tracing::instrument(
     skip_all,
-    fields(actor = %caller.acting_entity(), session_id = %session_id, %action_id),
+    fields(session_id = %session_id, %action_id),
     err(Debug)
 )]
 pub async fn steer_queued_action_handler<
@@ -1463,7 +1462,7 @@ pub async fn put_agent_session_sandbox_size_handler<
     )
 )]
 /// Read the caller's default sandbox size for new `@coder` sessions.
-#[tracing::instrument(skip_all, fields(actor = %caller.acting_entity()), err(Debug))]
+#[tracing::instrument(skip_all, err(Debug))]
 pub async fn get_agent_sandbox_size_handler<
     T: AgentSessionService,
     Access: EntityAccessService,
@@ -1494,7 +1493,7 @@ pub async fn get_agent_sandbox_size_handler<
 /// Set the caller's default sandbox size for the next `@coder` mention.
 #[tracing::instrument(
     skip_all,
-    fields(actor = %caller.acting_entity(), size = %req.size),
+    fields(size = %req.size),
     err(Debug)
 )]
 pub async fn put_agent_sandbox_size_handler<
@@ -1553,7 +1552,7 @@ impl From<CodingPreferencesBody> for CodingPreferences {
     )
 )]
 /// Read what the caller's new coding sessions are told to do beyond their assignment.
-#[tracing::instrument(skip_all, fields(actor = %caller.acting_entity()), err(Debug))]
+#[tracing::instrument(skip_all, err(Debug))]
 pub async fn get_agent_coding_preferences_handler<
     T: AgentSessionService,
     Access: EntityAccessService,
@@ -1585,7 +1584,6 @@ pub async fn get_agent_coding_preferences_handler<
 #[tracing::instrument(
     skip_all,
     fields(
-        actor = %caller.acting_entity(),
         create_tasks = req.create_tasks,
         open_pull_requests = req.open_pull_requests,
     ),

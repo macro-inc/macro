@@ -231,7 +231,7 @@ impl<R: SessionPullRequestLinkRepo> SessionPullRequestLinks for SessionPullReque
         self.repo.session_pull_requests(session_id(access)?).await
     }
 
-    #[tracing::instrument(err, skip(self))]
+    #[tracing::instrument(err, skip(self, viewer))]
     async fn sessions_for_pull_request(
         &self,
         viewer: &MacroUserIdStr<'static>,
@@ -247,7 +247,7 @@ impl<R: SessionPullRequestLinkRepo> SessionPullRequestLinks for SessionPullReque
         Ok(visible)
     }
 
-    #[tracing::instrument(err, skip(self, urls), fields(urls = urls.len()))]
+    #[tracing::instrument(err, skip(self, viewer, urls), fields(urls = urls.len()))]
     async fn sessions_for_pull_requests(
         &self,
         viewer: &MacroUserIdStr<'static>,

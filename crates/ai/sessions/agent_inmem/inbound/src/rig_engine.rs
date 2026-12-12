@@ -1534,7 +1534,7 @@ async fn fetch_user_memory(
     match memory_service.get_memory(owner.clone()).await {
         Ok(memory) => memory.map(|memory| memory.to_string()),
         Err(error) => {
-            tracing::warn!(error=?error, %owner, "failed to fetch user memory; running without it");
+            tracing::warn!(error=?error, "failed to fetch user memory; running without it");
             None
         }
     }

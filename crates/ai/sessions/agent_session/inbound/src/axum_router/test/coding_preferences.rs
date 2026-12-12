@@ -139,3 +139,64 @@ async fn coding_preferences_require_a_user() {
         .unwrap();
     assert_eq!(write.status(), StatusCode::UNAUTHORIZED);
 }
+
+/// A caller's `MacroUserId` is their email address: the handlers' spans must
+/// not carry it (the request span already records the opaque principal id).
+#[tokio::test]
+async fn coding_preferences_spans_carry_no_email() {
+    use opentelemetry::trace::TracerProvider as _;
+    use opentelemetry_sdk::trace::{InMemorySpanExporter, SdkTracerProvider};
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let exporter = InMemorySpanExporter::default();
+    let provider = SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let layer = tracing_opentelemetry::layer().with_tracer(provider.tracer("test"));
+    // The test runtime runs on this thread alone, so the handlers run under
+    // this subscriber.
+    let _guard = tracing::subscriber::set_default(tracing_subscriber::registry().with(layer));
+    tracing::callsite::rebuild_interest_cache();
+
+    let router = coding_preferences_router();
+    read(&router, OWNER).await;
+    let write = router
+        .clone()
+        .oneshot(
+            Request::put("/agent-coding-preferences")
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(header::AUTHORIZATION, format!("Bearer {OWNER}"))
+                .body(Body::from(
+                    r#"{"createTasks":true,"openPullRequests":true}"#,
+                ))
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(write.status(), StatusCode::OK);
+
+    provider.force_flush().expect("flush");
+    let spans = exporter.get_finished_spans().expect("finished spans");
+    for name in [
+        "get_agent_coding_preferences_handler",
+        "put_agent_coding_preferences_handler",
+    ] {
+        let span = spans
+            .iter()
+            .find(|span| span.name == name)
+            .unwrap_or_else(|| {
+                panic!(
+                    "the {name} span among {:?}",
+                    spans.iter().map(|span| &span.name).collect::<Vec<_>>()
+                )
+            });
+        for attribute in &span.attributes {
+            let value = attribute.value.as_str();
+            assert!(
+                !value.contains('@'),
+                "{name} records {} = {value}",
+                attribute.key
+            );
+        }
+    }
+}
