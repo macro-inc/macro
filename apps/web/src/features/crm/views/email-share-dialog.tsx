@@ -40,6 +40,7 @@ import { match } from 'ts-pattern';
 import { DialogEscape } from '../components/dialog-escape';
 import { useCrmContext } from '../context/crm-context';
 import type { EmailPolicySource } from '../context/email-policy';
+import { rulesKeepSharingOff } from '../core/email-privacy';
 import {
   atOrUnder,
   colleagueDomain,
@@ -266,6 +267,10 @@ function EmailShareFlow(props: {
   // Saved rules outlive a stop, and the legacy consent switch refuses to turn
   // them into all mail; only the policy's own command can.
   const rulesKept = () => settings.policy()?.mode === 'selected';
+  const rulesKeepOff = () => {
+    const policy = settings.policy();
+    return !!policy && rulesKeepSharingOff(policy, settings.canAuthor());
+  };
   const shareAll = async () => {
     const mode = settings.mode();
     if (mode === 'all' || busy()) return;
@@ -384,6 +389,9 @@ function EmailShareFlow(props: {
                   </RadioGroup.ItemLabel>
                 </RadioGroup.Item>
               </RadioGroup>
+            </Show>
+            <Show when={rulesKeepOff()}>
+              <p class="text-sm text-ink-muted">{t('crm.shareRulesKept')}</p>
             </Show>
             <p class="text-sm text-ink-muted">
               {t('crm.shareAlwaysOut')}{' '}

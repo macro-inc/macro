@@ -61,6 +61,8 @@ const keepsPlace = params.get('place') === '1';
 const correspondentsPreset = params.get('correspondents') ?? 'some';
 const extraInternal = params.get('internal')?.split(',') ?? [];
 let conflictOnce = params.get('conflict') === '1';
+const authoringAvailable = params.get('author') !== '0';
+const mailboxesPreset = params.get('mailboxes');
 let rulesSaves = 0;
 
 // Stands in for the settings route's split entry, which outlives its view.
@@ -165,6 +167,13 @@ type PrivacyCallbacks = {
 };
 
 function policyFor(preset: ModePreset): EmailPolicyView {
+  return {
+    ...policyPreset(preset),
+    authoring_available: authoringAvailable,
+  };
+}
+
+function policyPreset(preset: ModePreset): EmailPolicyView {
   if (preset === 'rules') {
     return {
       authoring_available: true,
@@ -477,7 +486,35 @@ function CrmEmailPrivacyFixture() {
     personalDomains: ['private.example'],
     canRemoveTeamDomains: canRemove(),
     archivedTeamDomains: canRemove() ? archivedMap : {},
-    mailboxes: [],
+    mailboxes:
+      mailboxesPreset === 'keptOff'
+        ? [
+            {
+              linkId: 'link-1',
+              emailAddress: 'owner@example.com',
+              isPrimary: true,
+              enabled: policy().enabled,
+              mode: policy().mode,
+              canEnable: true,
+            },
+            {
+              linkId: 'link-2',
+              emailAddress: 'second@example.com',
+              isPrimary: false,
+              enabled: true,
+              mode: 'all',
+              canEnable: true,
+            },
+            {
+              linkId: 'link-3',
+              emailAddress: 'kept@example.com',
+              isPrimary: false,
+              enabled: false,
+              mode: 'selected',
+              canEnable: true,
+            },
+          ]
+        : [],
     sharedInboxes: [],
     multiInboxAvailable: false,
   });
@@ -498,12 +535,20 @@ function CrmEmailPrivacyFixture() {
         return stopPending();
       },
       mutate: (
-        input: { action: string; domain?: string; enabled?: boolean },
+        input: {
+          action: string;
+          domain?: string;
+          enabled?: boolean;
+          link_id?: string | null;
+        },
         options?: PrivacyCallbacks
       ) => {
         if (input.action === 'set_consent' && input.enabled === true) {
+          const target = currentPrivacy().mailboxes.find(
+            (mailbox) => mailbox.linkId === input.link_id
+          );
           // As on the server, the legacy switch can't turn saved rules into all mail.
-          if (policy().mode === 'selected') {
+          if ((target?.mode ?? policy().mode) === 'selected') {
             const message = 'Could not update CRM email settings';
             setFeedbackError(message);
             options?.onError?.(new Error(message));

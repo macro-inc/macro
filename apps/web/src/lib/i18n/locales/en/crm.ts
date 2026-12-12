@@ -25,6 +25,8 @@ export default {
   policySelectedMailbox: 'Selected by rules',
   policyAllMailbox: 'All eligible mail',
   policyOffMailbox: 'Sharing off',
+  policyOffRulesKept:
+    'Saved rules keep sharing off until rule editing is available',
   policyStopping: 'Primary mailbox · Stopping sharing…',
   policyRuleDescription:
     'A thread is included if any rule matches. Private threads and blocked domains take priority.',
@@ -108,6 +110,8 @@ export default {
   policyDraft: 'Your draft',
   policyGateOff:
     'Rule editing and count previews are currently unavailable. You can still inspect your rules and history or stop sharing.',
+  shareRulesKept:
+    'Your saved rules keep sharing off until rule editing is available.',
   policyPreviewTitle: 'Preview sharing',
   policyPreviewDescription:
     'Counts for your primary mailbox only. No email content is shown.',

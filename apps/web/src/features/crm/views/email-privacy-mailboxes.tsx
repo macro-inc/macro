@@ -12,10 +12,11 @@ import {
   policyTime,
 } from '../components/email-policy-rules';
 import { useCrmContext } from '../context/crm-context';
-import type {
-  EmailPrivacy,
-  EmailPrivacyMailbox,
-  SharedInboxPrivacy,
+import {
+  type EmailPrivacy,
+  type EmailPrivacyMailbox,
+  rulesKeepSharingOff,
+  type SharedInboxPrivacy,
 } from '../core/email-privacy';
 import type { EmailPolicySettings } from '../primitives/email-policy-settings';
 import type { EmailPolicyPage } from './email-policy-pages';
@@ -75,18 +76,23 @@ export function SharedInboxesSection(props: {
               let actionButton: HTMLButtonElement | undefined;
               const stopping = () => props.stoppingLinkId === inbox.linkId;
               const enabled = () => inbox.enabled || stopping();
+              const keptOff = () =>
+                inbox.canManage &&
+                !stopping() &&
+                !props.policyUnavailable &&
+                rulesKeepSharingOff(inbox, props.canAuthor);
               const canOpenPolicy = () =>
                 inbox.canManage &&
                 (props.canAuthor || (enabled() && inbox.mode === 'selected'));
               const canShareLegacy = () =>
-                !props.canAuthor && !enabled() && inbox.canManage;
+                !props.canAuthor && !enabled() && inbox.canManage && !keptOff();
               const hasControls = () =>
                 stopping() ||
                 (props.selective
                   ? canOpenPolicy() ||
                     canShareLegacy() ||
                     (inbox.enabled && inbox.canStop)
-                  : (!inbox.enabled && inbox.canManage) ||
+                  : (!inbox.enabled && inbox.canManage && !keptOff()) ||
                     (inbox.enabled && inbox.canStop));
               return (
                 <SettingsRow
@@ -96,7 +102,9 @@ export function SharedInboxesSection(props: {
                   description={
                     stopping()
                       ? t('crm.privacyStoppingStatus')
-                      : mailboxStatusText(inbox, props.selective)
+                      : keptOff()
+                        ? t('crm.policyOffRulesKept')
+                        : mailboxStatusText(inbox, props.selective)
                   }
                   stackOnNarrow
                 >
@@ -304,6 +312,11 @@ export function LegacyContributionSection(props: {
             {(mailbox) => {
               let rowButton: HTMLButtonElement | undefined;
               const stopping = () => props.stoppingLinkId === mailbox.linkId;
+              const keptOff = () =>
+                mailbox.canEnable &&
+                !stopping() &&
+                !props.policyUnavailable &&
+                rulesKeepSharingOff(mailbox, false);
               return (
                 <SettingsRow
                   label={
@@ -312,45 +325,49 @@ export function LegacyContributionSection(props: {
                   description={
                     stopping()
                       ? t('crm.privacyStoppingStatus')
-                      : mailboxStatusText(mailbox, false)
+                      : keptOff()
+                        ? t('crm.policyOffRulesKept')
+                        : mailboxStatusText(mailbox, false)
                   }
                   stackOnNarrow
                 >
-                  <div class="flex flex-wrap gap-2 @[460px]:justify-end">
-                    <Button
-                      ref={rowButton}
-                      variant={mailbox.enabled ? 'secondary' : 'primary'}
-                      size="sm"
-                      aria-label={
-                        mailbox.enabled
-                          ? t('crm.privacyStopMailboxLabel', {
-                              mailbox: mailbox.emailAddress,
-                            })
-                          : t('crm.privacyShareMailboxLabel', {
-                              mailbox: mailbox.emailAddress,
-                            })
-                      }
-                      disabled={
-                        (!mailbox.enabled &&
-                          (!mailbox.canEnable || props.policyUnavailable)) ||
-                        props.busy ||
-                        !!props.stoppingLinkId
-                      }
-                      onClick={() =>
-                        props.onToggleMailbox(
-                          mailbox.linkId,
-                          mailbox.enabled,
-                          () => rowButton
-                        )
-                      }
-                    >
-                      {stopping()
-                        ? t('crm.privacyStopping')
-                        : mailbox.enabled
-                          ? t('crm.privacyStopMailbox')
-                          : t('crm.privacyShareMailbox')}
-                    </Button>
-                  </div>
+                  <Show when={!keptOff()}>
+                    <div class="flex flex-wrap gap-2 @[460px]:justify-end">
+                      <Button
+                        ref={rowButton}
+                        variant={mailbox.enabled ? 'secondary' : 'primary'}
+                        size="sm"
+                        aria-label={
+                          mailbox.enabled
+                            ? t('crm.privacyStopMailboxLabel', {
+                                mailbox: mailbox.emailAddress,
+                              })
+                            : t('crm.privacyShareMailboxLabel', {
+                                mailbox: mailbox.emailAddress,
+                              })
+                        }
+                        disabled={
+                          (!mailbox.enabled &&
+                            (!mailbox.canEnable || props.policyUnavailable)) ||
+                          props.busy ||
+                          !!props.stoppingLinkId
+                        }
+                        onClick={() =>
+                          props.onToggleMailbox(
+                            mailbox.linkId,
+                            mailbox.enabled,
+                            () => rowButton
+                          )
+                        }
+                      >
+                        {stopping()
+                          ? t('crm.privacyStopping')
+                          : mailbox.enabled
+                            ? t('crm.privacyStopMailbox')
+                            : t('crm.privacyShareMailbox')}
+                      </Button>
+                    </div>
+                  </Show>
                 </SettingsRow>
               );
             }}
@@ -390,12 +407,21 @@ export function SelectiveContributionSection(props: {
     props.settings.state.stopping &&
     (props.settings.state.stoppingLinkId ?? null) ===
       (policy()?.link_id ?? null);
+  const primaryKeptOff = () => {
+    const current = policy();
+    return (
+      !!current?.link_id &&
+      !stoppingPrimary() &&
+      rulesKeepSharingOff(current, props.settings.canAuthor())
+    );
+  };
   const primaryDescription = () => {
     if (stoppingPrimary()) {
       return mailbox()
         ? t('crm.policyStopping')
         : t('crm.privacyStoppingStatus');
     }
+    if (primaryKeptOff()) return t('crm.policyOffRulesKept');
     if (mode() === 'off') {
       return mailbox() ? t('crm.policyOff') : t('crm.privacyOff');
     }
@@ -430,6 +456,7 @@ export function SelectiveContributionSection(props: {
                 </Show>
                 <Show
                   when={
+                    !primaryKeptOff() &&
                     !props.settings.canAuthor() &&
                     !policy()?.enabled &&
                     policy()?.link_id
@@ -507,13 +534,19 @@ export function SelectiveContributionSection(props: {
                 props.settings.canAuthor() && item.canEnable;
               const stopping = () =>
                 props.settings.state.stoppingLinkId === item.linkId;
+              const keptOff = () =>
+                item.canEnable &&
+                !stopping() &&
+                rulesKeepSharingOff(item, props.settings.canAuthor());
               return (
                 <SettingsRow
                   label={<span class="wrap-anywhere">{item.emailAddress}</span>}
                   description={
                     stopping()
                       ? t('crm.privacyStoppingStatus')
-                      : mailboxStatusText(item, true)
+                      : keptOff()
+                        ? t('crm.policyOffRulesKept')
+                        : mailboxStatusText(item, true)
                   }
                   stackOnNarrow
                 >
@@ -523,7 +556,8 @@ export function SelectiveContributionSection(props: {
                         !props.settings.canAuthor() &&
                         !item.enabled &&
                         !stopping() &&
-                        item.canEnable
+                        item.canEnable &&
+                        !keptOff()
                       }
                     >
                       <Button

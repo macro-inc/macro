@@ -77,7 +77,11 @@ const changeOpensShare = params.get('changeOpensShare') === '1';
 const inDialog = params.get('inDialog') === '1';
 const initialSecondaryShared =
   viewOnly || params.get('preSharedSecondary') === '1';
-const secondaryMode = viewOnly ? 'selected' : 'all';
+// The secondary mailbox and the shared candidate were shared by rules and
+// then stopped, which keeps the rules.
+const keptOff = params.get('keptOff') === '1';
+const secondaryMode = viewOnly || keptOff ? 'selected' : 'all';
+const sharedCandidateMode = viewOnly || keptOff ? 'selected' : 'all';
 // Removal counts wait for the Release count button.
 const holdCount = params.get('holdCount') === '1';
 // A stop is saved at once but answers only after the Release stop button.
@@ -112,7 +116,7 @@ let privacyState: CrmEmailPrivacyResponse = {
       link_id: 'link-shared-candidate',
       email_address: 'support@example.com',
       enabled: viewOnly,
-      mode: 'selected',
+      mode: sharedCandidateMode,
       is_connected: true,
       can_manage: true,
       can_stop: true,

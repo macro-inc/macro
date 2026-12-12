@@ -122,6 +122,18 @@ export function visibleSharedInboxes(
 }
 
 /**
+ * A stopped mailbox keeps its rules in selected mode. The legacy consent
+ * switch refuses to turn them into all mail, and only rule authoring can, so
+ * without it nothing restarts sharing.
+ */
+export function rulesKeepSharingOff(
+  mailbox: Pick<EmailPrivacyMailbox, 'enabled' | 'mode'>,
+  canAuthor: boolean
+): boolean {
+  return !canAuthor && !mailbox.enabled && mailbox.mode === 'selected';
+}
+
+/**
  * Whether a mailbox owned by the viewer currently shares with CRM, for the
  * thread menu's exclusion control.
  */

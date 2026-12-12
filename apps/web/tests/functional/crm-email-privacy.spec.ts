@@ -1273,6 +1273,41 @@ test.describe('share flow', () => {
     await expect(fixtureState(page)).toHaveAttribute('data-feedback-error', '');
   });
 
+  test('without rule authoring, the share flow says why rules kept by a stop hold sharing off', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?view=banner&mode=savedOff&author=0`);
+    await reviewButton(page).click();
+    await expect(shareTitle(page)).toBeVisible();
+    await expect(
+      page.getByText(
+        'Your saved rules keep sharing off until rule editing is available.',
+        { exact: true }
+      )
+    ).toBeVisible();
+  });
+
+  test('without rule authoring, settings offer no Share on a mailbox whose rules a stop kept', async ({
+    page,
+  }) => {
+    const reason =
+      'Saved rules keep sharing off until rule editing is available';
+    await page.goto(`${fixture}?mode=savedOff&author=0`);
+    await expect(page.getByText(reason, { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Share my emails with CRM' })
+    ).toHaveCount(0);
+
+    await page.goto(`${fixture}?mode=all&author=0&mailboxes=keptOff`);
+    await expect(
+      page.getByRole('button', { name: 'Stop sharing second@example.com' })
+    ).toBeVisible();
+    await expect(page.getByText(reason, { exact: true })).toHaveCount(1);
+    await expect(
+      page.getByRole('button', { name: 'Share kept@example.com with CRM' })
+    ).toHaveCount(0);
+  });
+
   test('Back from the picker keeps focus in the dialog, on the chosen option', async ({
     page,
   }) => {

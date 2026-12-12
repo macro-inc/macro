@@ -3,6 +3,7 @@ import {
   type EmailConsent,
   type EmailPrivacyMailbox,
   hasOwnSharedMailbox,
+  rulesKeepSharingOff,
   type SharedInboxPrivacy,
   showMultiInboxList,
   threadMailboxSharingStatus,
@@ -167,5 +168,20 @@ describe('threadMailboxSharingStatus', () => {
       sharedLinkIds: [],
     };
     expect(threadMailboxSharingStatus(off, 'link-primary')).toBe('no_sharing');
+  });
+});
+
+describe('rulesKeepSharingOff', () => {
+  it('holds only a stopped mailbox with saved rules, and only without rule authoring', () => {
+    const keptOff = mailbox({ enabled: false, mode: 'selected' });
+    expect(rulesKeepSharingOff(keptOff, false)).toBe(true);
+    expect(rulesKeepSharingOff(sharedInbox({ mode: 'selected' }), false)).toBe(
+      true
+    );
+    expect(rulesKeepSharingOff(keptOff, true)).toBe(false);
+    expect(rulesKeepSharingOff(mailbox({ enabled: false }), false)).toBe(false);
+    expect(
+      rulesKeepSharingOff(mailbox({ enabled: true, mode: 'selected' }), false)
+    ).toBe(false);
   });
 });

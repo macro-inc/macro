@@ -563,6 +563,26 @@ test('Rewrite looks threads up in the chosen mailbox and validates against it', 
   );
 });
 
+test("offers no Share on mailboxes whose rules a stop kept, where rules can't be edited", async ({
+  page,
+}) => {
+  await openFixture(page, { multiInbox: true, selective: false }, '?keptOff=1');
+  await expect(
+    page.getByRole('button', { name: 'Stop sharing ops@example.net' })
+  ).toBeVisible();
+  await expect(
+    page.getByText(
+      'Saved rules keep sharing off until rule editing is available',
+      { exact: true }
+    )
+  ).toHaveCount(2);
+  for (const mailbox of ['alt@example.org', 'support@example.com']) {
+    await expect(
+      page.getByRole('button', { name: `Share ${mailbox} with CRM` })
+    ).toHaveCount(0);
+  }
+});
+
 test('keeps already-shared secondary and enrolled shared inboxes stoppable on flag rollback and fits mobile width', async ({
   page,
 }) => {

@@ -1314,8 +1314,11 @@ of that name turns sharing on) or **Choose what to share**, which turns the butt
 into **Next**. A stop keeps the policy's selected mode and rules, and the legacy
 consent switch (`set_consent`) refuses to enable all mail over them (the
 `crm_email_consent_10_legacy` trigger raises 55000), so from there **Share all
-mail** sends the policy's `enable_all`; without rule authoring the button is
-disabled. **Choose what to share** is preselected while selected sharing is
+mail** sends the policy's `enable_all`. Without rule authoring `enable_all` is
+refused too (403), so the button is disabled and the dialog says saved rules keep
+sharing off until rule editing is available; Settings drops **Share** (primary,
+multi-inbox, shared-inbox and legacy rows) on such a mailbox and shows that reason
+as its status. **Choose what to share** is preselected while selected sharing is
 active, or while sharing is off with domain or address rules saved; otherwise
 **Share all mail** is. The options wait for the policy behind a skeleton, so the
 default never changes once shown; when they arrive after the dialog opened, the
