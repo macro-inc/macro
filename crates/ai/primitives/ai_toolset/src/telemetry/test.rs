@@ -548,3 +548,91 @@ async fn a_request_that_opted_out_records_no_tool_span() {
     let spans = finished(&exporter, &provider);
     assert!(tool_spans(&spans).is_empty(), "{spans:#?}");
 }
+
+/// The `gen_ai.tool.name` a span was opened with.
+struct SpanToolName(String);
+
+/// An event's level and the tool its span names, if any.
+type LeveledEvent = (tracing::Level, Option<String>);
+
+/// Each event's level and the tool its span names, if any.
+#[derive(Clone, Default)]
+struct LeveledEvents(std::sync::Arc<std::sync::Mutex<Vec<LeveledEvent>>>);
+
+impl<S> tracing_subscriber::Layer<S> for LeveledEvents
+where
+    S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+{
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        id: &tracing::span::Id,
+        ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        struct ToolName(Option<String>);
+        impl tracing::field::Visit for ToolName {
+            fn record_debug(&mut self, field: &tracing::field::Field, value: &dyn std::fmt::Debug) {
+                if field.name() == attr::TOOL_NAME {
+                    self.0 = Some(format!("{value:?}"));
+                }
+            }
+        }
+        let mut name = ToolName(None);
+        attrs.record(&mut name);
+        if let (Some(name), Some(span)) = (name.0, ctx.span(id)) {
+            span.extensions_mut().insert(SpanToolName(name));
+        }
+    }
+
+    fn on_event(&self, event: &tracing::Event<'_>, ctx: tracing_subscriber::layer::Context<'_, S>) {
+        let tool = ctx.event_span(event).and_then(|span| {
+            span.extensions()
+                .get::<SpanToolName>()
+                .map(|name| name.0.clone())
+        });
+        self.0
+            .lock()
+            .expect("events lock")
+            .push((*event.metadata().level(), tool));
+    }
+}
+
+/// Arguments that don't fit the schema are the model's mistake, answered as
+/// `invalid_arguments`: they log at WARN, never ERROR, inside a span that
+/// names the tool, so the refusals can be grouped by it.
+#[tokio::test]
+async fn arguments_that_do_not_fit_log_a_warning_naming_the_tool() {
+    let events = LeveledEvents::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(events.clone()));
+    tracing::callsite::rebuild_interest_cache();
+    let toolset = toolset();
+
+    for _ in 0..2 {
+        assert!(matches!(
+            toolset
+                .try_tool_call((), request_context(), "echo_tool", &json!({ "wrong": 1 }))
+                .await,
+            Err(ToolSetError::Deserialization(_))
+        ));
+    }
+    let logged = std::mem::take(&mut *events.0.lock().expect("events lock"));
+
+    let refusals: Vec<_> = logged
+        .iter()
+        .filter(|(_, tool)| tool.as_deref() == Some("echo_tool"))
+        .collect();
+    assert!(!refusals.is_empty(), "no event names the tool: {logged:#?}");
+    assert!(
+        refusals
+            .iter()
+            .all(|(level, _)| *level == tracing::Level::WARN),
+        "{logged:#?}"
+    );
+    assert!(
+        logged
+            .iter()
+            .all(|(level, _)| *level != tracing::Level::ERROR),
+        "{logged:#?}"
+    );
+}

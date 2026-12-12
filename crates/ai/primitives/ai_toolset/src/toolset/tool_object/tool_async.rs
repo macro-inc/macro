@@ -130,18 +130,33 @@ impl<ToolSetContext> ToolObject<AsyncDeserializer<ToolSetContext>> {
     /// Attempts to deserialize JSON input into a callable async tool instance.
     ///
     /// `data` is the model's arguments: content, recorded on the tool span
-    /// under the content policy rather than as a field here.
-    #[tracing::instrument(skip_all)]
+    /// under the content policy rather than as a field here. The span names
+    /// the tool so refusals group by it.
+    ///
+    /// Arguments that don't fit the schema are the model's mistake, returned
+    /// to it as `invalid_arguments`, not a fault of the service: they log at
+    /// WARN.
+    #[tracing::instrument(skip_all, fields(gen_ai.tool.name = %self.name))]
     pub fn try_deserialize(
         &self,
         data: &serde_json::Value,
     ) -> Result<AsyncToolTraitObject<ToolSetContext>, serde_json::Error> {
         let deserializer = &self.deserializer;
         let result = deserializer(data);
-        log_failure(&result, "the arguments did not match the tool's schema");
+        if let Err(error) = &result {
+            if genai_telemetry::content_withheld() {
+                tracing::warn!(error = INVALID_ARGUMENTS);
+            } else {
+                tracing::warn!(error = %error);
+            }
+        }
         result
     }
 }
+
+/// What a refused argument set logs inside `genai_telemetry::withhold_content`,
+/// where serde's message could quote the arguments.
+const INVALID_ARGUMENTS: &str = "the arguments did not match the tool's schema";
 
 /// The event `#[tracing::instrument(err)]` emits, at its level and in its
 /// span, except inside `genai_telemetry::withhold_content`: a tool's error
