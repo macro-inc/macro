@@ -485,7 +485,7 @@ impl Adapter {
                     "promptCapabilities": {"image": false, "audio": false, "embeddedContext": false},
                 },
                 "authMethods": [],
-                "agentInfo": {"name": "macrod-herdr", "version": env!("CARGO_PKG_VERSION")},
+                "agentInfo": {"name": "macrod-herdr", "version": crate::update::VERSION},
             }))
         } else if ListSessionsRequest::matches_method(method) {
             let request: ListSessionsRequest = self::params(params)?;

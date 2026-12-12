@@ -55,7 +55,7 @@ async fn retries_transient_failure_and_closed_connection_without_triggers() {
                 req.headers()
                     .get(crate::clients::link::RUNTIME_VERSION_HEADER)
                     .and_then(|v| v.to_str().ok()),
-                Some(env!("CARGO_PKG_VERSION")),
+                Some(crate::update::VERSION),
                 "WebSocket dial must send x-macro-runtime-version header"
             );
             Err(tungstenite::http::Response::builder()

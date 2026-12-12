@@ -134,7 +134,7 @@ pub(crate) fn render(facts: &SessionFacts) -> String {
             "You are running through macrod {}, the Macro agent daemon on the operator's own {} machine. \
              Macro users reach you from Macro (channels, documents, agent sessions); each prompt arrives \
              through macrod, and your replies stream back to Macro.",
-            env!("CARGO_PKG_VERSION"),
+            crate::update::VERSION,
             std::env::consts::OS,
         ),
     ];

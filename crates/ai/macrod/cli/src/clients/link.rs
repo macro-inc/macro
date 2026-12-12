@@ -60,7 +60,7 @@ pub async fn dial(
     );
     headers.insert(
         RUNTIME_VERSION_HEADER,
-        env!("CARGO_PKG_VERSION").parse().map_err(bad_header)?,
+        crate::update::VERSION.parse().map_err(bad_header)?,
     );
     let (stream, _response) = tokio_tungstenite::connect_async(request).await?;
     Ok(connect_runtime(stream))

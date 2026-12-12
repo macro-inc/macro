@@ -26,10 +26,24 @@ fn renders_every_enabled_capability() {
              - Permission bypass: Macro approves your tool permission requests automatically; \
              no one is asked before you run commands or edit files.\n\
              </macrod-runtime>",
-            env!("CARGO_PKG_VERSION"),
+            crate::update::VERSION,
             std::env::consts::OS,
         )
     );
+}
+
+#[test]
+fn reports_the_release_version_not_the_crate_version() {
+    let section = render(&SessionFacts {
+        workspace: String::new(),
+        mcp_servers: Vec::new(),
+        permission_bypass: false,
+    });
+
+    assert!(section.contains(&format!("macrod {},", crate::update::VERSION)));
+    if crate::update::RELEASE_TAG.is_some() {
+        assert!(!section.contains(&format!("macrod {},", env!("CARGO_PKG_VERSION"))));
+    }
 }
 
 #[test]

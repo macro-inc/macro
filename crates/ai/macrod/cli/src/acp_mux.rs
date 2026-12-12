@@ -52,7 +52,7 @@ impl AcpMux {
         let (out_tx, out_rx) = mpsc::unbounded_channel();
         let attachment = adopted.attach_outbound(out_tx.clone());
         Self {
-            router: MuxRouter::new(has_primary),
+            router: MuxRouter::new(has_primary, crate::update::VERSION),
             adopted,
             in_flight: JoinSet::new(),
             out_tx,

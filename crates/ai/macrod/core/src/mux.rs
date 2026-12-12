@@ -74,15 +74,18 @@ pub enum PrimaryIntercept {
 #[derive(Debug)]
 pub struct MuxRouter {
     has_primary: bool,
+    /// The macrod version reported when macrod answers `initialize` itself.
+    version: &'static str,
     pending_initialize: HashSet<RequestId>,
     pending_list: HashMap<RequestId, Option<PathBuf>>,
 }
 
 impl MuxRouter {
     #[must_use]
-    pub fn new(has_primary: bool) -> Self {
+    pub fn new(has_primary: bool, version: &'static str) -> Self {
         Self {
             has_primary,
+            version,
             pending_initialize: HashSet::new(),
             pending_list: HashMap::new(),
         }
@@ -217,7 +220,7 @@ impl MuxRouter {
             }
             return InboundDecision::RespondImmediately(RawJsonRpcMessage::response(
                 request.id,
-                Ok(mcp_only_initialize_result(env!("CARGO_PKG_VERSION"))),
+                Ok(mcp_only_initialize_result(self.version)),
             ));
         }
 

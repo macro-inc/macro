@@ -294,7 +294,21 @@ fn mux_router_pure_routing_capabilities_and_list_merge() {
     assert_eq!(ids, vec!["primary-1", adopted_id.as_wire_string().as_str()]);
 
     // Pure MuxRouter in MCP-only mode refuses session/new and serves initialize.
-    let mut mcp_mux = MuxRouter::new(false);
+    let mut mcp_mux = MuxRouter::new(false, "v-test");
+    let init_req: RawJsonRpcMessage = serde_json::from_value(json!({
+        "jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": 1}
+    }))
+    .unwrap();
+    match mcp_mux.route_from_service(init_req, |_| false) {
+        InboundDecision::RespondImmediately(RawJsonRpcMessage::Response(
+            agent_client_protocol::schema::v1::Response::Result { result, .. },
+        )) => assert_eq!(
+            serde_json::to_value(result).unwrap()["agentInfo"]["version"],
+            "v-test",
+            "macrod's own initialize answer reports the version it was given"
+        ),
+        other => panic!("expected an immediate initialize result, got {other:?}"),
+    }
     let new_req: RawJsonRpcMessage = serde_json::from_value(json!({
         "jsonrpc": "2.0", "id": 1, "method": "session/new", "params": {"cwd": "/repo", "mcpServers": []}
     }))
@@ -318,7 +332,7 @@ fn mux_router_pure_routing_capabilities_and_list_merge() {
     ));
 
     // Primary error on session/list triggers adopted fallback intercept.
-    let mut primary_mux = MuxRouter::new(true);
+    let mut primary_mux = MuxRouter::new(true, "v-test");
     let list_req: RawJsonRpcMessage = serde_json::from_value(json!({
         "jsonrpc": "2.0", "id": 9, "method": "session/list", "params": {}
     }))

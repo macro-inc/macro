@@ -188,7 +188,7 @@ async fn serve(
 ) {
     let mut backoff = reconnect_strategy();
     let transport = dialer.transport_name();
-    let client_version = env!("CARGO_PKG_VERSION");
+    let client_version = crate::update::VERSION;
     loop {
         let mut lasted = None;
         let mut retry_after = None;
