@@ -686,6 +686,7 @@ function CrmRecordUnavailableFixture() {
     phoneNumbers: () => ({ enabled: false, loading: false }),
     accessState: () => (accessDenied ? 'denied' : 'allowed'),
     retryAccess: async () => undefined,
+    recheckAccess: () => undefined,
     listsEnabled: () => () => false,
     userId: () => undefined,
     isTeamAdmin: () => () => isAdmin,

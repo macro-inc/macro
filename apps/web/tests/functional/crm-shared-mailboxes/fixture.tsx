@@ -116,6 +116,23 @@ function Fixture() {
       },
       restore: async () => ({ ok: false as const, refusal: 'failed' as const }),
     }),
+    createCapabilities: () => ({
+      role: () => 'owner',
+      permissions: () => ({
+        editStages: 'admin',
+        moveClosedDeals: 'admin',
+        deleteRecords: 'admin',
+      }),
+      isLoading: () => false,
+      canEditCrm: () => true,
+      canEditStages: () => true,
+      canMoveClosedDeals: () => true,
+      canDeleteRecords: () => true,
+    }),
+    createPipelineTrash: () => ({
+      query: query([]),
+      restore: async () => 'failed' as const,
+    }),
   } as unknown as CrmContext;
 
   return (
