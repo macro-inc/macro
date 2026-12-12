@@ -91,7 +91,7 @@ where
     /// A URL the user already has is returned as stored when `static_auth` is
     /// `None` so re-adding never wipes an existing grant. When `static_auth`
     /// is provided on an existing server, its credentials and name are updated.
-    #[tracing::instrument(skip(self, static_auth), err)]
+    #[tracing::instrument(skip(self, static_auth, user_id), err)]
     pub async fn add(
         &self,
         user_id: MacroUserIdStr<'static>,

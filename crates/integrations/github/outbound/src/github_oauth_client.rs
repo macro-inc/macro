@@ -352,7 +352,7 @@ impl GithubOauth for GithubOauthImpl {
                                     .find(|e| e.primary && e.verified)
                                     .or_else(|| emails.iter().find(|e| e.verified))
                                 {
-                                    tracing::debug!(email=?primary_email.email, "Found verified email");
+                                    tracing::debug!("Found verified email");
                                     user_info.email = Some(primary_email.email.clone());
                                 } else {
                                     tracing::debug!("No verified email found in GitHub account");

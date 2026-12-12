@@ -126,7 +126,6 @@ pub(crate) async fn source_member_ids<R: GithubSyncRepo>(
                 Err(error) => {
                     tracing::warn!(
                         error=?error,
-                        source_id=%user_id,
                         "skipping GitHub PR notification for invalid user source"
                     );
                     HashSet::new()

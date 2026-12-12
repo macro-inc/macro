@@ -2310,3 +2310,71 @@ async fn native_stack_automatic_merge_requires_scope_and_enqueues_without_a_meth
     assert_eq!(state.async_calls.len(), 1);
     assert!(state.async_calls[0].1.merge_method.is_none());
 }
+
+/// Runs `work` with spans exported to memory and returns each exported span
+/// as its name and its attributes as `key=value` strings.
+async fn exported_spans(work: impl std::future::Future<Output = ()>) -> Vec<(String, Vec<String>)> {
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let exporter = opentelemetry_sdk::trace::InMemorySpanExporter::default();
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    let _guard = tracing::subscriber::set_default(subscriber);
+    work.await;
+    provider.force_flush().expect("flush");
+    exporter
+        .get_finished_spans()
+        .expect("finished spans")
+        .iter()
+        .map(|span| {
+            let attributes = span
+                .attributes
+                .iter()
+                .map(|kv| format!("{}={}", kv.key, kv.value))
+                .collect();
+            (span.name.to_string(), attributes)
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn link_spans_do_not_carry_the_users_email() {
+    let user_id = test_user_id();
+    let spans = exported_spans(async {
+        let repo = StubGithubRepo::linked(test_link(&user_id)).with_link_count(1);
+        let service = service(
+            repo,
+            StubGithubOauth::new(false),
+            StubAuth::new("valid-token"),
+        );
+        service.get_user_link_status(&user_id).await.unwrap();
+        let _ = service
+            .enrich_pull_requests(&user_id, vec![pull_request_ref()])
+            .await;
+        service.delete_user_link(&user_id).await.unwrap();
+    })
+    .await;
+
+    let names: Vec<&str> = spans.iter().map(|(name, _)| name.as_str()).collect();
+    for expected in [
+        "get_user_link_status",
+        "enrich_pull_requests",
+        "delete_user_link",
+    ] {
+        assert!(
+            names.contains(&expected),
+            "{expected} missing from {names:?}"
+        );
+    }
+    assert!(
+        spans
+            .iter()
+            .flat_map(|(_, attributes)| attributes)
+            .all(|attribute| !attribute.contains('@') && !attribute.contains("valid-token")),
+        "{spans:#?}"
+    );
+}

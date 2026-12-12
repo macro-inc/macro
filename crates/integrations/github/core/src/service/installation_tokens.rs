@@ -72,7 +72,7 @@ where
     /// installed on the repository *or* when the installation belongs to
     /// someone the user has no claim to - one answer for both, so the caller
     /// learns nothing about other people's accounts.
-    #[tracing::instrument(skip(self, permissions), err, fields(%macro_user_id, owner, repository))]
+    #[tracing::instrument(skip(self, macro_user_id, permissions), err, fields(owner, repository))]
     pub async fn for_repository(
         &self,
         macro_user_id: &MacroUserIdStr<'_>,
@@ -105,7 +105,7 @@ where
     /// not cover, or one the user has no claim to, is
     /// [`GithubError::RepositoryUnavailable`]. An empty repository has no
     /// branches and is an empty list, not an error.
-    #[tracing::instrument(skip(self), err, fields(%macro_user_id, owner, repository))]
+    #[tracing::instrument(skip(self, macro_user_id), err, fields(owner, repository))]
     pub async fn branches_for_repository(
         &self,
         macro_user_id: &MacroUserIdStr<'_>,
@@ -142,7 +142,6 @@ where
         }
 
         tracing::warn!(
-            %macro_user_id,
             installation,
             "refused an installation the user has no claim to"
         );

@@ -141,7 +141,7 @@ async fn fetch_user_team_workspace_id(
 impl WebhookWorkspaceResolver for PgRepository {
     type Err = sqlx::Error;
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn get_user_team_workspace_id(
         &self,
         user_id: MacroUserIdStr<'static>,
@@ -200,7 +200,7 @@ fn family_pattern(event_name: &str) -> String {
 impl WebhookRepo for PgRepository {
     type Err = sqlx::Error;
 
-    #[tracing::instrument(skip(self, request, signing_secret, headers), err)]
+    #[tracing::instrument(skip(self, created_by_user_id, request, signing_secret, headers), err)]
     async fn create_webhook(
         &self,
         created_by_user_id: MacroUserIdStr<'static>,
@@ -432,7 +432,7 @@ impl WebhookRepo for PgRepository {
         fetch_webhook(&self.pool, &webhook_id).await
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn get_user_team_workspace_id(
         &self,
         user_id: MacroUserIdStr<'static>,

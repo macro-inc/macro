@@ -591,7 +591,7 @@ where
     F: ForeignEntityService,
     R: GithubPullRequestFacetRepository,
 {
-    #[tracing::instrument(err, skip(self, team))]
+    #[tracing::instrument(err, skip(self, team, user))]
     async fn github_pull_request_facets(
         &self,
         user: MacroUserIdStr<'static>,

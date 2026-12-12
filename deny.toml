@@ -322,6 +322,7 @@ deny = [
     "channels_outbound",         # Span tests of `channels` (dev-dependency)
     "email_core",                # Span tests of `email` (dev-dependency and its test-utils feature)
     "email_outbound",            # Span tests of `email` (dev-dependency)
+    "github_core",               # Span tests of `github` (dev-dependency)
     "granola_sync_outbound",     # Span tests of `granola_sync` (dev-dependency)
     "hosted_runtimes_core",      # Span tests of `hosted_runtimes` (dev-dependency)
     "hosted_runtimes_outbound",  # Span tests of `hosted_runtimes` (dev-dependency)

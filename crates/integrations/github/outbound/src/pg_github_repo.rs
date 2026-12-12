@@ -177,7 +177,7 @@ impl GithubRepo for PgGithubRepo {
         }
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, link), fields(link_id = %link.id), err)]
     async fn insert_github_link(&self, link: &GithubLink) -> Result<(), Self::Err> {
         sqlx::query!(
                   r#"

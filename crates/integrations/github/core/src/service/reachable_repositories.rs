@@ -84,7 +84,7 @@ where
     /// sorted.
     ///
     /// A user who reaches nothing gets an empty list.
-    #[tracing::instrument(skip(self), err, fields(%macro_user_id))]
+    #[tracing::instrument(skip(self, macro_user_id), err)]
     pub async fn for_user(
         &self,
         macro_user_id: &MacroUserIdStr<'_>,

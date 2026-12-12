@@ -54,7 +54,11 @@ foreign_entity_core = { workspace = true, default-features = false  }
 github_pull_requests_core = { workspace = true, default-features = false, features = ["service"] }
 mockall = { workspace = true }
 model_owner = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing"] }
 permissions_types = { workspace = true }
 rootcause = { workspace = true }
 shared_types = { workspace = true, default-features = true }
 tokio = { workspace = true, features = ["test-util"] }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }

@@ -172,7 +172,7 @@ impl Auth for GithubAuthImpl {
         Ok(Some(GithubAccessToken::new(token)))
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, github_link), fields(link_id = %github_link.id), err)]
     async fn delete_user_link(
         &self,
         github_link: &GithubLink,

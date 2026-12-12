@@ -104,7 +104,7 @@ pub(crate) async fn fetch_open_pull_requests_for_installation(
             Err(error) => {
                 tracing::warn!(
                     error=?error,
-                    owner=%repository.owner,
+                    repo_owner = repository.owner.as_str(),
                     repo=%repository.name,
                     "failed to fetch GitHub open pull requests for repository"
                 );
@@ -506,7 +506,7 @@ async fn fetch_issue_comments(
         Err(error) => {
             tracing::warn!(
                 error=?error,
-                owner=%owner,
+                repo_owner = owner,
                 repo=%repo,
                 number=number,
                 "failed to fetch GitHub pull request issue comments"
@@ -547,7 +547,7 @@ async fn fetch_review_comments(
         Err(error) => {
             tracing::warn!(
                 error=?error,
-                owner=%owner,
+                repo_owner = owner,
                 repo=%repo,
                 number=number,
                 "failed to fetch GitHub pull request review comments"
@@ -590,7 +590,7 @@ async fn fetch_reviews(
         Err(error) => {
             tracing::warn!(
                 error=?error,
-                owner=%owner,
+                repo_owner = owner,
                 repo=%repo,
                 number=number,
                 "failed to fetch GitHub pull request reviews"
@@ -636,7 +636,7 @@ async fn fetch_check_runs(
         Err(error) => {
             tracing::warn!(
                 error=?error,
-                owner=%owner,
+                repo_owner = owner,
                 repo=%repo,
                 head_sha=%head_sha,
                 "failed to fetch GitHub pull request check runs"

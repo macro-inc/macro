@@ -22,7 +22,7 @@ impl PgGithubInstallationClaims {
 }
 
 impl GithubInstallationClaims for PgGithubInstallationClaims {
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn is_linked(&self, user: &MacroUserIdStr<'_>) -> Result<bool, GithubError> {
         sqlx::query_scalar!(
             r#"SELECT EXISTS (SELECT 1 FROM github_links WHERE macro_id = $1) AS "linked!""#,
@@ -36,7 +36,7 @@ impl GithubInstallationClaims for PgGithubInstallationClaims {
     // A personal installation follows the account linked now: one made with an
     // account the user has since disconnected no longer counts. Installations
     // from before installers were recorded have no installer to compare.
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn has_claim(
         &self,
         user: &MacroUserIdStr<'_>,

@@ -321,7 +321,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService>
             .inspect_err(|error| {
                 tracing::warn!(
                     error=?error,
-                    owner=%reference.owner,
+                    repo_owner = reference.owner.as_str(),
                     repo=%reference.repo,
                     number=reference.number,
                     "failed to refresh GitHub pull request after a change"
@@ -358,7 +358,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
             .map_err(Into::into)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, macro_user_id), err)]
     async fn get_user_link_status(
         &self,
         macro_user_id: &MacroUserId<Lowercase<'static>>,
@@ -406,7 +406,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
         }
     }
 
-    #[tracing::instrument(skip(self, pull_requests), err)]
+    #[tracing::instrument(skip(self, macro_user_id, pull_requests), err)]
     async fn enrich_pull_requests(
         &self,
         macro_user_id: &MacroUserId<Lowercase<'static>>,
@@ -442,7 +442,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
                 Err(e) => {
                     tracing::warn!(
                         error=?e,
-                        owner=%pull_request.owner,
+                        repo_owner = pull_request.owner.as_str(),
                         repo=%pull_request.repo,
                         number=pull_request.number,
                         "failed to enrich GitHub pull request"
@@ -743,7 +743,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
         })
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, macro_user_id), err)]
     async fn set_pull_request_draft(
         &self,
         macro_user_id: &MacroUserId<Lowercase<'static>>,
@@ -780,7 +780,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
         })
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, macro_user_id), err)]
     async fn set_pull_request_state(
         &self,
         macro_user_id: &MacroUserId<Lowercase<'static>>,
@@ -817,7 +817,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
         })
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, macro_user_id), err)]
     async fn get_pull_request_mergeability(
         &self,
         macro_user_id: &MacroUserId<Lowercase<'static>>,
@@ -838,7 +838,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
             .map_err(Into::into)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, macro_user_id), err)]
     async fn delete_user_link(
         &self,
         macro_user_id: &MacroUserId<Lowercase<'static>>,
@@ -846,7 +846,7 @@ impl<R: GithubRepo, U: GithubOauth, F: Auth, E: GithubPullRequestService> Github
         self.delete_link(macro_user_id, None).await
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, macro_user_id), err)]
     async fn delete_user_link_by_id(
         &self,
         macro_user_id: &MacroUserId<Lowercase<'static>>,
