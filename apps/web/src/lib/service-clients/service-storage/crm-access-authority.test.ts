@@ -246,3 +246,81 @@ it('starts no second read while one is in flight', async () => {
     vi.useRealTimers();
   }
 });
+
+it('tells listeners when a read allows the member again after a denial, and only then', async () => {
+  const { access, fetchAccess } = authority(memory('viewer'));
+  const allowedAgain = vi.fn();
+  const stop = access.onAllowedAgain(allowedAgain);
+  access.setSession('viewer');
+  await vi.waitFor(() => expect(access.provenAllowed()).toBe(true));
+  await access.refresh();
+  expect(allowedAgain).not.toHaveBeenCalled();
+
+  fetchAccess.mockResolvedValue(denied);
+  await access.refresh();
+  expect(access.state()).toBe('denied');
+  await access.refresh();
+  expect(allowedAgain).not.toHaveBeenCalled();
+
+  fetchAccess.mockResolvedValue(allowed);
+  await access.refresh();
+  expect(allowedAgain).toHaveBeenCalledOnce();
+  await access.refresh();
+  expect(allowedAgain).toHaveBeenCalledOnce();
+
+  stop();
+  fetchAccess.mockResolvedValue(denied);
+  await access.refresh();
+  fetchAccess.mockResolvedValue(allowed);
+  await access.refresh();
+  expect(allowedAgain).toHaveBeenCalledOnce();
+});
+
+it('reads at once after the server refuses a CRM read, inside the half minute, sharing a read under way', async () => {
+  const { access, fetchAccess } = authority();
+  access.setSession('viewer');
+  await vi.waitFor(() => expect(access.state()).toBe('allowed'));
+  expect(fetchAccess).toHaveBeenCalledOnce();
+
+  let answer: (access: CrmMemberAccessResponse) => void = () => {};
+  fetchAccess.mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      })
+  );
+  const first = access.readAfterRefusal();
+  const second = access.readAfterRefusal();
+  expect(fetchAccess).toHaveBeenCalledTimes(2);
+  answer(denied);
+  await Promise.all([first, second]);
+  expect(access.state()).toBe('denied');
+});
+
+it('tells listeners once when a denial, then a failed read, then an allowed answer arrive', async () => {
+  const { access, fetchAccess } = authority();
+  const allowedAgain = vi.fn();
+  access.onAllowedAgain(allowedAgain);
+  fetchAccess.mockResolvedValue(denied);
+  access.setSession('viewer');
+  await vi.waitFor(() => expect(access.state()).toBe('denied'));
+  fetchAccess.mockRejectedValue(new TypeError('offline'));
+  await expect(access.refresh()).rejects.toThrow('offline');
+  expect(access.state()).toBe('denied');
+  fetchAccess.mockResolvedValue(allowed);
+  await access.refresh();
+  expect(allowedAgain).toHaveBeenCalledOnce();
+});
+
+it('tells no listener when a denied account signs out and an allowed one signs in', async () => {
+  const { access, fetchAccess } = authority();
+  const allowedAgain = vi.fn();
+  access.onAllowedAgain(allowedAgain);
+  fetchAccess.mockResolvedValue(denied);
+  access.setSession('denied-viewer');
+  await vi.waitFor(() => expect(access.state()).toBe('denied'));
+  fetchAccess.mockResolvedValue(allowed);
+  access.setSession('allowed-viewer');
+  await vi.waitFor(() => expect(access.state()).toBe('allowed'));
+  expect(allowedAgain).not.toHaveBeenCalled();
+});

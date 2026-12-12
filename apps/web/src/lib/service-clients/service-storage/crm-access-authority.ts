@@ -53,6 +53,7 @@ export function createCrmAccessAuthority(options: Options) {
   let stop: (() => void) | undefined;
   let loginEpoch = 0;
   let rememberedAt = 0;
+  const allowedAgain = new Set<() => void>();
 
   function apply(
     target: QueryObserver<CrmMemberAccessResponse>,
@@ -67,6 +68,7 @@ export function createCrmAccessAuthority(options: Options) {
       // A remembered answer opens CRM at once, and stays while reads fail as
       // the mirrored policy did, but proves nothing until read.
       const read = result.dataUpdatedAt > 0;
+      const wasDenied = state() === 'denied';
       setState(denied ? 'denied' : 'allowed');
       if (denied) setProvenAccount(undefined);
       else if (read) setProvenAccount(member);
@@ -74,6 +76,7 @@ export function createCrmAccessAuthority(options: Options) {
         rememberedAt = result.dataUpdatedAt;
         options.memory?.remember(member, !denied);
       }
+      if (wasDenied && !denied) for (const listener of allowedAgain) listener();
     } else setState(result.status === 'error' ? 'error' : 'pending');
   }
 
@@ -132,6 +135,15 @@ export function createCrmAccessAuthority(options: Options) {
   // Another tab's admin change reaches this one when the person comes back.
   options.onReturn?.(recheck);
 
+  /**
+   * Read at once after the server refused a CRM read, sharing a read under
+   * way: a revoke lands there before the last answer is half a minute old.
+   * Settles once the answer is applied and never rejects.
+   */
+  async function readAfterRefusal(): Promise<void> {
+    await observer?.refetch({ cancelRefetch: false });
+  }
+
   return {
     state,
     allowed: () => state() === 'allowed',
@@ -144,6 +156,14 @@ export function createCrmAccessAuthority(options: Options) {
       await observer?.refetch({ throwOnError: true });
     },
     recheck,
+    readAfterRefusal,
+    /** Calls `listener` each time a read allows the member again after a denial. */
+    onAllowedAgain(listener: () => void) {
+      allowedAgain.add(listener);
+      return () => {
+        allowedAgain.delete(listener);
+      };
+    },
   };
 }
 

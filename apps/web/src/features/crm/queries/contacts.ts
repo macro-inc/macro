@@ -29,6 +29,7 @@ import { crmKeys } from './keys';
 import { inputCanIncludeCrmContacts } from './list-refresh';
 import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
 import { readFailedRecordAgainOnOpen } from './record-ready-gate';
+import { readRecord } from './record-refusal';
 import {
   refreshVisibilityDetails,
   showVisibilityChange,
@@ -98,8 +99,8 @@ function contactQueryOptions(deps: CrmRecordDependencies, contactId: string) {
         throw new Error('contact id is required to fetch contact');
       }
       const canCache = captureQueryAuthorization();
-      const contact = await throwOnErr(() =>
-        deps.storage.getContact({ contactId, signal })
+      const contact = await readRecord(deps, () =>
+        throwOnErr(() => deps.storage.getContact({ contactId, signal }))
       );
       // A merged contact's id answers with the contact it was merged into,
       // which its view then opens under that contact's own id.

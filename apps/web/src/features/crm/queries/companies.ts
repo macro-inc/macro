@@ -58,6 +58,7 @@ import {
   hasRecordData,
   readFailedRecordAgainOnOpen,
 } from './record-ready-gate';
+import { readRecord } from './record-refusal';
 import {
   refreshVisibilityDetails,
   showVisibilityChange,
@@ -75,8 +76,10 @@ function companyQueryOptions(deps: CrmRecordDependencies, companyId: string) {
         throw new Error('company id is required to fetch company');
       }
       const canCache = captureQueryAuthorization();
-      const company = await throwOnErr(() =>
-        deps.storage.getCompany({ companyId, includeContacts: false })
+      const company = await readRecord(deps, () =>
+        throwOnErr(() =>
+          deps.storage.getCompany({ companyId, includeContacts: false })
+        )
       );
       // A merged company's id answers with the company it was merged into,
       // which its view then opens under that company's own id.

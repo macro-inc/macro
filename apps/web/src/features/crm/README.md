@@ -18,7 +18,11 @@ keeps its sidebar tools (import, export, new list) disabled until access is allo
 and stays while reads fail, as the mirrored policy did; only `provenAllowed` waits
 for a read. Opening CRM or a record, and the no-access view (`CrmAccessFallback`)
 as it opens and on Back, call `CrmContext.recheckAccess`; returning to the window
-rechecks too, and the view's Try again reads at once.
+rechecks too, and the view's Try again reads at once. A record read refused with
+401 or 403 reads at once as well and fails only after that answer
+(`CrmRecordDependencies.onReadRefused`), and a read that allows the member again
+after a denial invalidates the TanStack queries under `crmKeys`
+(`queries/access-return.ts`).
 Settings is the exception: its Stages, Deals and Email sync sections read `accessState`
 and stay until access is denied, with a retry row after a failed check.
 Keep individually shared pipeline navigation available after CRM denial: the

@@ -90,6 +90,7 @@ import {
 import { createCrmPipelineEntries } from './pipeline-entries-adapter';
 import { createLastPipeline } from './primitives/last-pipeline';
 import { createCrmPermissions } from './primitives/team-config';
+import { readCrmAgainWhenAccessReturns } from './queries/access-return';
 import { useCrmActivityQuery } from './queries/activity';
 import { crmActivityItemMatches } from './queries/activity-options';
 import {
@@ -241,8 +242,10 @@ export function createAppCrmContext(): CrmContext {
     storage: storageServiceClient,
     feedback: toast,
     hasLiveCache: hasGraphqlCacheHost,
+    onReadRefused: crmAccessAuthority.readAfterRefusal,
   };
   keepCrmReadsCurrent(deps.client);
+  readCrmAgainWhenAccessReturns(deps.client, crmAccessAuthority.onAllowedAgain);
   const userId = useUserId();
   const multiInboxFlag = useFeatureFlag(enableCrmMultiInbox);
   const sameLinkIds = (

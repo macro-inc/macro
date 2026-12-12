@@ -108,6 +108,14 @@ returns to it. The cache owner still runs the earlier full clear for an older
 bundle that asks for it, and finishes a cleanup an earlier build began and an
 interruption left before returning cached content.
 
+A record read the server refuses with 401 or 403 reads access at once, sharing
+a read under way, and fails only once that answer is in, so a record opened
+just after a revoke stays loading and then shows no access rather than a failed
+load. A read that allows the member again after a denial marks the CRM's
+TanStack queries (keys under `crm`) stale and reads the ones on screen again, so
+views that stayed open through the denial, such as the sidebar's pipelines,
+fill again without a return to the window.
+
 An advance in an allowed member's `visibility_revision` (incremented atomically
 whenever a previously Team-visible CRM record loses team visibility, such as
 moving a Team contact under a private company or making a Team record private,
