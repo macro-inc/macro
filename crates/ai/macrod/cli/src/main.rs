@@ -53,6 +53,7 @@ mod update;
 use clap::Parser;
 use std::ffi::OsString;
 use std::io::IsTerminal as _;
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -353,8 +354,8 @@ async fn main() -> ExitCode {
             workspace,
         }) => {
             // stdout is the event protocol: logs go to stderr, like herdr-acp.
-            let _telemetry = telemetry::install(telemetry::Exporter::from_environment());
-            return match service::run(service::ServiceOptions {
+            let telemetry = telemetry::install(telemetry::Exporter::from_environment());
+            let code = match service::run(service::ServiceOptions {
                 ignore_stdin_eof,
                 config,
                 profile,
@@ -363,14 +364,23 @@ async fn main() -> ExitCode {
             })
             .await
             {
-                Ok(()) => ExitCode::SUCCESS,
+                Ok(()) => 0,
                 Err(error) => {
                     // stderr below still has it when stdout is gone too.
                     let _ = service::emit_fatal(&error);
                     eprintln!("macrod service: {error:?}");
-                    ExitCode::FAILURE
+                    1
                 }
             };
+            // Exit here rather than return: tokio serves stdin from a
+            // blocking thread, and while its read is pending the runtime
+            // never finishes dropping, so a fatal error would leave the
+            // process (and its stdout, the embedder's exit signal) open
+            // until the embedder closed stdin.
+            drop(telemetry);
+            let _ = std::io::stdout().flush();
+            let _ = std::io::stderr().flush();
+            std::process::exit(code);
         }
         #[cfg(unix)]
         Some(Command::Enroll {
