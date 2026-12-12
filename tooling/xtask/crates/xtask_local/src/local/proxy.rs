@@ -70,6 +70,9 @@ pub fn frontend_path_prefixes() -> Vec<&'static str> {
             "/ai-editing",
             "/static-file",
             "/local-storage",
+            // Identity-provider logout. The dev server forwards only this
+            // path; the proxy routes it to FusionAuth on the local stack.
+            "/oauth2/logout",
         ])
         .collect()
 }
@@ -137,6 +140,15 @@ pub(super) fn caddyfile(instance: &Instance, mode: Mode, static_frontend: bool) 
         ""
     };
     let special_routes = SPECIAL_ROUTES.replace("SYNC_ORIGIN_HEADER", sync_origin);
+    // Same flag as the compose proxy joining the `auth` network
+    // (`ModeSpec::runs_local_infra`): FusionAuth exists only on that stack.
+    // `run_dev` still navigates to the localhost:3000 placeholder, and a
+    // forwarded `/oauth2/logout` must not fall through to Vite.
+    let oauth2_route = if mode.spec().runs_local_infra {
+        oauth2_logout_route(instance, "fusionauth:9011")
+    } else {
+        OAUTH2_DEV_ROUTE.to_string()
+    };
     let computer_gateway = if mode == Mode::Local {
         format!(
             "\nhttp://:{{$COMPUTER_GATEWAY_PORT}} {{\n{}{special_routes}{static_block}}}\n",
@@ -146,7 +158,7 @@ pub(super) fn caddyfile(instance: &Instance, mode: Mode, static_frontend: bool) 
         String::new()
     };
     format!(
-        "{CADDY_HEAD}{cookie_block}{cors_block}{routes}{special_routes}{mailpit_block}{static_block}{frontend_block}{CADDY_TAIL}{preview_block}{computer_gateway}",
+        "{CADDY_HEAD}{cookie_block}{cors_block}{routes}{special_routes}{oauth2_route}{mailpit_block}{static_block}{frontend_block}{CADDY_TAIL}{preview_block}{computer_gateway}",
         routes = service_routes(mode)
     )
 }
@@ -192,52 +204,87 @@ struct CookieRewrites {
 /// bare copy would otherwise shadow the stack's own (cookie jars keep the last
 /// cookie of a name).
 fn cookie_rewrites(instance: &Instance) -> CookieRewrites {
-    let namespace = format!("macro-{}--", instance.name());
-    CookieRewrites {
-        set_cookie: vec![
-            // Every named cookie; a nameless one (no `=` before `;`) can't be
-            // prefixed and no service sets one.
-            HeaderRewrite::new("^([^=;]*)=", format!("{namespace}$1=")),
-            HeaderRewrite::new(
-                format!("^{namespace}__Host-"),
-                format!("__Host-{namespace}"),
-            ),
-            HeaderRewrite::new(
-                format!("^{namespace}__Secure-"),
-                format!("__Secure-{namespace}"),
-            ),
-        ],
-        cookie: vec![
-            // Give every cookie one `; ` in front: browsers join with `; `,
-            // other clients may not.
-            HeaderRewrite::new(";[ \\t]*", "; "),
-            HeaderRewrite::new("^[ \\t]*", "; "),
-            // Mark this instance's cookies with `;!`, which no cookie name or
-            // value can contain, dropping the prefix.
-            HeaderRewrite::new(format!("; (__Host-|__Secure-)?{namespace}"), ";!$1"),
-            // Drop every unmarked cookie, then unmark.
-            HeaderRewrite::new("(); [^;]*", "$1"),
-            HeaderRewrite::new(";!", "; "),
-            HeaderRewrite::new("()^; ", "$1"),
-        ],
-    }
+    cookie_rewrites_for(instance, false)
 }
 
-/// Render [`cookie_rewrites`] for the site block. Both directives run before
-/// any `handle`, so they cover every route, and `defer` applies the response
-/// side after `reverse_proxy` copies the upstream's headers.
-fn cookie_block(instance: &Instance) -> String {
-    let rewrites = cookie_rewrites(instance);
-    let mut block = String::from("    header {\n");
-    for HeaderRewrite { find, replace } in &rewrites.set_cookie {
-        block.push_str(&format!("        Set-Cookie \"{find}\" \"{replace}\"\n"));
+/// [`cookie_rewrites`], plus the provider session cookie. Sign-out is the only
+/// route that may see `fusionauth.*`: the provider sets it on its own port,
+/// and logout clears that exact name.
+fn logout_cookie_rewrites(instance: &Instance) -> CookieRewrites {
+    cookie_rewrites_for(instance, true)
+}
+
+fn cookie_rewrites_for(instance: &Instance, provider_session: bool) -> CookieRewrites {
+    let namespace = format!("macro-{}--", instance.name());
+    let mut set_cookie = vec![
+        // Every named cookie; a nameless one (no `=` before `;`) can't be
+        // prefixed and no service sets one.
+        HeaderRewrite::new("^([^=;]*)=", format!("{namespace}$1=")),
+        HeaderRewrite::new(
+            format!("^{namespace}__Host-"),
+            format!("__Host-{namespace}"),
+        ),
+        HeaderRewrite::new(
+            format!("^{namespace}__Secure-"),
+            format!("__Secure-{namespace}"),
+        ),
+    ];
+    let mut cookie = vec![
+        // Give every cookie one `; ` in front: browsers join with `; `,
+        // other clients may not.
+        HeaderRewrite::new(";[ \\t]*", "; "),
+        HeaderRewrite::new("^[ \\t]*", "; "),
+        // Mark this instance's cookies with `;!`, which no cookie name or
+        // value can contain, dropping the prefix.
+        HeaderRewrite::new(format!("; (__Host-|__Secure-)?{namespace}"), ";!$1"),
+    ];
+    if provider_session {
+        set_cookie.push(HeaderRewrite::new(
+            format!("^{namespace}(fusionauth\\.)"),
+            "$1",
+        ));
+        cookie.push(HeaderRewrite::new("; (fusionauth\\.[^;=]*)", ";!$1"));
     }
-    block.push_str("        defer\n    }\n");
-    for HeaderRewrite { find, replace } in &rewrites.cookie {
+    cookie.extend([
+        // Drop every unmarked cookie, then unmark.
+        HeaderRewrite::new("(); [^;]*", "$1"),
+        HeaderRewrite::new(";!", "; "),
+        HeaderRewrite::new("()^; ", "$1"),
+    ]);
+    CookieRewrites { set_cookie, cookie }
+}
+
+/// Render cookie rewrites. `matcher` limits them to routes other than
+/// `/oauth2/logout`, which has its own copy inside that handle. `defer`
+/// applies the response side after `reverse_proxy` copies upstream headers.
+fn render_cookie_directives(rewrites: &CookieRewrites, indent: &str, matcher: &str) -> String {
+    let matcher = if matcher.is_empty() {
+        String::new()
+    } else {
+        format!("{matcher} ")
+    };
+    let mut block = format!("{indent}header {matcher}{{\n");
+    for HeaderRewrite { find, replace } in &rewrites.set_cookie {
         block.push_str(&format!(
-            "    request_header Cookie \"{find}\" \"{replace}\"\n"
+            "{indent}    Set-Cookie \"{find}\" \"{replace}\"\n"
         ));
     }
+    block.push_str(&format!("{indent}    defer\n{indent}}}\n"));
+    for HeaderRewrite { find, replace } in &rewrites.cookie {
+        block.push_str(&format!(
+            "{indent}request_header {matcher}Cookie \"{find}\" \"{replace}\"\n"
+        ));
+    }
+    block
+}
+
+fn cookie_block(instance: &Instance) -> String {
+    let mut block = String::from("    @not_oauth2_logout not path /oauth2/logout\n");
+    block.push_str(&render_cookie_directives(
+        &cookie_rewrites(instance),
+        "    ",
+        "@not_oauth2_logout",
+    ));
     block
 }
 
@@ -376,6 +423,53 @@ const LOCAL_CORS: &str = r#"    @cors header Origin *
         header Access-Control-Max-Age 86400
         header Vary Origin
         respond 204
+    }
+"#;
+
+/// Paths the FusionAuth 1.62.1 logout page requests.
+///
+/// `web/templates/oauth2/logout.ftl` imports `web/templates/_helpers.ftl`.
+/// The `head` macro links `/css/font-awesome-4.7.0.min.css`,
+/// `/css/entrypoints/fusionauth-hosted.css`, `/js/prime-min-1.7.0.js`,
+/// `/js/Util.js`, `/js/oauth2/LocaleSelect.js`, and the `/images/` favicons.
+/// The `footer` macro, which logout also calls, uses `/images/footer-logo.svg`.
+/// `progressBar` is inline and adds no path. The app serves its build under
+/// `/app` and its dev public files are not in these trees, so the prefixes
+/// do not overlap a frontend route. `/oauth2/*`, `/admin/*`, and `/` are
+/// not forwarded. `/admin/single-logout` is one of the logout iframes and
+/// is not required for the session to end.
+const FUSIONAUTH_LOGOUT_ASSETS: &str = "/css /css/* /js /js/* /images /images/*";
+
+/// FusionAuth's logout page, plus the static assets that page loads. The
+/// provider session cookie is forwarded on `/oauth2/logout` only. Paths are
+/// not stripped: FusionAuth serves them at the same URL.
+fn oauth2_logout_route(instance: &Instance, upstream: &str) -> String {
+    let cookies = render_cookie_directives(&logout_cookie_rewrites(instance), "        ", "");
+    format!(
+        "    @oauth2 path /oauth2/logout\n    \
+         handle @oauth2 {{\n\
+         {cookies}        \
+         reverse_proxy {upstream} {{\n            \
+         header_up X-Forwarded-Proto {{http.request.scheme}}\n            \
+         header_up X-Forwarded-Host {{http.request.host}}\n            \
+         header_up X-Forwarded-Port {{http.request.port}}\n        \
+         }}\n    }}\n    \
+         @fusionauth_assets path {FUSIONAUTH_LOGOUT_ASSETS}\n    \
+         handle @fusionauth_assets {{\n        \
+         reverse_proxy {upstream} {{\n            \
+         header_up X-Forwarded-Proto {{http.request.scheme}}\n            \
+         header_up X-Forwarded-Host {{http.request.host}}\n            \
+         header_up X-Forwarded-Port {{http.request.port}}\n        \
+         }}\n    }}\n"
+    )
+}
+
+/// `run_dev` has no local FusionAuth. Sign-out there still uses the
+/// localhost:3000 placeholder. This answers a forwarded `/oauth2/logout` so
+/// it does not fall through to Vite.
+const OAUTH2_DEV_ROUTE: &str = r#"    @oauth2 path /oauth2/logout
+    handle @oauth2 {
+        respond 404
     }
 "#;
 
