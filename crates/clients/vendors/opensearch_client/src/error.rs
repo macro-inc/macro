@@ -33,6 +33,7 @@ pub enum OpensearchOperation {
     UpdateChatProperties,
     ReadIndexedChatMessages,
     ReadIndexedCalendarEvents,
+    ReadIndexedDocuments,
     WriteEmailDocuments,
     UpsertProject,
     UpdateProjectProperties,

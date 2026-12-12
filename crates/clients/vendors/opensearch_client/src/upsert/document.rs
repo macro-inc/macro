@@ -316,7 +316,7 @@ fn parent_only_bulk_body(args: &UpsertDocumentArgs) -> Vec<String> {
 /// (e.g. archives, media). Writes the same full-overwrite parent body as
 /// the chunked paths — `node_id`/`content` on `args` are ignored — and
 /// touches no children.
-#[tracing::instrument(skip(client))]
+#[tracing::instrument(skip_all, fields(document_id = %args.document_id))]
 pub(crate) async fn upsert_parent_document(
     client: &opensearch::OpenSearch,
     args: &UpsertDocumentArgs,
@@ -337,6 +337,15 @@ pub(crate) async fn upsert_parent_document(
     Ok(())
 }
 
+/// What a rename of an indexed document did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NameUpdate {
+    /// The index holds the document's parent and took the new name.
+    Applied,
+    /// The index holds no parent for the document, so nothing changed.
+    NotIndexed,
+}
+
 /// Update the denormalized `document_name` for an existing document.
 ///
 /// A single partial-update on the parent doc; children don't carry
@@ -346,7 +355,7 @@ pub(crate) async fn update_document_metadata(
     client: &opensearch::OpenSearch,
     document_id: &str,
     document_name: &str,
-) -> Result<()> {
+) -> Result<NameUpdate> {
     use serde_json::json;
 
     let body = json!({
@@ -375,7 +384,7 @@ pub(crate) async fn update_document_metadata(
             document_name=%document_name,
             "document metadata updated successfully"
         );
-        return Ok(());
+        return Ok(NameUpdate::Applied);
     }
 
     let body = response.text().await.map_err(|err| {
@@ -398,7 +407,7 @@ pub(crate) async fn update_document_metadata(
                 document_id=%document_id,
                 "document not indexed yet; skipping name update"
             );
-            return Ok(());
+            return Ok(NameUpdate::NotIndexed);
         }
     }
 

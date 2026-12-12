@@ -903,6 +903,7 @@ async fn process_event(
                 db,
                 opensearch_client,
                 &context.email_indexer,
+                context.full_index.as_ref(),
                 event,
                 partition,
                 offset,

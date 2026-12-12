@@ -32,4 +32,7 @@ pub(crate) struct KafkaProcessingContext {
     pub(crate) metrics: IndexMetrics,
     /// Where events whose attempts failed wait for their replay.
     pub(crate) replays: Arc<sqs_client::SQS>,
+    /// Where the full index of a document found missing from search is
+    /// queued: the search event queue, behind the backfill cap.
+    pub(crate) full_index: Arc<crate::outbound::missing_document_repair::SqsFullIndexQueue>,
 }

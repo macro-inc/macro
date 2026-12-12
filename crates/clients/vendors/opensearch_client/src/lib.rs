@@ -16,6 +16,7 @@ pub mod channel_message;
 pub mod chat;
 pub mod chat_message_repair;
 pub mod document;
+mod document_presence;
 pub mod email;
 pub mod project;
 

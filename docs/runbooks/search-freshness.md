@@ -301,6 +301,7 @@ and take `x-internal-auth-key`.
 | --- | --- | --- |
 | `macro.email` | `POST /internal/backfill/emails` | `thread_ids`, `since` |
 | `macro.documents` | `POST /internal/backfill/documents` | `updated_after`, `updated_before` |
+| `macro.documents` | `POST /internal/backfill/missing-documents` | only the live documents the index lacks; a dry run unless `"dry_run": false`; `after_document_id`, `queued_per_second` |
 | `macro.chats` | `POST /internal/backfill/chats` | `chat_ids`, `user_ids`, `updated_after`, `updated_before` |
 | `macro.channels`, `macro.messages` | gRPC `search_processing.v1.Backfill/StartChannelBackfill` (port 8446, mTLS) | `channel_ids` (1–50) |
 | `macro.calls` | `POST /internal/backfill/calls` | `call_ids`, `started_after`, `started_before` |
@@ -322,5 +323,9 @@ and take `x-internal-auth-key`.
   property deletes its row, so no window finds it.
 - Deletions are not in the source any more, so only an agent-session backfill
   by id finds them (see [Offset reset](#offset-reset)).
+- A document whose first index never landed is missed by a time window that
+  no longer covers its last update. The missing-documents backfill compares
+  every live document with the index instead, without a window: run its dry
+  run for the count, then the real run at a low `queued_per_second`.
 - Poll `GET /internal/backfill/{job_id}` until the job finishes, then search for
   a few of the entities to confirm.

@@ -50,6 +50,7 @@ pub fn router() -> Router<ApiContext> {
         .route("/documents", post(documents))
         .route("/email-attachment-status", post(email_attachment_status))
         .route("/emails", post(emails))
+        .route("/missing-documents", post(missing_documents))
         .route("/properties", post(properties))
         .route("/projects", post(projects))
         .route("/calendar-events", post(calendar_events))
@@ -164,6 +165,29 @@ async fn deleted_chat_messages(
         "deleted-chat-messages-dry-run"
     } else {
         "deleted-chat-messages"
+    };
+    spawn_backfill(
+        service,
+        jobs,
+        entity,
+        move |svc, progress, cancel| async move { svc.repair(req, progress, cancel).await },
+    )
+    .await
+}
+
+#[tracing::instrument(skip(service, jobs, _internal_authorization, req))]
+async fn missing_documents(
+    State(service): State<Arc<crate::MissingDocumentRepair>>,
+    State(jobs): State<BackfillJobs>,
+    _internal_authorization: MacroAuthorizationExtractor<AuthorizationService, InternalOnly>,
+    extract::Json(req): extract::Json<
+        crate::domain::missing_document_repair::MissingDocumentRepairRequest,
+    >,
+) -> Response {
+    let entity = if req.dry_run {
+        "missing-documents-dry-run"
+    } else {
+        "missing-documents"
     };
     spawn_backfill(
         service,

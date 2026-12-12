@@ -1,9 +1,13 @@
+use std::collections::HashSet;
+
+use opensearch_types::SearchIndex;
+
 use crate::{
-    OpensearchClient, Result, delete,
+    OpensearchClient, Result, delete, document_presence,
     retry::resend_on_lost_connection,
     upsert::{
         self,
-        document::{EmailAttachmentUpdateResult, UpsertDocumentArgs},
+        document::{EmailAttachmentUpdateResult, NameUpdate, UpsertDocumentArgs},
         properties::{IndexedProperty, PropertyUpdate},
     },
 };
@@ -19,7 +23,7 @@ impl OpensearchClient {
     }
 
     /// Upserts only the parent doc (no content chunks) into the opensearch index
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip_all, fields(document_id = %upsert_document_args.document_id), err)]
     pub async fn upsert_parent_document(
         &self,
         upsert_document_args: &UpsertDocumentArgs,
@@ -80,14 +84,34 @@ impl OpensearchClient {
         .await
     }
 
+    /// Refresh the denormalized `document_name` on an existing parent doc.
+    /// [`NameUpdate::NotIndexed`] when the index holds no parent for it.
     #[tracing::instrument(skip(self))]
     pub async fn update_document_metadata(
         &self,
         document_id: &str,
         document_name: &str,
-    ) -> Result<()> {
+    ) -> Result<NameUpdate> {
         resend_on_lost_connection(|| {
             upsert::document::update_document_metadata(&self.inner, document_id, document_name)
+        })
+        .await
+    }
+
+    /// The ids among `document_ids` whose parent the documents index holds.
+    /// Reads every shard; a partial answer is an error, never a smaller set.
+    #[tracing::instrument(
+        skip(self, document_ids),
+        fields(document_count = document_ids.len()),
+        err
+    )]
+    pub async fn indexed_document_ids(&self, document_ids: &[String]) -> Result<HashSet<String>> {
+        resend_on_lost_connection(|| {
+            document_presence::indexed_document_ids(
+                &self.inner,
+                SearchIndex::Documents.as_ref(),
+                document_ids,
+            )
         })
         .await
     }

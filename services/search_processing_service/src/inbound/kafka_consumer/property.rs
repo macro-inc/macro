@@ -12,8 +12,14 @@ use super::{
 };
 use crate::{
     EmailIndexer,
-    domain::email_index::{LeasePool, ThreadResume},
-    process::properties::{PropertyRefresh, PropertyRefreshError, process_entity_property_update},
+    domain::{
+        email_index::{LeasePool, ThreadResume},
+        missing_document_repair::FullIndexQueue,
+    },
+    process::{
+        document::{RepairTrigger, queue_missing_document},
+        properties::{PropertyRefresh, PropertyRefreshError, process_entity_property_update},
+    },
 };
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,10 +92,15 @@ impl AttemptError for PropertyRefreshError {
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each writer the handler needs is passed apart, so a test can pass its fakes"
+)]
 pub(super) async fn process_property_event(
     db: &PgPool,
     opensearch_client: &OpensearchClient,
     email_indexer: &EmailIndexer,
+    full_index: &impl FullIndexQueue,
     event: &PropertyMacroEvent,
     partition: i32,
     offset: i64,
@@ -134,6 +145,13 @@ pub(super) async fn process_property_event(
                 resume,
             )
             .await?;
+            // A document's properties ride on its parent: one the index lacks
+            // is indexed whole, properties included.
+            if refresh == PropertyRefresh::NotIndexed
+                && matches!(entity_type, EntityType::Document | EntityType::Task)
+            {
+                queue_missing_document(full_index, entity_id, RepairTrigger::PropertyEdit).await;
+            }
             Ok::<_, PropertyRefreshError>(match refresh {
                 PropertyRefresh::Written => Handled::Indexed,
                 PropertyRefresh::NotIndexed => Handled::NoIndexChange,

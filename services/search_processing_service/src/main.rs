@@ -102,6 +102,13 @@ pub type DeletedCalendarEventRepair = domain::calendar_event_repair::DeletedCale
     outbound::calendar_event_repair::PgCalendarEventRows,
 >;
 
+/// Production wiring for the missing document repair.
+pub type MissingDocumentRepair = domain::missing_document_repair::MissingDocumentRepair<
+    outbound::missing_document_repair::PgLiveDocuments,
+    outbound::missing_document_repair::OpenSearchDocumentIndex,
+    outbound::missing_document_repair::SqsFullIndexQueue,
+>;
+
 /// Resolve a read-replica macrodb URL and
 /// connect a small pool. Returns `None` when the replica URL is missing,
 /// blank. Failures
@@ -361,6 +368,16 @@ async fn run() -> anyhow::Result<()> {
         backfill_gate.clone(),
     ));
 
+    let missing_document_repair = Arc::new(MissingDocumentRepair::new(
+        outbound::missing_document_repair::PgLiveDocuments::new(backfill_db.clone()),
+        outbound::missing_document_repair::OpenSearchDocumentIndex(opensearch_client.clone()),
+        outbound::missing_document_repair::SqsFullIndexQueue::new(
+            backfill_db.clone(),
+            sqs_client.clone(),
+        ),
+        backfill_gate.clone(),
+    ));
+
     let backfill_service = Arc::new(BackfillOrchestrator::new(
         PgBackfillSource::new(backfill_db, db.clone(), config.backfill_page_sizes()?),
         SqsSearchEventPublisher::new(sqs_client.clone()),
@@ -450,6 +467,10 @@ async fn run() -> anyhow::Result<()> {
             ),
             metrics: index_metrics.clone(),
             replays: sqs_client.clone(),
+            full_index: Arc::new(outbound::missing_document_repair::SqsFullIndexQueue::new(
+                db.clone(),
+                sqs_client.clone(),
+            )),
         };
         let search_processing_context = SearchProcessingContext {
             db: db.clone(),
@@ -526,6 +547,7 @@ async fn run() -> anyhow::Result<()> {
             email_attachment_status_backfill,
             deleted_chat_message_repair,
             deleted_calendar_event_repair,
+            missing_document_repair,
             macro_event_broker,
             backfill_control,
             backfill_gate,

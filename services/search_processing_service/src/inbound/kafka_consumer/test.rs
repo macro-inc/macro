@@ -3916,6 +3916,16 @@ async fn property_write_opensearch() -> opensearch_client::OpensearchClient {
                 StatusCode::NOT_FOUND,
                 serde_json::json!({"error": {"root_cause": [error.clone()], "type": error["type"], "reason": error["reason"]}, "status": 404}),
             )
+        } else if path.starts_with("/documents/_update/") {
+            let error = serde_json::json!({
+                "type": "document_missing_exception",
+                "reason": "document missing",
+                "index": "documents",
+            });
+            (
+                StatusCode::NOT_FOUND,
+                serde_json::json!({"error": {"root_cause": [error.clone()], "type": error["type"], "reason": error["reason"]}, "status": 404}),
+            )
         } else if path == "/emails/_update_by_query" {
             (
                 StatusCode::OK,
@@ -3942,19 +3952,9 @@ async fn property_write_opensearch() -> opensearch_client::OpensearchClient {
 async fn property_writes_that_change_nothing_indexed_are_not_counted_as_indexed(
     pool: sqlx::PgPool,
 ) {
-    use super::metrics::{LAG, test::Recorded};
-    use properties_core::events::PropertyMacroEvent;
-
     let opensearch = std::sync::Arc::new(property_write_opensearch().await);
-    let email_indexer = crate::EmailIndexer::new(
-        crate::outbound::email_index_source::PgEmailIndexSource::new(pool.clone()),
-        crate::outbound::email_thread_leases::PgEmailThreadLeases::new(
-            (*pool.connect_options()).clone(),
-            2,
-        ),
-        crate::outbound::email_search::OpenSearchEmailIndex::new(opensearch.clone()),
-    );
-    let (pool, opensearch, email_indexer) = (&pool, &*opensearch, &email_indexer);
+    let email_indexer = property_email_indexer(&pool, &opensearch);
+    let full_index = RecordedFullIndexes::default();
     let thread_id = EMAIL_THREAD_ID.to_string();
     let cases = [
         (PROJECT_ID, EntityType::Project, "indexed"),
@@ -3963,59 +3963,365 @@ async fn property_writes_that_change_nothing_indexed_are_not_counted_as_indexed(
             EntityType::Project,
             "no_index_change",
         ),
+        (
+            "document-not-indexed",
+            EntityType::Document,
+            "no_index_change",
+        ),
         (thread_id.as_str(), EntityType::Thread, "no_index_change"),
         ("company-id", EntityType::Company, "ignored"),
     ];
     for (offset, (entity_id, entity_type, outcome)) in (0..).zip(cases) {
-        let recorded = Recorded::new();
-        let event =
-            PropertyMacroEvent::entity_properties_cleared(EntityPropertiesClearedMetadata {
-                entity_id: entity_id.to_string(),
-                entity_type,
-                actor_user_id: None,
-                actor: None,
-                on_behalf_of: None,
-            });
-        let mut received = attach_event_coordinates(
-            Ok::<_, EventBrokerError>(DeclaredMacroEvent::PropertyMacroEvent(event)),
-            0,
+        let outcomes = property_event_outcomes(
+            &pool,
+            &opensearch,
+            &email_indexer,
+            &full_index,
+            entity_id,
+            entity_type,
             offset,
-            tracing::Span::none(),
         )
-        .expect("attached event");
-        received.produced_at_ms = Some(Utc::now().timestamp_millis());
+        .await;
+        assert_eq!(outcomes, [outcome], "{entity_type:?} {entity_id}");
+    }
+    // Only the document the index lacks is indexed whole; a project's
+    // properties wait for its next index.
+    assert_eq!(
+        full_index.batches.lock().unwrap().clone(),
+        [vec!["document-not-indexed".to_owned()]]
+    );
+}
 
-        process_received(
-            &recorded.metrics,
-            &received,
-            &UnreachableReplays,
-            |received| async move {
-                let DeclaredMacroEvent::PropertyMacroEvent(event) = &received.event else {
-                    unreachable!("a property event");
-                };
-                property::process_property_event(
-                    pool,
-                    opensearch,
-                    email_indexer,
-                    event,
-                    received.partition,
-                    received.offset,
-                    &Attempts::Once,
-                )
-                .await
-            },
+/// The repair rides on a property event whose own work is done, so a queue
+/// that refuses or fails the full index leaves the event handled, not failed.
+#[sqlx::test(migrations = "../../crates/macro_db/macro_db_client/migrations")]
+async fn a_repair_that_cannot_queue_leaves_the_property_event_handled(pool: sqlx::PgPool) {
+    let opensearch = std::sync::Arc::new(property_write_opensearch().await);
+    let email_indexer = property_email_indexer(&pool, &opensearch);
+    for (offset, answer) in (0..).zip([QueueAnswer::Refuse, QueueAnswer::Fail]) {
+        let full_index = RecordedFullIndexes {
+            answer,
+            ..RecordedFullIndexes::default()
+        };
+
+        let outcomes = property_event_outcomes(
+            &pool,
+            &opensearch,
+            &email_indexer,
+            &full_index,
+            "document-not-indexed",
+            EntityType::Document,
+            offset,
         )
         .await;
 
-        assert_eq!(
-            recorded
-                .points(LAG)
-                .iter()
-                .map(|point| point.tags["outcome"].as_str())
-                .collect::<Vec<_>>(),
-            [outcome],
-            "{entity_type:?} {entity_id}"
-        );
+        assert_eq!(outcomes, ["no_index_change"], "{answer:?}");
+        assert_eq!(full_index.batches.lock().unwrap().len(), 1, "{answer:?}");
+    }
+}
+
+/// A task created through the API has an empty stored file and no copy in the
+/// sync service, so a full index finds nothing to write. It is indexed by
+/// name only, so its first edit's repair converges: the next edit finds its
+/// parent and queues nothing.
+#[sqlx::test(
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    fixtures(path = "../../../fixtures", scripts("api_created_empty_task"))
+)]
+async fn an_empty_task_indexed_by_name_is_not_queued_again(pool: sqlx::PgPool) {
+    const TASK_ID: &str = "empty-task";
+    let (endpoint, index) = empty_document_storage().await;
+    let opensearch = std::sync::Arc::new(
+        opensearch_client::OpensearchClient::new(endpoint.clone(), String::new(), String::new())
+            .unwrap(),
+    );
+    let email_indexer = property_email_indexer(&pool, &opensearch);
+    let full_index = RecordedFullIndexes::default();
+
+    let first = property_event_outcomes(
+        &pool,
+        &opensearch,
+        &email_indexer,
+        &full_index,
+        TASK_ID,
+        EntityType::Task,
+        0,
+    )
+    .await;
+    assert_eq!(first, ["no_index_change"]);
+
+    crate::process::document::process_extract_sync_message(
+        &opensearch,
+        &pool,
+        &empty_document_s3(&endpoint),
+        "document-storage",
+        &lexical_client::LexicalClient::new(EMPTY_DOCUMENT_LEXICAL_KEY.to_owned(), endpoint),
+        &crate::outbound::live_word::LiveWordReader::new(
+            "http://127.0.0.1:9".to_owned(),
+            "test-key".to_owned(),
+        )
+        .unwrap(),
+        &sqs_client::search::document::SearchExtractorMessage {
+            user_id: String::new(),
+            document_id: TASK_ID.to_owned(),
+            file_type: FileType::Md,
+            document_version_id: None,
+            index_override: None,
+        },
+    )
+    .await
+    .expect("the full index");
+    {
+        let index = index.lock().unwrap();
+        assert_eq!(index.parents, [TASK_ID.to_owned()].into());
+        assert_eq!(index.chunks, 0);
+    }
+
+    let second = property_event_outcomes(
+        &pool,
+        &opensearch,
+        &email_indexer,
+        &full_index,
+        TASK_ID,
+        EntityType::Task,
+        1,
+    )
+    .await;
+    assert_eq!(second, ["indexed"]);
+    assert_eq!(
+        full_index.batches.lock().unwrap().clone(),
+        [vec![TASK_ID.to_owned()]]
+    );
+}
+
+const EMPTY_DOCUMENT_LEXICAL_KEY: &str = "search-processing-test";
+
+/// What the fake documents index holds.
+#[derive(Default)]
+struct HeldDocuments {
+    parents: std::collections::HashSet<String>,
+    chunks: usize,
+}
+
+/// Stands in for S3, the lexical service and the documents index for a
+/// document created through the API: every stored file is empty, the sync
+/// service holds no copy of anything, and the index holds what bulk writes
+/// put there, so an update finds a parent only once one was written.
+async fn empty_document_storage() -> (String, Arc<Mutex<HeldDocuments>>) {
+    use axum::{
+        Json,
+        body::Bytes,
+        http::{HeaderMap, Method, StatusCode, Uri},
+        response::IntoResponse,
+    };
+
+    let index = Arc::new(Mutex::new(HeldDocuments::default()));
+    let held = index.clone();
+    let app = axum::Router::new().fallback(
+        move |method: Method, uri: Uri, headers: HeaderMap, body: Bytes| {
+            let held = held.clone();
+            async move {
+                if headers
+                    .get("x-internal-auth-key")
+                    .is_some_and(|key| key == EMPTY_DOCUMENT_LEXICAL_KEY)
+                {
+                    return (
+                        StatusCode::NOT_FOUND,
+                        r#"{"error":true,"message":"Document not found"}"#,
+                    )
+                        .into_response();
+                }
+                let path = uri.path();
+                if method == Method::GET {
+                    return Bytes::new().into_response();
+                }
+                if path.ends_with("/_bulk") {
+                    let lines: Vec<serde_json::Value> = String::from_utf8_lossy(&body)
+                        .lines()
+                        .map(|line| serde_json::from_str(line).unwrap())
+                        .collect();
+                    let mut held = held.lock().unwrap();
+                    for pair in lines.chunks(2) {
+                        if pair[1]["document_relation"] == "document" {
+                            held.parents
+                                .insert(pair[0]["index"]["_id"].as_str().unwrap().to_owned());
+                        } else {
+                            held.chunks += 1;
+                        }
+                    }
+                    let items: Vec<serde_json::Value> = lines
+                        .chunks(2)
+                        .map(|_| serde_json::json!({ "index": { "status": 201 } }))
+                        .collect();
+                    return Json(serde_json::json!({ "errors": false, "items": items }))
+                        .into_response();
+                }
+                if path.ends_with("/_delete_by_query") {
+                    return Json(serde_json::json!({ "deleted": 0 })).into_response();
+                }
+                if let Some(id) = path.strip_prefix("/documents/_update/") {
+                    if held.lock().unwrap().parents.contains(id) {
+                        return Json(serde_json::json!({
+                            "_index": "documents",
+                            "_id": id,
+                            "result": "updated",
+                        }))
+                        .into_response();
+                    }
+                    let error = serde_json::json!({
+                        "type": "document_missing_exception",
+                        "reason": "document missing",
+                        "index": "documents",
+                    });
+                    return (
+                        StatusCode::NOT_FOUND,
+                        Json(serde_json::json!({
+                            "error": {"root_cause": [error.clone()], "type": error["type"], "reason": error["reason"]},
+                            "status": 404,
+                        })),
+                    )
+                        .into_response();
+                }
+                (
+                    StatusCode::INTERNAL_SERVER_ERROR,
+                    format!("unexpected request {method} {path}"),
+                )
+                    .into_response()
+            }
+        },
+    );
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (endpoint, index)
+}
+
+fn empty_document_s3(endpoint: &str) -> s3_client::S3 {
+    use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region, retry::RetryConfig};
+
+    s3_client::S3::new(aws_sdk_s3::Client::from_conf(
+        aws_sdk_s3::Config::builder()
+            .behavior_version(BehaviorVersion::latest())
+            .region(Region::new("us-east-1"))
+            .credentials_provider(Credentials::new("test", "test", None, None, "test"))
+            .endpoint_url(endpoint)
+            .force_path_style(true)
+            .retry_config(RetryConfig::disabled())
+            .build(),
+    ))
+}
+
+fn property_email_indexer(
+    pool: &sqlx::PgPool,
+    opensearch: &std::sync::Arc<opensearch_client::OpensearchClient>,
+) -> crate::EmailIndexer {
+    crate::EmailIndexer::new(
+        crate::outbound::email_index_source::PgEmailIndexSource::new(pool.clone()),
+        crate::outbound::email_thread_leases::PgEmailThreadLeases::new(
+            (*pool.connect_options()).clone(),
+            2,
+        ),
+        crate::outbound::email_search::OpenSearchEmailIndex::new(opensearch.clone()),
+    )
+}
+
+/// The `outcome` tags a cleared-properties event for one entity records.
+async fn property_event_outcomes(
+    pool: &sqlx::PgPool,
+    opensearch: &opensearch_client::OpensearchClient,
+    email_indexer: &crate::EmailIndexer,
+    full_index: &RecordedFullIndexes,
+    entity_id: &str,
+    entity_type: EntityType,
+    offset: i64,
+) -> Vec<String> {
+    use super::metrics::{LAG, test::Recorded};
+    use properties_core::events::PropertyMacroEvent;
+
+    let recorded = Recorded::new();
+    let event = PropertyMacroEvent::entity_properties_cleared(EntityPropertiesClearedMetadata {
+        entity_id: entity_id.to_string(),
+        entity_type,
+        actor_user_id: None,
+        actor: None,
+        on_behalf_of: None,
+    });
+    let mut received = attach_event_coordinates(
+        Ok::<_, EventBrokerError>(DeclaredMacroEvent::PropertyMacroEvent(event)),
+        0,
+        offset,
+        tracing::Span::none(),
+    )
+    .expect("attached event");
+    received.produced_at_ms = Some(Utc::now().timestamp_millis());
+
+    process_received(
+        &recorded.metrics,
+        &received,
+        &UnreachableReplays,
+        |received| async move {
+            let DeclaredMacroEvent::PropertyMacroEvent(event) = &received.event else {
+                unreachable!("a property event");
+            };
+            property::process_property_event(
+                pool,
+                opensearch,
+                email_indexer,
+                full_index,
+                event,
+                received.partition,
+                received.offset,
+                &Attempts::Once,
+            )
+            .await
+        },
+    )
+    .await;
+
+    recorded
+        .points(LAG)
+        .iter()
+        .map(|point| point.tags["outcome"].clone())
+        .collect()
+}
+
+/// How a fake search event queue answers a batch of full indexes.
+#[derive(Debug, Default, Clone, Copy)]
+enum QueueAnswer {
+    /// Takes every one.
+    #[default]
+    Take,
+    /// Refuses every one.
+    Refuse,
+    /// Fails the whole request.
+    Fail,
+}
+
+/// Records each batch of documents it is asked to index whole.
+#[derive(Default)]
+struct RecordedFullIndexes {
+    batches: std::sync::Mutex<Vec<Vec<String>>>,
+    answer: QueueAnswer,
+}
+
+impl crate::domain::missing_document_repair::FullIndexQueue for RecordedFullIndexes {
+    async fn queue(
+        &self,
+        document_ids: &[String],
+    ) -> Result<crate::domain::missing_document_repair::QueuedFullIndexes, rootcause::Report> {
+        self.batches.lock().unwrap().push(document_ids.to_vec());
+        let all = document_ids.len();
+        match self.answer {
+            QueueAnswer::Take => Ok(crate::domain::missing_document_repair::QueuedFullIndexes {
+                queued: all,
+                ..Default::default()
+            }),
+            QueueAnswer::Refuse => Ok(crate::domain::missing_document_repair::QueuedFullIndexes {
+                not_queued: all,
+                ..Default::default()
+            }),
+            QueueAnswer::Fail => Err(rootcause::report!("the search event queue is unreachable")),
+        }
     }
 }
 

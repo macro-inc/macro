@@ -184,7 +184,13 @@ async fn process_document_index_action(
             .await
         }
         DocumentIndexAction::RefreshName => {
-            process_update_name_message(opensearch_client, &context.db, document_id).await
+            process_update_name_message(
+                opensearch_client,
+                &context.db,
+                context.full_index.as_ref(),
+                document_id,
+            )
+            .await
         }
         DocumentIndexAction::Remove => process_remove_message(opensearch_client, document_id).await,
         DocumentIndexAction::ReleaseEmailAttachments { document_ids } => {

@@ -16,6 +16,7 @@ pub mod email_attachment_status;
 pub mod email_index;
 pub mod fence;
 pub mod jobs;
+pub mod missing_document_repair;
 pub mod models;
 pub mod ports;
 pub mod service;

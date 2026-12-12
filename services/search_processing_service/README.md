@@ -282,6 +282,7 @@ backfills moved to the mTLS gRPC API above). They return `202 Accepted` with `{"
 | Email attachment status | `POST /internal/backfill/email-attachment-status` | `{"after_document_id": "<cursor>", "page_size": 500, "docs_per_second": 100}` — `{}` = every document linked to an email attachment, updated directly; see below |
 | Deleted chat messages | `POST /internal/backfill/deleted-chat-messages` | `{"dry_run": false, "after_message_id": "<cursor>", "page_size": 500, "messages_per_second": 1000}` — `{}` = a dry run over every indexed chat message; see below |
 | Deleted calendar events | `POST /internal/backfill/deleted-calendar-events` | `{"dry_run": false, "after_event_id": "<cursor>", "page_size": 500, "events_per_second": 1000}` — `{}` = a dry run over every indexed calendar event; see below |
+| Missing documents | `POST /internal/backfill/missing-documents` | `{"dry_run": false, "after_document_id": "<cursor>", "page_size": 500, "documents_per_second": 1000, "queued_per_second": 20}` — `{}` = a dry run over every live document; see below |
 
 ### Properties
 
@@ -312,7 +313,7 @@ While a worker processes a message it hides it again every 30 seconds for anothe
 
 ### Backfill cap and pause
 
-Every backfill in a task shares one cap on the work it has in flight, `BACKFILL_MAX_IN_FLIGHT` (default 20). Each wait is for a single unit, so the semaphore serves the queue workers and the direct backfills in arrival order. An SQS worker waits for one unit, takes whatever else is free up to `QUEUE_MAX_MESSAGES`, receives at most that many messages with a 2-second wait, and gives back the units it got no message for; each message keeps one unit until it is processed. A worker that finds the queue empty holds nothing and asks again after the rest of the queue's long-poll wait, so after a quiet spell the first new message can wait up to about 18 seconds to be picked up. Direct backfills (agent sessions, properties, email attachment status, deleted chat messages) take one unit per write or page. The cap is per task, so the service-wide limit is the cap times the running task count. Everything on the search event queue passes the gate, including the user-profile removals an account deletion sends, the thread batches email-service sends when a Gmail label is renamed (`EmailThreadBatchMessage`, held back a minute so they read the new name) and the replays of live events whose attempts failed; the Kafka consumer itself does not. A pause therefore also holds those batches and replays, which stay on the queue until it lifts.
+Every backfill in a task shares one cap on the work it has in flight, `BACKFILL_MAX_IN_FLIGHT` (default 20). Each wait is for a single unit, so the semaphore serves the queue workers and the direct backfills in arrival order. An SQS worker waits for one unit, takes whatever else is free up to `QUEUE_MAX_MESSAGES`, receives at most that many messages with a 2-second wait, and gives back the units it got no message for; each message keeps one unit until it is processed. A worker that finds the queue empty holds nothing and asks again after the rest of the queue's long-poll wait, so after a quiet spell the first new message can wait up to about 18 seconds to be picked up. Direct backfills (agent sessions, properties, email attachment status, deleted chat messages, missing documents) take one unit per write or page. The cap is per task, so the service-wide limit is the cap times the running task count. Everything on the search event queue passes the gate, including the user-profile removals an account deletion sends, the thread batches email-service sends when a Gmail label is renamed (`EmailThreadBatchMessage`, held back a minute so they read the new name) and the replays of live events whose attempts failed; the Kafka consumer itself does not. A pause therefore also holds those batches and replays, which stay on the queue until it lifts.
 
 `PUT /internal/backfill/pause` with `{"paused": true}` pauses every backfill in every task, and `{"paused": false}` resumes them; `GET /internal/backfill/pause` reads the switch. It is one item (`control:backfills`) in the backfill jobs table. A task reads it before it starts its workers (giving up after 5 seconds and starting unpaused) and then 10 seconds after each read (a read that takes over 5 seconds is abandoned and keeps the last state), so a change takes effect within about 15 seconds. While paused, SQS workers take no messages, which wait on the queue (they still expire after its retention, 4 days by default); backfills that enqueue stop between pages; direct backfills wait before their next write; and a cancel or shutdown still ends a paused job. Work already admitted finishes. A paused backfill job still reports `running`. A task that cannot read the switch keeps the state it last read.
 
@@ -421,6 +422,57 @@ finished `entity_id`). Each page emits a `search.deleted_calendar_events.page`
 span and logs `gone_sample` (up to 10 orphan event UUIDs) at `info` when orphans
 are found. Resume a stopped or cancelled run from `{"dry_run": false,
 "after_event_id": "<cursor>"}`.
+
+### Missing documents
+
+A document reaches search when its upload is indexed, and when that index
+never lands no later event adds it: a PDF is indexed only from the version it
+is served from, so a new version's event changes nothing, and a rename or
+property edit only updates a parent the index already holds. Such a document
+cannot be found by its name.
+
+The live path now repairs a document it finds missing. A rename or a property
+edit of a document or task whose parent is missing queues a full index on the
+search event queue, the documents backfill's lane, behind the backfill cap,
+never on the Kafka lanes. A document created in the last 15 minutes is not
+queued: its first index may still be on its way. A PDF's new version, when the
+PDF has no parent, indexes the version the PDF is served from in its place.
+A full index that finds no text to write indexes the document by name only,
+like a canvas: an empty stored file (a task or note created through the API
+and never opened, whose sync service holds no copy) or content with no text.
+The repair then converges: the next edit finds the parent and queues nothing.
+An empty stored file leaves any chunks in place, since a document edited in
+the app keeps its body in the sync service, not in that file.
+Each repair is a `search.document_repair` span with `trigger` (`rename`,
+`property_edit`, `new_pdf_version`) and `outcome`. A repair that fails (a
+refused message, an index that cannot answer) logs a warning and records its
+outcome, and the event it rides on still succeeds: that event's own work is
+done, and this job finds what the repair left.
+
+This job finds the rest. It walks the live documents with content
+(`contentState` `ready`, a file type, unchanged for 15 minutes) in id order on
+the backfill replica, asks the `documents` index which of each page it holds a
+parent for (a read of every shard; a partial answer stops the job), and queues
+a full index of the others, as the documents backfill sends them. Like the
+other repairs it is a dry run unless the body says `"dry_run": false` (entity
+`missing-documents-dry-run` vs `missing-documents`); a dry run counts and
+queues nothing. The status poll reports `enqueued` (live documents read),
+`missing` (documents the index lacks), `updated` (full indexes queued, 0 in a
+dry run), `not_queued` and `cursor`, the last document id it finished. Each
+page's `search.missing_documents.page` span records `missing_by_type` (as
+`pdf:3,docx:1`), `missing_sample` (up to 10 ids), `queued`, `not_queued` and
+`skipped` (trashed or new since the page was read, or without a version to
+index), and a page with missing documents also logs one `info` event with the
+same counts, since traces keep few pages.
+
+It reads at most `documents_per_second` (default 1000) documents a second and
+queues at most `queued_per_second` (default 20) full indexes a second, in pages
+of `page_size` (default 500, at most 1000). Each queued full index costs a
+queue worker a download and a parse under the backfill cap, so keep the queue
+pace low while other backfills run. Resume a stopped, failed or cancelled job
+with `{"dry_run": false, "after_document_id": "<cursor>"}`. A document whose
+full index finds nothing to write (empty content) stays missing and is queued
+again by the next run.
 
 ### Against dev (deployed service)
 

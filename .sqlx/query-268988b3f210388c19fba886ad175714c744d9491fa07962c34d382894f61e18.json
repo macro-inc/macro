@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT d.id, d.\"fileType\" AS \"file_type!\"\n            FROM \"Document\" d\n            WHERE d.\"deletedAt\" IS NULL\n              AND d.id > $1\n              AND d.\"fileType\" IS NOT NULL\n              AND d.\"contentState\" = 'ready'\n              AND d.\"updatedAt\" < (now() AT TIME ZONE 'UTC') - interval '15 minutes'\n            ORDER BY d.id\n            LIMIT $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "file_type!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "268988b3f210388c19fba886ad175714c744d9491fa07962c34d382894f61e18"
+}

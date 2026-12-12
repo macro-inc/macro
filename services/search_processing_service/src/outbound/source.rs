@@ -6,7 +6,7 @@ use messages_core::channel_message_search::{
 };
 use messages_outbound::pg_channel_message_search::PgChannelMessageSearch;
 use properties_types::EntityType;
-use shared_types::document::FileType;
+use shared_types::document::{BackfillSearchDocumentInformation, FileType};
 use sqlx::PgPool;
 use sqs_client::search::{
     SearchQueueMessage, calendar_event::UpsertCalendarEvent, call::CallRecordMessage,
@@ -34,6 +34,21 @@ const DEFAULT_EMAIL_BATCH_SIZE: usize = 50;
 /// value rather than a config knob: property rows are few and each entity is
 /// reindexed directly.
 const PROPERTIES_PAGE_SIZE: usize = 5000;
+
+/// The search event queue message that indexes a document whole, as the
+/// documents backfill sends it.
+pub(crate) fn full_index_message(
+    document: &BackfillSearchDocumentInformation,
+    index_override: Option<String>,
+) -> SearchQueueMessage {
+    let mut message: sqs_client::search::document::SearchExtractorMessage = document.into();
+    message.index_override = index_override;
+    if document.file_type == FileType::Md {
+        SearchQueueMessage::ExtractSync(message)
+    } else {
+        SearchQueueMessage::ExtractDocumentText(message)
+    }
+}
 
 /// Postgres-backed [`BackfillSource`]. Global scans may use a replica, but
 /// explicit channel scopes use the primary to include just-committed imports.
@@ -286,15 +301,7 @@ impl BackfillSource for PgBackfillSource {
         let rows_consumed = batch.len();
         let messages: Vec<SearchQueueMessage> = batch
             .iter()
-            .map(|d| {
-                let mut msg: sqs_client::search::document::SearchExtractorMessage = d.into();
-                msg.index_override.clone_from(&req.index_override);
-                if d.file_type == FileType::Md {
-                    SearchQueueMessage::ExtractSync(msg)
-                } else {
-                    SearchQueueMessage::ExtractDocumentText(msg)
-                }
-            })
+            .map(|d| full_index_message(d, req.index_override.clone()))
             .collect();
 
         Ok((

@@ -1,6 +1,9 @@
 use anyhow::Context;
-use opensearch_client::OpensearchClient;
+use opensearch_client::{OpensearchClient, upsert::document::NameUpdate};
 use sqs_client::search::document::SearchExtractorMessage;
+use tracing::field::Empty;
+
+use crate::domain::missing_document_repair::FullIndexQueue;
 
 mod document_info;
 mod raw_document;
@@ -14,15 +17,66 @@ pub async fn process_remove_message(
     Ok(())
 }
 
+/// Why a document the index holds no record of is indexed whole.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum RepairTrigger {
+    /// A rename found no parent to rename.
+    Rename,
+    /// A property edit found no parent to write the properties to.
+    PropertyEdit,
+    /// A PDF's new version, which search does not index, arrived for a PDF
+    /// whose served version never reached the index.
+    NewPdfVersion,
+}
+
+/// Queue a full index of a document an update found missing from the index,
+/// on the search event queue the documents backfill uses. Its first index
+/// never landed, and no later event would add it. A failed repair is logged,
+/// never the failure of the event it rides on: that event's own work is done,
+/// and the missing-documents backfill finds what the repair could not queue.
+#[tracing::instrument(
+    name = "search.document_repair",
+    skip(queue),
+    fields(trigger = <&'static str>::from(trigger), outcome = Empty)
+)]
+pub async fn queue_missing_document(
+    queue: &impl FullIndexQueue,
+    document_id: &str,
+    trigger: RepairTrigger,
+) {
+    let span = tracing::Span::current();
+    match queue.queue(&[document_id.to_owned()]).await {
+        Ok(queued) if queued.not_queued > 0 => {
+            span.record("outcome", "not_queued");
+            tracing::warn!("the search event queue refused the full index of a missing document");
+        }
+        Ok(queued) if queued.queued > 0 => {
+            span.record("outcome", "queued");
+        }
+        Ok(_) => {
+            span.record("outcome", "skipped");
+        }
+        Err(error) => {
+            span.record("outcome", "failed");
+            tracing::warn!(
+                ?error,
+                "could not queue the full index of a missing document"
+            );
+        }
+    }
+}
+
 /// Refresh the denormalized `document_name` on the parent doc after a rename.
 /// The DB is the source of truth for the name, so it is fetched here rather
 /// than carried on the message — this converges to the latest name even if
 /// renames are processed out of order. A missing or soft-deleted document is a
-/// no-op: the remove path owns deletions, and a not-yet-indexed doc will pick
-/// up its name on its first full index.
+/// no-op: the remove path owns deletions. A live document the index holds no
+/// parent for is queued for a full index, which carries its name.
 pub async fn process_update_name_message(
     opensearch_client: &OpensearchClient,
     db: &sqlx::Pool<sqlx::Postgres>,
+    full_index: &impl FullIndexQueue,
     document_id: &str,
 ) -> anyhow::Result<()> {
     let document = match macro_db_client::document::get_basic_document(db, document_id).await {
@@ -45,10 +99,13 @@ pub async fn process_update_name_message(
         return Ok(());
     }
 
-    opensearch_client
+    let update = opensearch_client
         .update_document_metadata(document_id, &document.document_name)
         .await
         .context("failed to update document name in search index")?;
+    if update == NameUpdate::NotIndexed {
+        queue_missing_document(full_index, document_id, RepairTrigger::Rename).await;
+    }
 
     Ok(())
 }
