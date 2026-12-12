@@ -546,6 +546,8 @@ type PrivacySettingsProps = {
   onOpenThread?: () => void;
   /** Called before an archived company opens, so a host dialog can step aside. */
   onOpenCompany?: () => void;
+  /** Called before the share flow's Review opens the blocked domains, so a host dialog can step aside. */
+  onReviewBlocked?: () => void;
   renderOverview?: (content: JSX.Element) => JSX.Element;
   /** Keeps the open page and an unsaved rules edit across a remount. */
   place?: SettingsPlace;
@@ -776,6 +778,7 @@ function SelectiveEmailPrivacy(
         start={share()?.start ?? 'pick'}
         linkId={share()?.linkId}
         onDone={() => go('overview')}
+        onReview={props.onReviewBlocked}
       />
     </>
   );
@@ -1098,6 +1101,10 @@ export function CrmEmailPrivacyDialog(props: {
                   onConnectEmail={() => props.onOpenChange(false)}
                   onOpenThread={() => props.onOpenChange(false)}
                   onOpenCompany={() => props.onOpenChange(false)}
+                  onReviewBlocked={() => {
+                    dialog.handOffFocus();
+                    props.onOpenChange(false);
+                  }}
                   changeOpensShare
                 />
               </SettingsSections>

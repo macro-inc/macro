@@ -56635,7 +56635,13 @@
       "EmailCorrespondents": {
         "type": "object",
         "description": "Ranked recent correspondents of one mailbox.",
-        "required": ["link_id", "since", "domains", "total_domains"],
+        "required": [
+          "link_id",
+          "since",
+          "domains",
+          "total_domains",
+          "internal_domains"
+        ],
         "properties": {
           "domains": {
             "type": "array",
@@ -56643,6 +56649,13 @@
               "$ref": "#/components/schemas/EmailCorrespondentDomain"
             },
             "description": "Two-way, then they wrote, then you wrote, then automated; newest first in each."
+          },
+          "internal_domains": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The mailbox's own domain and the team's mailbox domains, personal\nproviders aside: colleagues, left out of the list, and of any search\noffered beside it."
           },
           "link_id": {
             "type": "string",

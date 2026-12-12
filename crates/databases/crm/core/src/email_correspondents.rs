@@ -8,7 +8,7 @@ use super::{
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use std::{
-    collections::{HashMap, HashSet},
+    collections::{BTreeSet, HashMap, HashSet},
     time::{Duration, Instant},
 };
 use subsequence_match::ranking::is_automated_recipient;
@@ -96,6 +96,10 @@ pub struct EmailCorrespondents {
     pub domains: Vec<EmailCorrespondentDomain>,
     /// Domains found before the cap.
     pub total_domains: u32,
+    /// The mailbox's own domain and the team's mailbox domains, personal
+    /// providers aside: colleagues, left out of the list, and of any search
+    /// offered beside it.
+    pub internal_domains: Vec<String>,
 }
 
 /// What to read: the authorized mailbox and its owner's exclusions.
@@ -184,6 +188,25 @@ fn at_or_under(domain: &str, parents: &HashSet<String>) -> bool {
     .any(|suffix| parents.contains(suffix))
 }
 
+/// The read mailbox's domain and the team's mailbox domains, lowercased,
+/// sorted and deduplicated, without personal providers, whose people are not
+/// colleagues: the domains [`group_correspondents`] leaves out as internal.
+pub fn internal_domains(scan: &CorrespondentScan, mailbox_email: &str) -> Vec<String> {
+    let mailbox_domain = mailbox_email
+        .trim()
+        .split_once('@')
+        .map(|(_, domain)| domain.to_owned());
+    let domains: BTreeSet<String> = scan
+        .internal_domains
+        .iter()
+        .cloned()
+        .chain(mailbox_domain)
+        .map(|domain| domain.trim().to_ascii_lowercase())
+        .filter(|domain| !domain.is_empty() && !is_personal_email_domain(domain))
+        .collect();
+    domains.into_iter().collect()
+}
+
 /// Group facts by domain, leaving out the owner's own addresses, the read
 /// mailbox's domain, personal providers, the team's mailbox domains, blocked
 /// domains and domains a Domain rule could not name, and classify each domain.
@@ -200,16 +223,14 @@ pub fn group_correspondents(
         .map(|address| address.trim().to_ascii_lowercase())
         .chain([mailbox_email.clone()])
         .collect();
-    let mailbox_domain = mailbox_email
-        .split_once('@')
-        .map(|(_, domain)| domain.to_owned());
-    let excluded: HashSet<String> = scan
-        .internal_domains
+    let blocked = scan
+        .blocked_domains
         .iter()
-        .chain(&scan.blocked_domains)
         .map(|domain| domain.trim().to_ascii_lowercase())
-        .chain(mailbox_domain)
-        .filter(|domain| !domain.is_empty() && !is_personal_email_domain(domain))
+        .filter(|domain| !domain.is_empty() && !is_personal_email_domain(domain));
+    let excluded: HashSet<String> = internal_domains(&scan, &mailbox_email)
+        .into_iter()
+        .chain(blocked)
         .collect();
     let mut by_address: HashMap<String, CorrespondentFact> = HashMap::new();
     for fact in scan.facts {
@@ -348,6 +369,7 @@ pub fn rank_correspondents(
     bulk: &HashSet<Uuid>,
     link_id: Uuid,
     since: DateTime<Utc>,
+    internal_domains: Vec<String>,
 ) -> EmailCorrespondents {
     let mut domains: Vec<CorrespondentDraft> = drafts
         .into_iter()
@@ -391,5 +413,6 @@ pub fn rank_correspondents(
         since,
         domains,
         total_domains,
+        internal_domains,
     }
 }

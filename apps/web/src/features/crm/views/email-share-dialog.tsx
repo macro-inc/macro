@@ -45,6 +45,7 @@ import {
   domainOf,
   groupCheck,
   initialShareSelection,
+  isColleagueAddress,
   keepCompanyIdentity,
   matchesShareSearch,
   ruleRefused,
@@ -144,6 +145,8 @@ export function EmailShareDialog(props: {
   linkId?: string;
   /** The flow saved a change; the dialog closes either way. */
   onDone?: () => void;
+  /** Called before Review opens the blocked domains, so a host dialog can step aside. */
+  onReview?: () => void;
 }) {
   return (
     <DialogEscape open={props.open} onEscape={() => props.onOpenChange(false)}>
@@ -152,7 +155,7 @@ export function EmailShareDialog(props: {
           open={props.open}
           contentRef={dialog.contentRef}
           onOpenChange={props.onOpenChange}
-          onCloseAutoFocus={dialog.returnFocus}
+          onCloseAutoFocus={dialog.restoreFocus}
           position="center"
           visibleScrim
           class={isMobile() ? undefined : 'w-[min(640px,calc(100vw-2rem))]'}
@@ -165,6 +168,11 @@ export function EmailShareDialog(props: {
               onDone={() => {
                 props.onOpenChange(false);
                 props.onDone?.();
+              }}
+              onReview={() => {
+                dialog.handOffFocus();
+                props.onOpenChange(false);
+                props.onReview?.();
               }}
             />
           </Show>
@@ -179,8 +187,10 @@ function EmailShareFlow(props: {
   linkId?: string;
   /** Leaves the flow without a change. */
   onCancel(): void;
-  /** The flow saved a change or sent the person elsewhere. */
+  /** The flow saved a change. */
   onDone(): void;
+  /** Leaves the flow for the blocked domains. */
+  onReview(): void;
 }) {
   const context = useCrmContext();
   const flag = useFeatureFlag(enableCrmSelectiveEmailContribution);
@@ -223,7 +233,7 @@ function EmailShareFlow(props: {
   };
 
   const reviewBlocked = () => {
-    props.onCancel();
+    props.onReview();
     context.openBlockedDomains();
   };
 
@@ -499,8 +509,11 @@ function SharePicker(props: {
     return ordered().filter((company) => matchesShareSearch(company, needle));
   });
   // People the read lists show under In your list; anyone else the mail
-  // search finds shows here, also at a listed company and once ticked.
+  // search finds shows here, also at a listed company and once ticked, except
+  // colleagues and blocked domains, which the read leaves out too. It waits
+  // for the read, which names the colleagues' domains.
   const more = createMemo(() => {
+    if (read.isLoading) return [];
     const known = new Set(
       listed().flatMap((company) =>
         company.people.map((person) => person.email)
@@ -510,7 +523,12 @@ function SharePicker(props: {
     for (const suggestion of found()) {
       const email = suggestion.email.toLowerCase();
       const domain = domainOf(email);
-      if (known.has(email) || email === mailboxEmail || blocked(domain))
+      if (
+        known.has(email) ||
+        email === mailboxEmail ||
+        isColleagueAddress(email, read.data) ||
+        blocked(domain)
+      )
         continue;
       const company = byDomain.get(domain) ?? {
         domain,

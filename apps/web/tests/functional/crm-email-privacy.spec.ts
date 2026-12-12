@@ -1028,6 +1028,41 @@ test.describe('share flow', () => {
     });
   });
 
+  test('mail search leaves out colleagues at the team’s own domains', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    await shareField(page).fill('sam');
+    await expect(picker.getByText('More from your mail')).toBeVisible();
+    await expect(
+      picker.getByText('samco.example', { exact: true })
+    ).toBeVisible();
+    await expect(picker.getByText('example.com', { exact: true })).toHaveCount(
+      0
+    );
+    await expect(
+      picker.getByText('eu.branch.example', { exact: true })
+    ).toHaveCount(0);
+  });
+
+  test('mail search waits for the read that names the colleagues’ domains', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page, '&holdCorrespondents=1');
+    await shareField(page).fill('sam');
+    await expect(picker.getByText('More from your mail')).toHaveCount(0);
+    await expect(picker.getByText('example.com', { exact: true })).toHaveCount(
+      0
+    );
+    await page.getByTestId('finish-correspondents-read').dispatchEvent('click');
+    await expect(
+      picker.getByText('samco.example', { exact: true })
+    ).toBeVisible();
+    await expect(picker.getByText('example.com', { exact: true })).toHaveCount(
+      0
+    );
+  });
+
   test('a save refused because sharing changed offers Reload, which starts the picker again', async ({
     page,
   }) => {

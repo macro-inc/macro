@@ -7,7 +7,10 @@ import type { SharedMailbox } from '@app/features/crm/core/mailbox-removal';
 import { createEmailPolicySource } from '@app/features/crm/queries/email-policy';
 import { createEmailPrivacySource } from '@app/features/crm/queries/email-privacy';
 import type { RuleRewriteDependencies } from '@app/features/crm/queries/email-rule-rewrite';
-import { CrmEmailPrivacySettings } from '@app/features/crm/views/email-privacy';
+import {
+  CrmEmailPrivacyDialog,
+  CrmEmailPrivacySettings,
+} from '@app/features/crm/views/email-privacy';
 import { SharedMailboxesSection } from '@app/features/crm/views/shared/mailbox-removal';
 import { SettingsSections } from '@app/features/settings/primitives';
 import { macroLightTheme } from '@app/features/theme/themes/macro-light';
@@ -30,9 +33,9 @@ import type {
 } from '@service-storage/crm-email-privacy';
 import type { EmailPolicyView } from '@service-storage/generated/schemas';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { ImperativeDialogHost } from '@ui';
+import { Button, ImperativeDialogHost } from '@ui';
 import { ok } from 'neverthrow';
-import { type Accessor, createSignal, Suspense } from 'solid-js';
+import { type Accessor, createSignal, Show, Suspense } from 'solid-js';
 import { render } from 'solid-js/web';
 
 const params = new URLSearchParams(location.search);
@@ -69,6 +72,9 @@ const noQuickAccess: QuickAccessContextValue = {
 // A member who can't author rules, whose secondary mailbox shares by rules.
 const viewOnly = params.get('viewOnly') === '1';
 const changeOpensShare = params.get('changeOpensShare') === '1';
+// The settings open in the Email contribution settings dialog, as a record's
+// Email sharing section opens them.
+const inDialog = params.get('inDialog') === '1';
 const initialSecondaryShared =
   viewOnly || params.get('preSharedSecondary') === '1';
 const secondaryMode = viewOnly ? 'selected' : 'all';
@@ -195,6 +201,8 @@ const policiesByLink = new Map<string, EmailPolicyView>([
 
 function CrmMultiInboxFixture() {
   const [actionsLog, setActionsLog] = createSignal<string[]>([]);
+  const [contributionOpen, setContributionOpen] = createSignal(false);
+  let blockedDomainField: HTMLInputElement | undefined;
   let releaseCount: (() => void) | undefined;
   let releaseStop: (() => void) | undefined;
   const refreshLists = async () => {
@@ -366,6 +374,7 @@ function CrmMultiInboxFixture() {
         link_id: linkId ?? 'link-primary',
         since: '2026-01-01T00:00:00Z',
         total_domains: 0,
+        internal_domains: [],
       });
     },
     preview: async (_signal, linkId) => {
@@ -429,6 +438,11 @@ function CrmMultiInboxFixture() {
   const context = {
     feedback: toast,
     connectMailbox: () => setActionsLog((prev) => [...prev, 'connect_mailbox']),
+    // Settings focuses its blocked-domain field as it opens.
+    openBlockedDomains: () => {
+      setActionsLog((prev) => [...prev, 'open_blocked_domains']);
+      blockedDomainField?.focus();
+    },
     createNavigation: () => ({
       leaveDeleted: async () => {},
       splitId: undefined,
@@ -557,7 +571,20 @@ function CrmMultiInboxFixture() {
       >
         <div class="mx-auto max-w-2xl">
           <SettingsSections>
-            <CrmEmailPrivacySettings changeOpensShare={changeOpensShare} />
+            <Show
+              when={inDialog}
+              fallback={
+                <CrmEmailPrivacySettings changeOpensShare={changeOpensShare} />
+              }
+            >
+              <Button onClick={() => setContributionOpen(true)}>
+                Email contribution settings
+              </Button>
+              <CrmEmailPrivacyDialog
+                open={contributionOpen()}
+                onOpenChange={setContributionOpen}
+              />
+            </Show>
             <SharedMailboxesSection
               query={adminQuery}
               userId={USER_ID}
@@ -583,6 +610,13 @@ function CrmMultiInboxFixture() {
               Refresh lists
             </button>
           </div>
+          <input
+            ref={(element) => {
+              blockedDomainField = element;
+            }}
+            aria-label="Settings blocked domain field"
+            class="mt-6 block border border-edge px-2"
+          />
           <output
             data-testid="actions-log"
             class="mt-6 block font-mono text-xs text-ink-muted"

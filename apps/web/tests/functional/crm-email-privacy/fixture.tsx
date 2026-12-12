@@ -153,6 +153,7 @@ function correspondentsFor(preset: string): EmailCorrespondents {
     link_id: 'link-1',
     since: '2026-09-01T00:00:00Z',
     total_domains: domains.length,
+    internal_domains: ['branch.example', 'example.com'],
   };
 }
 
@@ -213,6 +214,9 @@ function CrmEmailPrivacyFixture() {
   const [correspondentsFailed, setCorrespondentsFailed] = createSignal(
     correspondentsPreset === 'error'
   );
+  const [correspondentsHeld, setCorrespondentsHeld] = createSignal(
+    params.get('holdCorrespondents') === '1'
+  );
   const [stopPending, setStopPending] = createSignal(false);
   let settleStop: ((ok: boolean) => void) | undefined;
   const [policy, setPolicy] = createSignal<EmailPolicyView>(
@@ -240,18 +244,22 @@ function CrmEmailPrivacyFixture() {
     createRuleName: () => () => undefined,
     createCorrespondents: () => ({
       get data() {
-        return correspondentsFailed()
+        return correspondentsFailed() || correspondentsHeld()
           ? undefined
           : correspondentsFor(correspondentsPreset);
       },
-      isPending: false,
+      get isPending() {
+        return correspondentsHeld();
+      },
       get isSuccess() {
-        return !correspondentsFailed();
+        return !correspondentsFailed() && !correspondentsHeld();
       },
       get isError() {
         return correspondentsFailed();
       },
-      isLoading: false,
+      get isLoading() {
+        return correspondentsHeld();
+      },
       refetch: async () => {
         setCorrespondentsFailed(false);
         return undefined;
@@ -263,6 +271,12 @@ function CrmEmailPrivacyFixture() {
         return [{ email: 'dana@delta.example', name: 'Dana Diaz' }];
       if (asked.startsWith('ivy'))
         return [{ email: 'ivy@initech.example', name: 'Ivy Ito' }];
+      if (asked.startsWith('sam'))
+        return [
+          { email: 'sam@example.com', name: 'Sam Colleague' },
+          { email: 'sam@eu.branch.example', name: 'Sam Branch' },
+          { email: 'sam@samco.example', name: 'Sam Client' },
+        ];
       return [];
     },
     createPreview: () => ({
@@ -736,6 +750,14 @@ function CrmEmailPrivacyFixture() {
             data-mode={policy().enabled ? policy().mode : 'off'}
             data-rules={JSON.stringify(policy().rules ?? null)}
           />
+          <button
+            type="button"
+            class="sr-only"
+            data-testid="finish-correspondents-read"
+            onClick={() => setCorrespondentsHeld(false)}
+          >
+            Finish correspondents read
+          </button>
           {initialBanner ? (
             renderBannerView()
           ) : initialSettings ? (

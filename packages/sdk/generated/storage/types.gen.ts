@@ -11716,6 +11716,12 @@ export type EmailCorrespondents = {
      */
     domains: Array<EmailCorrespondentDomain>;
     /**
+     * The mailbox's own domain and the team's mailbox domains, personal
+     * providers aside: colleagues, left out of the list, and of any search
+     * offered beside it.
+     */
+    internal_domains: Array<string>;
+    /**
      * Mailbox that was read.
      */
     link_id: string;

@@ -3,6 +3,7 @@ import {
   companyCheck,
   groupCheck,
   initialShareSelection,
+  isColleagueAddress,
   keepCompanyIdentity,
   matchesShareSearch,
   ruleRefused,
@@ -242,5 +243,26 @@ describe('shareCompanies and search', () => {
     expect(matchesShareSearch(row, 'white')).toBe(true);
     expect(matchesShareSearch(row, 'carol@')).toBe(true);
     expect(matchesShareSearch(row, 'kestrel')).toBe(false);
+  });
+});
+
+describe('isColleagueAddress', () => {
+  const read = (internal?: string[]) => ({
+    domains: [],
+    total_domains: 0,
+    internal_domains: internal,
+  });
+
+  it('names an address at or under a domain the read calls internal', () => {
+    const internal = read(['example.com', 'branch.example']);
+    expect(isColleagueAddress('Sam@Example.com', internal)).toBe(true);
+    expect(isColleagueAddress('sam@eu.branch.example', internal)).toBe(true);
+    expect(isColleagueAddress('sam@samco.example', internal)).toBe(false);
+    expect(isColleagueAddress('sam@abranch.example', internal)).toBe(false);
+  });
+
+  it('names no one before the read loads or from a service that sends no internal domains', () => {
+    expect(isColleagueAddress('sam@example.com', undefined)).toBe(false);
+    expect(isColleagueAddress('sam@example.com', read())).toBe(false);
   });
 });

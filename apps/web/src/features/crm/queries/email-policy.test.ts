@@ -215,6 +215,7 @@ it('scopes cache keys and forwards link_id across all policy operations when tar
           link_id: 'link-secondary',
           since: '2026-01-01T00:00:00Z',
           total_domains: 0,
+          internal_domains: [],
         })
       ),
     startPreview: vi

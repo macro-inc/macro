@@ -500,6 +500,7 @@ where
             .await?;
         let span = tracing::Span::current();
         span.record("addresses", scan.facts.len());
+        let internal = internal_domains(&scan, &target.email_address);
         let drafts = tracing::info_span!("crm.email_policy.correspondents.classify")
             .in_scope(|| group_correspondents(scan, &target.email_address));
         let checks = bulk_candidates(&drafts);
@@ -511,7 +512,7 @@ where
                 .bulk_email_messages(link, checks, deadline)
                 .await?
         };
-        let view = rank_correspondents(drafts, &bulk, link, since);
+        let view = rank_correspondents(drafts, &bulk, link, since, internal);
         span.record("domains", view.total_domains);
         Ok(view)
     }

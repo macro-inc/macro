@@ -15408,6 +15408,11 @@ export const ListCrmEmailCorrespondentsResponse = zod
       .describe(
         'Two-way, then they wrote, then you wrote, then automated; newest first in each.'
       ),
+    internal_domains: zod
+      .array(zod.string())
+      .describe(
+        "The mailbox's own domain and the team's mailbox domains, personal\nproviders aside: colleagues, left out of the list, and of any search\noffered beside it."
+      ),
     link_id: zod.uuid().describe('Mailbox that was read.'),
     since: zod.iso
       .datetime({ offset: true })

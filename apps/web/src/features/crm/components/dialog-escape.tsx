@@ -13,6 +13,11 @@ import { returnFocusTo } from './return-focus';
  * dialog opened without its own trigger returns focus to nothing. An Escape in
  * a layer stacked on the dialog is left to that layer. On a phone the dialog
  * is a drawer in the sheet's own stack, which already closes only the top one.
+ * `restoreFocus` gives focus back the same way after any close, for a dialog
+ * none of whose exits takes the person elsewhere; on a phone the drawer
+ * restores it. `handOffFocus`, called before a close that sends the person
+ * elsewhere, leaves focus to what they go to: neither this wrapper nor the
+ * drawer gives it back.
  */
 export function DialogEscape(props: {
   open: boolean;
@@ -20,11 +25,14 @@ export function DialogEscape(props: {
   children(dialog: {
     contentRef(element: HTMLDivElement): void;
     returnFocus(event: Event): void;
+    restoreFocus(event: Event): void;
+    handOffFocus(): void;
   }): JSX.Element;
 }) {
   let content: HTMLDivElement | undefined;
   let opener: HTMLElement | undefined;
   let escaped = false;
+  let handedOff = false;
   createComputed(
     on(
       () => props.open,
@@ -33,10 +41,18 @@ export function DialogEscape(props: {
         const active = document.activeElement;
         opener = active instanceof HTMLElement ? active : undefined;
         escaped = false;
+        handedOff = false;
       }
     )
   );
   const focusOpener = returnFocusTo(() => opener);
+  const keepHandedOff = (event: Event) => {
+    if (!handedOff) return false;
+    handedOff = false;
+    escaped = false;
+    event.preventDefault();
+    return true;
+  };
   return (
     <span
       class="contents"
@@ -58,9 +74,18 @@ export function DialogEscape(props: {
           content = element;
         },
         returnFocus: (event) => {
-          if (!escaped) return;
+          if (keepHandedOff(event) || !escaped) return;
           escaped = false;
           focusOpener(event);
+        },
+        restoreFocus: (event) => {
+          if (keepHandedOff(event)) return;
+          escaped = false;
+          if (isMobile()) return;
+          focusOpener(event);
+        },
+        handOffFocus: () => {
+          handedOff = true;
         },
       })}
     </span>

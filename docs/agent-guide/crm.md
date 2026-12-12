@@ -1308,11 +1308,13 @@ appears in **Your email contribution** when history exists (or failed to load).
 With the flag on, the opt-in banner's **Review and opt in** opens **Share your
 email with CRM** instead of the settings dialog: **Share all mail** (preselected;
 the button of that name turns sharing on) or **Choose what to share**, which turns
-the button into **Next**. Its **Review** link closes the dialog and opens Blocked
-domains. In **Email contribution settings** on a company, **Change** (on the
-primary row or a multi-inbox row) opens the same dialog stacked over the settings
-rather than settings pages nested in it; **Cancel** and Escape return to the
-settings. **View rules**, on a mailbox the member can't author rules for, still
+the button into **Next**. Its **Review** link closes the dialog, and the
+**Email contribution settings** dialog when it opened from there, then opens
+Blocked domains. In **Email contribution settings** on a company, **Change** (on
+the primary row or a multi-inbox row) opens the same dialog stacked over the
+settings rather than settings pages nested in it; **Cancel** and Escape return to
+the settings with focus back on **Change**, as does every exit but **Review** on
+desktop. **View rules**, on a mailbox the member can't author rules for, still
 opens the read-only page. **Choose what to share** lists the companies from
 `GET /crm/email-privacy/policy/correspondents`, grouped **You write back and
 forth** (ticked when the picker first opens), **Only they wrote**, **Only you
@@ -1320,7 +1322,8 @@ wrote** and **Automated and newsletters** (folded), 30 rows and then **Show 20
 more**. A ticked company covers everyone at it, so its people are greyed; untick
 it to pick people. The search field filters the list and adds **More from your
 mail** from Mail's correspondent search (people the member wrote to, including
-people at a listed company beyond the ones its row shows); a typed or
+people at a listed company beyond the ones its row shows, but no colleague at a
+domain the read's `internal_domains` names, so it waits for the read); a typed or
 pasted domain, address, URL, `mailto:` link or `Name <address>` offers **Add …**,
 and a pasted list adds each entry it can and leaves the rest in the field. The
 member's own domain and address, team and personal blocked domains, and a domain

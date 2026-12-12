@@ -229,6 +229,109 @@ test('in Email contribution settings, View rules keeps the read-only page and Ch
   ).toBeVisible();
 });
 
+test('in Email contribution settings, leaving the share flow puts focus back on Change and Review leaves both dialogs for the blocked domains', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: true, selective: true },
+    '?preSharedSecondary=1&inDialog=1',
+    { width: 900, height: 800 }
+  );
+  await page
+    .getByRole('button', { name: 'Email contribution settings' })
+    .click();
+  const contribution = page.getByRole('dialog', {
+    name: 'Contribute your emails to CRM',
+  });
+  const share = page.getByRole('dialog', { name: 'Share your email with CRM' });
+  const change = contribution.getByRole('button', {
+    name: 'Change sharing for alt@example.org',
+  });
+
+  await change.click();
+  await share.getByRole('button', { name: 'Cancel' }).click();
+  await expect(share).toHaveCount(0);
+  await expect(change).toBeFocused();
+
+  await change.press('Enter');
+  await expect(share).toBeVisible();
+  await share.getByRole('button', { name: 'Cancel' }).press('Enter');
+  await expect(share).toHaveCount(0);
+  await expect(change).toBeFocused();
+
+  await change.click();
+  await share.getByRole('button', { name: 'Review' }).click();
+  await expect(share).toHaveCount(0);
+  await expect(contribution).toHaveCount(0);
+  await expect(page.getByTestId('actions-log')).toContainText(
+    'open_blocked_domains'
+  );
+  await expect(
+    page.getByRole('textbox', { name: 'Settings blocked domain field' })
+  ).toBeFocused();
+});
+
+test('Review in the share flow leaves focus on the blocked domains, even where Change stays on the page', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: true, selective: true },
+    '?preSharedSecondary=1&changeOpensShare=1'
+  );
+  const share = page.getByRole('dialog', { name: 'Share your email with CRM' });
+  await page
+    .getByRole('button', { name: 'Change sharing for alt@example.org' })
+    .click();
+  await share.getByRole('button', { name: 'Review' }).click();
+  await expect(share).toHaveCount(0);
+  await expect(
+    page.getByRole('textbox', { name: 'Settings blocked domain field' })
+  ).toBeFocused();
+});
+
+test.describe('on a phone', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    isMobile: true,
+  });
+
+  test('Review in the share flow closes the share and Email contribution settings sheets before the blocked domains open', async ({
+    page,
+  }) => {
+    await openFixture(
+      page,
+      { multiInbox: true, selective: true },
+      '?preSharedSecondary=1&inDialog=1',
+      { width: 390, height: 844 }
+    );
+    await page
+      .getByRole('button', { name: 'Email contribution settings' })
+      .tap();
+    const contribution = page.getByRole('dialog', {
+      name: 'Contribute your emails to CRM',
+    });
+    const share = page.getByRole('dialog', {
+      name: 'Share your email with CRM',
+    });
+    await contribution
+      .getByRole('button', { name: 'Change sharing for alt@example.org' })
+      .tap();
+    await expect(share).toBeVisible();
+    await share.getByRole('button', { name: 'Review' }).tap();
+    await expect(share).toHaveCount(0);
+    await expect(contribution).toHaveCount(0);
+    await expect(page.getByTestId('actions-log')).toContainText(
+      'open_blocked_domains'
+    );
+    await expect(
+      page.getByRole('textbox', { name: 'Settings blocked domain field' })
+    ).toBeFocused();
+  });
+});
+
 test('a row stop’s removal count survives opening the stopped page, and Back while it counts drops the question', async ({
   page,
 }) => {

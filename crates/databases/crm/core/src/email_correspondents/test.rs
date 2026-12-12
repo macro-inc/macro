@@ -35,11 +35,13 @@ fn rank(facts: Vec<CorrespondentFact>, bulk: &HashSet<Uuid>) -> EmailCorresponde
         own_addresses: vec!["Me@Side.example.com".into(), format!("me@{PERSONAL}")],
         blocked_domains: vec!["Blocked.example.com".into()],
     };
+    let internal = internal_domains(&scan, "me@ourco.example.com");
     rank_correspondents(
         group_correspondents(scan, "me@ourco.example.com"),
         bulk,
         Uuid::nil(),
         at(1),
+        internal,
     )
 }
 
@@ -111,6 +113,7 @@ fn leaves_out_the_read_mailboxs_domain_when_no_member_uses_it() {
         &HashSet::new(),
         Uuid::nil(),
         at(1),
+        Vec::new(),
     );
     assert_eq!(
         groups(&view),
@@ -332,4 +335,28 @@ fn lists_people_before_automated_addresses_newest_first_and_caps_them() {
             .iter()
             .all(|person| person.email != "noreply@acme.example.com")
     );
+}
+
+#[test]
+fn internal_domains_name_the_mailbox_and_team_domains_but_no_personal_provider() {
+    let scan = CorrespondentScan {
+        internal_domains: vec![
+            " Team.example.net ".into(),
+            PERSONAL.into(),
+            "ourco.example.com".into(),
+            String::new(),
+        ],
+        ..Default::default()
+    };
+    assert_eq!(
+        internal_domains(&scan, " Me@OurCo.example.com "),
+        ["ourco.example.com", "team.example.net"]
+    );
+    assert!(internal_domains(&CorrespondentScan::default(), &format!("me@{PERSONAL}")).is_empty());
+}
+
+#[test]
+fn the_view_names_the_internal_domains_its_list_left_out() {
+    let view = rank(vec![sent("ana@acme.example", 3)], &HashSet::new());
+    assert_eq!(view.internal_domains, ["ourco.example.com"]);
 }

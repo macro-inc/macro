@@ -12,6 +12,12 @@ import type { EmailCorrespondentDomain } from './emailCorrespondentDomain.ts';
 export interface EmailCorrespondents {
   /** Two-way, then they wrote, then you wrote, then automated; newest first in each. */
   domains: EmailCorrespondentDomain[];
+  /**
+   * The mailbox's own domain and the team's mailbox domains, personal
+   * providers aside: colleagues, left out of the list, and of any search
+   * offered beside it.
+   */
+  internal_domains: string[];
   /** Mailbox that was read. */
   link_id: string;
   /** Start of the read window. */

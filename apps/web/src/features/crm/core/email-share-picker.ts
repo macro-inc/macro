@@ -48,6 +48,8 @@ export type CorrespondentsRead = {
     }[];
     total_people: number;
   }[];
+  /** Absent from a service older than the field: then no address counts as a colleague's. */
+  internal_domains?: readonly string[];
 };
 
 /** A saved rule set as the picker reads it: rules of any other kind are kept as they are. */
@@ -78,6 +80,20 @@ export function domainOf(address: string): string {
 /** Whether a domain rule for `parent` matches `domain`: the same domain or a subdomain. */
 export function atOrUnder(domain: string, parent: string): boolean {
   return domain === parent || domain.endsWith(`.${parent}`);
+}
+
+/**
+ * An address at or under the mailbox's own domain or another team mailbox's:
+ * a colleague, whom the read leaves out and a mail search must not offer.
+ */
+export function isColleagueAddress(
+  address: string,
+  read: CorrespondentsRead | undefined
+): boolean {
+  const domain = domainOf(address.toLowerCase());
+  return (read?.internal_domains ?? []).some((internal) =>
+    atOrUnder(domain, internal)
+  );
 }
 
 /** The ticked domain that already covers `domain` or an address there, other than itself. */
