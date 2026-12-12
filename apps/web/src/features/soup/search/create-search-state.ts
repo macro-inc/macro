@@ -17,6 +17,7 @@ import {
 } from '@queries/soup/search';
 import { straightenQuotes } from '@queries/soup/search-quotes';
 import { ReactiveMap } from '@solid-primitives/map';
+import { createLazyMemo } from '@solid-primitives/memo';
 import { ResultAsync } from 'neverthrow';
 import {
   type Accessor,
@@ -265,8 +266,8 @@ export function createSearchState(options: CreateSearchStateOptions) {
 
   // A service result has no members of its own beyond its participants: the
   // pool's row for the same channel may list its outside members. Built once
-  // per pool, not per keystroke.
-  const poolMembers = createMemo(
+  // per pool, not per keystroke, and only once a channel result asks.
+  const poolMembers = createLazyMemo(
     () =>
       new Map(
         localPool().flatMap(({ data }) =>

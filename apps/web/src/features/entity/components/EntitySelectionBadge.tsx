@@ -11,7 +11,7 @@ export function EntitySelectionBadge(props: { entity: EntityData }) {
         <span class="size-3.5 shrink-0">
           <EntityIcon entity={props.entity} />
         </span>
-        <EntityTitle entity={props.entity} />
+        <EntityTitle entity={props.entity} hideMatchedMember />
       </Badge>
     </Tooltip>
   );

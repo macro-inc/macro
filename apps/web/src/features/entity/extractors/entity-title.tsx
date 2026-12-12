@@ -112,9 +112,11 @@ export function EntityTitle(props: {
       }
     >
       {(member) => (
-        <span class="truncate">
-          {extractRawTitle(props.entity)}{' '}
-          <span class="ph-no-capture text-ink-extra-muted font-normal">
+        // The name gives way before the member, which keeps up to a third of
+        // the row (its container) as in the wide row's member column.
+        <span class="flex min-w-0 gap-1">
+          <span class="min-w-0 truncate">{extractRawTitle(props.entity)}</span>
+          <span class="ph-no-capture text-ink-extra-muted font-normal truncate max-w-[33cqw] shrink-0">
             {member()}
           </span>
         </span>

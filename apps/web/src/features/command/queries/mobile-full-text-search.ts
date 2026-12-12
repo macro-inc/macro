@@ -28,6 +28,7 @@ import { createSearchResultFilter } from '@app/features/next-soup/filters/search
 import { buildSoupSearchRequest } from '@app/features/next-soup/queries/search-request';
 import { getViewPreset } from '@app/features/next-soup/sidebar/soup-filter-presets';
 import { createSearchState } from '@app/features/soup/search';
+import type { SearchMemberSources } from '@app/features/soup/search/channel-members';
 import type { EntityData } from '@entity';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
@@ -44,9 +45,11 @@ import type { EntitySearchCategory } from './entity-search';
  */
 export function createMobileCategoryFullTextSearch(
   text: Accessor<string>,
-  category: Accessor<EntitySearchCategory>
+  category: Accessor<EntitySearchCategory>,
+  members: SearchMemberSources = {}
 ) {
   const search = createSearchState({
+    ...members,
     surface: () => 'mobile_search',
     text,
     disableLocalSearch: () => true,
@@ -115,7 +118,8 @@ export function mobileSearchBrowseInput(
 export function createMobileFullTextSearch(
   text: Accessor<string>,
   operatorLookup: Accessor<SearchOperatorLookup>,
-  bindings: Accessor<readonly SearchOperatorBinding[]> = () => []
+  bindings: Accessor<readonly SearchOperatorBinding[]> = () => [],
+  members: SearchMemberSources = {}
 ) {
   const parts = createMemo(() =>
     searchQueryParts(
@@ -146,8 +150,11 @@ export function createMobileFullTextSearch(
   // nothing goes to the service, as in the Search view.
   const serviceText = () => (parts().waitsForWord ? '' : readText());
   const search = createSearchState({
+    ...members,
     surface: () => 'mobile_search',
     text: serviceText,
+    // A query's operators are no one's name.
+    nameText: () => parts().nameText,
     disableLocalSearch: () => true,
     enabled: () => !!serviceText().trim(),
     buildRequest: (search) => buildSoupSearchRequest(requestQuery(), search),

@@ -846,3 +846,62 @@ it('asks again for channels whose read failed or came before the device had a ca
     [['south']],
   ]);
 });
+
+it("names the member a service channel was found by with local search off, as the phone's search runs", async () => {
+  const viewer = 'macro|viewer@example.com';
+  const ana = {
+    name: 'Ana Customer',
+    email: 'ana@copper.example',
+    domain: 'copper.example',
+  };
+  const fromDirectory: ChannelEntity = {
+    type: 'channel',
+    id: 'north',
+    name: 'Support x north',
+    ownerId: viewer,
+    channelType: 'private',
+    participantIds: [viewer, 'macro|ana@copper.example'],
+  };
+  const { participantIds: _, ...found } = fromDirectory;
+  const fromService = {
+    ...found,
+    search: {
+      nameHighlight: null,
+      senderHighlightTerms: null,
+      contentHitData: null,
+      source: 'service' as const,
+    },
+  };
+  const [text, setText] = createSignal('');
+  const { state, dispose } = createRoot((dispose) => ({
+    state: createSearchState({
+      surface: () => 'mobile_search',
+      text,
+      disableLocalSearch: () => true,
+      localPool: () => [{ data: fromDirectory }],
+      viewerId: () => viewer,
+      readChannelOutsideMembers: async () => new Map([['north', [ana]]]),
+      buildRequest: ({ query, matchType }) => ({
+        params: {},
+        body: { query, match_type: matchType },
+      }),
+    }),
+    dispose,
+  }));
+  const shown = () => {
+    const [row] = state.data();
+    return row && isSearchEntity(row) ? row.search.matchedMember : undefined;
+  };
+
+  setText('ana@copper');
+  vi.advanceTimersByTime(300);
+  setQuery({ isSuccess: true, isFetching: false, data: [fromService] });
+  const byAddress = shown();
+  setText('customer');
+  vi.advanceTimersByTime(300);
+  setQuery({ isSuccess: true, isFetching: false, data: [{ ...fromService }] });
+  await vi.waitFor(() => expect(shown()).toBe('Ana Customer'));
+  dispose();
+
+  expect(byAddress).toBe('ana@copper.example');
+});

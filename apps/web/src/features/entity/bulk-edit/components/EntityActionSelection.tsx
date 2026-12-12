@@ -75,7 +75,7 @@ export function EntityActionSelection(props: {
                     label={entity.name ?? 'Untitled'}
                     class="min-w-0 max-w-full"
                   >
-                    <EntityTitle entity={entity} />
+                    <EntityTitle entity={entity} hideMatchedMember />
                   </Tooltip>
                 </li>
               )}

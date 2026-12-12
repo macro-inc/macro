@@ -23,6 +23,8 @@ import { SoupListSkeleton } from '@app/features/next-soup/soup-view/soup-list-sk
 import { openEntityInSplitFromUnifiedList } from '@app/features/next-soup/utils';
 import { projectRouteId } from '@app/features/projects/core/route';
 import { createSoupRowStore } from '@app/features/soup/collection/row-store';
+import { useOptionalSearchContext } from '@app/features/soup/search';
+import { searchMemberSources } from '@app/features/soup/search/channel-members';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { MobileTopEdgeFade } from '@components/app/mobile/MobileEdgeFade';
@@ -452,13 +454,16 @@ function MobileFullTextResults(props: {
   const state = props.session;
   const typedSearch = props.typedSearch;
   const category = () => (typedSearch ? 'all' : state.category());
+  // The member a result was found by shows beside its name, as in Search.
+  const members = searchMemberSources(useOptionalSearchContext(), useUserId());
   const search = typedSearch
     ? createMobileFullTextSearch(
         state.query,
         props.operatorLookup,
-        state.bindings
+        state.bindings,
+        members
       )
-    : createMobileCategoryFullTextSearch(state.query, state.category);
+    : createMobileCategoryFullTextSearch(state.query, state.category, members);
   usePending('search.full-text', search.isSettling);
   // A search that waits for a word says so, as the Search view does.
   const waitMessage = () => {

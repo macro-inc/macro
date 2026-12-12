@@ -366,3 +366,34 @@ it('lists nothing for operators that match nothing, without reading the feed', (
     dispose();
   });
 });
+
+it('gives the search who is in its channels, and matches names without the operators', () => {
+  createRoot((dispose) => {
+    const members = {
+      localPool: () => [],
+      viewerId: () => 'macro|me@example.com',
+      readChannelOutsideMembers: async () => new Map(),
+    };
+    const [query] = createSignal('type:channel ana lima');
+    createMobileFullTextSearch(
+      query,
+      () => LOOKUP,
+      () => [],
+      members
+    );
+    const typed = capture.options!;
+    createMobileCategoryFullTextSearch(query, () => 'all', members);
+    const category = capture.options!;
+    dispose();
+
+    for (const options of [typed, category]) {
+      expect(options.localPool).toBe(members.localPool);
+      expect(options.viewerId).toBe(members.viewerId);
+      expect(options.readChannelOutsideMembers).toBe(
+        members.readChannelOutsideMembers
+      );
+    }
+    expect(typed.text()).toBe('type:channel ana lima');
+    expect(typed.nameText?.()).toBe('ana lima');
+  });
+});

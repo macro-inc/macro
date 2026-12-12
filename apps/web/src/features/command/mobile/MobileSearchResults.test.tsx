@@ -1838,3 +1838,16 @@ it('names an operator that names nothing and offers the closest name, as the Sea
   fireEvent.click(screen.getByRole('button', { name: 'Did you mean #boats?' }));
   expect(SearchState.query()).toBe('in:#boats');
 });
+
+it('gives the full-text search the viewer and who is in its channels', async () => {
+  const { readChannelOutsideMembers } = await import(
+    '@app/features/soup/search/channel-members'
+  );
+  SearchState.setQuery('teo');
+  SearchState.searchFullText('all');
+  render(() => <MobileSearchResults />);
+
+  const members = mocks.fullText.mock.lastCall?.[3];
+  expect(members.viewerId()).toBe('owner');
+  expect(members.readChannelOutsideMembers).toBe(readChannelOutsideMembers);
+});

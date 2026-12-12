@@ -9,10 +9,9 @@ import {
   intersectEntityPools,
   useSearchContext,
 } from '@app/features/soup/search';
+import { readChannelOutsideMembers } from '@app/features/soup/search/channel-members';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useUserId } from '@core/context/user';
-import { readCachedChannelOutsideMembers } from '@queries/channel/graphql';
-import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { createLazyMemo } from '@solid-primitives/memo';
 import type { Accessor, Setter } from 'solid-js';
 import { leavesOutRow } from '../core/search-operators';
@@ -148,12 +147,7 @@ export const createSearchState = ({
     keepRowsWhileSearching: () => surface() === 'search',
     viewerId: userId,
     unbrokenTermsOnly: () => surface() === 'search',
-    readChannelOutsideMembers: async (channelIds) => {
-      const cacheHost = getGraphqlSoupCacheHost();
-      return cacheHost
-        ? readCachedChannelOutsideMembers(cacheHost, channelIds)
-        : undefined;
-    },
+    readChannelOutsideMembers,
   });
 
   return {

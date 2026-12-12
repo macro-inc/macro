@@ -29,7 +29,7 @@ export type SoupSearchPoolEntry = {
   bucket?: string;
 };
 
-interface SearchContextValue {
+export interface SearchContextValue {
   /**
    * The rows Home, Drive, Tasks and Soup searches match locally, for a caller
    * whose `searching` is true while its search has text. Call it once while
