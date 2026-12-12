@@ -192,6 +192,9 @@ let
   # annotations, without $values.B: guard what can't take nil.
   lost = "{{ with $values.B }}{{ printf \"%.0f\" .Value }}{{ end }} in the last 10 minutes";
   share = "{{ with $values.B }}{{ humanizePercentage .Value }}{{ end }}";
+  # Share rules divide by `(total > 0)`: a pod that sent nothing in the
+  # window has no series instead of 0/0, whose NaN Grafana's threshold
+  # counts as firing.
   # What the counters `sels` (one metric name each) gained in ten minutes,
   # per `by`: the sum of what each series gained in each 15 s step, half
   # the 30 s scrape interval, so each step sees at most one new scrape and a
@@ -430,7 +433,7 @@ let
           # batches Mimir failed. A batch with one out-of-order exemplar fails
           # whole though its samples land: up to 15% of them in the four days
           # to 2026-11-30. A write Mimir refuses outright fails them all.
-          expr = "(${sum "samples_failed"} + ${sum "histograms_failed"}) / (${sum "samples"} + ${sum "histograms"})";
+          expr = "(${sum "samples_failed"} + ${sum "histograms_failed"}) / ((${sum "samples"} + ${sum "histograms"}) > 0)";
           threshold = 0.3;
           for = "15m";
           summary = "${share} of {{ $labels.pod }}'s span metrics were in failed writes to Mimir in the last 10 minutes.";
@@ -451,7 +454,7 @@ let
           # samples rule) fails its batch whole though the rest lands: up to
           # 2% of a pod's samples in ten minutes in the week to 2026-12-12.
           # A series limit refused about 75% (2026-12-11).
-          expr = "(${sum "samples_failed"} + ${sum "histograms_failed"}) / (${sum "samples"} + ${sum "histograms"})";
+          expr = "(${sum "samples_failed"} + ${sum "histograms_failed"}) / ((${sum "samples"} + ${sum "histograms"}) > 0)";
           threshold = 0.1;
           summary = "${share} of {{ $labels.pod }}'s metric samples were in failed writes to Mimir in the last 10 minutes.";
           description = "Mimir answered ingest's remote write (prometheus.remote_write.local, the OTLP metrics senders push) with errors it won't retry, for more than a stray duplicate sample explains: a limit (see the Mimir discarding alert), labels it refuses, or a broken write path; those batches are dropped. Why: the linked panel (Telemetry limits, \"Mimir's refusals, by writer and error ID\") gives Mimir's error ID per pod, and the log under it Mimir's full answer.";
@@ -470,7 +473,7 @@ let
           # unreachable past the retries, or refusing. A batch with one line
           # too old fails whole though the rest lands, which was under 0.01%
           # in the four days to 2026-11-30.
-          expr = "${sum "send_failed"} / (${sum "sent"} + ${sum "send_failed"})";
+          expr = "${sum "send_failed"} / ((${sum "sent"} + ${sum "send_failed"}) > 0)";
           threshold = 0.1;
           summary = "${share} of {{ $labels.pod }}'s log records were in failed sends to Loki in the last 10 minutes.";
           description = "Ingest gave up sending those batches to Loki (otelcol.exporter.otlphttp.loki): Loki down or out of reach past the retries (those logs are lost), or answering 400 (Loki stored the rest of each batch, and its discarding alert counts what it refused).";
