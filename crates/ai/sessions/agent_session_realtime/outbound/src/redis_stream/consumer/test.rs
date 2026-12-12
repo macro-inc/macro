@@ -1,6 +1,6 @@
-//! Integration tests against a running Redis.
-//!
-//! Run with: `REDIS_URL=redis://localhost:6379 cargo test -p agent_session_realtime_outbound -- --ignored`
+//! Integration tests against a running Redis: the CI Redis (`REDIS_URI`), or
+//! `redis://127.0.0.1:6379` when it is unset. Each test uses a stream key of
+//! its own, so they run in parallel against one server.
 
 use std::time::Duration;
 
@@ -24,7 +24,7 @@ use crate::redis_stream::publisher::RedisLogStreamRealtime;
 const RECV_TIMEOUT: Duration = Duration::from_secs(10);
 
 fn client() -> redis::Client {
-    let url = macro_env_var::maybe_read_env("REDIS_URL")
+    let url = macro_env_var::maybe_read_env("REDIS_URI")
         .unwrap_or_else(|| "redis://127.0.0.1:6379".to_owned());
     redis::Client::open(url).expect("valid Redis URL")
 }
@@ -126,7 +126,6 @@ fn ids(received: &ReceivedRun) -> Vec<Uuid> {
 }
 
 #[tokio::test]
-#[ignore = "Redis doesn't exist in CI"]
 async fn a_published_run_is_received_whole_and_acknowledged() {
     let stream = TestStream::new("roundtrip");
     let consumer = stream.consumer().await;
@@ -152,7 +151,6 @@ async fn a_published_run_is_received_whole_and_acknowledged() {
 }
 
 #[tokio::test]
-#[ignore = "Redis doesn't exist in CI"]
 async fn a_run_larger_than_kafkas_limit_goes_through() {
     let stream = TestStream::new("large");
     let consumer = stream.consumer().await;
@@ -180,7 +178,6 @@ async fn a_run_larger_than_kafkas_limit_goes_through() {
 }
 
 #[tokio::test]
-#[ignore = "Redis doesn't exist in CI"]
 async fn every_process_receives_every_run() {
     let stream = TestStream::new("fan_out");
     let first = stream.consumer().await;
@@ -197,7 +194,6 @@ async fn every_process_receives_every_run() {
 }
 
 #[tokio::test]
-#[ignore = "Redis doesn't exist in CI"]
 async fn an_unacknowledged_run_is_redelivered_after_a_failed_read() {
     let stream = TestStream::new("redelivery");
     let consumer = stream.consumer().await;
@@ -233,7 +229,6 @@ async fn an_unacknowledged_run_is_redelivered_after_a_failed_read() {
 }
 
 #[tokio::test]
-#[ignore = "Redis doesn't exist in CI"]
 async fn a_pending_run_trimmed_before_its_ack_is_skipped_and_settled() {
     let stream = TestStream::new("trimmed");
     let consumer = stream.consumer().await;
@@ -270,7 +265,6 @@ async fn a_pending_run_trimmed_before_its_ack_is_skipped_and_settled() {
 }
 
 #[tokio::test]
-#[ignore = "Redis doesn't exist in CI"]
 async fn a_lost_group_is_recreated_and_reading_resumes() {
     let stream = TestStream::new("lost_group");
     let consumer = stream.consumer().await;
@@ -299,7 +293,6 @@ async fn a_lost_group_is_recreated_and_reading_resumes() {
 }
 
 #[tokio::test]
-#[ignore = "Redis doesn't exist in CI"]
 async fn a_group_without_consumers_is_reaped_and_others_are_left_alone() {
     let stream = TestStream::new("reap");
     let live = stream.consumer().await;
@@ -324,7 +317,6 @@ async fn a_group_without_consumers_is_reaped_and_others_are_left_alone() {
 }
 
 #[tokio::test]
-#[ignore = "Redis doesn't exist in CI"]
 async fn closing_destroys_the_process_group() {
     let stream = TestStream::new("close");
     let consumer = stream.consumer().await;
@@ -336,7 +328,6 @@ async fn closing_destroys_the_process_group() {
 }
 
 #[tokio::test]
-#[ignore = "Redis doesn't exist in CI"]
 async fn a_young_group_that_has_not_read_yet_is_not_reaped() {
     let stream = TestStream::new("young");
     // Connected, so created, but never read: no consumers yet.
