@@ -18,7 +18,6 @@ use std::error::Error;
 use std::fmt;
 use std::net::IpAddr;
 use std::sync::Arc;
-use tracing::Level;
 use url::Url;
 use utoipa::ToSchema;
 use {
@@ -108,6 +107,26 @@ impl ProxyError {
     }
 }
 
+impl ProxyError {
+    /// The span's `outcome`: what refused the image, to filter traces by.
+    fn outcome(&self) -> &'static str {
+        match self {
+            Self::InvalidUrl(_) | Self::InvalidScheme | Self::MissingHost => "invalid_url",
+            Self::DnsLookupFailed(_) => "dns_lookup_failed",
+            Self::PrivateIp => "private_ip",
+            Self::UpstreamTimeout(_) => "upstream_timeout",
+            Self::UpstreamConnect(_) => "upstream_connect",
+            Self::UpstreamRedirect(_) => "upstream_redirect",
+            Self::UpstreamNetwork(_) => "upstream_network",
+            Self::UpstreamStatus(status) if status.is_client_error() => "upstream_client_error",
+            Self::UpstreamStatus(_) => "upstream_server_error",
+            Self::UnsupportedMediaType(_) => "unsupported_media_type",
+            Self::ImageTooLarge { .. } => "image_too_large",
+            Self::ResponseBuild(_) => "response_build_failed",
+        }
+    }
+}
+
 impl fmt::Display for ProxyError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -161,9 +180,24 @@ impl IntoResponse for ProxyError {
             Self::ImageTooLarge { .. } => StatusCode::UNPROCESSABLE_ENTITY,
             Self::ResponseBuild(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
-        (status, self.to_string()).into_response()
+        // A refusal the URL or its host settles (gone, not an image, too
+        // large) stands for a while, so the browser keeps it rather than
+        // asking again each time the image is shown: without this, a page
+        // that re-renders a dead image asked for it every few seconds.
+        // Timeouts and upstream 5xx may pass, so they are not kept.
+        let mut response = (status, self.to_string()).into_response();
+        if status.is_client_error() {
+            response.headers_mut().insert(
+                axum::http::header::CACHE_CONTROL,
+                axum::http::HeaderValue::from_static(REFUSAL_CACHE_CONTROL),
+            );
+        }
+        response
     }
 }
+
+/// How long a browser keeps a refusal the URL or its host settles.
+pub(crate) const REFUSAL_CACHE_CONTROL: &str = "private, max-age=600";
 
 #[derive(Debug, ToSchema, Deserialize)]
 pub struct ProxyParams {
@@ -178,30 +212,54 @@ pub struct ProxyParams {
         (status = 401, description = "Unauthorized", body = ErrorResponse),
     ),
 )]
-// WARN: every refusal here is the URL's or its host's doing. A response that
-// fails to build is ours, and logs at ERROR where it happens.
+// Every refusal here is the URL's or its host's doing, so it is a WARN log
+// and the span's `outcome`, not an error status: a client re-requesting a
+// dead image must not read as the service failing. The events below name
+// their cause `reason`, because an `error` field marks the span failed. A
+// response that fails to build is ours, and logs at ERROR where it happens.
+// The URL is recorded (`params`), the caller is not: its id is an email.
 #[tracing::instrument(
-    err(level = Level::WARN, Debug),
-    skip(user, http_client),
-    fields(actor = %user.acting_entity(), inferred_media_type = tracing::field::Empty)
+    skip(_user, http_client),
+    fields(
+        inferred_media_type = tracing::field::Empty,
+        outcome = tracing::field::Empty,
+    )
 )]
 pub async fn proxy_request_handler(
-    user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
+    _user: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
     Query(params): Query<ProxyParams>,
     State(http_client): State<reqwest::Client>,
     _ip: ClientIp,
+) -> Result<Response, ProxyError> {
+    let result = proxy_image(&http_client, &params).await;
+    let span = tracing::Span::current();
+    match &result {
+        Ok(_) => {
+            span.record("outcome", "ok");
+        }
+        Err(refusal) => {
+            span.record("outcome", refusal.outcome());
+            tracing::warn!(outcome = refusal.outcome(), reason = %refusal, "image refused");
+        }
+    }
+    result
+}
+
+async fn proxy_image(
+    http_client: &reqwest::Client,
+    params: &ProxyParams,
 ) -> Result<Response, ProxyError> {
     let url = validate_url(&params.url)?;
 
     // Primary attempt with a browser-like User-Agent — most hosts are fine
     // either way, but strict origins 403 a missing UA.
-    let image = match fetch_image(&http_client, url.clone(), true, &params.url).await {
+    let image = match fetch_image(http_client, url.clone(), true, &params.url).await {
         Ok(ok) => ok,
         // A minority of hosts reject our browser UA or serve a non-image
         // challenge page. Retry once with no UA to cover them.
         Err(err) if err.is_retryable_without_ua() => {
-            tracing::info!(url = %params.url, error = %err, "retrying upstream fetch without User-Agent");
-            fetch_image(&http_client, url, false, &params.url).await?
+            tracing::info!(url = %params.url, reason = %err, "retrying upstream fetch without User-Agent");
+            fetch_image(http_client, url, false, &params.url).await?
         }
         Err(err) => return Err(err),
     };
@@ -468,7 +526,7 @@ async fn send_request(
     }
     request.send().await.map_err(|e| {
         let error_chain = build_error_chain(&e);
-        tracing::warn!(url = %url, error = %error_chain, "upstream request failed");
+        tracing::warn!(url = %url, reason = %error_chain, "upstream request failed");
         if e.is_timeout() {
             ProxyError::UpstreamTimeout(error_chain)
         } else if e.is_connect() {

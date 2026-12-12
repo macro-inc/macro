@@ -340,7 +340,11 @@ async fn generic_proxy_preserves_authenticated_error_contract_at_both_mounts() {
                     response.headers()["content-type"],
                     "text/plain; charset=utf-8"
                 );
-                assert!(!response.headers().contains_key("cache-control"));
+                // Both refusals are the URL's to settle, so the browser keeps them.
+                assert_eq!(
+                    response.headers()["cache-control"],
+                    super::proxy::REFUSAL_CACHE_CONTROL
+                );
                 assert_eq!(
                     response.into_body().collect().await.unwrap().to_bytes(),
                     body

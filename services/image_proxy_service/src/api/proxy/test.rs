@@ -192,6 +192,35 @@ fn test_unsupported_media_type_is_415() {
     assert_eq!(response.status(), StatusCode::UNSUPPORTED_MEDIA_TYPE);
 }
 
+#[test]
+fn test_settled_refusals_are_cached_and_passing_ones_are_not() {
+    let cache_control = |error: ProxyError| {
+        error.into_response().headers()["cache-control"]
+            .to_str()
+            .unwrap()
+            .to_owned()
+    };
+    assert_eq!(
+        cache_control(ProxyError::UpstreamStatus(StatusCode::NOT_FOUND)),
+        REFUSAL_CACHE_CONTROL
+    );
+    assert_eq!(
+        cache_control(ProxyError::UnsupportedMediaType("text/html".into())),
+        REFUSAL_CACHE_CONTROL
+    );
+    for passing in [
+        ProxyError::UpstreamStatus(StatusCode::BAD_GATEWAY),
+        ProxyError::UpstreamTimeout("timed out".into()),
+    ] {
+        assert!(
+            !passing
+                .into_response()
+                .headers()
+                .contains_key("cache-control")
+        );
+    }
+}
+
 const SVG_WITH_SCRIPT: &str =
     r#"<svg xmlns="http://www.w3.org/2000/svg"><script>alert(document.domain)</script></svg>"#;
 
@@ -466,7 +495,14 @@ async fn proxy_error_contract_preserves_status_body_and_content_type() {
             response.headers()["content-type"],
             "text/plain; charset=utf-8"
         );
-        assert!(!response.headers().contains_key("cache-control"));
+        // A refusal the URL settles is kept a while; one that may pass is not.
+        assert_eq!(
+            response
+                .headers()
+                .get("cache-control")
+                .map(|value| value.to_str().unwrap()),
+            status.is_client_error().then_some(REFUSAL_CACHE_CONTROL)
+        );
         assert_eq!(
             response.into_body().collect().await.unwrap().to_bytes(),
             body
