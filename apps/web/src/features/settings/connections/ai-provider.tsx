@@ -55,16 +55,19 @@ function statusIndicator(status: CapabilityStatus): {
   return match(status)
     .with('connected', () => ({
       state: 'connected' as const,
-      label: 'Connected',
+      label: t('settingsIntegrations.statusConnected'),
     }))
-    .with('off', () => ({ state: 'disconnected' as const, label: 'Disabled' }))
+    .with('off', () => ({
+      state: 'disconnected' as const,
+      label: t('settingsIntegrations.statusDisabled'),
+    }))
     .with('action-required', () => ({
       state: 'attention' as const,
-      label: 'Needs reconnecting',
+      label: t('settingsIntegrations.statusNeedsReconnecting'),
     }))
     .with('not-connected', () => ({
       state: 'disconnected' as const,
-      label: 'Not connected',
+      label: t('settingsIntegrations.statusNotConnected'),
     }))
     .exhaustive();
 }
@@ -110,7 +113,10 @@ export function AiProviderPage(props: {
   const { connect, busy } = createConnectAction({
     key: () => key,
     name: () => copy.title,
-    onConnected: () => toast.success(`${copy.title} connected`),
+    onConnected: () =>
+      toast.success(
+        t('settingsIntegrations.connectedToast', { name: copy.title })
+      ),
   });
 
   const [disconnect, setDisconnect] = createSignal<DisconnectConfirm | null>(
@@ -120,21 +126,27 @@ export function AiProviderPage(props: {
   const setEnabled = (enabled: boolean) =>
     update.mutate(
       { key, enabled },
-      { onError: () => toast.failure('Failed to update connector') }
+      {
+        onError: () =>
+          toast.failure(t('settingsIntegrations.updateConnectorFailed')),
+      }
     );
 
   const askDisconnect = () =>
     setDisconnect({
-      title: 'Disconnect from Macro',
+      title: t('settingsIntegrations.disconnectTitle'),
       // GitHub's connection is the account link, which other features use.
       body:
         props.provider === 'github'
-          ? 'Disconnect GitHub? This unlinks your GitHub account from Macro, which pull request features also use.'
-          : `Disconnect ${copy.title}?`,
+          ? t('settingsIntegrations.disconnectGithubBody')
+          : t('settingsIntegrations.disconnectBody', { app: copy.title }),
       onConfirm: () =>
         remove.mutate(
           { key },
-          { onError: () => toast.failure('Failed to disconnect') }
+          {
+            onError: () =>
+              toast.failure(t('settingsIntegrations.disconnectFailed')),
+          }
         ),
     });
 

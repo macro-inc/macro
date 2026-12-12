@@ -1,0 +1,90 @@
+id: tsx-settings-integrations-toasts-translated
+snapshots:
+  "toast.failure('Failed to disconnect');\n":
+    labels:
+    - source: toast.failure('Failed to disconnect')
+      style: primary
+      start: 0
+      end: 37
+    - source: toast.failure
+      style: secondary
+      start: 0
+      end: 13
+    - source: Failed to disconnect
+      style: secondary
+      start: 15
+      end: 35
+    - source: "'Failed to disconnect'"
+      style: secondary
+      start: 14
+      end: 36
+    - source: "'Failed to disconnect'"
+      style: secondary
+      start: 14
+      end: 36
+  "toast.failure(connected ? 'Failed to disconnect' : t('settingsIntegrations.removeFailed'));\n":
+    labels:
+    - source: "toast.failure(connected ? 'Failed to disconnect' : t('settingsIntegrations.removeFailed'))"
+      style: primary
+      start: 0
+      end: 90
+    - source: toast.failure
+      style: secondary
+      start: 0
+      end: 13
+    - source: Failed to disconnect
+      style: secondary
+      start: 27
+      end: 47
+    - source: "'Failed to disconnect'"
+      style: secondary
+      start: 26
+      end: 48
+    - source: "'Failed to disconnect'"
+      style: secondary
+      start: 26
+      end: 48
+  "toast.failure(serverErrorMessage(error, 'Failed to add server'));\n":
+    labels:
+    - source: toast.failure(serverErrorMessage(error, 'Failed to add server'))
+      style: primary
+      start: 0
+      end: 64
+    - source: toast.failure
+      style: secondary
+      start: 0
+      end: 13
+    - source: Failed to add server
+      style: secondary
+      start: 41
+      end: 61
+    - source: "'Failed to add server'"
+      style: secondary
+      start: 40
+      end: 62
+    - source: "'Failed to add server'"
+      style: secondary
+      start: 40
+      end: 62
+  "toast.success(`${name()} connected`);\n":
+    labels:
+    - source: toast.success(`${name()} connected`)
+      style: primary
+      start: 0
+      end: 36
+    - source: toast.success
+      style: secondary
+      start: 0
+      end: 13
+    - source: " connected"
+      style: secondary
+      start: 24
+      end: 34
+    - source: "`${name()} connected`"
+      style: secondary
+      start: 14
+      end: 35
+    - source: "`${name()} connected`"
+      style: secondary
+      start: 14
+      end: 35

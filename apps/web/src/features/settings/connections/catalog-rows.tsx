@@ -1,4 +1,5 @@
 import { useImportFlags } from '@app/features/connector-import/primitives/import-flags';
+import { t } from '@app/lib/i18n';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
@@ -152,7 +153,8 @@ function AvailableCatalogRow(props: { entry: CatalogApp }) {
   const { connect, busy } = createConnectAction({
     key: () => props.entry.key,
     name,
-    onConnected: () => toast.success(`${name()} connected`),
+    onConnected: () =>
+      toast.success(t('settingsIntegrations.connectedToast', { name: name() })),
   });
   // A third party serving the app is said before anything is connected.
   async function connectAfterNotice() {

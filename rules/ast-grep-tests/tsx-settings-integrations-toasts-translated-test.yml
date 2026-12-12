@@ -1,0 +1,21 @@
+id: tsx-settings-integrations-toasts-translated
+valid:
+  - |
+    toast.failure(t('settingsIntegrations.disconnectFailed'));
+  - |
+    toast.success(t('settingsIntegrations.connectedToast', { name: name() }));
+  - |
+    toast.failure(serverErrorMessage(error, t('settingsIntegrations.addServerFailed')));
+  - |
+    toast.failure(connected ? t('settingsIntegrations.disconnectFailed') : t('settingsIntegrations.removeFailed'));
+  - |
+    toast.failure(message);
+invalid:
+  - |
+    toast.failure('Failed to disconnect');
+  - |
+    toast.success(`${name()} connected`);
+  - |
+    toast.failure(serverErrorMessage(error, 'Failed to add server'));
+  - |
+    toast.failure(connected ? 'Failed to disconnect' : t('settingsIntegrations.removeFailed'));

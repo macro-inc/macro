@@ -1,4 +1,5 @@
 import { SlackImport } from '@app/features/slack-import/slack-import';
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
@@ -81,11 +82,13 @@ function agentToolStatus(
   );
 }
 
-const CONNECT_LABELS: Record<EmailLink['provider'], string> = {
-  GMAIL: 'Connect a Google Workspace account',
-  OUTLOOK: 'Connect an Outlook account',
-  IMAP: 'Connect an IMAP inbox',
-};
+function connectLabel(provider: EmailLink['provider']): string {
+  return match(provider)
+    .with('GMAIL', () => t('settingsIntegrations.connectGmailNamed'))
+    .with('OUTLOOK', () => t('settingsIntegrations.connectOutlookNamed'))
+    .with('IMAP', () => t('settingsIntegrations.connectImapNamed'))
+    .exhaustive();
+}
 
 function emailItem(
   provider: EmailLink['provider'],
@@ -97,21 +100,19 @@ function emailItem(
       id: 'gmail',
       name: 'Gmail',
       icon: <GmailIcon />,
-      description:
-        'Sync Gmail or Google Workspace inboxes into Email and Calendar.',
+      description: () => t('settingsIntegrations.gmailDescription'),
     },
     OUTLOOK: {
       id: 'outlook',
       name: 'Outlook',
       icon: <OutlookIcon />,
-      description:
-        'Sync Outlook.com or Microsoft 365 inboxes into Email and Calendar.',
+      description: () => t('settingsIntegrations.outlookDescription'),
     },
     IMAP: {
       id: 'imap',
       name: 'IMAP / SMTP',
       icon: <EnvelopeIcon />,
-      description: 'Read and send email through your existing mail server.',
+      description: () => t('settingsIntegrations.imapDescription'),
     },
   }[provider];
   return {
@@ -125,7 +126,7 @@ function emailItem(
         return links()
           .map((link) => link.email_address)
           .join(', ');
-      return details.description;
+      return details.description();
     },
     get status() {
       if (
@@ -139,7 +140,10 @@ function emailItem(
       return links().length > 0 ? 'connected' : 'available';
     },
     get statusLabel() {
-      return links().length > 1 ? `${links().length} accounts` : undefined;
+      const count = links().length;
+      return count > 1
+        ? t('settingsIntegrations.accountCount', { count })
+        : undefined;
     },
     Actions: actions,
   };
@@ -170,8 +174,12 @@ export function useEmailItems(
         }
       >
         <ConnectAction
-          label={linksFor(provider).length > 0 ? 'Add account' : 'Connect'}
-          ariaLabel={CONNECT_LABELS[provider]}
+          label={
+            linksFor(provider).length > 0
+              ? t('settingsIntegrations.addAccount')
+              : t('settingsIntegrations.connect')
+          }
+          ariaLabel={connectLabel(provider)}
           onClick={() => connectInbox(provider)}
         />
       </Show>
@@ -230,7 +238,10 @@ export function useGithubItem(
   const disconnect = () =>
     remove.mutate(
       { key: GITHUB_CONNECTOR_KEY },
-      { onError: () => toast.failure('Failed to disconnect GitHub') }
+      {
+        onError: () =>
+          toast.failure(t('settingsIntegrations.disconnectGithubFailed')),
+      }
     );
 
   function Actions() {
@@ -335,8 +346,7 @@ export function useGithubItem(
     },
     icon: providerIcon('github'),
     get description() {
-      const summary =
-        'Pull request reviews and status in Macro, and repository access for agents.';
+      const summary = t('settingsIntegrations.githubDescription');
       const username = link.username();
       return username ? `@${username} · ${summary}` : summary;
     },
@@ -346,7 +356,7 @@ export function useGithubItem(
     get statusLabel() {
       if (notHeld()) return offer().statusLabel;
       return capability()?.status === 'action-required'
-        ? 'Reconnect required'
+        ? t('settingsIntegrations.statusReconnectRequired')
         : undefined;
     },
     get muted() {
@@ -582,8 +592,9 @@ export function useGranolaItem(): IntegrationItem {
         class="size-5"
       />
     ),
-    description:
-      'Import Granola meetings into Calls to make transcripts available to agents and team-level memory.',
+    get description() {
+      return t('settingsIntegrations.granolaDescription');
+    },
     get source() {
       return source();
     },
@@ -603,10 +614,14 @@ export function useGranolaItem(): IntegrationItem {
     get statusLabel() {
       return match(granola.status())
         .with('available', () => offer().statusLabel)
-        .with('disabled', () => 'Paused')
-        .with('needs-reauth', () => 'Reconnect required')
+        .with('disabled', () => t('settingsIntegrations.statusPaused'))
+        .with('needs-reauth', () =>
+          t('settingsIntegrations.statusReconnectRequired')
+        )
         .with('connected', () =>
-          granola.syncs() ? undefined : "Connected · Meetings don't sync"
+          granola.syncs()
+            ? undefined
+            : t('settingsIntegrations.statusMeetingsDontSync')
         )
         .otherwise(() => undefined);
     },
@@ -619,19 +634,22 @@ export function aiAppItems(hosts: IntegrationItemHosts): IntegrationItem[] {
   const items: IntegrationItem[] = [
     {
       id: 'macro-mcp',
-      name: 'Claude Code, Codex, and ChatGPT',
+      get name() {
+        return t('settingsIntegrations.macroMcpName');
+      },
       kind: 'mcp',
       // Macro's own MCP server.
       source: 'macro',
       icon: <ClaudeIcon />,
-      description:
-        'Use your Macro workspace from Claude Code, Codex, ChatGPT, Claude.ai, and IDEs through the Macro MCP server.',
+      get description() {
+        return t('settingsIntegrations.macroMcpDescription');
+      },
       status: 'available',
       Actions: () => (
         <ConnectAction
-          label="Set up"
+          label={t('settingsIntegrations.setUp')}
           variant="neutral"
-          ariaLabel="Set up Macro in AI apps"
+          ariaLabel={t('settingsIntegrations.macroMcpSetUpNamed')}
           onClick={hosts.onOpenMacroMcp}
         />
       ),
@@ -641,18 +659,21 @@ export function aiAppItems(hosts: IntegrationItemHosts): IntegrationItem[] {
   if (openLocal) {
     items.push({
       id: 'local-agents',
-      name: 'Coding agents on your computer',
+      get name() {
+        return t('settingsIntegrations.localAgentsName');
+      },
       // Paired with Macro itself.
       source: 'macro',
       icon: <DesktopIcon />,
-      description:
-        'Pair your computer so Macro agents run on Claude Code, Codex, OpenCode, OpenClaw, or Hermes there, with each session streamed into Macro.',
+      get description() {
+        return t('settingsIntegrations.localAgentsDescription');
+      },
       status: 'available',
       Actions: () => (
         <ConnectAction
-          label="Set up"
+          label={t('settingsIntegrations.setUp')}
           variant="neutral"
-          ariaLabel="Set up local agents"
+          ariaLabel={t('settingsIntegrations.localAgentsSetUpNamed')}
           onClick={openLocal}
         />
       ),

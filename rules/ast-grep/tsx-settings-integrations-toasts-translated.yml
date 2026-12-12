@@ -1,0 +1,40 @@
+id: tsx-settings-integrations-toasts-translated
+language: tsx
+severity: error
+message: Give Settings → Integrations toasts their text with t() so they show in the person's interface language.
+note: |-
+  .agents/rules/web/i18n.md. Add the English text under
+  apps/web/src/lib/i18n/locales/en/settings-integrations.ts and pass
+  t('settingsIntegrations.<key>', { ...params }); interpolate, never
+  concatenate.
+files:
+  - apps/web/src/features/settings/connections/**/*.tsx
+ignores:
+  - apps/web/src/features/settings/connections/**/*.test.tsx
+rule:
+  kind: call_expression
+  all:
+    - has:
+        field: function
+        kind: member_expression
+        regex: ^toast\.
+    - has:
+        field: arguments
+        has:
+          any:
+            - kind: string
+            - kind: template_string
+          stopBy: end
+          has:
+            any:
+              - kind: string_fragment
+              - kind: template_string
+            regex: '[A-Za-z]'
+            stopBy: end
+          not:
+            inside:
+              kind: call_expression
+              has:
+                field: function
+                regex: ^t$
+              stopBy: end

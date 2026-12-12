@@ -1,4 +1,5 @@
 import { SearchBar } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { connectFailureMessage } from '@core/connectors/connect-failure';
 import {
@@ -158,7 +159,7 @@ function ConnectionsContent(props: IntegrationsViewProps) {
       toast.failure(
         connectFailureMessage(
           { error, key: appConnectorKey(appSlug), name },
-          `Failed to connect ${name}`
+          t('settingsIntegrations.connectFailed', { name })
         )
       );
     }

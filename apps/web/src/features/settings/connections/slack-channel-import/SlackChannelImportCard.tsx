@@ -1,4 +1,5 @@
 import { hideImportPromotion } from '@app/features/connector-import/primitives/promotion';
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -154,7 +155,8 @@ export function SlackChannelImportCard(
 
   function findChannels(): void {
     discover.mutate('slack', {
-      onError: () => toast.failure('Failed to find Slack channels'),
+      onError: () =>
+        toast.failure(t('settingsIntegrations.findSlackChannelsFailed')),
     });
   }
 
@@ -180,7 +182,8 @@ export function SlackChannelImportCard(
       { importIds: ids, discardIds: [] },
       {
         onSuccess: () => setSelected(new Set<string>()),
-        onError: () => toast.failure('Failed to import Slack channels'),
+        onError: () =>
+          toast.failure(t('settingsIntegrations.importSlackChannelsFailed')),
       }
     );
   }

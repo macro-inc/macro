@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
@@ -61,7 +62,9 @@ export function AddCustomMcpDialog(props: {
         props.onAdded?.();
       },
       onError: (error) => {
-        toast.failure(serverErrorMessage(error, 'Failed to add server'));
+        toast.failure(
+          serverErrorMessage(error, t('settingsIntegrations.addServerFailed'))
+        );
       },
     });
   };

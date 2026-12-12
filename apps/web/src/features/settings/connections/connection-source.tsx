@@ -35,7 +35,7 @@ export function sourceName(source: ConnectionSource): string {
     .with('pipedream', () => 'Pipedream')
     .with('composio', () => 'Composio')
     .with('custom', () => t('settingsIntegrations.customSource'))
-    .exhaustive(() => 'Third party');
+    .exhaustive(() => t('settingsIntegrations.thirdPartySource'));
 }
 
 /**

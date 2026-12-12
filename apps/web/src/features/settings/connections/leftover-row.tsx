@@ -85,13 +85,15 @@ export function LeftoverRow(props: {
   });
 
   const busy = () => update.isPending || removal.isPending || connectBusy();
-  const failureNoun = () =>
-    props.leftover.kind === 'server' ? 'server' : 'connector';
+  const updateFailed = () =>
+    props.leftover.kind === 'server'
+      ? t('settingsIntegrations.updateServerFailed')
+      : t('settingsIntegrations.updateConnectorFailed');
 
   const setEnabled = (enabled: boolean) =>
     update.mutate(
       { key: props.leftover.key, enabled },
-      { onError: () => toast.failure(`Failed to update ${failureNoun()}`) }
+      { onError: () => toast.failure(updateFailed()) }
     );
 
   const remove = (connected: boolean) =>
@@ -100,7 +102,9 @@ export function LeftoverRow(props: {
       {
         onError: () =>
           toast.failure(
-            connected ? 'Failed to disconnect' : 'Failed to remove'
+            connected
+              ? t('settingsIntegrations.disconnectFailed')
+              : t('settingsIntegrations.removeFailed')
           ),
       }
     );
@@ -128,11 +132,17 @@ export function LeftoverRow(props: {
 
   const askRemove = (connected: boolean) =>
     setDisconnect({
-      title: connected ? 'Disconnect from Macro' : 'Remove',
+      title: connected
+        ? t('settingsIntegrations.disconnectTitle')
+        : t('settingsIntegrations.removeTitle'),
       body: connected
-        ? `Disconnect ${props.leftover.title}?`
-        : `Remove ${props.leftover.title}?`,
-      confirmLabel: connected ? 'Disconnect' : 'Remove',
+        ? t('settingsIntegrations.disconnectBody', {
+            app: props.leftover.title,
+          })
+        : t('settingsIntegrations.removeBody', { app: props.leftover.title }),
+      confirmLabel: connected
+        ? t('settingsIntegrations.disconnectConfirm')
+        : t('settingsIntegrations.removeConfirm'),
       onConfirm: () => remove(connected),
     });
 
@@ -148,7 +158,8 @@ export function LeftoverRow(props: {
       { key: props.leftover.key, name },
       {
         onSuccess: () => setRenaming(false),
-        onError: () => toast.failure('Failed to update server'),
+        onError: () =>
+          toast.failure(t('settingsIntegrations.updateServerFailed')),
       }
     );
   };
@@ -184,10 +195,15 @@ export function LeftoverRow(props: {
       {
         onSuccess: () => {
           closeApiKeyDialog();
-          toast.success('API key updated');
+          toast.success(t('settingsIntegrations.apiKeyUpdated'));
         },
         onError: (error) =>
-          toast.failure(serverErrorMessage(error, 'Failed to update API key')),
+          toast.failure(
+            serverErrorMessage(
+              error,
+              t('settingsIntegrations.updateApiKeyFailed')
+            )
+          ),
       }
     );
   };
@@ -406,15 +422,15 @@ export function LeftoverRow(props: {
 
   const statusLabel = () =>
     match(props.leftover.status)
-      .with('not-connected', () => 'Not connected')
+      .with('not-connected', () => t('settingsIntegrations.statusNotConnected'))
       .with('action-required', () =>
         props.leftover.kind === 'server'
-          ? 'Sign in required'
-          : 'Reconnect required'
+          ? t('settingsIntegrations.statusSignInRequired')
+          : t('settingsIntegrations.statusReconnectRequired')
       )
       .with('connected', () =>
         props.leftover.kind === 'app' && props.leftover.needsMoreAccess
-          ? 'More access needed'
+          ? t('settingsIntegrations.statusMoreAccessNeeded')
           : undefined
       )
       .otherwise(() => undefined);

@@ -100,4 +100,78 @@ export default {
   githubPullRequestOpenInMacro: 'Open in Macro',
   // Option to open pull requests directly on github.com
   githubPullRequestOpenOnGithub: 'Open on GitHub',
+  // The confirmation for disconnecting a connection: its title, its text
+  // ({{app}} is the app's or server's name) and its button
+  disconnectTitle: 'Disconnect from Macro',
+  disconnectBody: 'Disconnect {{app}}?',
+  disconnectConfirm: 'Disconnect',
+  // The confirmation for GitHub, whose connection is the account link
+  disconnectGithubBody:
+    'Disconnect GitHub? This unlinks your GitHub account from Macro, which pull request features also use.',
+  // The confirmation for removing a server or connector that isn't connected
+  removeTitle: 'Remove',
+  removeBody: 'Remove {{app}}?',
+  removeConfirm: 'Remove',
+  // Toasts on a connection's actions ({{name}} is the app's name)
+  connectedToast: '{{name}} connected',
+  connectFailed: 'Failed to connect {{name}}',
+  disconnectFailed: 'Failed to disconnect',
+  disconnectGithubFailed: 'Failed to disconnect GitHub',
+  removeFailed: 'Failed to remove',
+  updateConnectorFailed: 'Failed to update connector',
+  updateServerFailed: 'Failed to update server',
+  updateApiKeyFailed: 'Failed to update API key',
+  apiKeyUpdated: 'API key updated',
+  addServerFailed: 'Failed to add server',
+  findSlackChannelsFailed: 'Failed to find Slack channels',
+  importSlackChannelsFailed: 'Failed to import Slack channels',
+  // A connection's status word on the list and its detail page
+  statusConnected: 'Connected',
+  statusDisabled: 'Disabled',
+  statusOff: 'Off',
+  statusPaused: 'Paused',
+  statusNotConnected: 'Not connected',
+  statusNeedsAttention: 'Needs attention',
+  statusNeedsReconnecting: 'Needs reconnecting',
+  statusReconnectRequired: 'Reconnect required',
+  statusSignInRequired: 'Sign in required',
+  statusMoreAccessNeeded: 'More access needed',
+  // Granola connected, but its meetings aren't syncing
+  statusMeetingsDontSync: 'Connected · Meetings don’t sync',
+  // The provider of a connection from a third party this build doesn't know
+  thirdPartySource: 'Third party',
+  // Tooltips of the chips saying how agents reach an app (MCP and API stay
+  // as they are)
+  kindMcpTitle: 'Agents use it through an MCP server',
+  kindApiTitle: 'Agents use it through the app’s API',
+  // The email provider rows: what each offers, and its connect buttons
+  gmailDescription:
+    'Sync Gmail or Google Workspace inboxes into Email and Calendar.',
+  outlookDescription:
+    'Sync Outlook.com or Microsoft 365 inboxes into Email and Calendar.',
+  imapDescription: 'Read and send email through your existing mail server.',
+  connect: 'Connect',
+  addAccount: 'Add account',
+  connectGmailNamed: 'Connect a Google Workspace account',
+  connectOutlookNamed: 'Connect an Outlook account',
+  connectImapNamed: 'Connect an IMAP inbox',
+  // The status of an email row with more than one account connected
+  accountCount: { one: '{{count}} account', other: '{{count}} accounts' },
+  // What the GitHub and Granola rows offer
+  githubDescription:
+    'Pull request reviews and status in Macro, and repository access for agents.',
+  granolaDescription:
+    'Import Granola meetings into Calls to make transcripts available to agents and team-level memory.',
+  // The row for using Macro from AI apps through its MCP server
+  macroMcpName: 'Claude Code, Codex, and ChatGPT',
+  macroMcpDescription:
+    'Use your Macro workspace from Claude Code, Codex, ChatGPT, Claude.ai, and IDEs through the Macro MCP server.',
+  macroMcpSetUpNamed: 'Set up Macro in AI apps',
+  // The row for pairing the user's computer to run coding agents
+  localAgentsName: 'Coding agents on your computer',
+  localAgentsDescription:
+    'Pair your computer so Macro agents run on Claude Code, Codex, OpenCode, OpenClaw, or Hermes there, with each session streamed into Macro.',
+  localAgentsSetUpNamed: 'Set up local agents',
+  // The button on those two rows
+  setUp: 'Set up',
 };

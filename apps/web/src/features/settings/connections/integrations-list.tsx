@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { ConnectorSource } from '@queries/connectors';
 import { Badge, cn, Tooltip } from '@ui';
 import { type Component, For, type JSX, Show } from 'solid-js';
@@ -34,9 +35,20 @@ export function surfaceKinds(surfaces: {
   return kinds;
 }
 
+// MCP and API are proper nouns; only the tooltips are translated.
 const KIND_CHIPS: Record<IntegrationKind, { label: string; title: string }> = {
-  mcp: { label: 'MCP', title: 'Agents use it through an MCP server' },
-  api: { label: 'API', title: "Agents use it through the app's API" },
+  mcp: {
+    label: 'MCP',
+    get title() {
+      return t('settingsIntegrations.kindMcpTitle');
+    },
+  },
+  api: {
+    label: 'API',
+    get title() {
+      return t('settingsIntegrations.kindApiTitle');
+    },
+  },
 };
 
 /** One row of the Integrations list. */
@@ -67,9 +79,9 @@ function statusWord(
 ): string | undefined {
   if (label) return label;
   return match(status)
-    .with('connected', () => 'Connected')
-    .with('attention', () => 'Needs attention')
-    .with('disconnected', () => 'Off')
+    .with('connected', () => t('settingsIntegrations.statusConnected'))
+    .with('attention', () => t('settingsIntegrations.statusNeedsAttention'))
+    .with('disconnected', () => t('settingsIntegrations.statusOff'))
     .with('available', () => undefined)
     .exhaustive();
 }
