@@ -468,18 +468,26 @@ pub struct ListEntities {
 
     /// Document entity AST filter.
     #[schemars(
-        description = "Full soup AST document filter (df). Use the same shape as /items/soup/ast, e.g. {\"l\":{\"id\":\"...\"}}. For Macro tasks, use {\"l\":{\"dst\":\"task\"}}; for skills, {\"l\":{\"dst\":\"skill\"}}. For \"completed yesterday\", AND the task subtype with updatedAt bounds, e.g. {\"&\":[{\"l\":{\"dst\":\"task\"}},{\"&\":[{\"l\":{\"ua\":{\"gte\":\"<start>\"}}},{\"l\":{\"ua\":{\"lt\":\"<end>\"}}}]}]} using ISO timestamps.",
+        description = "Full soup AST document filter (df). Use the same shape as /items/soup/ast, e.g. {\"l\":{\"id\":\"...\"}}. For Macro tasks, use {\"l\":{\"dst\":\"task\"}}; for skills, {\"l\":{\"dst\":\"skill\"}}. For \"completed yesterday\", AND the task subtype with updatedAt bounds, e.g. {\"&\":[{\"l\":{\"dst\":\"task\"}},{\"&\":[{\"l\":{\"ua\":{\"gte\":\"<start>\"}}},{\"l\":{\"ua\":{\"lt\":\"<end>\"}}}]}]} using ISO timestamps. A range may also be one literal: {\"l\":{\"ua\":{\"gte\":\"<start>\",\"lt\":\"<end>\"}}}; ca (createdAt) and ua take gt/gte/lt/lte.",
         with = "Option<serde_json::Value>"
     )]
-    #[serde(default, rename = "df")]
+    #[serde(
+        default,
+        rename = "df",
+        deserialize_with = "item_filters::ast::date::deserialize_date_range_tree"
+    )]
     pub document_filter: LiteralTree<DocumentLiteral>,
 
     /// Project entity AST filter.
     #[schemars(
-        description = "Full soup AST project filter (pf).",
+        description = "Full soup AST project filter (pf). Filter by createdAt (ca) or updatedAt (ua) with gt/gte/lt/lte ISO timestamps, e.g. {\"l\":{\"ua\":{\"gte\":\"<start>\",\"lt\":\"<end>\"}}}.",
         with = "Option<serde_json::Value>"
     )]
-    #[serde(default, rename = "pf")]
+    #[serde(
+        default,
+        rename = "pf",
+        deserialize_with = "item_filters::ast::date::deserialize_date_range_tree"
+    )]
     pub project_filter: LiteralTree<ProjectLiteral>,
 
     /// Agent-session AST filter; omit to include accessible standalone sessions.
@@ -502,7 +510,11 @@ pub struct ListEntities {
         description = "Advanced full soup AST email filter (ef). Prefer emailPreset=\"signal\" for common requests. Signal emails and important emails are synonymous; they use {\"&\":[{\"l\":{\"Importance\":true}},{\"l\":{\"Shared\":\"exclude\"}}]}. Supports filtering by thread timestamp: {\"l\":{\"ca\":{\"gte\":\"<start>\"}}} matches created_at, {\"l\":{\"ua\":{\"gte\":\"<start>\",\"lt\":\"<end>\"}}} matches updated_at, using ISO timestamps with gt/lt/gte/lte comparators. For \"emails from the last 7 days\", AND a ua (or ca) gte bound set to 7 days before now, e.g. {\"l\":{\"ua\":{\"gte\":\"<7-days-ago-ISO>\"}}}.",
         with = "Option<serde_json::Value>"
     )]
-    #[serde(default, rename = "ef")]
+    #[serde(
+        default,
+        rename = "ef",
+        deserialize_with = "item_filters::ast::date::deserialize_date_range_tree"
+    )]
     pub email_filter: LiteralTree<EmailLiteral>,
 
     /// Channel entity AST filter.

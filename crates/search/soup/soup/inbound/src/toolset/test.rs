@@ -531,3 +531,33 @@ fn print_output_schema() {
     let schema = schemars::schema_for!(ListEntitiesResponse);
     println!("{}", serde_json::to_string_pretty(&schema).unwrap());
 }
+
+#[test]
+fn test_date_range_written_as_one_map_deserializes() {
+    let input = serde_json::json!({
+        "includeTypes": ["document", "email", "project"],
+        "df": { "l": { "ua": { "gte": "2026-12-11T00:00:00Z", "lt": "2026-12-12T00:00:00Z" } } },
+        "pf": { "l": { "ca": { "gt": "2026-12-11T00:00:00Z", "lte": "2026-12-12T00:00:00Z" } } },
+        "ef": { "l": { "ua": { "gte": "2026-12-11T00:00:00Z", "lt": "2026-12-12T00:00:00Z" } } }
+    });
+
+    let list: ListEntities = serde_json::from_value(input).unwrap();
+
+    for tree in [
+        list.document_filter
+            .as_deref()
+            .map(|e| matches!(e, filter_ast::Expr::And(..))),
+        list.project_filter
+            .as_deref()
+            .map(|e| matches!(e, filter_ast::Expr::And(..))),
+        list.email_filter
+            .as_deref()
+            .map(|e| matches!(e, filter_ast::Expr::And(..))),
+    ] {
+        assert_eq!(
+            tree,
+            Some(true),
+            "a range map should become an AND of bounds"
+        );
+    }
+}

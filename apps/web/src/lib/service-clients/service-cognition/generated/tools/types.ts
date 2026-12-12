@@ -13260,13 +13260,13 @@ export interface ListEntities {
   favoritesOnly?: boolean;
   sortBy?: SortBy;
   /**
-   * Full soup AST document filter (df). Use the same shape as /items/soup/ast, e.g. {"l":{"id":"..."}}. For Macro tasks, use {"l":{"dst":"task"}}; for skills, {"l":{"dst":"skill"}}. For "completed yesterday", AND the task subtype with updatedAt bounds, e.g. {"&":[{"l":{"dst":"task"}},{"&":[{"l":{"ua":{"gte":"<start>"}}},{"l":{"ua":{"lt":"<end>"}}}]}]} using ISO timestamps.
+   * Full soup AST document filter (df). Use the same shape as /items/soup/ast, e.g. {"l":{"id":"..."}}. For Macro tasks, use {"l":{"dst":"task"}}; for skills, {"l":{"dst":"skill"}}. For "completed yesterday", AND the task subtype with updatedAt bounds, e.g. {"&":[{"l":{"dst":"task"}},{"&":[{"l":{"ua":{"gte":"<start>"}}},{"l":{"ua":{"lt":"<end>"}}}]}]} using ISO timestamps. A range may also be one literal: {"l":{"ua":{"gte":"<start>","lt":"<end>"}}}; ca (createdAt) and ua take gt/gte/lt/lte.
    */
   df?: {
     [k: string]: unknown;
   };
   /**
-   * Full soup AST project filter (pf).
+   * Full soup AST project filter (pf). Filter by createdAt (ca) or updatedAt (ua) with gt/gte/lt/lte ISO timestamps, e.g. {"l":{"ua":{"gte":"<start>","lt":"<end>"}}}.
    */
   pf?: {
     [k: string]: unknown;

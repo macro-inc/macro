@@ -2521,3 +2521,63 @@ fn option_group_literals_round_trip_and_reject_non_group_names() {
         assert!(parsed.is_err(), "{bad:?} should be rejected");
     }
 }
+
+#[derive(Debug, Deserialize)]
+struct RangedDocumentTree {
+    #[serde(default, deserialize_with = "date::deserialize_date_range_tree")]
+    df: LiteralTree<DocumentLiteral>,
+}
+
+fn ranged_document_tree(df: serde_json::Value) -> Expr<DocumentLiteral> {
+    let parsed: RangedDocumentTree = serde_json::from_value(json!({ "df": df })).unwrap();
+    parsed.df.unwrap().as_ref().clone()
+}
+
+#[test]
+fn a_date_range_map_expands_to_an_and_of_single_comparators() {
+    use chrono::{DateTime, Utc};
+    use date::DateLiteral;
+
+    let start: DateTime<Utc> = "2026-12-11T00:00:00Z".parse().unwrap();
+    let end: DateTime<Utc> = "2026-12-12T00:00:00Z".parse().unwrap();
+    let range = json!({ "l": { "ua": { "gte": start, "lt": end } } });
+
+    // A plain `Expr` parse refuses the map: the date literal is single-key.
+    let plain = serde_json::from_value::<Expr<DocumentLiteral>>(range.clone()).unwrap_err();
+    assert!(plain.to_string().contains("expected map with a single key"));
+
+    let tree = ranged_document_tree(json!({ "&": [{ "l": { "dst": "task" } }, range] }));
+    assert_matches!(tree, Expr::And(task, bounds) => {
+        assert_matches!(*task, Expr::Literal(DocumentLiteral::SubType(_)));
+        assert_matches!(*bounds, Expr::And(lower, upper) => {
+            assert_matches!(*lower, Expr::Literal(DocumentLiteral::UpdatedAt(DateLiteral::GreaterThanOrEqual(at))) => assert_eq!(at, start));
+            assert_matches!(*upper, Expr::Literal(DocumentLiteral::UpdatedAt(DateLiteral::LessThan(at))) => assert_eq!(at, end));
+        });
+    });
+}
+
+#[test]
+fn a_single_comparator_date_literal_parses_unchanged() {
+    use date::DateLiteral;
+
+    let tree = ranged_document_tree(json!({
+        "!": { "l": { "ca": { "lte": "2026-12-11T00:00:00Z" } } }
+    }));
+    assert_matches!(tree, Expr::Not(inner) => {
+        assert_matches!(*inner, Expr::Literal(DocumentLiteral::CreatedAt(DateLiteral::LessThanOrEqual(_))));
+    });
+}
+
+#[test]
+fn a_date_map_with_an_unknown_comparator_still_fails() {
+    let parsed = serde_json::from_value::<RangedDocumentTree>(json!({
+        "df": { "l": { "ua": { "gte": "2026-12-11T00:00:00Z", "before": "2026-12-12T00:00:00Z" } } }
+    }));
+    assert!(parsed.is_err());
+}
+
+#[test]
+fn an_absent_tree_stays_empty() {
+    let parsed: RangedDocumentTree = serde_json::from_value(json!({})).unwrap();
+    assert!(parsed.df.is_none());
+}
