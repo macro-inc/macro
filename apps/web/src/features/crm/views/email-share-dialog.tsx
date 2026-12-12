@@ -47,6 +47,7 @@ import {
   coveringDomain,
   domainOf,
   groupCheck,
+  hasShareTargets,
   initialShareSelection,
   isColleagueAddress,
   keepCompanyIdentity,
@@ -206,6 +207,10 @@ function EmailShareFlow(props: {
   usePending('crm.email_policy.load', () => policySource.query.isLoading);
   const [step, setStep] = createSignal(untrack(() => props.start));
   let choices: HTMLDivElement | undefined;
+  const focusChoice = () =>
+    choices
+      ?.querySelector<HTMLInputElement>('input[type="radio"]:checked')
+      ?.focus();
   // Back replaces the picker, and the Back button that had focus with it; the
   // chosen option takes focus instead of the page behind the dialog. Phones
   // leave focus alone, as the picker's field does.
@@ -215,14 +220,40 @@ function EmailShareFlow(props: {
     queueMicrotask(() => {
       const active = document.activeElement;
       if (active && active !== document.body) return;
-      choices
-        ?.querySelector<HTMLInputElement>('input[type="radio"]:checked')
-        ?.focus();
+      focusChoice();
+    });
+  };
+  // The options wait for the policy, so the default never flips under the
+  // person. When they arrive after the dialog opened, the dialog's autofocus
+  // has already gone to Cancel; the chosen option takes it, unless focus has
+  // left the dialog.
+  let focusOnArrival = untrack(() => !settings.policy());
+  const bindChoices = (element: HTMLDivElement) => {
+    choices = element;
+    if (!focusOnArrival) return;
+    focusOnArrival = false;
+    if (isMobile()) return;
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      const dialog = element.closest('[role="dialog"]');
+      if (active && active !== document.body && !dialog?.contains(active))
+        return;
+      focusChoice();
     });
   };
   const [picked, setPicked] = createSignal<'all' | 'choose'>();
-  const choice = () =>
-    picked() ?? (settings.mode() === 'selected' ? 'choose' : 'all');
+  // With sharing off but rules saved, the member already picked what to share,
+  // so the default starts there rather than on all mail.
+  const choice = () => {
+    const chosen = picked();
+    if (chosen) return chosen;
+    const mode = settings.mode();
+    if (mode === 'selected') return 'choose';
+    if (mode !== 'off') return 'all';
+    return hasShareTargets(savedShareRules(settings.policy()?.rules))
+      ? 'choose'
+      : 'all';
+  };
   const busy = () => settings.state.busy || privacy.update.isPending;
   // A conflict ends the edit: reread the policy and start the step again.
   const [round, setRound] = createSignal(0);
@@ -291,50 +322,66 @@ function EmailShareFlow(props: {
             </Dialog.Title>
           </Panel.Header>
           <Panel.Body scroll={!isMobile()} class="space-y-4 p-5">
-            <RadioGroup
-              ref={(element: HTMLDivElement) => (choices = element)}
-              variant="cards"
-              size="md"
-              aria-label={t('crm.shareTitle')}
-              class="grid grid-cols-1 gap-2"
-              value={choice()}
-              onChange={(value) =>
-                setPicked(value === 'choose' ? 'choose' : 'all')
+            <Show
+              when={settings.policy()}
+              fallback={
+                <Skeleton.Root
+                  label={t('crm.privacyLoading')}
+                  class="grid grid-cols-1 gap-2"
+                >
+                  <Skeleton.Box radius="xl" class="h-24 w-full" />
+                  <Skeleton.Box radius="xl" class="h-24 w-full" />
+                </Skeleton.Root>
               }
             >
-              <RadioGroup.Item value="all">
-                <RadioGroup.ItemControl class="mt-0.5" />
-                <RadioGroup.ItemLabel class="min-w-0 flex-1 space-y-1">
-                  <span class="flex items-center gap-2 font-medium">
-                    {t('crm.shareAll')}
-                    <Show when={settings.mode() === 'all'}>
-                      <Badge variant="outline" size="sm">
-                        {t('crm.policyModeCurrent')}
-                      </Badge>
-                    </Show>
-                  </span>
-                  <span class="block text-sm text-ink-muted">
-                    {t('crm.shareAllDescription')}
-                  </span>
-                </RadioGroup.ItemLabel>
-              </RadioGroup.Item>
-              <RadioGroup.Item value="choose" disabled={!settings.canAuthor()}>
-                <RadioGroup.ItemControl class="mt-0.5" />
-                <RadioGroup.ItemLabel class="min-w-0 flex-1 space-y-1">
-                  <span class="flex items-center gap-2 font-medium">
-                    {t('crm.shareChoose')}
-                    <Show when={settings.mode() === 'selected'}>
-                      <Badge variant="outline" size="sm">
-                        {t('crm.policyModeCurrent')}
-                      </Badge>
-                    </Show>
-                  </span>
-                  <span class="block text-sm text-ink-muted">
-                    {t('crm.shareChooseDescription')}
-                  </span>
-                </RadioGroup.ItemLabel>
-              </RadioGroup.Item>
-            </RadioGroup>
+              <RadioGroup
+                ref={bindChoices}
+                variant="cards"
+                size="md"
+                aria-label={t('crm.shareTitle')}
+                class="grid grid-cols-1 gap-2"
+                value={choice()}
+                onChange={(value) =>
+                  setPicked(value === 'choose' ? 'choose' : 'all')
+                }
+              >
+                <RadioGroup.Item value="all">
+                  <RadioGroup.ItemControl class="mt-0.5" />
+                  <RadioGroup.ItemLabel class="min-w-0 flex-1 space-y-1">
+                    <span class="flex items-center gap-2 font-medium">
+                      {t('crm.shareAll')}
+                      <Show when={settings.mode() === 'all'}>
+                        <Badge variant="outline" size="sm">
+                          {t('crm.policyModeCurrent')}
+                        </Badge>
+                      </Show>
+                    </span>
+                    <span class="block text-sm text-ink-muted">
+                      {t('crm.shareAllDescription')}
+                    </span>
+                  </RadioGroup.ItemLabel>
+                </RadioGroup.Item>
+                <RadioGroup.Item
+                  value="choose"
+                  disabled={!settings.canAuthor()}
+                >
+                  <RadioGroup.ItemControl class="mt-0.5" />
+                  <RadioGroup.ItemLabel class="min-w-0 flex-1 space-y-1">
+                    <span class="flex items-center gap-2 font-medium">
+                      {t('crm.shareChoose')}
+                      <Show when={settings.mode() === 'selected'}>
+                        <Badge variant="outline" size="sm">
+                          {t('crm.policyModeCurrent')}
+                        </Badge>
+                      </Show>
+                    </span>
+                    <span class="block text-sm text-ink-muted">
+                      {t('crm.shareChooseDescription')}
+                    </span>
+                  </RadioGroup.ItemLabel>
+                </RadioGroup.Item>
+              </RadioGroup>
+            </Show>
             <p class="text-sm text-ink-muted">
               {t('crm.shareAlwaysOut')}{' '}
               <Button variant="link" size="sm" onClick={reviewBlocked}>
@@ -418,8 +465,7 @@ function SharePicker(props: {
   // all mail, so an edit never starts from nothing and drops them on Save.
   const saved = untrack((): SavedShareRules | undefined => {
     const rules = savedShareRules(props.settings.policy()?.rules);
-    return props.settings.mode() === 'selected' ||
-      rules.domains.length + rules.addresses.length > 0
+    return props.settings.mode() === 'selected' || hasShareTargets(rules)
       ? rules
       : undefined;
   });

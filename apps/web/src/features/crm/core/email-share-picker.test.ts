@@ -3,6 +3,7 @@ import {
   colleagueDomain,
   companyCheck,
   groupCheck,
+  hasShareTargets,
   initialShareSelection,
   isColleagueAddress,
   keepCompanyIdentity,
@@ -63,6 +64,31 @@ describe('initialShareSelection', () => {
       domains: ['quiet.example'],
       addresses: ['alex@salesflow.example'],
     });
+  });
+});
+
+describe('hasShareTargets', () => {
+  it('counts only the domain and address rules the picker shows', () => {
+    expect(
+      hasShareTargets(
+        savedShareRules({
+          schema_version: 1,
+          include: [{ kind: 'thread', thread_id: 't1' }],
+        })
+      )
+    ).toBe(false);
+    expect(hasShareTargets(savedShareRules(null))).toBe(false);
+    expect(
+      hasShareTargets(
+        savedShareRules({
+          schema_version: 1,
+          include: [
+            { kind: 'thread', thread_id: 't1' },
+            { kind: 'address', address: 'alex@salesflow.example' },
+          ],
+        })
+      )
+    ).toBe(true);
   });
 });
 

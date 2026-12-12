@@ -231,6 +231,9 @@ function CrmEmailPrivacyFixture() {
   const [correspondentsHeld, setCorrespondentsHeld] = createSignal(
     params.get('holdCorrespondents') === '1'
   );
+  const [policyHeld, setPolicyHeld] = createSignal(
+    params.get('holdPolicy') === '1'
+  );
   const [stopPending, setStopPending] = createSignal(false);
   let settleStop: ((ok: boolean) => void) | undefined;
   const [policy, setPolicy] = createSignal<EmailPolicyView>(
@@ -303,12 +306,18 @@ function CrmEmailPrivacyFixture() {
     }),
     query: {
       get data() {
-        return policy();
+        return policyHeld() ? undefined : policy();
       },
-      isPending: false,
-      isSuccess: true,
+      get isPending() {
+        return policyHeld();
+      },
+      get isSuccess() {
+        return !policyHeld();
+      },
       isError: false,
-      isLoading: false,
+      get isLoading() {
+        return policyHeld();
+      },
       refetch: async () => undefined,
     },
     read: async () => ok(policy()),
@@ -771,6 +780,14 @@ function CrmEmailPrivacyFixture() {
             onClick={() => setCorrespondentsHeld(false)}
           >
             Finish correspondents read
+          </button>
+          <button
+            type="button"
+            class="sr-only"
+            data-testid="finish-policy-read"
+            onClick={() => setPolicyHeld(false)}
+          >
+            Finish policy read
           </button>
           {initialBanner ? (
             renderBannerView()

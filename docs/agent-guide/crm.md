@@ -1309,9 +1309,13 @@ counts** under the list; in all-mail and off modes it is hidden, and **History**
 appears in **Your email contribution** when history exists (or failed to load).
 
 With the flag on, the opt-in banner's **Review and opt in** opens **Share your
-email with CRM** instead of the settings dialog: **Share all mail** (preselected;
-the button of that name turns sharing on) or **Choose what to share**, which turns
-the button into **Next**. Its **Review** link closes the dialog, and the
+email with CRM** instead of the settings dialog: **Share all mail** (the button
+of that name turns sharing on) or **Choose what to share**, which turns the button
+into **Next**. **Choose what to share** is preselected while selected sharing is
+active, or while sharing is off with domain or address rules saved; otherwise
+**Share all mail** is. The options wait for the policy behind a skeleton, so the
+default never changes once shown; when they arrive after the dialog opened, the
+chosen one takes focus (desktop) unless focus has left the dialog. Its **Review** link closes the dialog, and the
 **Email contribution settings** dialog when it opened from there, then opens
 Blocked domains. In **Email contribution settings** on a company, **Change** (on
 the primary row or a multi-inbox row) opens the same dialog stacked over the

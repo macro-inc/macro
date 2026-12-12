@@ -73,6 +73,11 @@ export function savedShareRules(
   return { domains: [...domains], addresses: [...addresses], kept };
 }
 
+/** Whether the saved rules name any domain or address, the rules the picker shows. */
+export function hasShareTargets(saved: SavedShareRules): boolean {
+  return saved.domains.length + saved.addresses.length > 0;
+}
+
 export function domainOf(address: string): string {
   return address.slice(address.lastIndexOf('@') + 1);
 }

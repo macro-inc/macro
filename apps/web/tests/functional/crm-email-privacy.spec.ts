@@ -1220,17 +1220,39 @@ test.describe('share flow', () => {
     ).toBe(false);
   });
 
-  test('with sharing off, step one opens the picker on the saved rules too', async ({
+  test('with sharing off, step one starts on Choose what to share and opens the picker on the saved rules', async ({
     page,
   }) => {
     await page.goto(`${fixture}?view=banner&mode=savedOff`);
     await reviewButton(page).click();
-    await chooseCardLabel(page).click();
+    await expect(
+      page.getByRole('radio', { name: /^Choose what to share/ })
+    ).toBeChecked();
+    await expect(shareAllCard(page)).not.toBeChecked();
+    await expect(
+      page.getByRole('button', { name: 'Share all mail', exact: true })
+    ).toHaveCount(0);
     await page.getByRole('button', { name: 'Next', exact: true }).click();
     const picker = page.getByRole('dialog', { name: 'Edit what you share' });
     await expect(
       picker.getByRole('checkbox', { name: /^acme\.example/ })
     ).toBeChecked();
+  });
+
+  test('step one waits for the policy, then starts on the saved rules with focus on that option', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?view=banner&mode=savedOff&holdPolicy=1`);
+    await reviewButton(page).click();
+    await expect(shareTitle(page)).toBeVisible();
+    await expect(page.getByRole('radio')).toHaveCount(0);
+    await page.getByTestId('finish-policy-read').dispatchEvent('click');
+    const choose = page.getByRole('radio', { name: /^Choose what to share/ });
+    await expect(choose).toBeChecked();
+    await expect(choose).toBeFocused();
+    await expect(
+      page.getByRole('button', { name: 'Next', exact: true })
+    ).toBeEnabled();
   });
 
   test('Back from the picker keeps focus in the dialog, on the chosen option', async ({
