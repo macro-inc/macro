@@ -20,6 +20,8 @@ export type PermissionApprovalCardProps = {
   methods: readonly MethodInfo[];
   sdk: string;
   module?: string;
+  /** The title of the subagent run that asked, when a subagent did. */
+  subagent?: string;
   /** An answer is on the wire. */
   disabled?: boolean;
   onDeny: () => void;
@@ -57,6 +59,7 @@ function ApproverBody(props: PermissionApprovalCardProps) {
   return (
     <>
       <Card.Header class="gap-2 px-4 pt-4 pb-1">
+        <FromSubagent title={props.subagent} />
         <p class="text-base leading-5 [overflow-wrap:anywhere]">
           <RichText segments={allowQuestion(props.agent, props.methods)} />
         </p>
@@ -136,6 +139,7 @@ function WaitingBody(props: PermissionApprovalCardProps) {
   return (
     <>
       <Card.Header class="gap-2 px-4 pt-4 pb-1">
+        <FromSubagent title={props.subagent} />
         <Card.Title class="text-base leading-5">
           {t('agentPermissionsChat.waitingFor', { name: props.approver })}
         </Card.Title>
@@ -157,5 +161,21 @@ function WaitingBody(props: PermissionApprovalCardProps) {
         </Card.Footer>
       </Show>
     </>
+  );
+}
+
+/** Which subagent asked: its run is hidden, so the card names it. */
+function FromSubagent(props: { title?: string }) {
+  return (
+    <Show when={props.title}>
+      {(title) => (
+        <p
+          class="text-xs leading-4 text-ink-muted [overflow-wrap:anywhere]"
+          data-permission-subagent
+        >
+          {t('agentPermissionsChat.fromSubagent', { title: title() })}
+        </p>
+      )}
+    </Show>
   );
 }

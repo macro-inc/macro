@@ -30,7 +30,6 @@ import {
   type InputAttachmentData,
   uploadInputAttachments,
 } from '@channel/Input';
-import { useSessionSubagents } from '@core/agent-session/session-subagents';
 import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -55,7 +54,6 @@ import {
   selectConfigOption,
 } from '../state/session-config';
 import { shownSessionModel, shownSessionModels } from '../state/session-model';
-import { detectSubagentActivity } from '../state/subagent-activity';
 import { ComposerNotice, type QueuedPromptItem, QueuedPrompts } from '../ui';
 import { PermissionRequest } from './PermissionRequest';
 import { promptActionOf } from './prompt-action';
@@ -76,6 +74,7 @@ export function AgentComposer(props: {
     userId,
     interactions,
     toolApprovals,
+    subagents,
     issue,
     loadFailed,
     messages,
@@ -173,30 +172,6 @@ export function AgentComposer(props: {
     );
     return option && offered ? { id: option.id, option, offered } : undefined;
   };
-  // Strictly transcript-driven: zero `/subagents` requests on Flag-OFF sessions
-  // that have no Macro `Delegate`/`StopRun`/`MessageRun` calls or completion events.
-  const subagentActivity = createMemo(
-    () => detectSubagentActivity(messages(), metadata()?.notifications ?? []),
-    undefined,
-    {
-      equals: (a, b) =>
-        a.hasActivity === b.hasActivity &&
-        a.triggerCount === b.triggerCount &&
-        a.hasActiveTool === b.hasActiveTool,
-    }
-  );
-  const subagentTriggerKey = createMemo(() => {
-    const activity = subagentActivity();
-    if (!activity.hasActivity) return '';
-    return `${activity.triggerCount}:${activity.hasActiveTool ? 'active' : 'idle'}`;
-  });
-  const subagents = useSessionSubagents({
-    sessionId,
-    enabled: () =>
-      Boolean(sessionId()) && !pending() && subagentActivity().hasActivity,
-    keepPolling: () => subagentActivity().hasActiveTool,
-    triggerKey: subagentTriggerKey,
-  });
   const speed = () => {
     const tiers = speedOption();
     return tiers ? resolveSpeed(preferredSpeed(), tiers.offered) : undefined;

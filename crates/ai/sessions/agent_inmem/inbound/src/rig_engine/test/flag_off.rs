@@ -74,6 +74,7 @@ async fn flag_off_turns_show_the_model_what_main_showed_it() {
             &native.tools_prompt(kind, routed),
             session,
             delivery,
+            TurnRole::Agent,
             None,
             None,
             None,

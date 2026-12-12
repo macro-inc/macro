@@ -57,6 +57,7 @@ mod runtime_operations;
 mod scheduling;
 mod solver_runs;
 mod speech_gateway;
+mod subagent_key_models;
 mod teammate_tasks;
 mod teammates;
 mod trigger;
@@ -813,6 +814,7 @@ pub async fn run() -> anyhow::Result<()> {
             sessions.clone(),
             IngressAgentSessionNotifier::new(Arc::clone(&notifications)),
             held_tool_calls.clone(),
+            session_list_signal.clone(),
         ),
     ));
     let egress = Arc::new(
@@ -2318,7 +2320,7 @@ pub async fn run() -> anyhow::Result<()> {
         .with_worker_idle_timeout(config.agent_session_idle_timeout()?)
         // Kill switch for retrying idle releases that kept their session.
         .with_idle_release_flags(feature_flags.clone())
-        .with_session_funding(session_funding)
+        .with_session_funding(session_funding.clone())
         .with_fanout(Arc::new(
             agent_harness_outbound::fanout_slots::PgFanoutSlots::new(
                 pool.clone(),
@@ -2769,8 +2771,8 @@ pub async fn run() -> anyhow::Result<()> {
             pool.clone(),
         )),
     ));
-    // Delegating sessions' subagent runs: hidden child sessions of the
-    // in-process agent, opened and prompted like any unattended run.
+    // Delegating sessions' subagent runs: hidden child sessions acting as the
+    // delegating session's agent, opened and prompted like any unattended run.
     subagent_runs.bind(Arc::new(
         agent_session_core::subagent_runs::SubagentRunService::new(
             agent_session_core::routines::RoutineSessionsService::new(
@@ -2800,8 +2802,10 @@ pub async fn run() -> anyhow::Result<()> {
                 },
                 smart: agent_inmem_core::auto_model::HIGH_MODEL.to_owned(),
             },
-            bot_id::MACRO_NEW_BOT_ID,
         )
+        .with_agent_key_models(Arc::new(subagent_key_models::FundingKeyModels(
+            session_funding,
+        )))
         .with_notifications(Arc::clone(&notification_service))
         .with_durable_wakes(true)
         .with_wake_trigger(harness.clone()),

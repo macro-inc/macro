@@ -45,8 +45,14 @@ pub struct ExecutionIdentity {
     pub execution: ExecutionId,
     /// Explicit account choice for this execution.
     pub acting_as: ai_toolset::actor::ToolActor,
-    /// Session whose owner authorized this execution.
+    /// Session whose owner authorized this execution. A held program waits
+    /// in it.
     pub session: AgentSessionId,
+    /// The conversation the session belongs to
+    /// ([`AgentSession::conversation_id`](agent_session_core::model::AgentSession::conversation_id)):
+    /// what the agent's policy resolves in and "Allow in this session"
+    /// allows for, so a subagent run shares its delegating session's allows.
+    pub conversation: AgentSessionId,
     /// Session owner; credential issuance resolves acting_as against the verified turn.
     pub owner: MacroUserIdStr<'static>,
     /// Agent from the authenticated session, used to attribute SDK messages.

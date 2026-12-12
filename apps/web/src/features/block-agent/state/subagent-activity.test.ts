@@ -11,8 +11,10 @@ import type {
   SessionNotification,
 } from '@service-agent-fold/generated/types';
 import type { SubagentRunSnapshot } from '@service-agent-harness/client';
+import { ok } from 'neverthrow';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
+import { createToolApprovalController } from '../primitives/create-tool-approval-controller';
 import { detectSubagentActivity } from './subagent-activity';
 
 function userMessage(turn: number, text: string): FoldedMessage {
@@ -267,6 +269,83 @@ describe('useSessionSubagents', () => {
       await Promise.resolve();
       expect(api.runs()).toHaveLength(1);
       expect(api.runningRuns()).toHaveLength(0);
+    } finally {
+      dispose?.();
+    }
+  });
+});
+
+describe('subagent held calls', () => {
+  it("lists a polled run's held calls with the parent's own, until the run settles", async () => {
+    const held: SubagentRunSnapshot = sampleRun({
+      runId: 'run-held',
+      pendingApprovals: [
+        {
+          approvalId: 'approval-child',
+          serverSlug: 'macro-sdk',
+          serverName: 'Macro',
+          toolName: 'ExecuteCode',
+          arguments: { methods: [], sdk: 'export async function main() {}' },
+          requestedBy: 'macro|owner@example.com',
+          approver: 'owner@example.com',
+        },
+      ],
+    });
+    let runsToReturn: SubagentRunSnapshot[] = [held];
+    const transport: SubagentTransport = {
+      listSubagentRuns: async () => ({
+        isErr: () => false,
+        value: { runs: runsToReturn },
+      }),
+      stopSubagentRun: async () => ({ isOk: () => true }),
+    };
+
+    let dispose: (() => void) | undefined;
+    try {
+      const [trigger, setTrigger] = createSignal(0);
+      let controller!: ReturnType<typeof createToolApprovalController>;
+      createRoot((d) => {
+        dispose = d;
+        const subagents = useSessionSubagents({
+          sessionId: () => 'parent-with-held-run',
+          enabled: () => true,
+          triggerKey: trigger,
+          transport,
+        });
+        controller = createToolApprovalController({
+          sessionId: () => 'parent-with-held-run',
+          pending: () => [],
+          subagentRuns: subagents.runs,
+          ownerId: () => 'macro|owner@example.com',
+          userId: () => 'macro|owner@example.com',
+          canEdit: () => true,
+          onFailure: () => {},
+          answer: async () => ok({ status: 'approved' as const }),
+        });
+      });
+
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(
+        controller.pending().map((request) => ({
+          approvalId: request.approvalId,
+          sessionId: request.sessionId,
+          subagent: request.subagent,
+        }))
+      ).toEqual([
+        {
+          approvalId: 'approval-child',
+          sessionId: 'run-held',
+          subagent: { runId: 'run-held', title: 'Audit Q3 numbers' },
+        },
+      ]);
+
+      // The answer resumed the run; the next poll lists no held call.
+      runsToReturn = [{ ...held, pendingApprovals: undefined }];
+      setTrigger(1);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(controller.pending()).toEqual([]);
     } finally {
       dispose?.();
     }

@@ -1049,6 +1049,7 @@ async fn drive_turn(
                 &tools_prompt,
                 session_id,
                 delivery,
+                role,
                 identity.as_ref(),
                 instructions.as_deref(),
                 // Joins once the session has frozen it, below.
@@ -1333,6 +1334,9 @@ async fn drive_turn(
 /// Memory stays after the instructions so a remembered fact is never read as
 /// an instruction.
 ///
+/// A subagent run keeps its agent's instructions and adds its role after
+/// them: one delegated task, reported back (`agent_prompts::subagent`).
+///
 /// An unseen turn splits after its identity and instructions instead: its
 /// opener gives every session of its kind the same ones (every routine
 /// draft's), so they are read back from the cache across those sessions.
@@ -1340,6 +1344,7 @@ fn system_prompt(
     tools_prompt: &impl std::fmt::Display,
     session_id: agent_session_core::model::AgentSessionId,
     delivery: ReplyDelivery,
+    role: TurnRole,
     identity: Option<&AgentIdentity>,
     instructions: Option<&str>,
     user_memory: Option<&str>,
@@ -1357,6 +1362,8 @@ fn system_prompt(
     // empty instruction means.
     let instructions = stated(instructions)
         .map(|text| format!("\n<session_instructions>\n{text}\n</session_instructions>"));
+    let subagent_role = (role == TurnRole::Subagent)
+        .then(|| format!("\n{}", agent_prompts::subagent::PROMPT.trim_end()));
     // A turn nobody watches has neither a conversation to write for nor the
     // tools `tools_prompt` describes. Its opener sends every session of its
     // kind (every routine draft) the same instructions, so they join the
@@ -1369,6 +1376,9 @@ fn system_prompt(
         if let Some(instructions) = &instructions {
             prompt.push_shared(PromptSection::SessionInstructions, instructions);
         }
+        if let Some(subagent_role) = &subagent_role {
+            prompt.push_shared(PromptSection::SubagentRole, subagent_role);
+        }
     } else {
         prompt.push_shared(
             PromptSection::Preamble,
@@ -1380,6 +1390,9 @@ fn system_prompt(
         }
         if let Some(instructions) = &instructions {
             prompt.push(PromptSection::SessionInstructions, instructions);
+        }
+        if let Some(subagent_role) = &subagent_role {
+            prompt.push(PromptSection::SubagentRole, subagent_role);
         }
         // An unseen turn has no ContentSearch to look back with.
         prompt.push(

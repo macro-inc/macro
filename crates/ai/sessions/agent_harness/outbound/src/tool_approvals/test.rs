@@ -124,6 +124,16 @@ impl HeldToolCallObserver for RecordingHeldCalls {
     }
 }
 
+#[derive(Clone, Default)]
+struct RecordingLists(Arc<Mutex<Vec<AgentSessionId>>>);
+
+impl SessionListSignal for RecordingLists {
+    async fn session_changed(&self, session: AgentSessionId) -> Result<(), rootcause::Report> {
+        self.0.lock().unwrap().push(session);
+        Ok(())
+    }
+}
+
 fn approval(session: AgentSessionId, status: ToolApprovalStatus) -> ToolApproval {
     ToolApproval {
         id: ToolApprovalId::mint(),
@@ -170,7 +180,9 @@ async fn every_state_of_a_held_call_is_recorded_and_told_to_the_harness() {
         .returning(move |_| Box::pin(async move { Err(AgentSessionError::Disconnected(session)) }));
     let notifier = RecordingNotifier::default();
     let held = RecordingHeldCalls::default();
-    let announcer = SessionToolApprovalAnnouncer::new(sessions, notifier.clone(), held.clone());
+    let lists = RecordingLists::default();
+    let announcer =
+        SessionToolApprovalAnnouncer::new(sessions, notifier.clone(), held.clone(), lists.clone());
 
     let pending = approval(session, ToolApprovalStatus::Pending);
     announcer.requested(&pending, &pending.owner).await;
@@ -191,6 +203,7 @@ async fn every_state_of_a_held_call_is_recorded_and_told_to_the_harness() {
     );
     assert_eq!(recorded[0].approval_id, pending.id.to_string());
     assert!(notifier.0.lock().unwrap().is_empty());
+    assert!(lists.0.lock().unwrap().is_empty());
     assert_eq!(
         *held.0.lock().unwrap(),
         [
@@ -211,4 +224,75 @@ async fn every_state_of_a_held_call_is_recorded_and_told_to_the_harness() {
             ),
         ]
     );
+}
+
+/// A subagent run's held call stays in the run's log, but its owner is told
+/// under the conversation (the notification opens the parent), and the
+/// parent's list row is re-read when the hold starts and when it ends.
+#[tokio::test]
+async fn a_subagent_runs_held_call_reaches_its_owner_through_the_parent() {
+    let parent = agent_session_core::testing::test_agent_session(AgentSessionId::new());
+    let run = agent_session_core::model::AgentSession {
+        parent_session_id: Some(parent.id),
+        ..agent_session_core::testing::test_agent_session(AgentSessionId::new())
+    };
+    let recorded: Arc<Mutex<Vec<AgentSessionId>>> = Arc::default();
+    let mut sessions = MockAgentSessionService::new();
+    let frames = Arc::clone(&recorded);
+    sessions.expect_record_frame().returning(move |id, _| {
+        frames.lock().unwrap().push(id);
+        Box::pin(async { Ok(()) })
+    });
+    let rows = [parent.clone(), run.clone()];
+    sessions.expect_get_session().returning(move |id| {
+        let row = rows.iter().find(|row| row.id == id).cloned();
+        Box::pin(async move { row.ok_or(AgentSessionError::NotFound(id)) })
+    });
+    let parent_bot = parent.bot_id;
+    sessions.expect_session_bot().returning(move |id| {
+        assert_eq!(id, parent_bot);
+        Box::pin(async move {
+            Ok(agent_session_core::model::SessionBot {
+                id,
+                name: "Asker".to_owned(),
+                handle: "asker".to_owned(),
+                avatar_url: None,
+            })
+        })
+    });
+    let parent_id = parent.id;
+    sessions.expect_session_participants().returning(move |id| {
+        assert_eq!(id, parent_id);
+        Box::pin(async { Ok(Vec::new()) })
+    });
+    let notifier = RecordingNotifier::default();
+    let lists = RecordingLists::default();
+    let announcer = SessionToolApprovalAnnouncer::new(
+        sessions,
+        notifier.clone(),
+        RecordingHeldCalls::default(),
+        lists.clone(),
+    );
+
+    let pending = approval(run.id, ToolApprovalStatus::Pending);
+    announcer.requested(&pending, &pending.owner).await;
+    announcer
+        .resolved(&ToolApproval {
+            status: ToolApprovalStatus::Approved,
+            ..pending.clone()
+        })
+        .await;
+
+    assert_eq!(
+        *recorded.lock().unwrap(),
+        [run.id, run.id],
+        "frames stay in the run"
+    );
+    assert_eq!(*lists.0.lock().unwrap(), [parent.id, parent.id]);
+    let notified = notifier.0.lock().unwrap();
+    let [PlannedNotification::WaitingForInput(notify)] = notified.as_slice() else {
+        panic!("one waiting-for-input notification, got {notified:?}");
+    };
+    assert_eq!(notify.entity.entity_id, parent.id.to_string());
+    assert_eq!(notify.metadata.session.session_id, parent.id.as_uuid());
 }

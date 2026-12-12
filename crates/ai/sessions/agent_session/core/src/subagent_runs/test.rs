@@ -11,12 +11,14 @@ use agent_fold_core::model::{
 use agent_runtime_protocol_core::action::AgentActionId;
 use agent_runtime_protocol_core::notification::NotificationEvent;
 use macro_user_id::user_id::MacroUserIdStr;
+use model_owner::Owner;
 use tokio_util::sync::CancellationToken;
 
 use super::{
-    ChildRun, DelegateCommand, RunEnd, SubagentArtifact, SubagentMode, SubagentModels,
-    SubagentRunRepo, SubagentRunService, SubagentRunStatus, SubagentRuns, SubagentTier,
-    SubagentTurnWatch, extract_artifacts, format_read_transcript, sanitize_title, terms,
+    AgentKeyModels, BoxFuture, ChildRun, DelegateCommand, ParentSession, RunEnd, SubagentArtifact,
+    SubagentMode, SubagentModels, SubagentRunRepo, SubagentRunService, SubagentRunStatus,
+    SubagentRuns, SubagentTier, SubagentTurnWatch, extract_artifacts, format_read_transcript,
+    sanitize_title, terms,
 };
 use crate::model::{AgentSessionId, StoredAgentSessionLog};
 use crate::notifications::{
@@ -175,25 +177,39 @@ impl RoutineSessions for FakeSessions {
     }
 }
 
+/// Parents default to one the test owner owns, running as Macro; tests set
+/// their own parents, persisted runs and logs.
 #[derive(Default)]
 struct FakeRepo {
-    parent_owners: Mutex<HashMap<AgentSessionId, Option<MacroUserIdStr<'static>>>>,
+    parents: Mutex<HashMap<AgentSessionId, Option<ParentSession>>>,
     fail_parent_lookup: Mutex<bool>,
+    children: Mutex<Vec<ChildRun>>,
+    logs: Mutex<HashMap<AgentSessionId, Vec<StoredAgentSessionLog>>>,
     names: Mutex<HashMap<AgentSessionId, String>>,
 }
 
+impl FakeRepo {
+    fn with_parent(self, id: AgentSessionId, parent: Option<ParentSession>) -> Self {
+        self.parents.lock().unwrap().insert(id, parent);
+        self
+    }
+}
+
 impl SubagentRunRepo for FakeRepo {
-    async fn parent_owner(
+    async fn parent(
         &self,
         parent: AgentSessionId,
-    ) -> Result<Option<MacroUserIdStr<'static>>, rootcause::Report> {
+    ) -> Result<Option<ParentSession>, rootcause::Report> {
         if *self.fail_parent_lookup.lock().unwrap() {
             return Err(rootcause::report!("db unavailable").into_dynamic());
         }
-        let owners = self.parent_owners.lock().unwrap();
-        match owners.get(&parent) {
+        let parents = self.parents.lock().unwrap();
+        match parents.get(&parent) {
             Some(explicit) => Ok(explicit.clone()),
-            None => Ok(Some(test_owner())),
+            None => Ok(Some(parent_session(
+                Owner::User(test_owner()),
+                bot_id::MACRO_NEW_BOT_ID,
+            ))),
         }
     }
 
@@ -202,14 +218,20 @@ impl SubagentRunRepo for FakeRepo {
         _owner: &MacroUserIdStr<'static>,
         _parent: AgentSessionId,
     ) -> Result<Vec<ChildRun>, rootcause::Report> {
-        Ok(Vec::new())
+        Ok(self.children.lock().unwrap().clone())
     }
 
     async fn log(
         &self,
-        _run: AgentSessionId,
+        run: AgentSessionId,
     ) -> Result<Vec<StoredAgentSessionLog>, rootcause::Report> {
-        Ok(Vec::new())
+        Ok(self
+            .logs
+            .lock()
+            .unwrap()
+            .get(&run)
+            .cloned()
+            .unwrap_or_default())
     }
 
     async fn set_name(&self, run: AgentSessionId, name: &str) -> Result<(), rootcause::Report> {
@@ -219,6 +241,17 @@ impl SubagentRunRepo for FakeRepo {
 
     async fn name(&self, run: AgentSessionId) -> Result<Option<String>, rootcause::Report> {
         Ok(self.names.lock().unwrap().get(&run).cloned())
+    }
+}
+
+/// The model a test parent session runs on.
+const PARENT_MODEL: &str = "anthropic/claude-sonnet-5-5";
+
+fn parent_session(owner: Owner, bot_id: bot_id::BotId) -> ParentSession {
+    ParentSession {
+        owner,
+        bot_id,
+        model: PARENT_MODEL.to_owned(),
     }
 }
 
@@ -314,7 +347,6 @@ async fn every_subagent_tier_routes_to_exact_model_and_reasoning_effort() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     );
 
     let cases: &[(Option<SubagentTier>, &str, Option<&str>)] = &[
@@ -574,14 +606,8 @@ async fn active_delegation_returns_immediately_survives_parent_cancel_and_notifi
     let repo = FakeRepo::default();
     let watch = Arc::new(SubagentTurnWatch::default());
     let store = Arc::new(RecordingNotifications::default());
-    let service = SubagentRunService::new(
-        sessions,
-        repo,
-        Arc::clone(&watch),
-        test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
-    )
-    .with_notifications(Arc::new(NotificationService(store.clone())));
+    let service = SubagentRunService::new(sessions, repo, Arc::clone(&watch), test_models())
+        .with_notifications(Arc::new(NotificationService(store.clone())));
 
     let parent = AgentSessionId::new();
     let cancel = CancellationToken::new();
@@ -692,7 +718,6 @@ async fn durable_results_wait_for_a_stopped_sibling_only_when_it_will_notify() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())))
     .with_durable_wakes(true);
@@ -791,7 +816,6 @@ async fn durable_completion_retries_the_same_event_after_a_hung_write() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())))
     .with_durable_wakes(true);
@@ -843,7 +867,6 @@ async fn stop_and_follow_up_fence_a_timed_out_completion_retry() {
             FakeRepo::default(),
             Arc::clone(&watch),
             test_models(),
-            bot_id::MACRO_NEW_BOT_ID,
         )
         .with_notifications(Arc::new(NotificationService(store.clone())))
         .with_durable_wakes(true);
@@ -922,7 +945,6 @@ async fn slow_child_controls_leave_the_completion_gate_available() {
             FakeRepo::default(),
             Arc::clone(&watch),
             test_models(),
-            bot_id::MACRO_NEW_BOT_ID,
         )
         .with_durable_wakes(true);
         let parent = AgentSessionId::new();
@@ -982,7 +1004,6 @@ async fn permanent_completion_write_outcomes_release_siblings() {
             FakeRepo::default(),
             Arc::clone(&watch),
             test_models(),
-            bot_id::MACRO_NEW_BOT_ID,
         )
         .with_notifications(Arc::new(NotificationService(store.clone())))
         .with_durable_wakes(true);
@@ -1045,7 +1066,6 @@ async fn passive_delegation_auto_promotes_to_active_after_beat() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())))
     .with_passive_inline_beat(Duration::from_millis(25));
@@ -1096,7 +1116,6 @@ async fn stop_suppresses_wakeup_and_message_rearms_background_run() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())));
 
@@ -1208,7 +1227,6 @@ async fn parallel_passive_delegations_launch_immediately_without_inline_beat() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_passive_inline_beat(Duration::from_secs(10));
 
@@ -1257,7 +1275,6 @@ async fn sibling_completions_coalesce_within_window_into_one_batch() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())))
     .with_coalesce_window(Duration::from_millis(250));
@@ -1351,7 +1368,6 @@ async fn running_subagent_hides_transient_step_failed_rows() {
         repo,
         Arc::clone(&watch),
         test_models(),
-        bot_id::BotId::new_from_uuid(uuid::Uuid::nil()),
     );
 
     let run = service
@@ -1462,22 +1478,21 @@ async fn cross_owner_or_missing_parent_delegate_fails_closed() {
 
     let watch = Arc::new(SubagentTurnWatch::default());
     let store = Arc::new(RecordingNotifications::default());
-    let repo = FakeRepo::default();
-    repo.parent_owners
-        .lock()
-        .unwrap()
-        .insert(parent, Some(owner.clone()));
-    repo.parent_owners
-        .lock()
-        .unwrap()
-        .insert(missing_parent, None);
+    let repo = FakeRepo::default()
+        .with_parent(
+            parent,
+            Some(parent_session(
+                Owner::User(owner.clone()),
+                bot_id::MACRO_NEW_BOT_ID,
+            )),
+        )
+        .with_parent(missing_parent, None);
 
     let service = SubagentRunService::new(
         FakeSessions::default(),
         repo,
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())));
 
@@ -1570,6 +1585,7 @@ fn subagent_turn_watch_atomic_counters_stay_exact_across_insert_overwrite_drop_a
         run_id,
         parent_id: parent,
         owner: owner.clone(),
+        bot_id: bot_id::MACRO_NEW_BOT_ID,
         title: "Check".to_owned(),
         mode: SubagentMode::Active,
         status: SubagentRunStatus::Running,
@@ -1646,7 +1662,6 @@ async fn active_delegations_return_immediately_and_launch_concurrently() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     );
 
     let parent = AgentSessionId::new();
@@ -1709,7 +1724,6 @@ async fn active_delegation_startup_failure_marks_failed_and_notifies_parent() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())))
     .with_coalesce_window(Duration::ZERO);
@@ -1776,7 +1790,6 @@ async fn stop_racing_in_flight_active_startup_cancels_child_without_waking_paren
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())))
     .with_coalesce_window(Duration::ZERO);
@@ -1834,7 +1847,6 @@ async fn prepared_reasoning_effort_applied_skips_redundant_prompt_config_round_t
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     );
 
     let parent = AgentSessionId::new();
@@ -1910,7 +1922,6 @@ async fn sibling_wake_hold_is_none_for_flag_off_and_non_delegating_sessions() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_durable_wakes(true);
 
@@ -1951,7 +1962,6 @@ async fn message_during_active_startup_waits_for_initial_prompt() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     ));
 
     let parent = AgentSessionId::new();
@@ -2031,7 +2041,6 @@ async fn stop_with_notify_parent_during_startup_error_keeps_cancelled_status() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())))
     .with_coalesce_window(Duration::ZERO);
@@ -2128,7 +2137,6 @@ async fn final_durable_sibling_wakes_parent_immediately_without_poll_or_debounce
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())))
     .with_durable_wakes(true)
@@ -2231,7 +2239,6 @@ async fn stop_without_notify_of_last_sibling_wakes_parent_for_held_siblings() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())))
     .with_durable_wakes(true)
@@ -2309,7 +2316,6 @@ async fn slow_sibling_wakes_parent_at_hold_expiry_without_recovery_poll() {
         FakeRepo::default(),
         Arc::clone(&watch),
         test_models(),
-        bot_id::MACRO_NEW_BOT_ID,
     )
     .with_notifications(Arc::new(NotificationService(store.clone())))
     .with_durable_wakes(true)
@@ -2409,4 +2415,336 @@ async fn slow_sibling_wakes_parent_at_hold_expiry_without_recovery_poll() {
     tokio::time::advance(Duration::from_millis(1_100)).await;
     wake_trigger.wait_for(1).await;
     assert_eq!(wake_trigger.woken.lock().unwrap().as_slice(), &[parent]);
+}
+
+/// A custom agent, as a person makes one in Settings.
+fn custom_agent() -> bot_id::BotId {
+    bot_id::BotId::new_from_uuid(uuid::Uuid::from_u128(0xa5e7))
+}
+
+fn delegate(parent: AgentSessionId, mode: SubagentMode) -> DelegateCommand {
+    DelegateCommand {
+        owner: test_owner(),
+        parent,
+        title: "List documents".to_owned(),
+        task: "List my documents.".to_owned(),
+        mode,
+        tier: None,
+        cancel: CancellationToken::new(),
+    }
+}
+
+/// A run acts as its parent's agent, never Macro: it opens, is prompted,
+/// stopped and messaged as that agent, so the agent's permissions apply.
+#[tokio::test]
+async fn a_run_acts_as_its_parents_agent_from_open_to_follow_up() {
+    let parent = AgentSessionId::new();
+    let watch = Arc::new(SubagentTurnWatch::default());
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default().with_parent(
+            parent,
+            Some(parent_session(Owner::User(test_owner()), custom_agent())),
+        ),
+        Arc::clone(&watch),
+        test_models(),
+    );
+
+    let run = service
+        .delegate(delegate(parent, SubagentMode::Active))
+        .await
+        .unwrap();
+    service.sessions.wait_prompted(1).await;
+    {
+        let prepared = service.sessions.prepared.lock().unwrap();
+        let [prepared] = prepared.as_slice() else {
+            panic!("one run opened");
+        };
+        assert_eq!(prepared.selection.bot_id, custom_agent());
+        assert_eq!(prepared.selection.owner, test_owner());
+        // The persona's own instructions; the runtime adds the subagent role.
+        assert_eq!(prepared.instructions, None);
+        assert_eq!(prepared.parent_session_id, Some(parent));
+    }
+    assert_eq!(
+        service.sessions.prompted.lock().unwrap()[0].action.bot_id,
+        custom_agent()
+    );
+
+    service
+        .stop(&test_owner(), parent, run.run_id, false)
+        .await
+        .unwrap();
+    service
+        .message(&test_owner(), parent, run.run_id, "Also tasks.".to_owned())
+        .await
+        .unwrap();
+    assert_eq!(
+        service.sessions.cancelled.lock().unwrap()[0].bot_id,
+        custom_agent()
+    );
+    assert_eq!(
+        service.sessions.followed_up.lock().unwrap()[0]
+            .action
+            .bot_id,
+        custom_agent()
+    );
+}
+
+/// A run this replica doesn't hold live (after a restart) is stopped and
+/// messaged as the agent its own row names.
+#[tokio::test]
+async fn a_persisted_run_is_controlled_as_the_agent_on_its_row() {
+    let parent = AgentSessionId::new();
+    let run = AgentSessionId::new();
+    let repo = FakeRepo::default();
+    repo.children.lock().unwrap().push(ChildRun {
+        id: run,
+        bot_id: custom_agent(),
+        model: "google/gemini-4-hydrogen".to_owned(),
+        created_at: chrono::Utc::now(),
+    });
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        repo,
+        Arc::new(SubagentTurnWatch::default()),
+        test_models(),
+    );
+
+    service
+        .stop(&test_owner(), parent, run.as_uuid(), false)
+        .await
+        .unwrap();
+    service.watch.remove_live(&run);
+    service
+        .message(&test_owner(), parent, run.as_uuid(), "Again.".to_owned())
+        .await
+        .unwrap();
+
+    assert_eq!(
+        service.sessions.cancelled.lock().unwrap()[0].bot_id,
+        custom_agent()
+    );
+    assert_eq!(
+        service.sessions.followed_up.lock().unwrap()[0]
+            .action
+            .bot_id,
+        custom_agent()
+    );
+}
+
+/// A parent that is itself a run has the agent it inherited on its row, and
+/// passes it on: inheritance holds at any depth.
+#[tokio::test]
+async fn a_run_delegated_from_a_run_keeps_the_inherited_agent() {
+    let top = AgentSessionId::new();
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default().with_parent(
+            top,
+            Some(parent_session(Owner::User(test_owner()), custom_agent())),
+        ),
+        Arc::new(SubagentTurnWatch::default()),
+        test_models(),
+    );
+    let first = service
+        .delegate(delegate(top, SubagentMode::Active))
+        .await
+        .unwrap();
+    // The first run's row, as it was stored when it opened.
+    let stored_bot = service.sessions.prepared.lock().unwrap()[0]
+        .selection
+        .bot_id;
+    let first = AgentSessionId::new_from_uuid(first.run_id);
+    service.repo.parents.lock().unwrap().insert(
+        first,
+        Some(parent_session(Owner::User(test_owner()), stored_bot)),
+    );
+
+    service
+        .delegate(delegate(first, SubagentMode::Active))
+        .await
+        .unwrap();
+
+    let prepared = service.sessions.prepared.lock().unwrap();
+    assert_eq!(prepared[1].selection.bot_id, custom_agent());
+    assert_eq!(prepared[1].parent_session_id, Some(first));
+}
+
+/// Only a parent a person owns, delegated by that person, gives a run an
+/// identity; a bot- or team-owned session gives none.
+#[test]
+fn only_the_parents_owner_gets_a_run_identity() {
+    let owned = parent_session(Owner::User(test_owner()), custom_agent());
+    let identity = owned.run_identity(&test_owner()).unwrap();
+    assert_eq!(identity.owner, test_owner());
+    assert_eq!(identity.bot_id, custom_agent());
+
+    let collaborator = MacroUserIdStr::try_from_email("collaborator@example.com").unwrap();
+    assert!(matches!(
+        owned.run_identity(&collaborator),
+        Err(super::SubagentRunError::NotParentOwner)
+    ));
+    for owner in [
+        Owner::Bot(custom_agent()),
+        Owner::Team(uuid::Uuid::from_u128(7)),
+    ] {
+        assert!(matches!(
+            parent_session(owner, custom_agent()).run_identity(&test_owner()),
+            Err(super::SubagentRunError::NotParentOwner)
+        ));
+    }
+}
+
+/// Serves only Anthropic models, like an agent on its own Anthropic key.
+struct AnthropicKey;
+
+impl AgentKeyModels for AnthropicKey {
+    fn serves<'a>(
+        &'a self,
+        agent: bot_id::BotId,
+        owner: &'a MacroUserIdStr<'static>,
+        model: &'a str,
+    ) -> BoxFuture<'a, bool> {
+        assert_eq!(agent, custom_agent());
+        assert_eq!(*owner, test_owner());
+        Box::pin(async move { model.starts_with("anthropic/") })
+    }
+}
+
+/// A tier model the agent's own key doesn't serve gives way to the model the
+/// parent runs on, at its default effort; a model the key serves stays.
+#[tokio::test]
+async fn an_agent_on_its_own_key_runs_tiers_its_key_cant_serve_on_the_parents_model() {
+    let parent = AgentSessionId::new();
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        FakeRepo::default().with_parent(
+            parent,
+            Some(parent_session(Owner::User(test_owner()), custom_agent())),
+        ),
+        Arc::new(SubagentTurnWatch::default()),
+        test_models(),
+    )
+    .with_agent_key_models(Arc::new(AnthropicKey));
+
+    let fallback = service
+        .delegate(delegate(parent, SubagentMode::Active))
+        .await
+        .unwrap();
+    let smart = service
+        .delegate(DelegateCommand {
+            tier: Some(SubagentTier::Smart),
+            ..delegate(parent, SubagentMode::Active)
+        })
+        .await
+        .unwrap();
+
+    assert_eq!(fallback.model, PARENT_MODEL);
+    assert_eq!(fallback.reasoning_effort, None);
+    assert_eq!(smart.model, "anthropic/claude-opus-5-5");
+    let prepared = service.sessions.prepared.lock().unwrap();
+    assert_eq!(prepared[0].selection.model.as_deref(), Some(PARENT_MODEL));
+    assert_eq!(prepared[0].reasoning_effort, None);
+    assert_eq!(
+        prepared[1].selection.model.as_deref(),
+        Some("anthropic/claude-opus-5-5")
+    );
+}
+
+/// The run's log: its task, then a call held for the owner's approval.
+fn held_run_log(
+    run: AgentSessionId,
+    status: agent_runtime_protocol_core::tool_approval::ToolApprovalStatus,
+) -> Vec<StoredAgentSessionLog> {
+    use agent_runtime_protocol_core::tool_approval::{ToolApprovalNotice, ToolApprovalStatus};
+    let pending = |status| ToolApprovalNotice {
+        approval_id: "approval-1".to_owned(),
+        server_slug: "macro-sdk".to_owned(),
+        server_name: "Macro".to_owned(),
+        tool_name: "ExecuteCode".to_owned(),
+        arguments: serde_json::json!({"methods": ["Document.list"], "sdk": "export async function main() {}"}),
+        requested_by: Some(test_owner().as_ref().to_owned()),
+        status,
+        resolved_by: None,
+        remembered: false,
+        approver: Some(test_owner().as_ref().to_owned()),
+    };
+    let mut entries = agent_fold_core::testing::parse_log_as(
+        run,
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":1,"method":"session/prompt","params":{"sessionId":"s","prompt":[{"type":"text","text":"List my documents."}]}}}"#,
+    );
+    let notice = |notice: ToolApprovalNotice| crate::model::AgentSessionLog {
+        agent_session_id: run,
+        user_id: None,
+        content: crate::model::Message::ToServer(notice.to_server_message()),
+        logged_at: None,
+    };
+    entries.push(notice(pending(ToolApprovalStatus::Pending)));
+    if status != ToolApprovalStatus::Pending {
+        entries.push(notice(pending(status)));
+    }
+    entries
+        .into_iter()
+        .map(|entry| StoredAgentSessionLog {
+            id: macro_uuid::generate_uuid_v7(),
+            created_at: chrono::Utc::now(),
+            entry,
+        })
+        .collect()
+}
+
+/// The parent's run list carries a held run's pending approvals, for the
+/// parent to show and its owner to answer on the run; once answered, none.
+#[tokio::test]
+async fn a_held_runs_snapshot_lists_its_pending_approvals_until_answered() {
+    use agent_runtime_protocol_core::tool_approval::ToolApprovalStatus;
+    let parent = AgentSessionId::new();
+    let run = AgentSessionId::new();
+    let repo = FakeRepo::default();
+    repo.children.lock().unwrap().push(ChildRun {
+        id: run,
+        bot_id: custom_agent(),
+        model: "google/gemini-4-hydrogen".to_owned(),
+        created_at: chrono::Utc::now(),
+    });
+    repo.logs
+        .lock()
+        .unwrap()
+        .insert(run, held_run_log(run, ToolApprovalStatus::Pending));
+    let service = SubagentRunService::new(
+        FakeSessions::default(),
+        repo,
+        Arc::new(SubagentTurnWatch::default()),
+        test_models(),
+    );
+
+    let list = service.list(&test_owner(), parent).await.unwrap();
+    let [snapshot] = list.as_slice() else {
+        panic!("one run");
+    };
+    let wire = serde_json::to_value(snapshot).unwrap();
+    assert_eq!(
+        wire["pendingApprovals"],
+        serde_json::json!([{
+            "approvalId": "approval-1",
+            "serverSlug": "macro-sdk",
+            "serverName": "Macro",
+            "toolName": "ExecuteCode",
+            "arguments": {"methods": ["Document.list"], "sdk": "export async function main() {}"},
+            "requestedBy": "macro|owner@example.com",
+            "approver": "macro|owner@example.com",
+        }])
+    );
+
+    service
+        .repo
+        .logs
+        .lock()
+        .unwrap()
+        .insert(run, held_run_log(run, ToolApprovalStatus::Approved));
+    let list = service.list(&test_owner(), parent).await.unwrap();
+    assert!(list[0].pending_approvals.is_empty());
+    let wire = serde_json::to_value(&list[0]).unwrap();
+    assert!(wire.get("pendingApprovals").is_none(), "omitted when empty");
 }

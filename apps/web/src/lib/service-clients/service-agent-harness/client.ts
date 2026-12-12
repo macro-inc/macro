@@ -716,6 +716,19 @@ export type SubagentArtifact = {
   title?: string | null;
 };
 
+/** A call a subagent run holds for the owner's approval; answer it at
+ * `POST /agent-sessions/{runId}/tool-approvals/{approvalId}`. */
+export type SubagentPendingApproval = {
+  approvalId: string;
+  serverSlug: string;
+  serverName: string;
+  toolName: string;
+  /** For a `macro-sdk` hold, the held program: `{methods, sdk, module?}`. */
+  arguments: unknown;
+  requestedBy?: string | null;
+  approver?: string | null;
+};
+
 export type SubagentRunSnapshot = {
   runId: string;
   title: string;
@@ -731,6 +744,8 @@ export type SubagentRunSnapshot = {
   recentSteps?: string[];
   artifacts?: SubagentArtifact[];
   resultPreview?: string | null;
+  /** Omitted when none wait. */
+  pendingApprovals?: SubagentPendingApproval[];
 };
 
 export type ListSubagentRunsResponse = {

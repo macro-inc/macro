@@ -1,3 +1,4 @@
+import { useSubagentApprovalWait } from '@app/features/block-agent/primitives/subagent-approval-wait';
 import { DisclosureCaret } from '@app/features/block-agent/ui/DisclosureCaret';
 import { TextShimmer } from '@app/features/block-agent/ui/TextShimmer';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -86,6 +87,7 @@ export const delegateHandler = createToolRenderer({
     const runId = () => run()?.runId;
     const live = useLiveSubagentRun(runId);
     const activity = useSessionActivity(runId);
+    const waiting = useSubagentApprovalWait((id) => id === runId());
 
     const isLoading = () => !ctx.response && !error;
     const title = createMemo(() =>
@@ -172,6 +174,10 @@ export const delegateHandler = createToolRenderer({
       const status = effectiveStatus();
       if (!status) return 'No result';
       if (status === 'running') {
+        // A held call stops the run until the card above the composer is
+        // answered, so it replaces the step ticker.
+        const wait = waiting();
+        if (wait) return wait;
         const snapshot = live();
         const liveLine =
           sanitizeLiveSubagentStep(activity()) ||
@@ -288,6 +294,7 @@ export const delegateHandler = createToolRenderer({
           data-testid="delegate-active-card"
           data-run-id={runId()}
           data-status={effectiveStatus() ?? 'loading'}
+          data-waiting-approval={waiting() ? '' : undefined}
         >
           <div class="flex items-center gap-2 px-3 py-2">
             <button
@@ -346,7 +353,7 @@ export const delegateHandler = createToolRenderer({
                 <div class="flex h-4 items-center min-w-0 truncate text-xs leading-4 text-ink-muted">
                   <TextShimmer
                     text={statusText()}
-                    active={isRunning()}
+                    active={isRunning() && !waiting()}
                     truncate
                     class="max-w-full"
                   />

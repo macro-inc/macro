@@ -5,6 +5,7 @@
 // links to settings) lands in `window.permissionCalls`.
 import { CodeExecutionToolCall } from '@app/features/block-agent/component/parts/CodeExecutionToolCall';
 import { ToolApprovalPart } from '@app/features/block-agent/component/parts/ToolApprovalPart';
+import { ToolApprovalCard } from '@app/features/block-agent/ui/ToolApprovalCard';
 import { DeclinedProgramLine } from '@app/features/block-agent/views/PermissionToolParts';
 import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -35,6 +36,7 @@ import {
   OWNER,
   SEND_HOLD,
   SHOW,
+  SUBAGENT,
   TASKS_PROPOSAL,
 } from './fixtures';
 import '@fontsource-variable/inter';
@@ -53,7 +55,11 @@ const params = new URLSearchParams(location.search);
 document.documentElement.dataset.touchDevice = String(isTouchDevice());
 applyTheme(params.get('theme') === 'light' ? 'Macro Light' : 'Macro Dark');
 
-function approval(options: { canApprove: boolean; canCancel: boolean }) {
+function approval(options: {
+  canApprove: boolean;
+  canCancel: boolean;
+  subagent?: string;
+}) {
   return (
     <PermissionApprovalCard
       agent={AGENT}
@@ -63,6 +69,7 @@ function approval(options: { canApprove: boolean; canCancel: boolean }) {
       methods={HOLD.methods}
       sdk={HOLD.sdk}
       module={HOLD.module}
+      subagent={options.subagent}
       onDeny={record('deny')}
       onAllowOnce={record('approve')}
       onAllowInSession={record('approve_and_remember')}
@@ -136,6 +143,37 @@ const FIXTURES: { name: string; label: string; render: () => JSX.Element }[] = [
     name: 'approval-view-only',
     label: 'Approval · a viewer who can’t cancel',
     render: () => approval({ canApprove: false, canCancel: false }),
+  },
+  {
+    name: 'approval-subagent',
+    label: 'Approval · asked by a subagent',
+    render: () =>
+      approval({ canApprove: true, canCancel: true, subagent: SUBAGENT }),
+  },
+  {
+    name: 'approval-subagent-waiting',
+    label: 'Approval · asked by a subagent, an editor waiting on the owner',
+    render: () =>
+      approval({ canApprove: false, canCancel: true, subagent: SUBAGENT }),
+  },
+  {
+    name: 'held-call-subagent',
+    label: 'Held app call · asked by a subagent',
+    render: () => (
+      <ToolApprovalCard
+        action="read your Linear issues"
+        standing="use your Linear account"
+        ownTurn
+        owner={OWNER}
+        subagent={SUBAGENT}
+        canApprove
+        canCancel
+        onApprove={record('approve')}
+        onApproveAlways={record('approve_and_remember')}
+        onDeny={record('deny')}
+        onCancel={record('cancel')}
+      />
+    ),
   },
   {
     name: 'outcome-denied',

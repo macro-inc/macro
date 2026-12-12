@@ -31,6 +31,7 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
+import { useSubagentApprovalWait } from '../primitives/subagent-approval-wait';
 import { DisclosureCaret } from '../ui/DisclosureCaret';
 import { TextShimmer } from '../ui/TextShimmer';
 import { WorkingDots } from '../ui/WorkingDots';
@@ -73,10 +74,13 @@ function SubagentDockRow(props: {
   const hiddenArtifactCount = () =>
     Math.max(0, artifacts().length - inlineArtifacts().length);
   const recentSteps = () => filterLiveSubagentSteps(liveRun()?.recentSteps);
+  const waiting = useSubagentApprovalWait((runId) => runId === props.runId);
 
   const ticker = createMemo(() => {
     const run = liveRun();
     if (!run) return '';
+    const wait = waiting();
+    if (wait) return wait;
     const elapsed = formatElapsed(run.startedAt, props.nowMs);
     const liveLine =
       sanitizeLiveSubagentStep(activity()) ||
@@ -106,6 +110,7 @@ function SubagentDockRow(props: {
           data-testid="subagent-dock-row"
           data-run-id={props.runId}
           data-status={run().status}
+          data-waiting-approval={waiting() ? '' : undefined}
         >
           <div class="group flex items-center gap-2 px-2.5 py-1.5 transition-colors hover:bg-hover/60">
             <button
@@ -133,7 +138,7 @@ function SubagentDockRow(props: {
                 <div class="min-w-0 truncate text-[11px] leading-4 text-ink-muted">
                   <TextShimmer
                     text={ticker()}
-                    active
+                    active={!waiting()}
                     truncate
                     class="max-w-full"
                   />
@@ -257,6 +262,8 @@ export function SubagentDock(props: SubagentDockProps) {
   const [expanded, setExpanded] = createSignal(false);
   const [peekedRunId, setPeekedRunId] = createSignal<string | undefined>();
   const [nowMs, setNowMs] = createSignal(Date.now());
+  // Rows show only once expanded, so the header says a run waits too.
+  const waiting = useSubagentApprovalWait(() => true);
 
   const runningRuns = createMemo(() => {
     const list = props.runs.filter((run) => run.status === 'running');
@@ -316,6 +323,16 @@ export function SubagentDock(props: SubagentDockProps) {
                 class="max-w-full"
               />
             </span>
+            <Show when={waiting()}>
+              {(wait) => (
+                <span
+                  class="min-w-0 truncate text-[11px] text-ink-muted"
+                  data-testid="subagent-dock-waiting"
+                >
+                  {wait()}
+                </span>
+              )}
+            </Show>
           </button>
 
           <div class="flex shrink-0 items-center gap-1">

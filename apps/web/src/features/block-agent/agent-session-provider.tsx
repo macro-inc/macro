@@ -6,6 +6,7 @@ import {
   AgentSession,
   type IssueResult,
 } from '@core/agent-session/AgentSession';
+import { useSessionSubagents } from '@core/agent-session/session-subagents';
 import { toast } from '@core/component/Toast/Toast';
 import { isCodexBotId } from '@core/constant/codexAgent';
 import { isCursorBotId } from '@core/constant/cursorAgent';
@@ -23,6 +24,7 @@ import { isNoRuntimeAccessError } from '@service-agent-harness/no-runtime-access
 import {
   type Accessor,
   createEffect,
+  createMemo,
   createSignal,
   type ParentProps,
   Suspense,
@@ -36,6 +38,7 @@ import {
 import { resolveSessionId } from './context/resolve-session-id';
 import { createSteering } from './context/steer';
 import { createToolApprovalController } from './primitives/create-tool-approval-controller';
+import { detectSubagentActivity } from './state/subagent-activity';
 import type { QuoteInsert } from './ui';
 
 export function AgentSessionProvider(
@@ -134,9 +137,40 @@ export function AgentSessionProvider(
     onFailure: toast.failure,
   });
   useAgentSessionSubscription(sessionId);
+  // Strictly transcript-driven: zero `/subagents` requests on Flag-OFF sessions
+  // that have no Macro `Delegate`/`StopRun`/`MessageRun` calls or completion events.
+  const subagentActivity = createMemo(
+    () =>
+      detectSubagentActivity(
+        live.messages(),
+        live.metadata()?.notifications ?? []
+      ),
+    undefined,
+    {
+      equals: (a, b) =>
+        a.hasActivity === b.hasActivity &&
+        a.triggerCount === b.triggerCount &&
+        a.hasActiveTool === b.hasActiveTool,
+    }
+  );
+  const subagentTriggerKey = createMemo(() => {
+    const activity = subagentActivity();
+    if (!activity.hasActivity) return '';
+    return `${activity.triggerCount}:${activity.hasActiveTool ? 'active' : 'idle'}`;
+  });
+  const subagents = useSessionSubagents({
+    sessionId,
+    enabled: () =>
+      Boolean(sessionId()) && !pending() && subagentActivity().hasActivity,
+    keepPolling: () => subagentActivity().hasActiveTool,
+    triggerKey: subagentTriggerKey,
+  });
+  // A subagent's held calls wait in its hidden child session; the parent
+  // lists them with its own, so they are answered above its composer.
   const toolApprovals = createToolApprovalController({
     sessionId,
     pending: () => live.metadata()?.pendingInteractions ?? [],
+    subagentRuns: subagents.runs,
     ownerId: () => live.session()?.ownerId,
     userId,
     canEdit: () => live.session()?.canEdit,
@@ -222,6 +256,7 @@ export function AgentSessionProvider(
           steerFailed: steering.failed,
           interactions,
           toolApprovals,
+          subagents,
           queue,
           quoteSelection,
           registerQuoteInsert,

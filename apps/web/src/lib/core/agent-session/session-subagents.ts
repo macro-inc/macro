@@ -257,6 +257,8 @@ const POLL_RUNNING_MS = 1500;
  */
 const EMPTY_RUNS: SubagentRunSnapshot[] = [];
 
+export type SessionSubagents = ReturnType<typeof useSessionSubagents>;
+
 export function useSessionSubagents(options: {
   sessionId: Accessor<string | undefined>;
   enabled: Accessor<boolean>;

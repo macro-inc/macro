@@ -11,6 +11,8 @@ import type {
 
 export const AGENT = 'Macro';
 export const OWNER = 'Eric';
+/** The title of the subagent run whose program waits (a child session). */
+export const SUBAGENT = 'Audit the CRM contacts';
 
 export const ASKED: MethodInfo[] = [
   {

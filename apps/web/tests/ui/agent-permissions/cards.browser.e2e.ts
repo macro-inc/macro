@@ -9,6 +9,9 @@ const STATES = [
   'approval-approver',
   'approval-waiting',
   'approval-view-only',
+  'approval-subagent',
+  'approval-subagent-waiting',
+  'held-call-subagent',
   'outcome-denied',
   'outcome-allowed-once',
   'outcome-allowed-session',
@@ -108,6 +111,29 @@ test('someone else waits for the owner and may only cancel', async ({
 
   const viewOnly = await open(page, 'approval-view-only');
   await expect(viewOnly.getByRole('button')).toHaveCount(0);
+});
+
+test("a subagent's hold names the subagent and answers like any other", async ({
+  page,
+}) => {
+  const card = await open(page, 'approval-subagent');
+  await expect(card.locator('[data-permission-subagent]')).toBeVisible();
+  await card.getByRole('button', { name: 'Allow once', exact: true }).click();
+  expect((await calls(page)).at(-1)).toBe('approve');
+
+  const waiting = await open(page, 'approval-subagent-waiting');
+  await expect(waiting.locator('[data-permission-subagent]')).toBeVisible();
+  await expect(
+    waiting.locator('[data-permission-approval="waiting"]')
+  ).toBeVisible();
+
+  const own = await open(page, 'approval-approver');
+  await expect(own.locator('[data-permission-subagent]')).toHaveCount(0);
+
+  const app = await open(page, 'held-call-subagent');
+  await expect(app.locator('[data-tool-approval-subagent]')).toBeVisible();
+  await app.getByRole('button', { name: 'Approve', exact: true }).click();
+  expect((await calls(page)).at(-1)).toBe('approve');
 });
 
 test('an answered hold says how it ended', async ({ page }) => {

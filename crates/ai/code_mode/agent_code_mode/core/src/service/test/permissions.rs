@@ -1011,3 +1011,54 @@ async fn a_claimed_turn_is_never_settled_unverified() {
     assert_eq!(reads.settled(9), None);
     assert_eq!(reads.settled(1), Some(CodeModeKind::TypeScript));
 }
+
+/// A subagent run is gated by its agent's policy, held in the run itself, and
+/// "Allow in this session" there allows for the whole conversation: a later
+/// sibling run of the same parent runs unasked.
+#[tokio::test]
+async fn a_subagent_run_is_gated_as_its_agent_and_its_allow_covers_the_conversation() {
+    let mut gated = gated();
+    let parent = gated.session.id;
+    let child = |id: u128| agent_session_core::model::AgentSession {
+        parent_session_id: Some(parent),
+        ..test_agent_session(AgentSessionId::new_from_uuid(macro_uuid::Uuid::from_u128(
+            id,
+        )))
+    };
+    gated.set("Task.rename", PermissionState::Ask);
+    gated.session = child(0xc1);
+    gated.holds.answer(HoldAnswer::Allowed {
+        scope: AllowScope::Session,
+        answered_by: Some(owner().as_ref().to_owned()),
+    });
+
+    let first = gated.run(sdk("@Task.rename")).await.unwrap();
+
+    assert_eq!(first.status, ExecutionStatus::Succeeded);
+    assert_eq!(permission(&first)["scope"], "session");
+    {
+        let holds = gated.holds.holds.lock().unwrap();
+        let [hold] = holds.as_slice() else {
+            panic!("one hold");
+        };
+        // Held in the run, where its turn waits on the answer.
+        assert_eq!(hold.session, gated.session.id);
+    }
+    // Allowed for the conversation, not just the run.
+    assert_eq!(
+        gated.policies.session_state(parent, &"Task.rename".into()),
+        Some(PermissionState::Allow)
+    );
+    assert_eq!(
+        gated
+            .policies
+            .session_state(gated.session.id, &"Task.rename".into()),
+        None
+    );
+
+    gated.session = child(0xc2);
+    let sibling = gated.run(sdk("@Task.rename")).await.unwrap();
+    assert_eq!(sibling.status, ExecutionStatus::Succeeded);
+    assert_eq!(gated.holds.count(), 1, "the sibling ran unasked");
+    assert_eq!(gated.runner.count(), 2);
+}

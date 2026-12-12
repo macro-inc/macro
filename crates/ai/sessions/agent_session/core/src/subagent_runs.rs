@@ -8,6 +8,13 @@
 //! by id. The child's row names its parent (`agent_session.parent_session_id`),
 //! which is how the parent's runs are listed, searched and read back.
 //!
+//! A run acts as its parent's agent (`bot_id`), read from the parent's row
+//! when the run opens ([`ParentSession::run_identity`]) and kept on the run's
+//! own row, so the agent's permission policy and persona apply to the work it
+//! delegates. Calls a run holds for the owner's approval surface on the
+//! parent's run list ([`SubagentRunSnapshot::pending_approvals`]) and are
+//! answered on the run itself.
+//!
 //! Passive runs wait briefly (`PASSIVE_INLINE_BEAT`) so fast lookups return
 //! inline; if they outlive that beat they auto-promote to active background
 //! runs so the parent conversation is never blocked. Active runs return
@@ -21,8 +28,8 @@ use std::time::Duration;
 
 use agent_fold_core::lifecycle::LifecycleFold;
 use agent_fold_core::model::{
-    Author, Control, ControlOutcome, FoldedMessage, MessagePart, SegmentKind, StopReason,
-    ToolDetail, ToolName, TurnSignal,
+    Author, Control, ControlOutcome, FoldedMessage, MessagePart, PendingInteraction, SegmentKind,
+    StopReason, ToolDetail, ToolName, TurnSignal,
 };
 use agent_fold_core::session_config::{SessionConfigKind, SessionConfigOption};
 use agent_runtime_protocol_core::action::AgentActionId;
@@ -30,6 +37,7 @@ use agent_runtime_protocol_core::notification::{NotificationEvent, SubagentFinis
 use chrono::{DateTime, Utc};
 use dashmap::DashMap;
 use macro_user_id::user_id::MacroUserIdStr;
+use model_owner::Owner;
 use serde::{Deserialize, Serialize};
 use tokio::sync::{Mutex, OwnedMutexGuard, oneshot};
 use tokio_util::sync::CancellationToken;
@@ -78,10 +86,6 @@ const NOTIFICATION_SUMMARY_CHARS: usize = 8_000;
 
 /// Maximum length of a sanitized subagent title.
 const MAX_TITLE_CHARS: usize = 60;
-
-/// Fixed instructions every subagent run works under. The same text for every
-/// run, so it never varies what precedes a run's task in its prompt.
-pub const SUBAGENT_INSTRUCTIONS: &str = include_str!("subagent_runs/instructions.md");
 
 /// Whether a delegated run starts tucked-away (passive) or immediately in the
 /// background (active).
@@ -162,7 +166,8 @@ impl SubagentModels {
 /// One delegation, made by the parent session's owner.
 #[derive(Debug, Clone)]
 pub struct DelegateCommand {
-    /// The parent session's owner; the run acts as them.
+    /// Who is delegating: refused unless they own the parent. The run's own
+    /// identity comes from the parent's row ([`ParentSession::run_identity`]).
     pub owner: MacroUserIdStr<'static>,
     /// The delegating session.
     pub parent: AgentSessionId,
@@ -281,6 +286,36 @@ pub struct SubagentRunSnapshot {
     /// Bounded preview of the run's final reply.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub result_preview: Option<String>,
+    /// Calls the run holds for the owner's approval, answered at
+    /// `POST /agent-sessions/{runId}/tool-approvals/{approvalId}`. Omitted
+    /// when none wait.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending_approvals: Vec<SubagentPendingApproval>,
+}
+
+/// A call a subagent run holds for the owner's approval, read from the run's
+/// log so the delegating session can show it and its owner can answer it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
+#[serde(rename_all = "camelCase")]
+pub struct SubagentPendingApproval {
+    /// The approval an answer names.
+    pub approval_id: String,
+    /// `macro`, `macro-sdk`, or the connected app's slug.
+    pub server_slug: String,
+    /// What a person calls the server the tool is on.
+    pub server_name: String,
+    /// The tool called.
+    pub tool_name: String,
+    /// What it was called with; for a `macro-sdk` hold, the held program
+    /// (`{methods, sdk, module?}`).
+    pub arguments: serde_json::Value,
+    /// Who prompted the run's turn; absent for a bot on nobody's behalf.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub requested_by: Option<String>,
+    /// For a `macro-sdk` hold, the only person who may approve or decline it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub approver: Option<String>,
 }
 
 /// A run found by [`SubagentRuns::search`].
@@ -345,20 +380,93 @@ pub enum SubagentRunError {
 pub struct ChildRun {
     /// The run's session id.
     pub id: AgentSessionId,
+    /// The agent the run acts as: its parent's, fixed when it was opened.
+    pub bot_id: bot_id::BotId,
     /// The model it was opened on.
     pub model: String,
     /// When it was opened.
     pub created_at: DateTime<Utc>,
 }
 
+/// The delegating session, as a run's identity is taken from it.
+#[derive(Debug, Clone)]
+pub struct ParentSession {
+    /// Who owns it.
+    pub owner: Owner,
+    /// The agent it runs as. For a parent that is itself a run, the agent it
+    /// inherited, so inheritance holds at any depth.
+    pub bot_id: bot_id::BotId,
+    /// The model it runs on.
+    pub model: String,
+}
+
+/// Who a subagent run acts as, decided once from its parent session's row:
+/// never from anything the delegating model or caller says.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunIdentity {
+    /// The parent's owner; the run acts as them.
+    pub owner: MacroUserIdStr<'static>,
+    /// The parent's agent, whose permission policy and persona the run uses.
+    pub bot_id: bot_id::BotId,
+}
+
+impl ParentSession {
+    /// The identity a run `delegator` starts in this session has: the
+    /// session's owner and agent. Refused unless `delegator` owns the
+    /// session, so a collaborator on a shared session (`acting_as:
+    /// "requester"`) can't attach a run to, or wake, another user's session
+    /// without going through `acting_as: "owner"` approval.
+    pub fn run_identity(
+        &self,
+        delegator: &MacroUserIdStr<'static>,
+    ) -> Result<RunIdentity, SubagentRunError> {
+        match self.owner.as_user() {
+            Some(owner) if owner == delegator => Ok(RunIdentity {
+                owner: owner.clone(),
+                bot_id: self.bot_id,
+            }),
+            _ => Err(SubagentRunError::NotParentOwner),
+        }
+    }
+}
+
+/// Which models an agent's own API key serves. A run's tier model the key
+/// doesn't serve would refuse to run, so the run takes its parent's model.
+/// Object-safe: the service holds it erased.
+pub trait AgentKeyModels: Send + Sync + 'static {
+    /// Whether a session of `agent` owned by `owner` may run `model`: any
+    /// model on Macro usage, only its key's provider's on the agent's key.
+    /// A key that can't be read serves nothing.
+    fn serves<'a>(
+        &'a self,
+        agent: bot_id::BotId,
+        owner: &'a MacroUserIdStr<'static>,
+        model: &'a str,
+    ) -> BoxFuture<'a, bool>;
+}
+
+/// [`AgentKeyModels`] for a host with no agent keys: every model is served.
+pub struct NoAgentKeys;
+
+impl AgentKeyModels for NoAgentKeys {
+    fn serves<'a>(
+        &'a self,
+        _agent: bot_id::BotId,
+        _owner: &'a MacroUserIdStr<'static>,
+        _model: &'a str,
+    ) -> BoxFuture<'a, bool> {
+        Box::pin(async { true })
+    }
+}
+
 /// Reads and names a session's subagent runs.
 pub trait SubagentRunRepo: Send + Sync + 'static {
-    /// The owning user of `parent`, if `parent` exists and is owned by a user.
-    /// Returns `Ok(None)` when missing or non-user-owned so callers fail closed.
-    fn parent_owner(
+    /// The delegating session, if it exists. `Ok(None)` when it doesn't, so
+    /// callers fail closed.
+    fn parent(
         &self,
         parent: AgentSessionId,
-    ) -> impl Future<Output = Result<Option<MacroUserIdStr<'static>>, rootcause::Report>> + Send;
+    ) -> impl Future<Output = Result<Option<ParentSession>, rootcause::Report>> + Send;
 
     /// `owner`'s runs delegated by `parent`, oldest first.
     fn children(
@@ -545,6 +653,7 @@ struct LiveSubagentRecord {
     run_id: AgentSessionId,
     parent_id: AgentSessionId,
     owner: MacroUserIdStr<'static>,
+    bot_id: bot_id::BotId,
     title: String,
     mode: SubagentMode,
     status: SubagentRunStatus,
@@ -575,6 +684,7 @@ impl LiveSubagentRecord {
         &self,
         artifacts: Vec<SubagentArtifact>,
         fallback_steps: Vec<String>,
+        pending_approvals: Vec<SubagentPendingApproval>,
     ) -> SubagentRunSnapshot {
         let recent_steps = if !self.recent_steps.is_empty() {
             self.recent_steps.clone()
@@ -600,6 +710,7 @@ impl LiveSubagentRecord {
             recent_steps,
             artifacts,
             result_preview: self.result_preview.clone(),
+            pending_approvals,
         }
     }
 }
@@ -986,20 +1097,19 @@ pub struct SubagentRunService<Sessions, Repo> {
     notifications: Option<Arc<NotificationService>>,
     wake_trigger: Option<Arc<dyn NotificationWakeTrigger>>,
     models: SubagentModels,
-    bot: bot_id::BotId,
+    key_models: Arc<dyn AgentKeyModels>,
     passive_inline_beat: Duration,
     coalesce_window: Duration,
     durable_wakes: bool,
 }
 
 impl<Sessions, Repo> SubagentRunService<Sessions, Repo> {
-    /// Runs open on `bot` (the in-process agent) with `models`.
+    /// Runs open as their parent session's agent, on `models`.
     pub fn new(
         sessions: Sessions,
         repo: Repo,
         watch: Arc<SubagentTurnWatch>,
         models: SubagentModels,
-        bot: bot_id::BotId,
     ) -> Self {
         Self {
             sessions: Arc::new(sessions),
@@ -1008,11 +1118,18 @@ impl<Sessions, Repo> SubagentRunService<Sessions, Repo> {
             notifications: None,
             wake_trigger: None,
             models,
-            bot,
+            key_models: Arc::new(NoAgentKeys),
             passive_inline_beat: PASSIVE_INLINE_BEAT,
             coalesce_window: WAKEUP_COALESCE_WINDOW,
             durable_wakes: false,
         }
+    }
+
+    /// Check tier models against agents' own API keys with `key_models`;
+    /// without it every model is taken as served.
+    pub fn with_agent_key_models(mut self, key_models: Arc<dyn AgentKeyModels>) -> Self {
+        self.key_models = key_models;
+        self
     }
 
     /// Wire the durable session notification outbox so detached background runs
@@ -1059,32 +1176,29 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
             agent.subagent.mode = <&str>::from(command.mode),
             agent.subagent.tier = command.tier.map(<&str>::from),
             agent.subagent.status = tracing::field::Empty,
+            bot_id = tracing::field::Empty,
         )
     )]
     async fn run(&self, command: DelegateCommand) -> Result<SubagentRun, SubagentRunError> {
         if command.task.trim().is_empty() {
             return Err(SubagentRunError::EmptyTask);
         }
-        // Fail closed unless `command.owner` owns `command.parent`. On a
-        // shared session this prevents a collaborator using
-        // `acting_as: "requester"` from attaching a child run to (or waking)
-        // another user's session without going through `acting_as: "owner"`
-        // approval.
-        let parent_owner = self
+        // The run's identity comes from its parent's row, never from the
+        // command: a missing parent fails closed like a foreign one.
+        let parent = self
             .repo
-            .parent_owner(command.parent)
+            .parent(command.parent)
             .await
-            .map_err(SubagentRunError::Internal)?;
-        if parent_owner.as_ref() != Some(&command.owner) {
-            return Err(SubagentRunError::NotParentOwner);
-        }
+            .map_err(SubagentRunError::Internal)?
+            .ok_or(SubagentRunError::NotParentOwner)?;
+        let identity = parent.run_identity(&command.owner)?;
         let title = sanitize_title(&command.title, &command.task);
         let run_id = AgentSessionId::new();
-        tracing::Span::current().record("agent.subagent.run_id", tracing::field::display(run_id));
+        let span = tracing::Span::current();
+        span.record("agent.subagent.run_id", tracing::field::display(run_id));
+        span.record("bot_id", tracing::field::display(identity.bot_id));
         let effective_tier = Some(command.tier.unwrap_or(SubagentTier::Hydrogen));
-        let (resolved_model, resolved_effort) = self.models.resolve(effective_tier);
-        let model = resolved_model.to_owned();
-        let reasoning_effort = resolved_effort.map(str::to_owned);
+        let (model, reasoning_effort) = self.run_model(&identity, &parent, effective_tier).await;
         let action_id = AgentActionId::mint();
         let started_at = Utc::now();
 
@@ -1092,8 +1206,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
             .sessions
             .prepare(PrepareRoutineSession {
                 selection: ValidateRoutineSession {
-                    owner: command.owner.clone(),
-                    bot_id: self.bot,
+                    owner: identity.owner.clone(),
+                    bot_id: identity.bot_id,
                     model: Some(model.clone()),
                     mcp_servers: Vec::new(),
                 },
@@ -1101,10 +1215,12 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
                 source: SessionSource::Agent,
                 visibility: SessionVisibility::Hidden,
                 origin: trigger_context::TriggerOrigin::Dispatched {
-                    on_behalf_of: command.owner.clone(),
+                    on_behalf_of: identity.owner.clone(),
                 },
                 billing: Default::default(),
-                instructions: Some(SUBAGENT_INSTRUCTIONS.to_owned()),
+                // The persona's own instructions, like its parent's; the
+                // runtime adds the subagent role for `SessionPurpose::Subagent`.
+                instructions: None,
                 parent_session_id: Some(command.parent),
                 reasoning_effort: reasoning_effort.clone(),
             })
@@ -1141,7 +1257,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
             LiveSubagentRecord {
                 run_id,
                 parent_id: command.parent,
-                owner: command.owner.clone(),
+                owner: identity.owner.clone(),
+                bot_id: identity.bot_id,
                 title: title.clone(),
                 mode: effective_mode,
                 status: SubagentRunStatus::Running,
@@ -1166,8 +1283,8 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         let mut watch = self.watch.watch(run_id, action_id);
 
         let action = RoutineSessionAction {
-            owner: command.owner.clone(),
-            bot_id: self.bot,
+            owner: identity.owner.clone(),
+            bot_id: identity.bot_id,
             session_id: run_id,
             action_id,
         };
@@ -1358,6 +1475,28 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
                     result,
                 })
             }
+        }
+    }
+
+    /// The model and reasoning effort a run of `tier` opens on: the tier's,
+    /// unless the agent runs on its own API key and the key doesn't serve
+    /// that model; then the parent's model, which the agent already runs on,
+    /// at its default effort.
+    async fn run_model(
+        &self,
+        identity: &RunIdentity,
+        parent: &ParentSession,
+        tier: Option<SubagentTier>,
+    ) -> (String, Option<String>) {
+        let (model, effort) = self.models.resolve(tier);
+        if self
+            .key_models
+            .serves(identity.bot_id, &identity.owner, model)
+            .await
+        {
+            (model.to_owned(), effort.map(str::to_owned))
+        } else {
+            (parent.model.clone(), None)
         }
     }
 
@@ -1554,14 +1693,10 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
     }
 
     async fn folded(&self, run: AgentSessionId) -> Result<Vec<FoldedMessage>, SubagentRunError> {
-        let (messages, _) = self.folded_with_effort(run).await?;
-        Ok(messages)
+        Ok(self.folded_run(run).await?.messages)
     }
 
-    async fn folded_with_effort(
-        &self,
-        run: AgentSessionId,
-    ) -> Result<(Vec<FoldedMessage>, Option<String>), SubagentRunError> {
+    async fn folded_run(&self, run: AgentSessionId) -> Result<FoldedRun, SubagentRunError> {
         let log = self
             .repo
             .log(run)
@@ -1571,9 +1706,13 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         for row in log {
             let _ = fold.push(row.entry);
         }
+        let metadata = fold.inner().metadata();
         let messages = fold.inner().messages().to_vec();
-        let effort = extract_reasoning_effort(&messages, &fold.inner().metadata().config_options);
-        Ok((messages, effort))
+        Ok(FoldedRun {
+            reasoning_effort: extract_reasoning_effort(&messages, &metadata.config_options),
+            pending_approvals: extract_pending_approvals(&messages, &metadata.pending_interactions),
+            messages,
+        })
     }
 
     async fn find(
@@ -1603,6 +1742,14 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRunService<Sessio
         }
         sanitize_title("", &task_of(messages))
     }
+}
+
+/// A run's log, folded once for everything read from it.
+#[derive(Default)]
+struct FoldedRun {
+    messages: Vec<FoldedMessage>,
+    reasoning_effort: Option<String>,
+    pending_approvals: Vec<SubagentPendingApproval>,
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -2040,6 +2187,50 @@ pub fn extract_artifacts(messages: &[FoldedMessage]) -> Vec<SubagentArtifact> {
     out
 }
 
+/// The calls a run holds for the owner's approval: the fold's pending
+/// tool approvals, with the arguments their log parts carry, in the order
+/// they were held.
+fn extract_pending_approvals(
+    messages: &[FoldedMessage],
+    pending: &[PendingInteraction],
+) -> Vec<SubagentPendingApproval> {
+    let held: std::collections::HashSet<&str> = pending
+        .iter()
+        .filter_map(|interaction| match interaction {
+            PendingInteraction::ToolApproval(held) => Some(held.approval_id.as_str()),
+            PendingInteraction::Permission(_) | PendingInteraction::Elicitation(_) => None,
+        })
+        .collect();
+    if held.is_empty() {
+        return Vec::new();
+    }
+    messages
+        .iter()
+        .flat_map(|message| message.parts.iter())
+        .filter_map(|part| match part {
+            MessagePart::ToolApproval {
+                approval_id,
+                server_slug,
+                server_name,
+                tool_name,
+                arguments,
+                requested_by,
+                approver,
+                ..
+            } if held.contains(approval_id.as_str()) => Some(SubagentPendingApproval {
+                approval_id: approval_id.clone(),
+                server_slug: server_slug.clone(),
+                server_name: server_name.clone(),
+                tool_name: tool_name.clone(),
+                arguments: arguments.clone(),
+                requested_by: requested_by.clone(),
+                approver: approver.clone(),
+            }),
+            _ => None,
+        })
+        .collect()
+}
+
 /// Extract the active `reasoning_effort` config option from folded session
 /// metadata (`session/new` / `session/set_config_option`) or control parts so
 /// persisted runs keep their effort badge after a server restart.
@@ -2342,7 +2533,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
         Box::pin(async move {
             let run_id = AgentSessionId::new_from_uuid(run);
             // Verify ownership via live tracker or persisted child rows.
-            let (title, mode, model, tier, reasoning_effort, mut action_id) =
+            let (title, mode, model, tier, reasoning_effort, bot_id, mut action_id) =
                 match self.watch.live.get(&run_id) {
                     Some(entry) if entry.parent_id == parent && entry.owner == *owner => (
                         entry.title.clone(),
@@ -2350,20 +2541,21 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                         entry.model.clone(),
                         entry.tier,
                         entry.reasoning_effort.clone(),
+                        entry.bot_id,
                         entry.action_id,
                     ),
                     Some(_) => return Err(SubagentRunError::UnknownRun),
                     None => {
                         let child = self.find(owner, parent, run).await?;
-                        let (messages, effort) =
-                            self.folded_with_effort(child.id).await.unwrap_or_default();
-                        let title = self.child_title(&child, &messages).await;
+                        let folded = self.folded_run(child.id).await.unwrap_or_default();
+                        let title = self.child_title(&child, &folded.messages).await;
                         (
                             title,
                             SubagentMode::Active,
                             child.model,
                             None,
-                            effort,
+                            folded.reasoning_effort,
+                            child.bot_id,
                             AgentActionId::mint(),
                         )
                     }
@@ -2404,7 +2596,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
 
             let action = RoutineSessionAction {
                 owner: owner.clone(),
-                bot_id: self.bot,
+                bot_id,
                 session_id: run_id,
                 action_id,
             };
@@ -2436,23 +2628,31 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                 return Err(SubagentRunError::EmptyTask);
             }
             let run_id = AgentSessionId::new_from_uuid(run);
-            let (title, model, tier, reasoning_effort, started_at, startup_gate) =
+            let (title, model, tier, reasoning_effort, bot_id, started_at, startup_gate) =
                 match self.watch.live.get(&run_id) {
                     Some(entry) if entry.parent_id == parent && entry.owner == *owner => (
                         entry.title.clone(),
                         entry.model.clone(),
                         entry.tier,
                         entry.reasoning_effort.clone(),
+                        entry.bot_id,
                         entry.started_at,
                         Some(Arc::clone(&entry.startup_gate)),
                     ),
                     Some(_) => return Err(SubagentRunError::UnknownRun),
                     None => {
                         let child = self.find(owner, parent, run).await?;
-                        let (messages, effort) =
-                            self.folded_with_effort(child.id).await.unwrap_or_default();
-                        let title = self.child_title(&child, &messages).await;
-                        (title, child.model, None, effort, child.created_at, None)
+                        let folded = self.folded_run(child.id).await.unwrap_or_default();
+                        let title = self.child_title(&child, &folded.messages).await;
+                        (
+                            title,
+                            child.model,
+                            None,
+                            folded.reasoning_effort,
+                            child.bot_id,
+                            child.created_at,
+                            None,
+                        )
                     }
                 };
 
@@ -2475,6 +2675,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                     run_id,
                     parent_id: parent,
                     owner: owner.clone(),
+                    bot_id,
                     title: title.clone(),
                     mode: SubagentMode::Active,
                     status: SubagentRunStatus::Running,
@@ -2500,7 +2701,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
             drop(completion_guard);
             let action = RoutineSessionAction {
                 owner: owner.clone(),
-                bot_id: self.bot,
+                bot_id,
                 session_id: run_id,
                 action_id,
             };
@@ -2566,12 +2767,18 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
 
             let mut snapshots: HashMap<uuid::Uuid, SubagentRunSnapshot> = HashMap::new();
             for child in children {
-                let (messages, reasoning_effort) =
-                    self.folded_with_effort(child.id).await.unwrap_or_default();
+                let FoldedRun {
+                    messages,
+                    reasoning_effort,
+                    pending_approvals,
+                } = self.folded_run(child.id).await.unwrap_or_default();
                 let artifacts = extract_artifacts(&messages);
                 let fallback_steps = extract_recent_steps(&messages);
                 if let Some(live) = self.watch.live.get(&child.id) {
-                    snapshots.insert(child.id.as_uuid(), live.snapshot(artifacts, fallback_steps));
+                    snapshots.insert(
+                        child.id.as_uuid(),
+                        live.snapshot(artifacts, fallback_steps, pending_approvals),
+                    );
                 } else {
                     let title = self.child_title(&child, &messages).await;
                     let (status, tool_count, result_preview) = infer_persisted_state(&messages);
@@ -2592,6 +2799,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                             recent_steps: fallback_steps,
                             artifacts,
                             result_preview,
+                            pending_approvals,
                         },
                     );
                 }
@@ -2603,7 +2811,7 @@ impl<Sessions: RoutineSessions, Repo: SubagentRunRepo> SubagentRuns
                     let id = entry.run_id.as_uuid();
                     snapshots
                         .entry(id)
-                        .or_insert_with(|| entry.snapshot(Vec::new(), Vec::new()));
+                        .or_insert_with(|| entry.snapshot(Vec::new(), Vec::new(), Vec::new()));
                 }
             }
 

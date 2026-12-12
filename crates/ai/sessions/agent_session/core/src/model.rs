@@ -593,6 +593,19 @@ impl AgentSession {
         self.parent_session_id.is_some()
     }
 
+    /// The conversation the session's work belongs to: the delegating
+    /// session for a subagent run, else the session itself. What the owner
+    /// sees and answers in, so "Allow in this session" and the owner's
+    /// notifications are filed under it.
+    ///
+    /// One level up is the whole lineage because subagents never delegate
+    /// (`agent_inmem`'s `TurnRole::resolve`). If they ever do, this must walk
+    /// the lineage to its root.
+    #[must_use]
+    pub fn conversation_id(&self) -> AgentSessionId {
+        self.parent_session_id.unwrap_or(self.id)
+    }
+
     /// Whether the session is work its owner asked for that runs out of
     /// sight (a routine draft): started by them at their request, hidden, and
     /// opened from no message, so no list, search or thread leads to it.

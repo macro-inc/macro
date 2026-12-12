@@ -1,16 +1,20 @@
 use super::*;
-use agent_session_core::subagent_runs::{ChildRun, SubagentRunRepo};
+use agent_session_core::subagent_runs::{ChildRun, ParentSession, SubagentRunRepo};
 
 impl<B: BotFacts + 'static> SubagentRunRepo for PgAgentSessionRepo<B> {
-    async fn parent_owner(
+    async fn parent(
         &self,
         parent: AgentSessionId,
-    ) -> std::result::Result<Option<MacroUserIdStr<'static>>, rootcause::Report> {
+    ) -> std::result::Result<Option<ParentSession>, rootcause::Report> {
         match AgentSessionRepo::get(self, parent).await {
-            Ok(session) => Ok(session.owner_id.as_user().cloned()),
+            Ok(session) => Ok(Some(ParentSession {
+                owner: session.owner_id,
+                bot_id: session.bot_id,
+                model: session.model,
+            })),
             Err(agent_session_core::error::AgentSessionError::NotFound(_)) => Ok(None),
             Err(error) => Err(rootcause::report!(error)
-                .context("read parent session owner")
+                .context("read the delegating session")
                 .into_dynamic()),
         }
     }
@@ -24,7 +28,7 @@ impl<B: BotFacts + 'static> SubagentRunRepo for PgAgentSessionRepo<B> {
         // handful of runs per turn, so the list stays small.
         let rows = sqlx::query!(
             r#"
-            SELECT id, model, created_at
+            SELECT id, bot_id, model, created_at
             FROM agent_session
             WHERE parent_session_id = $1 AND owner_id = $2
             ORDER BY created_at
@@ -43,6 +47,7 @@ impl<B: BotFacts + 'static> SubagentRunRepo for PgAgentSessionRepo<B> {
             .into_iter()
             .map(|row| ChildRun {
                 id: AgentSessionId::new_from_uuid(row.id),
+                bot_id: BotId::new_from_uuid(row.bot_id),
                 model: row.model,
                 created_at: row.created_at,
             })

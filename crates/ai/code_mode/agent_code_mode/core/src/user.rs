@@ -238,6 +238,7 @@ impl UserCodeModeService {
             execution: execution_id,
             acting_as: ai_toolset::actor::ToolActor::Requester,
             session: session.id,
+            conversation: session.conversation_id(),
             owner,
             agent_id: session.bot_id,
             // Only a hold reads the turn, and a run with none is never held.

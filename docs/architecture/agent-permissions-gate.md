@@ -121,6 +121,20 @@ it, so a deny on an SDK method says nothing about them.
 - Policies are per user, and a session's are its owner's: in a shared session
   (a channel, someone else prompting), the owner's policy decides and only the
   owner answers an ask, whoever prompted the turn.
+- A subagent run acts as the agent that delegated it: its `bot_id` is copied
+  from the delegating session's row when the run opens
+  (`ParentSession::run_identity` in `agent_session_core::subagent_runs`),
+  never taken from the model or the caller, so the agent's policy decides
+  the run's programs. A run whose agent is gone fails to open; it never
+  falls back to Macro's policy.
+- A run's program is held in the run (its turn waits on the answer), but the
+  run belongs to its delegating session's conversation
+  (`AgentSession::conversation_id`): the policy resolves there, "Allow in
+  this session" allows for the whole conversation (later runs included), the
+  owner's notification opens the delegating session, its run list
+  (`GET /agent-sessions/{parent}/subagents`) carries the run's
+  `pendingApprovals`, and its list row reads `blocked` while a run holds one.
+  The answer goes to the run: `POST /agent-sessions/{runId}/tool-approvals/{approvalId}`.
 - An ask needs a turn to hold in. A session with no active turn (an external
   runtime between turns, a managed MCP call outside one) gets "nobody can be
   asked from here": the program is declined and nothing runs.

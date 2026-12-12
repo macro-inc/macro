@@ -1009,3 +1009,94 @@ async fn owner_follows_says_whether_the_owner_follows_on_every_read(
     }
     Ok(())
 }
+
+fn turn_state_of(items: &[SoupItem<()>], id: Uuid) -> Option<String> {
+    items.iter().find_map(|item| match item {
+        SoupItem::AgentSession(session) if session.id == id => session.turn_state.clone(),
+        _ => None,
+    })
+}
+
+/// A session waits on its owner while one of its subagent runs holds a
+/// request for them, in lists and by id, and reads its own state again once
+/// the run's request is answered. The hidden run itself never lists.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_session_waits_while_its_subagent_run_holds_a_request(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let fixture = seed(&pool).await?;
+    let run = Uuid::now_v7();
+    sqlx::query!(
+        "UPDATE agent_session SET turn_state = 'idle' WHERE id = $1",
+        fixture.private,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"
+        INSERT INTO agent_session (
+            id, owner_id, bot_id, model, harness, workspace, name, status,
+            status_event_name, source, visibility, parent_session_id, turn_state
+        )
+        VALUES ($1, $2, $3, 'model', 'harness', '/workspace', 'Run', 'event',
+                'session/end', 'agent', 'hidden', $4, 'blocked')
+        "#,
+        run,
+        OWNER,
+        BOT_ID,
+        fixture.private,
+    )
+    .execute(&pool)
+    .await?;
+    let read = || async {
+        let listed = cursor_soup(
+            &pool,
+            request(OWNER, Some(Expr::val(AgentSessionLiteral::Include))),
+        )
+        .await?;
+        let by_id = by_ids(
+            &pool,
+            AdvancedSortParams {
+                entities: &[
+                    EntityType::AgentSession.with_entity_string(fixture.private.to_string())
+                ],
+                user_id: MacroUserIdStr::parse_from_str(OWNER)?,
+            },
+        )
+        .await?;
+        anyhow::Ok((listed, by_id))
+    };
+
+    let (listed, by_id) = read().await?;
+    assert_eq!(ids(&listed), vec![fixture.private, fixture.shared]);
+    assert_eq!(
+        turn_state_of(&listed, fixture.private).as_deref(),
+        Some("blocked")
+    );
+    assert_eq!(
+        turn_state_of(&by_id, fixture.private).as_deref(),
+        Some("blocked")
+    );
+    assert_eq!(
+        turn_state_of(&listed, fixture.shared),
+        None,
+        "another session's runs don't count"
+    );
+
+    sqlx::query!(
+        "UPDATE agent_session SET turn_state = 'running' WHERE id = $1",
+        run
+    )
+    .execute(&pool)
+    .await?;
+    let (listed, by_id) = read().await?;
+    assert_eq!(
+        turn_state_of(&listed, fixture.private).as_deref(),
+        Some("idle")
+    );
+    assert_eq!(
+        turn_state_of(&by_id, fixture.private).as_deref(),
+        Some("idle")
+    );
+    Ok(())
+}

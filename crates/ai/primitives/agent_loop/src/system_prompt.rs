@@ -32,6 +32,8 @@ pub enum PromptSection {
     Identity,
     /// The session's own instructions.
     SessionInstructions,
+    /// A subagent run's role, after its agent's instructions.
+    SubagentRole,
     /// Which agent session this is and how to search its history.
     SessionNote,
     /// The note that no opening line went out.
@@ -57,6 +59,7 @@ impl PromptSection {
             Self::MacroPrompt => "macro.genai.prompt.macro_prompt.bytes",
             Self::Identity => "macro.genai.prompt.identity.bytes",
             Self::SessionInstructions => "macro.genai.prompt.session_instructions.bytes",
+            Self::SubagentRole => "macro.genai.prompt.subagent_role.bytes",
             Self::SessionNote => "macro.genai.prompt.session_note.bytes",
             Self::OpenerNote => "macro.genai.prompt.opener_note.bytes",
             Self::Memory => "macro.genai.prompt.memory.bytes",
@@ -74,6 +77,7 @@ impl PromptSection {
             Self::MacroPrompt => "macro.genai.prompt.macro_prompt.hash",
             Self::Identity => "macro.genai.prompt.identity.hash",
             Self::SessionInstructions => "macro.genai.prompt.session_instructions.hash",
+            Self::SubagentRole => "macro.genai.prompt.subagent_role.hash",
             Self::SessionNote => "macro.genai.prompt.session_note.hash",
             Self::OpenerNote => "macro.genai.prompt.opener_note.hash",
             Self::Memory => "macro.genai.prompt.memory.hash",

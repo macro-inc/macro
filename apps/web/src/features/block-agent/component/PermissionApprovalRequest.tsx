@@ -26,8 +26,12 @@ export function PermissionApprovalRequest(props: {
   const flag = useAgentPermissionsFlag();
   const openPermissions = useOpenAgentPermissions();
 
-  // The pending request carries no arguments; its transcript part does.
+  // A subagent's request carries its arguments. The session's own doesn't;
+  // its transcript part does.
   const hold = createMemo(() => {
+    if (props.request.arguments !== undefined) {
+      return parsePermissionHold(props.request.arguments);
+    }
     for (const message of session?.messages() ?? []) {
       for (const part of message.parts) {
         if (
@@ -73,6 +77,7 @@ export function PermissionApprovalRequest(props: {
           methods={current().methods}
           sdk={current().sdk}
           module={current().module}
+          subagent={props.request.subagent?.title}
           disabled={approvals()?.answering(props.request.approvalId)}
           onDeny={() => answer('deny')}
           onAllowOnce={() => answer('approve')}

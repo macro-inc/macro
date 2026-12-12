@@ -38,8 +38,8 @@ Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](o
 - Persist `AcpReady` via fenced log before opening/restoring on a shared runtime.
 - Activity hides property events without definition access; merged CRM records check
   as their survivor (`visible_crm_history`). `disable-agent-activity-summary` kills summaries.
-- Subagent runs are hidden child sessions (`SessionPurpose::Subagent`, `parent_session_id`),
-  watched in-process via `SubagentTurnWatch`; no naming or user notifications.
+- Subagent runs: hidden unnamed children (`parent_session_id`) watched by `SubagentTurnWatch`;
+  they act as the parent's `bot_id` and ask in its `conversation_id()`.
 - An agent without HTTP MCP refusing its servers reopens without them.
 
 Docs: [notifications](../../../../docs/design/agent-session-notifications.md),

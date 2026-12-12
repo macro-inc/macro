@@ -22,6 +22,7 @@ pub mod mentions;
 pub mod privacy;
 pub mod pull_requests;
 pub mod skills;
+pub mod subagent;
 pub mod tone;
 mod types;
 pub mod user_tools;

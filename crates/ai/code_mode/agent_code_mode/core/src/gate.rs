@@ -443,7 +443,7 @@ impl PermissionGate {
             .resolve(
                 &identity.owner,
                 identity.agent_id,
-                identity.session,
+                identity.conversation,
                 &methods,
             )
             .await
@@ -527,7 +527,7 @@ impl PermissionGate {
                     // will ask again.
                     if let Err(error) = self
                         .policies
-                        .allow_for_session(identity.session, &keys)
+                        .allow_for_session(identity.conversation, &keys)
                         .await
                     {
                         tracing::error!(error = ?error, "could not allow the asked methods for the session");

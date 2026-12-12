@@ -876,6 +876,7 @@ impl SessionCodeMode for CodeModeService {
             execution,
             acting_as,
             session: session.id,
+            conversation: session.conversation_id(),
             agent_id: session.bot_id,
             owner,
             turn,

@@ -98,6 +98,7 @@ vi.mock('../context/AgentSessionContext', () => ({
     userId: () => 'viewer',
     interactions: { pending: () => [], canAnswer: () => false },
     toolApprovals: { pending: () => [] },
+    subagents: { runs: () => [], runningRuns: () => [] },
     issue: mocks.issue,
     selectModel: mocks.selectModel,
     loadFailed: () => false,

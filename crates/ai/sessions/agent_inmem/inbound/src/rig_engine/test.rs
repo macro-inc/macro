@@ -253,6 +253,7 @@ fn instructions_are_a_delimited_section_after_the_standing_prompt() {
         &TOOLS,
         session,
         ReplyDelivery::Streamed,
+        TurnRole::Agent,
         None,
         Some("be terse"),
         None,
@@ -278,6 +279,42 @@ fn instructions_are_a_delimited_section_after_the_standing_prompt() {
     )));
 }
 
+/// A subagent run keeps its agent's instructions and reads its role right
+/// after them; a conversation's turn never reads the role.
+#[test]
+fn a_subagent_run_reads_its_role_after_its_agents_instructions() {
+    let session = AgentSessionId::new();
+    let prompt = |role| {
+        system_prompt(
+            &TOOLS,
+            session,
+            ReplyDelivery::Whole,
+            role,
+            None,
+            Some("be terse"),
+            None,
+        )
+        .to_string()
+    };
+
+    let run = prompt(TurnRole::Subagent);
+    assert!(run.contains(&format!(
+        "\n<session_instructions>\nbe terse\n</session_instructions>\n{}\n<agent_session>",
+        agent_prompts::subagent::PROMPT.trim_end()
+    )));
+
+    let conversation = prompt(TurnRole::Agent);
+    assert!(!conversation.contains("<subagent>"));
+    assert_eq!(
+        conversation,
+        run.replace(
+            &format!("\n{}", agent_prompts::subagent::PROMPT.trim_end()),
+            ""
+        ),
+        "the role is the only difference"
+    );
+}
+
 /// A session nobody watches reads its own short prompt, not the
 /// conversation's preamble and tool guidance, and no pointer to a
 /// ContentSearch it does not have; the rest of its part stays, and its
@@ -294,6 +331,7 @@ fn an_unseen_turn_reads_its_own_short_prompt() {
         &TOOLS,
         session,
         ReplyDelivery::Unseen,
+        TurnRole::Agent,
         Some(&identity),
         Some("be terse"),
         Some("prefers Rust"),
@@ -321,6 +359,7 @@ fn an_unseen_turn_caches_its_instructions_with_the_shared_block() {
         &TOOLS,
         AgentSessionId::new(),
         ReplyDelivery::Unseen,
+        TurnRole::Agent,
         None,
         Some("draft routines"),
         Some("prefers Rust"),
@@ -344,6 +383,7 @@ fn an_unseen_turn_caches_its_instructions_with_the_shared_block() {
         &TOOLS,
         AgentSessionId::new(),
         ReplyDelivery::Unseen,
+        TurnRole::Agent,
         None,
         Some("draft routines"),
         None,
@@ -402,6 +442,7 @@ fn identity_opens_the_session_part_and_does_not_need_instructions() {
         &TOOLS,
         session,
         ReplyDelivery::Streamed,
+        TurnRole::Agent,
         Some(&identity),
         None,
         None,
@@ -425,6 +466,7 @@ fn memory_follows_instructions_rather_than_preceding_them() {
         &TOOLS,
         session,
         ReplyDelivery::Streamed,
+        TurnRole::Agent,
         None,
         Some("be terse"),
         Some("prefers Rust"),
@@ -454,6 +496,7 @@ fn sessions_share_everything_before_their_identity() {
         &TOOLS,
         session,
         ReplyDelivery::Streamed,
+        TurnRole::Agent,
         Some(&identity),
         Some("task A"),
         Some("prefers Rust"),
@@ -462,6 +505,7 @@ fn sessions_share_everything_before_their_identity() {
         &TOOLS,
         session,
         ReplyDelivery::Streamed,
+        TurnRole::Agent,
         None,
         Some("task B"),
         None,
@@ -499,6 +543,7 @@ fn no_instructions_means_no_section() {
         &TOOLS,
         session,
         ReplyDelivery::Streamed,
+        TurnRole::Agent,
         None,
         None,
         Some("prefers Rust"),
@@ -518,6 +563,7 @@ fn empty_instructions_add_no_section() {
         &TOOLS,
         session,
         ReplyDelivery::Streamed,
+        TurnRole::Agent,
         None,
         Some(""),
         None,
@@ -532,8 +578,24 @@ fn empty_instructions_add_no_section() {
 #[test]
 fn a_whole_reply_is_told_no_opening_line_was_shown_without_splitting_the_cache() {
     let session = AgentSessionId::new();
-    let streamed = system_prompt(&TOOLS, session, ReplyDelivery::Streamed, None, None, None);
-    let whole = system_prompt(&TOOLS, session, ReplyDelivery::Whole, None, None, None);
+    let streamed = system_prompt(
+        &TOOLS,
+        session,
+        ReplyDelivery::Streamed,
+        TurnRole::Agent,
+        None,
+        None,
+        None,
+    );
+    let whole = system_prompt(
+        &TOOLS,
+        session,
+        ReplyDelivery::Whole,
+        TurnRole::Agent,
+        None,
+        None,
+        None,
+    );
 
     assert_eq!(streamed.shared(), whole.shared());
     assert!(!streamed.to_string().contains(opener::NOT_OPENED));
@@ -571,7 +633,15 @@ fn a_custom_agent_with_instructions_gets_no_opening_line() {
     assert!(!opens_replies(ReplyDelivery::Unseen, None, None));
 
     let prompt = |identity, instructions| {
-        system_prompt(&TOOLS, session, streamed, identity, instructions, None)
+        system_prompt(
+            &TOOLS,
+            session,
+            streamed,
+            TurnRole::Agent,
+            identity,
+            instructions,
+            None,
+        )
     };
     let plain = prompt(Some(&custom), None);
     let blank = prompt(Some(&custom), Some("  \n"));
@@ -1627,6 +1697,7 @@ fn flag_off_registers_zero_subagent_tools_and_zero_delegating_prompt() {
         &TOOLS,
         AgentSessionId::new(),
         ReplyDelivery::Streamed,
+        TurnRole::Agent,
         None,
         None,
         None,

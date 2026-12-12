@@ -288,6 +288,13 @@ const SELECT_SQL: &str = r#"
 /// `owner_follows` probes the follower key once per returned row. Its
 /// `OFFSET 0` ([`super::candidate_gates::PER_CANDIDATE`]) stops Postgres from
 /// hashing the whole follower table instead, which it did for list pages.
+///
+/// `turn_state` reads `blocked` while any of the session's subagent runs
+/// (`parent_session_id`) holds a request for its owner: the run is hidden, so
+/// its conversation is what waits on them. One probe of
+/// `agent_session_parent_session_idx` per returned row, fenced the same way.
+/// The session's own projection is untouched; the harness signals the
+/// parent's row when a run's hold starts or ends.
 const ACCESS_SQL: &str = r#" AND cp.left_at IS NULL
         UNION ALL
         SELECT t.team_id::text FROM team_user t WHERE t.user_id = $1
@@ -306,7 +313,15 @@ const ACCESS_SQL: &str = r#" AND cp.left_at IS NULL
         s.repo_branch,
         s.working_branch,
         s.pull_request_url,
-        s.turn_state,
+        CASE
+            WHEN EXISTS (
+                SELECT 1 FROM agent_session run
+                WHERE run.parent_session_id = s.id
+                    AND run.turn_state = 'blocked'
+                OFFSET 0
+            ) THEN 'blocked'
+            ELSE s.turn_state
+        END AS turn_state,
         s.thread_id,
         s.source,
         s.visibility,

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import ShieldCheck from '@icon/system/regular/shield-check.svg';
 import { Button, Card, Item } from '@ui';
 import { Show } from 'solid-js';
@@ -20,6 +21,8 @@ export type ToolApprovalCardProps = {
   canApprove: boolean;
   /** The viewer may give up waiting on the owner. */
   canCancel: boolean;
+  /** The title of the subagent run that made the call, when a subagent did. */
+  subagent?: string;
   /** An answer is on the wire. */
   disabled?: boolean;
   onApprove: () => void;
@@ -49,6 +52,16 @@ export function ToolApprovalCard(props: ToolApprovalCardProps) {
             <ShieldCheck />
           </Item.Media>
           <Item.Content class="gap-0.5">
+            <Show when={props.subagent}>
+              {(title) => (
+                <p
+                  class="text-xs leading-4 text-ink-muted [overflow-wrap:anywhere]"
+                  data-tool-approval-subagent
+                >
+                  {t('agentPermissionsChat.fromSubagent', { title: title() })}
+                </p>
+              )}
+            </Show>
             <Card.Title>
               {props.canApprove
                 ? 'Approval needed'

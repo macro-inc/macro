@@ -111,3 +111,17 @@ fn only_an_assignment_session_follows_its_owner_from_creation() {
         assert!(!purpose.owner_follows(&assigned), "{purpose:?}");
     }
 }
+
+/// A top-level session is its own conversation; a subagent run's is the
+/// session that delegated it.
+#[test]
+fn a_subagent_runs_conversation_is_its_parents() {
+    let parent = crate::testing::test_agent_session(AgentSessionId::new());
+    assert_eq!(parent.conversation_id(), parent.id);
+
+    let child = AgentSession {
+        parent_session_id: Some(parent.id),
+        ..crate::testing::test_agent_session(AgentSessionId::new())
+    };
+    assert_eq!(child.conversation_id(), parent.id);
+}

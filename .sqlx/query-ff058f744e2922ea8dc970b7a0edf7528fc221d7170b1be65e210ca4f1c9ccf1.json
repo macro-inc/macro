@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT id, model, created_at\n            FROM agent_session\n            WHERE parent_session_id = $1 AND owner_id = $2\n            ORDER BY created_at\n            ",
+  "query": "\n            SELECT id, bot_id, model, created_at\n            FROM agent_session\n            WHERE parent_session_id = $1 AND owner_id = $2\n            ORDER BY created_at\n            ",
   "describe": {
     "columns": [
       {
@@ -10,11 +10,16 @@
       },
       {
         "ordinal": 1,
+        "name": "bot_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
         "name": "model",
         "type_info": "Text"
       },
       {
-        "ordinal": 2,
+        "ordinal": 3,
         "name": "created_at",
         "type_info": "Timestamptz"
       }
@@ -28,8 +33,9 @@
     "nullable": [
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "cad2bff04cd45b7953826115d151ace191187ae243114387ecdc78d5e10800bf"
+  "hash": "ff058f744e2922ea8dc970b7a0edf7528fc221d7170b1be65e210ca4f1c9ccf1"
 }

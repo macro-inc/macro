@@ -64,6 +64,7 @@ function HeldToolCallRequest(props: { request: HeldToolApproval }) {
         props.request.requestedBy === session?.session()?.ownerId
       }
       owner={owner()}
+      subagent={props.request.subagent?.title}
       canApprove={approvals()?.canApprove(props.request) === true}
       canCancel={approvals()?.canCancel() === true}
       disabled={approvals()?.answering(props.request.approvalId)}

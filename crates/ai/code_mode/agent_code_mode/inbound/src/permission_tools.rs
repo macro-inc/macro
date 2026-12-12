@@ -37,7 +37,8 @@ impl PermissionToolContext {
         Ok(PermissionSubject {
             user,
             agent: self.session.bot_id,
-            session: self.session.id,
+            // The states a run's calls resolve to: its conversation's.
+            session: self.session.conversation_id(),
         })
     }
 }
