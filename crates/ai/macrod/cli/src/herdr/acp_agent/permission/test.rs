@@ -6,22 +6,26 @@ use super::*;
 const CODEX_RUN: &str = "  Would you like to run the following command?\n\n  $ cargo test -p macrod\n\n› 1. Yes, proceed (y)\n  2. No, and tell Codex what to do differently (esc)\n";
 const CODEX_RUN_REMEMBERABLE: &str = "  Would you like to run the following command?\n\n  $ cargo test -p macrod\n\n› 1. Yes, proceed (y)\n  2. Yes, and don't ask again for commands that start with `cargo test` (p)\n  3. No, and tell Codex what to do differently (esc)\n";
 
-/// A herdr whose agent is blocked on the dialog in `screen`, logging keys.
+/// A herdr whose agent is in the status in `root/status` (blocked at first)
+/// on the dialog in `screen`, logging keys.
 fn fake_herdr(root: &Path) -> (HerdrCli, PathBuf, PathBuf) {
     let screen = root.join("screen");
     let keys = root.join("keys");
+    let status = root.join("status");
     let script = root.join("herdr");
     std::fs::write(
         &script,
         format!(
-            "#!/bin/sh\ncase \"$2\" in\n  get) printf '%s\\n' '{{\"result\":{{\"agent\":{{\"agent_status\":\"blocked\",\"state_change_seq\":1}}}}}}';;\n  read) cat {screen};;\n  send-keys) printf '%s\\n' \"$4\" >> {keys};;\n  *) exit 2;;\nesac\n",
+            "#!/bin/sh\ncase \"$2\" in\n  get) printf '{{\"result\":{{\"agent\":{{\"agent_status\":\"%s\",\"state_change_seq\":1}}}}}}\\n' \"$(cat {status})\";;\n  read) cat {screen};;\n  send-keys) printf '%s\\n' \"$4\" >> {keys};;\n  *) exit 2;;\nesac\n",
             screen = shell_words::quote(&screen.to_string_lossy()),
             keys = shell_words::quote(&keys.to_string_lossy()),
+            status = shell_words::quote(&status.to_string_lossy()),
         ),
     )
     .unwrap();
     std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o700)).unwrap();
     std::fs::write(&keys, "").unwrap();
+    std::fs::write(&status, "blocked").unwrap();
     (HerdrCli::new(script, None), screen, keys)
 }
 
@@ -193,6 +197,70 @@ async fn a_dialog_answered_in_the_window_meanwhile_records_no_standing_approval(
     );
     assert_eq!(std::fs::read_to_string(&keys).unwrap(), "");
     assert!(lock(&session.always_allowed).is_empty());
+    adapter.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn a_dialog_answered_in_the_window_before_the_task_runs_posts_no_note() {
+    let root = tempfile::tempdir().unwrap();
+    let (adapter, mut output, screen, keys) = codex_adapter(root.path());
+    let session = session(root.path());
+    let blocked = AtomicU64::new(1);
+    std::fs::write(root.path().join("status"), "working").unwrap();
+    std::fs::write(&screen, "• Running cargo test -p macrod\n").unwrap();
+
+    adapter
+        .answer_permission(
+            &session,
+            "macro-s1",
+            None,
+            DialogGeneration::new(1),
+            &blocked,
+        )
+        .await;
+    assert!(output.try_recv().is_err());
+
+    // Still blocked, but a newer dialog took over: this task stays silent.
+    std::fs::write(root.path().join("status"), "blocked").unwrap();
+    blocked.store(2, Ordering::SeqCst);
+    adapter
+        .answer_permission(
+            &session,
+            "macro-s1",
+            None,
+            DialogGeneration::new(1),
+            &blocked,
+        )
+        .await;
+    assert!(output.try_recv().is_err());
+    assert_eq!(std::fs::read_to_string(&keys).unwrap(), "");
+    adapter.shutdown.cancel();
+}
+
+#[tokio::test]
+async fn a_blocked_agent_on_an_unrecognized_screen_gets_one_needs_input_note() {
+    let root = tempfile::tempdir().unwrap();
+    let (adapter, mut output, screen, keys) = codex_adapter(root.path());
+    let session = session(root.path());
+    let blocked = AtomicU64::new(1);
+    std::fs::write(&screen, "Pick a theme:\n  light\n  dark\n").unwrap();
+
+    adapter
+        .answer_permission(
+            &session,
+            "macro-s1",
+            None,
+            DialogGeneration::new(1),
+            &blocked,
+        )
+        .await;
+    let note = output.try_recv().unwrap();
+    assert_eq!(
+        note["params"]["update"]["content"]["text"],
+        "The native agent needs input in Herdr."
+    );
+    assert!(output.try_recv().is_err());
+    assert_eq!(std::fs::read_to_string(&keys).unwrap(), "");
     adapter.shutdown.cancel();
 }
 

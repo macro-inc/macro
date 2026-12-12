@@ -11,7 +11,8 @@ use agent_client_protocol::schema::v1::{
 };
 use macrod_core::adopted::AdoptRegistration;
 use macrod_core::domain::{
-    AdoptedRequestId, HarnessKind, NativeSessionId, SocketPath, SteeringTarget, TerminalAddress,
+    AdoptedRequestId, DialogGeneration, HarnessKind, NativeSessionId, SocketPath, SteeringTarget,
+    TerminalAddress,
 };
 
 use super::*;
@@ -260,6 +261,124 @@ esac
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
     assert_eq!(manager.pending_request_count(), 0);
+    manager.shutdown();
+}
+
+/// An adopted herdr session whose `hc` reports the status in `root/state`
+/// and the screen in `root/screen`.
+fn adopted_on_fake_hc(
+    root: &Path,
+) -> (
+    Arc<AdoptedSessionManager>,
+    mpsc::UnboundedReceiver<RawJsonRpcMessage>,
+    OutboundAttachment,
+    AdoptedRecord,
+    Arc<AdoptedSession>,
+) {
+    let fake_hc = root.join("hc");
+    std::fs::write(
+        &fake_hc,
+        format!(
+            r#"#!/bin/sh
+case "$1" in
+  get)
+    st=$(cat {state_file})
+    printf '{{"address":"t5","state":"live","cwd":"%s","status":{{"state":"%s"}},"status_ms":10}}\n' {cwd} "$st"
+    ;;
+  read) cat {screen_file} ;;
+  *) exit 2 ;;
+esac
+"#,
+            state_file = shell_words::quote(&root.join("state").to_string_lossy()),
+            cwd = shell_words::quote(&root.to_string_lossy()),
+            screen_file = shell_words::quote(&root.join("screen").to_string_lossy()),
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake_hc, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let (manager, out, guard) = setup_manager(root);
+    let reg = manager
+        .register_adopted(AdoptRegistration {
+            harness_kind: HarnessKind::ClaudeCode,
+            native_session_id: Some(NativeSessionId::try_new("needs-input-1").unwrap()),
+            transcript_path: None,
+            cwd: root.to_owned(),
+            title: None,
+            steering: SteeringTarget::HerdrCore {
+                bin: fake_hc,
+                terminal_id: TerminalAddress::try_new("t5").unwrap(),
+                socket: None,
+            },
+        })
+        .unwrap();
+    let session = manager.require_session(reg.record.acp_session_id).unwrap();
+    (manager, out, guard, reg.record, session)
+}
+
+#[tokio::test]
+async fn a_dialog_answered_in_the_terminal_before_the_task_runs_posts_no_note() {
+    let root = tempfile::tempdir().unwrap();
+    let (manager, mut out, _guard, record, session) = adopted_on_fake_hc(root.path());
+    std::fs::write(root.path().join("state"), "working").unwrap();
+    std::fs::write(root.path().join("screen"), "⏺ Bash(ls -la)\n").unwrap();
+    let blocked = AtomicU64::new(1);
+
+    manager
+        .answer_permission(
+            &record,
+            &session,
+            None,
+            DialogGeneration::new(1),
+            &blocked,
+            &CancellationToken::new(),
+        )
+        .await;
+    assert!(out.try_recv().is_err());
+
+    // Still blocked, but a newer dialog took over: this task stays silent.
+    std::fs::write(root.path().join("state"), "blocked").unwrap();
+    blocked.store(2, Ordering::SeqCst);
+    manager
+        .answer_permission(
+            &record,
+            &session,
+            None,
+            DialogGeneration::new(1),
+            &blocked,
+            &CancellationToken::new(),
+        )
+        .await;
+    assert!(out.try_recv().is_err());
+    manager.shutdown();
+}
+
+#[tokio::test]
+async fn a_blocked_adopted_agent_on_an_unrecognized_screen_gets_one_needs_input_note() {
+    let root = tempfile::tempdir().unwrap();
+    let (manager, mut out, _guard, record, session) = adopted_on_fake_hc(root.path());
+    std::fs::write(root.path().join("state"), "blocked").unwrap();
+    std::fs::write(
+        root.path().join("screen"),
+        "Pick a theme:\n  light\n  dark\n",
+    )
+    .unwrap();
+
+    manager
+        .answer_permission(
+            &record,
+            &session,
+            None,
+            DialogGeneration::new(1),
+            &AtomicU64::new(1),
+            &CancellationToken::new(),
+        )
+        .await;
+    let note = recv_json(&mut out).await;
+    assert_eq!(
+        note["params"]["update"]["content"]["text"],
+        "The native agent needs input in its local terminal."
+    );
+    assert!(out.try_recv().is_err());
     manager.shutdown();
 }
 

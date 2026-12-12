@@ -442,7 +442,7 @@ impl AdoptedSessionManager {
         });
     }
 
-    async fn answer_permission(
+    pub(super) async fn answer_permission(
         &self,
         record: &AdoptedRecord,
         session: &AdoptedSession,
@@ -455,6 +455,14 @@ impl AdoptedSessionManager {
         let Ok(before) = steer::info(&record.steering).await else {
             return;
         };
+        // The dialog may have been answered in the terminal before this task
+        // ran: only a still-blocked agent on this dialog gets a note or a
+        // question, so a moved-on screen never reads as "needs input".
+        if before.status != AgentStatus::Blocked
+            || blocked.load(Ordering::SeqCst) != generation.value()
+        {
+            return;
+        }
         let Ok(screen) = steer::read_screen(&record.steering).await else {
             return;
         };
@@ -469,9 +477,6 @@ impl AdoptedSessionManager {
             );
             return;
         };
-        if before.status != AgentStatus::Blocked {
-            return;
-        }
         let identity = DialogIdentity::new(before.state_change_seq, screen);
         let plan = PermissionPlan::build(
             &dialog,

@@ -45,6 +45,14 @@ impl Adapter {
         let Ok(before) = herdr.agent_info(name).await else {
             return;
         };
+        // The dialog may have been answered in the window before this task
+        // ran: only a still-blocked agent on this dialog gets a note or a
+        // question, so a moved-on screen never reads as "needs input".
+        if before.status != AgentStatus::Blocked
+            || blocked.load(Ordering::SeqCst) != generation.value()
+        {
+            return;
+        }
         let Ok(raw_screen) = herdr.read_agent(name).await else {
             return;
         };
@@ -61,9 +69,6 @@ impl Adapter {
             );
             return;
         };
-        if before.status != AgentStatus::Blocked {
-            return;
-        }
         let identity = DialogIdentity::new(before.state_change_seq, screen);
         let plan = PermissionPlan::build(
             &dialog,
