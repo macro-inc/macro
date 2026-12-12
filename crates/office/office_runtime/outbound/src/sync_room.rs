@@ -1,0 +1,183 @@
+//! [`OfficeSyncRoomPort`] adapter backed by [`SyncServiceClient`].
+
+use macro_sync_service_jwt::DocumentPermissionToken;
+use office_runtime_core::{
+    InitRoomOutcome, OfficeRuntimeError, OfficeSyncRoomPort, RoomSnapshot, RoomUpdateOutcome,
+    SignedRoomState,
+};
+use sync_service_client::SyncServiceClient;
+use sync_service_client::document_state::{DocumentStateError, DocumentUpdate};
+use sync_service_client::initialize::SnapshotAlreadyExists;
+
+/// Outbound [`OfficeSyncRoomPort`] delegating room existence, initialization, stateless reads,
+/// and optimistic-concurrency signed updates to [`SyncServiceClient`].
+#[derive(Clone)]
+pub struct SyncServiceOfficeRoom {
+    client: SyncServiceClient,
+}
+
+impl SyncServiceOfficeRoom {
+    /// Wraps `client` as an [`OfficeSyncRoomPort`].
+    pub fn new(client: SyncServiceClient) -> Self {
+        Self { client }
+    }
+
+    /// Returns a reference to the underlying [`SyncServiceClient`].
+    pub fn client(&self) -> &SyncServiceClient {
+        &self.client
+    }
+}
+
+impl OfficeSyncRoomPort for SyncServiceOfficeRoom {
+    #[tracing::instrument(name = "office_runtime.sync.exists", skip_all, fields(document_id))]
+    async fn room_exists(&self, document_id: &str) -> Result<bool, OfficeRuntimeError> {
+        self.client
+            .exists(document_id)
+            .await
+            .map_err(|err| {
+                OfficeRuntimeError::Backend(format!("sync service exists check failed: {err}"))
+            })
+            .inspect_err(|err| {
+                tracing::error!(
+                    error_kind = err.kind_str(),
+                    "failed to check sync room existence"
+                );
+            })
+    }
+
+    #[tracing::instrument(
+        name = "office_runtime.sync.initialize_room",
+        skip_all,
+        fields(document_id, snapshot_len = snapshot.len())
+    )]
+    async fn initialize_room(
+        &self,
+        document_id: &str,
+        snapshot: Vec<u8>,
+    ) -> Result<InitRoomOutcome, OfficeRuntimeError> {
+        match self
+            .client
+            .initialize_from_snapshot(document_id, &snapshot)
+            .await
+        {
+            Ok(()) => Ok(InitRoomOutcome::Initialized),
+            Err(err) if err.downcast_ref::<SnapshotAlreadyExists>().is_some() => {
+                Ok(InitRoomOutcome::AlreadyExists)
+            }
+            Err(err) => {
+                let mapped = OfficeRuntimeError::Backend(format!(
+                    "sync service room initialization failed: {err}"
+                ));
+                tracing::error!(
+                    error_kind = mapped.kind_str(),
+                    "failed to initialize sync room from snapshot"
+                );
+                Err(mapped)
+            }
+        }
+    }
+
+    #[tracing::instrument(
+        name = "office_runtime.sync.read_current_state",
+        skip_all,
+        fields(document_id)
+    )]
+    async fn read_current_state(
+        &self,
+        document_id: &str,
+    ) -> Result<Option<RoomSnapshot>, OfficeRuntimeError> {
+        let state = self
+            .client
+            .current_state(document_id)
+            .await
+            .map_err(map_document_state_error)
+            .inspect_err(|err| {
+                tracing::error!(
+                    error_kind = err.kind_str(),
+                    "failed to read stateless current room state"
+                );
+            })?;
+
+        Ok(state.map(|current| RoomSnapshot {
+            snapshot: current.snapshot,
+            version: current.version,
+        }))
+    }
+
+    #[tracing::instrument(
+        name = "office_runtime.sync.read_signed_state",
+        skip_all,
+        fields(document_id)
+    )]
+    async fn read_signed_state(
+        &self,
+        document_id: &str,
+        token: &DocumentPermissionToken,
+    ) -> Result<SignedRoomState, OfficeRuntimeError> {
+        let state = self
+            .client
+            .document_state(document_id, token)
+            .await
+            .map_err(map_document_state_error)
+            .inspect_err(|err| {
+                tracing::error!(
+                    error_kind = err.kind_str(),
+                    "failed to read signed editable room state"
+                );
+            })?;
+
+        Ok(SignedRoomState {
+            snapshot: state.snapshot,
+            revision: state.revision,
+        })
+    }
+
+    #[tracing::instrument(
+        name = "office_runtime.sync.apply_signed_update",
+        skip_all,
+        fields(document_id, update_len = update.len())
+    )]
+    async fn apply_signed_update(
+        &self,
+        document_id: &str,
+        token: &DocumentPermissionToken,
+        expected_revision: Vec<u8>,
+        update: Vec<u8>,
+    ) -> Result<RoomUpdateOutcome, OfficeRuntimeError> {
+        let outcome = self
+            .client
+            .update_document(document_id, token, &expected_revision, &update)
+            .await
+            .map_err(map_document_state_error)
+            .inspect_err(|err| {
+                tracing::error!(
+                    error_kind = err.kind_str(),
+                    "failed to apply signed update to sync room"
+                );
+            })?;
+
+        Ok(match outcome {
+            DocumentUpdate::Applied { revision } => RoomUpdateOutcome::Applied { revision },
+            DocumentUpdate::Conflict => RoomUpdateOutcome::Conflict,
+        })
+    }
+}
+
+fn map_document_state_error(err: DocumentStateError) -> OfficeRuntimeError {
+    match err {
+        DocumentStateError::Unauthorized | DocumentStateError::Forbidden => {
+            OfficeRuntimeError::Unauthorized
+        }
+        DocumentStateError::NotFound => OfficeRuntimeError::NotFound,
+        DocumentStateError::TooLarge => OfficeRuntimeError::RoomStateTooLarge,
+        DocumentStateError::Invalid | DocumentStateError::InvalidResponse(_) => {
+            OfficeRuntimeError::InvalidRoomState(err.to_string())
+        }
+        DocumentStateError::Transport(_) | DocumentStateError::Rejected(_) => {
+            OfficeRuntimeError::Backend(err.to_string())
+        }
+    }
+}
+
+#[cfg(test)]
+mod test;

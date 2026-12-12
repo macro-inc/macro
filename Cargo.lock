@@ -21105,6 +21105,73 @@ dependencies = [
 ]
 
 [[package]]
+name = "office_runtime_core"
+version = "0.1.0"
+dependencies = [
+ "documents_core",
+ "entity_access_core",
+ "futures",
+ "loro",
+ "macro_sync_service_jwt",
+ "macro_user_id",
+ "model_file_type",
+ "model_owner",
+ "office_assets_core",
+ "office_conformance",
+ "opc_core",
+ "permissions_types",
+ "sheets_core",
+ "slides_core",
+ "thiserror 2.0.18",
+ "tracing",
+ "uuid",
+ "word_core",
+ "workspace-hack",
+]
+
+[[package]]
+name = "office_runtime_outbound"
+version = "0.1.0"
+dependencies = [
+ "activity_core",
+ "anyhow",
+ "aws-sdk-s3",
+ "axum",
+ "base64 0.22.1",
+ "chrono",
+ "documents_core",
+ "entity_access_core",
+ "entity_kind",
+ "futures",
+ "loro",
+ "macro_db_client",
+ "macro_sync_service_jwt",
+ "macro_user_id",
+ "model_owner",
+ "office_assets_core",
+ "office_assets_outbound",
+ "office_conformance",
+ "office_runtime_core",
+ "opc_core",
+ "permissions_types",
+ "s3_key",
+ "serde",
+ "serde_json",
+ "shared_types",
+ "sheets_core",
+ "slides_core",
+ "sqlx",
+ "static_file_service_client",
+ "sync_service_client",
+ "tokio",
+ "tracing",
+ "uuid",
+ "word_core",
+ "workspace-hack",
+ "zip",
+]
+
+[[package]]
 name = "oid-registry"
 version = "0.8.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

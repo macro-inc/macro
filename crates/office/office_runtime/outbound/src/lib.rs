@@ -1,0 +1,24 @@
+//! Concrete outbound adapters implementing [`office_runtime_core`] ports over `sync_service`,
+//! `documents_core::ports::DocumentRepo`, and read-only legacy S3 archives.
+//!
+//! - [`SyncServiceOfficeRoom`]: [`office_runtime_core::OfficeSyncRoomPort`] backed by
+//!   [`sync_service_client::SyncServiceClient`].
+//! - [`DocumentsCoreOfficeRepo`]: [`office_runtime_core::OfficeDocumentRepoPort`] wrapping any
+//!   [`documents_core::ports::DocumentRepo`].
+//! - [`S3LegacyOfficeArchive`]: strictly read-only [`office_runtime_core::LegacyArchiveStorePort`]
+//!   reading immutable v0 S3 archives and BOM part sets without ever mutating or deleting them.
+
+#![deny(missing_docs)]
+
+pub mod document_repo;
+pub mod legacy_s3;
+pub mod sync_room;
+
+#[cfg(test)]
+mod test_support;
+
+pub use document_repo::DocumentsCoreOfficeRepo;
+pub use legacy_s3::{
+    DEFAULT_MAX_LEGACY_ARCHIVE_BYTES, PART_DOWNLOADS, S3LegacyOfficeArchive, assemble_bom_zip,
+};
+pub use sync_room::SyncServiceOfficeRoom;

@@ -449,6 +449,8 @@ members = [
   "crates/office/conformance",
   "crates/office/office_assets/core",
   "crates/office/office_assets/outbound",
+  "crates/office/office_runtime/core",
+  "crates/office/office_runtime/outbound",
   "crates/office/opc_core",
   "crates/office/sheets/core",
   "crates/office/slides/core",
@@ -1472,7 +1474,9 @@ notification_inbox_outbound = { path = "crates/notifications/notification_inbox/
 notification_outbound = { path = "crates/notifications/notification/outbound", default-features = false }
 notification_state = { path = "crates/types/models/notification_state" }
 office_assets_core = { path = "crates/office/office_assets/core", default-features = false }
+office_assets_outbound = { path = "crates/office/office_assets/outbound", default-features = false }
 office_conformance = { path = "crates/office/conformance" }
+office_runtime_core = { path = "crates/office/office_runtime/core", default-features = false }
 onboarding_core = { path = "crates/accounts/onboarding/core", default-features = false }
 onboarding_inbound = { path = "crates/accounts/onboarding/inbound", default-features = false }
 onboarding_outbound = { path = "crates/accounts/onboarding/outbound", default-features = false }
@@ -1549,6 +1553,7 @@ sfs_types = { path = "crates/types/models/sfs_types" }
 share_permission_db_utils = { path = "crates/entities/access/share_permission_db_utils" }
 shared_entity_registry = { path = "crates/entities/registry/shared_entity_registry" }
 shared_types = { path = "crates/types/models/shared_types", default-features = false }
+sheets_core = { path = "crates/office/sheets/core" }
 shown_text = { path = "crates/ai/primitives/shown_text" }
 single_flight = { path = "crates/platform/db/single_flight" }
 skills_core = { path = "crates/ai/code_mode/skills/core", default-features = false }
