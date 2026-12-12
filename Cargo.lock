@@ -2797,6 +2797,8 @@ dependencies = [
  "futures",
  "macro_user_id",
  "macro_uuid",
+ "opentelemetry",
+ "opentelemetry_sdk",
  "roles_and_permissions_core",
  "rootcause",
  "serde",
@@ -2805,6 +2807,8 @@ dependencies = [
  "thiserror 2.0.18",
  "tokio",
  "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
  "utoipa",
  "workspace-hack",
 ]

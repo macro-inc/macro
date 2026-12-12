@@ -223,6 +223,7 @@ deny = [
     "agent_session_cli",         # Turn-state backfill filters dependency logs and writes diagnostics to stderr
     "agent_permissions_outbound", # Flag refresh span-linking test only (dev-dependency)
     "agent_loop",                # GenAI span tests
+    "ai_billing_core",           # User-id span tests only (dev-dependency)
     "agent_git_integration_tests", # Repo create span tests only (dev-dependency)
     "agent_mailbox_cli",         # Standalone CLI logs to stderr and keeps credential handoff on stdout
     "ai_billing_cli",            # Standalone CLI logs to stderr to preserve result stdout

@@ -3977,3 +3977,66 @@ async fn billing_settings_announce_the_payer() {
         .unwrap();
     assert_eq!(changes.take(), vec![UsageChange::Payer(payer)]);
 }
+
+/// Runs `work` with spans exported to memory and returns every exported
+/// span's attributes, as `name: key=value` lines.
+async fn exported_span_attributes(work: impl std::future::Future<Output = ()>) -> Vec<String> {
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing::Instrument as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let exporter = opentelemetry_sdk::trace::InMemorySpanExporter::default();
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    let _guard = tracing::subscriber::set_default(subscriber);
+    work.instrument(tracing::info_span!("test.root")).await;
+    exporter
+        .get_finished_spans()
+        .expect("finished spans")
+        .into_iter()
+        .flat_map(|span| {
+            span.attributes
+                .into_iter()
+                .map(move |kv| format!("{}: {}={}", span.name, kv.key, kv.value))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn billing_spans_never_carry_the_users_email() {
+    let payer = user("payer@example.com");
+    let svc = BillingServiceImpl::new(
+        FakeEntitlements::default()
+            .with(Entitlement::personal(payer.clone(), PlanTier::Premium))
+            .with_customer(&payer, "cus_123"),
+        FakeUsage {
+            cents: Arc::new(Mutex::new(1_500)),
+            entries: Default::default(),
+        },
+        FakeRepo::default(),
+        FakePayments::default(),
+        AiPricing::testing(),
+    )
+    .with_enforcement(AiUsageEnforcement::Enabled)
+    .with_billing(AiUsageBilling::Enabled);
+    let attributes = exported_span_attributes(async {
+        svc.check_allowance(&payer).await.unwrap();
+        svc.allowance_position(&payer).await.unwrap();
+        svc.snapshot(&payer).await.unwrap();
+        svc.settle(&payer).await.unwrap();
+    })
+    .await;
+
+    let spans: Vec<&String> = attributes
+        .iter()
+        .filter(|line| !line.starts_with("test.root:"))
+        .collect();
+    assert!(!spans.is_empty(), "the billing spans were exported");
+    assert!(
+        attributes.iter().all(|line| !line.contains('@')),
+        "a span carries a user id: {attributes:#?}"
+    );
+}

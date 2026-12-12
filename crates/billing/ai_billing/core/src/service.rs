@@ -529,7 +529,7 @@ where
     /// Settle one period for a payer: top up credits when automatic reload
     /// asks for it, book uncovered usage from credits, then reserve and
     /// consume prepaid credits. Direct usage charges are never collected.
-    #[tracing::instrument(skip(self, entitlement), fields(payer = %entitlement.payer), err)]
+    #[tracing::instrument(skip(self, entitlement), err)]
     async fn settle_period(
         &self,
         entitlement: &Entitlement,
@@ -1084,7 +1084,7 @@ where
     }
 
     /// Release the open seat `member` held on `team_id`.
-    #[tracing::instrument(name = "release", skip(self), err)]
+    #[tracing::instrument(name = "release", skip(self, member), err)]
     pub async fn release_seat(&self, team_id: Uuid, member: &MacroUserIdStr<'_>) -> Result<()> {
         self.release_at(team_id, member, Utc::now()).await
     }
@@ -1097,7 +1097,7 @@ where
     R: BillingRepo,
     P: PaymentGateway,
 {
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn change_plan(
         &self,
         user: &MacroUserIdStr<'_>,
@@ -1133,7 +1133,7 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn check_allowance(&self, user: &MacroUserIdStr<'_>) -> Result<AllowanceDecision> {
         if !self.enforcement.is_enabled() {
             return Ok(AllowanceDecision::Allow);
@@ -1146,7 +1146,7 @@ where
         Ok(decide(&snapshot))
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn allowance_position(&self, user: &MacroUserIdStr<'_>) -> Result<AllowancePosition> {
         let position = self.position(user, Utc::now()).await?;
         let snapshot = self.snapshot_at(user, &position).await?;
@@ -1159,7 +1159,7 @@ where
         })
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn snapshot(&self, user: &MacroUserIdStr<'_>) -> Result<UsageSnapshot> {
         let now = Utc::now();
         let position = self.position(user, now).await?;
@@ -1196,7 +1196,7 @@ where
         Ok(snapshot)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn settle(&self, user: &MacroUserIdStr<'_>) -> Result<()> {
         // Guard every caller: summary reads, settings, purchases, and internal settlement.
         if !self.billing.is_enabled() {
@@ -1234,7 +1234,7 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn update_overage(
         &self,
         user: &MacroUserIdStr<'_>,
@@ -1253,7 +1253,7 @@ where
         self.snapshot(user).await
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn update_auto_reload(
         &self,
         user: &MacroUserIdStr<'_>,
@@ -1283,7 +1283,7 @@ where
         self.snapshot(user).await
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn purchase_credits(
         &self,
         user: &MacroUserIdStr<'_>,
@@ -1301,7 +1301,7 @@ where
         purchase
     }
 
-    #[tracing::instrument(skip(self, success_url, cancel_url), err)]
+    #[tracing::instrument(skip(self, user, success_url, cancel_url), err)]
     async fn create_credit_checkout(
         &self,
         user: &MacroUserIdStr<'_>,
@@ -1330,7 +1330,7 @@ where
             .await
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, payer), err)]
     async fn apply_credit_purchase(
         &self,
         payer: &MacroUserIdStr<'_>,
@@ -1356,7 +1356,7 @@ where
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, payer), err)]
     async fn sync_period(
         &self,
         payer: &MacroUserIdStr<'_>,

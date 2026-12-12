@@ -317,7 +317,7 @@ fn error_response(e: BillingError) -> Response {
     ),
     tag = "ai_billing"
 )]
-#[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(service, user))]
 pub async fn get_summary_handler<B: BillingService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<B>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
@@ -389,7 +389,7 @@ pub async fn get_plans_handler(State(pricing): State<AiPricing>) -> Json<PlanCat
     ),
     tag = "ai_billing"
 )]
-#[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(service, user))]
 pub async fn update_overage_handler<B: BillingService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<B>>,
     user: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
@@ -426,7 +426,7 @@ pub async fn update_overage_handler<B: BillingService, Auth: MacroAuthorizationS
     ),
     tag = "ai_billing"
 )]
-#[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id))]
+#[tracing::instrument(skip(service, user))]
 pub async fn update_auto_reload_handler<B: BillingService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<B>>,
     user: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
@@ -485,7 +485,7 @@ pub struct CreditPurchaseResponse {
     ),
     tag = "ai_billing"
 )]
-#[tracing::instrument(skip(service, user), fields(user_id = %user.authorization.user.macro_user_id, cents = req.amount_cents))]
+#[tracing::instrument(skip(service, user), fields(cents = req.amount_cents))]
 pub async fn purchase_credits_handler<B: BillingService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<B>>,
     user: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
@@ -527,7 +527,7 @@ pub async fn purchase_credits_handler<B: BillingService, Auth: MacroAuthorizatio
     ),
     tag = "ai_billing"
 )]
-#[tracing::instrument(skip(service, user, req), fields(user_id = %user.authorization.user.macro_user_id, cents = req.amount_cents))]
+#[tracing::instrument(skip(service, user, req), fields(cents = req.amount_cents))]
 pub async fn create_credit_checkout_handler<B: BillingService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<B>>,
     user: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,

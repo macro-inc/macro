@@ -1060,7 +1060,7 @@ impl BillingRepo for PgBillingRepo {
         }))
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, payer, purchased_by), err)]
     async fn reserve_credit_purchase(
         &self,
         payer: &MacroUserIdStr<'_>,

@@ -172,7 +172,7 @@ where
     P: UserRolesAndPermissionsService,
     T: TeamSeats,
 {
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn entitlement(&self, user: &MacroUserIdStr<'_>) -> Result<Entitlement> {
         let user_owned = user.clone().into_owned();
         let own_tier = self.tier_of(user).await?;
@@ -263,7 +263,7 @@ where
             .map_err(entitlement_err)
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user), err)]
     async fn stripe_customer_id(&self, user: &MacroUserIdStr<'_>) -> Result<Option<String>> {
         self.teams
             .stripe_customer_id(user)
