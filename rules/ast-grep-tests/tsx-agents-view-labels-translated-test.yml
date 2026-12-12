@@ -8,6 +8,8 @@ valid:
     <Dropdown.SubContent aria-label={t('agentsView.modelsFor', { agent: name })} />
   - |
     <ListGroupDropdown label={props.label} />
+  - |
+    <Input placeholder={page() === 'agentModels' ? t('agentControls.searchModels') : t('agentControls.searchAgentsModels')} />
 invalid:
   - |
     <ViewSidebar.Root aria-label="Agents navigation" />
@@ -19,3 +21,5 @@ invalid:
     <Dropdown.SubContent aria-label={`Models for ${props.agent.name}`} />
   - |
     <CollapsibleSection.Root sectionLabel="Archived" />
+  - |
+    <Input placeholder={page() === 'agentModels' ? 'Search models' : t('agentControls.searchAgentsModels')} />

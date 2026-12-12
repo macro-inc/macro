@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import {
   buildModelCatalog,
@@ -35,7 +36,7 @@ export function MobileAgentPicker(props: AgentPickerProps) {
   const label = () =>
     props.selected?.id === MACRO_PERSONA_ID
       ? modelLabel(model())
-      : (props.selected?.name ?? 'Choose agent');
+      : (props.selected?.name ?? t('agentsView.chooseAgent'));
   const matches = (text: string) =>
     text.toLocaleLowerCase().includes(query().trim().toLocaleLowerCase());
   const modelSections = createMemo(() => {
@@ -48,11 +49,18 @@ export function MobileAgentPicker(props: AgentPickerProps) {
     const search = query().trim().toLowerCase();
     return (
       showAll() || search || frontier.length === 0
-        ? providers
-        : [{ label: 'Suggested', options: frontier }]
+        ? providers.map((section) => ({ ...section, suggested: false }))
+        : [
+            {
+              label: t('agentControls.suggested'),
+              options: frontier,
+              suggested: true,
+            },
+          ]
     )
       .map((section) => ({
         label: section.label,
+        suggested: section.suggested,
         options: section.options.filter((option) =>
           matchesModelQuery(option, search)
         ),
@@ -67,10 +75,10 @@ export function MobileAgentPicker(props: AgentPickerProps) {
     );
   const searchLabel = () =>
     browsing() || showAll()
-      ? 'Search models'
+      ? t('agentControls.searchModels')
       : macro()
-        ? 'Search agents and models'
-        : 'Search agents';
+        ? t('agentControls.searchAgentsModels')
+        : t('agentsView.searchAgents');
   const changeOpen = (next: boolean) => {
     setOpen(next);
     if (!next) {
@@ -101,7 +109,7 @@ export function MobileAgentPicker(props: AgentPickerProps) {
         as={Button}
         variant="ghost"
         size="sm"
-        aria-label="Agent"
+        aria-label={t('agentsView.agentPicker')}
         title={label()}
         class={
           props.showModelLabel
@@ -126,13 +134,21 @@ export function MobileAgentPicker(props: AgentPickerProps) {
       </MobileDrawer.Trigger>
       <MobileDrawer.Portal>
         <MobileDrawer.Overlay />
-        <MobileDrawer.Content aria-label="Choose an agent or model">
+        <MobileDrawer.Content aria-label={t('agentControls.modelSelector')}>
           <MobileDrawer.Handle />
           <div class="flex items-center gap-2 px-4 pb-3">
             <Show when={browsing() || showAll()}>
               <Button
-                aria-label={showAll() ? 'Back to Suggested' : 'Back to agents'}
-                tooltip={showAll() ? 'Back to Suggested' : 'Back to agents'}
+                aria-label={
+                  showAll()
+                    ? t('agentsView.backToSuggested')
+                    : t('agentsView.backToAgents')
+                }
+                tooltip={
+                  showAll()
+                    ? t('agentsView.backToSuggested')
+                    : t('agentsView.backToAgents')
+                }
                 variant="ghost"
                 size="icon-md"
                 onClick={() => {
@@ -148,19 +164,23 @@ export function MobileAgentPicker(props: AgentPickerProps) {
             </Show>
             <h2 class="min-w-0 flex-1 truncate font-medium">
               {showAll()
-                ? 'All models'
+                ? t('agentControls.allModels')
                 : (browsing()?.name ??
-                  (macro() ? 'Agents and models' : 'Choose an agent'))}
+                  (macro()
+                    ? t('agentsView.agentsAndModels')
+                    : t('agentsView.chooseAnAgent')))}
             </h2>
             <Show when={browsing()}>
               {(agent) => (
                 <Button
                   variant="ghost"
                   size="sm"
-                  aria-label={`Use ${agent().name} default`}
+                  aria-label={t('agentsView.useAgentDefault', {
+                    agent: agent().name,
+                  })}
                   onClick={() => choose(agent())}
                 >
-                  Use default
+                  {t('agentsView.useDefault')}
                 </Button>
               )}
             </Show>
@@ -227,9 +247,7 @@ export function MobileAgentPicker(props: AgentPickerProps) {
                 when={
                   !showAll() &&
                   !query() &&
-                  modelSections().some(
-                    (section) => section.label === 'Suggested'
-                  )
+                  modelSections().some((section) => section.suggested)
                 }
               >
                 <MobileDrawer.Section class="rounded-none bg-transparent p-0">
@@ -240,14 +258,16 @@ export function MobileAgentPicker(props: AgentPickerProps) {
                     }}
                   >
                     <SquaresFour class="size-4 shrink-0 text-ink-muted" />
-                    <span class="flex-1">More models</span>
+                    <span class="flex-1">{t('agentControls.moreModels')}</span>
                     <CaretRight class="size-4" />
                   </MobileDrawer.Item>
                 </MobileDrawer.Section>
               </Show>
               <Show when={modelSections().length === 0}>
                 <p role="status" class="px-4 py-3 text-sm text-ink-muted">
-                  {query() ? 'No matching models' : catalog.message()}
+                  {query()
+                    ? t('agentsView.noMatchingModels')
+                    : catalog.message()}
                 </p>
               </Show>
             </Show>
@@ -290,8 +310,12 @@ export function MobileAgentPicker(props: AgentPickerProps) {
                             </MobileDrawer.Item>
                             <Show when={!agent.unavailableReason}>
                               <Button
-                                aria-label={`Models for ${agent.name}`}
-                                tooltip={`Models for ${agent.name}`}
+                                aria-label={t('agentsView.modelsFor', {
+                                  agent: agent.name,
+                                })}
+                                tooltip={t('agentsView.modelsFor', {
+                                  agent: agent.name,
+                                })}
                                 variant="ghost"
                                 size="icon-md"
                                 class="mr-1 size-11 shrink-0"
@@ -309,12 +333,14 @@ export function MobileAgentPicker(props: AgentPickerProps) {
               </For>
               <Show when={!props.loading && !macro() && groups().length === 0}>
                 <p role="status" class="px-4 py-3 text-sm text-ink-muted">
-                  {query() ? 'No matching agents' : 'No agents available'}
+                  {query()
+                    ? t('agentsView.noMatchingAgents')
+                    : t('agentsView.noAgents')}
                 </p>
               </Show>
               <Show when={props.loading}>
                 <MenuRowsSkeleton
-                  label="Loading agents"
+                  label={t('agentsView.loadingAgents')}
                   leading="avatar"
                   class="px-2"
                 />
@@ -331,7 +357,7 @@ export function MobileAgentPicker(props: AgentPickerProps) {
                 }}
               >
                 <Plus class="size-4" />
-                Create agent
+                {t('agentsView.createAgent')}
               </Button>
             </div>
           </MobileDrawer.ScrollBody>

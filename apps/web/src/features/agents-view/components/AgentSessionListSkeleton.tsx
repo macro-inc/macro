@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { Skeleton, type SkeletonWidth } from '@ui/components/Skeleton';
 import { For, Show } from 'solid-js';
 
@@ -15,8 +16,8 @@ export function AgentSessionListSkeleton(props: { loadingMore?: boolean }) {
     <Skeleton.Root
       label={
         props.loadingMore
-          ? 'Loading more conversations'
-          : 'Loading conversations'
+          ? t('agentsView.loadingMoreConversations')
+          : t('agentsView.loadingConversations')
       }
       class="flex shrink-0 flex-col gap-(--sidebar-row-gap)"
     >

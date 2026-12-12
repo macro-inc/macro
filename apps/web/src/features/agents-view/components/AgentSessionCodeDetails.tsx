@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
 import GitBranchIcon from '@icon/system/regular/git-branch.svg';
 import GitMergeIcon from '@icon/system/regular/git-merge.svg';
@@ -23,11 +24,18 @@ export function AgentSessionCodeDetails(props: {
       .join(' · ');
   const statusLabel = () =>
     match(props.details.pullRequest?.status)
-      .with('open', () => 'Open')
-      .with('draft', () => 'Draft')
-      .with('merged', () => 'Merged')
-      .with('closed', () => 'Closed')
+      .with('open', () => t('agentsView.pullRequestOpen'))
+      .with('draft', () => t('agentsView.pullRequestDraft'))
+      .with('merged', () => t('agentsView.pullRequestMerged'))
+      .with('closed', () => t('agentsView.pullRequestClosed'))
       .otherwise(() => undefined);
+  // The number is an identifier, so it is passed as text to skip digit grouping.
+  const pullRequestLabel = (number: string) => {
+    const status = statusLabel();
+    return status
+      ? t('agentsView.openPullRequestWithStatus', { number, status })
+      : t('agentsView.openPullRequest', { number });
+  };
   const statusClass = () =>
     match(props.details.pullRequest?.status)
       .with('open', () => 'text-success')
@@ -54,7 +62,7 @@ export function AgentSessionCodeDetails(props: {
           <button
             type="button"
             class="pointer-events-auto relative inline-flex shrink-0 items-center gap-1.5 rounded-sm hover:underline focus-visible:outline-2 focus-visible:outline-accent"
-            aria-label={`Open pull request #${pr().number}${statusLabel() ? `, ${statusLabel()}` : ''}`}
+            aria-label={pullRequestLabel(String(pr().number))}
             onPointerEnter={() => props.onPullRequestIntent?.()}
             onFocus={() => props.onPullRequestIntent?.()}
             {...openHandlers}

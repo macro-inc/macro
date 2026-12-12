@@ -1,4 +1,4 @@
-/** The Agents view: its sidebar, conversation list, composer and agent picker. */
+/** The Agents view: its sidebar, conversation list, composer, agent picker and repository picker. */
 export default {
   navigation: 'Agents navigation',
   title: 'Agents',
@@ -67,4 +67,61 @@ export default {
   /** Toast when answering an agent's question or request fails. */
   answerFailed: "Couldn't send your answer",
   requestNoLongerWaiting: 'The agent is no longer waiting on that request',
+
+  loadingComposer: 'Loading agent composer',
+  loadingRoutines: 'Loading routines',
+  loadingConversations: 'Loading conversations',
+  loadingMoreConversations: 'Loading more conversations',
+  routineRun: 'Routine run',
+  lastTurnFailed: 'Last turn failed',
+  openPullRequest: 'Open pull request #{{number}}',
+  /** {{status}} is the pull request's state, e.g. Open or Merged. */
+  openPullRequestWithStatus: 'Open pull request #{{number}}, {{status}}',
+  conversationMode: 'Conversation mode',
+  newConversation: 'New conversation',
+  describeBuild: 'Describe what you want to build',
+
+  poweredOff: 'Powered off',
+  searchAgents: 'Search agents',
+  backToSuggested: 'Back to Suggested',
+  backToAgents: 'Back to agents',
+  agentsAndModels: 'Agents and models',
+  chooseAnAgent: 'Choose an agent',
+  useAgentDefault: 'Use {{agent}} default',
+  /** Button that picks the agent with its default model. */
+  useDefault: 'Use default',
+  noMatchingModels: 'No matching models',
+  noMatchingAgents: 'No matching agents',
+
+  repository: 'Repository',
+  repositories: 'Repositories',
+  /** Shown when no repository is chosen: the agent works out which one to use. */
+  autoDetect: 'Auto-detect',
+  searchRepositories: 'Search repositories',
+  searchOrPasteRepository: 'Search, or paste owner/repo',
+  invalidRepository:
+    'Enter a GitHub repository as owner/repo or a repository URL.',
+  loadingRepositories: 'Loading your repositories',
+  repositoriesFailed: "Couldn't load your repositories.",
+  retry: 'Retry',
+  noRepositories:
+    "No repositories yet. Give Macro's GitHub App access to the repositories your coders should work on.",
+  connectGitHub: 'Connect GitHub',
+  noRepositoriesMatch: 'No repositories match “{{query}}”.',
+  startingBranch: 'Starting branch',
+  branch: 'Branch',
+  branches: 'Branches',
+  localSessionsStartFromMain: 'New local sessions start from main',
+  searchBranches: 'Search branches',
+  searchOrTypeBranch: 'Search, or type a branch name',
+  invalidBranch:
+    'Enter a valid branch name, for example main or feature/my-change.',
+  /** Picks a branch name the person typed. */
+  useBranch: 'Use {{branch}}',
+  /** Marks the repository's default branch in the list. */
+  defaultBranch: '(default)',
+  loadingBranches: 'Loading branches',
+  branchesFailed: "Couldn't load this repository's branches.",
+  noBranches: 'No branches yet. Type a starting branch to use.',
+  noBranchesMatch: 'No branches match “{{query}}”.',
 };

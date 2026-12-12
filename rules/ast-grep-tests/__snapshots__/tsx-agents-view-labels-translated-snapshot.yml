@@ -1,7 +1,8 @@
 id: tsx-agents-view-labels-translated
 snapshots:
-  "<Button tooltip=\"Stop\" />\n":
-    labels:
+  ? |
+    <Button tooltip="Stop" />
+  : labels:
     - source: tooltip="Stop"
       style: primary
       start: 8
@@ -14,12 +15,13 @@ snapshots:
       style: secondary
       start: 17
       end: 21
-    - source: "\"Stop\""
+    - source: '"Stop"'
       style: secondary
       start: 16
       end: 22
-  "<CollapsibleSection.Root sectionLabel=\"Archived\" />\n":
-    labels:
+  ? |
+    <CollapsibleSection.Root sectionLabel="Archived" />
+  : labels:
     - source: sectionLabel="Archived"
       style: primary
       start: 25
@@ -32,12 +34,13 @@ snapshots:
       style: secondary
       start: 39
       end: 47
-    - source: "\"Archived\""
+    - source: '"Archived"'
       style: secondary
       start: 38
       end: 48
-  "<Dropdown.SubContent aria-label={`Models for ${props.agent.name}`} />\n":
-    labels:
+  ? |
+    <Dropdown.SubContent aria-label={`Models for ${props.agent.name}`} />
+  : labels:
     - source: aria-label={`Models for ${props.agent.name}`}
       style: primary
       start: 21
@@ -46,20 +49,44 @@ snapshots:
       style: secondary
       start: 21
       end: 31
-    - source: "Models for "
+    - source: 'Models for '
       style: secondary
       start: 34
       end: 45
-    - source: "`Models for ${props.agent.name}`"
+    - source: '`Models for ${props.agent.name}`'
       style: secondary
       start: 33
       end: 65
-    - source: "{`Models for ${props.agent.name}`}"
+    - source: '{`Models for ${props.agent.name}`}'
       style: secondary
       start: 32
       end: 66
-  "<SearchBar placeholder=\"Search conversations\" />\n":
-    labels:
+  ? |
+    <Input placeholder={page() === 'agentModels' ? 'Search models' : t('agentControls.searchAgentsModels')} />
+  : labels:
+    - source: 'placeholder={page() === ''agentModels'' ? ''Search models'' : t(''agentControls.searchAgentsModels'')}'
+      style: primary
+      start: 7
+      end: 103
+    - source: placeholder
+      style: secondary
+      start: 7
+      end: 18
+    - source: Search models
+      style: secondary
+      start: 48
+      end: 61
+    - source: '''Search models'''
+      style: secondary
+      start: 47
+      end: 62
+    - source: '{page() === ''agentModels'' ? ''Search models'' : t(''agentControls.searchAgentsModels'')}'
+      style: secondary
+      start: 19
+      end: 103
+  ? |
+    <SearchBar placeholder="Search conversations" />
+  : labels:
     - source: placeholder="Search conversations"
       style: primary
       start: 11
@@ -72,12 +99,13 @@ snapshots:
       style: secondary
       start: 24
       end: 44
-    - source: "\"Search conversations\""
+    - source: '"Search conversations"'
       style: secondary
       start: 23
       end: 45
-  "<ViewSidebar.Root aria-label=\"Agents navigation\" />\n":
-    labels:
+  ? |
+    <ViewSidebar.Root aria-label="Agents navigation" />
+  : labels:
     - source: aria-label="Agents navigation"
       style: primary
       start: 18
@@ -90,7 +118,7 @@ snapshots:
       style: secondary
       start: 30
       end: 47
-    - source: "\"Agents navigation\""
+    - source: '"Agents navigation"'
       style: secondary
       start: 29
       end: 48

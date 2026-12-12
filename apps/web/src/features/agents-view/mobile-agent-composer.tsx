@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useUserId } from '@core/context/user';
 import { createEffect, onCleanup, Suspense } from 'solid-js';
@@ -85,7 +86,7 @@ export function MobileAgentComposer() {
   return (
     <Suspense
       fallback={
-        <Skeleton.Root label="Loading agent composer">
+        <Skeleton.Root label={t('agentsView.loadingComposer')}>
           <Skeleton.Box
             radius="full"
             class="h-(--mobile-chrome-button-size) w-full"

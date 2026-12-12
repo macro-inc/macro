@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { Skeleton } from '@ui/components/Skeleton';
 import { match } from 'ts-pattern';
 import type { AgentsPage } from '../core/pages';
@@ -5,7 +6,7 @@ import type { AgentsPage } from '../core/pages';
 /** The new-conversation page: greeting over the composer, in its own layout. */
 export function NewChatSkeleton() {
   return (
-    <Skeleton.Root label="Loading agent composer" class="contents">
+    <Skeleton.Root label={t('agentsView.loadingComposer')} class="contents">
       <section class="page newchat" data-active>
         <div class="col">
           <div class="greeting">
@@ -23,7 +24,11 @@ export function AgentsPageSkeleton(props: { page: AgentsPage }) {
   return match(props.page)
     .with('new', () => <NewChatSkeleton />)
     .with('routines', () => (
-      <Skeleton.Table label="Loading routines" rows={6} class="p-6" />
+      <Skeleton.Table
+        label={t('agentsView.loadingRoutines')}
+        rows={6}
+        class="p-6"
+      />
     ))
     .with('agents', 'connections', 'archived', (page) => (
       <Skeleton.List

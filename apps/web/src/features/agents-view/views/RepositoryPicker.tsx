@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createControlFocusScopes } from '@core/util/create-control-focus-scopes';
@@ -117,7 +118,7 @@ export function RepositoryPicker(props: {
     });
   const submitRepository = () => {
     if (list.selectSelected()) return;
-    setError('Enter a GitHub repository as owner/repo or a repository URL.');
+    setError(t('agentsView.invalidRepository'));
   };
   const chosen = (choice: RepositoryChoice) =>
     choice.kind === 'automatic'
@@ -129,7 +130,7 @@ export function RepositoryPicker(props: {
   };
   const rowLabel = (choice: RepositoryChoice) =>
     match(choice)
-      .with({ kind: 'automatic' }, () => 'Auto-detect')
+      .with({ kind: 'automatic' }, () => t('agentsView.autoDetect'))
       .with({ kind: 'listed' }, ({ url }) => repositoryLabel(url))
       .exhaustive();
   const nothingReachable = () =>
@@ -186,9 +187,7 @@ export function RepositoryPicker(props: {
     });
   const submitBranch = () => {
     if (branchList.selectSelected()) return;
-    setError(
-      'Enter a valid branch name, for example main or feature/my-change.'
-    );
+    setError(t('agentsView.invalidBranch'));
   };
   const nothingListed = () =>
     !props.branchesLoading &&
@@ -220,7 +219,7 @@ export function RepositoryPicker(props: {
             list.setSelectedIndex(0);
           }
         }}
-        label="Repository"
+        label={t('agentsView.repository')}
         triggerClass={
           props.compactPhone
             ? `pill min-w-0 shrink-0 h-9 px-2 gap-2 text-ink ${props.repoUrl ? 'max-w-[70%]' : 'max-w-full'}`
@@ -230,7 +229,9 @@ export function RepositoryPicker(props: {
           <>
             <GithubIcon class="size-4 shrink-0" />
             <span class="truncate">
-              {props.repoUrl ? repositoryLabel(props.repoUrl) : 'Auto-detect'}
+              {props.repoUrl
+                ? repositoryLabel(props.repoUrl)
+                : t('agentsView.autoDetect')}
             </span>
             <Show when={!props.compactPhone || !props.repoUrl}>
               <CaretDownIcon class="size-3 shrink-0" />
@@ -247,13 +248,13 @@ export function RepositoryPicker(props: {
         >
           <Input
             role="combobox"
-            aria-label="Search repositories"
+            aria-label={t('agentsView.searchRepositories')}
             aria-expanded="true"
             aria-controls={listId}
             aria-activedescendant={highlightedId()}
             aria-autocomplete="list"
             autocomplete="off"
-            placeholder="Search, or paste owner/repo"
+            placeholder={t('agentsView.searchOrPasteRepository')}
             value={search()}
             onInput={(event) => {
               setSearch(event.currentTarget.value);
@@ -283,7 +284,7 @@ export function RepositoryPicker(props: {
         <div
           id={listId}
           role="listbox"
-          aria-label="Repositories"
+          aria-label={t('agentsView.repositories')}
           class="mt-2 max-h-56 overflow-y-auto"
         >
           <RepositoryPickerOptions value={selectedRepository()}>
@@ -308,23 +309,22 @@ export function RepositoryPicker(props: {
           <Switch>
             <Match when={props.repositoriesError}>
               <div class="flex items-center justify-between gap-2 px-2 py-2 text-xs text-ink-muted">
-                Couldn't load your repositories.
+                {t('agentsView.repositoriesFailed')}
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={() => props.onRetryRepositories()}
                 >
-                  Retry
+                  {t('agentsView.retry')}
                 </Button>
               </div>
             </Match>
             <Match when={props.repositoriesLoading && offered().length === 0}>
-              <MenuRowsSkeleton label="Loading your repositories" />
+              <MenuRowsSkeleton label={t('agentsView.loadingRepositories')} />
             </Match>
             <Match when={nothingReachable()}>
               <div class="flex flex-col gap-2 px-2 py-2 text-xs text-ink-muted">
-                No repositories yet. Give Macro's GitHub App access to the
-                repositories your coders should work on.
+                {t('agentsView.noRepositories')}
                 <Show when={props.onConnectGitHub}>
                   <Button
                     variant="secondary"
@@ -332,14 +332,16 @@ export function RepositoryPicker(props: {
                     class="self-start"
                     onClick={() => props.onConnectGitHub?.()}
                   >
-                    Connect GitHub
+                    {t('agentsView.connectGitHub')}
                   </Button>
                 </Show>
               </div>
             </Match>
             <Match when={choices().length === 0}>
               <div class="px-2 py-2 text-xs text-ink-muted">
-                No repositories match “{search().trim()}”.
+                {t('agentsView.noRepositoriesMatch', {
+                  query: search().trim(),
+                })}
               </div>
             </Match>
           </Switch>
@@ -364,8 +366,8 @@ export function RepositoryPicker(props: {
               branchList.setSelectedIndex(selected >= 0 ? selected : 0);
             }
           }}
-          label="Starting branch"
-          triggerLabel="Branch"
+          label={t('agentsView.startingBranch')}
+          triggerLabel={t('agentsView.branch')}
           triggerClass={
             props.compactPhone
               ? 'pill min-w-0 max-w-full flex-1 h-9 pl-1 pr-2 gap-2 text-ink'
@@ -374,7 +376,7 @@ export function RepositoryPicker(props: {
           disabled={props.branchLocked}
           title={
             props.branchLocked
-              ? 'New local sessions start from main'
+              ? t('agentsView.localSessionsStartFromMain')
               : undefined
           }
           trigger={
@@ -403,13 +405,13 @@ export function RepositoryPicker(props: {
           >
             <Input
               role="combobox"
-              aria-label="Search branches"
+              aria-label={t('agentsView.searchBranches')}
               aria-expanded="true"
               aria-controls={branchListId}
               aria-activedescendant={highlightedBranchId()}
               aria-autocomplete="list"
               autocomplete="off"
-              placeholder="Search, or type a branch name"
+              placeholder={t('agentsView.searchOrTypeBranch')}
               value={branchSearch()}
               onInput={(event) => {
                 setBranchSearch(event.currentTarget.value);
@@ -439,7 +441,7 @@ export function RepositoryPicker(props: {
           <div
             id={branchListId}
             role="listbox"
-            aria-label="Branches"
+            aria-label={t('agentsView.branches')}
             class="mt-2 max-h-56 overflow-y-auto"
           >
             <RepositoryPickerOptions value={props.branch}>
@@ -458,12 +460,12 @@ export function RepositoryPicker(props: {
                     <GitBranchIcon class="size-4 shrink-0" />
                     <span class="min-w-0 truncate">
                       {choice.kind === 'typed'
-                        ? `Use ${choice.name}`
+                        ? t('agentsView.useBranch', { branch: choice.name })
                         : choice.name}
                     </span>
                     <Show when={choice.name === defaultBranch()}>
                       <span class="shrink-0 text-xs text-ink-muted">
-                        {` (default)`}
+                        {` ${t('agentsView.defaultBranch')}`}
                       </span>
                     </Show>
                   </RepositoryPickerOption>
@@ -473,29 +475,31 @@ export function RepositoryPicker(props: {
             <Switch>
               <Match when={props.branchesError}>
                 <div class="flex items-center justify-between gap-2 px-2 py-2 text-xs text-ink-muted">
-                  Couldn't load this repository's branches.
+                  {t('agentsView.branchesFailed')}
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={() => props.onRetryBranches()}
                   >
-                    Retry
+                    {t('agentsView.retry')}
                   </Button>
                 </div>
               </Match>
               <Match
                 when={props.branchesLoading && props.branches.length === 0}
               >
-                <MenuRowsSkeleton label="Loading branches" />
+                <MenuRowsSkeleton label={t('agentsView.loadingBranches')} />
               </Match>
               <Match when={nothingListed()}>
                 <div class="px-2 py-2 text-xs text-ink-muted">
-                  No branches yet. Type a starting branch to use.
+                  {t('agentsView.noBranches')}
                 </div>
               </Match>
               <Match when={branchChoices().length === 0}>
                 <div class="px-2 py-2 text-xs text-ink-muted">
-                  No branches match “{branchSearch().trim()}”.
+                  {t('agentsView.noBranchesMatch', {
+                    query: branchSearch().trim(),
+                  })}
                 </div>
               </Match>
             </Switch>

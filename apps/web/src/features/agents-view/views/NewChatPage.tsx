@@ -1051,7 +1051,7 @@ export function NewChatPage(props: {
       class={homeLayout() ? 'min-w-0' : 'shrink-0'}
     >
       <Tabs
-        aria-label="Conversation mode"
+        aria-label={t('agentsView.conversationMode')}
         options={[
           ...(ownMode.autoAvailable()
             ? [
@@ -1157,7 +1157,7 @@ export function NewChatPage(props: {
         </div>
       }
       drawerOpen
-      placeholder={coding() ? 'Describe what you want to build' : undefined}
+      placeholder={coding() ? t('agentsView.describeBuild') : undefined}
       onSend={send}
       onMentionUser={selectMentionedAgent}
       modelName={catalogModelLabel(
@@ -1187,7 +1187,11 @@ export function NewChatPage(props: {
         </>
       }
     >
-      <section class="page newchat" data-active aria-label="New conversation">
+      <section
+        class="page newchat"
+        data-active
+        aria-label={t('agentsView.newConversation')}
+      >
         <Show when={notice()}>
           <div class="notice">{notice()}</div>
         </Show>

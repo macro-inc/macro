@@ -1,4 +1,5 @@
 import { ViewSidebar } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { cn, pressHandlers } from '@ui';
 import { children, type JSX, Show } from 'solid-js';
 import {
@@ -110,7 +111,7 @@ export function AgentSessionStatusIndicator(props: {
     >
       <span
         data-agent-status-indicator
-        aria-label={props.unread ? 'Unread' : undefined}
+        aria-label={props.unread ? t('agentsView.statusUnread') : undefined}
         class={cn(
           'size-1.5 shrink-0 rounded-full',
           props.failed && 'bg-failure',

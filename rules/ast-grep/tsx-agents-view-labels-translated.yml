@@ -6,15 +6,10 @@ note: |-
   .agents/rules/web/i18n.md. Add the English text under
   apps/web/src/lib/i18n/locales/en/agents-view.ts and pass
   t('agentsView.<key>'); the translation update fills in the other languages.
-  Covers the Agents view files translated so far; add a file here once its
-  labels go through t().
 files:
-  - apps/web/src/features/agents-view/components/AgentsSidebar.tsx
-  - apps/web/src/features/agents-view/components/AgentSessionPane.tsx
-  - apps/web/src/features/agents-view/components/ChatComposer.tsx
-  - apps/web/src/features/agents-view/components/ConversationListControls.tsx
-  - apps/web/src/features/agents-view/components/mobile-composer/send.tsx
-  - apps/web/src/features/agents-view/views/AgentPicker.tsx
+  - apps/web/src/features/agents-view/**/*.tsx
+ignores:
+  - apps/web/src/features/agents-view/**/*.test.tsx
 rule:
   kind: jsx_attribute
   all:
@@ -41,6 +36,12 @@ rule:
                 regex: '[A-Za-z]'
                 stopBy: end
               not:
-                inside:
-                  kind: arguments
-                  stopBy: end
+                any:
+                  - inside:
+                      kind: arguments
+                      stopBy: end
+                  - inside:
+                      kind: binary_expression
+                      has:
+                        field: operator
+                        regex: ^[!=]==?$
