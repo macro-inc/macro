@@ -27484,7 +27484,6 @@ dependencies = [
  "macro_kms",
  "macro_user_id",
  "mcp_toolset",
- "nom 8.0.0",
  "p256 0.13.2",
  "redis",
  "reqwest 0.13.4",

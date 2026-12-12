@@ -411,6 +411,10 @@ impl ComposioSource {
         });
 
         Ok(SourceConnection {
+            integration: row
+                .integration_id
+                .as_deref()
+                .and_then(|id| ConnectorId::parse(id).ok()),
             id: ConnectionRef::new(row.connected_account_id.as_str()),
             key: ConnectorKey::App(app),
             apps: toolkit.into_iter().collect(),
@@ -506,6 +510,7 @@ impl ComposioSource {
 
         let slug = self.slug_for(user, &configured).await?;
         let row = ComposioRow {
+            integration_id: None,
             user: user.clone(),
             app_slug: slug.clone(),
             server_name: configured.name.clone(),

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT integration_id, source, source_app, status::text AS \"status!\", user_copy,\n                  part_of, endpoints, status_since, status_set_by\n           FROM integration_sources ORDER BY integration_id, source",
+  "query": "SELECT integration_id, source, source_app, status::text AS \"status!\", user_copy,\n                  endpoints, status_since, status_set_by\n           FROM integration_sources ORDER BY integration_id, source",
   "describe": {
     "columns": [
       {
@@ -30,21 +30,16 @@
       },
       {
         "ordinal": 5,
-        "name": "part_of",
-        "type_info": "Text"
-      },
-      {
-        "ordinal": 6,
         "name": "endpoints",
         "type_info": "Jsonb"
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "status_since",
         "type_info": "Timestamptz"
       },
       {
-        "ordinal": 8,
+        "ordinal": 7,
         "name": "status_set_by",
         "type_info": "Text"
       }
@@ -58,11 +53,10 @@
       false,
       null,
       true,
-      true,
       false,
       false,
       false
     ]
   },
-  "hash": "005536779e93d5a6d19a25ad69efa479cc788891b91fa1d17effd8c8bdae64f3"
+  "hash": "c7974c20196ccfd01218ad426e038a055d14008df6c22be1fe59ec4f305ddc76"
 }

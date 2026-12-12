@@ -1,33 +1,57 @@
 use super::*;
 
 #[test]
-fn a_products_name_is_its_server_name_in_words() {
-    assert_eq!(product_name("drive"), "Drive");
-    assert_eq!(product_name("entra-id"), "Entra ID");
-    assert_eq!(product_name("onedrive"), "Onedrive");
-}
-
-#[test]
-fn search_finds_an_app_by_its_products_and_their_shorthands() {
+fn search_finds_google_and_microsoft_by_what_their_descriptions_name() {
     let google = ConnectorId::parse("google").unwrap();
-    let products = ["Drive".to_owned(), "Docs".to_owned(), "Sheets".to_owned()];
-    let finds = |query: &str| search_matches(&google, "Google", None, &products, query);
+    let microsoft = ConnectorId::parse("microsoft").unwrap();
+    let google_finds = |query: &str| {
+        search_matches(
+            &google,
+            "Google Drive, Docs & Sheets",
+            Some(
+                "Files in Google Drive, documents in Google Docs and spreadsheets in Google \
+                 Sheets, through one Google account.",
+            ),
+            query,
+        )
+    };
+    let microsoft_finds = |query: &str| {
+        search_matches(
+            &microsoft,
+            "Microsoft OneDrive, Excel & SharePoint",
+            Some(
+                "Files in OneDrive and SharePoint, Excel workbooks, OneNote notebooks, \
+                 Bookings calendars and Entra ID directory users, through one Microsoft work \
+                 or school account.",
+            ),
+            query,
+        )
+    };
 
     for query in [
         "drive",
         "Drive",
         "google drive",
-        "gdrive",
         "docs",
         "sheets",
         "GOOGLE SHEETS",
         "goo",
         "",
     ] {
-        assert!(finds(query), "{query:?} should find Google");
+        assert!(google_finds(query), "{query:?} should find Google");
     }
-    for query in ["slides", "notion", "msdrive"] {
-        assert!(!finds(query), "{query:?} should not find Google");
+    for query in [
+        "excel",
+        "onedrive",
+        "sharepoint",
+        "onenote",
+        "bookings",
+        "entra id",
+    ] {
+        assert!(microsoft_finds(query), "{query:?} should find Microsoft");
+    }
+    for query in ["slides", "notion", "excel"] {
+        assert!(!google_finds(query), "{query:?} should not find Google");
     }
 }
 
@@ -35,9 +59,9 @@ fn search_finds_an_app_by_its_products_and_their_shorthands() {
 fn search_finds_an_app_by_its_slug() {
     let slack = ConnectorId::parse("slack_v2").unwrap();
 
-    assert!(search_matches(&slack, "Slack", None, &[], "slack_v2"));
-    assert!(search_matches(&slack, "Slack", None, &[], "Sla"));
-    assert!(!search_matches(&slack, "Slack", None, &[], "drive"));
+    assert!(search_matches(&slack, "Slack", None, "slack_v2"));
+    assert!(search_matches(&slack, "Slack", None, "Sla"));
+    assert!(!search_matches(&slack, "Slack", None, "drive"));
 }
 
 #[test]
@@ -47,15 +71,8 @@ fn search_finds_an_app_from_the_start_of_a_word_of_its_description() {
         "Files in Google Drive, documents in Google Docs and spreadsheets in Google Sheets, \
          through one Google account.",
     );
-    let found = |query: &str| {
-        search_match(
-            &google,
-            "Google Drive, Docs & Sheets",
-            description,
-            &[],
-            query,
-        )
-    };
+    let found =
+        |query: &str| search_match(&google, "Google Drive, Docs & Sheets", description, query);
 
     assert_eq!(found("sheets"), Some(SearchMatch::Name));
     for query in [
@@ -83,7 +100,6 @@ fn a_page_lists_apps_found_by_name_before_those_found_by_description() {
         description: Some(description.to_owned()),
         icon_url: None,
         categories: Vec::new(),
-        products: Vec::new(),
         surfaces: None,
         availability: Availability::Available,
         notices: Vec::new(),

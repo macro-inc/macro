@@ -7,6 +7,7 @@
 //! | A connection held at source S to its source app A | Counts as |
 //! |---|---|
 //! | S has a row for A | that row's integration, whatever the row's status |
+//! | no row of S for any of its source apps, and S's store records its integration I | I, needing to be made again (a deprecated source's connection to a legacy product: the product's rows are gone) |
 //! | no row of S for any of its source apps, and it is a server (its key is a URL) | a server added by URL |
 //! | anything else | nothing: catalog drift, logged (`drift`); it lists as not connected where its integration is served |
 //!
@@ -16,17 +17,18 @@
 //! | Ties | Among one user's connections to one integration, the serving row's connection first (never a silent fall back to another while it exists), then the most usable, then by source and connection id, so the answer never depends on order. |
 //! | Deprecated | A connection through a deprecated row or source is not usable (it needs reauth) and tells the user to reconnect. |
 //! | Disabled | A disabled connection is not connected. |
-//! | API | API access comes from the counted connection when its source provides an API for it; an endpoint of another integration (`part_of`) gets API access from that integration's connection. |
-//! | Rows are complete | Every source app an existing connection holds has a row (rows are never deleted), so a connection with none is a bug to fix in the catalog, not a path. |
+//! | API | API access comes from the counted connection when its source provides an API for it. |
+//! | Rows are complete | Every source app an existing connection holds has a row, or its store records its integration (a legacy product's rows were deleted), so a connection with neither is a bug to fix in the catalog, not a path. |
 
 use crate::models::{
     ApiHandle, ConnectorId, ConnectorKey, McpConnections, McpHandle, Resolved, Status, Surfaces,
 };
 use crate::ports::GrantState;
 use crate::served::{Actor, ConnectionRef};
-use crate::serving::{CatalogTable, IntegrationRow};
+use crate::serving::{CatalogTable, IntegrationRow, ServingStatus, SourceAppId};
 use crate::source::{SourceConnection, SourceId};
 use macro_user_id::user_id::MacroUserIdStr;
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 pub(crate) mod drift;
@@ -76,13 +78,17 @@ pub(crate) struct Resolution<Server> {
 }
 
 /// A key a connection is to, with the row it resolves through, or none
-/// (it does not count unless it is a server added by URL).
-pub(crate) type Identified<'a> = (ConnectorKey, Option<&'a IntegrationRow>);
+/// (it does not count unless it is a server added by URL). The row is the
+/// catalog's, or one made up for a connection whose rows are gone
+/// ([`gone`]).
+pub(crate) type Identified<'a> = (ConnectorKey, Option<Cow<'a, IntegrationRow>>);
 
 /// What a connection held at `source` is to, each key with the row it
 /// resolves through:
 ///
 /// - every integration whose row backs one of its source apps;
+/// - else the integration its store records, through a deprecated row
+///   made up for it ([`gone`]);
 /// - else, for a server, the server itself: a server added by URL;
 /// - else its own key, with no row: it does not count.
 pub(crate) fn identify<'a, Server>(
@@ -95,9 +101,17 @@ pub(crate) fn identify<'a, Server>(
         if let Some(row) = table.row_of_source_app(source, app) {
             let key = ConnectorKey::App(row.integration.clone());
             if !seen.iter().any(|(held, _)| *held == key) {
-                seen.push((key, Some(row)));
+                seen.push((key, Some(Cow::Borrowed(row))));
             }
         }
+    }
+    if seen.is_empty()
+        && let Some(integration) = &connection.integration
+    {
+        seen.push((
+            ConnectorKey::App(integration.clone()),
+            Some(Cow::Owned(gone(source, integration, connection))),
+        ));
     }
     if seen.is_empty() {
         seen.push((connection.key.clone(), None));
@@ -105,8 +119,29 @@ pub(crate) fn identify<'a, Server>(
     seen
 }
 
+/// The row a connection to `integration` held at `source` resolves
+/// through when the catalog has none of its source apps any more (a legacy
+/// product's rows were deleted): deprecated, so it lists as must-reconnect
+/// under its integration and is never dialed.
+fn gone<Server>(
+    source: SourceId,
+    integration: &ConnectorId,
+    connection: &SourceConnection<Server>,
+) -> IntegrationRow {
+    let source_app = connection
+        .apps
+        .first()
+        .cloned()
+        .unwrap_or_else(|| SourceAppId::from(integration));
+    IntegrationRow {
+        status_set_by: "gone".to_owned(),
+        ..IntegrationRow::healthy(integration.clone(), source, source_app)
+            .with_status(ServingStatus::Deprecated)
+    }
+}
+
 /// Whether a connection identified as `key` through `row` counts.
-fn counts(key: &ConnectorKey, row: Option<&IntegrationRow>) -> bool {
+fn counts(key: &ConnectorKey, row: Option<&Cow<'_, IntegrationRow>>) -> bool {
     row.is_some() || matches!(key, ConnectorKey::Server(_))
 }
 
@@ -114,7 +149,7 @@ fn counts(key: &ConnectorKey, row: Option<&IntegrationRow>) -> bool {
 struct Candidate<'a, Server> {
     order: (bool, u8, SourceId, ConnectionRef),
     status: Status,
-    row: Option<&'a IntegrationRow>,
+    row: Option<Cow<'a, IntegrationRow>>,
     held: Held<Server>,
 }
 
@@ -131,19 +166,22 @@ pub(crate) fn resolve<Server>(
     let mut counted: BTreeMap<ConnectorKey, Candidate<'_, Server>> = BTreeMap::new();
     for held in connections {
         let identified = identify(table, held.source, &held.connection);
-        if !identified.iter().any(|(key, row)| counts(key, *row)) {
+        if !identified
+            .iter()
+            .any(|(key, row)| counts(key, row.as_ref()))
+        {
             drift::note(held.source, &held.connection);
         }
         for (key, row) in identified {
-            if !counts(&key, row) {
+            if !counts(&key, row.as_ref()) {
                 continue;
             }
             let status = status(
                 &key,
                 &held.connection,
-                row.is_some_and(|row| table.must_reconnect(row)),
+                row.as_ref().is_some_and(|row| table.must_reconnect(row)),
             );
-            let serving = row.is_none_or(|row| {
+            let serving = row.as_ref().is_none_or(|row| {
                 table
                     .serving(&row.integration)
                     .is_some_and(|serving| serving.source == row.source)
@@ -213,7 +251,7 @@ pub(crate) fn resolve<Server>(
             key.clone(),
             Through {
                 source,
-                row: row.cloned(),
+                row: row.map(Cow::into_owned),
             },
         );
         resolved.push(Resolved {
@@ -227,46 +265,17 @@ pub(crate) fn resolve<Server>(
         });
     }
 
-    // A product the user holds no connection of its own to is served by its
-    // parent's connection at the product's source: connecting the product
-    // connects the parent there.
-    let parents = table
-        .rows()
-        .iter()
-        .filter_map(|row| {
-            let parent = ConnectorKey::App(row.part_of.clone()?);
-            let product = ConnectorKey::App(row.integration.clone());
-            let held = through.get(&parent)?;
-            (held.source == row.source && !through.contains_key(&product))
-                .then_some((product, parent))
-        })
-        .collect();
-
     Resolution {
-        mcp: McpConnections::new(user.clone(), resolved).with_parents(parents),
+        mcp: McpConnections::new(user.clone(), resolved),
         api,
         through,
     }
 }
 
-/// The user's API access to `app` among `api` (a resolution's): the counted
-/// connection's to `app` itself, else the one to `part_of`, the integration
-/// `app` is an endpoint of.
-pub(crate) fn api_access(
-    api: Vec<ApiHandle>,
-    app: &ConnectorId,
-    part_of: Option<&ConnectorId>,
-) -> Option<ApiHandle> {
-    let mut parent = None;
-    for handle in api {
-        if handle.app() == app {
-            return Some(handle);
-        }
-        if Some(handle.app()) == part_of {
-            parent = Some(handle);
-        }
-    }
-    parent
+/// The user's API access to `app` among `api` (a resolution's): the
+/// counted connection's to `app`.
+pub(crate) fn api_access(api: Vec<ApiHandle>, app: &ConnectorId) -> Option<ApiHandle> {
+    api.into_iter().find(|handle| handle.app() == app)
 }
 
 /// A counted connection's status. A server added by URL needs no grant to

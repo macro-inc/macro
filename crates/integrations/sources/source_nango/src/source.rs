@@ -350,6 +350,7 @@ impl NangoSource {
         });
 
         Ok(SourceConnection {
+            integration: None,
             id: ConnectionRef::new(connection_id.as_str()),
             key: ConnectorKey::App(app),
             apps: SourceAppId::parse(&row.integration_key)

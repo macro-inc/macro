@@ -24,6 +24,9 @@ pub struct PipedreamRow {
     pub user: MacroUserIdStr<'static>,
     /// The Pipedream slug it is stored under, e.g. `slack_v2`.
     pub app_slug: String,
+    /// The integration it is to, as the table records it (a legacy
+    /// product's slug records the product's integration).
+    pub integration_id: String,
     /// The display name.
     pub server_name: String,
     /// The Pipedream account holding the grant (`apn_...`).
@@ -49,7 +52,7 @@ impl PipedreamRepo {
     pub async fn list(&self, user: &MacroUserIdStr<'static>) -> Result<Vec<PipedreamRow>, Report> {
         let rows = sqlx::query!(
             r#"
-            SELECT user_id, app_slug, server_name, account_id, enabled
+            SELECT user_id, app_slug, integration_id, server_name, account_id, enabled
             FROM pipedream_mcp_connections
             WHERE user_id = $1 AND provider = $2
             ORDER BY app_slug
@@ -66,6 +69,7 @@ impl PipedreamRepo {
                 Ok(PipedreamRow {
                     user: parse_user(&row.user_id)?,
                     app_slug: row.app_slug,
+                    integration_id: row.integration_id,
                     server_name: row.server_name,
                     account_id: row.account_id,
                     enabled: row.enabled,

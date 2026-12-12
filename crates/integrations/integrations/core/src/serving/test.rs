@@ -35,21 +35,6 @@ fn the_table_refuses_rows_that_break_the_rules() {
             ),
             |error| matches!(error, CatalogInvalid::TwoServing { .. }),
         ),
-        (
-            "part of itself",
-            CatalogFixture::default()
-                .serving("one", ALPHA, "one")
-                .part_of("one"),
-            |error| matches!(error, CatalogInvalid::PartOfItself { .. }),
-        ),
-        (
-            "part of an integration with no row on its source",
-            CatalogFixture::default()
-                .serving("suite", BETA, "suite")
-                .serving("files", ALPHA, "suite/files")
-                .part_of("suite"),
-            |error| matches!(error, CatalogInvalid::PartOfMissing { .. }),
-        ),
     ];
     for (case, fixture, expected) in cases {
         let error = fixture.try_build().expect_err(case);
@@ -65,14 +50,9 @@ fn one_serving_row_beside_retired_ones_is_a_valid_table() {
         .serving("one", ALPHA, "one")
         .deprecating("one", BETA, "one")
         .deprecated("one", GAMMA, "one")
-        .serving("suite", ALPHA, "suite")
-        .serving("files", ALPHA, "suite/files")
-        .part_of("suite")
         .build();
 
     assert_eq!(table.serving(&app("one")).unwrap().source, ALPHA);
-    assert_eq!(table.part_of(&app("files")), Some(&app("suite")));
-    assert_eq!(table.part_of(&app("suite")), None);
     assert_eq!(
         table
             .row_of_source_app(BETA, &SourceAppId::parse("one").unwrap())

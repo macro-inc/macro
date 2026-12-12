@@ -655,9 +655,8 @@ pub struct CatalogAppResponse {
     pub icon_url: Option<String>,
     /// The directory's categories for it.
     pub categories: Vec<String>,
-    /// The products a grant through it reaches, by display name, when it
-    /// is several: the connector's Google is Drive, Docs and Sheets. Empty
-    /// for an app that is one product.
+    /// Always empty: products are folded into their integrations, which
+    /// say what they reach in `description`. Kept for clients that read it.
     pub products: Vec<String>,
     /// What connecting it provides, where its source's catalog says; absent
     /// when it doesn't.
@@ -757,7 +756,7 @@ impl TryFrom<CatalogApp> for CatalogAppResponse {
             description: app.description,
             icon_url: app.icon_url,
             categories: app.categories,
-            products: app.products,
+            products: Vec::new(),
             surfaces: app.surfaces.map(|surfaces| CatalogSurfacesResponse {
                 mcp: surfaces.mcp(),
                 api: surfaces.api(),

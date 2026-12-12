@@ -10,21 +10,17 @@
 //!   endpoint the serving row it had provided (what importers and agents
 //!   depend on): the check that would have refused moving Notion's and
 //!   Linear's imports off their API;
-//! - a row is part of an integration that is itself part of another, or a
-//!   row part of another serves while its parent's row on that source does
-//!   not (its connections are made through the parent's);
 //! - the tables it leaves break the catalog's rules (two serving rows of one
-//!   integration, two integrations on one source app, a `part_of` with no
-//!   row on its source);
-//! - it names a product (an integration `part_of` another): only the
-//!   integration a user connects has a name of its own.
+//!   integration, two integrations on one source app);
+//! - it names a legacy product id (`google_drive`): products are folded
+//!   into their integrations, which alone are connected and named.
 //!
 //! Writes are serialized on one lock, and a checked change is written only
 //! if the tables still equal the ones it was checked against (else
 //! [`CatalogAdminError::Changed`]): two concurrent changes never both pass
 //! their checks against tables the other one changes.
 
-use crate::models::ConnectorId;
+use crate::models::{ConnectorId, integration_slug};
 use crate::ports::{CatalogChange, CatalogChanged, CatalogStore, CatalogWriter};
 use crate::serving::{
     CatalogInvalid, CatalogTable, EndpointName, Icon, IntegrationApp, IntegrationRow,
@@ -68,40 +64,17 @@ pub enum CatalogAdminError {
         /// What it would no longer provide.
         missing: BTreeSet<EndpointName>,
     },
-    /// A row is part of an integration that is itself part of another.
-    #[error("{integration} on {on} is part of {part_of}, which is part of another integration")]
-    NestedPartOf {
-        /// The integration.
-        integration: ConnectorId,
-        /// The source.
-        on: SourceId,
-        /// The integration it names.
-        part_of: ConnectorId,
-    },
-    /// A row part of another would serve while its parent's row on that
-    /// source does not.
-    #[error(
-        "{integration} on {on} would serve, but {part_of}, which it is part of, does not serve there"
-    )]
-    PartOfNotServing {
-        /// The integration.
-        integration: ConnectorId,
-        /// The source.
-        on: SourceId,
-        /// The integration it names.
-        part_of: ConnectorId,
-    },
     /// The tables the change leaves break the catalog's rules.
     #[error(transparent)]
     Invalid(#[from] CatalogInvalid),
-    /// The change names a product: an integration reached through another's
-    /// connection has no name of its own.
-    #[error("{integration} is part of {part_of}: name {part_of} instead")]
-    AppIsPartOf {
-        /// The integration named.
+    /// The change names a legacy product id, which is read as its
+    /// integration everywhere and has no catalog row or name of its own.
+    #[error("{integration} is part of {integration_id}: name {integration_id} instead")]
+    LegacyProduct {
+        /// The product id named.
         integration: ConnectorId,
         /// The integration it is part of.
-        part_of: ConnectorId,
+        integration_id: String,
     },
     /// Another change was written between this one's checks and its write;
     /// nothing was written. Sending it again checks it against the new
@@ -123,9 +96,6 @@ pub struct MoveTarget {
     pub source: SourceId,
     /// The source's id for the app.
     pub source_app: SourceAppId,
-    /// The integration on the new source whose connection it is reached
-    /// through, if it is part of one there.
-    pub part_of: Option<ConnectorId>,
     /// Macro endpoint name → the source's name, where they differ.
     pub endpoints: BTreeMap<EndpointName, String>,
     /// What users of the old row are told (the nudge); none when `None`.
@@ -211,7 +181,7 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
             .map_err(write_error)
     }
 
-    /// Insert or update rows (status, copy, parent, endpoints, source app),
+    /// Insert or update rows (status, copy, endpoints, source app),
     /// in the order given, after checking them.
     #[tracing::instrument(name = "connectors.catalog.put_rows", skip_all, fields(rows = rows.len()), err)]
     pub async fn put_rows(
@@ -265,7 +235,6 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
         if existing.is_some_and(|row| {
             row.status == ServingStatus::Healthy
                 && row.source_app == target.source_app
-                && row.part_of == target.part_of
                 && row.endpoints == target.endpoints
         }) {
             return Err(CatalogAdminError::BadRequest(
@@ -288,7 +257,6 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
             source_app: target.source_app,
             status: ServingStatus::Healthy,
             user_copy: None,
-            part_of: target.part_of,
             endpoints: target.endpoints,
             status_since: existing.map_or_else(chrono::Utc::now, |row| row.status_since),
             status_set_by: note.set_by.clone(),
@@ -329,13 +297,8 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
                 "say what it is called (name)",
             ));
         }
+        refuse_legacy_product(integration)?;
         let table = self.table().await?;
-        if let Some(part_of) = table.part_of(integration) {
-            return Err(CatalogAdminError::AppIsPartOf {
-                integration: integration.clone(),
-                part_of: part_of.clone(),
-            });
-        }
         let app = IntegrationApp {
             id: integration.clone(),
             name: name.to_owned(),
@@ -365,6 +328,9 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
         rows: &[IntegrationRow],
         set_by: &str,
     ) -> Result<Vec<IntegrationApp>, CatalogAdminError> {
+        for row in rows {
+            refuse_legacy_product(&row.integration)?;
+        }
         // Each involved source's catalog, read once: the rows' and the
         // serving rows they replace.
         let mut listings: HashMap<SourceId, Vec<SourceApp>> = HashMap::new();
@@ -406,7 +372,6 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
 
         // The tables after the change: the rules hold.
         let after = CatalogTable::new(table.sources().cloned(), apply(table, rows))?;
-        check_part_of(&after, rows)?;
 
         // Where the change hands an integration's new connections to
         // another serving row, that row provides every endpoint the one it
@@ -438,20 +403,19 @@ impl<S: Send + Sync + 'static, St: CatalogStore> CatalogAdmin<S, St> {
                 });
             }
         }
-        Ok(new_apps(table, &after, rows, set_by, |row| {
+        Ok(new_apps(table, rows, set_by, |row| {
             listed(row.source, &row.source_app).and_then(|app| app.name.clone())
         }))
     }
 }
 
 /// What users call each integration `rows` name that `before` names
-/// nowhere and that is not a product in `after`: the first of its rows'
+/// nowhere: the first of its rows'
 /// source names that is a valid name, else its id. Connections reference
 /// `integration_apps`, so an integration put on a source gets its row there
 /// in the same change.
 fn new_apps(
     before: &CatalogTable,
-    after: &CatalogTable,
     rows: &[IntegrationRow],
     set_by: &str,
     source_name: impl Fn(&IntegrationRow) -> Option<String>,
@@ -459,9 +423,7 @@ fn new_apps(
     let unnamed: BTreeSet<&ConnectorId> = rows
         .iter()
         .map(|row| &row.integration)
-        .filter(|integration| {
-            before.app(integration).is_none() && after.part_of(integration).is_none()
-        })
+        .filter(|integration| before.app(integration).is_none())
         .collect();
     unnamed
         .into_iter()
@@ -492,42 +454,15 @@ fn serving_row<'a>(
         .find(|row| row.status.serves_new())
 }
 
-/// The `part_of` rules on the tables after a change, for every row it puts
-/// and every row part of an integration it touches: no nesting, and a row
-/// part of another serves only while its parent's row on that source does.
-fn check_part_of(after: &CatalogTable, rows: &[IntegrationRow]) -> Result<(), CatalogAdminError> {
-    let touched: BTreeSet<&ConnectorId> = rows.iter().map(|row| &row.integration).collect();
-    let affected = after.rows().iter().filter(|row| {
-        touched.contains(&row.integration)
-            || row
-                .part_of
-                .as_ref()
-                .is_some_and(|parent| touched.contains(parent))
-    });
-    for row in affected {
-        let Some(parent) = &row.part_of else {
-            continue;
-        };
-        // `CatalogTable::new` checked the parent has a row on the source.
-        let Some(parent_row) = after.row(parent, row.source) else {
-            continue;
-        };
-        if parent_row.part_of.is_some() {
-            return Err(CatalogAdminError::NestedPartOf {
-                integration: row.integration.clone(),
-                on: row.source,
-                part_of: parent.clone(),
-            });
-        }
-        if row.status.serves_new() && !parent_row.status.serves_new() {
-            return Err(CatalogAdminError::PartOfNotServing {
-                integration: row.integration.clone(),
-                on: row.source,
-                part_of: parent.clone(),
-            });
-        }
+/// Refuse `integration` when it is a legacy product id.
+fn refuse_legacy_product(integration: &ConnectorId) -> Result<(), CatalogAdminError> {
+    match integration.is_legacy_product() {
+        true => Err(CatalogAdminError::LegacyProduct {
+            integration: integration.clone(),
+            integration_id: integration_slug(integration.as_str()).to_owned(),
+        }),
+        false => Ok(()),
     }
-    Ok(())
 }
 
 /// The rows of `table` with `rows` put in: each replaces the row of its

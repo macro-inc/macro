@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT user_id, app_slug, server_name, account_id, enabled\n            FROM pipedream_mcp_connections\n            WHERE user_id = $1 AND provider = $2\n            ORDER BY app_slug\n            ",
+  "query": "\n            SELECT user_id, app_slug, integration_id, server_name, account_id, enabled\n            FROM pipedream_mcp_connections\n            WHERE user_id = $1 AND provider = $2\n            ORDER BY app_slug\n            ",
   "describe": {
     "columns": [
       {
@@ -15,16 +15,21 @@
       },
       {
         "ordinal": 2,
-        "name": "server_name",
+        "name": "integration_id",
         "type_info": "Text"
       },
       {
         "ordinal": 3,
-        "name": "account_id",
+        "name": "server_name",
         "type_info": "Text"
       },
       {
         "ordinal": 4,
+        "name": "account_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
         "name": "enabled",
         "type_info": "Bool"
       }
@@ -40,8 +45,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "99139acbb6d0a695e3621e951400c5675e28c13228c501911eb0911cd97a1f5e"
+  "hash": "074b453eeab1a4ee8c8bfee1ec8e79b0f163e1f14e947b97756a87dab9419b47"
 }

@@ -230,7 +230,7 @@ pub struct FakeConnectors {
     /// Apps the hosted source serves, with API access.
     catalog_apps: BTreeSet<ConnectorId>,
     /// Providers the hosted source serves: API access, and their MCP
-    /// servers (each a product `<provider>_<server>`).
+    /// servers (its endpoints).
     providers: BTreeMap<ConnectorId, (bool, Vec<String>)>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
@@ -280,9 +280,8 @@ impl FakeConnectors {
     }
 
     /// The hosted source serves the provider `slug`, with API access when
-    /// `api`, reaching the MCP servers `servers`: the products
-    /// `<slug>_<server>` (Google's `drive` is `google_drive`) are part of it
-    /// and reached through its connection.
+    /// `api`, reaching the MCP servers `servers` (its endpoints) through
+    /// its one connection.
     pub fn with_connector_provider(mut self, slug: &str, api: bool, servers: &[&str]) -> Self {
         self.providers.insert(
             app(slug),
@@ -443,7 +442,7 @@ impl FakeConnectors {
                 )
             })
             .collect();
-        for (provider, (api, servers)) in &self.providers {
+        for (provider, (api, _)) in &self.providers {
             hosted_apps.insert(
                 SourceAppId::from(provider),
                 FakeApp {
@@ -452,16 +451,6 @@ impl FakeConnectors {
                     server: None,
                 },
             );
-            for server in servers {
-                hosted_apps.insert(
-                    product_app(provider, server),
-                    FakeApp {
-                        api: false,
-                        link: false,
-                        server: None,
-                    },
-                );
-            }
         }
         let hosted = Arc::new(FakeSource {
             info: info(
@@ -492,7 +481,7 @@ impl FakeConnectors {
 
     /// The catalog tables the seed would write for what is set up: GitHub
     /// and the vendor servers on Macro's own source, every other app and the
-    /// providers with their products on the hosted source. Where an app is
+    /// providers on the hosted source. Where an app is
     /// both, the hosted row serves and the vendor server's is deprecating.
     ///
     /// # Panics
@@ -521,22 +510,12 @@ impl FakeConnectors {
                 SourceAppId::from(slug),
             ));
         }
-        for (provider, (_, servers)) in &self.providers {
+        for provider in self.providers.keys() {
             rows.push(IntegrationRow::healthy(
                 provider.clone(),
                 HOSTED,
                 SourceAppId::from(provider),
             ));
-            for server in servers {
-                rows.push(
-                    IntegrationRow::healthy(
-                        app(&format!("{provider}_{server}")),
-                        HOSTED,
-                        product_app(provider, server),
-                    )
-                    .part_of(provider.clone()),
-                );
-            }
         }
         for row in &mut rows {
             for change in &self.row_changes {
@@ -685,12 +664,6 @@ impl FakeConnectors {
 
 fn github() -> ConnectorId {
     app("github")
-}
-
-/// A provider's product as the hosted source lists it.
-fn product_app(provider: &ConnectorId, server: &str) -> SourceAppId {
-    SourceAppId::parse(&format!("{provider}/{server}"))
-        .unwrap_or_else(|error| panic!("fake set-up: {error}"))
 }
 
 fn app(slug: &str) -> ConnectorId {

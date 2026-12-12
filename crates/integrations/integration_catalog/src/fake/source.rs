@@ -53,8 +53,8 @@ pub(crate) struct FakeRow {
     pub(crate) api: bool,
     /// The tools its MCP server lists.
     pub(crate) tools: Vec<String>,
-    /// The MCP servers it reaches when more than one (a provider covering
-    /// several products), each listing `tools`.
+    /// The MCP servers it reaches when more than one (a provider with
+    /// several endpoints), each listing `tools`.
     pub(crate) servers: Vec<String>,
     /// What every API call through it answers once `in_turn` is empty.
     pub(crate) response: (http::StatusCode, String),
@@ -233,6 +233,7 @@ impl FakeSource {
         };
 
         SourceConnection {
+            integration: None,
             id: by.connection.clone(),
             key: row.key.clone(),
             apps: row.apps.clone(),

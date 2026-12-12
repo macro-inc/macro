@@ -8,8 +8,9 @@ the internal catalog routes below, which check every change and record it in
 `integration_catalog_history`. Code:
 `crates/integrations/integrations/core/src/{serving,catalog_admin}.rs`,
 `inbound/src/catalog_admin.rs`, `crates/integrations/integration_catalog/src/store.rs`; migrations
-`20261210231201_create_integration_catalog.sql` and
-`20261211225537_catalog_split_integration_apps`.
+`20261210231201_create_integration_catalog.sql`,
+`20261211225537_catalog_split_integration_apps` and
+`20261212003338_catalog_drop_products`.
 
 `integration_sources` was named `integrations` until the split; the view
 `integrations` (every column of `integration_sources`) keeps code released
@@ -28,8 +29,7 @@ becomes `integrations` then. Read and write the tables, never the view.
   (`search` is a `simple` tsvector of both, GIN-indexed, for SQL). Connect's
   Google is "Google Drive, Docs & Sheets", its Microsoft "Microsoft
   OneDrive, Excel & SharePoint", each described by everything its grant
-  reaches. A product (below) has none. An integration with no app is named
-  by its source, else by its id in words.
+  reaches. Every row's integration has an app (a foreign key).
 - **Source** (`sources.id`): who runs sign-in, holds the vendor's token and
   serves calls: `native` (Macro's own apps: the GitHub account link and the
   built-in directory of vendors' MCP servers, `mcp_overlays`, dialed with
@@ -37,20 +37,22 @@ becomes `integrations` then. Read and write the tables, never the view.
   row), `macro_connect` (Macro Connect), `nango`, `composio` and
   `pipedream`.
 - **Row** (`integration_sources`): one per integration × source. `source_app` is
-  the source's own id for the app (a Connect provider, `google/drive` for
-  one of a provider's MCP servers, a Nango integration key, a Composio
+  the source's own id for the app (a Connect provider, a Nango integration key, a Composio
   toolkit, a Pipedream slug, a vendor server's slug). `endpoints` renames
   Macro's endpoint names (`api`, `mcp`, a named server) to the source's,
   where they differ. A row is offered only where its source currently lists
   `source_app`, so the tables hold the superset of every environment.
-- **`part_of`**: the integration on the same source whose connection a row is
-  reached through (Connect's products: `google_drive` is part of `google`).
-  Such a row is never listed alone, serves only while its parent's row
-  does, and is never the parent of another.
+- **No products**: an integration is one thing a user connects, with one
+  grant; a provider's several MCP servers (Google's Drive, Docs, Sheets) are
+  endpoints of its one row. The legacy product ids (`google_drive`,
+  `microsoft_excel`, ...) have no row and no app, and every reader of an id
+  from outside the catalog reads one as its integration
+  (`integrations_core::models::LEGACY_PRODUCTS`). `part_of` is kept as a
+  column for code from before the split and must be NULL.
 - **Serving row**: a row in `healthy` or `degraded`, on a source that is
   `healthy` or `degraded`. New connections go there. An integration has at
   most one row in `healthy` or `degraded` (`integration_sources_one_serving`, and
-  the write path). Rows are never deleted.
+  the write path). Rows are never deleted (but the products', below).
 - **A source this process has no handler for** (no credentials, such as
   `nango` without `NANGO_SECRET_KEY`): its `sources` row and its rows are
   left out of that process's catalog, and logged once (warn, "registers no
@@ -171,8 +173,8 @@ server's or Pipedream's metadata. The names and descriptions are written by
 `catalog_seed.py --apps`. Every seeded app is in the history (kind `app`, no
 source). The product rows of other sources (Composio's `google_docs`,
 `google_drive`, `google_sheets`; Pipedream's `google_*` and `microsoft_*`)
-are left as they were. No foreign key ties `integration_sources` to
-`integration_apps` yet. Its down migration drops `integration_apps` and its
+were left as they were (until `catalog_drop_products`). No foreign key tied `integration_sources` to
+`integration_apps` then. Its down migration drops `integration_apps` and its
 history and renames everything back. Test: `macro_db_migrator`'s
 `the_catalog_splits_into_integrations_and_their_sources`, which also runs the
 statements code from before the split runs against the view.
@@ -191,8 +193,8 @@ slug, else the slug), `github_links` (always `github`), and
 by URL have no integration. The column is nullable and a trigger
 (`set_connection_integration_id`) fills it from the store's own key when a
 writer leaves it out, so code from before it writes unchanged; a connection
-to a product, or a key no catalog row names, is NULL until the contract
-migration re-keys or drops it and makes the column `NOT NULL`. A `PUT
+to a product, or a key no catalog row names, was NULL until
+`catalog_drop_products` named it (below) and made the column `NOT NULL`. A `PUT
 .../integrations` row for an integration with no app adds its
 `integration_apps` row (named from its source, else its id; kind `app` in
 the history), so new connections to it can be stored. Test:
@@ -210,6 +212,25 @@ connection keeps its state. Pipedream's `microsoft_*` rows and the native
 Outlook mail link are untouched. Its down migration serves the rows again
 if still as it left them. Test: `macro_db_migrator`'s
 `macro_connect_microsoft_is_then_not_offered`.
+
+## No products
+
+`catalog_drop_products` deleted every row of a legacy product id on every
+source (Connect's products, Composio's Google Docs, Drive and Sheets,
+Pipedream's `google_*` and `microsoft_*`), each recorded in the history
+(`after` NULL), and added `CHECK (part_of IS NULL)` and the foreign key
+from `integration_sources.integration_id` to `integration_apps`. What each
+deleted row's source app and product id were the integration of is kept in
+`legacy_product_source_apps`; the stores' trigger
+(`connection_integration_id`) falls back to it, so a connection stored
+under a product's key (Pipedream's, Composio's) names the product's
+integration. A connection whose key nothing names got an app of its own
+(named by its key, set_by `migration:catalog_drop_products`). Every store's
+`integration_id` is then `NOT NULL`. A connection none of whose source apps
+has a row counts for the integration its store records, as must-reconnect
+(`resolve::identify`), never dialed. The down migration restores the rows
+from the history and the keys as `connection_stores_keyed_by_integration`
+left them. Test: `macro_db_migrator`'s `the_catalog_drops_its_products`.
 
 ## Per-environment data operations
 
@@ -245,13 +266,11 @@ Each is a write-path change (curl examples below), never a flag or SQL.
   provide every endpoint the one it had provided (409): moving an
   integration whose imports read its API to a vendor MCP server that has
   none is refused.
-- A row part of an integration that is itself part of another, or a row
-  part of another serving while its parent's row does not (409): deprecate
-  the products before their parent, and serve the parent first.
+- A row of, a move of, or a name for a legacy product id (409, "is part
+  of"): name its integration.
 - Tables that break the rules (409): two serving rows of one integration,
-  two integrations on one source app, a `part_of` with no row on its source.
+  two integrations on one source app.
 - A move to where the integration already serves (400).
-- A name for a product (409, "is part of"): name its parent.
 - An app with no `name`, or an `iconUrl` that is not `https:` or
   `data:image/` (400).
 - A change raced by another (409, "the catalog changed while this change
@@ -297,7 +316,7 @@ curl -sS -X PUT "${key[@]}" "$base/integrations" -d '{
   "setBy": "<you>", "reason": "catalog drift: nango hubspot-v2 had no row"}'
 
 # Move an integration: its serving row goes deprecating and the new row
-# serves. "partOf" when the new row is a product of another integration there.
+# serves.
 curl -sS -X POST "${key[@]}" "$base/integrations/linear/move" -d '{
   "source": "nango", "sourceApp": "linear",
   "userCopy": "Reconnect Linear to keep it working.",
@@ -305,7 +324,7 @@ curl -sS -X POST "${key[@]}" "$base/integrations/linear/move" -d '{
 ```
 
 A `PUT .../integrations` row replaces every field of that (integration,
-source) row: send the current `endpoints`, `partOf` and `userCopy` too (read
+source) row: send the current `endpoints` and `userCopy` too (read
 them first). The status's `statusSince` and `statusSetBy` change only when
 the status does. History:
 

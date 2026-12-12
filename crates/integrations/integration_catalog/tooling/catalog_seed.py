@@ -38,7 +38,10 @@ two Connect providers fold onto one integration.
 A deployed migration never changes: once it has run anywhere, this script
 documents it. (Since `catalog_split_integration_apps` the per-source table it
 seeds is `integration_sources`, read by old code through the `integrations`
-view.)
+view.) It no longer writes Connect's products (`<provider>_<server>` rows
+`part_of` their provider, which the deployed seed has): products are folded
+into their integrations, and `catalog_drop_products` deleted their rows on
+every source.
 
 With `--apps`, it writes instead the VALUES list of
 `catalog_split_integration_apps`: one (id, name, description) per integration
@@ -313,35 +316,16 @@ def fold(registry, live):
     return folded
 
 
-def products(registry, folded, known):
-    """A product is one MCP server of a provider whose grant covers several
-    (Google's Drive), named `<provider>_<server>`, connected and called through
-    the provider's connection. A single-server provider's server is the
-    provider itself, unless its product name is an app Macro already knows."""
-    rows = []
-    for provider, definition in sorted(registry.items()):
-        names = servers(definition)
-        for server in names:
-            product = f"{provider}_{server}"
-            if SLUG.match(product) and (len(names) > 1 or product in known):
-                rows.append((product, f"{provider}/{server}", folded[provider], prod_enabled(definition)))
-    return rows
-
-
-def check_names(registry, folded, product_rows, live, names):
+def check_names(registry, folded, live, names):
     """Fail when two integrations the seed makes serving share a name."""
     serving = {"github": "GitHub"}
     connect_serving = {folded[p] for p, d in registry.items() if prod_enabled(d)}
-    connect_serving |= {product for product, _, _, serves in product_rows if serves}
     for provider, definition in registry.items():
         if prod_enabled(definition):
             serving[folded[provider]] = definition.get("name") or provider
     for slug in live:
         if slug != "github" and slug not in connect_serving:
             serving[slug] = names.get(slug) or slug
-    # Products are never listed alone.
-    for product, _, _, _ in product_rows:
-        serving.pop(product, None)
     by_name = {}
     for integration, name in sorted(serving.items()):
         by_name.setdefault(name.casefold(), []).append(integration)
@@ -612,17 +596,14 @@ def main():
     live = overlays()
     names = native_names()
     snapshot = pipedream_slugs()
-    known = set(snapshot) | set(names)
     registry = connect_registry(os.path.expanduser(args.connect))
     folded = fold(registry, live)
     if args.apps:
         sys.stdout.write(values(app_rows(registry, folded)) + "\n")
         return
-    product_rows = products(registry, folded, known)
-    check_names(registry, folded, product_rows, live, names)
+    check_names(registry, folded, live, names)
 
     connect = [(provider, folded[provider], None, prod_enabled(registry[provider])) for provider in sorted(registry)]
-    connect += [(source_app, product, parent, serves) for product, source_app, parent, serves in product_rows]
     connect += [(provider, provider, None, False) for provider in LOCAL_CONNECT_PROVIDERS]
     connect.sort()
     # Agents pin MCP servers: an API-only provider (`notion` -> `notion_api`)

@@ -27,7 +27,8 @@ impl ComposioRepo {
     pub async fn list(&self, user: &MacroUserIdStr<'static>) -> Result<Vec<ComposioRow>, Report> {
         let rows = sqlx::query!(
             r#"
-            SELECT user_id, app_slug, server_name, auth_config_id, connected_account_id, enabled
+            SELECT user_id, app_slug, integration_id, server_name, auth_config_id,
+                   connected_account_id, enabled
             FROM composio_connections
             WHERE user_id = $1
             ORDER BY app_slug
@@ -43,6 +44,7 @@ impl ComposioRepo {
                 Ok(ComposioRow {
                     user: parse_user(&row.user_id)?,
                     app_slug: row.app_slug,
+                    integration_id: Some(row.integration_id),
                     server_name: row.server_name,
                     auth_config_id: row.auth_config_id,
                     connected_account_id: row.connected_account_id,

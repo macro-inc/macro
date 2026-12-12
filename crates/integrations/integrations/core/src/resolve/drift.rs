@@ -1,6 +1,7 @@
-//! Catalog drift: a held connection none of whose source apps has a row.
-//! Rows are never deleted and the seed covers every held connection, so
-//! drift is a bug in the catalog, not a path: the connection does not
+//! Catalog drift: a held connection none of whose source apps has a row,
+//! and whose store records no integration. The seed covers every held
+//! connection, and only a legacy product's rows were deleted (its
+//! connections' stores record its integration), so drift is a bug in the catalog, not a path: the connection does not
 //! count, and the log tells an operator which row is missing (the
 //! runbook's "A connection with no row").
 //!

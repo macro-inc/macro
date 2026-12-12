@@ -17,7 +17,7 @@ BEGIN
         (SELECT row FROM split_rows_before EXCEPT SELECT to_jsonb(row) FROM integrations AS row)),
         'the view differs from integrations before';
     ASSERT (SELECT array_agg(conname::text ORDER BY conname) FROM pg_constraint
-            WHERE conrelid = 'integration_sources'::regclass) = ARRAY[
+            WHERE conrelid = 'integration_sources'::regclass AND contype <> 'n') = ARRAY[
                 'integration_sources_check', 'integration_sources_endpoints_check',
                 'integration_sources_integration_id_check', 'integration_sources_part_of_source_fkey',
                 'integration_sources_pkey', 'integration_sources_source_app_check',

@@ -15,9 +15,6 @@
 //!   row (healthy or degraded, on a source that takes new connections). An
 //!   integration has at most one serving row ([`CatalogTable::new`] refuses
 //!   two), so there is never a choice to make.
-//! - **Part of** another integration: a row whose `part_of` names another
-//!   integration on the same source is one endpoint of it, connected and
-//!   called through that integration's connection and never listed alone.
 //!
 //! Text users see never names a source: [`Notice`]s carry the row's or the
 //! source's `user_copy`, or nothing (the web words a default).
@@ -262,9 +259,6 @@ pub struct SourceApp {
     pub description: Option<String>,
     /// Its categories, for browsing.
     pub categories: Vec<String>,
-    /// The products a grant through it reaches, by display name, where the
-    /// source lists several (Connect's Google: Drive, Docs, Sheets).
-    pub products: Vec<String>,
 }
 
 impl SourceApp {
@@ -281,15 +275,7 @@ impl SourceApp {
             icon,
             description: None,
             categories: Vec::new(),
-            products: Vec::new(),
         }
-    }
-
-    /// The same app, reaching `products` (by display name).
-    #[must_use]
-    pub fn with_products(mut self, products: Vec<String>) -> Self {
-        self.products = products;
-        self
     }
 
     /// The same app, with the source's display name.
@@ -424,10 +410,6 @@ pub struct IntegrationRow {
     pub status: ServingStatus,
     /// What users are told; never names the source.
     pub user_copy: Option<String>,
-    /// Another integration on the same source this one is an endpoint of:
-    /// connected and called through that integration's connection, never
-    /// listed alone.
-    pub part_of: Option<ConnectorId>,
     /// Macro endpoint name → the source's name, where they differ.
     pub endpoints: BTreeMap<EndpointName, String>,
     /// When the status last changed.
@@ -437,7 +419,7 @@ pub struct IntegrationRow {
 }
 
 impl IntegrationRow {
-    /// A healthy row with no copy, parent or renames.
+    /// A healthy row with no copy or renames.
     pub fn healthy(integration: ConnectorId, source: SourceId, source_app: SourceAppId) -> Self {
         Self {
             integration,
@@ -445,7 +427,6 @@ impl IntegrationRow {
             source_app,
             status: ServingStatus::Healthy,
             user_copy: None,
-            part_of: None,
             endpoints: BTreeMap::new(),
             status_since: DateTime::<Utc>::UNIX_EPOCH,
             status_set_by: "test".to_owned(),
@@ -463,13 +444,6 @@ impl IntegrationRow {
     #[must_use]
     pub fn with_copy(mut self, copy: &str) -> Self {
         self.user_copy = Some(copy.to_owned());
-        self
-    }
-
-    /// The same row as an endpoint of `parent`.
-    #[must_use]
-    pub fn part_of(mut self, parent: ConnectorId) -> Self {
-        self.part_of = Some(parent);
         self
     }
 
@@ -516,24 +490,6 @@ pub enum CatalogInvalid {
         /// The other's.
         second: SourceId,
     },
-    /// A row is an endpoint of itself.
-    #[error("{integration} on {on} is part of itself")]
-    PartOfItself {
-        /// The integration.
-        integration: ConnectorId,
-        /// The source.
-        on: SourceId,
-    },
-    /// A row is an endpoint of an integration with no row on its source.
-    #[error("{integration} on {on} is part of {part_of}, which has no row there")]
-    PartOfMissing {
-        /// The integration.
-        integration: ConnectorId,
-        /// The source.
-        on: SourceId,
-        /// The integration it names.
-        part_of: ConnectorId,
-    },
 }
 
 /// The `sources`, `integration_sources` and `integration_apps` tables,
@@ -551,8 +507,7 @@ impl CatalogTable {
     /// The tables, refusing rows that break the catalog's rules: no two rows
     /// of one integration on one source, no source app backing two
     /// integrations, at most one serving row (healthy or degraded) per
-    /// integration, and every `part_of` naming another integration with a
-    /// row on the same source. A source with no `sources` row counts as
+    /// integration. A source with no `sources` row counts as
     /// healthy.
     pub fn new(
         sources: impl IntoIterator<Item = SourceState>,
@@ -596,28 +551,6 @@ impl CatalogTable {
                 });
             }
             by_source_app.insert(key, index);
-        }
-
-        for row in &rows {
-            let Some(parent) = &row.part_of else {
-                continue;
-            };
-            if *parent == row.integration {
-                return Err(CatalogInvalid::PartOfItself {
-                    integration: row.integration.clone(),
-                    on: row.source,
-                });
-            }
-            let present = by_integration
-                .get(parent)
-                .is_some_and(|indexes| indexes.iter().any(|&at| rows[at].source == row.source));
-            if !present {
-                return Err(CatalogInvalid::PartOfMissing {
-                    integration: row.integration.clone(),
-                    on: row.source,
-                    part_of: parent.clone(),
-                });
-            }
         }
 
         Ok(Self {
@@ -673,12 +606,6 @@ impl CatalogTable {
         self.source_status(source) == ServingStatus::Deprecated
     }
 
-    /// The integration a user connects to reach `integration`: the one it is
-    /// an endpoint of, else itself.
-    pub fn connected_through<'a>(&'a self, integration: &'a ConnectorId) -> &'a ConnectorId {
-        self.part_of(integration).unwrap_or(integration)
-    }
-
     /// The source's copy for users, if any.
     pub fn source_copy(&self, source: SourceId) -> Option<&str> {
         self.sources
@@ -718,13 +645,6 @@ impl CatalogTable {
         self.by_source_app
             .get(&(source, source_app.clone()))
             .map(|&index| &self.rows[index])
-    }
-
-    /// The integration `integration` is an endpoint of, if any: the
-    /// `part_of` of its rows (every row of a product names its parent).
-    pub fn part_of(&self, integration: &ConnectorId) -> Option<&ConnectorId> {
-        self.rows_of(integration)
-            .find_map(|row| row.part_of.as_ref())
     }
 
     /// The row new connections to `integration` go to: its serving row,

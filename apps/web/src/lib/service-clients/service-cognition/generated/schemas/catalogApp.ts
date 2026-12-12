@@ -37,9 +37,8 @@ export interface CatalogApp {
    */
   notices?: CatalogNotice[];
   /**
-   * The products a grant through it reaches, by display name, when it
-   * is several: the connector's Google is Drive, Docs and Sheets. Empty
-   * for an app that is one product.
+   * Always empty: products are folded into their integrations, which
+   * say what they reach in `description`. Kept for clients that read it.
    */
   products: string[];
   /** Its canonical slug. */

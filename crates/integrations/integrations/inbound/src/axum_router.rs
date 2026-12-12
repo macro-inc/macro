@@ -807,7 +807,8 @@ where
         .collect();
     fire(state.on_connected.as_ref(), account, &keys).await;
     // A connect finishes one app or server; the first connector is the one
-    // the user asked for, the rest (an app's products) ride along.
+    // the user asked for, the rest (other apps the same connection is to)
+    // ride along.
     let connector = finished
         .connectors()
         .first()

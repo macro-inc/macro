@@ -228,7 +228,7 @@ async fn the_tables_are_read_whole() {
     assert_eq!(rows[0]["source"], "hosted");
     assert_eq!(rows[0]["sourceApp"], "linear");
     assert_eq!(rows[0]["status"], "healthy");
-    assert_eq!(rows[0]["partOf"], Value::Null);
+    assert!(rows[0].get("partOf").is_none());
     assert_eq!(rows[1]["source"], "old_broker");
     assert_eq!(rows[1]["status"], "deprecated");
     let apps = body["apps"].as_array().unwrap();
@@ -294,14 +294,6 @@ async fn unknown_values_are_bad_requests() {
             note(json!({"rows": [{
                 "integration": "Linear", "source": "hosted", "sourceApp": "linear",
                 "status": "healthy",
-            }]})),
-        ),
-        (
-            "PUT",
-            "/internal/connectors/catalog/integrations",
-            note(json!({"rows": [{
-                "integration": "linear", "source": "hosted", "sourceApp": "linear",
-                "status": "healthy", "partOf": "Google",
             }]})),
         ),
         (
@@ -406,7 +398,6 @@ async fn an_integration_outage_is_written_as_its_row() {
     };
     assert_eq!(set_by, "oncall");
     assert_eq!(rows[0].status, ServingStatus::Degraded);
-    assert_eq!(rows[0].part_of, None);
     assert_eq!(
         rows[0].endpoints[&EndpointName::parse("tools").unwrap()],
         "mcp"

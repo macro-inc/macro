@@ -48,14 +48,12 @@ impl World {
 }
 
 /// `one` serves on alpha and is deprecating on beta; `suite` serves on
-/// gamma with its `files` endpoint; `old` serves nowhere.
+/// gamma; `old` serves nowhere.
 fn catalog() -> CatalogTable {
     CatalogFixture::default()
         .serving("one", ALPHA, "one-a")
         .deprecating("one", BETA, "one-b")
         .serving("suite", GAMMA, "suite")
-        .serving("files", GAMMA, "suite/files")
-        .part_of("suite")
         .deprecated("old", BETA, "old-b")
         .copy("Retired")
         .build()
@@ -65,7 +63,7 @@ fn world() -> World {
     let world = World::new();
     world.alpha.listing(&["one-a"]);
     world.beta.listing(&["one-b", "old-b"]);
-    world.gamma.listing(&["suite", "suite/files"]);
+    world.gamma.listing(&["suite"]);
     world
 }
 
@@ -111,8 +109,7 @@ fn a_sources_refusal_answers_as_the_error_it_means() {
 }
 
 /// A new connection goes to the serving row's source, as its source app;
-/// an endpoint of another integration connects that integration; an app no
-/// row serves is unknown.
+/// an app no row serves is unknown.
 #[tokio::test]
 async fn a_connect_goes_to_the_serving_row() {
     let world = world();
@@ -121,7 +118,7 @@ async fn a_connect_goes_to_the_serving_row() {
 
     for (key, source, expected) in [
         (app_key("one"), &world.alpha, "connect app:one-a"),
-        (app_key("files"), &world.gamma, "connect app:suite"),
+        (app_key("suite"), &world.gamma, "connect app:suite"),
     ] {
         connectors
             .start_connect(&user, &key, ConnectingFor::Themselves)
@@ -323,8 +320,6 @@ async fn browsing_names_an_integration_as_the_catalog_does() {
     let catalog = CatalogFixture::default()
         .serving("one", ALPHA, "one-a")
         .serving("suite", GAMMA, "suite")
-        .serving("files", GAMMA, "suite/files")
-        .part_of("suite")
         .named(
             "suite",
             "Suite Files & Sheets",
@@ -371,16 +366,14 @@ async fn browsing_names_an_integration_as_the_catalog_does() {
     assert!(found("readsheet").await.is_empty());
 }
 
-/// One integration served on a degraded source, a suite with an endpoint,
-/// and one served nowhere.
+/// One integration served on a degraded source, a suite, and one served
+/// nowhere.
 fn browsed() -> CatalogTable {
     CatalogFixture::default()
         .source(ALPHA, ServingStatus::Degraded, Some("Slow today"))
         .serving("one", ALPHA, "one-a")
         .deprecating("one", BETA, "one-b")
         .serving("suite", GAMMA, "suite")
-        .serving("files", GAMMA, "suite/files")
-        .part_of("suite")
         .deprecated("old", BETA, "old-b")
         .copy("Retired")
         .build()
@@ -403,8 +396,8 @@ async fn browsing_checks_serving_rows_against_their_source() {
     assert!(connectors.inspect(&user(), &app("suite")).await.is_err());
 }
 
-/// Holders: only sources with a row of the app (and its parent's source
-/// app) that registered the capability are asked.
+/// Holders: only sources with a row of the app that registered the
+/// capability are asked, for its source apps.
 #[tokio::test]
 async fn holders_ask_only_sources_with_a_row_and_the_capability() {
     let world = world();
@@ -414,14 +407,14 @@ async fn holders_ask_only_sources_with_a_row_and_the_capability() {
     *world.gamma.holders.lock().unwrap() = vec![user()];
     let connectors = world.connectors(catalog());
     let actor = Actor::Sync {
-        integration: app("files"),
+        integration: app("suite"),
     };
 
     let holders = connectors
-        .holders(&app("files"), actor.clone())
+        .holders(&app("suite"), actor.clone())
         .await
         .unwrap();
-    assert_eq!(world.gamma.calls(), vec!["holders suite,suite/files"]);
+    assert_eq!(world.gamma.calls(), vec!["holders suite"]);
     assert_eq!(holders.len(), 1);
     assert_eq!(holders[0].app(), &app("suite"));
     assert_eq!(holders[0].actor(), &actor);
@@ -589,17 +582,15 @@ async fn changes_reach_every_holder() {
     ));
 }
 
-/// Beta retired: `one` serves on alpha, `suite` on gamma with its `files`
-/// endpoint, `gone` nowhere; beta keeps a deprecated row of each.
+/// Beta retired: `one` serves on alpha, `suite` on gamma, `gone` nowhere;
+/// beta keeps a deprecated row of `one` and `gone`, and none of `files-b`,
+/// whose rows are gone (a legacy product of `suite`).
 fn retired_catalog() -> CatalogTable {
     CatalogFixture::default()
         .source(BETA, ServingStatus::Deprecated, None)
         .serving("one", ALPHA, "one-a")
         .deprecated("one", BETA, "one-b")
         .serving("suite", GAMMA, "suite")
-        .serving("files", GAMMA, "suite/files")
-        .part_of("suite")
-        .deprecated("files", BETA, "files-b")
         .deprecated("gone", BETA, "gone-b")
         .named("gone", "Gone App", None)
         .build()
@@ -609,12 +600,21 @@ fn retired_world() -> World {
     let world = World::new();
     world.alpha.listing(&["one-a"]);
     world.beta.listing(&["one-b", "files-b", "gone-b"]);
-    world.gamma.listing(&["suite", "suite/files"]);
-    for (slug, source_app) in [("one", "one-b"), ("files", "files-b"), ("gone", "gone-b")] {
+    world.gamma.listing(&["suite"]);
+    for (slug, source_app) in [("one", "one-b"), ("gone", "gone-b")] {
         world
             .beta
             .holding(user(), connection(slug, app_key(slug), &[source_app]));
     }
+    // Its store records the integration a connection whose rows are gone
+    // is to.
+    world.beta.holding(
+        user(),
+        SourceConnection {
+            integration: Some(app("suite")),
+            ..connection("files", app_key("files"), &["files-b"])
+        },
+    );
     world
 }
 
@@ -649,8 +649,8 @@ async fn a_retired_sources_connections_are_invisible() {
 }
 
 /// The apps held at a retired source are listed by the integration to
-/// connect (an endpoint as its parent), connectable where something serves
-/// them, by name.
+/// connect (a connection whose rows are gone as the integration its store
+/// records), connectable where something serves them, by name.
 #[tokio::test]
 async fn previous_apps_are_listed_by_the_integration_to_connect() {
     let world = retired_world();

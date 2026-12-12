@@ -65,15 +65,6 @@ impl CatalogFixture {
         self.row(integration, source, source_app, ServingStatus::Deprecated)
     }
 
-    /// With the last row added made an endpoint of `parent`.
-    #[must_use]
-    pub fn part_of(mut self, parent: &str) -> Self {
-        if let Some(row) = self.rows.pop() {
-            self.rows.push(row.part_of(id(parent)));
-        }
-        self
-    }
-
     /// With the last row added saying `copy` to users.
     #[must_use]
     pub fn copy(mut self, copy: &str) -> Self {

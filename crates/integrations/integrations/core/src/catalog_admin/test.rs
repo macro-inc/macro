@@ -217,16 +217,9 @@ fn target(source: SourceId, source_app_id: &str) -> MoveTarget {
     MoveTarget {
         source,
         source_app: source_app(source_app_id),
-        part_of: None,
         endpoints: BTreeMap::new(),
         user_copy: None,
     }
-}
-
-fn drive(status: ServingStatus) -> IntegrationRow {
-    IntegrationRow::healthy(app("google_drive"), HOSTED, source_app("google/drive"))
-        .part_of(app("google"))
-        .with_status(status)
 }
 
 #[test]
@@ -416,95 +409,28 @@ fn a_degraded_row_may_keep_serving() {
 }
 
 #[test]
-fn a_product_serves_only_while_its_parent_does() {
-    let (admin, writer) = admin(vec![
-        row("google", HOSTED).with_status(ServingStatus::Deprecating),
-        drive(ServingStatus::Deprecating),
-    ]);
+fn a_row_of_a_legacy_product_is_refused() {
+    let (admin, writer) = admin(vec![row("google", HOSTED)]);
+    let drive = IntegrationRow::healthy(app("google_drive"), HOSTED, source_app("google/drive"));
 
-    let error = block_on(admin.put_rows(vec![drive(ServingStatus::Healthy)], &note())).unwrap_err();
+    let error = block_on(admin.put_rows(vec![drive], &note())).unwrap_err();
     assert!(
-        matches!(error, CatalogAdminError::PartOfNotServing { .. }),
+        matches!(&error, CatalogAdminError::LegacyProduct { integration, integration_id }
+            if *integration == app("google_drive") && integration_id == "google"),
         "{error:?}"
     );
 
-    // Parent and product in one change, parent first.
-    block_on(admin.put_rows(
-        vec![row("google", HOSTED), drive(ServingStatus::Healthy)],
-        &note(),
-    ))
-    .unwrap();
-    assert_eq!(written(&writer).len(), 1);
-}
-
-#[test]
-fn deprecating_a_parent_under_a_serving_product_is_refused() {
-    let (admin, writer) = admin(vec![row("google", HOSTED), drive(ServingStatus::Healthy)]);
-
-    let error = block_on(admin.put_rows(
-        vec![row("google", HOSTED).with_status(ServingStatus::Deprecating)],
+    let error = block_on(admin.move_integration(
+        &app("microsoft_excel"),
+        target(HOSTED, "microsoft/excel"),
         &note(),
     ))
     .unwrap_err();
-
     assert!(
-        matches!(&error, CatalogAdminError::PartOfNotServing { integration, .. } if *integration == app("google_drive")),
+        matches!(error, CatalogAdminError::LegacyProduct { .. }),
         "{error:?}"
     );
     assert!(written(&writer).is_empty());
-}
-
-#[test]
-fn a_product_of_a_product_is_refused() {
-    let (admin, writer) = admin(vec![row("google", HOSTED), drive(ServingStatus::Healthy)]);
-    let docs = IntegrationRow::healthy(app("google_docs"), HOSTED, source_app("google/docs"))
-        .part_of(app("google_drive"));
-
-    let error = block_on(admin.put_rows(vec![docs], &note())).unwrap_err();
-
-    assert!(
-        matches!(error, CatalogAdminError::NestedPartOf { .. }),
-        "{error:?}"
-    );
-    assert!(written(&writer).is_empty());
-}
-
-#[test]
-fn a_product_of_an_integration_with_no_row_on_its_source_is_refused() {
-    let (admin, writer) = admin(vec![]);
-
-    let error = block_on(admin.put_rows(vec![drive(ServingStatus::Healthy)], &note())).unwrap_err();
-
-    assert!(
-        matches!(
-            error,
-            CatalogAdminError::Invalid(CatalogInvalid::PartOfMissing { .. })
-        ),
-        "{error:?}"
-    );
-    assert!(written(&writer).is_empty());
-}
-
-#[test]
-fn a_move_keeps_the_target_part_of() {
-    let (admin, writer) = admin(vec![
-        row("google", HOSTED),
-        IntegrationRow::healthy(app("google_drive"), BROKER, source_app("linear"))
-            .with_status(ServingStatus::Deprecating),
-    ]);
-
-    block_on(admin.move_integration(
-        &app("google_drive"),
-        MoveTarget {
-            part_of: Some(app("google")),
-            ..target(HOSTED, "google/drive")
-        },
-        &note(),
-    ))
-    .unwrap();
-
-    let rows = only_rows(&writer);
-    assert_eq!(rows.last().unwrap().part_of, Some(app("google")));
 }
 
 #[test]
@@ -543,7 +469,7 @@ fn what_a_row_provides_follows_its_renames() {
         [endpoint("api"), endpoint("drive")],
         crate::serving::fixture::icon("drive"),
     );
-    let mut row = drive(ServingStatus::Healthy);
+    let mut row = IntegrationRow::healthy(app("google"), HOSTED, source_app("google/drive"));
 
     assert_eq!(
         provided(&row, Some(&listed)),
@@ -638,16 +564,16 @@ fn an_app_needs_a_name_and_a_note() {
 }
 
 #[test]
-fn a_product_is_never_named() {
-    let (admin, writer) = admin(vec![row("google", HOSTED), drive(ServingStatus::Healthy)]);
+fn a_legacy_product_is_never_named() {
+    let (admin, writer) = admin(vec![row("google", HOSTED)]);
 
     let refused = block_on(admin.put_app(&app("google_drive"), names("Drive", None), &note()));
 
     assert!(
         matches!(
             &refused,
-            Err(CatalogAdminError::AppIsPartOf { integration, part_of })
-                if *integration == app("google_drive") && *part_of == app("google")
+            Err(CatalogAdminError::LegacyProduct { integration, integration_id })
+                if *integration == app("google_drive") && integration_id == "google"
         ),
         "{refused:?}"
     );
@@ -668,7 +594,7 @@ fn naming_an_app_another_change_raced_is_refused_as_changed() {
 
 /// Connections reference `integration_apps`: a change putting rows for an
 /// integration the catalog names nowhere names it (by its id where its
-/// source has no name), never a product, and never one already named.
+/// source has no name), never one already named.
 #[test]
 fn putting_an_unnamed_integration_names_it() {
     let writer = Arc::new(Recorder::default());
@@ -690,7 +616,6 @@ fn putting_an_unnamed_integration_names_it() {
         vec![
             row("linear", BROKER).with_status(ServingStatus::Deprecating),
             IntegrationRow::healthy(app("google"), HOSTED, source_app("google")),
-            drive(ServingStatus::Healthy),
         ],
         &note(),
     ))

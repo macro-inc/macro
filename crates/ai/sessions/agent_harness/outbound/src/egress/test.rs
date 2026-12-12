@@ -56,13 +56,13 @@ async fn advertised(
 async fn an_agent_given_everything_is_advertised_the_owners_usable_apps() {
     let fake = FakeConnectors::new()
         .with_connection(&owner(), FakeConnection::app("linear"))
-        .with_connection(&owner(), FakeConnection::app("google_sheets"))
+        .with_connection(&owner(), FakeConnection::app("notion"))
         .with_connection(&owner(), FakeConnection::app("datadog").disabled())
         .with_connection(&owner(), FakeConnection::app("sentry").needs_reauth());
 
     let (slugs, custom) = advertised(&fake, &AgentMcpServers::OwnerConnections).await;
 
-    assert_eq!(slugs, ["google_sheets", "linear"]);
+    assert_eq!(slugs, ["linear", "notion"]);
     assert!(custom.is_empty());
 }
 

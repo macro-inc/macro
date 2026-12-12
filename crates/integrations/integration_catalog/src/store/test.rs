@@ -53,7 +53,7 @@ fn writer(pool: &PgPool) -> PgCatalogWriter {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
     // Reading checks the rules: no two serving rows of one integration, no
-    // shared source app, every parent present.
+    // shared source app.
     let table = PgCatalogStore::new(pool.clone(), ALL).read().await.unwrap();
 
     let statuses: BTreeMap<SourceId, ServingStatus> = table
@@ -167,9 +167,19 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
         .filter(|row| row.source == COMPOSIO)
         .count()
         - 1;
+    // catalog_drop_products deleted the products' rows, the seed's among
+    // them (Composio's were added after it).
+    let deleted: i64 = sqlx::query_scalar!(
+        r#"SELECT count(*) AS "n!" FROM integration_catalog_history
+           WHERE set_by = 'migration:catalog_drop_products' AND kind = 'integration'
+             AND source <> 'composio'"#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
     assert_eq!(
         usize::try_from(history).unwrap(),
-        table.rows().len() - added + ALL.len()
+        table.rows().len() - added + usize::try_from(deleted).unwrap() + ALL.len()
     );
 }
 
@@ -180,6 +190,15 @@ async fn every_app_the_repository_knows_has_its_row(pool: PgPool) {
     // since needs its row through the catalog write path.
     let table = store(&pool).read().await.unwrap();
 
+    // A legacy product's rows were deleted (catalog_drop_products).
+    let dropped: BTreeSet<String> = sqlx::query_scalar!(
+        "SELECT source_app FROM legacy_product_source_apps WHERE source = 'pipedream'"
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap()
+    .into_iter()
+    .collect();
     let snapshot: HashMap<String, serde_json::Value> = serde_json::from_str(include_str!(
         "../../../integrations/outbound/src/app_metadata/pipedream_apps.json"
     ))
@@ -187,9 +206,10 @@ async fn every_app_the_repository_knows_has_its_row(pool: PgPool) {
     let mut missing: Vec<&str> = snapshot
         .keys()
         .filter(|slug| {
-            table
-                .row_of_source_app(PIPEDREAM, &source_app(slug))
-                .is_none()
+            !dropped.contains(slug.as_str())
+                && table
+                    .row_of_source_app(PIPEDREAM, &source_app(slug))
+                    .is_none()
         })
         .map(String::as_str)
         .collect();
@@ -203,15 +223,13 @@ async fn every_app_the_repository_knows_has_its_row(pool: PgPool) {
     let slack = table.row(&app("slack"), PIPEDREAM).unwrap();
     assert_eq!(slack.source_app.as_str(), "slack_v2");
     // An old spelling of an app served today is that app.
-    for (slug, integration) in [
-        ("confluence", "confluence-mcp"),
-        ("microsoft_entra_id", "microsoft_entra-id"),
-    ] {
-        let row = table
-            .row_of_source_app(PIPEDREAM, &source_app(slug))
-            .unwrap();
-        assert_eq!(row.integration.as_str(), integration);
-    }
+    // (Entra ID's was folded onto Microsoft's legacy product, so it went
+    // with the products, and its connections are Microsoft's.)
+    let row = table
+        .row_of_source_app(PIPEDREAM, &source_app("confluence"))
+        .unwrap();
+    assert_eq!(row.integration.as_str(), "confluence-mcp");
+    assert!(dropped.contains("microsoft_entra_id"));
 
     let nango: BTreeMap<String, serde_json::Value> =
         serde_json::from_str(include_str!("../../../sources/source_nango/src/tools.json")).unwrap();
@@ -235,11 +253,13 @@ async fn every_app_the_repository_knows_has_its_row(pool: PgPool) {
         assert_eq!(row.integration.as_str(), slug);
     }
 
-    // Products are explicit rows on their provider's server, part of it.
-    let drive = table.row(&app("google_drive"), MACRO_CONNECT).unwrap();
-    assert_eq!(drive.source_app.as_str(), "google/drive");
-    assert_eq!(drive.part_of, Some(app("google")));
-    assert_eq!(table.serving(&app("google_drive")), Some(drive));
+    // Products are folded into their integrations: no row of one is left,
+    // and Connect's Google serves.
+    assert!(table.rows_of(&app("google_drive")).next().is_none());
+    assert_eq!(
+        table.serving(&app("google")).map(|row| row.source),
+        Some(MACRO_CONNECT)
+    );
 }
 
 /// A source whose own catalog lists fixed apps; the write path asks it
@@ -388,7 +408,7 @@ async fn a_new_integration_is_named_with_its_first_row(pool: PgPool) {
     .fetch_one(&pool)
     .await
     .unwrap();
-    assert_eq!(keyed.as_deref(), Some("acme_cloud"));
+    assert_eq!(keyed, "acme_cloud");
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
@@ -405,7 +425,6 @@ async fn a_move_is_one_change_with_its_history(pool: PgPool) {
             MoveTarget {
                 source: NANGO,
                 source_app: source_app("linear"),
-                part_of: None,
                 endpoints: BTreeMap::new(),
                 user_copy: Some("Reconnect Linear to keep it working.".to_owned()),
             },
@@ -497,42 +516,18 @@ async fn the_index_refuses_a_second_serving_row(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn a_product_and_its_parent_are_written_in_one_change(pool: PgPool) {
-    // The parent is inserted in the same change as the row part of it: the
-    // database checks `part_of` at commit.
-    writer(&pool)
+async fn a_row_of_an_integration_with_no_app_is_refused(pool: PgPool) {
+    // Every row's integration is in integration_apps: the write path adds
+    // the app in the same change; a row without one is refused, whole.
+    let refused = writer(&pool)
         .write(
             rows_change(vec![
-                IntegrationRow::healthy(app("acme_drive"), NANGO, source_app("acme/drive"))
-                    .with_status(ServingStatus::Deprecating)
-                    .part_of(app("acme")),
                 IntegrationRow::healthy(app("acme"), NANGO, source_app("acme"))
                     .with_status(ServingStatus::Deprecating),
             ]),
             None,
             "operator@test",
-            "a product",
-        )
-        .await
-        .unwrap();
-
-    let table = store(&pool).read().await.unwrap();
-    assert_eq!(
-        table.row(&app("acme_drive"), NANGO).unwrap().part_of,
-        Some(app("acme"))
-    );
-
-    // A parent with no row on the source is refused, whole.
-    let refused = writer(&pool)
-        .write(
-            rows_change(vec![
-                IntegrationRow::healthy(app("other_drive"), NANGO, source_app("other/drive"))
-                    .with_status(ServingStatus::Deprecating)
-                    .part_of(app("other")),
-            ]),
-            None,
-            "operator@test",
-            "an orphan",
+            "no app",
         )
         .await;
     assert!(refused.is_err());
@@ -541,7 +536,7 @@ async fn a_product_and_its_parent_are_written_in_one_change(pool: PgPool) {
             .read()
             .await
             .unwrap()
-            .row(&app("other_drive"), NANGO)
+            .row(&app("acme"), NANGO)
             .is_none()
     );
 }
@@ -751,14 +746,9 @@ async fn every_integration_but_a_product_has_its_name(pool: PgPool) {
 
     let unnamed: Vec<&ConnectorId> = table
         .integrations()
-        .filter(|integration| {
-            (table.part_of(integration).is_none()) == table.app(integration).is_none()
-        })
+        .filter(|integration| table.app(integration).is_none())
         .collect();
-    assert!(
-        unnamed.is_empty(),
-        "products named, or integrations unnamed: {unnamed:?}"
-    );
+    assert!(unnamed.is_empty(), "integrations unnamed: {unnamed:?}");
     for product in [
         "google_docs",
         "google_drive",

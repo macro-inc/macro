@@ -12,7 +12,7 @@ pub use crate::served::Actor;
 
 use crate::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectRedirect, ConnectStep,
-    ConnectingFor, ConnectorKey, ServerAuth, ServerUrl, StaticServerAuth, Upstream,
+    ConnectingFor, ConnectorId, ConnectorKey, ServerAuth, ServerUrl, StaticServerAuth, Upstream,
     VendorRevocation,
 };
 use crate::ports::GrantState;
@@ -217,6 +217,11 @@ pub struct SourceConnection<S> {
     /// The source apps it connects, by the source's ids; none for a server
     /// added by URL.
     pub apps: Vec<SourceAppId>,
+    /// The integration its store records it under, where the source reads
+    /// one: what it counts for, needing to be made again, when no catalog
+    /// row backs any of its source apps (a deprecated source's connection
+    /// to a legacy product, whose rows are gone).
+    pub integration: Option<ConnectorId>,
     /// The display name.
     pub name: String,
     /// Its own icon, for a connection that is to no app: a server added by
@@ -243,6 +248,7 @@ impl<S> Clone for SourceConnection<S> {
             id: self.id.clone(),
             key: self.key.clone(),
             apps: self.apps.clone(),
+            integration: self.integration.clone(),
             name: self.name.clone(),
             icon: self.icon.clone(),
             enabled: self.enabled,

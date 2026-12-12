@@ -8,8 +8,9 @@
 //! serves, each with its down migration, and the split of the catalog into
 //! integration_sources and integration_apps, which code from before it still
 //! reads and writes through the view `integrations`. Then the connection
-//! stores keyed by integration, which code from before it still writes, and
-//! Macro Connect's Microsoft no longer offered.
+//! stores keyed by integration, which code from before it still writes,
+//! Macro Connect's Microsoft no longer offered, and the catalog without
+//! products.
 //!
 //! The tests of the migrations before the split query `integrations` while it
 //! is still the table; the checked macros see today's schema, where it is a
@@ -42,6 +43,9 @@ const CONNECTION_KEYS: i64 = 20261211233119;
 /// `catalog_macro_connect_microsoft_not_offered`, which stops Macro
 /// Connect's Microsoft and its products.
 const MICROSOFT_OFF: i64 = 20261211235428;
+/// `catalog_drop_products`, which deletes the products' rows, re-keys their
+/// connections to their integrations and makes every key NOT NULL.
+const DROP_PRODUCTS: i64 = 20261212003338;
 const MIGRATION: &str = include_str!(
     "../../../macro_db_client/migrations/20261210231201_create_integration_catalog.sql"
 );
@@ -589,10 +593,17 @@ async fn composio_then_serves_meta_ads(pool: PgPool) {
 }
 
 /// Then Composio's Slack row names the `slackbot` toolkit, recorded, with
-/// every status as before; the down migration puts `slack` back.
+/// every status as before; the down migration puts `slack` back. Over a
+/// fresh database, whose Composio Slack row names the `slack` toolkit as
+/// dev's and prod's did (the production-shaped connections of
+/// `before_the_catalog` hold Composio's `slack_v2`, which the seed names it
+/// by instead).
 #[sqlx::test(migrations = false)]
 async fn composio_slack_then_names_slackbot(pool: PgPool) {
-    before_the_catalog(&pool).await;
+    sqlx::raw_sql(EMPTY_PUBLIC_SCHEMA)
+        .execute(&pool)
+        .await
+        .unwrap();
     migrator_before(SLACKBOT).run(&pool).await.unwrap();
     sqlx::raw_sql(include_str!("catalog_slackbot_before.sql"))
         .execute(&pool)
@@ -721,4 +732,51 @@ async fn macro_connect_microsoft_is_then_not_offered(pool: PgPool) {
         .unwrap();
 
     through.run(&pool).await.unwrap();
+}
+
+/// Over production-shaped connections, dropping the products deletes every
+/// product row (recorded), keys every connection (a product's by its
+/// integration, a key nothing names by an app of its own) NOT NULL, keeps
+/// code from before it writing connections and the catalog (the trigger
+/// names a product's integration) while refusing a product row; the down
+/// migration restores the rows and the keys, and it runs again.
+#[sqlx::test(migrations = false)]
+async fn the_catalog_drops_its_products(pool: PgPool) {
+    before_the_catalog(&pool).await;
+    migrator_before(CONNECTION_KEYS).run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("connection_keys_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    migrator_before(DROP_PRODUCTS).run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_drop_products_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let through = migrator_through(DROP_PRODUCTS);
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_drop_products_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let mut transaction = pool.begin().await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_drop_products_old_code.sql"))
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    transaction.rollback().await.unwrap();
+
+    through.undo(&pool, DROP_PRODUCTS - 1).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_drop_products_reverted.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_drop_products_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
 }

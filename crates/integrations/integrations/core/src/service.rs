@@ -351,11 +351,9 @@ impl<Server> Snapshot<Server> {
 struct Placed<'a, Server: Send + Sync + 'static> {
     /// The source of its serving row.
     registered: &'a Registered<Server>,
-    /// The source app connected there: the row's own, or for an endpoint of
-    /// another integration, that integration's.
+    /// The source app connected there.
     source_app: SourceAppId,
-    /// The integration the new connection is to: the app, or the one it is
-    /// an endpoint of.
+    /// The integration the new connection is to.
     integration: ConnectorId,
 }
 
@@ -414,9 +412,9 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
     }
 
     /// The sources whose connections can count for `sought`: those with a
-    /// row of the app (an endpoint's parent has a row on the same source),
-    /// or the server directory for servers; every source for `None`. A
-    /// retired source's connections never count, so it is never read.
+    /// row of the app, or the server directory for servers; every source
+    /// for `None`. A retired source's connections never count, so it is
+    /// never read.
     fn reads(
         &self,
         table: &CatalogTable,
@@ -563,17 +561,10 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         let unknown = || ConnectorsError::UnknownApp(app.clone());
         let row = table.serving(app).ok_or_else(unknown)?;
         let registered = self.inner.sources.get(row.source).ok_or_else(unknown)?;
-        let (integration, source_app) = match &row.part_of {
-            None => (row.integration.clone(), row.source_app.clone()),
-            Some(parent) => {
-                let parent_row = table.row(parent, row.source).ok_or_else(unknown)?;
-                (parent.clone(), parent_row.source_app.clone())
-            }
-        };
         Ok(Placed {
             registered,
-            source_app,
-            integration,
+            source_app: row.source_app.clone(),
+            integration: row.integration.clone(),
         })
     }
 
@@ -652,7 +643,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         // this for every holder of its app.
         let snapshot = self.snapshot(user, Some(Sought::App(app)), outage).await?;
         let api = snapshot.resolve(user, actor).api;
-        Ok(resolve::api_access(api, app, snapshot.table.part_of(app)))
+        Ok(resolve::api_access(api, app))
     }
 
     /// The user's listing, as [`ConnectionManagementService::list`] answers.
@@ -844,7 +835,6 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                 .map(|icon| icon.as_str().to_owned())
                 .or_else(|| listed.map(SourceApp::shown_icon)),
             categories: listed.map(|app| app.categories.clone()).unwrap_or_default(),
-            products: listed.map(|app| app.products.clone()).unwrap_or_default(),
             surfaces: listed.map(|app| app.surfaces(info.api)),
             availability,
             notices,
@@ -875,7 +865,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
     /// Every catalog entry, by name, and whether a source's catalog could
     /// not be read (its served apps left out). A serving row its source
     /// does not list now is not offered (counted, and logged at most once
-    /// a minute); an endpoint of another integration is never listed alone.
+    /// a minute).
     async fn browse(&self) -> Result<(Vec<CatalogApp>, bool)> {
         let table = self.table().await?;
         let sources: BTreeSet<SourceId> = table.rows().iter().map(|row| row.source).collect();
@@ -892,9 +882,6 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                 }
                 Offer::NotOffered { row, notice } => (row, Availability::Unavailable, vec![notice]),
             };
-            if row.part_of.is_some() {
-                continue;
-            }
             let Some(info) = self.info(row.source) else {
                 not_listed += 1;
                 continue;
@@ -1077,21 +1064,15 @@ impl<Runtime: McpRuntime> ApiConnectionsService for Connectors<Runtime> {
         // Every source's holders are only candidates: each user's own
         // resolution decides whether their counted connection gives API.
         // Each source with a row of the app that registered holders is
-        // asked for its source apps (an endpoint's parent's too, whose
-        // connection serves it). Rows are complete, so no other source holds
-        // a connection that could count.
+        // asked for its source apps. Rows are complete, so no other source
+        // holds a connection that could count.
         let table = self.table().await?;
         let mut asked: BTreeMap<SourceId, BTreeSet<SourceAppId>> = BTreeMap::new();
         for row in table.rows_of(app) {
-            let apps = asked.entry(row.source).or_default();
-            apps.insert(row.source_app.clone());
-            if let Some(parent) = row
-                .part_of
-                .as_ref()
-                .and_then(|parent| table.row(parent, row.source))
-            {
-                apps.insert(parent.source_app.clone());
-            }
+            asked
+                .entry(row.source)
+                .or_default()
+                .insert(row.source_app.clone());
         }
         let listings = futures::future::join_all(asked.into_iter().filter_map(|(id, apps)| {
             let holders = self.inner.sources.get(id)?.holders_capability()?;
@@ -1516,9 +1497,10 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         let table = self.table().await?;
         let held = self.retired_held(user, &table).await?;
 
-        // Each app a retired connection was to, as the integration a user
-        // connects to reach it, with every handle holding it and the row it
-        // was held through (its icon when nothing serves it now).
+        // Each app a retired connection was to (the integration its store
+        // records where its row is gone: a legacy product's), with every
+        // handle holding it and the row it was held through (its icon when
+        // nothing serves it now).
         let mut lost: BTreeMap<ConnectorId, (BTreeSet<(SourceId, ConnectorKey)>, IntegrationRow)> =
             BTreeMap::new();
         for held in &held {
@@ -1526,9 +1508,8 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
                 let (ConnectorKey::App(app), Some(row)) = (key, row) else {
                     continue;
                 };
-                let app = table.connected_through(&app).clone();
                 lost.entry(app)
-                    .or_insert_with(|| (BTreeSet::new(), row.clone()))
+                    .or_insert_with(|| (BTreeSet::new(), row.into_owned()))
                     .0
                     .insert((held.source, held.connection.key.clone()));
             }
@@ -1588,7 +1569,7 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
                 });
                 let named = table.app(&app);
                 let shown = serving.and_then(lookup).or_else(|| {
-                    // The held row names the app itself, not an endpoint.
+                    // The held row names the app itself.
                     (held_row.integration == app)
                         .then(|| lookup(&held_row))
                         .flatten()

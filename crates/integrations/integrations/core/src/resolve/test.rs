@@ -337,14 +337,11 @@ fn ties_go_to_the_serving_row_then_the_most_usable_then_the_id() {
     }
 }
 
-/// API access comes from the counted connection only, for an app; an
-/// endpoint of another integration gets its parent's.
+/// API access comes from the counted connection only, for an app.
 #[test]
-fn api_access_comes_from_the_counted_connection_or_the_parent() {
+fn api_access_comes_from_the_counted_connection() {
     let table = CatalogFixture::default()
         .serving("suite", ALPHA, "suite")
-        .serving("suite_files", ALPHA, "suite/files")
-        .part_of("suite")
         .serving("solo", BETA, "solo")
         .build();
     let url = "https://mcp.example.com/mcp";
@@ -362,63 +359,99 @@ fn api_access_comes_from_the_counted_connection_or_the_parent() {
         ],
     );
 
-    let suite = api_access(resolution.api.clone(), &app("suite"), None);
+    let suite = api_access(resolution.api.clone(), &app("suite"));
     assert_eq!(suite.map(|handle| handle.app().clone()), Some(app("suite")));
-    let files = api_access(
-        resolution.api.clone(),
-        &app("suite_files"),
-        table.part_of(&app("suite_files")),
-    );
-    assert_eq!(files.map(|handle| handle.app().clone()), Some(app("suite")));
-    assert!(api_access(resolution.api.clone(), &app("solo"), None).is_none());
+    assert!(api_access(resolution.api.clone(), &app("solo")).is_none());
     // A server added by URL never gives API access.
     assert_eq!(resolution.api.len(), 1);
 }
 
-/// Connecting a product connects its parent, so a product with no
-/// connection of its own stands where the parent's connection at its source
-/// does: connected with it, and named after it. A parent held at another
-/// source does not serve the product, and nothing else changes: the
-/// product gets no handle of its own.
+/// A legacy product id (`google_drive`) stands where its integration's
+/// connection does: connected with it and named after it, with no handle of
+/// its own.
 #[test]
-fn a_product_stands_with_its_parents_connection_at_its_source() {
+fn a_legacy_product_id_stands_with_its_integration() {
     let table = CatalogFixture::default()
-        .serving("suite", ALPHA, "suite")
-        .serving("suite_files", ALPHA, "suite/files")
-        .part_of("suite")
-        .serving("other", ALPHA, "other")
-        .deprecating("other", BETA, "other-b")
-        .serving("other_files", BETA, "other/files")
-        .part_of("other")
+        .serving("google", ALPHA, "google")
         .build();
     let resolution = run(
         &table,
-        vec![
-            at(ALPHA, connection("Suite", app_key("suite"), &["suite"])),
-            at(ALPHA, connection("Other", app_key("other"), &["other"])),
-        ],
-    );
-    let files = ConnectorKey::App(app("suite_files"));
-
-    assert_eq!(resolution.mcp.status(&files), Status::Connected);
-    assert_eq!(resolution.mcp.connected_name(&files), Some("Suite"));
-    assert!(handle_name(&resolution, &files).is_none());
-    let other_files = ConnectorKey::App(app("other_files"));
-    assert_eq!(resolution.mcp.status(&other_files), Status::NotConnected);
-    assert_eq!(resolution.mcp.connected_name(&other_files), None);
-
-    let off = run(
-        &table,
         vec![at(
             ALPHA,
-            SourceConnection {
-                enabled: false,
-                ..connection("Suite", app_key("suite"), &["suite"])
-            },
+            connection("Google", app_key("google"), &["google"]),
         )],
     );
-    assert_eq!(off.mcp.status(&files), Status::Disabled);
-    assert_eq!(off.mcp.connected_name(&files), None);
+    let drive = ConnectorKey::App(app("google_drive"));
+
+    assert_eq!(resolution.mcp.status(&drive), Status::Connected);
+    assert_eq!(resolution.mcp.connected_name(&drive), Some("Google"));
+    assert!(handle_name(&resolution, &drive).is_none());
+    assert_eq!(
+        resolution
+            .mcp
+            .status(&ConnectorKey::App(app("microsoft_excel"))),
+        Status::NotConnected
+    );
+}
+
+/// A connection none of whose source apps has a row any more (a deprecated
+/// source's connection to a legacy product, whose rows were deleted) counts
+/// for the integration its store records, needing to be made again: it is
+/// never dialed, never beats a connection through a row, and does not
+/// count when its store records nothing.
+#[test]
+fn a_connection_whose_rows_are_gone_counts_for_its_integration_as_must_reconnect() {
+    let table = CatalogFixture::default()
+        .serving("google", ALPHA, "google")
+        .deprecated("slack", BETA, "slack_v2")
+        .build();
+    let orphan = |name: &str| SourceConnection {
+        integration: Some(app("google")),
+        ..connection(name, app_key("google_drive"), &["google_drive"])
+    };
+
+    let alone = run(&table, vec![at(BETA, orphan("Drive"))]);
+    let google = app_key("google");
+    let resolved = alone
+        .mcp
+        .resolved()
+        .iter()
+        .find(|resolved| resolved.key == google)
+        .expect("the connection counts for google");
+    assert_eq!(resolved.status, Status::NeedsReauth);
+    assert!(handle_name(&alone, &google).is_none());
+    assert!(alone.api.is_empty());
+    let through = alone.through.get(&google).unwrap();
+    assert_eq!(through.source, BETA);
+    let row = through.row.as_ref().unwrap();
+    assert!(table.must_reconnect(row));
+    assert_eq!(
+        table.notices(row).first().map(|notice| notice.kind),
+        Some(crate::serving::NoticeKind::MustReconnect)
+    );
+    assert_eq!(
+        alone.mcp.status(&ConnectorKey::App(app("google_drive"))),
+        Status::NeedsReauth
+    );
+
+    let beside = run(
+        &table,
+        vec![
+            at(BETA, orphan("Drive")),
+            at(ALPHA, connection("Google", app_key("google"), &["google"])),
+        ],
+    );
+    assert_eq!(beside.mcp.status(&google), Status::Connected);
+    assert_eq!(handle_name(&beside, &google).as_deref(), Some("Google"));
+
+    let unrecorded = run(
+        &table,
+        vec![at(
+            BETA,
+            connection("Drive", app_key("google_drive"), &["google_drive"]),
+        )],
+    );
+    assert!(unrecorded.mcp.resolved().is_empty());
 }
 
 /// Every handle records its calls as made by the actor resolution was

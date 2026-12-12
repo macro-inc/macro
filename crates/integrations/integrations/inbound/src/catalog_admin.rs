@@ -128,9 +128,6 @@ pub struct IntegrationRowResponse {
     pub status: String,
     /// What users are told.
     pub user_copy: Option<String>,
-    /// The integration on the same source whose connection it is reached
-    /// through; never listed alone.
-    pub part_of: Option<String>,
     /// Macro endpoint name → the source's name.
     pub endpoints: BTreeMap<String, String>,
     /// When the status last changed.
@@ -200,10 +197,6 @@ pub struct IntegrationRowRequest {
     /// What users are told.
     #[serde(default)]
     pub user_copy: Option<String>,
-    /// The integration on the same source whose connection it is reached
-    /// through, if any.
-    #[serde(default)]
-    pub part_of: Option<String>,
     /// Macro endpoint name → the source's name, where they differ.
     #[serde(default)]
     pub endpoints: BTreeMap<String, String>,
@@ -229,10 +222,6 @@ pub struct MoveRequest {
     pub source: String,
     /// The source's id for the app.
     pub source_app: String,
-    /// The integration on the new source whose connection it is reached
-    /// through, if any.
-    #[serde(default)]
-    pub part_of: Option<String>,
     /// Macro endpoint name → the source's name, where they differ.
     #[serde(default)]
     pub endpoints: BTreeMap<String, String>,
@@ -287,9 +276,7 @@ impl IntoResponse for CatalogHttpError {
             ) => StatusCode::UNPROCESSABLE_ENTITY,
             Self::Admin(
                 CatalogAdminError::MissingEndpoints { .. }
-                | CatalogAdminError::NestedPartOf { .. }
-                | CatalogAdminError::PartOfNotServing { .. }
-                | CatalogAdminError::AppIsPartOf { .. }
+                | CatalogAdminError::LegacyProduct { .. }
                 | CatalogAdminError::Invalid(_)
                 | CatalogAdminError::Changed,
             ) => StatusCode::CONFLICT,
@@ -323,10 +310,6 @@ where
 
 fn integration_id(value: &str) -> Result<ConnectorId, CatalogHttpError> {
     ConnectorId::parse(value).map_err(|error| CatalogHttpError::Invalid(error.to_string()))
-}
-
-fn part_of(value: Option<&str>) -> Result<Option<ConnectorId>, CatalogHttpError> {
-    value.map(integration_id).transpose()
 }
 
 fn source_app(value: &str) -> Result<SourceAppId, CatalogHttpError> {
@@ -375,7 +358,6 @@ impl From<&IntegrationRow> for IntegrationRowResponse {
             source_app: row.source_app.to_string(),
             status: row.status.to_string(),
             user_copy: row.user_copy.clone(),
-            part_of: row.part_of.as_ref().map(ToString::to_string),
             endpoints: row
                 .endpoints
                 .iter()
@@ -464,7 +446,6 @@ async fn put_integrations<Auth: MacroAuthorizationService>(
                 source_app: source_app(&row.source_app)?,
                 status: parse(&row.status)?,
                 user_copy: row.user_copy,
-                part_of: part_of(row.part_of.as_deref())?,
                 endpoints: endpoints(row.endpoints)?,
                 // The writer keeps or sets both.
                 status_since: Utc::now(),
@@ -492,7 +473,6 @@ async fn move_integration<Auth: MacroAuthorizationService>(
     let target = MoveTarget {
         source: state.admin.source(&request.source)?,
         source_app: source_app(&request.source_app)?,
-        part_of: part_of(request.part_of.as_deref())?,
         endpoints: endpoints(request.endpoints)?,
         user_copy: request.user_copy,
     };

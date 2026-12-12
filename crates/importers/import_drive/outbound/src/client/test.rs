@@ -718,16 +718,3 @@ async fn drive_is_read_through_the_connectors_google() {
                 .starts_with("https://www.googleapis.com/drive/v3/files")
     }));
 }
-
-#[tokio::test]
-async fn a_drive_connection_beside_the_connectors_google_is_not_connected() {
-    let fake = google_on_the_connector(FakeConnectors::new())
-        .with_connection(&user(), FakeConnection::app(DRIVE_APP));
-    let drive = connections(Arc::new(fake.build()));
-
-    assert!(!drive.connected(&user()).await.unwrap());
-    assert!(matches!(
-        drive.inventory(&user(), "job", &|_| {}).await,
-        Err(DriveError::NotConnected)
-    ));
-}

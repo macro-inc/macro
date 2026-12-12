@@ -264,6 +264,7 @@ fn is_not_found(error: &Report) -> bool {
 async fn hold(pool: &PgPool, slug: &str, account: &str) {
     ComposioRepo::new(pool.clone())
         .upsert(&ComposioRow {
+            integration_id: None,
             user: user(),
             app_slug: slug.to_owned(),
             server_name: slug.to_owned(),
@@ -1015,6 +1016,7 @@ async fn a_row_under_macros_app_id_counts_for_its_toolkit(pool: PgPool) {
 async fn a_row_under_a_retired_auth_config_provides_nothing(pool: PgPool) {
     ComposioRepo::new(pool.clone())
         .upsert(&ComposioRow {
+            integration_id: None,
             user: user(),
             app_slug: "notion".to_owned(),
             server_name: "notion".to_owned(),

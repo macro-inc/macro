@@ -140,7 +140,7 @@ async fn load_tables(
     .map_err(Report::new)?;
     let rows = sqlx::query!(
         r#"SELECT integration_id, source, source_app, status::text AS "status!", user_copy,
-                  part_of, endpoints, status_since, status_set_by
+                  endpoints, status_since, status_set_by
            FROM integration_sources ORDER BY integration_id, source"#
     )
     .fetch_all(&mut *connection)
@@ -206,7 +206,6 @@ async fn load_tables(
                     source_app: row.source_app,
                     status: row.status,
                     user_copy: row.user_copy,
-                    part_of: row.part_of,
                     endpoints: row.endpoints,
                     status_since: row.status_since,
                     status_set_by: row.status_set_by,
@@ -251,7 +250,6 @@ struct DbRow {
     source_app: String,
     status: String,
     user_copy: Option<String>,
-    part_of: Option<String>,
     endpoints: serde_json::Value,
     status_since: DateTime<Utc>,
     status_set_by: String,
@@ -278,12 +276,6 @@ fn integration_row(source: SourceId, row: DbRow) -> Result<IntegrationRow, Repor
         source_app: SourceAppId::parse(&row.source_app).map_err(Report::new)?,
         status: row.status.parse().map_err(Report::new)?,
         user_copy: row.user_copy,
-        part_of: row
-            .part_of
-            .as_deref()
-            .map(ConnectorId::parse)
-            .transpose()
-            .map_err(Report::new)?,
         endpoints,
         status_since: row.status_since,
         status_set_by: row.status_set_by,
@@ -460,13 +452,12 @@ async fn write_rows(
 
         let after = sqlx::query_scalar!(
             r#"INSERT INTO integration_sources
-                   (integration_id, source, source_app, status, user_copy, part_of, endpoints, status_set_by)
-               VALUES ($1, $2, $3, $4::text::serving_status, $5, $6, $7, $8)
+                   (integration_id, source, source_app, status, user_copy, endpoints, status_set_by)
+               VALUES ($1, $2, $3, $4::text::serving_status, $5, $6, $7)
                ON CONFLICT (integration_id, source) DO UPDATE SET
                    source_app = EXCLUDED.source_app,
                    status = EXCLUDED.status,
                    user_copy = EXCLUDED.user_copy,
-                   part_of = EXCLUDED.part_of,
                    endpoints = EXCLUDED.endpoints,
                    status_since = CASE WHEN integration_sources.status = EXCLUDED.status
                                        THEN integration_sources.status_since ELSE now() END,
@@ -478,7 +469,6 @@ async fn write_rows(
             row.source_app.as_str(),
             row.status.as_str(),
             row.user_copy,
-            row.part_of.as_ref().map(ConnectorId::as_str),
             endpoints,
             set_by,
         )

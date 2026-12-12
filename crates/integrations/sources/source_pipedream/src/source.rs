@@ -139,6 +139,7 @@ impl PipedreamSource {
         let unavailable = Arc::new(Unavailable { by });
 
         Ok(SourceConnection {
+            integration: integrations_core::models::ConnectorId::parse(&row.integration_id).ok(),
             id: ConnectionRef::new(row.account_id),
             key,
             apps,

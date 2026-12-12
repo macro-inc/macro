@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT user_id, app_slug, server_name, auth_config_id, connected_account_id, enabled\n            FROM composio_connections\n            WHERE user_id = $1\n            ORDER BY app_slug\n            ",
+  "query": "\n            SELECT user_id, app_slug, integration_id, server_name, auth_config_id,\n                   connected_account_id, enabled\n            FROM composio_connections\n            WHERE user_id = $1\n            ORDER BY app_slug\n            ",
   "describe": {
     "columns": [
       {
@@ -15,21 +15,26 @@
       },
       {
         "ordinal": 2,
-        "name": "server_name",
+        "name": "integration_id",
         "type_info": "Text"
       },
       {
         "ordinal": 3,
-        "name": "auth_config_id",
+        "name": "server_name",
         "type_info": "Text"
       },
       {
         "ordinal": 4,
-        "name": "connected_account_id",
+        "name": "auth_config_id",
         "type_info": "Text"
       },
       {
         "ordinal": 5,
+        "name": "connected_account_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
         "name": "enabled",
         "type_info": "Bool"
       }
@@ -45,8 +50,9 @@
       false,
       false,
       false,
+      false,
       false
     ]
   },
-  "hash": "12246636c4779aed9f1161e2ba26d85cfcf2db4a2f155457c46d7a8ce8c00306"
+  "hash": "38feccc775825ad0f54d2c29c39e78c3478141921737db2a5d2594e057d4892e"
 }

@@ -5003,7 +5003,7 @@
             "items": {
               "type": "string"
             },
-            "description": "The products a grant through it reaches, by display name, when it\nis several: the connector's Google is Drive, Docs and Sheets. Empty\nfor an app that is one product."
+            "description": "Always empty: products are folded into their integrations, which\nsay what they reach in `description`. Kept for clients that read it."
           },
           "slug": {
             "type": "string",

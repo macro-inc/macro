@@ -232,27 +232,29 @@ async fn an_app_nothing_serves_is_not_connectable() {
 }
 
 #[tokio::test]
-async fn a_product_is_reached_through_its_providers_connection() {
+async fn a_providers_endpoints_are_reached_through_its_one_connection() {
     let connectors = FakeConnectors::new()
         .with_connector_provider("google", true, &["drive", "gmail"])
         .with_connection(&user(), FakeConnection::app("google"))
         .build();
 
-    let drive = connectors
-        .connection(&user(), &app("google_drive"), Actor::User)
+    let google = connectors
+        .connection(&user(), &app("google"), Actor::User)
         .await
         .unwrap();
-    assert!(drive.is_some());
+    assert!(google.is_some());
     let holders = connectors
         .holders(
-            &app("google_drive"),
+            &app("google"),
             Actor::Sync {
-                integration: app("google_drive"),
+                integration: app("google"),
             },
         )
         .await
         .unwrap();
     assert_eq!(holders.len(), 1);
+    // No product of it is in the catalog.
+    assert!(!connectors.connectable(&app("google_drive")).await.unwrap());
 }
 
 #[tokio::test]

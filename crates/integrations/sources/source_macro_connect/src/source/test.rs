@@ -1147,17 +1147,6 @@ async fn catalog_entries_carry_what_each_provider_offers(pool: PgPool) {
     assert_eq!(offers("notion-mcp"), (true, false));
     assert_eq!(offers("notion-api"), (false, true));
     assert_eq!(offers("linear"), (true, true));
-
-    // A provider of several products names them; one of one names none.
-    let products = |slug: &str| {
-        apps.iter()
-            .find(|app| app.id.as_str() == slug)
-            .unwrap()
-            .products
-            .clone()
-    };
-    assert_eq!(products("google"), ["Drive", "Docs", "Sheets"]);
-    assert!(products("linear").is_empty());
 }
 
 /// An MCP server the grant lacks the scopes for is refused when its session
@@ -1246,8 +1235,8 @@ async fn a_download_follows_the_vendors_presigned_url_without_credentials(pool: 
     assert!(!sent.headers.contains_key("dpop"));
 }
 
-/// A product of a provider (Google Drive, Google's `drive` server) is
-/// reached through that provider, from the catalog alone.
+/// The catalog lists each provider once, never its MCP servers on their
+/// own, and a legacy product id (`google_drive`) connects its provider.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
@@ -1255,22 +1244,19 @@ async fn a_download_follows_the_vendors_presigned_url_without_credentials(pool: 
         scripts("users", "connector_users")
     )
 )]
-async fn a_providers_product_is_reached_through_the_provider(pool: PgPool) {
+async fn a_legacy_product_id_is_its_provider(pool: PgPool) {
     let server = connector().await;
     let (source, _) = source(&pool, &server);
     let apps = source.apps().await.unwrap();
     let listed = |id: &str| apps.iter().any(|listed| listed.id.as_str() == id);
 
-    assert!(listed("google/drive") && listed("google/sheets"));
-    assert!(!listed("google/gmail"));
-    let provider = |id: &str| provider_of_product(&app(id));
-    assert_eq!(provider("google/drive"), Some(app("google")));
-    assert_eq!(provider("google"), None);
-    assert_eq!(provider("linear"), None);
-    assert_eq!(provider("google/drive/extra"), None);
+    assert!(listed("google"));
+    assert!(!listed("google/drive") && !listed("google/sheets"));
+    assert_eq!(provider_of(&app("google_drive")), app("google"));
+    assert_eq!(provider_of(&app("google")), app("google"));
+    assert_eq!(provider_of(&app("linear")), app("linear"));
 
-    // A product connects its provider.
-    connect(&source, USER, "google/drive").await.unwrap();
+    connect(&source, USER, "google_drive").await.unwrap();
     let sent = pars(&server.received_requests().await.unwrap());
     let form: Vec<(String, String)> = serde_urlencoded::from_str(&sent[0]).expect("a form");
     let details = form
@@ -1283,7 +1269,7 @@ async fn a_providers_product_is_reached_through_the_provider(pool: PgPool) {
 }
 
 /// A Drive sync's candidates include whoever holds the connector's Google,
-/// the provider Google Drive is a product of.
+/// asked for by a legacy product id or the provider.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
@@ -1307,8 +1293,8 @@ async fn a_products_holders_include_its_providers(pool: PgPool) {
         async move { source.holders(&apps).await.unwrap() }
     };
 
-    assert_eq!(holders(vec!["google/drive", "google"]).await, [user(USER)]);
-    assert_eq!(holders(vec!["google/drive"]).await, [user(USER)]);
+    assert_eq!(holders(vec!["google_drive", "google"]).await, [user(USER)]);
+    assert_eq!(holders(vec!["google_drive"]).await, [user(USER)]);
     assert_eq!(holders(vec!["google"]).await, [user(USER)]);
     assert!(holders(vec!["linear"]).await.is_empty());
 }
@@ -1448,7 +1434,8 @@ async fn the_connectors_apps_are_listed_when_it_answers(pool: PgPool) {
     let apps = apps_at(&pool, &server.uri()).await.unwrap();
 
     assert!(apps.contains(&"linear".to_owned()), "{apps:?}");
-    assert!(apps.contains(&"google/drive".to_owned()), "{apps:?}");
+    assert!(apps.contains(&"google".to_owned()), "{apps:?}");
+    assert!(!apps.iter().any(|app| app.contains('/')), "{apps:?}");
 }
 
 /// Macro's client login is refused (an unregistered signing key id).

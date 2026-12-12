@@ -132,6 +132,10 @@ pub struct ComposioRow {
     pub user: MacroUserIdStr<'static>,
     /// The app's slug.
     pub app_slug: String,
+    /// The integration it is to, as the table records it (read, never
+    /// written: the table's trigger sets it from the slug). `None` for a
+    /// row being written.
+    pub integration_id: Option<String>,
     /// The display name.
     pub server_name: String,
     /// The auth config it was made under.

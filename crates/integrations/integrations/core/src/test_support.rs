@@ -106,6 +106,7 @@ pub(crate) fn connection(
     apps: &[&str],
 ) -> SourceConnection<NoSession> {
     SourceConnection {
+        integration: None,
         id: ConnectionRef::new(name),
         key,
         apps: apps.iter().map(|id| source_app(id)).collect(),
@@ -129,6 +130,7 @@ pub(crate) fn app_connection(name: &str, apps: &[&str]) -> SourceConnection<NoSe
 /// A server added by URL: no source apps, no API, no grant yet.
 pub(crate) fn server_connection(name: &str, url: &str) -> SourceConnection<NoSession> {
     SourceConnection {
+        integration: None,
         grant: GrantState::Missing,
         api: None,
         icon: Some(crate::serving::fixture::icon(name)),

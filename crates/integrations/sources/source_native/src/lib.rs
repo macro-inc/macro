@@ -229,6 +229,7 @@ where
         let id = ConnectionRef::of_user_server(user, self.server.as_str());
 
         Ok(Some(SourceConnection {
+            integration: None,
             id: id.clone(),
             key: key.clone(),
             apps: vec![github_app()],

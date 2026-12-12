@@ -13,9 +13,9 @@ use connector_client::wire::{
 use connector_client::{
     AuthorizationRequest, Error as ClientError, GrantId, Pkce, Secret, random_state,
 };
-use integrations_core::discovery::product_name;
 use integrations_core::models::{
     ConnectRedirect, ConnectStep, ConnectorId, ConnectorKey, Surfaces, VendorRevocation,
+    integration_slug,
 };
 use integrations_core::ports::{GrantState, SourceRefusal};
 use integrations_core::served::ConnectionRef;
@@ -113,10 +113,11 @@ pub const INFO: SourceInfo = SourceInfo {
     },
 };
 
-/// The provider a source app is connected through: a product
-/// (`<provider>/<server>`) is its provider's, any other app is itself.
+/// The provider a source app is connected through: itself, a legacy
+/// product id (`google_drive`) read as its integration's provider
+/// ([`integration_slug`]).
 fn provider_of(app: &SourceAppId) -> SourceAppId {
-    provider_of_product(app).unwrap_or_else(|| app.clone())
+    SourceAppId::parse(integration_slug(app.as_str())).unwrap_or_else(|_| app.clone())
 }
 
 /// The handle a connection through `provider` is kept under.
@@ -135,7 +136,7 @@ fn provider_of_key(key: &ConnectorKey) -> Result<&str, Report> {
 }
 
 /// The refusal for an app the connector does not serve: unsupported, under
-/// the app's key (its provider's, for a product).
+/// the app's key (its provider's, for a legacy product id).
 fn unsupported(app: &SourceAppId) -> Report {
     ConnectorId::parse(app.as_str())
         .or_else(|_| ConnectorId::parse(provider_of(app).as_str()))
@@ -217,6 +218,7 @@ impl ConnectorSource {
             mcp_servers,
         ))));
         Ok(SourceConnection {
+            integration: None,
             id: ConnectionRef::new(row.grant_id.clone()),
             apps: SourceAppId::parse(&row.provider_id).into_iter().collect(),
             key,
@@ -531,17 +533,6 @@ impl ConnectorSource {
     }
 }
 
-/// What a provider's grant reaches, as the catalog names it: each of its
-/// MCP servers by display name (Google's `drive`, `docs`, `sheets` as
-/// Drive, Docs, Sheets) when it lists several; none for a provider that is
-/// one product, whose name already says it.
-fn product_names(servers: &[String]) -> Vec<String> {
-    match servers.len() {
-        0 | 1 => Vec::new(),
-        _ => servers.iter().map(|server| product_name(server)).collect(),
-    }
-}
-
 #[async_trait::async_trait]
 impl Source<McpServer> for ConnectorSource {
     fn info(&self) -> SourceInfo {
@@ -549,9 +540,7 @@ impl Source<McpServer> for ConnectorSource {
     }
 
     /// One app per provider (its id), with the REST API where the provider
-    /// lists it and each of its MCP servers, and one per provider MCP server
-    /// (`<provider>/<server>`, a product such as Google Drive), connected
-    /// through the provider's grant.
+    /// lists it and each of its MCP servers.
     #[tracing::instrument(name = "connector.apps", skip_all, fields(apps = tracing::field::Empty), err)]
     async fn apps(&self) -> Result<Vec<SourceApp>, Report> {
         let providers = self.access.providers().await?;
@@ -560,27 +549,14 @@ impl Source<McpServer> for ConnectorSource {
             let Ok(id) = SourceAppId::parse(&provider.id) else {
                 continue;
             };
-            // Connect's icon for the provider, else a monogram of its name;
-            // its products (endpoints of it) show the same.
+            // Connect's icon for the provider, else a monogram of its name.
             let icon = icons::vendor_or_monogram(
                 provider.icon_url.as_ref().map(url::Url::as_str),
                 &provider.name,
             );
             apps.push(
-                SourceApp::new(id, endpoints(provider), icon.clone())
-                    .named(Some(provider.name.clone()))
-                    .with_products(product_names(&provider.mcp)),
+                SourceApp::new(id, endpoints(provider), icon).named(Some(provider.name.clone())),
             );
-            for server in &provider.mcp {
-                let Ok(product) = SourceAppId::parse(&format!("{}/{server}", provider.id)) else {
-                    continue;
-                };
-                let mut product_endpoints = vec![EndpointName::mcp()];
-                if provider.api {
-                    product_endpoints.push(EndpointName::api());
-                }
-                apps.push(SourceApp::new(product, product_endpoints, icon.clone()));
-            }
         }
         tracing::Span::current().record("apps", apps.len());
         Ok(apps)
@@ -673,8 +649,7 @@ impl Source<McpServer> for ConnectorSource {
     }
 }
 
-/// The users with an enabled row for one of `apps`' providers (a product's
-/// holders are its provider's).
+/// The users with an enabled row for one of `apps`' providers.
 #[async_trait::async_trait]
 impl Holders for ConnectorSource {
     #[tracing::instrument(name = "connector.holders", skip_all, fields(apps = apps.len()), err)]
@@ -699,22 +674,4 @@ fn endpoints(provider: &ConnectorProvider) -> Vec<EndpointName> {
         endpoints.push(EndpointName::api());
     }
     endpoints
-}
-
-/// The provider a product source app (`<provider>/<server>`) is one MCP
-/// server of.
-pub fn provider_of_product(app: &SourceAppId) -> Option<SourceAppId> {
-    use nom::Parser as _;
-    use nom::bytes::complete::is_not;
-    use nom::character::complete::char;
-    use nom::combinator::{all_consuming, rest};
-    use nom::sequence::separated_pair;
-
-    let parsed: nom::IResult<&str, (&str, &str)> =
-        all_consuming(separated_pair(is_not("/"), char('/'), rest)).parse(app.as_str());
-    let (_, (provider, server)) = parsed.ok()?;
-    if server.is_empty() || server.contains('/') {
-        return None;
-    }
-    SourceAppId::parse(provider).ok()
 }

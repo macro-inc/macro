@@ -124,6 +124,7 @@ where
             None
         };
         SourceConnection {
+            integration: None,
             id,
             key: key.clone(),
             apps,

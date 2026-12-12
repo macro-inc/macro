@@ -10,11 +10,9 @@
 //!   (`{app origin}/app/connectors/callback`), which posts `code`, `state`
 //!   and `iss` to `/connectors/callback`; [`Source::finish`](integrations_core::source::Source)
 //!   checks the flow's user against the caller before redeeming the code.
-//! - Catalog: one source app per provider (its id) and one per provider MCP
-//!   server (`<provider>/<server>`, a product such as Google Drive). A
-//!   product is connected, called and counted through its provider's grant:
-//!   the catalog says so with `part_of`, and this source reads a product id
-//!   as its provider wherever it is given one.
+//! - Catalog: one source app per provider (its id), with each of its MCP
+//!   servers as an endpoint. A legacy product id (`google_drive`) given to
+//!   this source is read as its integration's provider.
 //! - A connection is one grant: a row in
 //!   `connector_connections` whose `grant_id` is the grant id, and its
 //!   sealed refresh token and status in `connector_grants`.
@@ -45,8 +43,6 @@ pub use grants::GrantsRepo;
 use integrations_outbound::redirects::VendorRedirects;
 #[cfg(any(test, feature = "test-fakes"))]
 pub use source::client_failure;
-#[cfg(any(test, feature = "test-fakes"))]
-pub use source::provider_of_product;
 pub use source::{ConnectorSource, ID, INFO};
 
 use connector_client::Signer;

@@ -3,6 +3,7 @@ use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 fn row(user: &MacroUserIdStr<'static>, connected_account_id: &str) -> ComposioRow {
     ComposioRow {
+        integration_id: None,
         user: user.clone(),
         app_slug: "hubspot".into(),
         server_name: "HubSpot".into(),
