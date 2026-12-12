@@ -1,4 +1,10 @@
 import { t } from '@app/lib/i18n';
+import { createOfficeImageDrop } from '@core/component/OfficeImageDrop/create-office-image-drop';
+import { OfficeImageDropOverlay } from '@core/component/OfficeImageDrop/OfficeImageDropOverlay';
+import {
+  blobToBase64,
+  normalizeImageForEngine,
+} from '@core/component/OfficeImageDrop/office-image-drop-core';
 import type { EditOp, PageRect, Pos } from '@core/docx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { MessageListItem } from '@service-storage/messages';
@@ -42,6 +48,7 @@ import {
   DocxPages,
   type PageGeometry,
   pageGeometry,
+  pagePointAt,
   toColumn,
 } from './DocxPages';
 
@@ -103,6 +110,7 @@ export function DocxEditorView(props: DocxEditorViewProps) {
       .catch((error: unknown) => props.onError?.(error));
   };
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
+  let editorRoot: HTMLDivElement | undefined;
   let input: HTMLTextAreaElement | undefined;
   let selectionTimer: ReturnType<typeof setTimeout> | undefined;
 
@@ -457,8 +465,99 @@ export function DocxEditorView(props: DocxEditorViewProps) {
     onFind: () => find.show(false),
   };
 
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  const insertImages = async (
+    files: File[],
+    point?: { clientX: number; clientY: number }
+  ) => {
+    if (disposed || !props.canEdit || !editor.ready()) return;
+    const ops: EditOp[] = [];
+    if (point) {
+      const column =
+        scroller()?.querySelector<HTMLElement>('[data-docx-pages]');
+      if (column) {
+        const bounds = column.getBoundingClientRect();
+        if (
+          point.clientX >= bounds.left &&
+          point.clientX <= bounds.right &&
+          point.clientY >= bounds.top &&
+          point.clientY <= bounds.bottom
+        ) {
+          const pagePoint = pagePointAt(
+            bounds,
+            geometry(),
+            point.clientX,
+            point.clientY
+          );
+          if (pagePoint) {
+            const pos = await editor
+              .hitTest(pagePoint.page, pagePoint.x, pagePoint.y)
+              .catch(() => null);
+            if (disposed || !props.canEdit || !editor.ready()) return;
+            if (pos) ops.push({ op: 'select', anchor: pos, focus: pos });
+          }
+        }
+      }
+    }
+
+    let failed = 0;
+    for (const file of files) {
+      if (disposed || !props.canEdit || !editor.ready()) return;
+      try {
+        const normalized = await normalizeImageForEngine(
+          file,
+          file.name || 'Picture',
+          ['png', 'jpeg', 'gif']
+        );
+        const data = await blobToBase64(normalized);
+        ops.push({
+          op: 'insertImage',
+          data,
+          description: file.name || 'Picture',
+        });
+      } catch {
+        failed++;
+      }
+    }
+
+    if (disposed || !props.canEdit || !editor.ready()) return;
+
+    if (ops.some((op) => op.op === 'insertImage')) {
+      editor.run(ops);
+      input?.focus();
+    } else if (failed > 0) {
+      props.onError?.(new Error('That picture could not be inserted.'));
+    }
+  };
+
+  const imageDrop = createOfficeImageDrop({
+    canEdit: () => props.canEdit,
+    enabled: () => editor.ready(),
+    ignoreTarget: (target) => {
+      const el =
+        target instanceof Element
+          ? target
+          : target instanceof Node
+            ? target.parentElement
+            : null;
+      return Boolean(el?.closest('[data-docx-margin], [data-docx-footer]'));
+    },
+    onInsertImages: insertImages,
+    onError: (message) => props.onError?.(new Error(message)),
+  });
+
   return (
-    <div class="flex size-full min-h-0 min-w-0 flex-col bg-panel">
+    <div
+      ref={(el) => {
+        editorRoot = el;
+        imageDrop.guardRef(el);
+      }}
+      class="flex size-full min-h-0 min-w-0 flex-col bg-panel"
+    >
       {/* A DOCX is authored for paper: the engine draws white sheets with the
           document's own colours whatever the app theme is. */}
       <style>{`.docx-sheet { background: #fff; }
@@ -476,7 +575,11 @@ export function DocxEditorView(props: DocxEditorViewProps) {
       <Show when={props.commands === 'ribbon'}>
         <DocxRibbon {...ribbonProps} />
       </Show>
-      <div class="relative flex min-h-0 flex-1 flex-col">
+      <div
+        ref={imageDrop.ref}
+        data-docx-drop-surface=""
+        class="relative flex min-h-0 flex-1 flex-col"
+      >
         <div
           ref={setScroller}
           class="relative min-h-0 flex-1 overflow-auto bg-panel"
@@ -494,6 +597,10 @@ export function DocxEditorView(props: DocxEditorViewProps) {
                 scroller={scroller()}
                 editable={props.canEdit}
                 documentId={props.documentId}
+                editorRoot={() => editorRoot}
+                onInsertImages={(files) =>
+                  fireAndForget(insertImages(files), 'docx-paste-image')
+                }
                 onTextClick={onTextClick}
                 onComment={props.commentRoots ? beginComment : undefined}
                 onFind={(replace) => find.show(replace && props.canEdit)}
@@ -540,7 +647,10 @@ export function DocxEditorView(props: DocxEditorViewProps) {
           </div>
           <Show when={props.footer}>
             {(renderFooter) => (
-              <div class="mx-auto flex max-w-3xl flex-col gap-6 px-4 pb-16">
+              <div
+                class="mx-auto flex max-w-3xl flex-col gap-6 px-4 pb-16"
+                data-docx-footer=""
+              >
                 {renderFooter()(comments)}
               </div>
             )}
@@ -573,6 +683,7 @@ export function DocxEditorView(props: DocxEditorViewProps) {
             />
           </div>
         </Show>
+        <OfficeImageDropOverlay active={imageDrop.isDraggingOver()} />
       </div>
       <Show when={props.commands === 'phone'}>
         <DocxPhoneBar {...ribbonProps} />

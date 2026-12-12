@@ -51,6 +51,7 @@ function renderGrid(
     | 'onResizeColumn'
     | 'dropdowns'
     | 'ownsClipboard'
+    | 'onPasteImages'
     | 'tables'
     | 'tableUi'
   > & {
@@ -152,6 +153,7 @@ function renderGrid(
           onCopy={onCopy}
           onCopyMetadata={onCopyMetadata}
           onPaste={onPaste}
+          onPasteImages={options.onPasteImages}
           ownsClipboard={options.ownsClipboard}
           onClear={onClear}
           onGridReady={() => {}}
@@ -848,6 +850,58 @@ describe('spreadsheet grid clipboard and editing', () => {
     );
     expect(view.onPaste).toHaveBeenCalledWith('', undefined);
     expect(view.cells().A1.value).toBe('');
+  });
+
+  it('routes pasted clipboard images to onPasteImages without overwriting cells and ignores Excel HTML table previews', () => {
+    const pastedImages: File[][] = [];
+    const png = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+      'clip.png',
+      { type: 'image/png' }
+    );
+    const view = renderGrid(
+      { A1: { value: 'keep cell' } },
+      {
+        onPasteImages: (files) => {
+          pastedImages.push(files);
+        },
+      }
+    );
+
+    // Screenshot / Finder copy (image + filename text) pastes the image.
+    const imagePaste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(imagePaste, 'clipboardData', {
+      value: {
+        types: ['Files', 'text/plain'],
+        files: [png],
+        items: [{ kind: 'file', type: 'image/png', getAsFile: () => png }],
+        getData: (type: string) => (type === 'text/plain' ? 'clip.png' : ''),
+      },
+    });
+    fireEvent(view.element, imagePaste);
+    expect(pastedImages).toHaveLength(1);
+    expect(pastedImages[0][0].name).toBe('clip.png');
+    expect(view.onPaste).not.toHaveBeenCalled();
+    expect(view.cells().A1.value).toBe('keep cell');
+
+    // Excel HTML table + bitmap preview pastes cells, NOT an image.
+    const tablePaste = new Event('paste', { bubbles: true, cancelable: true });
+    Object.defineProperty(tablePaste, 'clipboardData', {
+      value: {
+        types: ['Files', 'text/plain', 'text/html'],
+        files: [png],
+        items: [{ kind: 'file', type: 'image/png', getAsFile: () => png }],
+        getData: (type: string) =>
+          type === 'text/html'
+            ? '<table><tr><td>42</td></tr></table>'
+            : type === 'text/plain'
+              ? '42'
+              : '',
+      },
+    });
+    fireEvent(view.element, tablePaste);
+    expect(pastedImages).toHaveLength(1);
+    expect(view.onPaste).toHaveBeenCalledWith('42', undefined);
   });
 
   it('handles clipboard shortcuts while focus rests outside the grid in its block', () => {

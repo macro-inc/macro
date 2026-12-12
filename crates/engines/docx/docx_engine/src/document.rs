@@ -315,7 +315,10 @@ impl Document {
 
     /// Opens a file, numbering blocks with `ids`.
     pub fn open_with_ids(bytes: Vec<u8>, mut ids: IdGen) -> Result<Self> {
-        let pkg = Package::open(bytes)?;
+        let mut pkg = Package::open(bytes)?;
+        if let Some(src) = ids.source().cloned() {
+            pkg.use_random_ids(src);
+        }
         let main = Self::find_main(&pkg)?;
         let tree = read_tree(&pkg, &main)?;
         let root = tree.root();

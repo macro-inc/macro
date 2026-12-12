@@ -1,3 +1,9 @@
+import {
+  extractClipboardHtmlImageUrl,
+  extractClipboardImageFiles,
+  fetchSafeImageAsFile,
+  shouldPreferClipboardImages,
+} from '@core/component/OfficeImageDrop/office-image-clipboard';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDown from '@icon/system/regular/caret-down.svg';
@@ -311,6 +317,14 @@ export function SpreadsheetGrid(props: {
   onKeyDown: (event: KeyboardEvent) => void;
   onCopy: (cut?: boolean) => string;
   onPaste: (text: string, metadata?: string) => void;
+  /** Inserts image files pasted from the clipboard onto the sheet. */
+  onPasteImages?: (files: File[]) => void;
+  /** Copies a selected image drawing; returns true when handled. */
+  onCopyDrawing?: (id: string, data: DataTransfer | null) => boolean;
+  /** Cuts a selected image drawing; returns true when handled. */
+  onCutDrawing?: (id: string, data: DataTransfer | null) => boolean;
+  /** Pastes a previously copied image drawing; returns true when handled. */
+  onPasteDrawing?: (data: DataTransfer | null) => boolean;
   /** Whether a clipboard shortcut fired outside the grid is meant for it. */
   ownsClipboard?: (event: ClipboardEvent) => boolean;
   onClear: () => void;
@@ -1210,6 +1224,8 @@ export function SpreadsheetGrid(props: {
 
   function copyCells(event: ClipboardEvent) {
     event.preventDefault();
+    const drawing = selectedDrawing();
+    if (drawing && props.onCopyDrawing?.(drawing, event.clipboardData)) return;
     event.clipboardData?.setData('text/plain', props.onCopy());
     if (props.onCopyMetadata)
       event.clipboardData?.setData(
@@ -1220,6 +1236,11 @@ export function SpreadsheetGrid(props: {
   function cutCells(event: ClipboardEvent) {
     if (!event.clipboardData) return;
     event.preventDefault();
+    const drawing = selectedDrawing();
+    if (drawing && props.onCutDrawing?.(drawing, event.clipboardData)) {
+      if (!props.readonly) setSelectedDrawing(undefined);
+      return;
+    }
     // A viewer can copy with the cut shortcut, but no cells move. Mark its
     // metadata as a copy so formulas still translate on a later paste.
     const cut = !props.readonly;
@@ -1231,9 +1252,56 @@ export function SpreadsheetGrid(props: {
       );
     if (cut) props.onClear();
   }
+  let gridDisposed = false;
+  onCleanup(() => {
+    gridDisposed = true;
+  });
+
   function pasteCells(event: ClipboardEvent) {
     event.preventDefault();
-    if (!props.readonly && event.clipboardData?.types.includes('text/plain'))
+    if (props.readonly || !event.clipboardData) return;
+    if (props.onPasteDrawing?.(event.clipboardData)) return;
+
+    const hasSheetMetadata = Boolean(
+      event.clipboardData.getData(SPREADSHEET_CLIPBOARD_TYPE)
+    );
+    if (!hasSheetMetadata && props.onPasteImages) {
+      if (
+        shouldPreferClipboardImages(event.clipboardData, {
+          ignoreHtmlTables: true,
+        })
+      ) {
+        const images = extractClipboardImageFiles(event.clipboardData);
+        if (images.length > 0) {
+          props.onPasteImages(images);
+          return;
+        }
+      }
+      if (!event.clipboardData.getData('text/plain').trim()) {
+        const htmlImageUrl = extractClipboardHtmlImageUrl(event.clipboardData);
+        if (htmlImageUrl) {
+          const onPasteImages = props.onPasteImages;
+          const targetSheetId = props.sheetId;
+          fireAndForget(
+            (async () => {
+              const file = await fetchSafeImageAsFile(htmlImageUrl, 'Picture');
+              if (
+                file &&
+                !gridDisposed &&
+                !props.readonly &&
+                props.sheetId === targetSheetId
+              ) {
+                onPasteImages([file]);
+              }
+            })(),
+            'spreadsheet-paste-image'
+          );
+          return;
+        }
+      }
+    }
+
+    if (event.clipboardData.types.includes('text/plain'))
       props.onPaste(
         event.clipboardData.getData('text/plain'),
         event.clipboardData.getData(SPREADSHEET_CLIPBOARD_TYPE) || undefined

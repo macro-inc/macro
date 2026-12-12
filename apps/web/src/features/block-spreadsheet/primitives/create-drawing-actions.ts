@@ -1,4 +1,11 @@
 import {
+  advanceClipboardGeneration,
+  base64ToBlob,
+  writeImageToClipboard,
+} from '@core/component/OfficeImageDrop/office-image-clipboard';
+import { normalizeImageForEngine } from '@core/component/OfficeImageDrop/office-image-drop-core';
+import { fireAndForget } from '@core/util/fireAndForget';
+import {
   type CellSelection,
   selectionBounds,
 } from '@macro-inc/spreadsheet/grid-selection';
@@ -8,7 +15,7 @@ import {
   type SheetChart,
   type SheetDrawing,
 } from '@macro-inc/spreadsheet/sheet-drawings';
-import { type Accessor, createSignal } from 'solid-js';
+import { type Accessor, createSignal, onCleanup } from 'solid-js';
 import type { WorkbookCalculation } from '../core/calculation';
 import {
   type ChartLayout,
@@ -36,6 +43,35 @@ const CHART_SIZE = { width: 480, height: 288 };
 /** A new image fits in this box at 100% zoom. */
 const IMAGE_BOX = { width: 640, height: 480 };
 
+const SHEET_IMAGE_MARKER = 'data-macro-sheet-image';
+
+type CopiedSheetImage = {
+  token: string;
+  imageKey: string;
+  dataUrl: string;
+  width?: number;
+  height?: number;
+  description?: string;
+  fromRow: number;
+  fromColumn: number;
+  pastes: number;
+};
+
+let copiedSheetImage: CopiedSheetImage | undefined;
+
+function extractSheetImageToken(html: string | undefined): string | undefined {
+  if (!html) return undefined;
+  return new RegExp(`${SHEET_IMAGE_MARKER}="([^"]+)"`).exec(html)?.[1];
+}
+
+function escapeHtmlAttr(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('"', '&quot;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;');
+}
+
 const quoteSheet = (name: string) => `'${name.replaceAll("'", "''")}'`;
 
 function rangeText(sheet: string, home: string, layout: ChartLayout) {
@@ -59,8 +95,8 @@ async function imageSize(file: Blob) {
       IMAGE_BOX.height / height
     );
     return {
-      width: Math.max(1, Math.round(width * ratio)),
-      height: Math.max(1, Math.round(height * ratio)),
+      width: Math.max(2, Math.round(width * ratio)),
+      height: Math.max(2, Math.round(height * ratio)),
     };
   } catch {
     return { width: 320, height: 240 };
@@ -168,19 +204,59 @@ export function createDrawingActions(options: {
     options.onCreated(id);
   }
 
-  async function insertImage(file: File) {
-    if (!options.canEdit()) return;
-    if (file.size > MAX_IMAGE_BYTES) {
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  async function insertImage(
+    file: File,
+    anchor?: { row: number; column: number; x?: number; y?: number }
+  ) {
+    if (disposed || !options.canEdit()) return;
+    const targetSheetId = options.store.activeSheetId();
+    if (file.size > MAX_IMAGE_BYTES * 4) {
       options.setNotice('Choose an image up to 2 MB.');
       return;
     }
-    const image = storedImage(new Uint8Array(await file.arrayBuffer()));
+    let normalized: File;
+    try {
+      normalized = await normalizeImageForEngine(file, file.name, [
+        'png',
+        'jpeg',
+        'gif',
+        'webp',
+        'bmp',
+      ]);
+    } catch {
+      options.setNotice('Choose a PNG, JPEG, GIF, WebP or BMP image.');
+      return;
+    }
+    if (
+      disposed ||
+      !options.canEdit() ||
+      options.store.activeSheetId() !== targetSheetId
+    ) {
+      return;
+    }
+    if (normalized.size > MAX_IMAGE_BYTES) {
+      options.setNotice('Choose an image up to 2 MB.');
+      return;
+    }
+    const image = storedImage(new Uint8Array(await normalized.arrayBuffer()));
     if (!image) {
       options.setNotice('Choose a PNG, JPEG, GIF, WebP or BMP image.');
       return;
     }
-    const size = await imageSize(file);
-    const { anchor } = options.selection();
+    const size = await imageSize(normalized);
+    if (
+      disposed ||
+      !options.canEdit() ||
+      options.store.activeSheetId() !== targetSheetId
+    ) {
+      return;
+    }
+    const cell = anchor ?? options.selection().anchor;
     const id = uniqueId('image');
     write(
       [
@@ -191,7 +267,12 @@ export function createDrawingActions(options: {
           name: nextName('Picture'),
           image: image.key,
           description: file.name.replace(/\.[^.]+$/, '').slice(0, 1_000),
-          from: { row: anchor.row, column: anchor.column, x: 0, y: 0 },
+          from: {
+            row: cell.row,
+            column: cell.column,
+            x: anchor?.x ?? 0,
+            y: anchor?.y ?? 0,
+          },
           ...size,
         },
       ],
@@ -305,11 +386,94 @@ export function createDrawingActions(options: {
     );
   }
 
+  function copyImageDrawing(id: string, data: DataTransfer | null): boolean {
+    const drawing = drawings().find((value) => value.id === id);
+    if (!drawing || drawing.type !== 'image') return false;
+    const dataUrl = options.store.image(drawing.image);
+    if (!dataUrl) return false;
+    const token = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+    copiedSheetImage = {
+      token,
+      imageKey: drawing.image,
+      dataUrl,
+      width: drawing.width,
+      height: drawing.height,
+      description: drawing.description,
+      fromRow: drawing.from.row,
+      fromColumn: drawing.from.column,
+      pastes: 0,
+    };
+    const alt = escapeHtmlAttr(
+      drawing.description ?? drawing.name ?? 'Picture'
+    );
+    const html = `<meta charset="utf-8"><img ${SHEET_IMAGE_MARKER}="${token}" src="${dataUrl}" alt="${alt}"/>`;
+    data?.setData('text/html', html);
+    const mimeMatch = /^data:(image\/[a-z0-9.+-]+);base64,/i.exec(dataUrl);
+    const clipboardGen = advanceClipboardGeneration();
+    if (mimeMatch) {
+      const blob = base64ToBlob(dataUrl, mimeMatch[1]);
+      fireAndForget(
+        writeImageToClipboard(blob, {
+          html,
+          expectedGeneration: clipboardGen,
+          shouldWrite: () => copiedSheetImage?.token === token,
+        }),
+        'spreadsheet-copy-image'
+      );
+    }
+    return true;
+  }
+
+  function cutImageDrawing(id: string, data: DataTransfer | null): boolean {
+    if (!copyImageDrawing(id, data)) return false;
+    if (options.canEdit()) deleteDrawing(id);
+    return true;
+  }
+
+  function pasteImageDrawing(data: DataTransfer | null): boolean {
+    if (!options.canEdit() || !copiedSheetImage) return false;
+    const token = extractSheetImageToken(data?.getData('text/html'));
+    if (!token || token !== copiedSheetImage.token) return false;
+    const { anchor } = options.selection();
+    copiedSheetImage.pastes++;
+    const sameAnchor =
+      anchor.row === copiedSheetImage.fromRow &&
+      anchor.column === copiedSheetImage.fromColumn;
+    const offset = sameAnchor ? 24 * copiedSheetImage.pastes : 0;
+    const id = uniqueId('image');
+    write(
+      [
+        ...drawings(),
+        {
+          id,
+          type: 'image',
+          name: nextName('Picture'),
+          image: copiedSheetImage.imageKey,
+          description: copiedSheetImage.description,
+          from: {
+            row: anchor.row,
+            column: anchor.column,
+            x: offset,
+            y: offset,
+          },
+          width: copiedSheetImage.width ?? 320,
+          height: copiedSheetImage.height ?? 240,
+        },
+      ],
+      { [copiedSheetImage.imageKey]: copiedSheetImage.dataUrl }
+    );
+    options.onCreated(id);
+    return true;
+  }
+
   return {
     editing,
     setEditing,
     insertChart,
     insertImage,
+    copyImageDrawing,
+    cutImageDrawing,
+    pasteImageDrawing,
     placeDrawing,
     deleteDrawing,
     chartSettings,

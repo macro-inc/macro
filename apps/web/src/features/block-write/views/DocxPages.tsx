@@ -1,3 +1,15 @@
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
+import {
+  advanceClipboardGeneration,
+  base64ToBlob,
+  claimsOfficeDocumentClipboard,
+  extractClipboardHtmlImageUrl,
+  extractClipboardImageFiles,
+  fetchSafeImageAsFile,
+  isClipboardGenerationCurrent,
+  shouldPreferClipboardImages,
+  writeImageToClipboard,
+} from '@core/component/OfficeImageDrop/office-image-clipboard';
 import type {
   CaretRect,
   Clip,
@@ -51,6 +63,31 @@ export function pageGeometry(editor: DocxEditor) {
 }
 
 export type PageGeometry = ReturnType<ReturnType<typeof pageGeometry>>;
+
+/** Maps client coordinates over `[data-docx-pages]` to a page point (in points). */
+export function pagePointAt(
+  bounds: DOMRect,
+  geometry: PageGeometry,
+  clientX: number,
+  clientY: number
+) {
+  const x = clientX - bounds.left;
+  const y = clientY - bounds.top;
+  let index = geometry.boxes.findIndex(
+    (b) => y < b.top + b.height + PAGE_GAP / 2
+  );
+  if (index < 0) index = geometry.boxes.length - 1;
+  const box = geometry.boxes[index];
+  if (!box) return undefined;
+  return {
+    page: index,
+    x: (x - box.left) / geometry.scale,
+    y: Math.min(
+      Math.max(0, (y - box.top) / geometry.scale),
+      box.height / geometry.scale
+    ),
+  };
+}
 
 /** A page rectangle in column coordinates. */
 export function toColumn(geometry: PageGeometry, r: PageRect) {
@@ -231,6 +268,10 @@ export type DocxPagesProps = {
   onFindNext?: (forward: boolean) => void;
   /** Called with the input element once mounted (focus management). */
   inputRef?: (input: HTMLTextAreaElement) => void;
+  /** Inserts image files pasted from the clipboard at the caret. */
+  onInsertImages?: (files: File[]) => void;
+  /** Outer editor root for document-level clipboard fallback when focus leaves the hidden input. */
+  editorRoot?: () => HTMLElement | undefined;
   /**
    * The document's id: content copied from the same document pastes back
    * with its pictures, links and list numbering.
@@ -322,19 +363,12 @@ export function DocxPages(props: DocxPagesProps) {
 
   /** The page and point (in points) under a client position. */
   function pointAt(clientX: number, clientY: number) {
-    const bounds = column.getBoundingClientRect();
-    const x = clientX - bounds.left;
-    const y = clientY - bounds.top;
-    const g = geometry();
-    let index = g.boxes.findIndex((b) => y < b.top + b.height + PAGE_GAP / 2);
-    if (index < 0) index = g.boxes.length - 1;
-    const box = g.boxes[index];
-    if (!box) return undefined;
-    return {
-      page: index,
-      x: (x - box.left) / g.scale,
-      y: Math.min(Math.max(0, (y - box.top) / g.scale), box.height / g.scale),
-    };
+    return pagePointAt(
+      column.getBoundingClientRect(),
+      geometry(),
+      clientX,
+      clientY
+    );
   }
 
   let dragAnchor: Pos | undefined;
@@ -679,28 +713,89 @@ export function DocxPages(props: DocxPagesProps) {
     typeText(value.replace(/\r\n?/g, '\n'));
   }
 
+  const splitPanel = useSplitPanel();
+  let copySeq = 0;
+
   function onPaste(event: ClipboardEvent) {
     event.preventDefault();
     if (!props.editable) return;
-    const html = event.clipboardData?.getData('text/html') ?? '';
-    const text = event.clipboardData?.getData('text/plain') ?? '';
+    const data = event.clipboardData;
+    const html = data?.getData('text/html') ?? '';
+    const text = data?.getData('text/plain') ?? '';
+    const images = shouldPreferClipboardImages(data, { ignoreHtmlTables: true })
+      ? extractClipboardImageFiles(data)
+      : [];
+    const htmlImageUrl =
+      images.length === 0 ? extractClipboardHtmlImageUrl(data) : undefined;
     const rich = html ? readClipboardHtml(html, documentId()) : undefined;
+
+    if (rich?.sameDocument && rich.paragraphs.some((p) => p.runs.length)) {
+      run([
+        {
+          op: 'paste',
+          paragraphs: rich.paragraphs,
+          sameDocument: true,
+        },
+      ]);
+      return;
+    }
+
+    if (rich?.images && rich.images.length > 0) {
+      const ops: EditOp[] = [];
+      const hasText = rich.paragraphs.some((p) =>
+        p.runs.some((r) => r.text.replaceAll('\uFFFC', '').length > 0)
+      );
+      if (hasText) {
+        ops.push({
+          op: 'paste',
+          paragraphs: rich.paragraphs,
+          sameDocument: false,
+        });
+      }
+      for (const img of rich.images) {
+        ops.push({
+          op: 'insertImage',
+          data: img.data,
+          description: img.description ?? 'Picture',
+        });
+      }
+      run(ops);
+      return;
+    }
+
+    if (images.length > 0 && props.onInsertImages) {
+      props.onInsertImages(images);
+      return;
+    }
+
     if (rich?.paragraphs.some((p) => p.runs.length)) {
       run([
         {
           op: 'paste',
           paragraphs: rich.paragraphs,
-          sameDocument: rich.sameDocument,
+          sameDocument: false,
         },
       ]);
       return;
     }
+
+    if (htmlImageUrl && props.onInsertImages) {
+      const onInsertImages = props.onInsertImages;
+      fireAndForget(
+        (async () => {
+          const file = await fetchSafeImageAsFile(htmlImageUrl, 'Picture');
+          if (file && props.editable) onInsertImages([file]);
+        })(),
+        'docx-paste-image'
+      );
+      return;
+    }
+
     if (text) run([{ op: 'insertText', text: text.replace(/\r\n?/g, '\n') }]);
   }
 
   /** Puts the selection on the clipboard; false when nothing is selected. */
   function copy(event: ClipboardEvent): boolean {
-    event.preventDefault();
     const selection = editor.state()?.selection;
     if (
       !selection ||
@@ -708,27 +803,70 @@ export function DocxPages(props: DocxPagesProps) {
         selection.anchor.offset === selection.focus.offset)
     )
       return false;
+    event.preventDefault();
+    const seq = ++copySeq;
+    const clipboardGen = advanceClipboardGeneration();
+    const docId = documentId();
     const ready = clipboard?.key === selectionKey() ? clipboard.clip : null;
     if (ready && event.clipboardData) {
+      const html = clipboardHtml(ready, docId);
       event.clipboardData.setData('text/plain', ready.text);
-      event.clipboardData.setData(
-        'text/html',
-        clipboardHtml(ready, documentId())
-      );
+      event.clipboardData.setData('text/html', html);
+      const firstImage = ready.images?.[0];
+      if (firstImage) {
+        fireAndForget(
+          writeImageToClipboard(
+            base64ToBlob(firstImage.data, firstImage.contentType),
+            {
+              html,
+              text: ready.text,
+              expectedGeneration: clipboardGen,
+              shouldWrite: () => copySeq === seq,
+            }
+          ),
+          'docx-copy-image'
+        );
+      }
       return true;
     }
     // Not fetched yet: the clipboard API takes the content when it is.
     const clip = editor.copySelection();
-    const blob = (type: string, data: (c: Clip) => string) =>
-      clip.then((c) => new Blob([data(c)], { type }));
-    void navigator.clipboard
-      ?.write([
-        new ClipboardItem({
-          'text/plain': blob('text/plain', (c) => c.text),
-          'text/html': blob('text/html', (c) => clipboardHtml(c, documentId())),
-        }),
-      ])
-      .catch(() => {});
+    fireAndForget(
+      (async () => {
+        try {
+          const c = await clip;
+          if (copySeq !== seq || !isClipboardGenerationCurrent(clipboardGen)) {
+            return;
+          }
+          const html = clipboardHtml(c, docId);
+          const firstImage = c.images?.[0];
+          if (firstImage) {
+            await writeImageToClipboard(
+              base64ToBlob(firstImage.data, firstImage.contentType),
+              {
+                html,
+                text: c.text,
+                expectedGeneration: clipboardGen,
+                shouldWrite: () => copySeq === seq,
+              }
+            );
+            return;
+          }
+          if (copySeq !== seq || !isClipboardGenerationCurrent(clipboardGen)) {
+            return;
+          }
+          await navigator.clipboard?.write([
+            new ClipboardItem({
+              'text/plain': new Blob([c.text], { type: 'text/plain' }),
+              'text/html': new Blob([html], { type: 'text/html' }),
+            }),
+          ]);
+        } catch {
+          // Ignore clipboard write rejection when tab loses focus.
+        }
+      })(),
+      'docx-copy-selection'
+    );
     return true;
   }
 
@@ -739,6 +877,70 @@ export function DocxPages(props: DocxPagesProps) {
   function onCut(event: ClipboardEvent) {
     if (copy(event) && props.editable) run([{ op: 'delete', forward: false }]);
   }
+
+  // Handle Cmd+C / Cmd+X / Cmd+V when focus rests on the ribbon, page margin,
+  // or body rather than the hidden textarea, while leaving dialogs, comment
+  // composers, inline previews, inactive splits, and native inputs untouched.
+  onMount(() => {
+    const claimsClipboard = (event: ClipboardEvent) => {
+      if (event.defaultPrevented) return false;
+      if (event.target === input) return false;
+      if (
+        !claimsOfficeDocumentClipboard(event.target, {
+          root: props.editorRoot?.() ?? props.scroller,
+          splitPanel,
+          excludeSelector:
+            '[data-docx-margin], [data-docx-footer], [role="menu"], [role="listbox"]',
+        })
+      ) {
+        return false;
+      }
+      if (!event.type.endsWith('paste')) {
+        const sel = document.getSelection();
+        if (sel && !sel.isCollapsed) return false;
+      }
+      return true;
+    };
+    const onDocumentClipboard = (event: ClipboardEvent) => {
+      if (!claimsClipboard(event)) return;
+      if (event.type === 'copy') onCopy(event);
+      else if (event.type === 'cut') {
+        if (props.editable) onCut(event);
+      } else if (event.type === 'paste') {
+        if (props.editable) onPaste(event);
+      } else if (event.type === 'beforecopy') {
+        const selection = editor.state()?.selection;
+        if (
+          selection &&
+          (selection.anchor.block !== selection.focus.block ||
+            selection.anchor.offset !== selection.focus.offset)
+        ) {
+          event.preventDefault();
+        }
+      } else if (props.editable) {
+        event.preventDefault();
+      }
+    };
+    const events = [
+      'beforecopy',
+      'beforecut',
+      'beforepaste',
+      'copy',
+      'cut',
+      'paste',
+    ] as const;
+    for (const type of events) {
+      document.addEventListener(type, onDocumentClipboard as EventListener);
+    }
+    onCleanup(() => {
+      for (const type of events) {
+        document.removeEventListener(
+          type,
+          onDocumentClipboard as EventListener
+        );
+      }
+    });
+  });
 
   // Blink the caret only while the input has focus and nothing is selected.
   const showCaret = () => focused() && rects().length === 0;

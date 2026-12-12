@@ -105,4 +105,36 @@ describe('clipboard', () => {
       )
     ).toEqual([{ runs: [{ text: 'One' }] }, { runs: [{ text: 'two' }] }]);
   });
+
+  it('round-trips copied image payloads across same and different Word documents', () => {
+    const png =
+      'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==';
+    const html = clipboardHtml(
+      {
+        paragraphs: [{ runs: [{ text: '\uFFFC' }] }],
+        html: `<p><img src="data:image/png;base64,${png}" alt="badge.png"/></p>`,
+        text: '',
+        images: [
+          {
+            data: png,
+            contentType: 'image/png',
+            description: 'badge.png',
+          },
+        ],
+      },
+      'doc-a'
+    );
+
+    const same = readClipboardHtml(html, 'doc-a');
+    expect(same.sameDocument).toBe(true);
+    expect(same.images).toEqual([
+      { data: png, contentType: 'image/png', description: 'badge.png' },
+    ]);
+
+    const cross = readClipboardHtml(html, 'doc-b');
+    expect(cross.sameDocument).toBe(false);
+    expect(cross.images).toEqual([
+      { data: png, contentType: 'image/png', description: 'badge.png' },
+    ]);
+  });
 });

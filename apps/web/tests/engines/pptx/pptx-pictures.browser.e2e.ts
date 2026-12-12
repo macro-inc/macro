@@ -435,3 +435,187 @@ test('viewers get no Picture Format tab', async ({ page }) => {
   await expect(page.getByTestId('pptx-tab-home')).toBeVisible();
   await expect(page.getByTestId('pptx-tab-picture-format')).toHaveCount(0);
 });
+
+test('dropping an image file onto the slide stage inserts it without navigating', async ({
+  page,
+}) => {
+  await open(page);
+  const beforeUrl = page.url();
+  const beforeCount = (await outline(page)).slides[0].shapes.length;
+  const stageBox = await page.getByTestId('pptx-stage').boundingBox();
+  if (!stageBox) throw new Error('The stage is not visible.');
+
+  // Dispatch a real DataTransfer with a 2x2 PNG file over the stage.
+  const dragPrevented = await page.evaluate(
+    ({ clientX, clientY }) => {
+      const pngBytes = Uint8Array.from(
+        atob(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
+        ),
+        (c) => c.charCodeAt(0)
+      );
+      const dt = new DataTransfer();
+      dt.items.add(new File([pngBytes], 'dropped.png', { type: 'image/png' }));
+      const host = document.querySelector('[data-testid="pptx-stage-host"]');
+      if (!host) throw new Error('Stage host missing');
+      const enter = new DragEvent('dragenter', {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        dataTransfer: dt,
+      });
+      host.dispatchEvent(enter);
+      const over = new DragEvent('dragover', {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        dataTransfer: dt,
+      });
+      host.dispatchEvent(over);
+      return {
+        enterPrevented: enter.defaultPrevented,
+        overPrevented: over.defaultPrevented,
+      };
+    },
+    {
+      clientX: stageBox.x + stageBox.width / 2,
+      clientY: stageBox.y + stageBox.height / 2,
+    }
+  );
+  expect(dragPrevented.enterPrevented).toBe(true);
+  expect(dragPrevented.overPrevented).toBe(true);
+  await expect(page.locator('[data-office-image-drop-overlay]')).toBeVisible();
+
+  const dropPrevented = await page.evaluate(
+    ({ clientX, clientY }) => {
+      const pngBytes = Uint8Array.from(
+        atob(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
+        ),
+        (c) => c.charCodeAt(0)
+      );
+      const dt = new DataTransfer();
+      dt.items.add(new File([pngBytes], 'dropped.png', { type: 'image/png' }));
+      const host = document.querySelector('[data-testid="pptx-stage-host"]');
+      if (!host) throw new Error('Stage host missing');
+      const drop = new DragEvent('drop', {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        dataTransfer: dt,
+      });
+      host.dispatchEvent(drop);
+      return drop.defaultPrevented;
+    },
+    {
+      clientX: stageBox.x + stageBox.width / 2,
+      clientY: stageBox.y + stageBox.height / 2,
+    }
+  );
+  expect(dropPrevented).toBe(true);
+  expect(page.url()).toBe(beforeUrl);
+  await expect(page.locator('[data-office-image-drop-overlay]')).toHaveCount(0);
+  await expect
+    .poll(async () => (await outline(page)).slides[0].shapes.length)
+    .toBe(beforeCount + 1);
+});
+
+test('dropping an image file on a read-only presentation prevents navigation without inserting', async ({
+  page,
+}) => {
+  await open(page, '&readonly');
+  const beforeUrl = page.url();
+  const beforeCount = (await outline(page)).slides[0].shapes.length;
+  const prevented = await page.evaluate(() => {
+    const pngBytes = Uint8Array.from(
+      atob(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
+      ),
+      (c) => c.charCodeAt(0)
+    );
+    const dt = new DataTransfer();
+    dt.items.add(new File([pngBytes], 'viewer.png', { type: 'image/png' }));
+    const host = document.querySelector('[data-testid="pptx-stage-host"]');
+    if (!host) throw new Error('Stage host missing');
+    const drop = new DragEvent('drop', {
+      bubbles: true,
+      cancelable: true,
+      dataTransfer: dt,
+    });
+    host.dispatchEvent(drop);
+    return drop.defaultPrevented;
+  });
+  expect(prevented).toBe(true);
+  expect(page.url()).toBe(beforeUrl);
+  await expect(page.locator('[data-office-image-drop-overlay]')).toHaveCount(0);
+  expect((await outline(page)).slides[0].shapes.length).toBe(beforeCount);
+});
+
+test('pasting an image via clipboard inserts it even when focus is on the stage host, and Cmd+C/Cmd+V duplicates a picture', async ({
+  page,
+}) => {
+  await open(page);
+  const beforeCount = (await outline(page)).slides[0].shapes.length;
+
+  // Dispatch a paste event on the stage host (not the inner stage) with an image blob.
+  await page.evaluate(() => {
+    const pngBytes = Uint8Array.from(
+      atob(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg=='
+      ),
+      (c) => c.charCodeAt(0)
+    );
+    const dt = new DataTransfer();
+    dt.items.add(new File([pngBytes], 'pasted.png', { type: 'image/png' }));
+    const host = document.querySelector('[data-testid="pptx-stage-host"]');
+    if (!host) throw new Error('Stage host missing');
+    host.dispatchEvent(
+      new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dt,
+      })
+    );
+  });
+
+  await expect
+    .poll(async () => (await outline(page)).slides[0].shapes.length)
+    .toBe(beforeCount + 1);
+
+  // Copy the newly selected picture and paste it back via clipboard events.
+  const copyHtml = await page.evaluate(() => {
+    const dt = new DataTransfer();
+    const stage = document.querySelector('[data-testid="pptx-stage"]');
+    if (!stage) throw new Error('Stage missing');
+    stage.dispatchEvent(
+      new ClipboardEvent('copy', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dt,
+      })
+    );
+    return dt.getData('text/html');
+  });
+  expect(copyHtml).toContain('data-macro-pptx-clip=');
+
+  await page.evaluate((html) => {
+    const dt = new DataTransfer();
+    dt.setData('text/html', html);
+    const stage = document.querySelector('[data-testid="pptx-stage"]');
+    if (!stage) throw new Error('Stage missing');
+    stage.dispatchEvent(
+      new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dt,
+      })
+    );
+  }, copyHtml);
+
+  await expect
+    .poll(async () => (await outline(page)).slides[0].shapes.length)
+    .toBe(beforeCount + 2);
+});

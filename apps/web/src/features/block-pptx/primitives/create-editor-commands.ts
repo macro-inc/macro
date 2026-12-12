@@ -5,6 +5,10 @@
  * operations.
  */
 
+import {
+  clampDroppedBox,
+  normalizeImageForEngine,
+} from '@core/component/OfficeImageDrop/office-image-drop-core';
 import type {
   AnimationClass,
   AnimationSpec,
@@ -36,7 +40,7 @@ import type {
   TransitionPatch,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { createSignal } from 'solid-js';
+import { createSignal, onCleanup } from 'solid-js';
 import type { PptxEditorContext } from '../context/pptx-editor-context';
 import { effectInfo, specOf } from '../core/animation-catalog';
 import { orderRange, textInRange } from '../core/caret';
@@ -87,6 +91,8 @@ export interface EditorCommandsOptions {
   slideSelection?: () => number[];
   /** Whether other people edit the presentation live (media must stay small). */
   collaborative?: () => boolean;
+  /** Whether the presentation is currently read-only. */
+  readonly?: () => boolean;
 }
 
 /** A table and the cell range table commands act on (inclusive). */
@@ -658,25 +664,61 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     refocus();
     return id;
   };
-  const insertImage = async (file: Blob, name = 'Picture') => {
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  const insertImage = async (
+    file: Blob,
+    name = 'Picture',
+    at?: { x: number; y: number },
+    cascadeIndex = 0
+  ) => {
+    if (disposed || options.readonly?.()) return;
+    const targetSlideId = session.currentSlide()?.id;
+    const isStale = () =>
+      disposed ||
+      Boolean(options.readonly?.()) ||
+      (targetSlideId !== undefined &&
+        session.currentSlide()?.id !== targetSlideId);
     try {
-      const bitmap = await createImageBitmap(file);
+      const normalized = await normalizeImageForEngine(file, name, [
+        'png',
+        'jpeg',
+        'gif',
+      ]);
+      if (isStale()) return;
+      const bitmap = await createImageBitmap(normalized);
       const natural = { w: bitmap.width * 0.75, h: bitmap.height * 0.75 };
       bitmap.close();
+      if (isStale()) return;
       const size = options.slideSize();
       const fit = Math.min(
         1,
         (size.w * 0.6) / natural.w,
         (size.h * 0.6) / natural.h
       );
-      const data = await fileToBase64(file);
-      const id = await insert(
-        { kind: 'image', data, description: name },
-        centered(natural.w * fit, natural.h * fit)
-      );
-      if (id !== undefined) editor.select(id);
+      const w = natural.w * fit;
+      const h = natural.h * fit;
+      const box = at
+        ? clampDroppedBox(at, { w, h }, size, cascadeIndex)
+        : cascadeIndex > 0
+          ? clampDroppedBox(
+              { x: size.w / 2, y: size.h / 2 },
+              { w, h },
+              size,
+              cascadeIndex
+            )
+          : centered(w, h);
+      const data = await fileToBase64(normalized);
+      if (isStale()) return;
+      const id = await insert({ kind: 'image', data, description: name }, box);
+      if (!isStale() && id !== undefined) editor.select(id);
     } catch {
-      context.notifyError('That picture could not be inserted.');
+      if (!disposed) {
+        context.notifyError('That picture could not be inserted.');
+      }
     }
   };
   /** Insert ▸ Video or Audio: embeds the clip with a poster, centered. */

@@ -7,6 +7,17 @@
  * pasting back into a presentation restores the shapes rather than text.
  */
 
+import {
+  advanceClipboardGeneration,
+  base64ToBlob,
+  extractClipboardHtmlImageUrl,
+  extractClipboardImageFiles,
+  fetchSafeImageAsFile,
+  isClipboardGenerationCurrent,
+  shouldPreferClipboardImages,
+  writeImageToClipboard,
+} from '@core/component/OfficeImageDrop/office-image-clipboard';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import type { EditorCommands } from './create-editor-commands';
 import type { PresentationSession } from './create-presentation-session';
@@ -71,6 +82,7 @@ export function createClipboard(options: ClipboardOptions) {
   function copy(data?: DataTransfer | null): boolean {
     const slides = options.railSelection();
     if (slides && slides.length > 0) {
+      advanceClipboardGeneration();
       const token = newToken();
       current = {
         token,
@@ -98,7 +110,46 @@ export function createClipboard(options: ClipboardOptions) {
     current.payload.catch(() => {
       options.notifyError('Those shapes could not be copied.');
     });
-    write(data, token, shapesText());
+    const text = shapesText();
+    write(data, token, text);
+
+    // When copying a single picture shape, also publish a real image/png on
+    // the system clipboard so pasting into Word, Spreadsheet, or external apps
+    // works alongside native Slides shape paste.
+    const clipboardGen = advanceClipboardGeneration();
+    if (shapes.length === 1 && shapes[0].kind === 'picture') {
+      const payloadPromise = current.payload;
+      fireAndForget(
+        (async () => {
+          try {
+            const raw = await payloadPromise;
+            if (
+              current?.token !== token ||
+              !isClipboardGenerationCurrent(clipboardGen)
+            ) {
+              return;
+            }
+            const parsed = JSON.parse(raw) as {
+              parts?: Array<{ contentType?: string; data?: string }>;
+            };
+            const imagePart = parsed.parts?.find(
+              (part) => part.contentType?.startsWith('image/') && part.data
+            );
+            if (!imagePart?.data || !imagePart.contentType) return;
+            const blob = base64ToBlob(imagePart.data, imagePart.contentType);
+            await writeImageToClipboard(blob, {
+              html: markerHtml(token, text),
+              text,
+              expectedGeneration: clipboardGen,
+              shouldWrite: () => current?.token === token,
+            });
+          } catch {
+            // Native in-tab clipboard already succeeded.
+          }
+        })(),
+        'pptx-copy-picture'
+      );
+    }
     return true;
   }
 
@@ -175,12 +226,43 @@ export function createClipboard(options: ClipboardOptions) {
     return true;
   }
 
-  /** Pastes a picture or text from outside (a new picture or text box). */
-  async function pasteForeign(files: File[], text: string | undefined) {
-    const image = files.find((f) => f.type.startsWith('image/'));
-    if (image) {
-      await commands.insertImage(image, image.name || 'Picture');
+  /** Pastes picture(s) or text from outside (new picture(s) or a text box). */
+  async function pasteForeign(
+    images: File[],
+    text: string | undefined,
+    htmlImageUrl?: string
+  ) {
+    const targetSlideId = session.currentSlide()?.id;
+    if (images.length > 0) {
+      for (let i = 0; i < images.length; i++) {
+        if (
+          targetSlideId !== undefined &&
+          session.currentSlide()?.id !== targetSlideId
+        ) {
+          return;
+        }
+        const image = images[i];
+        await commands.insertImage(
+          image,
+          image.name || 'Picture',
+          undefined,
+          i
+        );
+      }
       return;
+    }
+    if (htmlImageUrl) {
+      const fetched = await fetchSafeImageAsFile(htmlImageUrl, 'Picture');
+      if (
+        targetSlideId !== undefined &&
+        session.currentSlide()?.id !== targetSlideId
+      ) {
+        return;
+      }
+      if (fetched) {
+        await commands.insertImage(fetched, fetched.name || 'Picture');
+        return;
+      }
     }
     if (!text) return;
     const s = session.currentSlide();
@@ -203,38 +285,65 @@ export function createClipboard(options: ClipboardOptions) {
   /** Handles a paste event on the stage (not while typing). */
   async function pasteEvent(data: DataTransfer | null) {
     if (!data) return;
-    const token = tokenIn(data.getData('text/html'));
+    // Read clipboard synchronously before any await clears DataTransfer.
+    const html = data.getData('text/html');
+    const text = data.getData('text/plain');
+    const images = shouldPreferClipboardImages(data, { ignoreHtmlTables: true })
+      ? extractClipboardImageFiles(data)
+      : [];
+    const htmlImageUrl =
+      images.length === 0 ? extractClipboardHtmlImageUrl(data) : undefined;
+
+    const token = tokenIn(html);
     if (token && (await pasteClip(token))) return;
-    await pasteForeign([...data.files], data.getData('text/plain'));
+    await pasteForeign(images, text, htmlImageUrl);
   }
 
   /** Paste from a button or menu: reads the async clipboard when allowed. */
   async function pasteCommand() {
     try {
       const items = await navigator.clipboard.read();
+      let htmlImageUrl: string | undefined;
+      let hasHtmlTable = false;
       for (const item of items) {
         if (item.types.includes('text/html')) {
           const html = await (await item.getType('text/html')).text();
+          if (/<table\b/i.test(html)) hasHtmlTable = true;
           const token = tokenIn(html);
           if (token && (await pasteClip(token))) return;
+          if (!htmlImageUrl) {
+            htmlImageUrl = extractClipboardHtmlImageUrl({
+              getData: (type) => (type === 'text/html' ? html : ''),
+            });
+          }
         }
       }
       const files: File[] = [];
       let text: string | undefined;
       for (const item of items) {
-        const image = item.types.find((t) => t.startsWith('image/'));
-        if (image)
+        const imageType = item.types.includes('image/png')
+          ? 'image/png'
+          : item.types.find((t) => t.startsWith('image/'));
+        if (imageType && !hasHtmlTable) {
+          const ext = imageType.split('/')[1]?.split('+')[0] || 'png';
           files.push(
-            new File([await item.getType(image)], 'Picture', { type: image })
+            new File([await item.getType(imageType)], `Picture.${ext}`, {
+              type: imageType,
+            })
           );
-        else if (item.types.includes('text/plain'))
+        } else if (item.types.includes('text/plain')) {
           text = await (await item.getType('text/plain')).text();
+        }
+      }
+      if (files.length > 0) {
+        await pasteForeign(files, undefined);
+        return;
       }
       if (editor.editing() && text) {
         await editor.typeText(text);
         return;
       }
-      await pasteForeign(files, text);
+      await pasteForeign(files, text, htmlImageUrl);
     } catch {
       // No clipboard permission: what this tab copied still pastes.
       await pasteClip(undefined);

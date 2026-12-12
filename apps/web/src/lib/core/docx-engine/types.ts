@@ -83,6 +83,14 @@ export type EditOp =
   | { op: 'insertText'; text: string }
   | { op: 'insertParagraph' }
   | { op: 'insertBreak'; kind: BreakKind }
+  /** An inline picture at the caret (base64 PNG, JPEG, or GIF). */
+  | {
+      op: 'insertImage';
+      data: string;
+      width?: number;
+      height?: number;
+      description?: string;
+    }
   /** A footnote (or endnote) at the caret; the caret moves into it. */
   | { op: 'insertNote'; endnote?: boolean }
   | { op: 'delete'; forward: boolean; unit?: Unit }
@@ -247,8 +255,20 @@ export type ClipParagraph = {
   level?: number;
 };
 
+/** A raster image carried alongside a copied selection. */
+export type ClipImage = {
+  data: string;
+  contentType: string;
+  description?: string;
+};
+
 /** What a selection copies. */
-export type Clip = { paragraphs: ClipParagraph[]; html: string; text: string };
+export type Clip = {
+  paragraphs: ClipParagraph[];
+  html: string;
+  text: string;
+  images?: ClipImage[];
+};
 
 /** How a search compares text. */
 export type FindOptions = { matchCase?: boolean; wholeWord?: boolean };

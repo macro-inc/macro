@@ -6,7 +6,15 @@
  */
 
 import { useFlow, usePending } from '@app/observability/flow';
+import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { MenuItem, MenuSeparator } from '@core/component/ContextMenu';
+import { createOfficeImageDrop } from '@core/component/OfficeImageDrop/create-office-image-drop';
+import { OfficeImageDropOverlay } from '@core/component/OfficeImageDrop/OfficeImageDropOverlay';
+import {
+  claimsOfficeDocumentClipboard,
+  extractClipboardImageFiles,
+  shouldPreferClipboardImages,
+} from '@core/component/OfficeImageDrop/office-image-clipboard';
 import { RibbonButton } from '@core/component/OfficeRibbon/controls';
 import type { RibbonTab } from '@core/component/OfficeRibbon/ribbon';
 import { toast } from '@core/component/Toast/Toast';
@@ -749,6 +757,7 @@ export function PptxEditor() {
     session,
     editor,
     context,
+    readonly,
     slideSize: () => ({ w: slideW(), h: slideH() }),
     // A command refocuses once its change has applied, by which time the
     // user may have opened another menu; taking focus would close it. The
@@ -2187,8 +2196,47 @@ export function PptxEditor() {
     if (editor.selectedText())
       fireAndForget(editor.deleteText(-1), 'pptx-editor');
   };
+  let editorDisposed = false;
+  onCleanup(() => {
+    editorDisposed = true;
+  });
+
+  const splitPanel = useSplitPanel();
+
   const onTextPaste = (e: ClipboardEvent) => {
     e.preventDefault();
+    if (
+      !readonly() &&
+      shouldPreferClipboardImages(e.clipboardData, { ignoreHtmlTables: true })
+    ) {
+      const images = extractClipboardImageFiles(e.clipboardData);
+      if (images.length > 0) {
+        const targetSlideId = session.currentSlide()?.id;
+        fireAndForget(
+          (async () => {
+            for (let i = 0; i < images.length; i++) {
+              if (
+                editorDisposed ||
+                readonly() ||
+                (targetSlideId !== undefined &&
+                  session.currentSlide()?.id !== targetSlideId)
+              ) {
+                return;
+              }
+              const image = images[i];
+              await commands.insertImage(
+                image,
+                image.name || 'Picture',
+                undefined,
+                i
+              );
+            }
+          })(),
+          'pptx-editor'
+        );
+        return;
+      }
+    }
     const text = e.clipboardData?.getData('text/plain');
     if (text) fireAndForget(editor.typeText(text), 'pptx-editor');
   };
@@ -2208,6 +2256,60 @@ export function PptxEditor() {
     e.preventDefault();
     fireAndForget(clipboard.pasteEvent(e.clipboardData), 'pptx-editor');
   };
+
+  // Focus often rests on the gray stage host, ribbon, or editor wrapper when
+  // the user presses Cmd+C / Cmd+V (e.g. right after opening a deck or
+  // clicking outside the slide); handle document clipboard events scoped to
+  // this editor while leaving inputs, dialogs, inline previews, inactive
+  // splits, slide shows, and text selections native.
+  onMount(() => {
+    const claimsClipboard = (e: ClipboardEvent) => {
+      if (e.defaultPrevented || presenting() !== null) return false;
+      const target = e.target;
+      if (target instanceof Node && stage?.contains(target)) return false;
+      if (
+        !claimsOfficeDocumentClipboard(target, {
+          root,
+          splitPanel,
+          excludeSelector: '[role="menu"], [role="listbox"]',
+        })
+      ) {
+        return false;
+      }
+      if (!e.type.endsWith('paste')) {
+        const sel = document.getSelection();
+        if (sel && !sel.isCollapsed) return false;
+      }
+      return true;
+    };
+    const onDocumentClipboard = (e: ClipboardEvent) => {
+      if (!claimsClipboard(e)) return;
+      if (e.type === 'copy') onStageCopy(e);
+      else if (e.type === 'cut') onStageCut(e);
+      else if (e.type === 'paste') onStagePaste(e);
+      else if (e.type === 'beforecopy') e.preventDefault();
+      else if (!readonly()) e.preventDefault();
+    };
+    const events = [
+      'beforecopy',
+      'beforecut',
+      'beforepaste',
+      'copy',
+      'cut',
+      'paste',
+    ] as const;
+    for (const type of events) {
+      document.addEventListener(type, onDocumentClipboard as EventListener);
+    }
+    onCleanup(() => {
+      for (const type of events) {
+        document.removeEventListener(
+          type,
+          onDocumentClipboard as EventListener
+        );
+      }
+    });
+  });
   const copyCommand = () => {
     if (editor.editing()) {
       document.execCommand('copy');
@@ -3459,9 +3561,58 @@ export function PptxEditor() {
     );
   };
 
+  const imageDrop = createOfficeImageDrop({
+    canEdit: () => !readonly(),
+    enabled: () => !sorter() && !!session.outline(),
+    scopeKey: () => session.currentSlide()?.id,
+    onInsertImages: async (files, point) => {
+      if (editorDisposed || readonly()) return;
+      const targetSlideId = session.currentSlide()?.id;
+      let at: { x: number; y: number } | undefined;
+      if (point && stage && scale() > 0) {
+        const rect = stage.getBoundingClientRect();
+        if (
+          point.clientX >= rect.left &&
+          point.clientX <= rect.right &&
+          point.clientY >= rect.top &&
+          point.clientY <= rect.bottom
+        ) {
+          at = {
+            x: (point.clientX - rect.left) / scale(),
+            y: (point.clientY - rect.top) / scale(),
+          };
+        }
+      }
+      for (let i = 0; i < files.length; i++) {
+        if (
+          editorDisposed ||
+          readonly() ||
+          (targetSlideId !== undefined &&
+            session.currentSlide()?.id !== targetSlideId)
+        ) {
+          return;
+        }
+        const file = files[i];
+        await commands.insertImage(file, file.name || 'Picture', at, i);
+      }
+      if (
+        !editorDisposed &&
+        !readonly() &&
+        (targetSlideId === undefined ||
+          session.currentSlide()?.id === targetSlideId)
+      ) {
+        focusStage();
+      }
+    },
+    onError: (message) => context.notifyError(message),
+  });
+
   return (
     <div
-      ref={root}
+      ref={(el) => {
+        root = el;
+        imageDrop.guardRef(el);
+      }}
       class="relative flex size-full min-h-0 flex-col bg-page"
       data-testid="pptx-editor"
     >
@@ -3652,568 +3803,582 @@ export function PptxEditor() {
                 onDone={() => setPreviewing(false)}
               />
             </Show>
-            <div
-              ref={stageHost}
-              data-testid="pptx-stage-host"
-              class="relative min-h-0 min-w-0 flex-1 touch-none overflow-auto bg-inset"
-              style={{ cursor: pan.cursor() }}
-              onWheel={(e) => {
-                if (!e.ctrlKey && !e.metaKey) return;
-                e.preventDefault();
-                zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1);
-              }}
-            >
-              <Show when={collaboration}>
-                {(c) => (
-                  <Collaborators peers={c().peers()} status={c().status()} />
-                )}
-              </Show>
-              <Show when={equations.target()}>
-                <EquationEditorPanel editor={equations} readonly={readonly()} />
-              </Show>
-              <Show when={find()}>
-                {(f) => (
-                  <FindReplace
-                    replace={f().replace}
-                    readonly={readonly()}
-                    session={session}
-                    editor={editor}
-                    commands={commands}
-                    onReplaceMode={(replace) => setFind({ replace })}
-                    onClose={() => {
-                      setFind(null);
-                      refocus();
-                    }}
-                  />
-                )}
-              </Show>
+            <div class="relative flex min-h-0 min-w-0 flex-1">
               <div
-                data-stage-canvas
-                class="flex min-h-full min-w-full items-center justify-center"
-                style={{
-                  // Scroll room under the slide for the keyboard; the slide
-                  // stays centered in the part above it.
-                  'padding-bottom': keyboardInset()
-                    ? `${keyboardInset()}px`
-                    : undefined,
-                  'min-height': keyboardInset()
-                    ? `calc(100% + ${keyboardInset()}px)`
-                    : undefined,
-                  width:
-                    zoom() === 'fit'
-                      ? undefined
-                      : `${slideW() * scale() + 2 * STAGE_MARGIN}px`,
-                  height:
-                    zoom() === 'fit'
-                      ? undefined
-                      : `${slideH() * scale() + 2 * STAGE_MARGIN}px`,
+                ref={(el) => {
+                  stageHost = el;
+                  imageDrop.ref(el);
+                }}
+                data-testid="pptx-stage-host"
+                class="relative min-h-0 min-w-0 flex-1 touch-none overflow-auto bg-inset"
+                style={{ cursor: pan.cursor() }}
+                onWheel={(e) => {
+                  if (!e.ctrlKey && !e.metaKey) return;
+                  e.preventDefault();
+                  zoomBy(e.deltaY < 0 ? 1.1 : 1 / 1.1);
                 }}
               >
-                <Show
-                  when={session.outline() && scale() > 0}
-                  fallback={
-                    <Show when={loadError()}>
-                      {(error) => (
-                        <span class="text-ink-muted text-sm">
-                          This presentation could not be opened: {error()}
-                        </span>
-                      )}
-                    </Show>
-                  }
-                >
-                  <SlideStage
-                    images={editor.images()}
-                    cssWidth={slideW() * scale()}
-                    cssHeight={slideH() * scale()}
-                    pixelWidth={renderWidth()}
-                    pixelsPerPoint={renderWidth() / slideW()}
-                  >
-                    <ContextMenu
-                      onOpenChange={(open) => {
-                        if (!open)
-                          queueMicrotask(() => {
-                            if (!focusAfterMenu) refocus();
-                          });
-                      }}
-                    >
-                      <ContextMenu.Trigger
-                        as="div"
-                        ref={stage}
-                        tabIndex={0}
-                        data-testid="pptx-stage"
-                        data-pptx-region="stage"
-                        role="application"
-                        aria-roledescription="slide"
-                        aria-label={stageName()}
-                        data-owns-arrow-keys
-                        class="absolute inset-0 outline-none"
-                        classList={{
-                          'cursor-text':
-                            !!editor.editing() && !painter.active(),
-                        }}
-                        style={{
-                          cursor:
-                            pan.cursor() ??
-                            (painter.active()
-                              ? PAINT_CURSOR
-                              : commands.textBoxTool.armed()
-                                ? 'crosshair'
-                                : (handleDragCursor() ?? guideCursor())),
-                        }}
-                        data-format-painter={painter.active() || undefined}
-                        onPointerDown={onPointerDown}
-                        onPointerMove={onPointerMove}
-                        onPointerUp={onPointerUp}
-                        onPointerCancel={cancelStageGesture}
-                        onDblClick={onDoubleClick}
-                        onKeyDown={onStageKeyDown}
-                        // Kobalte's trigger does not call onContextMenu; capture runs first.
-                        oncapture:contextmenu={onContextMenu}
-                        onCopy={onStageCopy}
-                        onCut={onStageCut}
-                        onPaste={onStagePaste}
-                      >
-                        <Show when={collaboration && session.currentSlide()}>
-                          {(slide) => (
-                            <PeerSelections
-                              peers={collaboration?.peers() ?? []}
-                              slide={slide()}
-                              width={slideW()}
-                              height={slideH()}
-                              unit={unit()}
-                            />
-                          )}
-                        </Show>
-                        <Show when={masterActive() && session.currentSlide()}>
-                          {(page) => (
-                            <PlaceholderOutlines
-                              page={page()}
-                              width={slideW()}
-                              height={slideH()}
-                              unit={unit()}
-                            />
-                          )}
-                        </Show>
-                        <Show
-                          when={showAnimationTags() && session.currentSlide()}
-                        >
-                          {(slide) => (
-                            <AnimationTags
-                              slide={slide()}
-                              width={slideW()}
-                              height={slideH()}
-                              unit={unit()}
-                              picked={picked()}
-                            />
-                          )}
-                        </Show>
-                        <SpellSquiggles
-                          squiggles={spell.squiggles()}
-                          width={slideW()}
-                          height={slideH()}
-                          unit={unit()}
-                        />
-                        <SelectionOverlay
-                          width={slideW()}
-                          height={slideH()}
-                          unit={unit()}
-                          // Edit Points draws the outline instead.
-                          selection={
-                            editPoints.active()
-                              ? undefined
-                              : overlay().selection
-                          }
-                          outlines={overlay().outlines}
-                          showHandles={!readonly()}
-                          touch={pan.touching()}
-                          rotatable={overlay().rotatable}
-                          previews={overlay().previews}
-                          marquee={overlay().marquee}
-                          cellRange={overlay().cellRange}
-                          guide={overlay().guide}
-                          smartGuides={editor.guides() ?? undefined}
-                          caret={overlay().caret}
-                          textSelection={overlay().textSelection}
-                          selectionEnds={overlay().selectionEnds}
-                          onSelectionEndDown={onSelectionEndDown}
-                          editing={!!editor.editing()}
-                          onHandleDown={(kind, handle, e) => {
-                            e.stopPropagation();
-                            stage.setPointerCapture(e.pointerId);
-                            editor.handleDown(kind, handle, toSlide(e));
-                          }}
-                        />
-                        <Show when={overlay().selectionEnds}>
-                          {(ends) => (
-                            <TextTouchBar
-                              // Kept on the slide: about half the bar's width in.
-                              x={Math.min(
-                                Math.max(
-                                  ((ends().start[0].x + ends().end[1].x) / 2) *
-                                    scale(),
-                                  130
-                                ),
-                                Math.max(130, slideW() * scale() - 130)
-                              )}
-                              // Below the top edge, with room for the bar.
-                              y={Math.max(
-                                Math.min(ends().start[0].y, ends().end[0].y) *
-                                  scale(),
-                                56
-                              )}
-                              readonly={readonly()}
-                              onCut={cutCommand}
-                              onCopy={copyCommand}
-                              onPaste={() =>
-                                fireAndForget(
-                                  clipboard.pasteText(),
-                                  'pptx-editor'
-                                )
-                              }
-                              onSelectAll={() => editor.selectAllText()}
-                            />
-                          )}
-                        </Show>
-                        <textarea
-                          ref={input}
-                          data-testid="pptx-text-input"
-                          tabIndex={-1}
-                          aria-label="Slide text"
-                          class="pointer-events-none absolute h-4 w-px resize-none overflow-hidden border-0 bg-transparent p-0 text-transparent caret-transparent opacity-0 outline-none"
-                          style={inputPosition()}
-                          autocomplete="off"
-                          spellcheck={false}
-                          onKeyDown={onInputKeyDown}
-                          onBeforeInput={onBeforeInput}
-                          onCompositionEnd={onCompositionEnd}
-                          onCopy={onTextCopy}
-                          onCut={onTextCut}
-                          onPaste={onTextPaste}
-                        />
-                        <Show when={cellEdit()}>
-                          {(cell) => (
-                            <textarea
-                              id="pptx-cell-input"
-                              data-testid="pptx-cell-input"
-                              class="absolute z-10 resize-none rounded-sm border-2 border-accent bg-surface p-1 text-ink text-sm shadow-lg outline-none"
-                              style={{
-                                left: `${cell().rect.x * scale()}px`,
-                                top: `${cell().rect.y * scale()}px`,
-                                width: `${Math.max(80, cell().rect.w * scale())}px`,
-                                height: `${Math.max(32, cell().rect.h * scale())}px`,
-                              }}
-                              value={cell().text}
-                              ref={(el) => queueMicrotask(() => el.focus())}
-                              onPointerDown={(e) => e.stopPropagation()}
-                              onKeyDown={(e) => {
-                                e.stopPropagation();
-                                if (e.key === 'Enter' && !e.shiftKey) {
-                                  e.preventDefault();
-                                  fireAndForget(
-                                    commitCell(e.currentTarget.value),
-                                    'pptx-editor'
-                                  );
-                                } else if (e.key === 'Escape') {
-                                  e.preventDefault();
-                                  setCellEdit(null);
-                                }
-                              }}
-                              onBlur={(e) =>
-                                fireAndForget(
-                                  commitCell(e.currentTarget.value),
-                                  'pptx-editor'
-                                )
-                              }
-                            />
-                          )}
-                        </Show>
-                      </ContextMenu.Trigger>
-                      <ContextMenu.Portal>
-                        <MenuContent
-                          onCloseAutoFocus={(e) => {
-                            const focus = focusAfterMenu;
-                            if (!focus) return;
-                            focusAfterMenu = undefined;
-                            e.preventDefault();
-                            focus();
-                          }}
-                        >
-                          <Show
-                            when={
-                              masterActive() && menuTarget().kind === 'canvas'
-                            }
-                          >
-                            <MenuItem
-                              text="Select all"
-                              icon={SelectionAll}
-                              shortcut="cmd+a"
-                              onClick={() => editor.selectAll()}
-                            />
-                            {masterMenu(master.page())}
-                          </Show>
-                          <Show
-                            when={
-                              !masterActive() || menuTarget().kind !== 'canvas'
-                            }
-                          >
-                            <StageMenuItems
-                              target={menuTarget()}
-                              a={{
-                                commands,
-                                readonly: readonly(),
-                                copy: copyCommand,
-                                cut: cutCommand,
-                                paste: pasteCommand,
-                                canPaste: true,
-                                editText: () => {
-                                  const s = editor.selectedShape();
-                                  if (s)
-                                    fireAndForget(
-                                      startEditing(s.id),
-                                      'pptx-editor'
-                                    );
-                                },
-                                openFormatPane,
-                                replacePicture: () =>
-                                  replacePictureInput.click(),
-                                crop: () =>
-                                  fireAndForget(crop.enter(), 'pptx-editor'),
-                                editPoints: canEditPoints(
-                                  editor.selectedShape()
-                                )
-                                  ? () =>
-                                      fireAndForget(
-                                        editPoints.enter(),
-                                        'pptx-editor'
-                                      )
-                                  : undefined,
-                                editChartData: () => {
-                                  const s = editor.selectedShape();
-                                  if (s) chartEditor(s);
-                                },
-                                changeChartType: () => {
-                                  const s = editor.selectedShape();
-                                  if (s) chartEditor(s);
-                                },
-                                smartArt: () => (
-                                  <SmartArtMenuItems
-                                    smartArt={smartArt}
-                                    readonly={readonly()}
-                                  />
-                                ),
-                                selectRows: selectWholeRows,
-                                selectColumns: selectWholeColumns,
-                                selectTable: selectWholeTable,
-                                layouts: (session.outline()?.layouts ?? []).map(
-                                  (l) => l.name
-                                ),
-                                currentLayout: session.currentSlide()?.layout,
-                                swatches: swatches(),
-                                newSlide: () =>
-                                  fireAndForget(
-                                    commands.addSlide(),
-                                    'pptx-editor'
-                                  ),
-                                hideSlide: () => {
-                                  const s = session.currentSlide();
-                                  if (s)
-                                    fireAndForget(
-                                      commands.toggleHidden(s),
-                                      'pptx-editor'
-                                    );
-                                },
-                                slideHidden: !!session.currentSlide()?.hidden,
-                                isPicture:
-                                  editor.selectedShape()?.kind === 'picture',
-                                isGroup: editor
-                                  .selection()
-                                  .some((s) => s.kind === 'group'),
-                                selectionCount: editor.selection().length,
-                                textShape:
-                                  !!editor.selectedShape()?.textEditable,
-                                savePicture: () =>
-                                  fireAndForget(
-                                    saveShapePicture(),
-                                    'pptx-editor'
-                                  ),
-                                link: menuLink(),
-                                editLink: () =>
-                                  fireAndForget(
-                                    openLinkDialog(),
-                                    'pptx-editor'
-                                  ),
-                                openLink: followLink,
-                                guides: {
-                                  shown: view.options().drawingGuides,
-                                  toggle: () =>
-                                    view.set({
-                                      drawingGuides:
-                                        !view.options().drawingGuides,
-                                    }),
-                                  gridlines: view.options().gridlines,
-                                  toggleGridlines: () =>
-                                    view.set({
-                                      gridlines: !view.options().gridlines,
-                                    }),
-                                  smartGuides: view.options().guides,
-                                  toggleSmartGuides: () =>
-                                    view.set({
-                                      guides: !view.options().guides,
-                                    }),
-                                  add: (orient) =>
-                                    fireAndForget(
-                                      guides.add(orient),
-                                      'pptx-editor'
-                                    ),
-                                  remove: (index) =>
-                                    fireAndForget(
-                                      guides.remove(index),
-                                      'pptx-editor'
-                                    ),
-                                  recolor: (index, color) =>
-                                    fireAndForget(
-                                      guides.recolor(index, color),
-                                      'pptx-editor'
-                                    ),
-                                },
-                                removeLink: () => {
-                                  const target = commands.linkTarget();
-                                  if (target)
-                                    fireAndForget(
-                                      commands.applyLink(target, ''),
-                                      'pptx-editor'
-                                    );
-                                },
-                                newComment: readonly()
-                                  ? undefined
-                                  : () => {
-                                      focusAfterMenu = () =>
-                                        root
-                                          .querySelector<HTMLElement>(
-                                            '[data-comment-draft] textarea'
-                                          )
-                                          ?.focus();
-                                      comments.newComment();
-                                    },
-                                spelling: spellMenu(),
-                              }}
-                            />
-                          </Show>
-                        </MenuContent>
-                      </ContextMenu.Portal>
-                    </ContextMenu>
-                    <SmartArtStage
-                      smartArt={smartArt}
-                      shapes={session.currentSlide()?.shapes ?? []}
-                      scale={scale()}
-                      slideWidth={slideW()}
-                      room={() => {
-                        hostSize();
-                        const host = stageHost.getBoundingClientRect();
-                        const slide = stage.getBoundingClientRect();
-                        return {
-                          left: slide.left - host.left,
-                          right: host.right - slide.right,
-                        };
-                      }}
+                <Show when={collaboration}>
+                  {(c) => (
+                    <Collaborators peers={c().peers()} status={c().status()} />
+                  )}
+                </Show>
+                <Show when={equations.target()}>
+                  <EquationEditorPanel
+                    editor={equations}
+                    readonly={readonly()}
+                  />
+                </Show>
+                <Show when={find()}>
+                  {(f) => (
+                    <FindReplace
+                      replace={f().replace}
                       readonly={readonly()}
-                      onDone={focusStage}
+                      session={session}
+                      editor={editor}
+                      commands={commands}
+                      onReplaceMode={(replace) => setFind({ replace })}
+                      onClose={() => {
+                        setFind(null);
+                        refocus();
+                      }}
                     />
-                    <Show when={view.options().drawingGuides}>
-                      <GuidesOverlay
-                        width={slideW()}
-                        height={slideH()}
-                        scale={scale()}
-                        guides={session.outline()?.guides ?? []}
-                        layoutGuides={
-                          session.currentSlide()?.layoutGuides ?? []
-                        }
-                        drag={guides.drag()}
-                        themeColors={themeColors()}
-                      />
-                    </Show>
-                    <Show when={view.options().gridlines}>
-                      <Gridlines
-                        width={slideW()}
-                        height={slideH()}
-                        scale={scale()}
-                        spacing={view.options().gridSpacing}
-                      />
-                    </Show>
-                    <Show when={view.options().ruler}>
-                      <Rulers
-                        width={slideW()}
-                        height={slideH()}
-                        scale={scale()}
-                        selection={unionBounds(editor.selection().map(boxOf))}
-                      />
-                    </Show>
-                    <Show when={selectedMedia()}>
-                      {(shape) => {
-                        const box = () => ({
-                          x: shape().x * scale(),
-                          y: shape().y * scale(),
-                          w: shape().w * scale(),
-                          h: shape().h * scale(),
-                        });
-                        return (
-                          <Show
-                            when={playing() === shape().id && shape().media}
-                            fallback={
-                              <MediaPlayButton
-                                box={box()}
-                                kind={
-                                  shape().media?.kind === 'audio'
-                                    ? 'audio'
-                                    : 'video'
-                                }
-                                onPlay={() => setPlaying(shape().id)}
-                              />
-                            }
-                          >
-                            {(media) => (
-                              <MediaPlayer
-                                media={media()}
-                                box={box()}
-                                urls={mediaUrls}
-                                onEnded={() => setPlaying(undefined)}
+                  )}
+                </Show>
+                <div
+                  data-stage-canvas
+                  class="flex min-h-full min-w-full items-center justify-center"
+                  style={{
+                    // Scroll room under the slide for the keyboard; the slide
+                    // stays centered in the part above it.
+                    'padding-bottom': keyboardInset()
+                      ? `${keyboardInset()}px`
+                      : undefined,
+                    'min-height': keyboardInset()
+                      ? `calc(100% + ${keyboardInset()}px)`
+                      : undefined,
+                    width:
+                      zoom() === 'fit'
+                        ? undefined
+                        : `${slideW() * scale() + 2 * STAGE_MARGIN}px`,
+                    height:
+                      zoom() === 'fit'
+                        ? undefined
+                        : `${slideH() * scale() + 2 * STAGE_MARGIN}px`,
+                  }}
+                >
+                  <Show
+                    when={session.outline() && scale() > 0}
+                    fallback={
+                      <Show when={loadError()}>
+                        {(error) => (
+                          <span class="text-ink-muted text-sm">
+                            This presentation could not be opened: {error()}
+                          </span>
+                        )}
+                      </Show>
+                    }
+                  >
+                    <SlideStage
+                      images={editor.images()}
+                      cssWidth={slideW() * scale()}
+                      cssHeight={slideH() * scale()}
+                      pixelWidth={renderWidth()}
+                      pixelsPerPoint={renderWidth() / slideW()}
+                    >
+                      <ContextMenu
+                        onOpenChange={(open) => {
+                          if (!open)
+                            queueMicrotask(() => {
+                              if (!focusAfterMenu) refocus();
+                            });
+                        }}
+                      >
+                        <ContextMenu.Trigger
+                          as="div"
+                          ref={stage}
+                          tabIndex={0}
+                          data-testid="pptx-stage"
+                          data-pptx-region="stage"
+                          role="application"
+                          aria-roledescription="slide"
+                          aria-label={stageName()}
+                          data-owns-arrow-keys
+                          class="absolute inset-0 outline-none"
+                          classList={{
+                            'cursor-text':
+                              !!editor.editing() && !painter.active(),
+                          }}
+                          style={{
+                            cursor:
+                              pan.cursor() ??
+                              (painter.active()
+                                ? PAINT_CURSOR
+                                : commands.textBoxTool.armed()
+                                  ? 'crosshair'
+                                  : (handleDragCursor() ?? guideCursor())),
+                          }}
+                          data-format-painter={painter.active() || undefined}
+                          onPointerDown={onPointerDown}
+                          onPointerMove={onPointerMove}
+                          onPointerUp={onPointerUp}
+                          onPointerCancel={cancelStageGesture}
+                          onDblClick={onDoubleClick}
+                          onKeyDown={onStageKeyDown}
+                          // Kobalte's trigger does not call onContextMenu; capture runs first.
+                          oncapture:contextmenu={onContextMenu}
+                          onCopy={onStageCopy}
+                          onCut={onStageCut}
+                          onPaste={onStagePaste}
+                        >
+                          <Show when={collaboration && session.currentSlide()}>
+                            {(slide) => (
+                              <PeerSelections
+                                peers={collaboration?.peers() ?? []}
+                                slide={slide()}
+                                width={slideW()}
+                                height={slideH()}
+                                unit={unit()}
                               />
                             )}
                           </Show>
-                        );
-                      }}
-                    </Show>
-                    <Show when={editPoints.active()}>
-                      <EditPointsOverlay points={editPoints} scale={scale()} />
-                    </Show>
-                    <Show when={crop.active()}>
-                      <CropOverlay
-                        crop={crop}
-                        images={pictureImages}
-                        themeColors={themeColors()}
+                          <Show when={masterActive() && session.currentSlide()}>
+                            {(page) => (
+                              <PlaceholderOutlines
+                                page={page()}
+                                width={slideW()}
+                                height={slideH()}
+                                unit={unit()}
+                              />
+                            )}
+                          </Show>
+                          <Show
+                            when={showAnimationTags() && session.currentSlide()}
+                          >
+                            {(slide) => (
+                              <AnimationTags
+                                slide={slide()}
+                                width={slideW()}
+                                height={slideH()}
+                                unit={unit()}
+                                picked={picked()}
+                              />
+                            )}
+                          </Show>
+                          <SpellSquiggles
+                            squiggles={spell.squiggles()}
+                            width={slideW()}
+                            height={slideH()}
+                            unit={unit()}
+                          />
+                          <SelectionOverlay
+                            width={slideW()}
+                            height={slideH()}
+                            unit={unit()}
+                            // Edit Points draws the outline instead.
+                            selection={
+                              editPoints.active()
+                                ? undefined
+                                : overlay().selection
+                            }
+                            outlines={overlay().outlines}
+                            showHandles={!readonly()}
+                            touch={pan.touching()}
+                            rotatable={overlay().rotatable}
+                            previews={overlay().previews}
+                            marquee={overlay().marquee}
+                            cellRange={overlay().cellRange}
+                            guide={overlay().guide}
+                            smartGuides={editor.guides() ?? undefined}
+                            caret={overlay().caret}
+                            textSelection={overlay().textSelection}
+                            selectionEnds={overlay().selectionEnds}
+                            onSelectionEndDown={onSelectionEndDown}
+                            editing={!!editor.editing()}
+                            onHandleDown={(kind, handle, e) => {
+                              e.stopPropagation();
+                              stage.setPointerCapture(e.pointerId);
+                              editor.handleDown(kind, handle, toSlide(e));
+                            }}
+                          />
+                          <Show when={overlay().selectionEnds}>
+                            {(ends) => (
+                              <TextTouchBar
+                                // Kept on the slide: about half the bar's width in.
+                                x={Math.min(
+                                  Math.max(
+                                    ((ends().start[0].x + ends().end[1].x) /
+                                      2) *
+                                      scale(),
+                                    130
+                                  ),
+                                  Math.max(130, slideW() * scale() - 130)
+                                )}
+                                // Below the top edge, with room for the bar.
+                                y={Math.max(
+                                  Math.min(ends().start[0].y, ends().end[0].y) *
+                                    scale(),
+                                  56
+                                )}
+                                readonly={readonly()}
+                                onCut={cutCommand}
+                                onCopy={copyCommand}
+                                onPaste={() =>
+                                  fireAndForget(
+                                    clipboard.pasteText(),
+                                    'pptx-editor'
+                                  )
+                                }
+                                onSelectAll={() => editor.selectAllText()}
+                              />
+                            )}
+                          </Show>
+                          <textarea
+                            ref={input}
+                            data-testid="pptx-text-input"
+                            tabIndex={-1}
+                            aria-label="Slide text"
+                            class="pointer-events-none absolute h-4 w-px resize-none overflow-hidden border-0 bg-transparent p-0 text-transparent caret-transparent opacity-0 outline-none"
+                            style={inputPosition()}
+                            autocomplete="off"
+                            spellcheck={false}
+                            onKeyDown={onInputKeyDown}
+                            onBeforeInput={onBeforeInput}
+                            onCompositionEnd={onCompositionEnd}
+                            onCopy={onTextCopy}
+                            onCut={onTextCut}
+                            onPaste={onTextPaste}
+                          />
+                          <Show when={cellEdit()}>
+                            {(cell) => (
+                              <textarea
+                                id="pptx-cell-input"
+                                data-testid="pptx-cell-input"
+                                class="absolute z-10 resize-none rounded-sm border-2 border-accent bg-surface p-1 text-ink text-sm shadow-lg outline-none"
+                                style={{
+                                  left: `${cell().rect.x * scale()}px`,
+                                  top: `${cell().rect.y * scale()}px`,
+                                  width: `${Math.max(80, cell().rect.w * scale())}px`,
+                                  height: `${Math.max(32, cell().rect.h * scale())}px`,
+                                }}
+                                value={cell().text}
+                                ref={(el) => queueMicrotask(() => el.focus())}
+                                onPointerDown={(e) => e.stopPropagation()}
+                                onKeyDown={(e) => {
+                                  e.stopPropagation();
+                                  if (e.key === 'Enter' && !e.shiftKey) {
+                                    e.preventDefault();
+                                    fireAndForget(
+                                      commitCell(e.currentTarget.value),
+                                      'pptx-editor'
+                                    );
+                                  } else if (e.key === 'Escape') {
+                                    e.preventDefault();
+                                    setCellEdit(null);
+                                  }
+                                }}
+                                onBlur={(e) =>
+                                  fireAndForget(
+                                    commitCell(e.currentTarget.value),
+                                    'pptx-editor'
+                                  )
+                                }
+                              />
+                            )}
+                          </Show>
+                        </ContextMenu.Trigger>
+                        <ContextMenu.Portal>
+                          <MenuContent
+                            onCloseAutoFocus={(e) => {
+                              const focus = focusAfterMenu;
+                              if (!focus) return;
+                              focusAfterMenu = undefined;
+                              e.preventDefault();
+                              focus();
+                            }}
+                          >
+                            <Show
+                              when={
+                                masterActive() && menuTarget().kind === 'canvas'
+                              }
+                            >
+                              <MenuItem
+                                text="Select all"
+                                icon={SelectionAll}
+                                shortcut="cmd+a"
+                                onClick={() => editor.selectAll()}
+                              />
+                              {masterMenu(master.page())}
+                            </Show>
+                            <Show
+                              when={
+                                !masterActive() ||
+                                menuTarget().kind !== 'canvas'
+                              }
+                            >
+                              <StageMenuItems
+                                target={menuTarget()}
+                                a={{
+                                  commands,
+                                  readonly: readonly(),
+                                  copy: copyCommand,
+                                  cut: cutCommand,
+                                  paste: pasteCommand,
+                                  canPaste: true,
+                                  editText: () => {
+                                    const s = editor.selectedShape();
+                                    if (s)
+                                      fireAndForget(
+                                        startEditing(s.id),
+                                        'pptx-editor'
+                                      );
+                                  },
+                                  openFormatPane,
+                                  replacePicture: () =>
+                                    replacePictureInput.click(),
+                                  crop: () =>
+                                    fireAndForget(crop.enter(), 'pptx-editor'),
+                                  editPoints: canEditPoints(
+                                    editor.selectedShape()
+                                  )
+                                    ? () =>
+                                        fireAndForget(
+                                          editPoints.enter(),
+                                          'pptx-editor'
+                                        )
+                                    : undefined,
+                                  editChartData: () => {
+                                    const s = editor.selectedShape();
+                                    if (s) chartEditor(s);
+                                  },
+                                  changeChartType: () => {
+                                    const s = editor.selectedShape();
+                                    if (s) chartEditor(s);
+                                  },
+                                  smartArt: () => (
+                                    <SmartArtMenuItems
+                                      smartArt={smartArt}
+                                      readonly={readonly()}
+                                    />
+                                  ),
+                                  selectRows: selectWholeRows,
+                                  selectColumns: selectWholeColumns,
+                                  selectTable: selectWholeTable,
+                                  layouts: (
+                                    session.outline()?.layouts ?? []
+                                  ).map((l) => l.name),
+                                  currentLayout: session.currentSlide()?.layout,
+                                  swatches: swatches(),
+                                  newSlide: () =>
+                                    fireAndForget(
+                                      commands.addSlide(),
+                                      'pptx-editor'
+                                    ),
+                                  hideSlide: () => {
+                                    const s = session.currentSlide();
+                                    if (s)
+                                      fireAndForget(
+                                        commands.toggleHidden(s),
+                                        'pptx-editor'
+                                      );
+                                  },
+                                  slideHidden: !!session.currentSlide()?.hidden,
+                                  isPicture:
+                                    editor.selectedShape()?.kind === 'picture',
+                                  isGroup: editor
+                                    .selection()
+                                    .some((s) => s.kind === 'group'),
+                                  selectionCount: editor.selection().length,
+                                  textShape:
+                                    !!editor.selectedShape()?.textEditable,
+                                  savePicture: () =>
+                                    fireAndForget(
+                                      saveShapePicture(),
+                                      'pptx-editor'
+                                    ),
+                                  link: menuLink(),
+                                  editLink: () =>
+                                    fireAndForget(
+                                      openLinkDialog(),
+                                      'pptx-editor'
+                                    ),
+                                  openLink: followLink,
+                                  guides: {
+                                    shown: view.options().drawingGuides,
+                                    toggle: () =>
+                                      view.set({
+                                        drawingGuides:
+                                          !view.options().drawingGuides,
+                                      }),
+                                    gridlines: view.options().gridlines,
+                                    toggleGridlines: () =>
+                                      view.set({
+                                        gridlines: !view.options().gridlines,
+                                      }),
+                                    smartGuides: view.options().guides,
+                                    toggleSmartGuides: () =>
+                                      view.set({
+                                        guides: !view.options().guides,
+                                      }),
+                                    add: (orient) =>
+                                      fireAndForget(
+                                        guides.add(orient),
+                                        'pptx-editor'
+                                      ),
+                                    remove: (index) =>
+                                      fireAndForget(
+                                        guides.remove(index),
+                                        'pptx-editor'
+                                      ),
+                                    recolor: (index, color) =>
+                                      fireAndForget(
+                                        guides.recolor(index, color),
+                                        'pptx-editor'
+                                      ),
+                                  },
+                                  removeLink: () => {
+                                    const target = commands.linkTarget();
+                                    if (target)
+                                      fireAndForget(
+                                        commands.applyLink(target, ''),
+                                        'pptx-editor'
+                                      );
+                                  },
+                                  newComment: readonly()
+                                    ? undefined
+                                    : () => {
+                                        focusAfterMenu = () =>
+                                          root
+                                            .querySelector<HTMLElement>(
+                                              '[data-comment-draft] textarea'
+                                            )
+                                            ?.focus();
+                                        comments.newComment();
+                                      },
+                                  spelling: spellMenu(),
+                                }}
+                              />
+                            </Show>
+                          </MenuContent>
+                        </ContextMenu.Portal>
+                      </ContextMenu>
+                      <SmartArtStage
+                        smartArt={smartArt}
+                        shapes={session.currentSlide()?.shapes ?? []}
                         scale={scale()}
+                        slideWidth={slideW()}
+                        room={() => {
+                          hostSize();
+                          const host = stageHost.getBoundingClientRect();
+                          const slide = stage.getBoundingClientRect();
+                          return {
+                            left: slide.left - host.left,
+                            right: host.right - slide.right,
+                          };
+                        }}
+                        readonly={readonly()}
+                        onDone={focusStage}
                       />
-                    </Show>
-                    <Show
-                      when={
-                        comments.markup() &&
-                        (comments.threads().length > 0 || commentDraft())
-                      }
-                    >
-                      <CommentMarkers
-                        threads={comments.threads()}
-                        draft={commentDraft()}
-                        scale={scale()}
-                        width={slideW() * scale()}
-                        height={slideH() * scale()}
-                        findShape={editor.findShape}
-                        selected={comments.selected()}
-                        onPick={(id) => comments.select(id)}
-                      />
-                    </Show>
-                  </SlideStage>
-                </Show>
+                      <Show when={view.options().drawingGuides}>
+                        <GuidesOverlay
+                          width={slideW()}
+                          height={slideH()}
+                          scale={scale()}
+                          guides={session.outline()?.guides ?? []}
+                          layoutGuides={
+                            session.currentSlide()?.layoutGuides ?? []
+                          }
+                          drag={guides.drag()}
+                          themeColors={themeColors()}
+                        />
+                      </Show>
+                      <Show when={view.options().gridlines}>
+                        <Gridlines
+                          width={slideW()}
+                          height={slideH()}
+                          scale={scale()}
+                          spacing={view.options().gridSpacing}
+                        />
+                      </Show>
+                      <Show when={view.options().ruler}>
+                        <Rulers
+                          width={slideW()}
+                          height={slideH()}
+                          scale={scale()}
+                          selection={unionBounds(editor.selection().map(boxOf))}
+                        />
+                      </Show>
+                      <Show when={selectedMedia()}>
+                        {(shape) => {
+                          const box = () => ({
+                            x: shape().x * scale(),
+                            y: shape().y * scale(),
+                            w: shape().w * scale(),
+                            h: shape().h * scale(),
+                          });
+                          return (
+                            <Show
+                              when={playing() === shape().id && shape().media}
+                              fallback={
+                                <MediaPlayButton
+                                  box={box()}
+                                  kind={
+                                    shape().media?.kind === 'audio'
+                                      ? 'audio'
+                                      : 'video'
+                                  }
+                                  onPlay={() => setPlaying(shape().id)}
+                                />
+                              }
+                            >
+                              {(media) => (
+                                <MediaPlayer
+                                  media={media()}
+                                  box={box()}
+                                  urls={mediaUrls}
+                                  onEnded={() => setPlaying(undefined)}
+                                />
+                              )}
+                            </Show>
+                          );
+                        }}
+                      </Show>
+                      <Show when={editPoints.active()}>
+                        <EditPointsOverlay
+                          points={editPoints}
+                          scale={scale()}
+                        />
+                      </Show>
+                      <Show when={crop.active()}>
+                        <CropOverlay
+                          crop={crop}
+                          images={pictureImages}
+                          themeColors={themeColors()}
+                          scale={scale()}
+                        />
+                      </Show>
+                      <Show
+                        when={
+                          comments.markup() &&
+                          (comments.threads().length > 0 || commentDraft())
+                        }
+                      >
+                        <CommentMarkers
+                          threads={comments.threads()}
+                          draft={commentDraft()}
+                          scale={scale()}
+                          width={slideW() * scale()}
+                          height={slideH() * scale()}
+                          findShape={editor.findShape}
+                          selected={comments.selected()}
+                          onPick={(id) => comments.select(id)}
+                        />
+                      </Show>
+                    </SlideStage>
+                  </Show>
+                </div>
               </div>
+              <OfficeImageDropOverlay active={imageDrop.isDraggingOver()} />
             </div>
           </>
         }

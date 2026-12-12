@@ -11,6 +11,7 @@ mod comments;
 mod find;
 mod format;
 mod geometry;
+mod image;
 mod lists;
 mod notes;
 mod revise;
@@ -24,7 +25,7 @@ mod test;
 #[cfg(test)]
 mod test_util;
 
-pub use clip::{Clip, ClipParagraph, ClipRun};
+pub use clip::{Clip, ClipImage, ClipParagraph, ClipRun};
 pub use comments::DocComment;
 pub use find::{FindMatch, FindOptions, FindResult};
 pub use format::{Alignment, ParaPatch, RunPatch, Spacing, Toggle};
@@ -192,6 +193,20 @@ pub enum EditOp {
     InsertBreak {
         /// Which.
         kind: BreakKind,
+    },
+    /// Inserts an inline picture at the caret (replacing any selection).
+    InsertImage {
+        /// Base64-encoded PNG, JPEG, or GIF image (or a `data:` URL).
+        data: String,
+        /// Optional target width in points (scaled to fit the page width).
+        #[serde(default)]
+        width: Option<f32>,
+        /// Optional target height in points (scaled to fit the page height).
+        #[serde(default)]
+        height: Option<f32>,
+        /// Optional description / alt text.
+        #[serde(default)]
+        description: Option<String>,
     },
     /// Inserts a footnote (or endnote) at the caret: its reference in the
     /// text and a new note, which the caret moves into, as in Word.
@@ -2255,6 +2270,12 @@ impl Session {
             EditOp::InsertText { text } => Ok(Some(self.insert_text(text))),
             EditOp::InsertParagraph => Ok(Some(self.insert_paragraph())),
             EditOp::InsertBreak { kind } => Ok(Some(self.insert_break(*kind))),
+            EditOp::InsertImage {
+                data,
+                width,
+                height,
+                description,
+            } => self.insert_image(data, (*width, *height), description.as_deref()),
             EditOp::InsertNote { endnote } => self.insert_note(*endnote),
             EditOp::Delete { forward, unit } => Ok(self.delete(*forward, *unit)),
             EditOp::ToggleFormat { format } => Ok(self.toggle(*format)),
@@ -2857,6 +2878,55 @@ impl Session {
         step
     }
 
+    fn insert_image(
+        &mut self,
+        data: &str,
+        requested_size: (Option<f32>, Option<f32>),
+        description: Option<&str>,
+    ) -> crate::Result<Option<Step>> {
+        let source_part = image::story_part(&self.doc, &self.active);
+        let added = image::add_image(&mut self.doc, &source_part, data)?;
+        let section = self.doc.final_section();
+        let max_w = section.text_width();
+        let max_h = (section.page_h - section.top - section.bottom).max(36.0);
+        let (w_pt, h_pt) =
+            image::fit_size_pt((added.width, added.height), requested_size, max_w, max_h);
+        let doc_pr_id = image::next_doc_pr_id(&self.doc, &self.active);
+        let w = self.doc.w_prefix().to_owned();
+        let xml = image::inline_drawing_xml(
+            &w,
+            &added.rid,
+            doc_pr_id,
+            description.unwrap_or("Picture"),
+            w_pt,
+            h_pt,
+        );
+        let pending = self.pending.take();
+        let sel = self.sel.clone();
+        let rev = self.revisor();
+        let mut txn = Txn::new(&mut self.doc, &self.active);
+        let at = match &rev {
+            Some(r) => tracked_delete_selection(&mut txn, &sel, r).1,
+            None => delete_selection(&mut txn, &sel),
+        };
+        let mut attrs = pending.unwrap_or_else(|| typing_in(&txn, &at));
+        if let Some(r) = &rev {
+            attrs = revise::inserted(&attrs, char_before(&txn, &at).as_ref(), r);
+        }
+        attrs = attrs.with(key::OBJ, Some(&xml));
+        let ch = OBJECT_CHAR.to_string();
+        let mut end = at.clone();
+        if let Some(b) = txn.block_mut(&at.block) {
+            let o = at.offset.min(b.content.len());
+            b.content.insert(o, &ch, attrs);
+            end.offset = o + utf16_len(&ch);
+            end.upstream = false;
+        }
+        let step = txn.finish();
+        self.set_caret(end);
+        Ok(Some(step))
+    }
+
     fn delete(&mut self, forward: bool, unit: Unit) -> Option<Step> {
         self.pending = None;
         let rev = self.revisor();
@@ -3204,6 +3274,21 @@ impl Session {
             } else {
                 "</ol>"
             });
+        }
+        out.images = image::extract_clip_images(&self.doc, &self.active, &out.paragraphs);
+        for img in &out.images {
+            let alt = img
+                .description
+                .as_deref()
+                .unwrap_or("Picture")
+                .replace('&', "&amp;")
+                .replace('"', "&quot;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            html.push_str(&format!(
+                "<img src=\"data:{};base64,{}\" alt=\"{alt}\"/>",
+                img.content_type, img.data
+            ));
         }
         out.html = html;
         out.text = self.selected_text();

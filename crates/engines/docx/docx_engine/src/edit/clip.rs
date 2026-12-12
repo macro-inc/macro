@@ -73,6 +73,20 @@ pub struct ClipRun {
     pub subscript: bool,
 }
 
+/// A raster image carried alongside a copied selection so pasting into
+/// another document or application preserves the picture.
+#[derive(Clone, Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ClipImage {
+    /// Base64-encoded image bytes.
+    pub data: String,
+    /// MIME type (`image/png`, `image/jpeg`, `image/gif`).
+    pub content_type: String,
+    /// Optional alt text / description.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+}
+
 /// What a selection copies.
 #[derive(Clone, Debug, Default, PartialEq, Serialize)]
 pub struct Clip {
@@ -82,6 +96,9 @@ pub struct Clip {
     pub html: String,
     /// The plain text, paragraphs separated by newlines.
     pub text: String,
+    /// Embedded images found in the copied selection.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub images: Vec<ClipImage>,
 }
 
 /// A copied span: its text and attributes, without tracked deletions
@@ -388,6 +405,7 @@ pub(crate) fn paste(
         ..at.clone()
     };
     let mut lists: BTreeMap<ListKind, i64> = BTreeMap::new();
+    let mut doc_pr_ids: Option<super::image::DocPrIdAllocator> = None;
     let mut previous = before;
     for (i, para) in paragraphs.iter().enumerate() {
         if i > 0 {
@@ -410,20 +428,27 @@ pub(crate) fn paste(
             };
             // A note reference: the note comes along as a copy of its own
             // within the document, and is left behind from another one.
-            if let Some(object) = attrs.object().map(str::to_owned)
-                && let Some((endnote, id)) = super::notes::reference(&object)
-            {
-                if !same_document {
-                    continue;
+            if let Some(object) = attrs.object().map(str::to_owned) {
+                if let Some((endnote, id)) = super::notes::reference(&object) {
+                    if !same_document {
+                        continue;
+                    }
+                    let Some(copy) = super::notes::duplicate(txn.doc, endnote, id)? else {
+                        continue;
+                    };
+                    let Some(renumbered) = revise::with_attribute(&object, "id", &copy.to_string())
+                    else {
+                        continue;
+                    };
+                    attrs = attrs.with(key::OBJ, Some(&renumbered));
+                } else if same_document {
+                    let alloc = doc_pr_ids.get_or_insert_with(|| {
+                        super::image::DocPrIdAllocator::from_story(txn.doc, txn.story())
+                    });
+                    if let Some(renumbered) = alloc.renumber_drawing(&object, &snippets) {
+                        attrs = attrs.with(key::OBJ, Some(&renumbered));
+                    }
                 }
-                let Some(copy) = super::notes::duplicate(txn.doc, endnote, id)? else {
-                    continue;
-                };
-                let Some(renumbered) = revise::with_attribute(&object, "id", &copy.to_string())
-                else {
-                    continue;
-                };
-                attrs = attrs.with(key::OBJ, Some(&renumbered));
             }
             if let Some(r) = rev {
                 attrs = revise::inserted(&attrs, previous.as_ref(), r);

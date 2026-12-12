@@ -1,5 +1,6 @@
 import type {
   Clip,
+  ClipImage,
   ClipParagraph,
   ClipRun,
   ListKind,
@@ -28,6 +29,7 @@ type Native = {
   doc: string;
   key: string;
   paragraphs: ClipParagraph[];
+  images?: ClipImage[];
 };
 
 const KEY_STORAGE = 'macro-docx-clipboard-key';
@@ -78,6 +80,7 @@ export function clipboardHtml(clip: Clip, documentId: string): string {
     doc: documentId,
     key: clipboardKey(),
     paragraphs: clip.paragraphs,
+    ...(clip.images?.length ? { images: clip.images } : {}),
   };
   const body = clip.html.replace(/^<meta[^>]*>/, '');
   return `<meta charset="utf-8"><div ${NATIVE}="${toBase64(JSON.stringify(native))}">${body}</div>`;
@@ -354,7 +357,11 @@ export function htmlToParagraphs(root: ParentNode): ClipParagraph[] {
 export function readClipboardHtml(
   html: string,
   documentId: string
-): { paragraphs: ClipParagraph[]; sameDocument: boolean } {
+): {
+  paragraphs: ClipParagraph[];
+  sameDocument: boolean;
+  images?: ClipImage[];
+} {
   const parsed = new DOMParser().parseFromString(html, 'text/html');
   const marked = parsed.querySelector(`[${NATIVE}]`);
   const data = marked?.getAttribute(NATIVE);
@@ -369,6 +376,7 @@ export function readClipboardHtml(
         return {
           paragraphs: native.paragraphs,
           sameDocument: native.doc === documentId,
+          images: Array.isArray(native.images) ? native.images : undefined,
         };
     } catch {
       // Not ours after all: read it as HTML.

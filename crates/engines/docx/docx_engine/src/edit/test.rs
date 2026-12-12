@@ -1269,3 +1269,359 @@ fn a_remote_note_change_keeps_the_caret_in_the_note() {
     type_text(&mut s, "x");
     assert!(note_text(s.document())[0].contains('x'));
 }
+
+#[test]
+fn insert_image_adds_media_part_lays_out_and_round_trips() {
+    // Minimal 1x1 red PNG.
+    const RED_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+
+    let mut s = open(&p("Before after"));
+    caret_at(&mut s, 0, 7);
+    let r = run(
+        &mut s,
+        EditOp::InsertImage {
+            data: RED_PNG_B64.to_owned(),
+            width: Some(120.0),
+            height: Some(80.0),
+            description: Some("sample.png".to_owned()),
+        },
+    );
+    assert!(r.changed);
+    assert_eq!(r.selection.focus.offset, 8);
+    assert_eq!(texts(&s), vec!["Before \u{FFFC}after"]);
+
+    // Collaborative changes include the binary media part, rels, and content types.
+    assert!(r.changes.iter().any(|c| matches!(
+        c,
+        Change::Entry { container, key, value: Some(_) }
+            if container == "wordParts" && key.starts_with("/word/media/")
+    )));
+    assert!(r.changes.iter().any(|c| matches!(
+        c,
+        Change::Entry { container, value: Some(_) , .. } if container == "wordRels"
+    )));
+
+    // Layout places an inline picture in the paragraph and renders red pixels.
+    let layout = s.layout(fonts());
+    let has_inline_picture = layout
+        .pages
+        .iter()
+        .flat_map(|page| page.items.iter())
+        .any(|item| {
+            matches!(
+                item,
+                crate::layout::Item::Line(l)
+                    if l.para.inline.objects.iter().any(|d| {
+                        d.graphic == crate::layout::drawing::Graphic::Picture
+                            && (d.width - 120.0).abs() < 1.0
+                            && (d.height - 80.0).abs() < 1.0
+                    })
+            )
+        });
+    assert!(
+        has_inline_picture,
+        "expected inserted inline picture in paragraph layout"
+    );
+
+    let mut images = crate::render::ImageCache::new();
+    let raster = s
+        .document()
+        .render_page(&layout, 0, 612, fonts(), &mut images)
+        .expect("render page with image");
+    let has_red_pixel = raster
+        .pixels
+        .chunks_exact(4)
+        .any(|px| px[0] > 200 && px[1] < 30 && px[2] < 30 && px[3] > 200);
+    assert!(
+        has_red_pixel,
+        "expected rendered page to contain red image pixels"
+    );
+
+    // Save and reopen preserves the image part and rendered pixels.
+    let saved = s.document().save().expect("save docx");
+    let reopened = crate::Document::open(saved).expect("reopen docx");
+    assert!(
+        reopened
+            .package()
+            .part_names()
+            .any(|n| n.starts_with("/word/media/")),
+        "expected media part in saved archive"
+    );
+    let mut reopened_session = Session::new(reopened);
+    let reopened_layout = reopened_session.layout(fonts());
+    let mut reopened_images = crate::render::ImageCache::new();
+    let reopened_raster = reopened_session
+        .document()
+        .render_page(&reopened_layout, 0, 612, fonts(), &mut reopened_images)
+        .expect("render reopened page");
+    assert!(
+        reopened_raster
+            .pixels
+            .chunks_exact(4)
+            .any(|px| px[0] > 200 && px[1] < 30 && px[2] < 30 && px[3] > 200),
+        "expected reopened docx to render red image pixels"
+    );
+
+    // Undo removes the inserted picture object character.
+    s.undo(fonts());
+    assert_eq!(texts(&s), vec!["Before after"]);
+}
+
+#[test]
+fn insert_image_rejects_invalid_data_without_mutating() {
+    let mut s = open(&p("Untouched"));
+    caret_at(&mut s, 0, 9);
+    let err = s.apply(
+        &[EditOp::InsertImage {
+            data: "bm90LWFuLWltYWdl".to_owned(), // "not-an-image"
+            width: None,
+            height: None,
+            description: None,
+        }],
+        None,
+        fonts(),
+    );
+    assert!(err.is_err());
+    assert_eq!(texts(&s), vec!["Untouched"]);
+}
+
+#[test]
+fn copy_selection_exports_inserted_image_and_pastes_in_same_document() {
+    const RED_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+
+    let mut s = open(&p("AB"));
+    caret_at(&mut s, 0, 1);
+    run(
+        &mut s,
+        EditOp::InsertImage {
+            data: RED_PNG_B64.to_owned(),
+            width: Some(60.0),
+            height: Some(40.0),
+            description: Some("badge.png".to_owned()),
+        },
+    );
+    select(&mut s, (0, 1), (0, 2));
+    let clip = s.copy_selection();
+    assert_eq!(clip.images.len(), 1);
+    assert_eq!(clip.images[0].content_type, "image/png");
+    assert_eq!(clip.images[0].data, RED_PNG_B64);
+    assert!(clip.html.contains("data:image/png;base64,"));
+
+    // Pasting back into the same document preserves the inline picture with a
+    // freshly allocated wp:docPr/@id so OOXML IDs never collide.
+    caret_at(&mut s, 0, 3);
+    run(
+        &mut s,
+        EditOp::Paste {
+            paragraphs: clip.paragraphs,
+            same_document: true,
+        },
+    );
+    assert_eq!(texts(&s), vec!["A\u{FFFC}B\u{FFFC}"]);
+
+    let block = s.document().body.blocks().next().expect("body block");
+    let ctx = crate::xml::SnippetContext::new(s.document().decls());
+    let mut doc_pr_ids = Vec::new();
+    for span in block.content.spans() {
+        if let Some(xml) = span.attrs.get(crate::model::content::key::OBJ) {
+            let tree = ctx.parse(xml).expect("valid drawing snippet");
+            let mut stack = vec![tree.root()];
+            while let Some(node) = stack.pop() {
+                if tree.is(node, crate::xml::Ns::WP, "docPr")
+                    && let Some(id) = tree.attr(node, crate::xml::Ns::NONE, "id")
+                {
+                    doc_pr_ids.push(id.to_owned());
+                }
+                stack.extend(tree.children(node));
+            }
+        }
+    }
+    assert_eq!(doc_pr_ids.len(), 2);
+    assert_ne!(
+        doc_pr_ids[0], doc_pr_ids[1],
+        "same-document paste must allocate a distinct wp:docPr/@id"
+    );
+}
+
+#[test]
+fn inserting_same_image_twice_uses_unique_doc_pr_ids() {
+    const RED_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+
+    let mut s = open(&p("X"));
+    caret_at(&mut s, 0, 1);
+    run(
+        &mut s,
+        EditOp::InsertImage {
+            data: RED_PNG_B64.to_owned(),
+            width: Some(40.0),
+            height: Some(40.0),
+            description: Some("logo.png".to_owned()),
+        },
+    );
+    run(
+        &mut s,
+        EditOp::InsertImage {
+            data: RED_PNG_B64.to_owned(),
+            width: Some(40.0),
+            height: Some(40.0),
+            description: Some("logo.png".to_owned()),
+        },
+    );
+
+    let block = s.document().body.blocks().next().expect("body block");
+    let ctx = crate::xml::SnippetContext::new(s.document().decls());
+    let mut doc_pr_ids = Vec::new();
+    for span in block.content.spans() {
+        if let Some(xml) = span.attrs.get(crate::model::content::key::OBJ) {
+            let tree = ctx.parse(xml).expect("valid drawing snippet");
+            let mut stack = vec![tree.root()];
+            while let Some(node) = stack.pop() {
+                if tree.is(node, crate::xml::Ns::WP, "docPr")
+                    && let Some(id) = tree.attr(node, crate::xml::Ns::NONE, "id")
+                {
+                    doc_pr_ids.push(id.to_owned());
+                }
+                stack.extend(tree.children(node));
+            }
+        }
+    }
+    assert_eq!(doc_pr_ids.len(), 2);
+    assert_ne!(doc_pr_ids[0], doc_pr_ids[1]);
+}
+
+#[test]
+fn copy_selection_unescapes_description_without_double_escaping_html() {
+    const RED_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+
+    let mut s = open(&p("A"));
+    caret_at(&mut s, 0, 1);
+    run(
+        &mut s,
+        EditOp::InsertImage {
+            data: RED_PNG_B64.to_owned(),
+            width: Some(40.0),
+            height: Some(40.0),
+            description: Some("Chart & \"Q1\" <2026>".to_owned()),
+        },
+    );
+    select(&mut s, (0, 1), (0, 2));
+    let clip = s.copy_selection();
+    assert_eq!(clip.images.len(), 1);
+    assert_eq!(
+        clip.images[0].description.as_deref(),
+        Some("Chart & \"Q1\" <2026>")
+    );
+    assert!(
+        clip.html
+            .contains("alt=\"Chart &amp; &quot;Q1&quot; &lt;2026&gt;\""),
+        "expected single-escaped alt attribute, got: {}",
+        clip.html
+    );
+    assert!(!clip.html.contains("&amp;amp;"));
+}
+
+#[test]
+fn concurrent_collab_peers_insert_distinct_media_parts_and_rids() {
+    const RED_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+    const BLUE_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPj/HwADBwIAMCbHYQAAAABJRU5ErkJggg==";
+
+    let base = open(&p("Shared"));
+    let state = base.document().collab_state().expect("collab_state");
+    let mut peer_a = Session::new(
+        crate::Document::from_collab_state(&state, 0x1111_2222_3333_4444).expect("peer a"),
+    );
+    let mut peer_b = Session::new(
+        crate::Document::from_collab_state(&state, 0x9999_AAAA_BBBB_CCCC).expect("peer b"),
+    );
+
+    caret_at(&mut peer_a, 0, 6);
+    run(
+        &mut peer_a,
+        EditOp::InsertImage {
+            data: RED_PNG_B64.to_owned(),
+            width: Some(40.0),
+            height: Some(40.0),
+            description: Some("red.png".to_owned()),
+        },
+    );
+    caret_at(&mut peer_b, 0, 6);
+    run(
+        &mut peer_b,
+        EditOp::InsertImage {
+            data: BLUE_PNG_B64.to_owned(),
+            width: Some(40.0),
+            height: Some(40.0),
+            description: Some("blue.png".to_owned()),
+        },
+    );
+
+    let media_a: Vec<String> = peer_a
+        .document()
+        .package()
+        .part_names()
+        .filter(|n| n.starts_with("/word/media/"))
+        .map(str::to_owned)
+        .collect();
+    let media_b: Vec<String> = peer_b
+        .document()
+        .package()
+        .part_names()
+        .filter(|n| n.starts_with("/word/media/"))
+        .map(str::to_owned)
+        .collect();
+    assert_eq!(media_a.len(), 1);
+    assert_eq!(media_b.len(), 1);
+    assert_ne!(
+        media_a[0], media_b[0],
+        "concurrent peers must not collide on media part name"
+    );
+
+    let main_a = peer_a.document().main_part().to_owned();
+    let main_b = peer_b.document().main_part().to_owned();
+    let rel_a = peer_a
+        .document()
+        .package()
+        .rels(&main_a)
+        .expect("rels a")
+        .iter()
+        .find(|r| r.rel_type == pptx_engine::opc::rel_type::IMAGE)
+        .map(|r| r.id.clone())
+        .expect("image rel a");
+    let rel_b = peer_b
+        .document()
+        .package()
+        .rels(&main_b)
+        .expect("rels b")
+        .iter()
+        .find(|r| r.rel_type == pptx_engine::opc::rel_type::IMAGE)
+        .map(|r| r.id.clone())
+        .expect("image rel b");
+    assert_ne!(
+        rel_a, rel_b,
+        "concurrent peers must not collide on image relationship id"
+    );
+}
+
+#[test]
+fn doc_pr_id_allocator_wraps_cleanly_past_u32_max() {
+    const RED_PNG_B64: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFBQIAX8jx0gAAAABJRU5ErkJggg==";
+
+    let body = format!(
+        "<w:p><w:r>{}</w:r></w:p>",
+        super::image::inline_drawing_xml("w", "rId99", u32::MAX, "max", 40.0, 40.0)
+    );
+    let mut s = open(&body);
+    caret_at(&mut s, 0, 1);
+    run(
+        &mut s,
+        EditOp::InsertImage {
+            data: RED_PNG_B64.to_owned(),
+            width: Some(40.0),
+            height: Some(40.0),
+            description: Some("after-max.png".to_owned()),
+        },
+    );
+    let next = super::image::next_doc_pr_id(s.document(), &crate::document::StoryTarget::Body);
+    assert_ne!(next, u32::MAX);
+    assert!(next >= 1);
+}

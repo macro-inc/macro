@@ -89,3 +89,136 @@ test('downloads keep the charts and images', async ({ page }) => {
     '<pt idx="5"><v>2250</v></pt>'
   );
 });
+
+test('dropping an image file onto the grid inserts it without navigating', async ({
+  page,
+}) => {
+  const beforeUrl = page.url();
+  const cellBox = await page.locator('[data-address="D6"]').boundingBox();
+  if (!cellBox) throw new Error('Cell D6 is not visible.');
+
+  const prevented = await page.evaluate(
+    async ({ clientX, clientY }) => {
+      const canvas = document.createElement('canvas');
+      canvas.width = 48;
+      canvas.height = 32;
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.fillStyle = '#2563eb';
+        ctx.fillRect(0, 0, 48, 32);
+      }
+      const pngBlob = await new Promise<Blob>((resolve, reject) =>
+        canvas.toBlob(
+          (b) => (b ? resolve(b) : reject(new Error('toBlob failed'))),
+          'image/png'
+        )
+      );
+      const dt = new DataTransfer();
+      dt.items.add(
+        new File([pngBlob], 'sheet-drop.png', { type: 'image/png' })
+      );
+      const surface = document.querySelector(
+        '[data-testid="spreadsheet-drop-surface"]'
+      );
+      if (!surface) throw new Error('Spreadsheet drop surface missing');
+      const enter = new DragEvent('dragenter', {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        dataTransfer: dt,
+      });
+      surface.dispatchEvent(enter);
+      const drop = new DragEvent('drop', {
+        bubbles: true,
+        cancelable: true,
+        clientX,
+        clientY,
+        dataTransfer: dt,
+      });
+      surface.dispatchEvent(drop);
+      return {
+        enterPrevented: enter.defaultPrevented,
+        dropPrevented: drop.defaultPrevented,
+      };
+    },
+    {
+      clientX: cellBox.x + cellBox.width / 2,
+      clientY: cellBox.y + cellBox.height / 2,
+    }
+  );
+
+  expect(prevented.enterPrevented).toBe(true);
+  expect(prevented.dropPrevented).toBe(true);
+  expect(page.url()).toBe(beforeUrl);
+  await expect(page.getByRole('figure', { name: 'sheet-drop' })).toHaveCount(1);
+});
+
+test('pasting a clipboard image and copying/pasting a selected image drawing works', async ({
+  page,
+}) => {
+  await page.locator('[data-address="E5"]').click();
+
+  await page.evaluate(async () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 48;
+    canvas.height = 32;
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.fillStyle = '#16a34a';
+      ctx.fillRect(0, 0, 48, 32);
+    }
+    const pngBlob = await new Promise<Blob>((resolve, reject) =>
+      canvas.toBlob(
+        (b) => (b ? resolve(b) : reject(new Error('toBlob failed'))),
+        'image/png'
+      )
+    );
+    const dt = new DataTransfer();
+    dt.items.add(new File([pngBlob], 'pasted.png', { type: 'image/png' }));
+    const grid = document.querySelector('[role="grid"]');
+    if (!grid) throw new Error('Grid missing');
+    grid.dispatchEvent(
+      new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dt,
+      })
+    );
+  });
+
+  await expect(page.getByRole('figure', { name: 'pasted' })).toHaveCount(1);
+
+  // Copy the newly selected picture and paste a duplicate.
+  const copyHtml = await page.evaluate(() => {
+    const dt = new DataTransfer();
+    const active =
+      document.activeElement ?? document.querySelector('[role="grid"]');
+    if (!active) throw new Error('No active element');
+    active.dispatchEvent(
+      new ClipboardEvent('copy', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dt,
+      })
+    );
+    return dt.getData('text/html');
+  });
+  expect(copyHtml).toContain('data-macro-sheet-image=');
+
+  await page.evaluate((html) => {
+    const dt = new DataTransfer();
+    dt.setData('text/html', html);
+    const grid = document.querySelector('[role="grid"]');
+    if (!grid) throw new Error('Grid missing');
+    grid.dispatchEvent(
+      new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData: dt,
+      })
+    );
+  }, copyHtml);
+
+  await expect(page.getByRole('figure', { name: 'pasted' })).toHaveCount(2);
+});
