@@ -2,8 +2,9 @@
 
 #![allow(dead_code)]
 
-use std::collections::BTreeSet;
-use std::time::Duration;
+use std::collections::{BTreeSet, HashMap};
+use std::sync::{LazyLock, Mutex};
+use std::time::{Duration, Instant};
 
 use serde::de::DeserializeOwned;
 
@@ -18,6 +19,93 @@ const GITHUB_API_BASE_URL: &str = "https://api.github.com";
 const METADATA_PAGE_SIZE: u16 = 100;
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(15);
 const USER_AGENT: &str = "Macro-Auth-Service";
+/// How long to skip check-run reads for an account whose installation hasn't
+/// granted `checks: read`. Approving the permission takes effect for that
+/// account within this window.
+const CHECKS_NOT_GRANTED_TTL: Duration = Duration::from_secs(6 * 60 * 60);
+/// GitHub's 403 message when the App's installation lacks the permission the
+/// endpoint needs.
+const NOT_ACCESSIBLE_BY_INTEGRATION: &str = "Resource not accessible by integration";
+
+#[cfg(test)]
+mod test;
+
+/// Process-wide record of the accounts whose GitHub App installation refused
+/// check runs.
+static CHECKS_NOT_GRANTED: LazyLock<ChecksNotGranted> =
+    LazyLock::new(|| ChecksNotGranted::new(CHECKS_NOT_GRANTED_TTL));
+
+/// Accounts (repository owners, one App installation each) whose installation
+/// never approved `checks: read`, so their check runs aren't fetched until the
+/// entry expires. The App asks for `checks: read`, but GitHub applies a newly
+/// requested permission only once the installation's owner approves it.
+pub(crate) struct ChecksNotGranted {
+    ttl: Duration,
+    refused_at: Mutex<HashMap<String, Instant>>,
+}
+
+impl ChecksNotGranted {
+    pub(crate) fn new(ttl: Duration) -> Self {
+        Self {
+            ttl,
+            refused_at: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn is_refused(&self, owner: &str) -> bool {
+        let mut refused_at = self
+            .refused_at
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let key = owner.to_ascii_lowercase();
+        match refused_at.get(&key) {
+            Some(at) if at.elapsed() < self.ttl => true,
+            Some(_) => {
+                refused_at.remove(&key);
+                false
+            }
+            None => false,
+        }
+    }
+
+    fn record_refusal(&self, owner: &str) {
+        let now = Instant::now();
+        let mut refused_at = self
+            .refused_at
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        refused_at.retain(|_, at| at.elapsed() < self.ttl);
+        refused_at.insert(owner.to_ascii_lowercase(), now);
+    }
+}
+
+/// A non-success GitHub answer, kept typed so callers can tell refusals apart.
+#[derive(Debug)]
+struct GithubHttpError {
+    description: String,
+    status: reqwest::StatusCode,
+    body: String,
+}
+
+impl std::fmt::Display for GithubHttpError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(
+            f,
+            "failed to get {} (status {}): {}",
+            self.description, self.status, self.body
+        )
+    }
+}
+
+impl std::error::Error for GithubHttpError {}
+
+impl GithubHttpError {
+    /// The installation hasn't granted the permission this endpoint needs.
+    fn is_permission_not_granted(&self) -> bool {
+        self.status == reqwest::StatusCode::FORBIDDEN
+            && self.body.contains(NOT_ACCESSIBLE_BY_INTEGRATION)
+    }
+}
 
 /// Fetch GitHub pull request details with comments and check runs when available.
 pub(crate) async fn fetch_pull_request_metadata(
@@ -31,6 +119,8 @@ pub(crate) async fn fetch_pull_request_metadata(
     let discussion = fetch_comments(client, access_token, owner, repo, number).await;
     let checks = fetch_check_runs(
         client,
+        GITHUB_API_BASE_URL,
+        &CHECKS_NOT_GRANTED,
         access_token,
         owner,
         repo,
@@ -607,19 +697,28 @@ fn author_ids<T>(
     items.iter().filter_map(|item| user_of(item)?.id).collect()
 }
 
-async fn fetch_check_runs(
+/// Check runs for a commit; `None` when they are unknown. An account whose
+/// installation refuses check runs gets `None` without a request until
+/// `not_granted` forgets it.
+pub(crate) async fn fetch_check_runs(
     client: &reqwest::Client,
+    api_base_url: &str,
+    not_granted: &ChecksNotGranted,
     access_token: &str,
     owner: &str,
     repo: &str,
     head_sha: &str,
 ) -> Option<Vec<GithubPullRequestCheckRun>> {
+    if not_granted.is_refused(owner) {
+        return None;
+    }
+
     match fetch_paginated_github_items(
         client,
         access_token,
         |page| {
             format!(
-                "{GITHUB_API_BASE_URL}/repos/{owner}/{repo}/commits/{head_sha}/check-runs?per_page={METADATA_PAGE_SIZE}&page={page}"
+                "{api_base_url}/repos/{owner}/{repo}/commits/{head_sha}/check-runs?per_page={METADATA_PAGE_SIZE}&page={page}"
             )
         },
         "check runs",
@@ -633,6 +732,19 @@ async fn fetch_check_runs(
                 .map(GithubCheckRunResponse::into_pull_request_check_run)
                 .collect(),
         ),
+        Err(error)
+            if error
+                .downcast_ref::<GithubHttpError>()
+                .is_some_and(GithubHttpError::is_permission_not_granted) =>
+        {
+            not_granted.record_refusal(owner);
+            tracing::info!(
+                repo_owner = owner,
+                repo=%repo,
+                "GitHub App installation has not granted checks: read; skipping check runs for this account"
+            );
+            None
+        }
         Err(error) => {
             tracing::warn!(
                 error=?error,
@@ -697,7 +809,12 @@ where
             .text()
             .await
             .unwrap_or_else(|_| "unknown error".to_string());
-        anyhow::bail!("failed to get {description} (status {status}): {error_body}")
+        return Err(GithubHttpError {
+            description: description.to_string(),
+            status,
+            body: error_body,
+        }
+        .into());
     }
 
     response.json().await.map_err(Into::into)
