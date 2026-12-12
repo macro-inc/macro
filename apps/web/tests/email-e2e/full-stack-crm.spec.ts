@@ -119,17 +119,27 @@ for (const provider of PROVIDERS) {
     }) => {
       const { contact } = await teamWithContact(mailbox);
       await mailbox.open(`/app/companies/contact/${contact.id}`);
-      await page
-        .getByRole('button', { name: 'Show details', exact: true })
-        .click();
+      // Record details open beside the record in a wide pane, and behind
+      // Show details in a narrow one.
+      const details = page.getByRole('button', {
+        name: /^(Show|Hide) details$/,
+      });
+      await expect(details).toBeVisible();
+      if ((await details.getAttribute('aria-expanded')) !== 'true')
+        await details.click();
       await page
         .getByRole('button', { name: 'Add phone', exact: true })
         .click();
       const input = page.getByRole('textbox', { name: 'Phone', exact: true });
-      await input.fill('202 555 0143');
+      // A number one digit short for its country (the browser's, the US) is
+      // refused before it is sent, and stays in the field to be corrected.
+      await input.fill('202 555 014');
       await page.getByRole('button', { name: 'Save', exact: true }).click();
       await expect(input).toHaveAttribute('aria-invalid', 'true');
-      await expect(input).toHaveValue('202 555 0143');
+      await expect
+        .poll(async () => (await input.inputValue()).replace(/\D/g, ''))
+        .toBe('202555014');
+      await expect(input).toBeEditable();
       await expect(page.getByRole('alert')).toBeVisible();
 
       const sent = Promise.withResolvers<void>();
