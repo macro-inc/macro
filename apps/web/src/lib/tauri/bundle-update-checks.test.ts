@@ -22,12 +22,14 @@ const MINUTE = 60_000;
 function page(options?: { paused?: boolean }) {
   let now = 1_800_000_000_000;
   let status: BundleUpdateStatus = { status: 'Idle' };
+  let online = true;
   const reports: BundleCheck[] = [];
   const startCheck = vi.fn(async () => {});
   const checks = createBundleUpdateChecks({
     now: () => now,
     status: () => status,
     paused: () => options?.paused ?? false,
+    online: () => online,
     startCheck,
     report: (check) => reports.push(check),
   });
@@ -50,13 +52,26 @@ function page(options?: { paused?: boolean }) {
   function wait(ms: number) {
     now += ms;
   }
+  function setOnline(next: boolean) {
+    online = next;
+  }
   /** The native updater runs the check it was asked for, or its own. */
   function runCheck(result: BundleUpdateStatus, took = 500) {
     receive({ status: 'CheckingForUpdate' });
     now += took;
     receive(result);
   }
-  return { checks, startCheck, reports, receive, pass, sleep, wait, runCheck };
+  return {
+    checks,
+    startCheck,
+    reports,
+    receive,
+    pass,
+    sleep,
+    wait,
+    setOnline,
+    runCheck,
+  };
 }
 
 /** A page whose updater ran its startup check, which found nothing. */
@@ -76,12 +91,49 @@ describe('scheduling', () => {
     expect(p.startCheck).toHaveBeenCalledOnce();
   });
 
-  it('checks on waking once the return gap has passed', () => {
+  it('checks a tick after waking once the return gap has passed', () => {
     const p = startedPage();
     p.sleep(2 * 60 * MINUTE);
+    // The network may not be back yet as the computer wakes.
+    expect(p.startCheck).not.toHaveBeenCalled();
+    p.pass(BUNDLE_CHECK_TICK_MS);
     expect(p.startCheck).toHaveBeenCalledOnce();
     p.runCheck({ status: 'NoUpdateNeeded' });
     expect(p.reports[0]?.trigger).toBe('wake');
+  });
+
+  it('holds the wake check until the computer is online', () => {
+    const p = startedPage();
+    p.setOnline(false);
+    p.sleep(2 * 60 * MINUTE);
+    p.pass(5 * MINUTE);
+    p.checks.focus();
+    expect(p.startCheck).not.toHaveBeenCalled();
+    p.setOnline(true);
+    p.pass(BUNDLE_CHECK_TICK_MS);
+    expect(p.startCheck).toHaveBeenCalledOnce();
+    p.runCheck({ status: 'NoUpdateNeeded' });
+    expect(p.reports[0]?.trigger).toBe('wake');
+  });
+
+  it('leaves the check to the wake tick when the window returns on waking', () => {
+    const p = startedPage();
+    p.sleep(2 * 60 * MINUTE);
+    p.checks.focus();
+    expect(p.startCheck).not.toHaveBeenCalled();
+    p.pass(BUNDLE_CHECK_TICK_MS);
+    p.checks.focus();
+    expect(p.startCheck).toHaveBeenCalledOnce();
+  });
+
+  it('holds the timer check while offline', () => {
+    const p = startedPage();
+    p.setOnline(false);
+    p.pass(BUNDLE_CHECK_INTERVAL_MS + 5 * MINUTE);
+    expect(p.startCheck).not.toHaveBeenCalled();
+    p.setOnline(true);
+    p.pass(BUNDLE_CHECK_TICK_MS);
+    expect(p.startCheck).toHaveBeenCalledOnce();
   });
 
   it('counts time asleep toward the interval', () => {
@@ -89,6 +141,7 @@ describe('scheduling', () => {
     p.pass(5 * MINUTE);
     // Asleep for less than the return gap; awake the interval would be far off.
     p.sleep(BUNDLE_CHECK_INTERVAL_MS);
+    p.pass(BUNDLE_CHECK_TICK_MS);
     expect(p.startCheck).toHaveBeenCalledOnce();
   });
 

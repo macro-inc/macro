@@ -88,6 +88,8 @@ export type BundleUpdateChecksDeps = {
   status: () => BundleUpdateStatus;
   /** Whether a check must not start now (Restart to update is preparing). */
   paused: () => boolean;
+  /** Whether the computer has a network connection (`navigator.onLine`). */
+  online: () => boolean;
   /** Asks the native updater to check. */
   startCheck: () => Promise<void>;
   report: (check: BundleCheck) => void;
@@ -119,6 +121,9 @@ export function createBundleUpdateChecks(deps: BundleUpdateChecksDeps) {
   let requested: RequestedCheck | undefined;
   let running: RunningCheck | undefined;
   let seenCheck = false;
+  // The computer woke and its check waits for the network to come back: a
+  // check sent as it wakes hangs on a connection that is gone.
+  let wakePending = false;
 
   function since(lastMs: number): number {
     const elapsed = deps.now() - lastMs;
@@ -158,18 +163,31 @@ export function createBundleUpdateChecks(deps: BundleUpdateChecksDeps) {
     );
   }
 
-  /** Runs once a tick: checks on the interval, or soon after waking. */
+  /**
+   * Runs once a tick: checks on the interval, or on the first tick after
+   * waking that finds the computer online. The tick that sees the wake only
+   * marks it, so the network has a tick's time to come back.
+   */
   function tick() {
     const slept =
       since(lastTickAtMs) > BUNDLE_CHECK_TICK_MS + SLEEP_THRESHOLD_MS;
     lastTickAtMs = deps.now();
     const sinceCheck = since(lastCheckAtMs);
-    if (slept && sinceCheck >= BUNDLE_RETURN_CHECK_GAP_MS) start('wake');
-    else if (sinceCheck >= BUNDLE_CHECK_INTERVAL_MS) start('timer');
+    if (slept) {
+      wakePending = sinceCheck >= BUNDLE_RETURN_CHECK_GAP_MS;
+      return;
+    }
+    if (!deps.online()) return;
+    if (wakePending) {
+      wakePending = false;
+      start('wake');
+    } else if (sinceCheck >= BUNDLE_CHECK_INTERVAL_MS) start('timer');
   }
 
   /** The window came to the front. */
   function focus() {
+    // Just woken, the wake check comes on a later tick, once the network is.
+    if (wakePending || !deps.online()) return;
     if (since(lastCheckAtMs) >= BUNDLE_RETURN_CHECK_GAP_MS) start('focus');
   }
 
@@ -219,6 +237,7 @@ export function useDesktopBundleUpdateChecks(
     now: Date.now,
     status,
     paused,
+    online: () => navigator.onLine,
     startCheck: () => invoke('check_for_update'),
     report: reportBundleCheck,
   });
