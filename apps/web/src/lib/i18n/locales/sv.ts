@@ -1920,7 +1920,9 @@ export default {
     timeByDay: 'Tid per dag',
     openTaskNamed: 'Öppna {{task}}',
     timeColumn: 'Tid',
-    loggedIn: 'Loggat i {{period}}',
+    loggedInMonth: 'Loggat i {{month}}',
+    loggedInWeek: 'Loggat {{week}}',
+    loggedInYear: 'Loggat under {{year}}',
     tasksWithTime: 'Uppgifter med tid',
     tasksWithTimeOf: {
       one: '{{count}} av {{total}}',

@@ -42,7 +42,7 @@
 
 /* Project metadata uses task tracks but keeps Updated through 600px. */
 .task-grid-row.task-grid-icon-creator.project-grid-row {
-  --task-col-timestamp: 4.5rem;
+  --task-col-timestamp: calc(max(4rem, var(--task-updated-header-width, 4rem)) + 0.5rem);
 }
 
 .task-grid-icon-creator .task-updated-cell {

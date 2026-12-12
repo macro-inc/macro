@@ -1,4 +1,9 @@
 import {
+  interfaceLanguage,
+  interfaceLanguageReady,
+  setInterfaceLanguage,
+} from '@app/lib/i18n';
+import {
   cleanup,
   fireEvent,
   render,
@@ -6,7 +11,7 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { createSignal, For, type JSX } from 'solid-js';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest';
 import { SearchFacetChip } from './search-facet-chip';
 import type { SearchFacetVM } from './search-facets';
 
@@ -307,4 +312,24 @@ it('leaves a picker the mouse opened to the mouse on a bare click, closing to th
   await waitFor(() => expect(screen.queryByRole('listbox')).toBeNull());
   await Promise.resolve();
   expect(document.activeElement).not.toBe(trigger);
+});
+
+it("writes the sole selected row's All button in the interface language", async () => {
+  const language = interfaceLanguage();
+  onTestFinished(() => setInterfaceLanguage(language));
+  setInterfaceLanguage('de');
+  await interfaceLanguageReady(5000);
+  render(() => (
+    <SearchFacetChip
+      facet={{ ...tags(), activeIds: () => ['a'], onOnly: vi.fn() }}
+    />
+  ));
+  fireEvent.click(screen.getByRole('button', { name: 'Change Tags filter' }), {
+    detail: 1,
+  });
+
+  const all = await screen.findByRole('button', { name: 'Alle auswählen' });
+  expect(all.textContent).toBe('Alle');
+  const only = screen.getByRole('button', { name: 'Nur beta auswählen' });
+  expect(only.textContent).toBe('Nur');
 });

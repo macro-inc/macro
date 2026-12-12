@@ -5,7 +5,7 @@ import { Button, EmptyStatePanel } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { For, type JSX } from 'solid-js';
 import { match } from 'ts-pattern';
-import { periodName } from '../../core/time-period';
+import { periodName, periodSpan } from '../../core/time-period';
 import type {
   ExportOutcome,
   ProjectTime,
@@ -17,14 +17,17 @@ export function loggedInLabel(
   time: ProjectTime,
   clock: ProjectTimeClock
 ): string {
-  return t('timeTracking.loggedIn', {
-    period: periodName(
-      time.period(),
-      time.days(),
-      clock.today(),
-      formatLocale()
-    ),
-  });
+  const name = periodName(
+    time.period(),
+    time.days(),
+    clock.today(),
+    formatLocale()
+  );
+  return match(periodSpan(time.period()))
+    .with('month', () => t('timeTracking.loggedInMonth', { month: name }))
+    .with('week', () => t('timeTracking.loggedInWeek', { week: name }))
+    .with('year', () => t('timeTracking.loggedInYear', { year: name }))
+    .exhaustive();
 }
 
 /** Tells the person what an export left out or why it failed. */

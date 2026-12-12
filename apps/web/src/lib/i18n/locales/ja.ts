@@ -1869,7 +1869,9 @@ export default {
     timeByDay: '日別の時間',
     openTaskNamed: '{{task}}を開く',
     timeColumn: '時間',
-    loggedIn: '{{period}}の記録',
+    loggedInMonth: '{{month}}の記録',
+    loggedInWeek: '{{week}}の記録',
+    loggedInYear: '{{year}}の記録',
     tasksWithTime: '時間のあるタスク',
     tasksWithTimeOf: {
       other: '{{total}}件中{{count}}件',

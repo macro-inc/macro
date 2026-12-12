@@ -1,4 +1,7 @@
-import { dateTimeSeparator } from '@app/components/date-time-range/clock-format';
+import {
+  type ClockFormat,
+  dateTimeSeparator,
+} from '@app/components/date-time-range/clock-format';
 import { t } from '@app/lib/i18n';
 import { Button, cn, TruncatedCellText } from '@ui';
 import { Show } from 'solid-js';
@@ -54,7 +57,7 @@ export function GanttCursorTooltip() {
           }}
         >
           {gantt.scale() === 'hour'
-            ? cursorTime(guide().day, gantt.locale())
+            ? cursorTime(guide().day, gantt.locale(), gantt.clock())
             : formatGanttDay(
                 // An end on a day boundary is exclusive; a timed end is in its day.
                 guide().edge === 'end' && Number.isInteger(guide().day)
@@ -69,9 +72,13 @@ export function GanttCursorTooltip() {
   );
 }
 /** `Oct 9, 9:15 AM`: the quarter hour under the cursor at hours zoom. */
-function cursorTime(position: number, locale: string): string {
+function cursorTime(
+  position: number,
+  locale: string,
+  clock: ClockFormat | undefined
+): string {
   const instant = snapGanttInstant(ganttInstant(position), 15);
-  return `${formatGanttDay(Math.floor(ganttPosition(instant)), false, locale)}${dateTimeSeparator(locale)}${formatGanttTime(instant, locale)}`;
+  return `${formatGanttDay(Math.floor(ganttPosition(instant)), false, locale)}${dateTimeSeparator(locale)}${formatGanttTime(instant, locale, clock)}`;
 }
 
 export function GanttTodayButton() {
@@ -123,7 +130,9 @@ export function GanttDateHint(props: {
     );
     return (
       problem ||
-      (shown ? formatGanttTimeRange(shown, undefined, gantt.locale()) : '')
+      (shown
+        ? formatGanttTimeRange(shown, undefined, gantt.locale(), gantt.clock())
+        : '')
     );
   };
   return (
@@ -182,7 +191,7 @@ export function GanttTodayLine(props: { date?: GanttDate; header?: boolean }) {
           }
         >
           <span class="absolute bottom-1 left-1/2 -translate-x-1/2 rounded-sm bg-accent px-1 text-xxs leading-4 font-semibold text-surface tabular-nums whitespace-nowrap">
-            {formatGanttTime(gantt.now(), gantt.locale())}
+            {formatGanttTime(gantt.now(), gantt.locale(), gantt.clock())}
           </span>
         </Show>
       </div>

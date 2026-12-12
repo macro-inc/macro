@@ -30,11 +30,9 @@ export function MultiSelectItemContent(props: {
         disabled={props.disabled}
         aria-label={
           props.onlyAriaLabel ??
-          (props.onlyLabel === 'All'
-            ? t('common.selectAll')
-            : t('common.selectOnlyNamed', { name: props.label }))
+          t('common.selectOnlyNamed', { name: props.label })
         }
-        class="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 pointer-events-none not-touch:group-hover:opacity-100 not-touch:group-hover:pointer-events-auto group-data-highlighted:opacity-100 group-data-highlighted:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch:opacity-100 touch:pointer-events-auto"
+        class="-my-1 -me-1 ms-auto shrink-0 opacity-0 pointer-events-none not-touch:group-hover:opacity-100 not-touch:group-hover:pointer-events-auto group-data-highlighted:opacity-100 group-data-highlighted:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch:opacity-100 touch:pointer-events-auto"
         onPointerDown={(event) => {
           event.preventDefault();
           event.stopPropagation();
@@ -47,7 +45,7 @@ export function MultiSelectItemContent(props: {
           props.onOnly();
         }}
       >
-        {props.onlyLabel ?? 'Only'}
+        {props.onlyLabel ?? t('viewMenus.only')}
       </Button>
     </>
   );

@@ -57,7 +57,12 @@ export function GanttCreateArea(props: {
         const caption = () => {
           const exact = times();
           if (exact)
-            return formatGanttTimeRange(exact, undefined, gantt.locale());
+            return formatGanttTimeRange(
+              exact,
+              undefined,
+              gantt.locale(),
+              gantt.clock()
+            );
           return (
             props.hint?.(range()) ??
             gantt.say(() =>

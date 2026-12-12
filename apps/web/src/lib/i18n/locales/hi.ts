@@ -1882,7 +1882,9 @@ export default {
     timeByDay: 'दिन के अनुसार समय',
     openTaskNamed: '{{task}} खोलें',
     timeColumn: 'समय',
-    loggedIn: '{{period}} में दर्ज किया गया',
+    loggedInMonth: '{{month}} में दर्ज किया गया',
+    loggedInWeek: '{{week}} में दर्ज किया गया',
+    loggedInYear: '{{year}} में दर्ज किया गया',
     tasksWithTime: 'समय वाले टास्क',
     tasksWithTimeOf: {
       one: '{{total}} में से {{count}}',

@@ -1921,7 +1921,9 @@ export default {
     timeByDay: 'Aika päivittäin',
     openTaskNamed: 'Avaa {{task}}',
     timeColumn: 'Aika',
-    loggedIn: 'Kirjattu ajalle {{period}}',
+    loggedInMonth: 'Kirjattu: {{month}}',
+    loggedInWeek: 'Kirjattu: {{week}}',
+    loggedInYear: 'Kirjattu: {{year}}',
     tasksWithTime: 'Tehtävät, joilla on aikaa',
     tasksWithTimeOf: {
       one: '{{count}}/{{total}}',

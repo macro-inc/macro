@@ -191,10 +191,7 @@ const SearchableMultiSelectItem = (itemProps: {
       aria-keyshortcuts="Space Enter Shift+Enter"
       onPointerDown={keepComboboxFocus}
       onMouseDown={keepComboboxFocus}
-      class={cn(
-        'group relative rounded-lg w-full flex items-center gap-1.5 p-1.5 px-2 text-left text-sm font-normal data-highlighted:bg-ink/5 cursor-default touch:min-h-11',
-        itemProps.item.rawValue.id !== ACTION_ID && 'pr-14'
-      )}
+      class="group relative rounded-lg w-full flex items-center gap-1.5 p-1.5 px-2 text-left text-sm font-normal data-highlighted:bg-ink/5 cursor-default touch:min-h-11"
     >
       <Show
         when={itemProps.item.rawValue.id !== ACTION_ID}
@@ -223,8 +220,13 @@ const SearchableMultiSelectItem = (itemProps: {
           onOnly={() => itemProps.onOnly?.(itemProps.item.rawValue.id)}
           onlyLabel={
             itemProps.isSoleActive?.(itemProps.item.rawValue.id)
-              ? 'All'
-              : 'Only'
+              ? t('viewMenus.all')
+              : t('viewMenus.only')
+          }
+          onlyAriaLabel={
+            itemProps.isSoleActive?.(itemProps.item.rawValue.id)
+              ? t('common.selectAll')
+              : undefined
           }
         >
           <Show when={itemProps.item.rawValue.icon}>

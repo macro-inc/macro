@@ -2020,7 +2020,9 @@ export default {
     timeByDay: 'Время по дням',
     openTaskNamed: 'Открыть: {{task}}',
     timeColumn: 'Время',
-    loggedIn: 'Записано за {{period}}',
+    loggedInMonth: 'Записано за {{month}}',
+    loggedInWeek: 'Записано за {{week}}',
+    loggedInYear: 'Записано за {{year}} год',
     tasksWithTime: 'Задачи со временем',
     tasksWithTimeOf: {
       one: '{{count}} из {{total}}',

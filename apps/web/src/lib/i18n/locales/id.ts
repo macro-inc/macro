@@ -1872,7 +1872,9 @@ export default {
     timeByDay: 'Waktu menurut hari',
     openTaskNamed: 'Buka {{task}}',
     timeColumn: 'Waktu',
-    loggedIn: 'Tercatat dalam {{period}}',
+    loggedInMonth: 'Tercatat pada {{month}}',
+    loggedInWeek: 'Tercatat pada {{week}}',
+    loggedInYear: 'Tercatat pada {{year}}',
     tasksWithTime: 'Tugas dengan waktu',
     tasksWithTimeOf: {
       other: '{{count}} dari {{total}}',

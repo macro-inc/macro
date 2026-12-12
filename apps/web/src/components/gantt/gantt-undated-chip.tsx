@@ -83,7 +83,7 @@ export function GanttUndatedChip(
     const locale = gantt.locale();
     const caption = range.allDay
       ? `${formatGanttDay(geometry.start, true, locale)} → ${formatGanttDay(geometry.end ?? geometry.start, true, locale)}`
-      : `${formatGanttInstant(range.start, false, locale)} → ${formatGanttInstant(range.end, false, locale)}`;
+      : `${formatGanttInstant(range.start, false, locale, gantt.clock())} → ${formatGanttInstant(range.end, false, locale, gantt.clock())}`;
     return { left: geometry.left, width: geometry.width, caption };
   });
   const left = () =>

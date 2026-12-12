@@ -4,7 +4,11 @@
  * still fills exactly one day's width.
  */
 
-import { dateTimeSeparator } from '@app/components/date-time-range/clock-format';
+import {
+  type ClockFormat,
+  dateTimeSeparator,
+  formatClockTime,
+} from '@app/components/date-time-range/clock-format';
 import { formatLocale } from '@app/lib/i18n';
 import { addDays } from 'date-fns';
 import {
@@ -225,7 +229,8 @@ export function ganttHourTicks(
   range: GanttRange,
   pixelsPerDay: number,
   visible: GanttRange = range,
-  locale = formatLocale()
+  locale = formatLocale(),
+  clock?: ClockFormat
 ): GanttHourTick[] {
   const step = ganttHourStep(pixelsPerDay);
   const first = Math.max(range.start, Math.floor(visible.start));
@@ -240,18 +245,23 @@ export function ganttHourTicks(
       if (instant.getHours() !== hour) continue;
       ticks.push({
         position: ganttPosition(instant),
-        label: formatGanttTime(instant, locale),
+        label: formatGanttTime(instant, locale, clock),
       });
     }
   }
   return ticks;
 }
 
-/** `9 AM`, or `9:30 AM` off the hour. */
+/**
+ * `9 AM`, or `9:30 AM` off the hour; on a `clock` set for the account, as the
+ * task list writes it (`9am`, `09:00`).
+ */
 export function formatGanttTime(
   instant: Date,
-  locale = formatLocale()
+  locale = formatLocale(),
+  clock?: ClockFormat
 ): string {
+  if (clock) return formatClockTime(instant, clock, { compact: true, locale });
   return new Intl.DateTimeFormat(locale, {
     hour: 'numeric',
     ...(instant.getMinutes() ? { minute: '2-digit' as const } : {}),
@@ -289,16 +299,17 @@ function formatDate(instant: Date, locale: string): string {
 export function formatGanttTimeRange(
   times: GanttTimes,
   wholeDay?: GanttTimedEnd,
-  locale = formatLocale()
+  locale = formatLocale(),
+  clock?: ClockFormat
 ): string {
   const at = (end: GanttTimedEnd, instant: Date) =>
     wholeDay === end
       ? formatDate(instant, locale)
-      : `${formatDate(instant, locale)}${dateTimeSeparator(locale)}${formatGanttTime(instant, locale)}`;
+      : `${formatDate(instant, locale)}${dateTimeSeparator(locale)}${formatGanttTime(instant, locale, clock)}`;
   if (toGanttDay(times.start) === toGanttDay(times.end)) {
     if (wholeDay === 'start') return at('end', times.end);
     if (!wholeDay)
-      return `${at('start', times.start)} – ${formatGanttTime(times.end, locale)}`;
+      return `${at('start', times.start)} – ${formatGanttTime(times.end, locale, clock)}`;
   }
   return `${at('start', times.start)} → ${at('end', times.end)}`;
 }
@@ -310,12 +321,14 @@ export function formatGanttTimeRange(
 export function formatGanttInstant(
   instant: Date,
   wholeDay = false,
-  locale = formatLocale()
+  locale = formatLocale(),
+  clock?: ClockFormat
 ): string {
+  const day = { weekday: 'short', month: 'short', day: 'numeric' } as const;
+  if (clock && !wholeDay)
+    return `${new Intl.DateTimeFormat(locale, day).format(instant)}${dateTimeSeparator(locale)}${formatClockTime(instant, clock, { locale })}`;
   return new Intl.DateTimeFormat(locale, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
+    ...day,
     ...(wholeDay
       ? {}
       : { hour: 'numeric' as const, minute: '2-digit' as const }),

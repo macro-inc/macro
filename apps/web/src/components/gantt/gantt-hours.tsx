@@ -46,7 +46,8 @@ export function GanttHourHeader(props: { textInset: number }) {
       gantt.range(),
       gantt.pixelsPerDay(),
       gantt.visibleRange(),
-      gantt.locale()
+      gantt.locale(),
+      gantt.clock()
     )
   );
   const left = (position: number) =>

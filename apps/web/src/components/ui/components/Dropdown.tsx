@@ -464,7 +464,7 @@ function DropdownMultiSelectItem(props: DropdownMultiSelectItemProps) {
       aria-checked={local.checked}
       textValue={local.label}
       aria-keyshortcuts="Space Enter Shift+Enter"
-      class={cn(ROW_CLASS, 'relative pr-14 touch:min-h-11', local.class)}
+      class={cn(ROW_CLASS, 'touch:min-h-11', local.class)}
       ref={(element) => {
         selectionIntent.track(element);
         callRef(local.ref, element);

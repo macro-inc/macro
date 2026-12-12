@@ -1861,7 +1861,9 @@ export default {
     timeByDay: 'Thời gian theo ngày',
     openTaskNamed: 'Mở {{task}}',
     timeColumn: 'Thời gian',
-    loggedIn: 'Đã ghi trong {{period}}',
+    loggedInMonth: 'Đã ghi trong {{month}}',
+    loggedInWeek: 'Đã ghi trong {{week}}',
+    loggedInYear: 'Đã ghi trong {{year}}',
     tasksWithTime: 'Công việc có thời gian',
     tasksWithTimeOf: {
       other: '{{count}}/{{total}}',

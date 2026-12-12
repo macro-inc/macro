@@ -1962,7 +1962,9 @@ export default {
     timeByDay: 'Zeit nach Tag',
     openTaskNamed: '{{task}} öffnen',
     timeColumn: 'Zeit',
-    loggedIn: 'Erfasst in {{period}}',
+    loggedInMonth: 'Erfasst im {{month}}',
+    loggedInWeek: 'Erfasst vom {{week}}',
+    loggedInYear: 'Erfasst im Jahr {{year}}',
     tasksWithTime: 'Aufgaben mit Zeit',
     tasksWithTimeOf: {
       one: '{{count}} von {{total}}',

@@ -1790,7 +1790,9 @@ export default {
     timeByDay: '按日期统计时间',
     openTaskNamed: '打开{{task}}',
     timeColumn: '时间',
-    loggedIn: '{{period}}已记录',
+    loggedInMonth: '{{month}}已记录',
+    loggedInWeek: '{{week}}已记录',
+    loggedInYear: '{{year}}已记录',
     tasksWithTime: '有时间记录的任务',
     tasksWithTimeOf: {
       other: '{{count}}/{{total}}',

@@ -1804,7 +1804,9 @@ export default {
     timeByDay: 'เวลาตามวัน',
     openTaskNamed: 'เปิด {{task}}',
     timeColumn: 'เวลา',
-    loggedIn: 'บันทึกใน{{period}}',
+    loggedInMonth: 'บันทึกใน{{month}}',
+    loggedInWeek: 'บันทึกใน{{week}}',
+    loggedInYear: 'บันทึกใน{{year}}',
     tasksWithTime: 'งานที่มีเวลา',
     tasksWithTimeOf: {
       other: '{{count}} จาก {{total}}',

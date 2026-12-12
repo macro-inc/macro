@@ -1,3 +1,4 @@
+import type { ClockFormat } from '@app/components/date-time-range/clock-format';
 import { cleanup, fireEvent, render } from '@solidjs/testing-library';
 import { createComponent, createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
@@ -163,6 +164,41 @@ it('names a timed bar whose start has no time with that start as a day', () => {
   );
   expect(bar.getAttribute('title')).toBe(
     'Write the brief: Mar 4 → Mar 6, 8 PM'
+  );
+});
+
+it("writes a timed bar's times on the account's clock", () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(2026, 2, 3, 12));
+  const [clock, setClock] = createSignal<ClockFormat>('24-hour');
+  const view = render(() =>
+    createComponent(Gantt.Root, {
+      range: {
+        start: toGanttDay('2026-03-01')!,
+        end: toGanttDay('2026-03-21')!,
+      },
+      defaultScale: 'day',
+      get clock() {
+        return clock();
+      },
+      get children() {
+        return createComponent(Gantt.Bar, {
+          start: new Date(2026, 2, 4, 9),
+          end: new Date(2026, 2, 6, 16, 15),
+          timed: true,
+          title: 'Write the brief',
+        });
+      },
+    })
+  );
+  const bar = view.getByRole('button', { name: /^Write the brief/ });
+  expect(bar.getAttribute('aria-label')).toBe(
+    'Write the brief: Mar 4, 09:00 → Mar 6, 16:15'
+  );
+
+  setClock('12-hour');
+  expect(bar.getAttribute('aria-label')).toBe(
+    'Write the brief: Mar 4, 9am → Mar 6, 4:15pm'
   );
 });
 

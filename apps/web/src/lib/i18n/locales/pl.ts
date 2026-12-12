@@ -2024,7 +2024,9 @@ export default {
     timeByDay: 'Czas według dni',
     openTaskNamed: 'Otwórz: {{task}}',
     timeColumn: 'Czas',
-    loggedIn: 'Zarejestrowano: {{period}}',
+    loggedInMonth: 'Zarejestrowano: {{month}}',
+    loggedInWeek: 'Zarejestrowano: {{week}}',
+    loggedInYear: 'Zarejestrowano: {{year}}',
     tasksWithTime: 'Zadania z czasem',
     tasksWithTimeOf: {
       one: '{{count}} z {{total}}',

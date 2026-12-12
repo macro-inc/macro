@@ -46,6 +46,9 @@ for (const { code } of LANGUAGES) {
       timeout: 150_000,
     });
     await expect(page.getByRole('menuitem').first()).toBeVisible();
+    await expect(
+      page.locator('[data-surface="projects-header"]')
+    ).toHaveAttribute('style', /--task-updated-header-width/);
 
     // A label is clipped when its text is wider than the space it is given.
     const clipped = await page.evaluate(() =>
@@ -56,6 +59,7 @@ for (const { code } of LANGUAGES) {
       ]
         .filter(
           (label) =>
+            !label.hasAttribute('data-user-text') &&
             getComputedStyle(label).textOverflow === 'ellipsis' &&
             label.scrollWidth > label.clientWidth + 1
         )
@@ -78,6 +82,48 @@ for (const { code } of LANGUAGES) {
               return context.measureText(input.placeholder).width > room + 1;
             })
             .map((input) => input.placeholder)
+        )
+        .concat(
+          // A column header's label reaching past its cell is cut off by the
+          // cell or covers the next column; one aligned to the end overflows
+          // leftwards, which scrollWidth does not count.
+          [
+            ...document.querySelectorAll<HTMLElement>(
+              '[data-surface] [role="columnheader"]'
+            ),
+          ]
+            .filter((header) => {
+              const cell = header.getBoundingClientRect();
+              return [...header.children].some((label) => {
+                const box = label.getBoundingClientRect();
+                return (
+                  box.width > 0 &&
+                  (box.left < cell.left - 1 || box.right > cell.right + 1)
+                );
+              });
+            })
+            .map((header) => header.textContent?.trim())
+        )
+        .concat(
+          // A row's Only or All button must sit beside its name, inside the
+          // row, never over the name it would truncate.
+          [
+            ...document.querySelectorAll<HTMLElement>(
+              '[role="menuitemcheckbox"]'
+            ),
+          ]
+            .filter((row) => {
+              const button = row.querySelector('button');
+              const name = row.querySelector('[data-user-text]');
+              if (!button || !name) return false;
+              const box = button.getBoundingClientRect();
+              const room = row.getBoundingClientRect();
+              return (
+                name.getBoundingClientRect().right > box.left + 1 ||
+                box.right > room.right + 1
+              );
+            })
+            .map((row) => row.querySelector('button')?.textContent.trim() ?? '')
         )
     );
     await page.screenshot({

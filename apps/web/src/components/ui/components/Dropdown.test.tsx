@@ -1,5 +1,10 @@
 /** @vitest-environment jsdom */
 import {
+  interfaceLanguage,
+  interfaceLanguageReady,
+  setInterfaceLanguage,
+} from '@app/lib/i18n';
+import {
   cleanup,
   fireEvent,
   render,
@@ -7,7 +12,7 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { Dialog } from './Dialog';
 import { Dropdown } from './Dropdown';
 import { EntityComposer } from './EntityComposer';
@@ -47,6 +52,33 @@ it('keeps an item with a disabled reason reachable, described, and inert', () =>
   fireEvent.click(item);
   expect(select).not.toHaveBeenCalled();
   expect(screen.getByRole('menu')).toBeTruthy();
+});
+
+it("writes a multi-select row's Only button in the interface language", async () => {
+  const language = interfaceLanguage();
+  onTestFinished(() => setInterfaceLanguage(language));
+  setInterfaceLanguage('de');
+  await interfaceLanguageReady(5000);
+  render(() => (
+    <Dropdown open>
+      <Dropdown.Trigger>Typ</Dropdown.Trigger>
+      <Dropdown.Content>
+        <Dropdown.MultiSelectItem
+          label="Datenbank"
+          checked={false}
+          onChange={() => {}}
+          onOnly={() => {}}
+        >
+          Datenbank
+        </Dropdown.MultiSelectItem>
+      </Dropdown.Content>
+    </Dropdown>
+  ));
+
+  const only = await screen.findByRole('button', {
+    name: 'Nur Datenbank auswählen',
+  });
+  expect(only.textContent).toBe('Nur');
 });
 
 it('closes a copy item on select and says it copied', async () => {

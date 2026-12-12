@@ -1798,7 +1798,9 @@ export default {
     timeByDay: '依日期的時間',
     openTaskNamed: '開啟{{task}}',
     timeColumn: '時間',
-    loggedIn: '{{period}}已記錄',
+    loggedInMonth: '{{month}}已記錄',
+    loggedInWeek: '{{week}}已記錄',
+    loggedInYear: '{{year}}已記錄',
     tasksWithTime: '有時間記錄的任務',
     tasksWithTimeOf: {
       other: '{{count}}/{{total}}',

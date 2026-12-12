@@ -190,7 +190,13 @@ export function GanttBar(
         const dates = () => {
           const exact = timedRange();
           const locale = gantt.locale();
-          if (exact) return formatGanttTimeRange(exact, local.wholeDay, locale);
+          if (exact)
+            return formatGanttTimeRange(
+              exact,
+              local.wholeDay,
+              locale,
+              gantt.clock()
+            );
           const end = bar().end;
           return `${formatGanttDay(bar().start, true, locale)} → ${end === undefined ? gantt.say(() => t('tasksView.timelineNoEndDate')) : formatGanttDay(end, true, locale)}`;
         };
@@ -208,7 +214,7 @@ export function GanttBar(
           const exact = timedRange();
           const locale = gantt.locale();
           if (exact)
-            return `${formatGanttInstant(exact.start, local.wholeDay === 'start', locale)} → ${formatGanttInstant(exact.end, local.wholeDay === 'end', locale)}`;
+            return `${formatGanttInstant(exact.start, local.wholeDay === 'start', locale, gantt.clock())} → ${formatGanttInstant(exact.end, local.wholeDay === 'end', locale, gantt.clock())}`;
           const end = bar().end;
           return `${formatGanttDay(bar().start, true, locale)} → ${end === undefined ? '' : formatGanttDay(end, true, locale)}`;
         };

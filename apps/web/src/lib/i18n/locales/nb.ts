@@ -1917,7 +1917,9 @@ export default {
     timeByDay: 'Tid etter dag',
     openTaskNamed: 'Åpne {{task}}',
     timeColumn: 'Tid',
-    loggedIn: 'Registrert i {{period}}',
+    loggedInMonth: 'Registrert i {{month}}',
+    loggedInWeek: 'Registrert {{week}}',
+    loggedInYear: 'Registrert i {{year}}',
     tasksWithTime: 'Oppgaver med tid',
     tasksWithTimeOf: {
       one: '{{count}} av {{total}}',

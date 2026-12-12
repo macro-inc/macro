@@ -1,3 +1,8 @@
+import {
+  interfaceLanguage,
+  interfaceLanguageReady,
+  setInterfaceLanguage,
+} from '@app/lib/i18n';
 import type {
   TimeSummaryFieldsFragment,
   TimeSummaryInput,
@@ -12,7 +17,7 @@ import {
 import type { Client } from '@urql/core';
 import { err, ok } from 'neverthrow';
 import { createSignal } from 'solid-js';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest';
 import { TimeTrackingContextProvider } from '../context/time-tracking-context';
 import type { RunningTimerState } from '../primitives/running-timer';
 import { reportTask, TEST_TASK_PARTS } from '../tests/report-task';
@@ -227,6 +232,26 @@ it('reads the breakdown again by task, with the people under each task', () => {
   expect(onOpenTask).toHaveBeenCalledWith('task-a', {
     event: expect.any(MouseEvent),
   });
+});
+
+it('names the period in the grammar of the interface language', async () => {
+  const language = interfaceLanguage();
+  onTestFinished(() => setInterfaceLanguage(language));
+  setInterfaceLanguage('de');
+  await interfaceLanguageReady(5000);
+  renderTime();
+
+  expect(screen.getByText('Erfasst im November')).toBeTruthy();
+
+  fireEvent.keyDown(screen.getByRole('button', { name: /^Zeitraum:/ }), {
+    key: 'Enter',
+  });
+  fireEvent.keyDown(
+    await screen.findByRole('menuitem', { name: 'Diese Woche' }),
+    { key: 'Enter' }
+  );
+
+  expect(await screen.findByText('Erfasst vom 23.–29. Nov.')).toBeTruthy();
 });
 
 it('exports the period as CSV and says when entries were left out', async () => {

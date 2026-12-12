@@ -1,3 +1,4 @@
+import type { ClockFormat } from '@app/components/date-time-range/clock-format';
 import { type Accessor, createContext, useContext } from 'solid-js';
 import type { GanttRange, GanttScale } from './gantt-date';
 import type { GanttGuide } from './gantt-interaction';
@@ -14,6 +15,8 @@ export type GanttContext = {
   hours: Accessor<boolean>;
   /** The locale for dates: `en-US` while Gantt.Root's `english` is set. */
   locale: Accessor<string>;
+  /** The clock times of day are written on: Gantt.Root's `clock`, the locale's own while unset. */
+  clock: Accessor<ClockFormat | undefined>;
   /** `read()`, answering in English while Gantt.Root's `english` is set. */
   say: <T>(read: () => T) => T;
   maxPixelsPerDay: Accessor<number>;

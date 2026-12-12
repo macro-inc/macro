@@ -1934,7 +1934,9 @@ export default {
     timeByDay: 'Tijd per dag',
     openTaskNamed: '{{task}} openen',
     timeColumn: 'Tijd',
-    loggedIn: 'Geregistreerd in {{period}}',
+    loggedInMonth: 'Geregistreerd in {{month}}',
+    loggedInWeek: 'Geregistreerd {{week}}',
+    loggedInYear: 'Geregistreerd in {{year}}',
     tasksWithTime: 'Taken met tijd',
     tasksWithTimeOf: {
       one: '{{count}} van {{total}}',

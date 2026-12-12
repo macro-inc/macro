@@ -1984,7 +1984,9 @@ export default {
     timeByDay: 'Tiempo por día',
     openTaskNamed: 'Abrir {{task}}',
     timeColumn: 'Tiempo',
-    loggedIn: 'Registrado en {{period}}',
+    loggedInMonth: 'Registrado en {{month}}',
+    loggedInWeek: 'Registrado: {{week}}',
+    loggedInYear: 'Registrado en {{year}}',
     tasksWithTime: 'Tareas con tiempo',
     tasksWithTimeOf: {
       one: '{{count}} de {{total}}',

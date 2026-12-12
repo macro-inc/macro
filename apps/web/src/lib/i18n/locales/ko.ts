@@ -1845,7 +1845,9 @@ export default {
     timeByDay: '날짜별 시간',
     openTaskNamed: '{{task}} 열기',
     timeColumn: '시간',
-    loggedIn: '{{period}} 기록',
+    loggedInMonth: '{{month}} 기록',
+    loggedInWeek: '{{week}} 기록',
+    loggedInYear: '{{year}} 기록',
     tasksWithTime: '시간이 있는 작업',
     tasksWithTimeOf: {
       other: '{{total}}개 중 {{count}}개',
