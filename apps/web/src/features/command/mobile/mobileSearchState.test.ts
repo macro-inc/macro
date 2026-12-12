@@ -23,6 +23,14 @@ describe('mobile search session', () => {
     state.setQuery('');
     expect(session.universalInputActive()).toBe(false);
   });
+  it('keeps a long address a search the person can search in full text', () => {
+    state.open();
+    const session = state.session();
+    state.setQuery('someone.with.a.long.name+tag@example.com');
+    expect(session.universalInputActive()).toBe(false);
+    state.searchFullText('all');
+    expect(session.mode()).toBe('full-text');
+  });
   it('keeps full text while editing, then resets on whitespace', () => {
     state.open();
     state.setQuery('teo');

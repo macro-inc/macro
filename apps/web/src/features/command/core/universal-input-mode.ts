@@ -10,8 +10,10 @@ import {
   searchOperatorSpans,
   splitOperatorTerms,
 } from '@app/features/next-soup/core/search-operators';
+import { UNSPACED_SCRIPT } from './unspaced-script';
 
 const UNIVERSAL_INPUT_CHARACTERS = 34;
+const JOINING_OR = /^\s+or\s+$/i;
 
 /** Keep a promoted draft in composer mode until it is cleared. */
 export function shouldUseUniversalInput(text: string, active = false): boolean {
@@ -25,7 +27,9 @@ export function shouldUseUniversalInput(text: string, active = false): boolean {
  * they say how to search, not what, so neither whole ones nor ones still being
  * typed count toward the length that promotes a search, and a search narrowed
  * by several of them stays a search. That holds for an operator the rest of
- * the search leaves as words too (`from:` beside `type:doc`).
+ * the search leaves as words too (`from:` beside `type:doc`). One word, such
+ * as an address, a link or an id, names what to find however long it is;
+ * text in a script written without spaces is still read by its length.
  */
 export function shouldUseUniversalInputForSearch(
   text: string,
@@ -37,7 +41,9 @@ export function shouldUseUniversalInputForSearch(
   let rest = '';
   let at = 0;
   for (const { start, end } of searchOperatorSpans(text, bindings)) {
-    rest += text.slice(at, start);
+    const between = text.slice(at, start);
+    // An `OR` joining two operators says how to search, as they do.
+    rest += at > 0 && JOINING_OR.test(between) ? ' ' : between;
     at = end;
   }
   rest += text.slice(at);
@@ -54,6 +60,8 @@ export function shouldUseUniversalInputForSearch(
       );
     })
     .join('');
+  const query = words.trim();
+  if (!/\s/.test(query) && !UNSPACED_SCRIPT.test(query)) return false;
   return shouldUseUniversalInput(words);
 }
 
