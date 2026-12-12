@@ -27,19 +27,24 @@ export function CrmRecordAccessFallback(props: {
   scopeId: string;
   onBack: () => void;
 }) {
-  const { accessState, retryAccess } = useCrmContext();
+  const { accessState, retryAccess, recheckAccess } = useCrmContext();
   const panel = useContext(SplitPanelContext);
+  const back = () => {
+    recheckAccess?.();
+    props.onBack();
+  };
   return (
     <>
       <Show when={accessState() === 'denied'}>
-        <BackOnEscape scopeId={props.scopeId} onBack={props.onBack} />
+        <BackOnEscape scopeId={props.scopeId} onBack={back} />
       </Show>
       <CrmAccessFallback
         state={accessState()}
         onRetry={retryAccess}
+        onRecheck={recheckAccess}
         back={{
           label: t('crmRecord.backToView'),
-          onBack: props.onBack,
+          onBack: back,
           focus: panel?.isPanelActive() ?? true,
         }}
       />

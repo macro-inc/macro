@@ -20,7 +20,10 @@ export const crmAccessKeys = createQueryKeys('crmAccess', {
 
 const MEMORY_KEY = 'crm:access-allowed:v1';
 
-/** How long an answer stands before opening CRM or a reconnect reads it again. */
+/**
+ * How long an answer stands before opening CRM, returning to the window or a
+ * reconnect reads it again.
+ */
 const RECHECK_MS = 30_000;
 
 /** The account whose access the server last allowed, for the next start. */
@@ -33,6 +36,8 @@ type Options = {
   queryClient: () => QueryClient;
   fetchAccess: (signal: AbortSignal) => Promise<CrmMemberAccessResponse>;
   memory?: CrmAccessMemory;
+  /** Calls `read` whenever the person comes back to this window. */
+  onReturn?: (read: () => void) => void;
 };
 
 /**
@@ -114,6 +119,19 @@ export function createCrmAccessAuthority(options: Options) {
     stop = target.subscribe((result) => apply(target, result, next));
   }
 
+  /** Read again as a CRM view opens, unless the last answer is recent. */
+  function recheck() {
+    const target = observer;
+    if (!target) return;
+    const result = target.getCurrentResult();
+    if (result.isFetching || Date.now() - result.dataUpdatedAt < RECHECK_MS)
+      return;
+    fireAndForget(target.refetch(), 'crm.access.read');
+  }
+
+  // Another tab's admin change reaches this one when the person comes back.
+  options.onReturn?.(recheck);
+
   return {
     state,
     allowed: () => state() === 'allowed',
@@ -125,15 +143,7 @@ export function createCrmAccessAuthority(options: Options) {
     async refresh(): Promise<void> {
       await observer?.refetch({ throwOnError: true });
     },
-    /** Read again as a CRM view opens, unless the last answer is recent. */
-    recheck() {
-      const target = observer;
-      if (!target) return;
-      const result = target.getCurrentResult();
-      if (result.isFetching || Date.now() - result.dataUpdatedAt < RECHECK_MS)
-        return;
-      fireAndForget(target.refetch(), 'crm.access.read');
-    },
+    recheck,
   };
 }
 
@@ -153,6 +163,15 @@ export const crmAccessAuthority = createCrmAccessAuthority({
         signal,
       })
     ),
+  // TanStack's focus refetch follows page visibility only; moving between two
+  // visible windows fires just `focus`.
+  onReturn: (read) => {
+    if (typeof window === 'undefined') return;
+    window.addEventListener('focus', read);
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') read();
+    });
+  },
   memory: {
     allowed: (account) => {
       try {

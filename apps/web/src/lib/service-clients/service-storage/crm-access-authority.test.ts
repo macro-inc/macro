@@ -21,13 +21,18 @@ function authority(memory?: CrmAccessMemory) {
     defaultOptions: { queries: { retry: false } },
   });
   client = queries;
+  let returnToWindow = () => {};
   return {
     access: createCrmAccessAuthority({
       queryClient: () => queries,
       fetchAccess,
       memory,
+      onReturn: (read) => {
+        returnToWindow = read;
+      },
     }),
     fetchAccess,
+    returnToWindow: () => returnToWindow(),
   };
 }
 
@@ -175,6 +180,34 @@ it('reads again as CRM opens only once the last answer is older than half a minu
     access.recheck();
     await vi.waitFor(() => expect(access.state()).toBe('denied'));
     expect(fetchAccess).toHaveBeenCalledTimes(2);
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('reads again on returning to the window, so a revoke and a restore made elsewhere both arrive', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  try {
+    const { access, fetchAccess, returnToWindow } = authority();
+    returnToWindow();
+    expect(fetchAccess).not.toHaveBeenCalled();
+
+    access.setSession('viewer');
+    await vi.waitFor(() => expect(access.state()).toBe('allowed'));
+    returnToWindow();
+    expect(fetchAccess).toHaveBeenCalledOnce();
+
+    vi.setSystemTime(Date.now() + 31_000);
+    fetchAccess.mockResolvedValue(denied);
+    returnToWindow();
+    await vi.waitFor(() => expect(access.state()).toBe('denied'));
+
+    vi.setSystemTime(Date.now() + 31_000);
+    fetchAccess.mockResolvedValue(allowed);
+    returnToWindow();
+    await vi.waitFor(() => expect(access.state()).toBe('allowed'));
+    expect(access.provenAllowed()).toBe(true);
+    expect(fetchAccess).toHaveBeenCalledTimes(3);
   } finally {
     vi.useRealTimers();
   }

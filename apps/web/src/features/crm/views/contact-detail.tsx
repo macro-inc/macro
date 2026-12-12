@@ -75,6 +75,7 @@ export function Contact(props: ContactProps) {
           <CrmAccessFallback
             state={context.accessState()}
             onRetry={context.retryAccess}
+            onRecheck={context.recheckAccess}
           />
         }
       >

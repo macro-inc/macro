@@ -16,7 +16,9 @@ CRM-owned views; the workspace retains its loading, retry, and denied states, an
 keeps its sidebar tools (import, export, new list) disabled until access is allowed.
 `allowed` is also true from the start for the account this browser last saw allowed,
 and stays while reads fail, as the mirrored policy did; only `provenAllowed` waits
-for a read. Opening CRM or a record calls `CrmContext.recheckAccess`.
+for a read. Opening CRM or a record, and the no-access view (`CrmAccessFallback`)
+as it opens and on Back, call `CrmContext.recheckAccess`; returning to the window
+rechecks too, and the view's Try again reads at once.
 Settings is the exception: its Stages, Deals and Email sync sections read `accessState`
 and stay until access is denied, with a retry row after a failed check.
 Keep individually shared pipeline navigation available after CRM denial: the

@@ -100,10 +100,13 @@ URL, reload an already-open editor, or retry indefinitely through further change
 A proven denial or a change away from a known team clears nothing on the
 device. CRM data already cached, including rows in lists painted from disk,
 stays until it is read again, when the server refuses it, as for a revoked
-document; opening CRM or a record reads access again once the last answer is
-half a minute old, and then shows no access. The cache owner still runs the
-earlier full clear for an older bundle that asks for it, and finishes a cleanup
-an earlier build began and an interruption left before returning cached content.
+document. Opening CRM or a record, returning to the window, and the no-access
+view (as it opens and on Back) read access again once the last answer is half a
+minute old, and its **Try again** reads at once: a denial then shows no access,
+and a restore brings CRM back without a reload, in each open tab as the person
+returns to it. The cache owner still runs the earlier full clear for an older
+bundle that asks for it, and finishes a cleanup an earlier build began and an
+interruption left before returning cached content.
 
 An advance in an allowed member's `visibility_revision` (incremented atomically
 whenever a previously Team-visible CRM record loses team visibility, such as

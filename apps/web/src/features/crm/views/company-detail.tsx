@@ -79,6 +79,7 @@ export function Company(props: CompanyProps) {
           <CrmAccessFallback
             state={context.accessState()}
             onRetry={context.retryAccess}
+            onRecheck={context.recheckAccess}
           />
         }
       >

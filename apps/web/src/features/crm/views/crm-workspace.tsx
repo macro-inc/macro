@@ -724,6 +724,7 @@ export function CrmWorkspaceView(props: {
                       <CrmAccessFallback
                         state={accessState()}
                         onRetry={retryAccess}
+                        onRecheck={recheckAccess}
                       />
                     </Show>
                   }
@@ -959,6 +960,7 @@ export function CrmWorkspaceView(props: {
                     <CrmAccessFallback
                       state={accessState()}
                       onRetry={retryAccess}
+                      onRecheck={recheckAccess}
                     />
                   </Show>
                 </>
