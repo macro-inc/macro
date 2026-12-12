@@ -19,10 +19,12 @@ use connection_gateway_models::fanout::{
 use futures::StreamExt;
 use macro_user_id::user_id::MacroUserIdStr;
 use redis::AsyncCommands;
+use std::future::Future;
+use std::sync::Arc;
 
 async fn publish(ctx: &ConnectionContext<'_>, message: &FromGateway) -> Result<()> {
     let payload = postcard::to_stdvec(message).context("failed to encode fanout message")?;
-    let mut connection = ctx.api_context.get_multiplexed_async_connection()?;
+    let mut connection = ctx.api_context.shared_redis()?;
     connection
         .publish::<&str, &[u8], ()>(INBOUND_CHANNEL, &payload)
         .await
@@ -80,7 +82,7 @@ pub async fn disconnected(ctx: &ConnectionContext<'_>) {
 /// Liveness beacon so consumers can drop state for dead gateway instances.
 /// Spawned once at boot.
 pub async fn heartbeat_loop(
-    redis_connection: redis::aio::MultiplexedConnection,
+    redis_connection: redis::aio::ConnectionManager,
     gateway_id: std::sync::Arc<str>,
 ) {
     let mut tick = tokio::time::interval(std::time::Duration::from_secs(HEARTBEAT_INTERVAL_SECS));
@@ -103,13 +105,66 @@ pub async fn heartbeat_loop(
 
 /// Consume this instance's outbound fanout channel: frames published by
 /// backend consumers (the sync tier) addressed to connections whose sockets
-/// this instance holds. Mirrors [`crate::service::redis::poll_messages`].
-pub async fn poll_outbound(ctx: ApiContext) -> Result<()> {
-    let gateway_id = GatewayId(ctx.fanout_gateway_id.to_string());
-    let channel = outbound_channel(&gateway_id);
+/// this instance holds. Mirrors [`crate::service::redis::poll_messages`]: a
+/// dropped subscription is opened again, with the same backoff.
+pub async fn poll_outbound(ctx: ApiContext) {
+    let channel = outbound_channel(&GatewayId(ctx.fanout_gateway_id.to_string()));
+    let manager = ctx.connection_manager.clone();
+    run_outbound_subscription(Arc::clone(&ctx.redis_client), channel, move |payload| {
+        let manager = manager.clone();
+        async move {
+            deliver_outbound(&manager, payload).await;
+        }
+    })
+    .await;
+}
 
-    let (mut sink, mut stream) = ctx.redis_client.get_async_pubsub().await?.split();
-    sink.subscribe(&channel)
+/// Keeps `channel` subscribed for as long as the process lives. The same
+/// 1s-to-30s backoff as the relay: a short outage backs off, and a
+/// subscription that lasted a minute starts that backoff over.
+pub(crate) async fn run_outbound_subscription<F, Fut>(
+    client: Arc<redis::Client>,
+    channel: String,
+    mut on_payload: F,
+) where
+    F: FnMut(Vec<u8>) -> Fut + Send,
+    Fut: Future<Output = ()> + Send,
+{
+    let mut delay = crate::service::redis::INITIAL_RESUBSCRIBE_DELAY;
+    loop {
+        let started = std::time::Instant::now();
+        match read_outbound(&client, &channel, &mut on_payload).await {
+            Ok(()) => tracing::error!("fanout outbound subscription ended; resubscribing"),
+            Err(error) => {
+                tracing::error!(
+                    error = ?error,
+                    "fanout outbound subscription failed; resubscribing"
+                );
+            }
+        }
+        if started.elapsed() >= crate::service::redis::HEALTHY_SUBSCRIPTION_AGE {
+            delay = crate::service::redis::INITIAL_RESUBSCRIBE_DELAY;
+        }
+        tokio::time::sleep(delay).await;
+        delay = (delay * 2).min(crate::service::redis::MAX_RESUBSCRIBE_DELAY);
+    }
+}
+
+async fn read_outbound<F, Fut>(
+    client: &redis::Client,
+    channel: &str,
+    on_payload: &mut F,
+) -> Result<()>
+where
+    F: FnMut(Vec<u8>) -> Fut + Send,
+    Fut: Future<Output = ()> + Send,
+{
+    let (mut sink, mut stream) = client
+        .get_async_pubsub()
+        .await
+        .context("failed to open fanout outbound subscription")?
+        .split();
+    sink.subscribe(channel)
         .await
         .context("failed to subscribe to fanout outbound channel")?;
     tracing::debug!(channel, "subscribed to fanout outbound channel");
@@ -122,45 +177,50 @@ pub async fn poll_outbound(ctx: ApiContext) -> Result<()> {
                 continue;
             }
         };
-        match postcard::from_bytes::<ToGateway>(&payload) {
-            Ok(ToGateway::Frame {
-                conn,
-                text: false,
-                payload,
-            }) => {
-                ctx.connection_manager
-                    .send_binary(&conn.0, payload)
-                    .await
-                    .inspect_err(|error| {
-                        tracing::warn!(error = ?error, conn = %conn, "failed to deliver outbound frame");
-                    })
-                    .ok();
-            }
-            Ok(ToGateway::Frame {
-                conn, text: true, ..
-            }) => {
-                // No consumer sends text frames yet; refuse rather than guess
-                // at framing for the existing JSON protocol.
-                tracing::warn!(conn = %conn, "text outbound frames are not supported; dropping");
-            }
-            Ok(ToGateway::Close { conn, code }) => {
-                // TODO: plumb a real close (with code) through the connection
-                // manager; for now drop the connection, which closes the socket.
-                tracing::debug!(conn = %conn, code, "closing connection at consumer request");
-                ctx.connection_manager
-                    .remove_connection(&conn.0)
-                    .await
-                    .inspect_err(|error| {
-                        tracing::warn!(error = ?error, conn = %conn, "failed to close connection");
-                    })
-                    .ok();
-            }
-            Err(error) => {
-                tracing::warn!(error = ?error, "undecodable outbound fanout message; skipping");
-            }
+        on_payload(payload).await;
+    }
+    Ok(())
+}
+
+async fn deliver_outbound(
+    manager: &crate::service::connection::ConnectionManager,
+    payload: Vec<u8>,
+) {
+    match postcard::from_bytes::<ToGateway>(&payload) {
+        Ok(ToGateway::Frame {
+            conn,
+            text: false,
+            payload,
+        }) => {
+            manager
+                .send_binary(&conn.0, payload)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(error = ?error, conn = %conn, "failed to deliver outbound frame");
+                })
+                .ok();
+        }
+        Ok(ToGateway::Frame {
+            conn, text: true, ..
+        }) => {
+            // No consumer sends text frames yet; refuse rather than guess
+            // at framing for the existing JSON protocol.
+            tracing::warn!(conn = %conn, "text outbound frames are not supported; dropping");
+        }
+        Ok(ToGateway::Close { conn, code }) => {
+            // TODO: plumb a real close (with code) through the connection
+            // manager; for now drop the connection, which closes the socket.
+            tracing::debug!(conn = %conn, code, "closing connection at consumer request");
+            manager
+                .remove_connection(&conn.0)
+                .await
+                .inspect_err(|error| {
+                    tracing::warn!(error = ?error, conn = %conn, "failed to close connection");
+                })
+                .ok();
+        }
+        Err(error) => {
+            tracing::warn!(error = ?error, "undecodable outbound fanout message; skipping");
         }
     }
-
-    tracing::warn!("fanout outbound poller exited");
-    Ok(())
 }

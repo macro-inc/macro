@@ -4,20 +4,20 @@ use chrono::{DateTime, Utc};
 use last_online_tracker_core::ports::LastOnlineRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use redis::AsyncCommands;
-use redis::aio::MultiplexedConnection;
+use redis::aio::{ConnectionLike, MultiplexedConnection};
 use rootcause::Report;
 
 /// TTL for last_online keys: 30 days
 const TTL_SECONDS: u64 = 30 * 24 * 60 * 60;
 
 /// Redis-backed implementation of [LastOnlineRepo]
-pub struct RedisLastOnlineRepo {
-    conn: MultiplexedConnection,
+pub struct RedisLastOnlineRepo<C = MultiplexedConnection> {
+    conn: C,
 }
 
-impl RedisLastOnlineRepo {
+impl<C> RedisLastOnlineRepo<C> {
     /// Create a new [RedisLastOnlineRepo] with the given Redis connection
-    pub fn new(conn: MultiplexedConnection) -> Self {
+    pub fn new(conn: C) -> Self {
         Self { conn }
     }
 
@@ -26,7 +26,10 @@ impl RedisLastOnlineRepo {
     }
 }
 
-impl LastOnlineRepo for RedisLastOnlineRepo {
+impl<C> LastOnlineRepo for RedisLastOnlineRepo<C>
+where
+    C: ConnectionLike + Clone + Send + Sync + 'static,
+{
     async fn set_last_online(
         &self,
         user: MacroUserIdStr<'_>,
@@ -50,5 +53,18 @@ impl LastOnlineRepo for RedisLastOnlineRepo {
             Some(s) => Ok(Some(DateTime::parse_from_rfc3339(&s)?.with_timezone(&Utc))),
             None => Ok(None),
         }
+    }
+}
+
+#[cfg(test)]
+mod test {
+    use super::*;
+
+    /// Callers that still pass a [`MultiplexedConnection`] rely on the default
+    /// type parameter implementing [`LastOnlineRepo`].
+    #[test]
+    fn the_default_connection_still_implements_the_repo() {
+        fn assert_repo<C: LastOnlineRepo>() {}
+        assert_repo::<RedisLastOnlineRepo>();
     }
 }

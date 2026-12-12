@@ -3,7 +3,7 @@ use axum::extract::FromRef;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
 use last_online_tracker_inbound::LastOnlineWorker;
-use redis::{RedisError, aio::MultiplexedConnection};
+use redis::{RedisError, aio::ConnectionManager};
 use std::sync::Arc;
 use stream_core::StreamManager;
 use {
@@ -31,7 +31,8 @@ pub struct ApiContext {
     pub fanout_gateway_id: Arc<str>,
     pub frecency_ingestor_service: EventIngestorImpl<FrecencyPgStorage>,
     pub redis_client: Arc<redis::Client>,
-    pub redis_connection: MultiplexedConnection,
+    /// Reconnects on its own if the socket to Redis drops.
+    pub redis_connection: ConnectionManager,
     pub stream_manager: Arc<dyn StreamManager + Send + Sync>,
     pub last_online_worker: Arc<LastOnlineWorker>,
     /// Records that people with a signed-in client connected are around,
@@ -40,7 +41,7 @@ pub struct ApiContext {
 }
 
 impl ApiContext {
-    pub fn get_multiplexed_async_connection(&self) -> Result<MultiplexedConnection, RedisError> {
+    pub fn shared_redis(&self) -> Result<ConnectionManager, RedisError> {
         Ok(self.redis_connection.clone())
     }
 }
