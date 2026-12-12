@@ -461,19 +461,16 @@ impl DenoRunner {
                     "the program used up its CPU time",
                 ));
             }
-            // V8 aborts with SIGTRAP when the program reaches its heap limit,
-            // before it can write a terminal frame.
-            if candidate.is_none()
-                && std::os::unix::process::ExitStatusExt::signal(&status)
-                    == Some(rustix::process::Signal::TRAP.as_raw())
-            {
+            if exit::ran_out_of_memory(status, answered) {
                 let module_too = if module.is_some() {
                     " (and its module as much again)"
                 } else {
                     ""
                 };
-                return Err(ExecutionFailure::new(
-                    FailureCode::Limit,
+                return Err(ExecutionFailure::exceeded(
+                    ExceededLimit::Memory {
+                        heap_mib: self.heap_mb,
+                    },
                     format!(
                         "the program ran out of memory: it may hold at most {} MiB at once{module_too}. \
                          Read smaller pages, keep only the fields you need, and handle each \

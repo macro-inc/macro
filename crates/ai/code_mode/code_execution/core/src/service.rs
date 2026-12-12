@@ -206,6 +206,7 @@ impl ExecutionService {
                                 process.cpu_ms = tracing::field::Empty,
                                 process.peak_rss_kib = tracing::field::Empty,
                                 process.killed = tracing::field::Empty,
+                                process.out_of_memory = tracing::field::Empty,
                                 methods_called = tracing::field::Empty,
                                 methods_unapproved = tracing::field::Empty,
                                 methods_unapproved_count = tracing::field::Empty,

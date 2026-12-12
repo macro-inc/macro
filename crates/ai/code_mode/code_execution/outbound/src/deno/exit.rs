@@ -104,6 +104,12 @@ fn millis(duration: Duration) -> i64 {
     i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
 }
 
+/// Whether a child that ended on its own reached its heap limit: V8 aborts
+/// with SIGTRAP there, before the program can write a terminal frame.
+pub(super) fn ran_out_of_memory(status: ExitStatus, answered: bool) -> bool {
+    !answered && status.signal() == Some(rustix::process::Signal::TRAP.as_raw())
+}
+
 /// How a child ended, once it has.
 #[derive(Debug)]
 pub(super) struct ProcessExit {
@@ -121,7 +127,8 @@ pub(super) struct ProcessExit {
 impl ProcessExit {
     /// Record the exit on `span` and warn when the child, on its own, did not
     /// end the way a finished program does: exit code 0 after its terminal
-    /// frame.
+    /// frame. Reaching the heap limit is the program's own doing, and its
+    /// outcome already says so: the span records it, with no warning.
     pub(super) fn record(&self, span: &tracing::Span) {
         let exit_code = self.status.code().map(i64::from);
         let signal = self.status.signal().map(i64::from);
@@ -137,7 +144,12 @@ impl ProcessExit {
         span.record("process.cpu_ms", cpu_ms);
         span.record("process.peak_rss_kib", peak_rss_kib);
         span.record("process.killed", self.killed);
-        if !self.killed && (signal.is_some() || exit_code != Some(0) || !self.answered) {
+        let out_of_memory = !self.killed && ran_out_of_memory(self.status, self.answered);
+        span.record("process.out_of_memory", out_of_memory);
+        if !self.killed
+            && !out_of_memory
+            && (signal.is_some() || exit_code != Some(0) || !self.answered)
+        {
             tracing::warn!(
                 parent: span,
                 process.exit_code = exit_code,

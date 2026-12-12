@@ -15,9 +15,9 @@ use agent_egress_outbound::macro_mcp::MacroApiTokenSigner;
 use agent_loop::structured_output::{DynamicSchema, dynamic_structured_completion};
 use agent_loop::{Message, PredefinedModel};
 use code_execution_core::{
-    CheckError, ExecuteRequest, Outcome, ProgramChecker, ProgramExecutor, ProgramImports,
-    RunEnvironment, SdkEndpoints, SourceFile, Unattended, operations, sdk_declaration_files,
-    sdk_declarations,
+    CheckError, ExceededLimit, ExecuteRequest, Outcome, ProgramChecker, ProgramExecutor,
+    ProgramImports, RunEnvironment, SdkEndpoints, SourceFile, Unattended, operations,
+    sdk_declaration_files, sdk_declarations,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -315,6 +315,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         source_bytes = run.step.source.len(),
         waited_ms = tracing::field::Empty,
         outcome = tracing::field::Empty,
+        heap_mib = tracing::field::Empty,
     ))]
     async fn run(&self, owner: &MacroUserIdStr<'static>, run: CodeRun<'_>) -> CodeOutcome {
         // Tokio's clock, so the wait follows the runtime's time.
@@ -405,8 +406,21 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         while let Ok(value) = updates.try_recv() {
             journal.observe(value, started.elapsed());
         }
+        let heap_limit = out_of_memory(&outcome);
         let result = result(outcome);
-        tracing::Span::current().record("outcome", if result.is_ok() { "ok" } else { "failed" });
+        let span = tracing::Span::current();
+        match heap_limit {
+            Some(heap_mib) => {
+                // The owner's code holds too much at once and fails the same
+                // way every run until it changes: a run outcome, not a fault.
+                span.record("outcome", "out_of_memory");
+                span.record("heap_mib", i64::from(heap_mib));
+                tracing::info!(heap_mib, "routine code step ran out of memory");
+            }
+            None => {
+                span.record("outcome", if result.is_ok() { "ok" } else { "failed" });
+            }
+        }
         CodeOutcome {
             result,
             calls: journal.calls,
@@ -881,7 +895,25 @@ fn quoted_names(problems: &[String]) -> Vec<String> {
 }
 
 /// What `main` returned, or why the step failed, for the run's history.
+/// The heap limit a step's code reached, when that is how it failed.
+fn out_of_memory(outcome: &Outcome) -> Option<u32> {
+    let Outcome::Failed { error } = outcome else {
+        return None;
+    };
+    error
+        .exceeded
+        .map(|ExceededLimit::Memory { heap_mib }| heap_mib)
+}
+
 fn result(outcome: Outcome) -> Result<Value, String> {
+    if let Some(heap_mib) = out_of_memory(&outcome) {
+        return Err(format!(
+            "The step ran out of memory: its code may hold at most {heap_mib} MiB at once, \
+             and it will fail the same way on every run until it holds less. Read smaller \
+             pages, keep only the fields later steps need, and handle each page before \
+             reading the next."
+        ));
+    }
     match outcome {
         Outcome::Succeeded { value } if value.to_string().len() > MAX_OUTPUT_BYTES => Err(format!(
             "The step's output is {} KB as JSON; a step's output can be at most {} KB. Return only what later steps need.",

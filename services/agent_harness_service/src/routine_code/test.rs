@@ -135,6 +135,30 @@ fn outcomes_become_outputs_or_bounded_reasons() {
 }
 
 #[test]
+fn a_step_that_reached_its_heap_limit_tells_the_owner_the_limit() {
+    let outcome = Outcome::Failed {
+        error: ExecutionFailure::exceeded(
+            ExceededLimit::Memory { heap_mib: 128 },
+            "the program ran out of memory: it may hold at most 128 MiB at once",
+        ),
+    };
+    assert_eq!(out_of_memory(&outcome), Some(128));
+    let Err(message) = result(outcome) else {
+        panic!("running out of memory fails the step");
+    };
+    assert!(
+        message.starts_with("The step ran out of memory: its code may hold at most 128 MiB"),
+        "{message}"
+    );
+    assert!(message.contains("every run"), "{message}");
+    assert!(message.chars().count() <= MAX_MESSAGE_CHARS, "{message}");
+    let other_limit = Outcome::Failed {
+        error: ExecutionFailure::new(FailureCode::Limit, "the program used up its CPU time"),
+    };
+    assert_eq!(out_of_memory(&other_limit), None);
+}
+
+#[test]
 fn rewrites_read_the_declarations_the_errors_name() {
     let names = quoted_names(&[
         "TS2339 [ERROR]: Property 'create' does not exist on type 'TaskNamespace'.".into(),
@@ -363,6 +387,124 @@ impl ProgramExecutor for RunTokens {
         self.0.lock().unwrap().push(environment.token);
         Outcome::Succeeded { value: json!({}) }
     }
+}
+
+/// Fails every program as V8 does at its heap limit.
+struct OutOfMemory;
+
+#[async_trait::async_trait]
+impl ProgramExecutor for OutOfMemory {
+    async fn check_program(
+        &self,
+        _: &code_execution_core::ExecuteRequest,
+        _: code_execution_core::ContextShape,
+        _: tokio_util::sync::CancellationToken,
+    ) -> Result<(), code_execution_core::Outcome> {
+        Ok(())
+    }
+    async fn execute_program(
+        &self,
+        _: code_execution_core::ExecuteRequest,
+        _: code_execution_core::RunEnvironment,
+        _: CancellationToken,
+    ) -> Outcome {
+        Outcome::Failed {
+            error: ExecutionFailure::exceeded(
+                ExceededLimit::Memory { heap_mib: 128 },
+                "the program ran out of memory",
+            ),
+        }
+    }
+}
+
+/// A step whose code reaches its heap limit is counted as that outcome on
+/// its span, with the limit, and logged at info: it is the owner's code, not
+/// a fault, so it must not warn on every run.
+#[tokio::test]
+async fn a_step_out_of_memory_is_a_run_outcome_on_its_span() {
+    let spans = crate::test_spans::exported_spans();
+    let code = SdkRoutineCode::new(
+        Arc::new(OutOfMemory) as Arc<dyn ProgramExecutor>,
+        Arc::new(NoChecks),
+        SignedTokens,
+        code_execution_core::SdkEndpoints::default(),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
+        None,
+        Arc::new(NoTimeZones),
+    );
+    let owner = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
+    let step = routine_program::CodeStep {
+        id: None,
+        title: "Read every thread".into(),
+        summary: String::new(),
+        source: "export async function main() {}".into(),
+        knobs: Vec::new(),
+        sentence: None,
+    };
+    let routine_id = Uuid::now_v7();
+    let parent = tracing::info_span!("out_of_memory_test", routine = %routine_id);
+    let ran = code
+        .run(
+            &owner,
+            CodeRun {
+                step: &step,
+                context: &json!({ "run": {} }),
+                steps: &json!({}),
+                dry_run: false,
+                acts_as: CodeIdentity::Owner,
+                routine_id,
+                run: None,
+            },
+        )
+        .instrument(parent.clone())
+        .await;
+    drop(parent);
+    let Err(message) = ran.result else {
+        panic!("running out of memory fails the step");
+    };
+    assert!(message.contains("at most 128 MiB"), "{message}");
+    spans.provider.force_flush().unwrap();
+    let finished = spans.exporter.get_finished_spans().unwrap();
+    let parent = finished
+        .iter()
+        .find(|span| {
+            span.name == "out_of_memory_test"
+                && span.attributes.iter().any(|attribute| {
+                    attribute.key.as_str() == "routine"
+                        && attribute.value.as_str() == routine_id.to_string().as_str()
+                })
+        })
+        .expect("the test's span is exported");
+    let step_span = finished
+        .iter()
+        .find(|span| {
+            span.name == "routine.code" && span.parent_span_id == parent.span_context.span_id()
+        })
+        .expect("the step's span is exported");
+    let attribute = |key: &str| {
+        step_span
+            .attributes
+            .iter()
+            .find(|attribute| attribute.key.as_str() == key)
+            .map(|attribute| attribute.value.clone())
+    };
+    assert_eq!(
+        attribute("outcome"),
+        Some(opentelemetry::Value::from("out_of_memory"))
+    );
+    assert_eq!(attribute("heap_mib"), Some(opentelemetry::Value::I64(128)));
+    let levels: Vec<_> = step_span
+        .events
+        .iter()
+        .filter_map(|event| {
+            event
+                .attributes
+                .iter()
+                .find(|attribute| attribute.key.as_str() == "level")
+                .map(|attribute| attribute.value.to_string())
+        })
+        .collect();
+    assert_eq!(levels, ["INFO"], "{:?}", step_span.events);
 }
 
 /// A dry run's token can't write, whatever the code does in its process:

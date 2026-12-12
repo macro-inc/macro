@@ -305,6 +305,9 @@ pub struct ExecutionFailure {
     pub code: FailureCode,
     /// Human-readable diagnostic, potentially containing user data.
     pub message: String,
+    /// Which limit a `Limit` failure hit, when the runner knows it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exceeded: Option<ExceededLimit>,
 }
 
 impl ExecutionFailure {
@@ -313,8 +316,28 @@ impl ExecutionFailure {
         Self {
             code,
             message: message.into(),
+            exceeded: None,
         }
     }
+
+    /// A `Limit` failure that says which limit the program hit.
+    pub fn exceeded(limit: ExceededLimit, message: impl Into<String>) -> Self {
+        Self {
+            exceeded: Some(limit),
+            ..Self::new(FailureCode::Limit, message)
+        }
+    }
+}
+
+/// A limit a program reached, for callers that tell its owner or count it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ExceededLimit {
+    /// V8 stopped the program at its heap limit.
+    Memory {
+        /// The most heap the program may hold at once, in MiB.
+        heap_mib: u32,
+    },
 }
 
 /// Exactly one terminal outcome is emitted after process cleanup.

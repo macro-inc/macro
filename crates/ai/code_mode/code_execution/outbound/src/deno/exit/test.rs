@@ -69,6 +69,7 @@ async fn record_exit_of(script: &str, answered: bool, killed: bool) -> Captured 
         process.cpu_ms = tracing::field::Empty,
         process.peak_rss_kib = tracing::field::Empty,
         process.killed = tracing::field::Empty,
+        process.out_of_memory = tracing::field::Empty,
     );
     ProcessExit {
         status,
@@ -147,6 +148,27 @@ async fn a_child_the_runner_killed_records_its_end_without_a_warning() {
 }
 
 #[tokio::test]
+async fn reaching_the_heap_limit_is_recorded_as_running_out_of_memory_without_a_warning() {
+    // V8 aborts with SIGTRAP at `--max-old-space-size`, before any frame.
+    let captured = record_exit("kill -TRAP $$", false).await;
+    let span = captured.span.lock().unwrap().clone();
+    assert_eq!(span["process.signal"], "5", "{span:?}");
+    assert_eq!(span["process.out_of_memory"], "true", "{span:?}");
+    assert!(
+        warnings(&captured).is_empty(),
+        "the run's outcome says it ran out of memory"
+    );
+}
+
+#[tokio::test]
+async fn a_trap_after_the_result_is_no_heap_limit_and_warns() {
+    let captured = record_exit("kill -TRAP $$", true).await;
+    let span = captured.span.lock().unwrap().clone();
+    assert_eq!(span["process.out_of_memory"], "false", "{span:?}");
+    assert_eq!(warnings(&captured).len(), 1);
+}
+
+#[tokio::test]
 async fn a_running_child_shows_its_cpu_time_and_peak_memory() {
     let mut child = Command::new("sh")
         .args([
@@ -181,8 +203,8 @@ fn stat_and_status_parse_as_procfs_writes_them() {
     assert_eq!(cpu_ticks("garbage"), None);
 }
 
-/// The failure the field data could not explain: a program that grows past
-/// its heap limit dies without a result. Its span now says how.
+/// A program that grows past its heap limit dies without a result. Its span
+/// says how, and that it ran out of memory.
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
 async fn a_program_that_exhausts_its_heap_records_how_deno_died() {
@@ -239,7 +261,11 @@ async fn a_program_that_exhausts_its_heap_records_how_deno_died() {
     assert!(peak > 0, "{span:?}");
     assert!(span.contains_key("process.cpu_ms"), "{span:?}");
     assert!(span.contains_key("process.wall_ms"), "{span:?}");
-    assert_eq!(warnings(&captured).len(), 1);
+    assert_eq!(span["process.out_of_memory"], "true", "{span:?}");
+    assert!(
+        warnings(&captured).is_empty(),
+        "the outcome says it ran out of memory"
+    );
 }
 
 /// A program the deadline stops is killed by the runner; its span still

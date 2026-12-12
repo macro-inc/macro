@@ -1351,7 +1351,8 @@ async fn a_program_that_fills_its_heap_is_told_it_ran_out_of_memory() {
     assert!(
         matches!(&outcome, Outcome::Failed { error } if error.code == FailureCode::Limit
             && error.message.contains("ran out of memory")
-            && error.message.contains("128 MiB")),
+            && error.message.contains("128 MiB")
+            && error.exceeded == Some(ExceededLimit::Memory { heap_mib: 128 })),
         "{outcome:?}"
     );
     service.shutdown().await;
