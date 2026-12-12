@@ -332,21 +332,35 @@ impl<
         publish_call_notification(&self.event_broker, event);
     }
 
-    /// Best-effort: a record still reads without its recording URL.
+    /// Best-effort: a record still reads without its recording URL. A service
+    /// built without recording storage (agent tools) gives no URL, quietly.
     async fn presign_recording_url(&self, recording_key: Option<&str>) -> Option<String> {
         self.recording_storage
             .presign_recording_url(recording_key?)
             .await
-            .inspect_err(|e| tracing::error!(error=?e, "failed to presign recording URL"))
+            .inspect_err(|e| {
+                if e.is::<crate::ports::RecordingStorageNotConfigured>() {
+                    tracing::debug!("no recording storage; omitting recording URL");
+                } else {
+                    tracing::error!(error=?e, "failed to presign recording URL");
+                }
+            })
             .ok()
     }
 
-    /// Best-effort: a record still reads without its preview URL.
+    /// Best-effort: a record still reads without its preview URL. A service
+    /// built without recording storage (agent tools) gives no URL, quietly.
     async fn presign_recording_preview_url(&self, preview_key: Option<&str>) -> Option<String> {
         self.recording_storage
             .presign_recording_preview_url(preview_key?)
             .await
-            .inspect_err(|e| tracing::error!(error=?e, "failed to presign recording preview URL"))
+            .inspect_err(|e| {
+                if e.is::<crate::ports::RecordingStorageNotConfigured>() {
+                    tracing::debug!("no recording storage; omitting recording preview URL");
+                } else {
+                    tracing::error!(error=?e, "failed to presign recording preview URL");
+                }
+            })
             .ok()
     }
 

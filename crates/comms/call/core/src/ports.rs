@@ -790,6 +790,12 @@ pub trait RecordingStorage: Send + Sync + 'static {
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
+/// What an absent recording storage (`None`) returns: this deployment can't
+/// read, sign or delete recordings. Readers treat it as "no URL", not a failure.
+#[derive(Debug, thiserror::Error)]
+#[error("recording storage not configured")]
+pub struct RecordingStorageNotConfigured;
+
 impl<T: RecordingStorage> RecordingStorage for Option<T> {
     async fn open_recording(
         &self,
@@ -797,35 +803,35 @@ impl<T: RecordingStorage> RecordingStorage for Option<T> {
     ) -> anyhow::Result<Option<RecordingDownload>> {
         match self {
             Some(inner) => inner.open_recording(recording_key).await,
-            None => anyhow::bail!("recording storage not configured"),
+            None => Err(RecordingStorageNotConfigured.into()),
         }
     }
 
     async fn presign_recording_url(&self, recording_key: &str) -> anyhow::Result<String> {
         match self {
             Some(inner) => inner.presign_recording_url(recording_key).await,
-            None => anyhow::bail!("recording storage not configured"),
+            None => Err(RecordingStorageNotConfigured.into()),
         }
     }
 
     async fn presign_recording_preview_url(&self, preview_key: &str) -> anyhow::Result<String> {
         match self {
             Some(inner) => inner.presign_recording_preview_url(preview_key).await,
-            None => anyhow::bail!("recording storage not configured"),
+            None => Err(RecordingStorageNotConfigured.into()),
         }
     }
 
     async fn delete_recording(&self, recording_key: &str) -> anyhow::Result<()> {
         match self {
             Some(inner) => inner.delete_recording(recording_key).await,
-            None => anyhow::bail!("recording storage not configured"),
+            None => Err(RecordingStorageNotConfigured.into()),
         }
     }
 
     async fn delete_recording_preview(&self, preview_key: &str) -> anyhow::Result<()> {
         match self {
             Some(inner) => inner.delete_recording_preview(preview_key).await,
-            None => anyhow::bail!("recording storage not configured"),
+            None => Err(RecordingStorageNotConfigured.into()),
         }
     }
 }
