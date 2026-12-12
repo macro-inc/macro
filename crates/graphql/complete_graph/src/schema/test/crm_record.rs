@@ -108,6 +108,12 @@ impl PipelineService for RecordingPipelines {
     ) -> Result<Vec<AccessiblePipeline>, PipelineError> {
         unimplemented!()
     }
+    async fn trashed(
+        &self,
+        _: CrmTeamReceipt<MemberTeamRole>,
+    ) -> Result<Vec<AccessiblePipeline>, PipelineError> {
+        unimplemented!()
+    }
     async fn entries(
         &self,
         _: &MacroUserIdStr<'static>,

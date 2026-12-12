@@ -5736,7 +5736,7 @@ type GraphqlCrmPipelineColumn {
 	"""
 	isMultiSelect: Boolean!
 	"""
-	Whether the column's cells take writes; derived columns are computed.
+	Whether the column's cells take writes; derived and entity-property columns are read-only.
 	"""
 	writable: Boolean!
 	"""
