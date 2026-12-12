@@ -23,6 +23,9 @@ const SHIFT_OPEN_TITLE = MODE === 'shift-open-title';
 const WRAP = params.get('wrap') === '1';
 // `?longRow=` puts the note that wraps on another row than the fourth.
 const LONG_ROW = Number(params.get('longRow') ?? 3);
+// `?tags=1` adds a Tags column whose pills wrap onto more lines on that row,
+// so it is taller without any text wrapping.
+const TAGS = params.get('tags') === '1';
 const ORDINARY_MENTION = MODE === 'ordinary-mention';
 
 function titleColumnConfig(): DatabaseViewColumn {
@@ -78,6 +81,22 @@ const COLUMNS: DatabaseViewColumn[] = [
     writable: true,
   },
 ];
+const TAG_LABELS = [
+  'Renewal',
+  'Expansion',
+  'Pilot',
+  'Security review',
+  'Legal',
+];
+if (TAGS)
+  COLUMNS.push({
+    id: 'tags',
+    name: 'Tags',
+    dataType: 'SELECT_STRING',
+    options: TAG_LABELS.map((label) => ({ id: label, label, color: null })),
+    isMultiSelect: true,
+    writable: true,
+  });
 // `?rows=` grows the table past what the virtualizer mounts.
 const ROW_COUNT = Number(params.get('rows') ?? 30);
 const ROWS: DatabaseRow[] = Array.from({ length: ROW_COUNT }, (_, index) => ({
@@ -93,6 +112,7 @@ const ROWS: DatabaseRow[] = Array.from({ length: ROW_COUNT }, (_, index) => ({
       index === LONG_ROW
         ? 'A long note that wraps onto several lines in a narrow column, so its row is taller than the others.'
         : `Note ${index + 1}`,
+    tags: JSON.stringify(index === LONG_ROW ? TAG_LABELS : [TAG_LABELS[0]]),
   },
 }));
 
@@ -113,7 +133,7 @@ function Fixture() {
         columns={COLUMNS}
         titleColumnId="title"
         sort={[]}
-        widths={{ title: 180, owner: 140, notes: 220 }}
+        widths={{ title: 180, owner: 140, notes: 220, tags: 160 }}
         canEdit
         pending={false}
         renderRowName={(row) => String(row().cells.title)}

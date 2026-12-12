@@ -1,8 +1,8 @@
 import { expect, type Page, test } from '@playwright/test';
 
-async function open(page: Page, query = '') {
+async function open(page: Page, query = 'wrap=1') {
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto(`/tests/ui/database/grid.html?wrap=1${query}`);
+  await page.goto(`/tests/ui/database/grid.html?${query}`);
   await expect(page.getByRole('grid', { name: 'Tasks' })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
 }
@@ -49,6 +49,21 @@ test('a wrapped text column shows its whole value, and its menu turns wrapping o
   await expect.poll(() => rowHeight(page, 'row-3')).toBeGreaterThan(oneLine);
 });
 
+test('a row made tall by wrapping pills keeps the rows below clear', async ({
+  page,
+}) => {
+  // No text wraps: the Tags column's pills alone make row 3 taller.
+  await open(page, 'tags=1');
+  const oneLine = await rowHeight(page, 'row-2');
+  await expect.poll(() => rowHeight(page, 'row-3')).toBeGreaterThan(oneLine);
+  await expect.poll(() => gapBelow(page, 'row-3', 'row-4')).toBe(0);
+
+  // A tall first row sets no height for the rows below it.
+  await open(page, 'tags=1&longRow=0');
+  await expect.poll(() => gapBelow(page, 'row-0', 'row-1')).toBe(0);
+  await expect.poll(() => gapBelow(page, 'row-1', 'row-2')).toBe(0);
+});
+
 /** The height of every row together, measured or estimated. */
 function totalHeight(page: Page) {
   return page
@@ -60,7 +75,7 @@ function totalHeight(page: Page) {
 test('a wrapped first row does not make the rows not yet measured tall', async ({
   page,
 }) => {
-  await open(page, '&longRow=0&rows=300');
+  await open(page, 'wrap=1&longRow=0&rows=300');
   const oneLine = await rowHeight(page, 'row-1');
   const tall = await rowHeight(page, 'row-0');
   expect(tall).toBeGreaterThan(oneLine);
@@ -74,7 +89,7 @@ test('a wrapped first row does not make the rows not yet measured tall', async (
 test('turning wrapping off resizes rows scrolled out of view', async ({
   page,
 }) => {
-  await open(page, '&rows=300');
+  await open(page, 'wrap=1&rows=300');
   const oneLine = await rowHeight(page, 'row-2');
   await expect.poll(() => rowHeight(page, 'row-3')).toBeGreaterThan(oneLine);
   // Far enough down that the wrapped row unmounts.
