@@ -195,6 +195,19 @@ migration re-keys or drops it and makes the column `NOT NULL`. A `PUT
 the history), so new connections to it can be stored. Test:
 `macro_db_migrator`'s `connection_stores_are_keyed_by_integration`.
 
+## Microsoft not offered
+
+`catalog_macro_connect_microsoft_not_offered` stopped Macro Connect's
+`microsoft` row and its products' rows (`part_of` it), in every
+environment: they went `deprecating` (Connect's Entra app is not
+publisher-verified yet, so most outside work users can't consent; Connect
+switched the provider off too). Nothing else serves them, so Microsoft
+leaves the catalog; a user holding a connection sees it unavailable, and the
+connection keeps its state. Pipedream's `microsoft_*` rows and the native
+Outlook mail link are untouched. Its down migration serves the rows again
+if still as it left them. Test: `macro_db_migrator`'s
+`macro_connect_microsoft_is_then_not_offered`.
+
 ## Per-environment data operations
 
 Each is a write-path change (curl examples below), never a flag or SQL.

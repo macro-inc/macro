@@ -7,8 +7,9 @@
 //! pins it rewrites, and it is quick. Then the later migrations changing what
 //! serves, each with its down migration, and the split of the catalog into
 //! integration_sources and integration_apps, which code from before it still
-//! reads and writes through the view `integrations`. Last, the connection
-//! stores keyed by integration, which code from before it still writes.
+//! reads and writes through the view `integrations`. Then the connection
+//! stores keyed by integration, which code from before it still writes, and
+//! Macro Connect's Microsoft no longer offered.
 //!
 //! The tests of the migrations before the split query `integrations` while it
 //! is still the table; the checked macros see today's schema, where it is a
@@ -38,6 +39,9 @@ const SPLIT: i64 = 20261211225537;
 /// `connection_stores_keyed_by_integration`, which gives every connection
 /// store an `integration_id` referencing `integration_apps`.
 const CONNECTION_KEYS: i64 = 20261211233119;
+/// `catalog_macro_connect_microsoft_not_offered`, which stops Macro
+/// Connect's Microsoft and its products.
+const MICROSOFT_OFF: i64 = 20261211235428;
 const MIGRATION: &str = include_str!(
     "../../../macro_db_client/migrations/20261210231201_create_integration_catalog.sql"
 );
@@ -689,4 +693,32 @@ async fn connection_stores_are_keyed_by_integration(pool: PgPool) {
         .execute(&pool)
         .await
         .unwrap();
+}
+
+/// Then Macro Connect's Microsoft and its products stop serving (deprecating,
+/// nothing deleted, every other row as before), recorded with the reason;
+/// the down migration serves them again, and it runs again.
+#[sqlx::test(migrations = false)]
+async fn macro_connect_microsoft_is_then_not_offered(pool: PgPool) {
+    before_the_catalog(&pool).await;
+    migrator_before(MICROSOFT_OFF).run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_microsoft_off_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    let through = migrator_through(MICROSOFT_OFF);
+    through.run(&pool).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_microsoft_off_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    through.undo(&pool, MICROSOFT_OFF - 1).await.unwrap();
+    sqlx::raw_sql(include_str!("catalog_microsoft_off_reverted.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    through.run(&pool).await.unwrap();
 }

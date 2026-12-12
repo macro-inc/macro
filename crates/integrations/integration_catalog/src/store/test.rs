@@ -20,6 +20,8 @@ const SLACK_ONLY: &str = "migration:catalog_composio_serves_only_slack";
 const META_ADS: &str = "migration:catalog_composio_serves_meta_ads";
 /// Then Composio's Slack row names its `slackbot` toolkit.
 const SLACKBOT: &str = "migration:catalog_composio_slack_is_slackbot";
+/// Then Macro Connect's Microsoft stops serving.
+const MICROSOFT_OFF: &str = "migration:catalog_macro_connect_microsoft_not_offered";
 
 // The ids the seed's sources declare (each source crate's `ID`).
 const NATIVE: SourceId = SourceId::new("native");
@@ -77,8 +79,15 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
     for row in table.rows() {
         *counts.entry((row.source, row.status)).or_default() += 1;
         assert!(
-            [SEED, SERVE_ONLY, SLACK_ONLY, META_ADS, SLACKBOT]
-                .contains(&row.status_set_by.as_str()),
+            [
+                SEED,
+                SERVE_ONLY,
+                SLACK_ONLY,
+                META_ADS,
+                SLACKBOT,
+                MICROSOFT_OFF
+            ]
+            .contains(&row.status_set_by.as_str()),
             "{}",
             row.status_set_by
         );
@@ -111,6 +120,12 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
     // GitHub is the native link's alone, and serves.
     let github = table.serving(&app("github")).unwrap();
     assert_eq!(github.source, NATIVE);
+
+    // Macro Connect's Microsoft is not offered: neither it nor a product
+    // serves.
+    for integration in ["microsoft", "microsoft_onedrive", "microsoft_entra-id"] {
+        assert!(table.serving(&app(integration)).is_none(), "{integration}");
+    }
 
     // What serves: Connect's apps, GitHub on native, and Slack and Meta Ads
     // on Composio. No vendor server of the directory, no Nango or
