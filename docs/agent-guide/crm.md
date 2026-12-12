@@ -1311,7 +1311,11 @@ appears in **Your email contribution** when history exists (or failed to load).
 With the flag on, the opt-in banner's **Review and opt in** opens **Share your
 email with CRM** instead of the settings dialog: **Share all mail** (the button
 of that name turns sharing on) or **Choose what to share**, which turns the button
-into **Next**. **Choose what to share** is preselected while selected sharing is
+into **Next**. A stop keeps the policy's selected mode and rules, and the legacy
+consent switch (`set_consent`) refuses to enable all mail over them (the
+`crm_email_consent_10_legacy` trigger raises 55000), so from there **Share all
+mail** sends the policy's `enable_all`; without rule authoring the button is
+disabled. **Choose what to share** is preselected while selected sharing is
 active, or while sharing is off with domain or address rules saved; otherwise
 **Share all mail** is. The options wait for the policy behind a skeleton, so the
 default never changes once shown; when they arrive after the dialog opened, the

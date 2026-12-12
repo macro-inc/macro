@@ -548,6 +548,121 @@ async fn selected_primary_reconnect_opts_in_via_set_consent(pool: PgPool) -> any
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stopped_selected_sharing_shares_all_mail_only_through_enable_all(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crate::no_op_resolver::NoOpCompanyMetadataResolver;
+    use crm_core::email_policy_api::{
+        EmailPolicyAuthoringRepository, EmailPolicyAuthoringTransaction, EmailPolicyChange,
+        EmailPolicyCommand, EmailPolicyService,
+    };
+    use crm_core::model::CrmError;
+    use crm_core::service::CrmServiceImpl;
+    use entity_access_core::models::TeamRole;
+    use std::sync::Arc;
+
+    let (team, link, repo) = setup(&pool).await?;
+    let observed = repo.inspect_email_policy(team, OWNER).await?;
+    let mut authoring = repo
+        .open_email_policy_authoring(team, OWNER, observed.token.as_ref().expect("token"), true)
+        .await?
+        .expect("authoring");
+    let rules = EmailRuleSet {
+        schema_version: 1,
+        include: vec![EmailInclusionRule::Domain {
+            domain: "client.example.com".into(),
+        }],
+    };
+    let revision = authoring.save_rule_revision(&rules).await?;
+    authoring
+        .set_policy(&EmailPolicyChange::ReplaceRules { rules }, Some(revision))
+        .await?;
+    authoring.commit().await?;
+    repo.change_email_privacy(
+        team,
+        OWNER,
+        &EmailPolicyActor::member(),
+        EmailPrivacyChange::SetConsent {
+            enabled: false,
+            link_id: Some(link),
+        },
+    )
+    .await?;
+    let stopped = sqlx::query!(
+        r#"SELECT link_id, mode, enabled, selected_enabled, active_rule_revision,
+                  consent_incarnation, policy_version
+           FROM crm_email_consent WHERE team_id = $1 AND user_id = $2"#,
+        team,
+        OWNER
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(stopped.mode, "selected");
+    assert!(!stopped.enabled && !stopped.selected_enabled);
+    assert_eq!(stopped.active_rule_revision, Some(revision));
+
+    // The legacy consent switch can't turn saved rules into all mail.
+    let error = repo
+        .change_email_privacy(
+            team,
+            OWNER,
+            &EmailPolicyActor::member(),
+            EmailPrivacyChange::SetConsent {
+                enabled: true,
+                link_id: Some(link),
+            },
+        )
+        .await
+        .unwrap_err();
+    let CrmError::StorageLayerError(error) = error else {
+        panic!("expected the legacy consent guard, got {error:?}");
+    };
+    let refused = error
+        .downcast_ref::<sqlx::Error>()
+        .and_then(sqlx::Error::as_database_error)
+        .expect("a database error");
+    assert_eq!(refused.code().as_deref(), Some("55000"));
+    assert_eq!(
+        refused.message(),
+        "Review current contribution settings before enabling all mail"
+    );
+
+    // The policy command the share dialog sends from here.
+    let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
+        .with_selective_email_gate(Arc::new(StaticSelectiveGate(true)))
+        .with_multi_inbox_email_gate(Arc::new(StaticMultiInboxGate(false)));
+    let access = user_team_receipt(team, OWNER, TeamRole::Owner);
+    let view = service.email_policy(&access, Some(link)).await?;
+    assert!(!view.enabled);
+    let outcome = service
+        .change_email_policy(
+            &access,
+            EmailPolicyActor::member(),
+            EmailPolicyCommand {
+                request_id: Uuid::now_v7(),
+                if_policy: view.token.expect("policy token"),
+                link_id: Some(link),
+                change: EmailPolicyChange::EnableAll {},
+            },
+        )
+        .await?;
+    assert!(outcome.enabled);
+    let shared = sqlx::query!(
+        r#"SELECT link_id, mode, enabled, selected_enabled, active_rule_revision,
+                  consent_incarnation, policy_version
+           FROM crm_email_consent WHERE team_id = $1 AND user_id = $2"#,
+        team,
+        OWNER
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(shared.mode, "all");
+    assert!(shared.enabled && !shared.selected_enabled);
+    assert!(shared.active_rule_revision.is_none());
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn selected_primary_reconnect_opts_in_via_policy_authoring(
     pool: PgPool,
 ) -> anyhow::Result<()> {

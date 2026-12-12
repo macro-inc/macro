@@ -502,6 +502,14 @@ function CrmEmailPrivacyFixture() {
         options?: PrivacyCallbacks
       ) => {
         if (input.action === 'set_consent' && input.enabled === true) {
+          // As on the server, the legacy switch can't turn saved rules into all mail.
+          if (policy().mode === 'selected') {
+            const message = 'Could not update CRM email settings';
+            setFeedbackError(message);
+            options?.onError?.(new Error(message));
+            options?.onSettled?.();
+            return;
+          }
           setPolicy(policyFor('all'));
           succeed(options);
           return;
@@ -770,6 +778,7 @@ function CrmEmailPrivacyFixture() {
             class="contents"
             data-fixture-state
             data-feedback-success={feedbackSuccess()}
+            data-feedback-error={feedbackError()}
             data-mode={policy().enabled ? policy().mode : 'off'}
             data-rules={JSON.stringify(policy().rules ?? null)}
           />

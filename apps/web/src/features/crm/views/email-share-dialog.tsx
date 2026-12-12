@@ -263,10 +263,13 @@ function EmailShareFlow(props: {
     setRound((count) => count + 1);
   };
 
+  // Saved rules outlive a stop, and the legacy consent switch refuses to turn
+  // them into all mail; only the policy's own command can.
+  const rulesKept = () => settings.policy()?.mode === 'selected';
   const shareAll = async () => {
     const mode = settings.mode();
     if (mode === 'all' || busy()) return;
-    if (mode === 'off') {
+    if (mode === 'off' && !rulesKept()) {
       privacy.update.mutate(
         {
           action: 'set_consent',
@@ -403,7 +406,10 @@ function EmailShareFlow(props: {
                 <Button
                   variant="primary"
                   disabled={
-                    !settings.policy() || settings.mode() === 'all' || busy()
+                    !settings.policy() ||
+                    settings.mode() === 'all' ||
+                    (rulesKept() && !settings.canAuthor()) ||
+                    busy()
                   }
                   onClick={() => fireAndForget(shareAll(), 'crm')}
                 >

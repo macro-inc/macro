@@ -1255,6 +1255,24 @@ test.describe('share flow', () => {
     ).toBeEnabled();
   });
 
+  test('with sharing off and rules saved, Share all mail turns all mail on', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?view=banner&mode=savedOff`);
+    await reviewButton(page).click();
+    await page
+      .locator('label')
+      .filter({ hasText: /^Share all mail/ })
+      .click();
+    await page
+      .getByRole('button', { name: 'Share all mail', exact: true })
+      .click();
+    await expect(shareTitle(page)).toHaveCount(0);
+    await expect(fixtureState(page)).toHaveAttribute('data-mode', 'all');
+    await expect(fixtureState(page)).toHaveAttribute('data-rules', 'null');
+    await expect(fixtureState(page)).toHaveAttribute('data-feedback-error', '');
+  });
+
   test('Back from the picker keeps focus in the dialog, on the chosen option', async ({
     page,
   }) => {
