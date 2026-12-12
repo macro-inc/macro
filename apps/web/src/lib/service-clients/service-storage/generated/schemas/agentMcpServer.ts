@@ -12,7 +12,10 @@
  * the app is theirs, resolved at call time by the egress proxy, never here.
  */
 export interface AgentMcpServer {
-  /** Pipedream app slug, e.g. `linear`. */
+  /**
+   * Integration id, e.g. `linear`. A legacy product id (`google_drive`)
+   * is read as its integration (`google`).
+   */
   app_slug: string;
   /** Display name, e.g. `Linear`. */
   server_name: string;

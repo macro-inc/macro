@@ -102,9 +102,11 @@ fn owner_caused(
 ) -> Option<Subject> {
     match &notification.event {
         // Produced only once the session's owner reported the connection.
-        NotificationEvent::AppConnected { app_slug, .. } => {
-            Some(Subject::ConnectCard(app_slug.clone()))
-        }
+        // Its slug read as the integration, like the cards it answers
+        // (`connect_buttons`), so a legacy product id on either side meets.
+        NotificationEvent::AppConnected { app_slug, .. } => Some(Subject::ConnectCard(
+            integrations_core::models::integration_slug(app_slug).to_owned(),
+        )),
         // The authenticated decider is in the event itself.
         NotificationEvent::ReviewDecided { review, outcome }
         | NotificationEvent::ReviewSettled {

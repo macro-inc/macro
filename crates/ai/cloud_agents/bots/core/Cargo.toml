@@ -18,6 +18,7 @@ entity_access_core = {workspace = true}
 harness_id = { workspace = true, features = ["schema"] }
 harnesses_core = { workspace = true }
 hex = { workspace = true }
+integrations_core = { workspace = true }
 macro_event_broker_core = { workspace = true }
 macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true, features = ["schema"] }

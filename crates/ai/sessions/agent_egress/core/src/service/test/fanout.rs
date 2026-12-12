@@ -287,6 +287,32 @@ async fn a_drive_write_reached_through_the_integration_is_held_for_the_owner() {
     assert!(endpoints.calls().is_empty(), "nothing ran before approval");
 }
 
+/// A path naming the legacy product (`/mcp/google_drive`) reaches the
+/// integration, so a Drive write through it is held the same way.
+#[tokio::test]
+async fn a_drive_write_under_the_legacy_slug_is_held_for_the_owner() {
+    let (service, endpoints) = fanned(Some(owner()));
+    let legacy = McpDestination::Connected(McpServerSlug::parse("google_drive").unwrap());
+    let response = service
+        .proxy(
+            &SessionToken::new("token"),
+            EgressTarget::McpServer(legacy),
+            json_request(&tool_call("trash_file")),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::IM_USED, "the hold answered");
+    let held = service.approvals.held.lock().unwrap();
+    let [(slug, _, call, _)] = held.as_slice() else {
+        panic!("one call was held");
+    };
+    assert_eq!(
+        (slug.as_str(), call.name.as_str()),
+        ("google", "trash_file")
+    );
+    assert!(endpoints.calls().is_empty(), "nothing ran before approval");
+}
+
 #[tokio::test]
 async fn another_endpoints_write_in_the_owners_turn_is_not_held() {
     let (service, endpoints) = fanned(Some(owner()));

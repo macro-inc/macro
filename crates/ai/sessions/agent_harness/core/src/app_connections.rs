@@ -14,13 +14,15 @@ use agent_session_core::error::AgentSessionError;
 use agent_session_core::model::AgentSessionId;
 use agent_session_core::notifications::{NotificationService, ProduceNotification};
 use agent_session_core::ports::AgentSessionRepo;
+use integrations_core::models::integration_slug;
 use macro_user_id::user_id::MacroUserIdStr;
 
 #[cfg(test)]
 mod test;
 
 /// The app slugs of the connect buttons in an agent's reply: each
-/// `<m-connect-app>{"appSlug": ..}</m-connect-app>` it includes.
+/// `<m-connect-app>{"appSlug": ..}</m-connect-app>` it includes, a legacy
+/// product id read as its integration (`google_drive` is `google`).
 #[must_use]
 pub fn connect_buttons(reply: &str) -> Vec<String> {
     use agent_egress_core::model::CONNECT_APP_TAG;
@@ -35,7 +37,7 @@ pub fn connect_buttons(reply: &str) -> Vec<String> {
                 .ok()?
                 .get("appSlug")?
                 .as_str()
-                .map(str::to_owned)
+                .map(|slug| integration_slug(slug).to_owned())
         })
         .collect()
 }
@@ -163,6 +165,9 @@ where
         app_slug: &str,
         report_id: Option<AgentActionId>,
     ) -> Result<(), AppConnectedError> {
+        // A client may still report a legacy product id: the connection it
+        // made is its integration's.
+        let app_slug = integration_slug(app_slug);
         let standing = self.sessions.standing(session_id).await?;
         if standing.owner.as_ref() != Some(user) {
             return Err(AppConnectedError::NotOwner);

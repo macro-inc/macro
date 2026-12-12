@@ -1,6 +1,7 @@
 //! Bot domain models.
 
 use chrono::{DateTime, Utc};
+use integrations_core::models::integration_slug;
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -282,14 +283,46 @@ impl AgentMcpServers {
         }
     }
 
-    /// Rebuilds the value from its two stored columns.
+    /// Rebuilds the value from its two stored columns, a legacy product
+    /// pin read as its integration ([`Self::into_integrations`]).
     pub fn from_columns(scope: &str, servers: Vec<AgentMcpServer>) -> anyhow::Result<Self> {
         match scope {
             "owner_connections" => Ok(Self::OwnerConnections),
-            "selected" => Ok(Self::Selected { servers }),
+            "selected" => Ok(Self::Selected { servers }.into_integrations()),
             other => anyhow::bail!("unknown mcp scope {other:?}"),
         }
     }
+
+    /// The same selection with every legacy product id read as its
+    /// integration (`google_drive` is `google`), each integration once, at
+    /// its first place. Products are no longer pinned on their own: pinning
+    /// the integration gives the agent all its tools.
+    #[must_use]
+    pub fn into_integrations(self) -> Self {
+        match self {
+            Self::OwnerConnections => Self::OwnerConnections,
+            Self::Selected { servers } => {
+                let mut kept: Vec<AgentMcpServer> = Vec::with_capacity(servers.len());
+                for mut server in servers {
+                    server.app_slug = integration_slug(&server.app_slug).to_owned();
+                    if !kept.iter().any(|seen| seen.app_slug == server.app_slug) {
+                        kept.push(server);
+                    }
+                }
+                Self::Selected { servers: kept }
+            }
+        }
+    }
+}
+
+/// An app slug as written anywhere (a request, a session's snapshot, a
+/// routine), a legacy product id read as its integration.
+fn integration_app_slug<'de, D>(deserializer: D) -> Result<String, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let slug = String::deserialize(deserializer)?;
+    Ok(integration_slug(&slug).to_owned())
 }
 
 /// One Pipedream app an agent lists under [`AgentMcpServers::Selected`].
@@ -298,7 +331,9 @@ impl AgentMcpServers {
 /// the app is theirs, resolved at call time by the egress proxy, never here.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
 pub struct AgentMcpServer {
-    /// Pipedream app slug, e.g. `linear`.
+    /// Integration id, e.g. `linear`. A legacy product id (`google_drive`)
+    /// is read as its integration (`google`).
+    #[serde(deserialize_with = "integration_app_slug")]
     pub app_slug: String,
     /// Display name, e.g. `Linear`.
     pub server_name: String,

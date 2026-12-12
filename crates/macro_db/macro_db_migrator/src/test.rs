@@ -1,5 +1,6 @@
 mod crm_multi_inbox;
 mod integration_catalog;
+mod legacy_product_rekey;
 mod task_dependencies;
 use super::MACRO_DB_MIGRATIONS;
 use sqlx::{PgPool, migrate::Migrator};

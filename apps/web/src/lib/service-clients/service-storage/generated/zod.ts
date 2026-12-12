@@ -2011,7 +2011,9 @@ export const ListAgentsResponseItem = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe(
+                        'Integration id, e.g. `linear`. A legacy product id (`google_drive`)\nis read as its integration (`google`).'
+                      ),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),
@@ -2109,7 +2111,9 @@ export const CreateAgentBody = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe(
+                        'Integration id, e.g. `linear`. A legacy product id (`google_drive`)\nis read as its integration (`google`).'
+                      ),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),
@@ -2242,7 +2246,9 @@ export const CreateAgentResponse = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe(
+                        'Integration id, e.g. `linear`. A legacy product id (`google_drive`)\nis read as its integration (`google`).'
+                      ),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),
@@ -2343,7 +2349,9 @@ export const UpdateAgentBody = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe(
+                        'Integration id, e.g. `linear`. A legacy product id (`google_drive`)\nis read as its integration (`google`).'
+                      ),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),
@@ -2478,7 +2486,9 @@ export const UpdateAgentResponse = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe(
+                        'Integration id, e.g. `linear`. A legacy product id (`google_drive`)\nis read as its integration (`google`).'
+                      ),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),
@@ -2592,7 +2602,9 @@ export const PatchAgentBody = zod
                       .object({
                         app_slug: zod
                           .string()
-                          .describe('Pipedream app slug, e.g. `linear`.'),
+                          .describe(
+                            'Integration id, e.g. `linear`. A legacy product id (`google_drive`)\nis read as its integration (`google`).'
+                          ),
                         server_name: zod
                           .string()
                           .describe('Display name, e.g. `Linear`.'),
@@ -2723,7 +2735,9 @@ export const PatchAgentResponse = zod
                   .object({
                     app_slug: zod
                       .string()
-                      .describe('Pipedream app slug, e.g. `linear`.'),
+                      .describe(
+                        'Integration id, e.g. `linear`. A legacy product id (`google_drive`)\nis read as its integration (`google`).'
+                      ),
                     server_name: zod
                       .string()
                       .describe('Display name, e.g. `Linear`.'),

@@ -24,11 +24,28 @@ fn parsing_rejects_rather_than_repairs() {
     assert_eq!(McpServerSlug::parse("Datadog"), None);
     assert_eq!(McpServerSlug::parse("data dog"), None);
     assert_eq!(McpServerSlug::parse(""), None);
-    for verbatim in ["datadog-us5", "google_sheets", "linear"] {
+    for verbatim in ["datadog-us5", "team_sheets", "linear"] {
         assert_eq!(
             McpServerSlug::parse(verbatim).map(|slug| slug.as_str().to_owned()),
             Some(verbatim.to_owned()),
             "{verbatim}"
+        );
+    }
+}
+
+/// A legacy product slug names its integration, so a pin or a path written
+/// before products were folded in still reaches it.
+#[test]
+fn a_legacy_product_slug_is_read_as_its_integration() {
+    for (legacy, integration) in [
+        ("google_sheets", "google"),
+        ("google_drive", "google"),
+        ("microsoft_onedrive", "microsoft"),
+    ] {
+        assert_eq!(
+            McpServerSlug::parse(legacy).map(|slug| slug.as_str().to_owned()),
+            Some(integration.to_owned()),
+            "{legacy}"
         );
     }
 }
@@ -425,9 +442,9 @@ fn an_mcp_destination_is_read_off_the_proxy_path() {
         Some(McpDestination::Macro)
     );
     assert_eq!(
-        McpDestination::from_path("/mcp/google_sheets"),
+        McpDestination::from_path("/mcp/linear"),
         Some(McpDestination::Connected(
-            McpServerSlug::parse("google_sheets").expect("slug")
+            McpServerSlug::parse("linear").expect("slug")
         ))
     );
     // A slug outside the charset, a nested path and a stray route all name

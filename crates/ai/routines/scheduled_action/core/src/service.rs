@@ -1088,7 +1088,8 @@ pub(crate) fn missing_apps(
 ) -> Vec<AgentMcpServer> {
     let mut kept: Vec<AgentMcpServer> = Vec::new();
     for app in apps {
-        let slug = app.app_slug.trim();
+        // A legacy product id is required as its integration.
+        let slug = integrations_core::models::integration_slug(app.app_slug.trim());
         let name = app.server_name.trim();
         let shaped = !slug.is_empty()
             && slug.len() <= MAX_APP_TEXT

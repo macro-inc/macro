@@ -11,6 +11,7 @@ async-trait = { workspace = true }
 chrono = { workspace = true }
 chrono-tz = { workspace = true }
 cron = { workspace = true }
+integrations_core = { workspace = true }
 macro_user_id = { workspace = true }
 routine_program = { workspace = true }
 schemars = { workspace = true }

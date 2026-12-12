@@ -670,7 +670,7 @@ pub(crate) async fn start_connect_for<S, C, Auth>(
 where
     S: ConnectionManagementService,
 {
-    let key = path.key()?;
+    let key = path.connect_key()?;
     let step = state
         .connectors
         .start_connect(user, &key, connecting)
@@ -727,7 +727,7 @@ pub(crate) async fn complete_connect_for<S, C, Auth>(
 where
     S: ConnectionManagementService,
 {
-    let key = path.key()?;
+    let key = path.connect_key()?;
     let connector = match &key {
         ConnectorKey::App(app) => {
             let connector = state

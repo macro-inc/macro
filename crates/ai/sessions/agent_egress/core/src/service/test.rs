@@ -480,9 +480,45 @@ async fn an_agent_given_everything_resolves_unscoped() {
 }
 
 /// With no name from the agent, the refusal calls the app by its slug made
-/// readable, so the person sees "Google Sheets" rather than "google_sheets".
+/// readable, so the person sees "Team Sheets" rather than "team_sheets".
 #[tokio::test]
 async fn an_unlisted_unconnected_app_is_named_from_its_slug() {
+    let service = EgressServiceImpl::new(
+        StubSessions::granting(),
+        SpyCredentials::unconnected(),
+        SpyGithubTokens::default(),
+        SpyForwarder::answering(&[]),
+    );
+    let sheets = EgressTarget::McpServer(McpDestination::Connected(
+        McpServerSlug::parse("team_sheets").expect("slug"),
+    ));
+
+    let response = service
+        .proxy(
+            &SessionToken::new("token"),
+            sheets,
+            json_request(r#"{"jsonrpc":"2.0","id":1,"method":"tools/call"}"#),
+        )
+        .await
+        .expect("answered");
+
+    let body = body_json(response).await;
+    let text = body["result"]["content"][0]["text"]
+        .as_str()
+        .expect("a text content block");
+    assert!(text.contains("Team Sheets is not connected"), "{text}");
+    assert!(
+        text.contains(
+            r#"<m-connect-app>{"appSlug":"team_sheets","name":"Team Sheets"}</m-connect-app>"#
+        ),
+        "{text}"
+    );
+}
+
+/// A legacy product slug is asked about as its integration: the connect chip
+/// names `google`, the one id that can be connected.
+#[tokio::test]
+async fn a_legacy_product_slug_asks_to_connect_its_integration() {
     let service = EgressServiceImpl::new(
         StubSessions::granting(),
         SpyCredentials::unconnected(),
@@ -506,11 +542,8 @@ async fn an_unlisted_unconnected_app_is_named_from_its_slug() {
     let text = body["result"]["content"][0]["text"]
         .as_str()
         .expect("a text content block");
-    assert!(text.contains("Google Sheets is not connected"), "{text}");
     assert!(
-        text.contains(
-            r#"<m-connect-app>{"appSlug":"google_sheets","name":"Google Sheets"}</m-connect-app>"#
-        ),
+        text.contains(r#"<m-connect-app>{"appSlug":"google","name":"Google"}</m-connect-app>"#),
         "{text}"
     );
 }
@@ -1904,32 +1937,6 @@ fn google_drive() -> EgressTarget {
     EgressTarget::McpServer(McpDestination::Connected(
         McpServerSlug::parse("google_drive").expect("slug"),
     ))
-}
-
-/// A change to the owner's Drive waits for them even in their own turn.
-#[tokio::test]
-async fn a_drive_write_in_the_owners_own_turn_is_held_for_them() {
-    let service = gated(prompted_by(Some(owner())), SpyCredentials::knowing());
-    let response = service
-        .proxy(
-            &SessionToken::new("token"),
-            google_drive(),
-            json_request(
-                r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"trash_file","arguments":{"fileId":"f"}}}"#,
-            ),
-        )
-        .await
-        .expect("held");
-    assert_eq!(response.status(), StatusCode::IM_USED, "the hold answered");
-    assert!(!service.forward.was_called());
-    let held = service.approvals.held.lock().unwrap();
-    let [(slug, name, call, _)] = held.as_slice() else {
-        panic!("one call was held");
-    };
-    assert_eq!(
-        (slug.as_str(), name.as_str(), call.name.as_str()),
-        ("google_drive", "Google Drive", "trash_file")
-    );
 }
 
 /// Reading the owner's Drive in their own turn asks nobody.

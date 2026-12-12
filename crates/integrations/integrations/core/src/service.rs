@@ -1256,6 +1256,11 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
 
     #[tracing::instrument(name = "connectors.connectable", skip(self), err)]
     async fn connectable(&self, app: &ConnectorId) -> Result<bool> {
+        // A legacy product id is read as its integration by whoever took it
+        // in (`ConnectorId::from_legacy`); one that reaches here is refused.
+        if app.is_legacy_product() {
+            return Ok(false);
+        }
         let table = self.table().await?;
         let Some(row) = table.serving(app) else {
             return Ok(false);

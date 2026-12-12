@@ -28,7 +28,9 @@ use url::Url;
 
 use crate::error::EgressError;
 use agent_session_core::model::AgentMcpServers;
-use integrations_core::models::{ConnectorId, RequestSigner, Selection, UpstreamFailed};
+use integrations_core::models::{
+    ConnectorId, RequestSigner, Selection, UpstreamFailed, integration_slug,
+};
 
 pub use agent_fold_core::log::AgentSessionId;
 pub use agent_session_core::model::TurnPrompter;
@@ -344,8 +346,13 @@ pub fn agent_selection(servers: &AgentMcpServers) -> Selection {
         AgentMcpServers::Selected { servers } => Selection::Apps(
             servers
                 .iter()
-                .filter_map(|server| ConnectorId::parse(&server.app_slug).ok())
-                .collect(),
+                .filter_map(|server| ConnectorId::from_legacy(&server.app_slug).ok())
+                .fold(Vec::new(), |mut apps, app| {
+                    if !apps.contains(&app) {
+                        apps.push(app);
+                    }
+                    apps
+                }),
         ),
     }
 }
@@ -743,13 +750,15 @@ impl fmt::Display for RepoSlug {
 }
 
 /// The identifier a sandbox calls one of its owner's connected MCP servers by:
-/// the Pipedream `app_slug`, verbatim.
+/// the integration id.
 ///
-/// Not derived from anything. Pipedream's app slug is already a stable,
-/// URL-safe machine identifier (`google_drive`, `datadog`), so both ends use
-/// it as-is: the provisioner advertises it in the session's server list and
-/// the credential resolver matches it against the owner's rows by equality.
-/// Nothing is normalized, so no two servers can ever meet at one name.
+/// The integration id is already a stable, URL-safe machine identifier
+/// (`google`, `datadog`), so both ends use it as-is: the provisioner
+/// advertises it in the session's server list and the credential resolver
+/// matches it against the owner's connections by equality. The one mapping:
+/// a legacy product id (`google_drive`) is read as its integration
+/// ([`integration_slug`]), so a pin, snapshot, program or path written
+/// before products were folded into their integrations still reaches it.
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct McpServerSlug(String);
 
@@ -769,7 +778,7 @@ impl McpServerSlug {
                     || character == '_'
             });
 
-        valid.then(|| Self(segment.to_owned()))
+        valid.then(|| Self(integration_slug(segment).to_owned()))
     }
 
     /// The slug as it appears in a path and in the session's server list.

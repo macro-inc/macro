@@ -40202,7 +40202,7 @@
         "properties": {
           "app_slug": {
             "type": "string",
-            "description": "Pipedream app slug, e.g. `linear`."
+            "description": "Integration id, e.g. `linear`. A legacy product id (`google_drive`)\nis read as its integration (`google`)."
           },
           "server_name": {
             "type": "string",

@@ -45,7 +45,7 @@ where
         app_slug: &str,
     ) -> Result<Option<String>, ConnectionLookupError> {
         // A string that is not an app slug names no app anyone connected.
-        let Ok(app) = ConnectorId::parse(app_slug) else {
+        let Ok(app) = ConnectorId::from_legacy(app_slug) else {
             return Ok(None);
         };
         let key = ConnectorKey::App(app);

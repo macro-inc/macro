@@ -159,7 +159,9 @@ impl ImportSource {
             ImportSource::Attio => "attio",
             ImportSource::Asana => "asana",
             ImportSource::Clickup => "clickup",
-            ImportSource::GoogleDrive => "google_drive",
+            // Drive is a part of the Google integration, never connected on
+            // its own.
+            ImportSource::GoogleDrive => "google",
         })
     }
 

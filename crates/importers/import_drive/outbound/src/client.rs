@@ -24,9 +24,9 @@ use wire::*;
 #[cfg(test)]
 mod test;
 
-/// Google Drive's catalog app. Where the connector serves it, it is part of
-/// the connector's `google` provider, whose MCP servers include `drive`.
-const DRIVE_APP: &str = "google_drive";
+/// The integration Google Drive is part of: Drive is one of `google`'s
+/// endpoints, never connected on its own.
+const DRIVE_APP: &str = "google";
 /// Drive's API host. Only this host is ever called.
 const API: &str = "https://www.googleapis.com";
 /// Largest page `files.list` serves.

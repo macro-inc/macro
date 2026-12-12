@@ -7,6 +7,7 @@
 use anyhow::{Result, ensure};
 use async_trait::async_trait;
 use chrono::{DateTime, Datelike, Timelike, Utc};
+use integrations_core::models::integration_slug;
 use macro_user_id::user_id::MacroUserIdStr;
 use routine_program::{RoutineProgram, Step};
 use schemars::JsonSchema;
@@ -203,11 +204,12 @@ pub struct RoutineConfiguration {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dangerously_operate_as_user: Option<bool>,
 }
-/// A Pipedream app a routine requires.
+/// An app a routine requires.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct RoutineApp {
-    /// Pipedream app slug, e.g. `linear`.
+    /// Integration id, e.g. `linear`. A legacy product id (`google_drive`)
+    /// is stored as its integration (`google`).
     pub app_slug: String,
     /// Display name, e.g. `Linear`.
     pub name: String,
@@ -317,7 +319,7 @@ impl RoutineConfiguration {
             .required_apps
             .iter()
             .flatten()
-            .map(|app| serde_json::json!({ "app_slug": app.app_slug, "server_name": app.name }))
+            .map(|app| serde_json::json!({ "app_slug": integration_slug(&app.app_slug), "server_name": app.name }))
             .collect();
         let mut program = serde_json::json!({ "steps": self.steps, "mcp_servers": apps });
         if self.dangerously_operate_as_user == Some(true) {
@@ -340,7 +342,7 @@ impl RoutineConfiguration {
         let mcp_servers: Vec<Value> = match &self.required_apps {
             Some(apps) => apps
                 .iter()
-                .map(|app| serde_json::json!({ "app_slug": app.app_slug, "server_name": app.name }))
+                .map(|app| serde_json::json!({ "app_slug": integration_slug(&app.app_slug), "server_name": app.name }))
                 .collect(),
             None => saved
                 .and_then(|task| task.get("mcp_servers"))

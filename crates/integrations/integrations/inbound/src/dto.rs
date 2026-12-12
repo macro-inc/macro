@@ -99,6 +99,18 @@ pub enum InvalidKey {
 }
 
 impl ConnectorPath {
+    /// The app or server this path asks to connect: [`Self::key`], with a
+    /// legacy product id read as its integration (`google_drive` is
+    /// `google`), since only an integration is connected. Changing or
+    /// removing a connection keeps the exact key the connection was listed
+    /// under.
+    pub(crate) fn connect_key(&self) -> Result<ConnectorKey, InvalidKey> {
+        match self.kind {
+            ConnectorKind::App => Ok(ConnectorKey::App(ConnectorId::from_legacy(&self.id)?)),
+            ConnectorKind::Server => self.key(),
+        }
+    }
+
     /// The app or server this path names.
     pub(crate) fn key(&self) -> Result<ConnectorKey, InvalidKey> {
         match self.kind {

@@ -36,6 +36,27 @@ fn connector_id_refuses_rather_than_repairs() {
 }
 
 #[test]
+fn legacy_product_ids_read_as_their_integration() {
+    for (product, integration) in LEGACY_PRODUCTS {
+        let id = ConnectorId::from_legacy(product).unwrap();
+        assert_eq!(id.as_str(), integration);
+        assert!(!id.is_legacy_product());
+        assert!(ConnectorId::parse(product).unwrap().is_legacy_product());
+        assert_eq!(integration_slug(product), integration);
+    }
+    assert_eq!(
+        ConnectorId::from_legacy("google").unwrap().as_str(),
+        "google"
+    );
+    assert_eq!(
+        ConnectorId::from_legacy("linear").unwrap().as_str(),
+        "linear"
+    );
+    assert_eq!(integration_slug("microsoft_teams"), "microsoft_teams");
+    assert!(ConnectorId::from_legacy("Google").is_err());
+}
+
+#[test]
 fn upstream_debug_hides_the_bearer() {
     let upstream = Upstream::new(
         Url::parse("https://mcp.example.com/mcp").unwrap(),

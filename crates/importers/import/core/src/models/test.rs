@@ -160,6 +160,7 @@ fn each_source_is_one_catalog_app_and_both_slack_slugs_are_slack() {
         (ImportSource::Jira, "jira"),
         (ImportSource::Notion, "notion"),
         (ImportSource::Slack, "slack"),
+        (ImportSource::GoogleDrive, "google"),
     ] {
         assert_eq!(source.connector().unwrap().as_str(), slug);
     }

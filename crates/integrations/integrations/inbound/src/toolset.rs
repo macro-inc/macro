@@ -220,7 +220,7 @@ impl DiscoverConnectors {
                 }
             }
             DiscoveryRequest::Inspect { app_slug } => {
-                let app = ConnectorId::parse(app_slug).map_err(|_| unknown_app())?;
+                let app = ConnectorId::from_legacy(app_slug).map_err(|_| unknown_app())?;
                 catalog
                     .inspect(user, &app)
                     .await

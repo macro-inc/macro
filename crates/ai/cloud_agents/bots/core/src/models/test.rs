@@ -113,3 +113,43 @@ fn named_fields_replace_and_travel_with_their_partners() {
     assert!(!update.is_coding);
     assert_eq!(update.instructions, current.instructions);
 }
+
+#[test]
+fn a_legacy_product_pin_reads_as_its_integration_once() {
+    let selected: AgentMcpServers = serde_json::from_value(serde_json::json!({
+        "scope": "selected",
+        "servers": [
+            { "app_slug": "google_drive", "server_name": "Google Drive" },
+            { "app_slug": "linear", "server_name": "Linear" },
+            { "app_slug": "google_sheets", "server_name": "Google Sheets" },
+            { "app_slug": "microsoft_onedrive", "server_name": "OneDrive" }
+        ]
+    }))
+    .unwrap();
+    let slugs = |servers: &AgentMcpServers| {
+        servers
+            .servers()
+            .iter()
+            .map(|server| server.app_slug.clone())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(
+        slugs(&selected),
+        ["google", "linear", "google", "microsoft"],
+        "read as the integration"
+    );
+    assert_eq!(
+        slugs(&selected.into_integrations()),
+        ["google", "linear", "microsoft"],
+        "each integration once, at its first place"
+    );
+    let stored = AgentMcpServers::from_columns(
+        "selected",
+        vec![AgentMcpServer {
+            app_slug: "google_docs".to_owned(),
+            server_name: "Google Docs".to_owned(),
+        }],
+    )
+    .unwrap();
+    assert_eq!(slugs(&stored), ["google"], "a stored pin too");
+}

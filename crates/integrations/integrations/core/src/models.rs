@@ -61,10 +61,59 @@ impl ConnectorId {
             .join(" ")
     }
 
+    /// Accept an integration id from anything written outside the catalog
+    /// (a pin, a session snapshot, a routine, a chip, an event, a route, a
+    /// tool's input), reading a legacy product id as its integration
+    /// ([`integration_slug`]): `google_drive` is `google`.
+    ///
+    /// The catalog and the sources use the strict [`Self::parse`], since
+    /// their rows name exactly what they serve.
+    pub fn from_legacy(slug: &str) -> Result<Self, InvalidConnectorId> {
+        Self::parse(integration_slug(slug))
+    }
+
+    /// Whether this is a legacy product id ([`LEGACY_PRODUCTS`]): something
+    /// that can no longer be connected, pinned or looked up on its own.
+    pub fn is_legacy_product(&self) -> bool {
+        integration_slug(&self.0) != self.0
+    }
+
     /// The canonical slug.
     pub fn as_str(&self) -> &str {
         &self.0
     }
+}
+
+/// Legacy product ids, each with the integration it is part of.
+///
+/// Products (an integration's endpoints, once catalog rows of their own) are
+/// gone: an integration is one id, and connecting, pinning and looking up
+/// take only that. These ids may still arrive from data written before, so
+/// every reader of an id from outside the catalog maps them here
+/// ([`ConnectorId::from_legacy`], [`integration_slug`]). Kept as long as
+/// stored pins, routines, standing approvals, agent session snapshots or
+/// transcripts (chips, events) may carry one. The web app and the SDK keep
+/// a copy of this table.
+pub const LEGACY_PRODUCTS: [(&str, &str); 9] = [
+    ("google_docs", "google"),
+    ("google_drive", "google"),
+    ("google_sheets", "google"),
+    ("microsoft_bookings", "microsoft"),
+    ("microsoft_entra-id", "microsoft"),
+    ("microsoft_excel", "microsoft"),
+    ("microsoft_onedrive", "microsoft"),
+    ("microsoft_onenote", "microsoft"),
+    ("microsoft_sharepoint", "microsoft"),
+];
+
+/// The integration id `slug` names: its integration for a legacy product id
+/// ([`LEGACY_PRODUCTS`]), else `slug` itself. For code that holds an id as
+/// a string; [`ConnectorId::from_legacy`] parses one.
+pub fn integration_slug(slug: &str) -> &str {
+    LEGACY_PRODUCTS
+        .iter()
+        .find(|(product, _)| *product == slug)
+        .map_or(slug, |(_, integration)| integration)
 }
 
 impl fmt::Display for ConnectorId {

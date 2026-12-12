@@ -828,7 +828,8 @@ export type AgentMailTopicEvent = {
  */
 export type AgentMcpServer = {
     /**
-     * Pipedream app slug, e.g. `linear`.
+     * Integration id, e.g. `linear`. A legacy product id (`google_drive`)
+     * is read as its integration (`google`).
      */
     app_slug: string;
     /**

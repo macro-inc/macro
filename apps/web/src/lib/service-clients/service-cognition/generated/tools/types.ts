@@ -9009,11 +9009,12 @@ export interface RoutineConfiguration {
   dangerouslyOperateAsUser?: boolean | null;
 }
 /**
- * A Pipedream app a routine requires.
+ * An app a routine requires.
  */
 export interface RoutineApp {
   /**
-   * Pipedream app slug, e.g. `linear`.
+   * Integration id, e.g. `linear`. A legacy product id (`google_drive`)
+   * is stored as its integration (`google`).
    */
   appSlug: string;
   /**

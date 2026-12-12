@@ -286,8 +286,9 @@ where
     S: McpConnectionsService + ConnectionManagementService,
 {
     /// Compared as apps, not strings: a routine saved with an alias
-    /// (`slack_v2`) requires the app the connections answer under (`slack`).
-    /// A slug that names no app is never connected.
+    /// (`slack_v2`) requires the app the connections answer under (`slack`),
+    /// and one saved with a legacy product id (`google_drive`) requires its
+    /// integration (`google`). A slug that names no app is never connected.
     async fn all_connected(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -302,7 +303,7 @@ where
 
         Ok(apps
             .iter()
-            .all(|slug| ConnectorId::parse(slug).is_ok_and(|app| connected.contains(&app))))
+            .all(|slug| ConnectorId::from_legacy(slug).is_ok_and(|app| connected.contains(&app))))
     }
 }
 
@@ -328,10 +329,19 @@ where
         apps: Vec<AgentMcpServer>,
     ) -> anyhow::Result<Vec<AgentMcpServer>> {
         let mut requirable = Vec::with_capacity(apps.len());
-        for app in apps {
-            let Ok(id) = ConnectorId::parse(&app.app_slug) else {
+        for mut app in apps {
+            // Required as its integration: a product is never connected on
+            // its own.
+            let Ok(id) = ConnectorId::from_legacy(&app.app_slug) else {
                 continue;
             };
+            if requirable
+                .iter()
+                .any(|kept: &AgentMcpServer| kept.app_slug == id.as_str())
+            {
+                continue;
+            }
+            app.app_slug = id.as_str().to_owned();
             let connectable = self
                 .connectors
                 .connectable(&id)

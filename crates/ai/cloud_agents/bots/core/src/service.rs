@@ -571,8 +571,9 @@ where
     async fn create_agent(
         &self,
         caller: MacroUserIdStr<'static>,
-        req: CreateAgentRequest,
+        mut req: CreateAgentRequest,
     ) -> Result<Agent, BotError> {
+        req.mcp = req.mcp.into_integrations();
         validate_agent_request(&req)?;
         reject_unknown_mcp_apps(&self.mcp_apps, &req.mcp, &[]).await?;
         if req.channel_scope == AgentChannelScope::Selected
@@ -591,7 +592,6 @@ where
         let harness = self
             .ensure_harness_usable(&owner, req.harness_id, req.auto_accept_permissions)
             .await?;
-        let mut req = req;
         // A Macro computer is a sandbox the team bought for its agents, so an
         // agent on one runs without asking unless the request says otherwise.
         if req.auto_accept_permissions.is_none()
@@ -632,8 +632,9 @@ where
         &self,
         caller: MacroUserIdStr<'static>,
         bot_id: BotId,
-        req: UpdateAgentRequest,
+        mut req: UpdateAgentRequest,
     ) -> Result<Agent, BotError> {
+        req.mcp = req.mcp.into_integrations();
         let current = self.ensure_manageable(caller.clone(), bot_id).await?;
         let existing = self
             .repo
@@ -676,7 +677,8 @@ where
         if let Some(selection) = &req.harness {
             validate_runtime(&selection.harness, selection.harness_id)?;
         }
-        let update = req.apply_to(&agent);
+        let mut update = req.apply_to(&agent);
+        update.mcp = update.mcp.into_integrations();
         validate_update_agent_request(&update)?;
         reject_unknown_mcp_apps(&self.mcp_apps, &update.mcp, agent.mcp.servers()).await?;
         self.replace_agent(caller, &current, update).await
@@ -1088,7 +1090,7 @@ async fn reject_unknown_mcp_apps<C: McpAppCatalog>(
         }
         if !catalog.is_connectable_app(&server.app_slug).await? {
             return Err(BotError::BadRequest(format!(
-                "MCP server slug {:?} is not a Pipedream app",
+                "MCP server slug {:?} is not an app that can be connected",
                 server.app_slug
             )));
         }
