@@ -217,7 +217,7 @@ export function taskListGridTemplate(
 
 /**
  * The FLIP key (`createFlip`) of a task row's content, which shifts sideways
- * with the row's depth in the tree layout. `rowKey` is the row's own key.
+ * with the row's indent in the tree layout. `rowKey` is the row's own key.
  */
 export const taskContentFlipKey = (rowKey: string) => `${rowKey}:content`;
 

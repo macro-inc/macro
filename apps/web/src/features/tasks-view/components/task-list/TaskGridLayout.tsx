@@ -70,8 +70,11 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   columns: readonly TaskListColumn[];
   /** A person chose the columns: each takes its width from the list root. */
   tableMode: boolean;
-  /** The row's depth in the tree layout, 0 at the top; none in other layouts. */
-  treeDepth?: number;
+  /**
+   * The indent steps before the row's Priority in the tree layout; none in
+   * other layouts. The row's toggle takes the last step.
+   */
+  treeIndent?: number;
   /** Whether the row's subtasks show; none for a row without subtasks. */
   treeExpanded?: boolean;
   onTreeToggle?: () => void;
@@ -93,12 +96,12 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
 };
 
 /**
- * Where a tree row's thread lines sit, from the top-level Priority icon's
- * start and the top of the row. A rail runs down from the centre of a
- * Priority icon, a row's first icon. The icon is a 1.5rem round button,
- * centred in the row's 2.5rem first line, 0.125rem below the row's top.
- * Lines stop 0.125rem short of the button they point at, so they stay clear
- * of its hover circle.
+ * Where a tree row's thread lines sit, from the start of a top-level
+ * parent's Priority icon and the top of the row. A rail runs down from the
+ * centre of a Priority icon. The icon is a 1.5rem round button, centred in
+ * the row's 2.5rem first line, 0.125rem below the row's top. Lines stop
+ * 0.125rem short of the button they point at, so they stay clear of its
+ * hover circle.
  */
 const TASK_TREE_RAIL_GEOMETRY: TreeRailGeometry = {
   left: 'calc(0.75rem - var(--channel-rail-width) / 2)',
@@ -110,10 +113,10 @@ const TASK_TREE_RAIL_GEOMETRY: TreeRailGeometry = {
 
 /**
  * The tree layout's thread lines for one row, from its parents' Priority
- * icons to its own. The box starts one indent step after the row's content
- * starts, past the toggle slot: at the tree's first indent column, where a
- * top-level row's Priority is. It spans the whole row's height, so the lines
- * of rows that touch join, and it sits outside the content's overflow clip.
+ * icons to its own. The box starts one indent step after the checkbox: at the
+ * tree's first indent column, where the Priority of a top-level task with
+ * subtasks is. It spans the whole row's height, so the lines of rows that
+ * touch join, and it sits outside the content's overflow clip.
  */
 function TaskTreeRails(props: { rails: TreeRowRails }) {
   return (
@@ -131,16 +134,25 @@ function TaskTreeRails(props: { rails: TreeRowRails }) {
 }
 
 /**
- * The tree layout's first indent column: a top-level row's Priority is in
- * it, and each level's is one column further. A drag reads from it where
- * the columns start and how wide one is. It also holds the row's part of a
- * drop line: a vertical line before the column of the dragged task's depth,
- * gray while a drop changes nothing and the accent color when it moves the
- * task. The line runs down the task's row and the rows under it. The box
- * starts and spans as the thread lines' box does, so the parts on rows that
- * touch join.
+ * The tree layout's first indent column: the Priority of a top-level task
+ * with subtasks is in it, and each level's is one column further. A drag
+ * reads from it where the columns start and how wide one is. It also holds
+ * the row's part of a drop line: a vertical line before the dragged task's
+ * Priority, gray while a drop changes nothing and the accent color when it
+ * moves the task. The line runs down the task's row and the rows under it.
+ * The box starts and spans as the thread lines' box does, so the parts on
+ * rows that touch join.
  */
-function TaskTreeDropColumn(props: { line?: TaskDropLine; flipKey?: string }) {
+function TaskTreeDropColumn(props: {
+  line?: TaskDropLine;
+  treeIndent?: number;
+  flipKey?: string;
+}) {
+  // A top-level task without subtasks has its Priority before this column.
+  // It is the only row with no indent, and its line is on no other row.
+  const lineColumn = (line: TaskDropLine) =>
+    props.treeIndent === 0 ? -1 : line.depth;
+
   return (
     <div
       class="task-tree-drop-column pointer-events-none absolute inset-y-0 ms-(--task-tree-step) w-(--task-tree-step)"
@@ -157,7 +169,7 @@ function TaskTreeDropColumn(props: { line?: TaskDropLine; flipKey?: string }) {
               line().ends && 'bottom-1 rounded-b-full'
             )}
             style={{
-              left: `calc(${line().depth} * var(--task-tree-step) - 0.25rem)`,
+              left: `calc(${lineColumn(line())} * var(--task-tree-step) - 0.25rem)`,
             }}
             data-task-drop-line={line().kind}
             data-flip-key={
@@ -174,10 +186,11 @@ function TaskTreeDropColumn(props: { line?: TaskDropLine; flipKey?: string }) {
 
 /**
  * The tree layout's caret, which shows or hides a task's subtasks. It sits
- * in the row's toggle slot. Its container has the panel's background with
- * the row's fill, so the thread lines under it don't show through the ghost
- * button. It shows while the pointer is on the row, while the list's
- * keyboard focus is on the row, and while it has focus itself.
+ * in the last step of the row's indent, so it doesn't move Priority. Its
+ * container has the panel's background with the row's fill, so the thread
+ * lines under it don't show through the ghost button. It shows while the
+ * pointer is on the row, while the list's keyboard focus is on the row, and
+ * while it has focus itself.
  */
 function TaskTreeCaret(props: {
   expanded: boolean;
@@ -188,7 +201,7 @@ function TaskTreeCaret(props: {
   return (
     <span
       class={cn(
-        'task-tree-caret flex size-full items-center justify-center opacity-0 group-hover/task-row:opacity-100 has-focus-visible:opacity-100',
+        'task-tree-caret -ms-(--task-tree-step) flex size-6 shrink-0 items-center justify-center opacity-0 group-hover/task-row:opacity-100 has-focus-visible:opacity-100',
         props.rowFocused && 'opacity-100'
       )}
     >
@@ -358,9 +371,10 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                 <Show when={props.treeRails}>
                   {(rails) => <TaskTreeRails rails={rails()} />}
                 </Show>
-                <Show when={props.treeDepth !== undefined}>
+                <Show when={props.treeIndent !== undefined}>
                   <TaskTreeDropColumn
                     line={props.treeDropLine}
+                    treeIndent={props.treeIndent}
                     flipKey={props.treeFlipKey}
                   />
                 </Show>
@@ -370,32 +384,22 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                   class="w-full min-w-0 overflow-hidden"
                   contentClass="flex min-w-full items-center gap-2"
                 >
-                  {/* The tree layout indents the row's content by its depth,
-                    and its FLIP motion slides the content sideways when
-                    the depth changes. */}
+                  {/* The tree layout indents the row's content from Priority
+                    on, and its FLIP motion slides the content sideways when
+                    the indent changes. */}
                   <div
                     class="task-tree-indented flex min-w-0 flex-1 items-center gap-2"
-                    style={{ '--task-tree-depth': props.treeDepth }}
+                    style={{ '--task-tree-indent': props.treeIndent }}
                     data-flip-key={contentFlipKey()}
                   >
                     <div class="flex shrink-0 items-start gap-1">
-                      {/* The tree layout's toggle slot: with its gap, one
-                          indent step. A top-level row reads checkbox, toggle,
-                          Priority, and a subtask's slot is under its parent's
-                          Priority. Every tree row has it, so rows with and
-                          without subtasks line up; one without leaves it
-                          empty. */}
-                      <Show when={props.treeDepth !== undefined}>
-                        <span class="flex size-6 shrink-0 items-center justify-center">
-                          <Show when={props.treeExpanded !== undefined}>
-                            <TaskTreeCaret
-                              expanded={props.treeExpanded === true}
-                              taskName={props.entity.name}
-                              rowFocused={props.treeFocused}
-                              onToggle={props.onTreeToggle}
-                            />
-                          </Show>
-                        </span>
+                      <Show when={props.treeExpanded !== undefined}>
+                        <TaskTreeCaret
+                          expanded={props.treeExpanded === true}
+                          taskName={props.entity.name}
+                          rowFocused={props.treeFocused}
+                          onToggle={props.onTreeToggle}
+                        />
                       </Show>
                       <TaskPropertyControl
                         entity={props.entity}

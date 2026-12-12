@@ -972,22 +972,23 @@ What to check in Tree:
   level, with thread lines from the parent's Priority icon down to its
   subtasks' Priority icons. Nesting is inside each group: with **Group** set,
   a subtask nests only under a parent in the same group. Top-level tasks and the subtasks of one parent keep the sort order.
-- **Spacing.** A row reads selection checkbox, toggle slot, Priority, status
-  icon, name. The toggle slot is one indent step (28px): a 24px slot and 4px
-  to Priority. Every tree row has it, empty on a task without subtasks, so a
-  task with subtasks and one without line up at the same level. The indent
-  starts at the slot: the slot, Priority, the status icon and the name are
-  indented together, one step for each level, so a subtask's slot is under
-  its parent's Priority and the status icon is right after Priority at every
-  level. A top-level Priority is one step further right than in List. The
-  checkbox stays in its column, and the Due date, Project, Assignees and
-  Updated cells stay under the column headers, as in List.
+- **Spacing.** A task with subtasks reads selection checkbox, toggle,
+  Priority, status icon, name. The toggle takes one indent step (28px): 24px
+  and 4px to Priority. A top-level task without subtasks has no toggle and
+  keeps no room for one: it starts where it does in List, one step left of a
+  top-level task with subtasks, so their names do not line up. A subtask's
+  Priority is one step right of its parent's, with or without subtasks of
+  its own, so the subtasks of one parent line up. A subtask's toggle is in
+  its last indent step, under its parent's Priority. The status icon and the
+  name move with Priority. The checkbox stays in its column, and the Due
+  date, Project, Assignees and Updated cells stay under the column headers,
+  as in List.
 - **Parent name.** A subtask whose parent is not a row of its group is a
   top-level row with no thread line. It shows its parent's name in a pill on
   the row. A subtask under its parent shows no pill.
 - **Expand and collapse.** A task with subtasks has a caret, a round 24px
   ghost button named `Subtasks of <task>`, as large as the Priority control,
-  in the row's toggle slot. Its container is opaque, the row's own color
+  in the indent step before Priority. Its container is opaque, the row's own color
   (the panel with the row's hover, focus or selected tint on top), so the
   thread lines under it do not show through. It shows only on the row under
   the pointer and on the row with the list's keyboard focus; a collapsed
@@ -1004,8 +1005,8 @@ What to check in Tree:
   paragraph under [Task status icons](#task-status-icons) says where.
 - **Drag.** Drag a task to give it another parent. The row under the pointer
   and the indent column under the pointer pick the place. The first column is
-  where a top-level Priority is, after the toggle slot, and each level's
-  column is one step further. Right of the row's own column, a subtask of that row's task; in the row's column, a task
+  where the Priority of a top-level task with subtasks is, after its toggle,
+  and each level's column is one step further. Right of the row's own column, a subtask of that row's task; in the row's column, a task
   beside it, under the same parent; one column left for each level further
   out; in the first column, a top-level task. That drop clears **Parent
   task**. A drop changes only the parent. The sort order decides where the
@@ -1026,7 +1027,9 @@ What to check in Tree:
   was on still counts. A drop outside the list, or **Esc**, moves nothing.
 - **Motion.** A ghost glides from one place to the next when the pointer
   picks another place, and its content and line slide sideways when only the
-  depth changes. The list shows a new place only once the pointer has rested
+  depth changes. A top-level task that gets its first subtask slides its
+  content one step right, to make room for its toggle, as soon as the ghost
+  shows under it. One that loses its last subtask slides back after the drop. The list shows a new place only once the pointer has rested
   on it for 100ms, so while the pointer crosses rows or columns fast, no row
   moves. A pointer must be a quarter column past the border between two
   indent columns before the depth changes. A release does not wait: the drop

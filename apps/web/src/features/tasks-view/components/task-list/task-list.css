@@ -8,8 +8,8 @@
   --task-col-initiative: 8rem;
 }
 
-/* Tree layout: one level's indent, the toggle slot's width (1.5rem) plus the
-   gap after it (0.25rem), so a subtask's toggle sits under its parent's
+/* Tree layout: one indent step, the toggle's width (1.5rem) plus the gap
+   after it (0.25rem), so a subtask's toggle sits under its parent's
    Priority. */
 .task-grid-row,
 .task-tree-content-hits {
@@ -54,10 +54,10 @@
     visibility 160ms;
 }
 
-/* Tree layout: a row's content, from its toggle slot on, is indented by the
-   row's depth. */
+/* Tree layout: a row's content, from its Priority on, is indented by the
+   row's steps. The toggle is in the last of them. */
 .task-grid-row .task-tree-indented {
-  margin-inline-start: calc(var(--task-tree-depth, 0) * var(--task-tree-step));
+  margin-inline-start: calc(var(--task-tree-indent, 0) * var(--task-tree-step));
 }
 
 /* Tree layout: the toggle's container is opaque and has the row's own
@@ -87,12 +87,11 @@
 }
 
 /* Tree layout: a row's search matches start under its name, so the thread
-   lines pass on their left. The name starts after the indent, the toggle slot
-   (one step), Priority and its gap (2rem), and the status icon and its gap
-   (1.75rem). */
+   lines pass on their left. The name starts after the indent, Priority and
+   its gap (2rem), and the status icon and its gap (1.75rem). */
 .task-tree-content-hits {
   padding-inline-start: calc(
-    3.75rem + (var(--task-tree-depth, 0) + 1) * var(--task-tree-step)
+    3.75rem + var(--task-tree-indent, 0) * var(--task-tree-step)
   );
 }
 

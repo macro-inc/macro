@@ -186,6 +186,25 @@ export function TaskListEntity(props: TaskListEntityProps) {
     : parentDrop?.target(() => props.rowId);
 
   /**
+   * The indent steps before the row's Priority in the tree layout. The
+   * toggle takes the last step. A top-level task without subtasks has no
+   * toggle and no indent, so it starts where it does in the list layout.
+   *
+   * A row also has a tree when the row under it is its subtask. While a task
+   * is dragged, that row can be a ghost: the new parent gets its toggle's
+   * step before the drop, so the drop does not move it.
+   */
+  const treeIndent = () => {
+    if (props.treeDepth === undefined) return undefined;
+
+    const hasTree =
+      props.treeExpanded !== undefined || props.treeRails?.startsRail;
+    if (props.treeDepth === 0 && !hasTree) return 0;
+
+    return props.treeDepth + 1;
+  };
+
+  /**
    * The fill the row's state gives it, for the cells a sideways-scrolling
    * list pins: they paint it again, over the columns scrolled under them.
    * `hover` fills only under the pointer.
@@ -248,7 +267,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
                 each stays a getter and updates on its own. */}
             <TaskGridLayout
               {...layoutProps()}
-              treeDepth={props.treeDepth}
+              treeIndent={treeIndent()}
               treeExpanded={props.treeExpanded}
               onTreeToggle={props.onTreeToggle}
               treeFocused={props.highlighted}
@@ -285,9 +304,9 @@ export function TaskListEntity(props: TaskListEntityProps) {
           <div
             class={cn(
               'min-w-0 flex-1 overflow-hidden ml-4 @lg/entity:ml-6',
-              props.treeDepth !== undefined && 'task-tree-content-hits'
+              treeIndent() !== undefined && 'task-tree-content-hits'
             )}
-            style={{ '--task-tree-depth': props.treeDepth }}
+            style={{ '--task-tree-indent': treeIndent() }}
           >
             <Entity.Search.ContentHits
               entity={props.entity}
