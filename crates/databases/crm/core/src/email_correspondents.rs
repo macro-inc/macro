@@ -181,6 +181,21 @@ pub struct CorrespondentDraft {
     people: Vec<(bool, EmailCorrespondentPerson)>,
 }
 
+/// The internal domain a rule's domain names colleagues at: at or under it,
+/// or, for a domain rule (`above`), a parent that covers it.
+pub fn colleague_domain<'a>(domain: &str, internal: &'a [String], above: bool) -> Option<&'a str> {
+    let under = |child: &str, parent: &str| {
+        child == parent
+            || child
+                .strip_suffix(parent)
+                .is_some_and(|rest| rest.ends_with('.'))
+    };
+    internal
+        .iter()
+        .find(|internal| under(domain, internal) || (above && under(internal, domain)))
+        .map(String::as_str)
+}
+
 fn at_or_under(domain: &str, parents: &HashSet<String>) -> bool {
     std::iter::successors(Some(domain), |rest| {
         rest.split_once('.').map(|(_, parent)| parent)
@@ -191,13 +206,12 @@ fn at_or_under(domain: &str, parents: &HashSet<String>) -> bool {
 /// The read mailbox's domain and the team's mailbox domains, lowercased,
 /// sorted and deduplicated, without personal providers, whose people are not
 /// colleagues: the domains [`group_correspondents`] leaves out as internal.
-pub fn internal_domains(scan: &CorrespondentScan, mailbox_email: &str) -> Vec<String> {
+pub fn internal_domains(team_mailbox_domains: &[String], mailbox_email: &str) -> Vec<String> {
     let mailbox_domain = mailbox_email
         .trim()
         .split_once('@')
         .map(|(_, domain)| domain.to_owned());
-    let domains: BTreeSet<String> = scan
-        .internal_domains
+    let domains: BTreeSet<String> = team_mailbox_domains
         .iter()
         .cloned()
         .chain(mailbox_domain)
@@ -228,7 +242,7 @@ pub fn group_correspondents(
         .iter()
         .map(|domain| domain.trim().to_ascii_lowercase())
         .filter(|domain| !domain.is_empty() && !is_personal_email_domain(domain));
-    let excluded: HashSet<String> = internal_domains(&scan, &mailbox_email)
+    let excluded: HashSet<String> = internal_domains(&scan.internal_domains, &mailbox_email)
         .into_iter()
         .chain(blocked)
         .collect();

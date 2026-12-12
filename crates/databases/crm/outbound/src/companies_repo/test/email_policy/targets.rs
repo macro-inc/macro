@@ -213,3 +213,65 @@ async fn target_reads_and_locks_preserve_team_visibility_and_live_state(
     assert!(read.companies.contains(&(company, false)));
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn target_facts_name_the_team_mailbox_domains_for_rules_naming_people(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (team, link, repo) = setup(&pool).await?;
+    let teammate = "macro|teammate@branch.example";
+    let macro_uuid = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+    )
+    .bind(macro_uuid)
+    .bind(teammate)
+    .execute(&pool)
+    .await?;
+    sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#)
+        .bind(teammate)
+        .bind(macro_uuid)
+        .execute(&pool)
+        .await?;
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')")
+        .bind(team)
+        .bind(teammate)
+        .execute(&pool)
+        .await?;
+    insert_email_link(&pool, teammate, "teammate@branch.example").await?;
+    let people = vec![EmailInclusionRule::Domain {
+        domain: "acme.example".into(),
+    }];
+
+    let read = repo.email_rule_targets(team, OWNER, link, &people).await?;
+    assert!(
+        read.mailbox_domains
+            .iter()
+            .any(|domain| domain == "branch.example"),
+        "{:?}",
+        read.mailbox_domains
+    );
+    let none = repo.email_rule_targets(team, OWNER, link, &[]).await?;
+    assert!(none.mailbox_domains.is_empty());
+
+    let mut tx = repo
+        .open_email_policy(
+            team,
+            OWNER,
+            OpenEmailPolicy::Initialize {
+                primary_link_id: Some(link),
+            },
+        )
+        .await?
+        .expect("current member mailbox");
+    let locked = tx.lock_rule_targets(&people).await?;
+    assert!(
+        locked
+            .mailbox_domains
+            .iter()
+            .any(|domain| domain == "branch.example"),
+        "{:?}",
+        locked.mailbox_domains
+    );
+    Ok(())
+}

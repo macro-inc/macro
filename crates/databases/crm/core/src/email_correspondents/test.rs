@@ -35,7 +35,7 @@ fn rank(facts: Vec<CorrespondentFact>, bulk: &HashSet<Uuid>) -> EmailCorresponde
         own_addresses: vec!["Me@Side.example.com".into(), format!("me@{PERSONAL}")],
         blocked_domains: vec!["Blocked.example.com".into()],
     };
-    let internal = internal_domains(&scan, "me@ourco.example.com");
+    let internal = internal_domains(&scan.internal_domains, "me@ourco.example.com");
     rank_correspondents(
         group_correspondents(scan, "me@ourco.example.com"),
         bulk,
@@ -349,10 +349,10 @@ fn internal_domains_name_the_mailbox_and_team_domains_but_no_personal_provider()
         ..Default::default()
     };
     assert_eq!(
-        internal_domains(&scan, " Me@OurCo.example.com "),
+        internal_domains(&scan.internal_domains, " Me@OurCo.example.com "),
         ["ourco.example.com", "team.example.net"]
     );
-    assert!(internal_domains(&CorrespondentScan::default(), &format!("me@{PERSONAL}")).is_empty());
+    assert!(internal_domains(&[], &format!("me@{PERSONAL}")).is_empty());
 }
 
 #[test]

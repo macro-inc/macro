@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  colleagueDomain,
   companyCheck,
   groupCheck,
   initialShareSelection,
@@ -243,6 +244,33 @@ describe('shareCompanies and search', () => {
     expect(matchesShareSearch(row, 'white')).toBe(true);
     expect(matchesShareSearch(row, 'carol@')).toBe(true);
     expect(matchesShareSearch(row, 'kestrel')).toBe(false);
+  });
+});
+
+describe('colleagueDomain', () => {
+  const read = {
+    domains: [],
+    total_domains: 0,
+    internal_domains: ['example.com', 'branch.example'],
+  };
+
+  it('names the internal domain an address or domain is at or under', () => {
+    expect(colleagueDomain('Sam@eu.Branch.example', read)).toBe(
+      'branch.example'
+    );
+    expect(colleagueDomain('eu.branch.example', read)).toBe('branch.example');
+    expect(colleagueDomain('example.com', read)).toBe('example.com');
+    expect(colleagueDomain('sam@abranch.example', read)).toBeUndefined();
+    expect(colleagueDomain('samco.example', read)).toBeUndefined();
+  });
+
+  it('names an internal domain under a domain, which a rule for it would cover', () => {
+    expect(colleagueDomain('example', read)).toBe('branch.example');
+    expect(colleagueDomain('x@example', read)).toBeUndefined();
+  });
+
+  it('names no one before the read loads', () => {
+    expect(colleagueDomain('sam@example.com', undefined)).toBeUndefined();
   });
 });
 

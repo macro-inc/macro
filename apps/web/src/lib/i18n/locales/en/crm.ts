@@ -94,7 +94,7 @@ export default {
   policyCanonicalized:
     'Rules were normalized, sorted and deduplicated. The saved definition is shown in the editor.',
   policyBroadWarning:
-    'Rule {{index}} may select most of your email because it matches your address or domain.',
+    'Rule {{index}} may select most of your email because it matches your own address.',
   policyInactiveWarning:
     'Rule {{index}} currently has no active targets. The saved rule is retained.',
   policyConflictTitle: 'Sharing changed since you opened this',
@@ -756,6 +756,8 @@ export default {
   shareInvalidAddress: 'Enter a full address, like name@example.com',
   shareOwnDomain: '{{domain}} is your own company. Colleagues stay out of CRM.',
   shareOwnAddress: 'That’s your own address.',
+  shareTeammateDomain:
+    '{{domain}} is a teammate’s domain. Colleagues stay out of CRM.',
   shareTeamBlocked:
     'Your team blocks {{domain}}, so its threads are never shared.',
   sharePersonalBlocked:

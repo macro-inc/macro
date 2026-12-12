@@ -12,6 +12,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import BuildingIcon from '@icon/system/regular/building.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
+import { until } from '@solid-primitives/promise';
 import {
   Badge,
   Button,
@@ -40,6 +41,7 @@ import { useCrmContext } from '../context/crm-context';
 import type { EmailPolicySource } from '../context/email-policy';
 import {
   atOrUnder,
+  colleagueDomain,
   companyCheck,
   coveringDomain,
   domainOf,
@@ -420,6 +422,8 @@ function SharePicker(props: {
     added: { domains: string[]; addresses: string[] };
     text: string;
     error?: string;
+    /** Why a row can't be ticked; unlike the field's error, Save stays on. */
+    notice?: string;
     /** A half-typed address is marked once the person leaves the field. */
     marked: boolean;
     checking: boolean;
@@ -438,12 +442,29 @@ function SharePicker(props: {
     limit: FIRST_ROWS,
   });
   // A first share ticks two-way companies as the read arrives, until the
-  // person changes something.
-  const selection = () =>
-    store.touched ? store.selection : initialShareSelection(listed(), saved);
+  // person changes something. A rule naming colleagues starts unticked, so
+  // saving removes it: the server refuses it.
+  const selection = () => {
+    if (store.touched) return store.selection;
+    const initial = initialShareSelection(listed(), saved);
+    return {
+      domains: initial.domains.filter(
+        (domain) => !colleagueRefusal({ kind: 'domain', domain, text: domain })
+      ),
+      addresses: initial.addresses.filter(
+        (address) =>
+          !colleagueRefusal({ kind: 'address', address, text: address })
+      ),
+    };
+  };
   // Picking a row is not leaving a half-typed address unfinished.
   const choose = (change: (current: ShareSelection) => ShareSelection) =>
-    setStore({ selection: change(selection()), touched: true, marked: false });
+    setStore({
+      selection: change(selection()),
+      touched: true,
+      marked: false,
+      notice: undefined,
+    });
   const rows = createMemo<ShareCompany[]>((previous) =>
     keepCompanyIdentity(
       previous,
@@ -481,21 +502,37 @@ function SharePicker(props: {
     if (personal) return t('crm.sharePersonalBlocked', { domain: personal });
     return undefined;
   };
-  // A colleague's address can name a person on a shared provider, so only a
-  // whole domain at, under or above the mailbox's own is refused as the
-  // member's company.
+  // The read names the mailbox's and the team's domains, personal providers
+  // aside. Before it loads, or from a service older than the field, only a
+  // whole domain at, under or above the mailbox's own is refused, since an
+  // address there can name a person on a shared provider.
+  const colleagueRefusal = (target: Target) => {
+    const domain =
+      target.kind === 'domain' ? target.domain : domainOf(target.address);
+    const colleagues = read.data?.internal_domains
+      ? colleagueDomain(
+          target.kind === 'domain' ? target.domain : target.address,
+          read.data
+        )
+      : target.kind === 'domain' &&
+          ownDomain &&
+          (atOrUnder(domain, ownDomain) || atOrUnder(ownDomain, domain))
+        ? ownDomain
+        : undefined;
+    if (!colleagues) return undefined;
+    return colleagues === ownDomain
+      ? t('crm.shareOwnDomain', { domain: colleagues })
+      : t('crm.shareTeammateDomain', { domain: colleagues });
+  };
   const refusal = (target: Target) => {
     if (target.kind === 'address' && target.address === mailboxEmail)
       return t('crm.shareOwnAddress');
-    const domain =
-      target.kind === 'domain' ? target.domain : domainOf(target.address);
-    if (
-      target.kind === 'domain' &&
-      ownDomain &&
-      (atOrUnder(domain, ownDomain) || atOrUnder(ownDomain, domain))
-    )
-      return t('crm.shareOwnDomain', { domain });
-    return blocked(domain);
+    return (
+      colleagueRefusal(target) ??
+      blocked(
+        target.kind === 'domain' ? target.domain : domainOf(target.address)
+      )
+    );
   };
 
   const query = () => store.text.trim();
@@ -634,6 +671,12 @@ function SharePicker(props: {
 
   /** Ticks what it can and returns each entry it can't, with why. */
   const add = async (targets: Target[]) => {
+    // The read names the colleagues' domains the entries are checked against.
+    if (read.isLoading) {
+      setStore('checking', true);
+      await until(() => !read.isLoading);
+      setStore('checking', false);
+    }
     const refused: { target: Target; message: string }[] = [];
     const unknown: Target[] = [];
     for (const target of targets) {
@@ -790,7 +833,7 @@ function SharePicker(props: {
             'crm'
           );
         else if (on && domainRefusal(company.domain))
-          setStore('error', domainRefusal(company.domain));
+          setStore('notice', domainRefusal(company.domain));
         else choose((current) => withCompanies(current, [company.domain], on));
       }}
       onPerson={(email, on) => {
@@ -798,6 +841,14 @@ function SharePicker(props: {
           fireAndForget(
             addFound({ kind: 'address', address: email, text: email }),
             'crm'
+          );
+        else if (
+          on &&
+          colleagueRefusal({ kind: 'address', address: email, text: email })
+        )
+          setStore(
+            'notice',
+            colleagueRefusal({ kind: 'address', address: email, text: email })
           );
         else choose((current) => withPeople(current, [email], on));
       }}
@@ -839,6 +890,7 @@ function SharePicker(props: {
               setStore({
                 text: event.currentTarget.value,
                 error: undefined,
+                notice: undefined,
                 marked: false,
               })
             }
@@ -863,7 +915,7 @@ function SharePicker(props: {
               }
             }}
           />
-          <Show when={fieldError()}>
+          <Show when={fieldError() ?? store.notice}>
             {(error) => (
               <p
                 id="crm-share-field-error"

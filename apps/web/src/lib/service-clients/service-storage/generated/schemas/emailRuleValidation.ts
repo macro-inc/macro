@@ -11,7 +11,9 @@ import type { EmailRuleSet } from './emailRuleSet.ts';
  */
 export interface EmailRuleValidation {
   /**
-   * Indices that may select most mail because they match the owner or domain.
+   * Indices that may select most mail because they match the owner's own
+   * address on a personal provider. A rule naming colleagues (at or under
+   * the mailbox's or a team mailbox's company domain) is refused instead.
    * @items.minimum 0
    */
   broad_rule_indices: number[];

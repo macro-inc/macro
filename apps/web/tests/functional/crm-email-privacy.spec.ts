@@ -850,6 +850,34 @@ test.describe('share flow', () => {
     ).toBeVisible();
   });
 
+  test('the field refuses colleagues at the team’s mailbox domains and keeps Save off', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    const field = shareField(page);
+    const save = picker.getByRole('button', { name: 'Save and share' });
+    for (const [entry, message] of [
+      [
+        'eu.branch.example',
+        'branch.example is a teammate’s domain. Colleagues stay out of CRM.',
+      ],
+      [
+        'lee@eu.branch.example',
+        'branch.example is a teammate’s domain. Colleagues stay out of CRM.',
+      ],
+      [
+        'sam@example.com',
+        'example.com is your own company. Colleagues stay out of CRM.',
+      ],
+    ] as const) {
+      await field.fill(entry);
+      await field.press('Enter');
+      await expect(picker.getByRole('alert')).toHaveText(message);
+      await expect(field).toHaveValue(entry);
+      await expect(save).toBeDisabled();
+    }
+  });
+
   test('the field marks what it cannot add, keeps Save off, and adds a company with no mail yet', async ({
     page,
   }) => {
@@ -1130,6 +1158,76 @@ test.describe('share flow', () => {
     await expect(rows).toHaveCount(30);
     await picker.getByRole('button', { name: 'Show 15 more' }).click();
     await expect(rows).toHaveCount(45);
+  });
+
+  test('a first share leaves colleagues unticked, and ticking one says why without holding Save', async ({
+    page,
+  }) => {
+    const picker = await openPicker(
+      page,
+      '&internal=eu.acme.example,globex.example'
+    );
+    const acme = picker.getByRole('checkbox', { name: /^acme\.example/ });
+    const globex = picker.getByRole('checkbox', { name: /^globex\.example/ });
+    await expect(acme).not.toBeChecked();
+    await expect(globex).not.toBeChecked();
+    await picker.getByText('acme.example', { exact: true }).click();
+    await expect(picker.getByRole('alert')).toHaveText(
+      'eu.acme.example is a teammate’s domain. Colleagues stay out of CRM.'
+    );
+    await expect(acme).not.toBeChecked();
+
+    await picker
+      .getByRole('button', { name: 'People at globex.example' })
+      .click();
+    await picker
+      .locator('label')
+      .filter({ hasText: /^Ana Ruiz/ })
+      .click();
+    await expect(picker.getByRole('alert')).toHaveText(
+      'globex.example is a teammate’s domain. Colleagues stay out of CRM.'
+    );
+    await expect(
+      picker.getByRole('checkbox', { name: /^Ana Ruiz/ })
+    ).not.toBeChecked();
+
+    await picker
+      .getByRole('button', { name: 'People at acme.example' })
+      .click();
+    await picker
+      .locator('label')
+      .filter({ hasText: /^Priya Shah/ })
+      .click();
+    await expect(picker.getByRole('alert')).toHaveCount(0);
+    await expect(
+      picker.getByRole('button', { name: 'Save and share' })
+    ).toBeEnabled();
+  });
+
+  test('a saved rule naming colleagues starts unticked, so saving removes it', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?mode=rules&internal=eu.acme.example`);
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Edit what you share' });
+    await expect(
+      picker.getByRole('checkbox', { name: /^acme\.example/ })
+    ).not.toBeChecked();
+    await expect(
+      picker.getByText(
+        'Stops sharing your threads with them. The company stays in CRM.'
+      )
+    ).toBeVisible();
+    await picker.getByText('acme.example', { exact: true }).click();
+    await expect(picker.getByRole('alert')).toHaveText(
+      'eu.acme.example is a teammate’s domain. Colleagues stay out of CRM.'
+    );
+    await picker.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(picker).toHaveCount(0);
+    expect(await savedRules(page)).toEqual({
+      schema_version: 1,
+      include: [{ kind: 'address', address: 'alex@partner.example' }],
+    });
   });
 
   test('Settings opens the picker on the saved rules, and unticking one says what stops', async ({

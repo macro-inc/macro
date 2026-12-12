@@ -59,6 +59,7 @@ const initialHistory = params.get('history') !== '0';
 const stopBehavior = params.get('stop') ?? 'immediate';
 const keepsPlace = params.get('place') === '1';
 const correspondentsPreset = params.get('correspondents') ?? 'some';
+const extraInternal = params.get('internal')?.split(',') ?? [];
 let conflictOnce = params.get('conflict') === '1';
 let rulesSaves = 0;
 
@@ -153,7 +154,7 @@ function correspondentsFor(preset: string): EmailCorrespondents {
     link_id: 'link-1',
     since: '2026-09-01T00:00:00Z',
     total_domains: domains.length,
-    internal_domains: ['branch.example', 'example.com'],
+    internal_domains: ['branch.example', 'example.com', ...extraInternal],
   };
 }
 

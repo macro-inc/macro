@@ -151,6 +151,9 @@ pub struct EmailRuleTargetFacts {
     pub contacts: Vec<(Uuid, bool)>,
     /// Companies visible to this member's current role, and whether they match now.
     pub companies: Vec<(Uuid, bool)>,
+    /// The team's mailbox domains, read when the set holds an address or
+    /// domain rule: colleagues, whom those rules may not name.
+    pub mailbox_domains: Vec<String>,
 }
 
 impl EmailRuleTargetFacts {
@@ -186,7 +189,9 @@ pub struct EmailRuleValidation {
     pub rules: EmailRuleSet,
     /// Indices into the canonical list that currently have no live targets.
     pub inactive_rule_indices: Vec<usize>,
-    /// Indices that may select most mail because they match the owner or domain.
+    /// Indices that may select most mail because they match the owner's own
+    /// address on a personal provider. A rule naming colleagues (at or under
+    /// the mailbox's or a team mailbox's company domain) is refused instead.
     pub broad_rule_indices: Vec<usize>,
     /// Human-readable effect to show before an agent changes sharing.
     pub effect: String,

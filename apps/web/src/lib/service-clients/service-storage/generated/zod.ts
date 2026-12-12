@@ -16118,7 +16118,7 @@ export const ValidateCrmEmailRulesResponse = zod
         zod.int().min(validateCrmEmailRulesResponseBroadRuleIndicesItemMin)
       )
       .describe(
-        'Indices that may select most mail because they match the owner or domain.'
+        "Indices that may select most mail because they match the owner's own\naddress on a personal provider. A rule naming colleagues (at or under\nthe mailbox's or a team mailbox's company domain) is refused instead."
       ),
     effect: zod
       .string()

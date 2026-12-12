@@ -90,9 +90,24 @@ export function isColleagueAddress(
   address: string,
   read: CorrespondentsRead | undefined
 ): boolean {
-  const domain = domainOf(address.toLowerCase());
-  return (read?.internal_domains ?? []).some((internal) =>
-    atOrUnder(domain, internal)
+  return colleagueDomain(address, read) !== undefined;
+}
+
+/**
+ * The domain the read calls internal that an address or domain names
+ * colleagues at: at or under it, or, for a domain, a parent a rule for it
+ * would cover. The server refuses such a rule too.
+ */
+export function colleagueDomain(
+  entry: string,
+  read: CorrespondentsRead | undefined
+): string | undefined {
+  const value = entry.toLowerCase();
+  const domain = domainOf(value);
+  const above = !value.includes('@');
+  return (read?.internal_domains ?? []).find(
+    (internal) =>
+      atOrUnder(domain, internal) || (above && atOrUnder(internal, domain))
   );
 }
 

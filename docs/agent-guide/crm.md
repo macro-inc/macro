@@ -1329,10 +1329,16 @@ people at a listed company beyond the ones its row shows, but no colleague at a
 domain the read's `internal_domains` names, so it waits for the read); a typed or
 pasted domain, address, URL, `mailto:` link or `Name <address>` offers **Add …**,
 and a pasted list adds each entry it can and leaves the rest in the field. The
-member's own domain and address, team and personal blocked domains, and a domain
-the server refuses as a rule are marked inline, and **Save and share** stays off
-while the field holds one; a half-typed address is marked on Enter or when focus
-leaves the field. An entry the check couldn't reach stays in the field with
+member's own address, colleagues (an address or domain at or under one of the
+read's `internal_domains`, or a domain above one), team and personal blocked
+domains, and a domain the server refuses as a rule are marked inline (entries
+wait for the correspondents read), and **Save and share** stays off while the
+field holds one; a half-typed address is marked on Enter or when focus leaves the
+field. Colleagues never start ticked, saved rules included, and ticking a row
+that names them, or a blocked domain, shows why without holding **Save**. The
+server refuses an address or domain rule naming colleagues (validate, save and
+preview); the broad warning is left only for the member's own address on a
+personal provider. An entry the check couldn't reach stays in the field with
 **Couldn’t check that. Try again.** Saving replaces the policy's domain and
 address rules (`replace_rules` with the pinned policy token) and keeps every other
 rule kind as it was, whatever the current mode. A save refused because sharing

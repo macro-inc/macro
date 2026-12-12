@@ -14,6 +14,9 @@ use entity_access_core::models::MemberTeamRole;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+#[cfg(test)]
+mod test;
+
 pub(super) const POLICY_EFFECT: &str = "A matching participant shares the whole thread, including other participants and eligible past and future messages. Only people matching a selected address, contact, domain or company (subdomains included) become or update CRM records from this mailbox; other participants, and thread selectors, create none. Contact and company targets follow live records. Private threads and other exclusions always win. Other members may contribute their own copies. Narrowing or withdrawing keeps CRM records and interaction dates.";
 
 pub(super) fn canonical_rules(mut rules: EmailRuleSet) -> Result<EmailRuleSet, CrmError> {
@@ -53,8 +56,21 @@ pub(super) fn validate_targets(
     let mut inactive_rule_indices = Vec::new();
     let mut broad_rule_indices = Vec::new();
     let mailbox = mailbox.to_ascii_lowercase();
-    let mailbox_domain = mailbox.split_once('@').map(|(_, domain)| domain);
+    let internal = internal_domains(&facts.mailbox_domains, &mailbox);
     for (index, rule) in rules.include.iter().enumerate() {
+        let colleagues = match rule {
+            EmailInclusionRule::Address { address } => address
+                .split_once('@')
+                .and_then(|(_, domain)| colleague_domain(domain, &internal, false)),
+            EmailInclusionRule::Domain { domain } => colleague_domain(domain, &internal, true),
+            _ => None,
+        };
+        if colleagues.is_some() {
+            return Err(CrmError::InvalidRequest(format!(
+                "rule {} names colleagues at your or a teammate's mailbox domain, whose mail stays out of CRM",
+                index + 1
+            )));
+        }
         match rule {
             EmailInclusionRule::Thread { .. } => {}
             EmailInclusionRule::Contact { contact_id } => {
@@ -69,18 +85,13 @@ pub(super) fn validate_targets(
                     inactive_rule_indices.push(index);
                 }
             }
+            // Only an own address on a personal provider gets here.
             EmailInclusionRule::Address { address } => {
                 if address == &mailbox {
                     broad_rule_indices.push(index);
                 }
             }
-            EmailInclusionRule::Domain { domain } => {
-                if mailbox_domain
-                    .is_some_and(|own| own == domain || own.ends_with(&format!(".{domain}")))
-                {
-                    broad_rule_indices.push(index);
-                }
-            }
+            EmailInclusionRule::Domain { .. } => {}
         };
     }
     Ok(EmailRuleValidation {
@@ -500,7 +511,7 @@ where
             .await?;
         let span = tracing::Span::current();
         span.record("addresses", scan.facts.len());
-        let internal = internal_domains(&scan, &target.email_address);
+        let internal = internal_domains(&scan.internal_domains, &target.email_address);
         let drafts = tracing::info_span!("crm.email_policy.correspondents.classify")
             .in_scope(|| group_correspondents(scan, &target.email_address));
         let checks = bulk_candidates(&drafts);

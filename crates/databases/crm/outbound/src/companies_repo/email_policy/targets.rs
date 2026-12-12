@@ -165,9 +165,25 @@ pub(super) async fn read_targets(
         include_hidden,
         user
     ).fetch_all(&mut *conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+    let names_people = rules.iter().any(|rule| {
+        matches!(
+            rule,
+            EmailInclusionRule::Address { .. } | EmailInclusionRule::Domain { .. }
+        )
+    });
+    let mailbox_domains = if names_people {
+        CompaniesRepositoryImpl::read_mailbox_domains(&mut *conn, team, user)
+            .await?
+            .into_iter()
+            .map(|mailbox| mailbox.domain)
+            .collect()
+    } else {
+        Vec::new()
+    };
     Ok(EmailRuleTargetFacts {
         threads,
         contacts: contacts.into_iter().map(|r| (r.id, r.active)).collect(),
         companies: companies.into_iter().map(|r| (r.id, r.active)).collect(),
+        mailbox_domains,
     })
 }
