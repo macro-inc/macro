@@ -1,6 +1,7 @@
 import { batch, createSignal } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import type { PDFViewer } from '../PdfViewer';
+import type { PdfCommentColumn } from '../PdfViewer/comment-column';
 import type { TEvents } from '../PdfViewer/EventBus';
 import { ZOOM_MAX, ZOOM_MIN } from '../PdfViewer/zoom';
 
@@ -23,6 +24,8 @@ export function createPdfViewerRuntime() {
     createSignal<TEvents['updatefindcontrolstate']>();
   const [rootFindMatchesCount, setRootFindMatchesCount] =
     createSignal<TEvents['updatefindmatchescount']>();
+  const [rootCommentColumn, setRootCommentColumn] =
+    createSignal<PdfCommentColumn>('none');
   const [rootPageHeights, setRootPageHeights] = createStore<
     Partial<Record<number, number>>
   >({});
@@ -58,6 +61,9 @@ export function createPdfViewerRuntime() {
   ) => {
     setIsPopupOpen(event.isOpen);
   };
+  const onRootCommentColumnChange = (event: TEvents['commentcolumnchange']) => {
+    setRootCommentColumn(event.column);
+  };
   const onRootViewArea = (event: TEvents['updateviewarea']) => {
     setRootViewArea(event);
   };
@@ -91,6 +97,7 @@ export function createPdfViewerRuntime() {
     viewer.event.on('updateviewarea', onRootViewArea);
     viewer.event.on('updatefindcontrolstate', onRootFindControlState);
     viewer.event.on('updatefindmatchescount', onRootFindMatchesCount);
+    viewer.event.on('commentcolumnchange', onRootCommentColumnChange);
   };
 
   const attachPopupListeners = (viewer: PDFViewer) => {
@@ -120,6 +127,7 @@ export function createPdfViewerRuntime() {
     viewer.event.off('updateviewarea', onRootViewArea);
     viewer.event.off('updatefindcontrolstate', onRootFindControlState);
     viewer.event.off('updatefindmatchescount', onRootFindMatchesCount);
+    viewer.event.off('commentcolumnchange', onRootCommentColumnChange);
     setRootPageCount(undefined);
     setRootCurrentScale(undefined);
     setRootCurrentPageNumber(1);
@@ -128,6 +136,7 @@ export function createPdfViewerRuntime() {
     setRootViewArea(undefined);
     setRootFindControlState(undefined);
     setRootFindMatchesCount(undefined);
+    setRootCommentColumn('none');
   };
 
   const commands = {
@@ -177,6 +186,7 @@ export function createPdfViewerRuntime() {
       findControlState: rootFindControlState,
       findMatchesCount: rootFindMatchesCount,
       pageHeights: rootPageHeights,
+      commentColumn: rootCommentColumn,
     },
     popup: {
       instance: () => pair()?.popup,

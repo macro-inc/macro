@@ -5,6 +5,9 @@ export const SHOW_MORE_BUTTON_HEIGHT = 32;
 
 export const GUTTER_PX = 6;
 export const GUTTER_MARGIN = GUTTER_PX * 3;
+/** How far a margin card reaches past the page's right edge. */
+export const CARD_COLUMN_WIDTH = THREAD_WIDTH - GUTTER_MARGIN;
+export const BADGE_COLUMN_WIDTH = 48;
 export const MIN_LEFT_COLUMN_WIDTH = 170;
 export const MIN_RIGHT_COLUMN_WIDTH = 115;
 export const MAX_EDITOR_LEFT_HAND_WIDTH = 350;

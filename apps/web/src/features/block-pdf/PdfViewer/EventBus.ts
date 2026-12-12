@@ -5,6 +5,7 @@ import {
   type PDFPageView,
   type PDFScriptingManager,
 } from 'pdfjs-dist/web/pdf_viewer';
+import type { PdfCommentColumn } from './comment-column';
 import type { FindController } from './FindController';
 
 export interface ISourcedEvent {
@@ -167,6 +168,10 @@ export interface IPopupVisibilityChangedEvent extends ISourcedEvent {
   target: HTMLElement;
 }
 
+export interface ICommentColumnChangeEvent extends ISourcedEvent {
+  column: PdfCommentColumn;
+}
+
 export type TEvents = {
   pagesinit: ISourcedEvent;
   pagesdestroy: ISourcedEvent;
@@ -196,6 +201,7 @@ export type TEvents = {
   overlayViewsChanged: IOverlayViewsChangedEvent;
   updateFormState: IUpdateFormState;
   popupvisibilitychanged: IPopupVisibilityChangedEvent;
+  commentcolumnchange: ICommentColumnChangeEvent;
 };
 
 export type TEventListener<TEvent extends keyof TEvents> = (

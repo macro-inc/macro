@@ -10,7 +10,11 @@ function setup() {
   card.dataset.commentThread = 'draft-thread';
   const send = document.createElement('button');
   card.append(send);
-  overlay.append(card);
+  const badge = document.createElement('div');
+  badge.dataset.commentBadge = 'draft-thread';
+  const badgeIcon = document.createElement('span');
+  badge.append(badgeIcon);
+  overlay.append(card, badge);
   page.append(pageText, overlay);
   viewerRoot.append(page);
   document.body.append(viewerRoot);
@@ -42,6 +46,7 @@ function setup() {
   return {
     pageText,
     send,
+    badgeIcon,
     state,
     dispose: () => {
       document.removeEventListener('click', sendHandler);
@@ -61,6 +66,15 @@ describe('skipCommentThreadClicks', () => {
     view.send.click();
 
     expect(view.state.draftWhenSent).toBe(true);
+    expect(view.state.draft).toBe(true);
+  });
+
+  it('keeps the thread when its badge is clicked to open the card', () => {
+    const view = setup();
+    dispose = view.dispose;
+
+    view.badgeIcon.click();
+
     expect(view.state.draft).toBe(true);
   });
 

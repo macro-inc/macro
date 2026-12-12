@@ -19,11 +19,17 @@ export function MinimizedThread(props: {
    * elsewhere (the touch comment drawer).
    */
   expandable?: boolean;
+  /**
+   * Shows the card exactly while its thread is active, and closing the card
+   * releases the thread: for hosts whose active thread always shows its card.
+   */
+  openWhileActive?: boolean;
 }) {
   const [expanded, setExpanded] = createSignal<boolean>(false);
   const [badge, setBadge] = createSignal<HTMLDivElement>();
 
   const expandable = () => props.expandable !== false;
+  const isOpen = () => (props.openWhileActive ? props.isActive : expanded());
 
   if (props.comment.isNew && expandable()) {
     setExpanded(true);
@@ -120,8 +126,12 @@ export function MinimizedThread(props: {
           them does not dismiss the card. Unportaled, the card keeps the
           document's scroll and clipping like the badge it opens from. */}
       <Popover
-        open={expanded()}
+        open={isOpen()}
         onOpenChange={(open) => {
+          if (props.openWhileActive) {
+            if (!open) setActiveThread(null);
+            return;
+          }
           setExpanded(open);
           // Discard a dismissed draft in the same tick; waiting for the
           // editor's selection change paints its badge and highlight a frame.

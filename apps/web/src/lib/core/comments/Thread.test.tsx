@@ -9,7 +9,7 @@ import {
 } from '@solidjs/testing-library';
 import { createSignal, type ParentProps } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Root } from './commentType';
+import type { Root, ThreadId } from './commentType';
 import { MinimizedThread } from './MinimizedThreads';
 import {
   CommentsContext,
@@ -278,6 +278,42 @@ describe('anchored comment links', () => {
     await waitFor(() =>
       expect(card(view).hasAttribute('data-expanded')).toBe(false)
     );
+  });
+
+  it('shows the card exactly while its thread is active, and closing it releases the thread', async () => {
+    const [active, setActive] = createSignal(false);
+    const setActiveThread = vi.fn((threadId: ThreadId | null) =>
+      setActive(threadId !== null)
+    );
+    const view = render(() => (
+      <CommentsContext.Provider
+        value={{
+          documentId: 'document',
+          documentType: 'pdf',
+          canComment: () => true,
+          isDocumentOwner: () => true,
+          highlightedCommentId: () => null,
+          setActiveThread,
+          setThreadHeight: () => {},
+          messageOperations: { createComment: async () => null },
+        }}
+      >
+        <MinimizedThread
+          comment={comment}
+          layout={{ calculatedYPos: 0 }}
+          isActive={active()}
+          openWhileActive
+        />
+      </CommentsContext.Provider>
+    ));
+    expect(view.queryByRole('link')).toBeNull();
+    setActive(true);
+    expect(card(view).hasAttribute('data-expanded')).toBe(true);
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() =>
+      expect(card(view).hasAttribute('data-expanded')).toBe(false)
+    );
+    expect(setActiveThread.mock.calls).toEqual([[null]]);
   });
 
   it.each([

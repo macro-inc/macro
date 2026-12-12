@@ -3,6 +3,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { debounce } from '@solid-primitives/scheduled';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
 import type { PDFPageView } from 'pdfjs-dist/web/pdf_viewer';
+import type { PdfCommentColumn } from './comment-column';
 import type { TDestArray } from './DestArray';
 import type { IFindEvent, IPublicEventBus } from './EventBus';
 import { InternalPDFViewer } from './InternalPDFViewer';
@@ -203,6 +204,15 @@ export class PDFViewer extends InternalPDFViewer {
     const newScale = decrementScale(previousScale, steps);
     if (newScale < previousScale && !isSameScale(previousScale, newScale))
       this._hackySetScale(previousScale, newScale);
+  }
+
+  setHasCommentThreads(hasThreads: boolean) {
+    this._viewer.setHasCommentThreads(hasThreads);
+  }
+
+  /** Lays the comments out again for the viewer's size and returns their column. */
+  updateCommentColumn(): PdfCommentColumn {
+    return this._viewer.updateCommentColumn();
   }
 
   private _zoomReset(scale?: number, noScroll = true) {
