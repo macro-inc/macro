@@ -207,6 +207,16 @@ it('scopes cache keys and forwards link_id across all policy operations when tar
     preview: vi
       .fn<typeof crmEmailPolicyClient.preview>()
       .mockResolvedValue(ok(null)),
+    correspondents: vi
+      .fn<typeof crmEmailPolicyClient.correspondents>()
+      .mockResolvedValue(
+        ok({
+          domains: [],
+          link_id: 'link-secondary',
+          since: '2026-01-01T00:00:00Z',
+          total_domains: 0,
+        })
+      ),
     startPreview: vi
       .fn<typeof crmEmailPolicyClient.startPreview>()
       .mockResolvedValue(
@@ -253,8 +263,8 @@ it('scopes cache keys and forwards link_id across all policy operations when tar
     })
   );
   rewrite.search.search.mockResolvedValue(ok({ results: [] }));
-  const source = createRoot((dispose) => ({
-    value: createEmailPolicySource(
+  const source = createRoot((dispose) => {
+    const value = createEmailPolicySource(
       {
         client,
         policy,
@@ -264,11 +274,16 @@ it('scopes cache keys and forwards link_id across all policy operations when tar
       () => 'team',
       () => 'viewer',
       linkId
-    ),
-    dispose,
-  }));
+    );
+    return {
+      value,
+      correspondents: value.createCorrespondents(() => true),
+      dispose,
+    };
+  });
   try {
     const secondaryScope = source.value.scope();
+    await vi.waitFor(() => expect(source.correspondents.isSuccess).toBe(true));
     await source.value.read();
     await source.value.validate('{"schema_version":1,"include":[]}');
     await source.value.change({
@@ -304,6 +319,10 @@ it('scopes cache keys and forwards link_id across all policy operations when tar
       expect.objectContaining({ link_id: 'link-secondary' })
     );
     expect(policy.preview).toHaveBeenCalledWith(
+      expect.any(AbortSignal),
+      'link-secondary'
+    );
+    expect(policy.correspondents).toHaveBeenCalledWith(
       expect.any(AbortSignal),
       'link-secondary'
     );

@@ -8,6 +8,7 @@ import {
   isCurrentQueryAccount,
   type QueryAccount,
 } from '@queries/auth/account-scope';
+import { createEmailSearchCorrespondents } from '@queries/email/correspondents';
 import { useItemRawName } from '@queries/preview';
 import { createGraphqlItemPreviewQuery } from '@queries/preview/graphql';
 import { isAccessiblePreviewItem } from '@queries/preview/types';
@@ -75,6 +76,52 @@ function policyOptions(
     queryFn: async ({ signal }) => {
       assertQueryAccount(account);
       const value = await throwOnErr(() => deps.policy.get(signal, linkId));
+      signal.throwIfAborted();
+      assertQueryAccount(account);
+      return value;
+    },
+  });
+}
+
+function correspondentsOptions(
+  deps: Dependencies,
+  account: QueryAccount | undefined,
+  scope: string | undefined,
+  active: boolean,
+  linkId?: string
+) {
+  return queryOptions({
+    queryKey: crmKeys.emailPolicyCorrespondents(scope).queryKey,
+    enabled: !!account && !!scope && active,
+    staleTime: 60_000,
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: async ({ signal }) => {
+      assertQueryAccount(account);
+      const value = await throwOnErr(() =>
+        Telemetry.span(
+          'crm.email_policy.correspondents.fetch',
+          async (span) => {
+            const result = await deps.policy.correspondents(signal, linkId);
+            if (result.isOk()) {
+              span.setAttr(
+                'crm.correspondents.domains',
+                result.value.domains.length
+              );
+              span.setAttr(
+                'crm.correspondents.total_domains',
+                result.value.total_domains
+              );
+            } else {
+              span.setAttr(
+                'crm.correspondents.error',
+                result.error[0]?.code ?? 'UNKNOWN'
+              );
+            }
+            return result;
+          }
+        )
+      );
       signal.throwIfAborted();
       assertQueryAccount(account);
       return value;
@@ -264,6 +311,27 @@ export function createEmailPolicySource(
           previewOptions(deps, account(), scope(), active(), targetLinkId()),
         () => deps.client
       ),
+    createCorrespondents: (active) =>
+      useQuery(
+        () =>
+          correspondentsOptions(
+            deps,
+            account(),
+            scope(),
+            active(),
+            targetLinkId()
+          ),
+        () => deps.client
+      ),
+    // Population makes companies from mail the member sent, so the search
+    // looks for people they wrote to.
+    createCorrespondentSearch: (query) =>
+      createEmailSearchCorrespondents({
+        account,
+        operator: () => 'to',
+        query,
+        enabled: () => true,
+      }),
     read: () =>
       catchToResult(() =>
         deps.client.fetchQuery(

@@ -78,6 +78,15 @@ function mount(
         isLoading: false,
         refetch: async () => undefined,
       }),
+      createCorrespondents: () => ({
+        data: undefined,
+        isPending: true,
+        isSuccess: false,
+        isError: false,
+        isLoading: false,
+        refetch: async () => undefined,
+      }),
+      createCorrespondentSearch: () => () => [],
       query: {
         get data() {
           return view();
@@ -198,6 +207,22 @@ describe('email sharing decisions', () => {
     expect(settings.state.saved).toBe(true);
     expect(settings.state.editing).toBe(true);
     expect(settings.state.draft).toBe(saved);
+  });
+
+  it('releases even a saved edit, so a later write elsewhere is not a conflict here', async () => {
+    const { settings, setView } = mount();
+    settings.beginEdit();
+    settings.edit('{"schema_version":1,"include":[]}');
+    expect(await settings.save()).toBe(true);
+    setView({ ...INITIAL, token: SAVED.token });
+
+    settings.release();
+    expect(settings.state.editing).toBe(false);
+    setView({
+      ...INITIAL,
+      token: { kind: 'legacy', fingerprint: 'written-by-another-editor' },
+    });
+    expect(settings.stale()).toBe(false);
   });
 
   it('keeps a preview run current when an unchanged draft is discarded', async () => {

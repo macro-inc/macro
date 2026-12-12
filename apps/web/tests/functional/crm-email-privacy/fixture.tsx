@@ -33,6 +33,8 @@ import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import type { CrmCompanyEntity } from '@entity';
+import type { EmailCorrespondentDomain } from '@service-storage/generated/schemas/emailCorrespondentDomain';
+import type { EmailCorrespondents } from '@service-storage/generated/schemas/emailCorrespondents';
 import { DEFAULT_THEMES } from '@theme/constants';
 import { applyTheme } from '@theme/utils/themeUtils';
 import { err, ok } from 'neverthrow';
@@ -56,6 +58,9 @@ const initialAdmin = params.get('admin') !== '0';
 const initialHistory = params.get('history') !== '0';
 const stopBehavior = params.get('stop') ?? 'immediate';
 const keepsPlace = params.get('place') === '1';
+const correspondentsPreset = params.get('correspondents') ?? 'some';
+let conflictOnce = params.get('conflict') === '1';
+let rulesSaves = 0;
 
 // Stands in for the settings route's split entry, which outlives its view.
 const entryState = new Map<string, unknown>();
@@ -95,6 +100,67 @@ const SAMPLE_HISTORY: EmailPolicyAudit[] = [
     },
   },
 ];
+
+const person = (email: string, name?: string) => ({
+  email,
+  name: name ?? null,
+  last_interaction: '2026-12-01T12:00:00Z',
+});
+
+const company = (
+  domain: string,
+  group: EmailCorrespondentDomain['group'],
+  people: ReturnType<typeof person>[]
+): EmailCorrespondentDomain => ({
+  domain,
+  group,
+  last_interaction: '2026-12-01T12:00:00Z',
+  people,
+  total_people: people.length,
+});
+
+const SOME_CORRESPONDENTS: EmailCorrespondentDomain[] = [
+  company('acme.example', 'two_way', [
+    person('bob@acme.example', 'Bob Lee'),
+    person('priya@acme.example', 'Priya Shah'),
+    person('sam@acme.example', 'Sam Ortiz'),
+  ]),
+  company('globex.example', 'two_way', [
+    person('ana@globex.example', 'Ana Ruiz'),
+  ]),
+  company('initech.example', 'they_wrote', [
+    person('pat@initech.example', 'Pat Moss'),
+  ]),
+  company('partner.example', 'you_wrote', [
+    person('alex@partner.example', 'Alex Kim'),
+  ]),
+  company('news.example', 'automated', [person('digest@news.example')]),
+];
+
+function correspondentsFor(preset: string): EmailCorrespondents {
+  const domains =
+    preset === 'empty'
+      ? []
+      : preset === 'many'
+        ? Array.from({ length: 45 }, (_, index) =>
+            company(`firm${index + 1}.example`, 'two_way', [
+              person(`lead@firm${index + 1}.example`, `Lead ${index + 1}`),
+            ])
+          )
+        : SOME_CORRESPONDENTS;
+  return {
+    domains,
+    link_id: 'link-1',
+    since: '2026-09-01T00:00:00Z',
+    total_domains: domains.length,
+  };
+}
+
+type PrivacyCallbacks = {
+  onSuccess?: (data: EmailPrivacy) => void;
+  onError?: (error: Error) => void;
+  onSettled?: () => void;
+};
 
 function policyFor(preset: ModePreset): EmailPolicyView {
   if (preset === 'rules') {
@@ -143,6 +209,10 @@ function CrmEmailPrivacyFixture() {
   const [hasHistory] = createSignal(initialHistory);
   const [openedCompanies, setOpenedCompanies] = createSignal<string[]>([]);
   const [feedbackError, setFeedbackError] = createSignal<string>('');
+  const [feedbackSuccess, setFeedbackSuccess] = createSignal<string>('');
+  const [correspondentsFailed, setCorrespondentsFailed] = createSignal(
+    correspondentsPreset === 'error'
+  );
   const [stopPending, setStopPending] = createSignal(false);
   let settleStop: ((ok: boolean) => void) | undefined;
   const [policy, setPolicy] = createSignal<EmailPolicyView>(
@@ -168,6 +238,33 @@ function CrmEmailPrivacyFixture() {
   const policySource: EmailPolicySource = {
     scope: () => `team-${preset()}`,
     createRuleName: () => () => undefined,
+    createCorrespondents: () => ({
+      get data() {
+        return correspondentsFailed()
+          ? undefined
+          : correspondentsFor(correspondentsPreset);
+      },
+      isPending: false,
+      get isSuccess() {
+        return !correspondentsFailed();
+      },
+      get isError() {
+        return correspondentsFailed();
+      },
+      isLoading: false,
+      refetch: async () => {
+        setCorrespondentsFailed(false);
+        return undefined;
+      },
+    }),
+    createCorrespondentSearch: (query) => () => {
+      const asked = query().toLowerCase();
+      if (asked.startsWith('dana'))
+        return [{ email: 'dana@delta.example', name: 'Dana Diaz' }];
+      if (asked.startsWith('ivy'))
+        return [{ email: 'ivy@initech.example', name: 'Ivy Ito' }];
+      return [];
+    },
     createPreview: () => ({
       data: undefined,
       isPending: false,
@@ -211,6 +308,12 @@ function CrmEmailPrivacyFixture() {
           },
         ]);
       }
+      if (json.includes('"offline.example"'))
+        return err([{ code: 'NETWORK_ERROR', message: 'Failed to fetch' }]);
+      if (json.includes('"busy.example"'))
+        return err([
+          { code: 'HTTP_ERROR', message: 'HTTP error! status: 503' },
+        ]);
       if (json.includes('"gmail.com"')) {
         return err([
           {
@@ -264,7 +367,19 @@ function CrmEmailPrivacyFixture() {
         });
       }
       if (command.change.action === 'replace_rules') {
-        const next = { ...policyFor('rules'), rules: command.change.rules };
+        if (conflictOnce) {
+          conflictOnce = false;
+          return err([{ code: 'CONFLICT', message: 'Resource conflict' }]);
+        }
+        rulesSaves += 1;
+        const next = {
+          ...policyFor('rules'),
+          rules: command.change.rules,
+          token: {
+            kind: 'legacy' as const,
+            fingerprint: `rules-token-${rulesSaves}`,
+          },
+        };
         setPolicy(next);
         return ok({
           audit_event_id: 'evt-rules',
@@ -312,6 +427,11 @@ function CrmEmailPrivacyFixture() {
     revision: async () => ok(null),
   };
 
+  const succeed = (options?: PrivacyCallbacks) => {
+    options?.onSuccess?.(currentPrivacy());
+    options?.onSettled?.();
+  };
+
   const currentPrivacy = (): EmailPrivacy => ({
     enabled: policy().enabled,
     mailboxEmail: policy().mailbox_email ?? null,
@@ -342,43 +462,14 @@ function CrmEmailPrivacyFixture() {
       },
       mutate: (
         input: { action: string; domain?: string; enabled?: boolean },
-        options?: {
-          onSuccess?: (data: EmailPrivacy) => void;
-          onError?: (error: Error) => void;
-          onSettled?: () => void;
-        }
+        options?: PrivacyCallbacks
       ) => {
-        if (input.action === 'set_consent' && input.enabled === false) {
-          if (stopBehavior === 'deferred' || stopBehavior === 'deferred-fail') {
-            setStopPending(true);
-            // Simulate mid-refresh policy refetch returning enabled: false before
-            // the mutation's refresh settles (only when server accepted PUT).
-            if (stopBehavior === 'deferred') setPolicy(policyFor('off'));
-            settleStop = (succeeded) => {
-              settleStop = undefined;
-              setStopPending(false);
-              if (succeeded) {
-                setPolicy(policyFor('off'));
-                options?.onSuccess?.(currentPrivacy());
-              } else {
-                const message = 'Could not update CRM email settings';
-                setFeedbackError(message);
-                options?.onError?.(new Error(message));
-              }
-              options?.onSettled?.();
-            };
-            return;
-          }
-          setPolicy(policyFor('off'));
-          options?.onSuccess?.(currentPrivacy());
-          options?.onSettled?.();
+        if (input.action === 'set_consent' && input.enabled === true) {
+          setPolicy(policyFor('all'));
+          succeed(options);
           return;
         }
-        if (input.action === 'remove_domain' && input.domain) {
-          setTeamDomains((list) => list.filter((d) => d !== input.domain));
-          options?.onSuccess?.(currentPrivacy());
-          options?.onSettled?.();
-        }
+        mutateOther(input, options);
       },
     },
     createExcludedThreads: () => ({
@@ -390,6 +481,43 @@ function CrmEmailPrivacyFixture() {
       refetch: async () => {},
     }),
   } as unknown as ReturnType<CrmContext['createEmailPrivacy']>;
+
+  function mutateOther(
+    input: { action: string; domain?: string; enabled?: boolean },
+    options?: PrivacyCallbacks
+  ) {
+    if (input.action === 'set_consent' && input.enabled === false) {
+      if (stopBehavior === 'deferred' || stopBehavior === 'deferred-fail') {
+        setStopPending(true);
+        // Simulate mid-refresh policy refetch returning enabled: false before
+        // the mutation's refresh settles (only when server accepted PUT).
+        if (stopBehavior === 'deferred') setPolicy(policyFor('off'));
+        settleStop = (succeeded) => {
+          settleStop = undefined;
+          setStopPending(false);
+          if (succeeded) {
+            setPolicy(policyFor('off'));
+            options?.onSuccess?.(currentPrivacy());
+          } else {
+            const message = 'Could not update CRM email settings';
+            setFeedbackError(message);
+            options?.onError?.(new Error(message));
+          }
+          options?.onSettled?.();
+        };
+        return;
+      }
+      setPolicy(policyFor('off'));
+      options?.onSuccess?.(currentPrivacy());
+      options?.onSettled?.();
+      return;
+    }
+    if (input.action === 'remove_domain' && input.domain) {
+      setTeamDomains((list) => list.filter((d) => d !== input.domain));
+      options?.onSuccess?.(currentPrivacy());
+      options?.onSettled?.();
+    }
+  }
 
   const crmContext = {
     createEmailPrivacy: () => privacySource,
@@ -443,7 +571,10 @@ function CrmEmailPrivacyFixture() {
     }),
     connectMailbox: () => {},
     feedback: {
-      success: () => {},
+      success: (message: string, options?: { subtext?: string }) =>
+        setFeedbackSuccess(
+          options?.subtext ? `${message} / ${options.subtext}` : message
+        ),
       failure: (message: string) => setFeedbackError(message),
     },
     createNavigation: () => ({
@@ -598,6 +729,13 @@ function CrmEmailPrivacyFixture() {
     <AnalyticsContextProvider>
       <PosthogProvider>
         <CrmProvider value={crmContext}>
+          <div
+            class="contents"
+            data-fixture-state
+            data-feedback-success={feedbackSuccess()}
+            data-mode={policy().enabled ? policy().mode : 'off'}
+            data-rules={JSON.stringify(policy().rules ?? null)}
+          />
           {initialBanner ? (
             renderBannerView()
           ) : initialSettings ? (

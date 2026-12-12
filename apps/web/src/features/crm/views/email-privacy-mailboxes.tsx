@@ -596,6 +596,8 @@ export function SelectiveContributionSection(props: {
 export function SelectiveOverviewRulesSection(props: {
   settings: EmailPolicySettings;
   onGo: (next: EmailPolicyPage) => void;
+  /** Opens the picker on the saved rules. */
+  onEdit: () => void;
 }) {
   const policy = () => props.settings.policy();
   const attribution = () =>
@@ -608,16 +610,16 @@ export function SelectiveOverviewRulesSection(props: {
     <Show when={props.settings.mode() === 'selected'}>
       <SettingsSection
         title={t('crm.policyRules')}
-        description={t('crm.policyRuleDescription')}
+        description={t('crm.shareRuleDescription')}
         actions={
           <Show when={props.settings.canAuthor()}>
             <Button
               variant="secondary"
               size="sm"
               disabled={props.settings.state.busy}
-              onClick={() => props.onGo('editor')}
+              onClick={() => props.onEdit()}
             >
-              {t('crm.policyEdit')}
+              {t('crm.shareEditRules')}
             </Button>
           </Show>
         }
@@ -650,6 +652,16 @@ export function SelectiveOverviewRulesSection(props: {
             )}
           </Show>
           <div class="flex gap-2">
+            <Show when={props.settings.canAuthor()}>
+              <Button
+                variant="ghost"
+                size="sm"
+                disabled={props.settings.state.busy}
+                onClick={() => props.onGo('editor')}
+              >
+                {t('crm.policyEdit')}
+              </Button>
+            </Show>
             <Button
               variant="ghost"
               size="sm"

@@ -47,6 +47,15 @@ function renderModePage(
       isLoading: false,
       refetch: async () => undefined,
     }),
+    createCorrespondents: () => ({
+      data: undefined,
+      isPending: true,
+      isSuccess: false,
+      isError: false,
+      isLoading: false,
+      refetch: async () => undefined,
+    }),
+    createCorrespondentSearch: () => () => [],
     query: {
       get data() {
         return view();

@@ -68,6 +68,7 @@ const noQuickAccess: QuickAccessContextValue = {
 
 // A member who can't author rules, whose secondary mailbox shares by rules.
 const viewOnly = params.get('viewOnly') === '1';
+const changeOpensShare = params.get('changeOpensShare') === '1';
 const initialSecondaryShared =
   viewOnly || params.get('preSharedSecondary') === '1';
 const secondaryMode = viewOnly ? 'selected' : 'all';
@@ -355,6 +356,18 @@ function CrmMultiInboxFixture() {
         token: { kind: 'legacy', fingerprint: `tok-${key}-next` },
       });
     },
+    correspondents: async (_signal, linkId) => {
+      setActionsLog((prev) => [
+        ...prev,
+        `correspondents:${linkId ?? 'primary'}`,
+      ]);
+      return ok({
+        domains: [],
+        link_id: linkId ?? 'link-primary',
+        since: '2026-01-01T00:00:00Z',
+        total_domains: 0,
+      });
+    },
     preview: async (_signal, linkId) => {
       setActionsLog((prev) => [...prev, `preview:${linkId ?? 'primary'}`]);
       return ok(null);
@@ -544,7 +557,7 @@ function CrmMultiInboxFixture() {
       >
         <div class="mx-auto max-w-2xl">
           <SettingsSections>
-            <CrmEmailPrivacySettings />
+            <CrmEmailPrivacySettings changeOpensShare={changeOpensShare} />
             <SharedMailboxesSection
               query={adminQuery}
               userId={USER_ID}

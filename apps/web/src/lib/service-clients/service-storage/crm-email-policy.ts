@@ -3,6 +3,7 @@ import { statusError } from '@core/util/safeFetch';
 import { match, P } from 'ts-pattern';
 import { dssFetch } from './client';
 import { errorBody } from './databases';
+import type { EmailCorrespondents } from './generated/schemas/emailCorrespondents';
 import type { EmailPolicyCommand } from './generated/schemas/emailPolicyCommand';
 import type { EmailPolicyHistory } from './generated/schemas/emailPolicyHistory';
 import type { EmailPolicyOutcome } from './generated/schemas/emailPolicyOutcome';
@@ -62,6 +63,11 @@ export const crmEmailPolicyClient = {
       body: JSON.stringify(body),
       errorResponseHandler: emailPolicyError,
     }),
+  correspondents: (signal?: AbortSignal, linkId?: string) =>
+    dssFetch<EmailCorrespondents>(
+      withQuery(`${POLICY_PATH}/correspondents`, { link_id: linkId }),
+      { signal }
+    ),
   history: (before?: string, signal?: AbortSignal, linkId?: string) =>
     dssFetch<EmailPolicyHistory>(
       withQuery(`${POLICY_PATH}/history`, { before, link_id: linkId }),

@@ -117,7 +117,7 @@ test('scopes selective rule editing, preview, and history to the chosen mailbox'
   ).toBeVisible();
 
   // Editor and preview scope to support@example.com.
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();
   await expect(
     page.getByText(/Replace sharing rules for support@example\.com/)
   ).toBeVisible();
@@ -194,6 +194,39 @@ test('a row’s View rules button is named for what it shows', async ({
       page.getByRole('button', { name: `Change sharing for ${mailbox}` })
     ).toHaveCount(0);
   }
+});
+
+test('in Email contribution settings, View rules keeps the read-only page and Change opens the share flow', async ({
+  page,
+}) => {
+  await openFixture(
+    page,
+    { multiInbox: true, selective: true },
+    '?viewOnly=1&changeOpensShare=1',
+    { width: 560, height: 800 }
+  );
+  await page
+    .getByRole('button', { name: 'View rules for alt@example.org' })
+    .click();
+  await expect(
+    page.getByRole('dialog', { name: 'Share your email with CRM' })
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole('button', { name: 'View rules for alt@example.org' })
+  ).toHaveCount(0);
+
+  await openFixture(
+    page,
+    { multiInbox: true, selective: true },
+    '?preSharedSecondary=1&changeOpensShare=1',
+    { width: 560, height: 800 }
+  );
+  await page
+    .getByRole('button', { name: 'Change sharing for alt@example.org' })
+    .click();
+  await expect(
+    page.getByRole('dialog', { name: 'Share your email with CRM' })
+  ).toBeVisible();
 });
 
 test('a row stop’s removal count survives opening the stopped page, and Back while it counts drops the question', async ({
@@ -411,7 +444,7 @@ test('Rewrite looks threads up in the chosen mailbox and validates against it', 
   await page
     .getByRole('button', { name: 'Change sharing for support@example.com' })
     .click();
-  await page.getByRole('button', { name: 'Edit' }).click();
+  await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();
   await page.getByRole('button', { name: 'Rewrite', exact: true }).click();
   const instruction = page.getByRole('textbox', {
     name: 'How should Macro change the rules?',

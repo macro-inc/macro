@@ -1295,18 +1295,51 @@ place without a reload, the view rereads settings and shows it with sharing stil
 member opts in.
 
 When selective contribution is enabled, a single-mailbox overview holds **Change**
-and, while sharing, **Stop sharing my emails**. **Change** opens **Change email
-sharing**, which lists **Selected by rules**, **All eligible email**, and
-**Sharing off**, marks the option in use **Current** without an action button,
-and keeps **Review and opt in** reachable only when switching to all eligible
-email. **Sharing rules** sits below **Your email contribution** and above the
-blocked domains and excluded threads only while sharing is selected by rules;
-in all-mail and off modes it is hidden, and **History** appears in **Your email
-contribution** when history exists (or failed to load).
+and, while sharing, **Stop sharing my emails**. In **Settings > CRM**, **Change**
+opens **Change email sharing**, which lists **Selected by rules**, **All eligible
+email**, and **Sharing off**, marks the option in use **Current** without an
+action button, and keeps **Review and opt in** reachable only when switching to
+all eligible email. **Sharing rules** sits below **Your email contribution** and
+above the blocked domains and excluded threads only while sharing is selected by
+rules, with **Edit** in its header and **Edit JSON**, **History** and **Preview
+counts** under the list; in all-mail and off modes it is hidden, and **History**
+appears in **Your email contribution** when history exists (or failed to load).
+
+With the flag on, the opt-in banner's **Review and opt in** opens **Share your
+email with CRM** instead of the settings dialog: **Share all mail** (preselected;
+the button of that name turns sharing on) or **Choose what to share**, which turns
+the button into **Next**. Its **Review** link closes the dialog and opens Blocked
+domains. In **Email contribution settings** on a company, **Change** (on the
+primary row or a multi-inbox row) opens the same dialog stacked over the settings
+rather than settings pages nested in it; **Cancel** and Escape return to the
+settings. **View rules**, on a mailbox the member can't author rules for, still
+opens the read-only page. **Choose what to share** lists the companies from
+`GET /crm/email-privacy/policy/correspondents`, grouped **You write back and
+forth** (ticked when the picker first opens), **Only they wrote**, **Only you
+wrote** and **Automated and newsletters** (folded), 30 rows and then **Show 20
+more**. A ticked company covers everyone at it, so its people are greyed; untick
+it to pick people. The search field filters the list and adds **More from your
+mail** from Mail's correspondent search (people the member wrote to, including
+people at a listed company beyond the ones its row shows); a typed or
+pasted domain, address, URL, `mailto:` link or `Name <address>` offers **Add …**,
+and a pasted list adds each entry it can and leaves the rest in the field. The
+member's own domain and address, team and personal blocked domains, and a domain
+the server refuses as a rule are marked inline, and **Save and share** stays off
+while the field holds one; a half-typed address is marked on Enter or when focus
+leaves the field. An entry the check couldn't reach stays in the field with
+**Couldn’t check that. Try again.** Saving replaces the policy's domain and
+address rules (`replace_rules` with the pinned policy token) and keeps every other
+rule kind as it was, whatever the current mode. A save refused because sharing
+changed elsewhere shows **Reload**, which rereads the policy and starts the
+picker again. **Edit** in **Sharing rules**, and **Set up rules** or **Edit** on a
+mailbox's **Change email sharing** page, open the picker as **Edit what you
+share** on the saved rules; an unticked saved company reads **Stops sharing your
+threads with them. The company stays in CRM.** Saving from Settings returns to
+the overview.
 In multi-inbox mode, each manageable row holds **Change** (and **Stop sharing**
 while active), omitting the standalone overview rules card and instead showing
 that mailbox's active rules, **History**, and **Preview counts** on its
-per-mailbox **Change email sharing** page (`link_id`-scoped). **Edit**,
+per-mailbox **Change email sharing** page (`link_id`-scoped). **Edit JSON**,
 **Preview counts**, and **History** open separate settings pages, including inside
 the phone settings sheet. Opening these pages never initializes consent.
 **Save and share** validates the JSON first and shows server validation problems,

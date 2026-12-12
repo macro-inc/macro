@@ -65,6 +65,7 @@ import {
   SelectiveOverviewRulesSection,
   SharedInboxesSection,
 } from './email-privacy-mailboxes';
+import { EmailShareDialog } from './email-share-dialog';
 import { removalNotices } from './shared/mailbox-removal';
 
 type PrivacySource = ReturnType<
@@ -548,6 +549,11 @@ type PrivacySettingsProps = {
   renderOverview?: (content: JSX.Element) => JSX.Element;
   /** Keeps the open page and an unsaved rules edit across a remount. */
   place?: SettingsPlace;
+  /**
+   * Change opens the share flow, as in a host dialog, rather than settings
+   * pages nested inside it.
+   */
+  changeOpensShare?: boolean;
 };
 
 type PolicyPlace = { page: EmailPolicyPage; linkId?: string };
@@ -595,6 +601,27 @@ function SelectiveEmailPrivacy(
   );
   const policy = settings.policy;
   const mode = settings.mode;
+  const [share, setShare] = createSignal<{
+    start: 'choice' | 'pick';
+    linkId?: string;
+  }>();
+  // The share flow saves with its own edit; one left open here, even a saved
+  // one, would read that save as a change made elsewhere.
+  const openShare = (start: 'choice' | 'pick', linkId?: string | null) => {
+    settings.release();
+    setShare({ start, linkId: linkId ?? undefined });
+  };
+  // View rules, on a mailbox this member can't author rules for, stays the
+  // read-only page.
+  const canChange = (linkId: string | undefined) =>
+    settings.canAuthor() &&
+    (privacySettings()?.mailboxes.find((item) => item.linkId === linkId)
+      ?.canEnable ??
+      true);
+  const selectMailbox = (linkId: string | undefined, next: EmailPolicyPage) =>
+    next === 'mode' && props.changeOpensShare && canChange(linkId)
+      ? openShare('choice', linkId)
+      : props.onSelectMailbox(linkId, next);
   const go = (next: EmailPolicyPage) => {
     if (settings.state.busy) return;
     if (next === 'all' && mode() === 'all') return;
@@ -663,10 +690,14 @@ function SelectiveEmailPrivacy(
         updatePending={props.source.update.isPending}
         onConnectEmail={props.onConnectEmail}
         onShareAll={shareMailboxAll}
-        onOpenPrimaryMode={() => go('mode')}
+        onOpenPrimaryMode={() =>
+          props.changeOpensShare
+            ? openShare('choice', policy()?.link_id)
+            : go('mode')
+        }
         onOpenHistory={() => go('history')}
         onStopPrimary={stop}
-        onSelectMailbox={props.onSelectMailbox}
+        onSelectMailbox={selectMailbox}
         onStopMailbox={(linkId) => stopMailbox(linkId)}
       />
       <SharedInboxesSection
@@ -676,11 +707,15 @@ function SelectiveEmailPrivacy(
         busy={props.source.update.isPending || settings.state.busy}
         stoppingLinkId={settings.state.stoppingLinkId}
         onToggleConsent={(inbox) => shareMailboxAll(inbox.linkId)}
-        onChange={(linkId) => props.onSelectMailbox(linkId, 'mode')}
+        onChange={(linkId) => selectMailbox(linkId, 'mode')}
         onStop={(linkId) => stopMailbox(linkId, 'admin')}
       />
       <Show when={!multiInbox()}>
-        <SelectiveOverviewRulesSection settings={settings} onGo={go} />
+        <SelectiveOverviewRulesSection
+          settings={settings}
+          onGo={go}
+          onEdit={() => openShare('pick', policy()?.link_id)}
+        />
       </Show>
       <Show when={props.source.query.isPending || props.source.query.isError}>
         <Show
@@ -715,22 +750,34 @@ function SelectiveEmailPrivacy(
     </>
   );
   return (
-    <Show
-      when={props.page === 'overview'}
-      fallback={
-        <EmailPolicyPages
-          settings={settings}
-          page={props.page}
-          go={go}
-          stop={stop}
-          multiInbox={multiInbox()}
-          stoppedBack={props.stoppedBack}
-          checking={props.checking}
-        />
-      }
-    >
-      {props.renderOverview ? props.renderOverview(overview()) : overview()}
-    </Show>
+    <>
+      <Show
+        when={props.page === 'overview'}
+        fallback={
+          <EmailPolicyPages
+            settings={settings}
+            page={props.page}
+            go={go}
+            stop={stop}
+            multiInbox={multiInbox()}
+            stoppedBack={props.stoppedBack}
+            checking={props.checking}
+            onPick={() => openShare('pick', policy()?.link_id)}
+          />
+        }
+      >
+        {props.renderOverview ? props.renderOverview(overview()) : overview()}
+      </Show>
+      <EmailShareDialog
+        open={!!share()}
+        onOpenChange={(open) => {
+          if (!open) setShare(undefined);
+        }}
+        start={share()?.start ?? 'pick'}
+        linkId={share()?.linkId}
+        onDone={() => go('overview')}
+      />
+    </>
   );
 }
 
@@ -960,6 +1007,7 @@ export function CrmEmailOptInBanner(props: {
   children: JSX.Element;
 }) {
   const context = useCrmContext();
+  const selective = useFeatureFlag(enableCrmSelectiveEmailContribution);
   const enabled = createMemo(() => props.enabled);
   const [open, setOpen] = createSignal(false);
   const source = createMemo(() => {
@@ -986,7 +1034,18 @@ export function CrmEmailOptInBanner(props: {
           </div>
         </Show>
         <Show when={enabled()}>
-          <CrmEmailPrivacyDialog open={open()} onOpenChange={setOpen} />
+          <Show
+            when={selective().enabled}
+            fallback={
+              <CrmEmailPrivacyDialog open={open()} onOpenChange={setOpen} />
+            }
+          >
+            <EmailShareDialog
+              open={open()}
+              onOpenChange={setOpen}
+              start="choice"
+            />
+          </Show>
         </Show>
       </Suspense>
       <div class="relative flex min-h-0 min-w-0 flex-1 flex-col touch:[[data-crm-opt-in-banner]~&]:[--safe-top:0px]">
@@ -1039,6 +1098,7 @@ export function CrmEmailPrivacyDialog(props: {
                   onConnectEmail={() => props.onOpenChange(false)}
                   onOpenThread={() => props.onOpenChange(false)}
                   onOpenCompany={() => props.onOpenChange(false)}
+                  changeOpensShare
                 />
               </SettingsSections>
             </Panel.Body>

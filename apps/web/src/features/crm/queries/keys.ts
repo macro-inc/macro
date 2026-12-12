@@ -11,6 +11,7 @@ export const crmKeys = createQueryKeys('crm', {
     revision,
   ],
   emailPolicyPreview: (scope: string | undefined) => [scope],
+  emailPolicyCorrespondents: (scope: string | undefined) => [scope],
   emailPrivacy: (teamId: string | undefined, userId: string | undefined) => [
     teamId,
     userId,

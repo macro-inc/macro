@@ -255,6 +255,27 @@ export function createEmailPolicySettings(
     });
   }
 
+  /**
+   * Ends this editor's edit, saved or not, before another editor of the same
+   * policy writes, so that write isn't read here as a change made elsewhere.
+   */
+  function release() {
+    if (!current() || state.busy) return;
+    discarded += 1;
+    setState({
+      editing: false,
+      draft: '',
+      token: undefined,
+      saved: false,
+      rewriting: false,
+      conflict: false,
+      error: undefined,
+      validation: undefined,
+      canonicalized: false,
+      reviewed: undefined,
+    });
+  }
+
   function edit(draft: string) {
     if (!current() || state.busy || state.rewriting) return;
     setState({
@@ -691,6 +712,7 @@ export function createEmailPolicySettings(
     stale,
     beginEdit,
     discardEdit,
+    release,
     edit,
     save,
     rewrite,

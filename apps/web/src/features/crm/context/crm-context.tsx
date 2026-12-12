@@ -197,7 +197,10 @@ export type CrmContext = {
     id: string;
   }): Promise<RecordPrivacyAnswer>;
 
-  feedback: { success(message: string): void; failure(message: string): void };
+  feedback: {
+    success(message: string, options?: { subtext?: string }): void;
+    failure(message: string): void;
+  };
   /** `pageSize` threads a page; a preview asks for only what it shows. */
   createCompanyEmails(
     record: Accessor<CompanyRecordScope | undefined>,

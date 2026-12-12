@@ -601,11 +601,14 @@ const bannerText = (page: Page) =>
   page.getByText('Your emails aren’t contributing to CRM.', { exact: true });
 const reviewButton = (page: Page) =>
   page.getByRole('button', { name: 'Review and opt in', exact: true });
-const reviewTitle = (page: Page) =>
-  page.getByRole('heading', {
-    name: 'Contribute your emails to CRM',
-    exact: true,
-  });
+const shareTitle = (page: Page) =>
+  page.getByRole('heading', { name: 'Share your email with CRM', exact: true });
+const shareAllCard = (page: Page) =>
+  page.getByRole('radio', { name: /^Share all mail/ });
+const chooseCardLabel = (page: Page) =>
+  page.locator('label').filter({ hasText: /^Choose what to share/ });
+const shareDialog = (page: Page) =>
+  page.getByRole('dialog', { name: 'Share your email with CRM' });
 
 test.describe('opt-in banner on a phone', () => {
   test.use({
@@ -643,10 +646,10 @@ test.describe('opt-in banner on a phone', () => {
       expect(row.y).toBeGreaterThanOrEqual(tabs.y + tabs.height);
 
       await review.tap();
-      await expect(reviewTitle(page)).toBeFocused();
+      await expect(shareDialog(page)).toBeFocused();
       await settled(page);
       await page.keyboard.press('Escape');
-      await expect(reviewTitle(page)).toHaveCount(0);
+      await expect(shareTitle(page)).toHaveCount(0);
       await expect(review).toBeFocused();
     });
   }
@@ -735,8 +738,496 @@ test('desktop opt-in banner stays one compact row and opens the review from the 
 
   await review.focus();
   await page.keyboard.press('Enter');
-  await expect(reviewTitle(page)).toBeFocused();
+  await expect(shareTitle(page)).toBeVisible();
+  await expect(shareAllCard(page)).toBeFocused();
   await page.keyboard.press('Escape');
-  await expect(reviewTitle(page)).toHaveCount(0);
+  await expect(shareTitle(page)).toHaveCount(0);
   await expect(review).toBeFocused();
+});
+
+const fixtureState = (page: Page) => page.locator('[data-fixture-state]');
+const savedRules = async (page: Page) =>
+  JSON.parse((await fixtureState(page).getAttribute('data-rules')) ?? 'null');
+const shareField = (page: Page) =>
+  page.getByRole('textbox', {
+    name: 'Search or add a company or person',
+    exact: true,
+  });
+
+async function openPicker(page: Page, query = '') {
+  await page.goto(`${fixture}?view=banner&mode=off${query}`);
+  await reviewButton(page).click();
+  await chooseCardLabel(page).click();
+  await page.getByRole('button', { name: 'Next', exact: true }).click();
+  const picker = page.getByRole('dialog', { name: 'Choose what to share' });
+  await expect(picker).toBeVisible();
+  return picker;
+}
+
+test.describe('share flow', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('Share all mail turns sharing on from step one', async ({ page }) => {
+    await page.goto(`${fixture}?view=banner&mode=off`);
+    await reviewButton(page).click();
+    await expect(shareAllCard(page)).toBeChecked();
+    await page
+      .getByRole('button', { name: 'Share all mail', exact: true })
+      .click();
+    await expect(shareTitle(page)).toHaveCount(0);
+    await expect(fixtureState(page)).toHaveAttribute('data-mode', 'all');
+  });
+
+  test('choosing what to share ticks companies you write back and forth with and saves them as domain rules', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    await expect(shareField(page)).toBeFocused();
+    await expect(
+      picker.getByRole('checkbox', { name: 'You write back and forth · 2' })
+    ).toBeChecked();
+    for (const group of [
+      'Only they wrote · 1',
+      'Only you wrote · 1',
+      'Automated and newsletters · 1',
+    ]) {
+      await expect(
+        picker.getByRole('checkbox', { name: group, exact: true })
+      ).not.toBeChecked();
+    }
+    await expect(picker.getByText('news.example', { exact: true })).toHaveCount(
+      0
+    );
+    await expect(
+      picker.getByText('2 companies selected', { exact: true })
+    ).toBeVisible();
+
+    await picker.getByText('initech.example', { exact: true }).click();
+    await expect(
+      picker.getByText('3 companies selected', { exact: true })
+    ).toBeVisible();
+    await picker.getByRole('button', { name: 'Save and share' }).click();
+
+    await expect(picker).toHaveCount(0);
+    expect(await savedRules(page)).toEqual({
+      schema_version: 1,
+      include: [
+        { kind: 'domain', domain: 'acme.example' },
+        { kind: 'domain', domain: 'globex.example' },
+        { kind: 'domain', domain: 'initech.example' },
+      ],
+    });
+    await expect(fixtureState(page)).toHaveAttribute(
+      'data-feedback-success',
+      'Sharing started / 3 companies will appear in CRM in a few minutes.'
+    );
+  });
+
+  test('a ticked company covers its people until it is unticked', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    await picker
+      .getByRole('button', { name: 'People at acme.example' })
+      .click();
+    await expect(
+      picker.getByText(
+        'Everyone at acme.example is included. Untick the company to pick people.'
+      )
+    ).toBeVisible();
+    const priya = picker.getByRole('checkbox', { name: /^Priya Shah/ });
+    await expect(priya).toBeChecked();
+    await expect(priya).toBeDisabled();
+
+    await picker.getByText('acme.example', { exact: true }).click();
+    await expect(priya).toBeEnabled();
+    await picker
+      .locator('label')
+      .filter({ hasText: /^Priya Shah/ })
+      .click();
+    await expect(
+      picker.getByText('1 company and 1 person selected', { exact: true })
+    ).toBeVisible();
+  });
+
+  test('the field marks what it cannot add, keeps Save off, and adds a company with no mail yet', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    const field = shareField(page);
+    const save = picker.getByRole('button', { name: 'Save and share' });
+
+    await field.fill('ana@');
+    await expect(field).not.toHaveAttribute('aria-invalid', 'true');
+    await expect(picker.getByRole('alert')).toHaveCount(0);
+    await field.press('Enter');
+    await expect(field).toHaveAttribute('aria-invalid', 'true');
+    await expect(picker.getByRole('alert')).toHaveText(
+      'Enter a full address, like name@example.com'
+    );
+    await expect(save).toBeDisabled();
+    await field.press('k');
+    await expect(picker.getByRole('alert')).toHaveCount(0);
+    await expect(save).toBeEnabled();
+
+    for (const [entry, message] of [
+      [
+        'https://www.example.com/team',
+        'example.com is your own company. Colleagues stay out of CRM.',
+      ],
+      [
+        'private.example',
+        'You block private.example, so its threads are never shared.',
+      ],
+      [
+        'gmail.com',
+        'gmail.com isn’t a company’s domain. Add a person’s address instead.',
+      ],
+      ['offline.example', 'Couldn’t check that. Try again.'],
+      ['busy.example', 'Couldn’t check that. Try again.'],
+    ] as const) {
+      await field.fill(entry);
+      await field.press('Enter');
+      await expect(picker.getByRole('alert')).toHaveText(message);
+      await expect(field).toHaveValue(entry);
+      await expect(save).toBeDisabled();
+    }
+
+    await field.fill('harborline.example');
+    await expect(
+      picker.getByRole('button', { name: /^Add harborline\.example/ })
+    ).toBeVisible();
+    await field.press('Enter');
+    await expect(field).toHaveValue('');
+    await expect(
+      picker.getByRole('checkbox', { name: 'Added · 1', exact: true })
+    ).toBeChecked();
+    await expect(
+      picker.getByText('3 companies selected', { exact: true })
+    ).toBeVisible();
+    await expect(save).toBeEnabled();
+
+    await field.fill('half typed');
+    await field.press('Escape');
+    await expect(field).toHaveValue('');
+    await expect(picker).toBeVisible();
+    await field.press('Escape');
+    await expect(picker).toHaveCount(0);
+  });
+
+  test('a pasted list adds each address and leaves the entry it cannot read', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    const field = shareField(page);
+    await field.focus();
+    await field.evaluate((input) => {
+      const data = new DataTransfer();
+      data.setData(
+        'text/plain',
+        'Dana Diaz <dana@delta.example>, bad@, mailto:lee@harbor.example'
+      );
+      input.dispatchEvent(
+        new ClipboardEvent('paste', {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    });
+    await expect(field).toHaveValue('bad@');
+    await expect(picker.getByRole('alert')).toHaveText(
+      'Enter a full address, like name@example.com'
+    );
+    await expect(
+      picker.getByRole('button', { name: 'Save and share' })
+    ).toBeDisabled();
+    await field.fill('');
+    await expect(
+      picker.getByRole('checkbox', { name: 'Added · 2', exact: true })
+    ).toHaveJSProperty('indeterminate', true);
+    await expect(
+      picker.getByText('2 companies and 2 people selected', { exact: true })
+    ).toBeVisible();
+  });
+
+  test('a paste keeps a quoted name with a comma and what was already typed', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    const field = shareField(page);
+    await field.fill('zed@kestrel.example');
+    await field.evaluate((input) => {
+      const data = new DataTransfer();
+      data.setData(
+        'text/plain',
+        '"Lee, Ana" <ana@harbor.example>; lee@harbor.example'
+      );
+      input.dispatchEvent(
+        new ClipboardEvent('paste', {
+          clipboardData: data,
+          bubbles: true,
+          cancelable: true,
+        })
+      );
+    });
+    await expect(field).toHaveValue('');
+    await expect(
+      picker.getByText('2 companies and 3 people selected', { exact: true })
+    ).toBeVisible();
+  });
+
+  test('picking a search result while an address is half typed leaves Save on', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    const field = shareField(page);
+    await field.fill('ivy@');
+    await picker
+      .getByRole('button', { name: 'People at initech.example' })
+      .click();
+    await picker
+      .locator('label')
+      .filter({ hasText: /^Ivy Ito/ })
+      .click();
+    await expect(
+      picker.getByRole('checkbox', { name: /^Ivy Ito/ })
+    ).toBeChecked();
+    await expect(picker.getByRole('alert')).toHaveCount(0);
+    await expect(
+      picker.getByRole('button', { name: 'Save and share' })
+    ).toBeEnabled();
+  });
+
+  test('mail search finds people at a listed company beyond the ones it shows', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    const field = shareField(page);
+    await field.fill('ivy');
+    await expect(picker.getByText('More from your mail')).toBeVisible();
+    await picker
+      .getByRole('button', { name: 'People at initech.example' })
+      .click();
+    await picker
+      .locator('label')
+      .filter({ hasText: /^Ivy Ito/ })
+      .click();
+    await expect(
+      picker.getByRole('checkbox', { name: /^Ivy Ito/ })
+    ).toBeChecked();
+    await field.fill('');
+    await expect(
+      picker.getByText('2 companies and 1 person selected', { exact: true })
+    ).toBeVisible();
+    await picker.getByRole('button', { name: 'Save and share' }).click();
+    await expect(picker).toHaveCount(0);
+    expect((await savedRules(page)).include).toContainEqual({
+      kind: 'address',
+      address: 'ivy@initech.example',
+    });
+  });
+
+  test('a save refused because sharing changed offers Reload, which starts the picker again', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page, '&conflict=1');
+    await picker.getByText('initech.example', { exact: true }).click();
+    const save = picker.getByRole('button', { name: 'Save and share' });
+    await save.click();
+    await expect(picker.getByRole('alert')).toContainText(
+      'Sharing changed since you opened this'
+    );
+    await expect(save).toBeDisabled();
+    await picker.getByRole('button', { name: 'Reload', exact: true }).click();
+    await expect(picker.getByRole('alert')).toHaveCount(0);
+    await expect(
+      picker.getByText('2 companies selected', { exact: true })
+    ).toBeVisible();
+    await save.click();
+    await expect(picker).toHaveCount(0);
+    expect((await savedRules(page)).include).toHaveLength(2);
+  });
+
+  test('search lists matches in your list and people from your mail', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    const field = shareField(page);
+    await field.fill('priya');
+    await expect(picker.getByText('In your list')).toBeVisible();
+    await expect(
+      picker.getByText('acme.example', { exact: true })
+    ).toBeVisible();
+    await expect(
+      picker.getByText('globex.example', { exact: true })
+    ).toHaveCount(0);
+
+    await field.fill('dana');
+    await expect(picker.getByText('More from your mail')).toBeVisible();
+    await picker.getByText('delta.example', { exact: true }).click();
+    await field.fill('');
+    await expect(
+      picker.getByRole('checkbox', { name: /^delta\.example/ })
+    ).toBeChecked();
+    await expect(
+      picker.getByText('3 companies selected', { exact: true })
+    ).toBeVisible();
+  });
+
+  test('a failed read offers Try again and a long list shows 30 rows at a time', async ({
+    page,
+  }) => {
+    let picker = await openPicker(page, '&correspondents=error');
+    await expect(
+      picker.getByText('Couldn’t read your recent mail.')
+    ).toBeVisible();
+    await expect(
+      picker.getByRole('button', { name: 'Save and share' })
+    ).toBeDisabled();
+    await picker.getByRole('button', { name: 'Try again' }).click();
+    await expect(
+      picker.getByText('2 companies selected', { exact: true })
+    ).toBeVisible();
+
+    picker = await openPicker(page, '&correspondents=many');
+    const rows = picker.getByRole('checkbox', { name: /^firm\d+\.example/ });
+    await expect(rows).toHaveCount(30);
+    await picker.getByRole('button', { name: 'Show 15 more' }).click();
+    await expect(rows).toHaveCount(45);
+  });
+
+  test('Settings opens the picker on the saved rules, and unticking one says what stops', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?mode=rules`);
+    await expect(
+      page.getByText(
+        'Only these become companies and people in CRM. Threads with them are shared whole.'
+      )
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Edit JSON', exact: true })
+    ).toBeVisible();
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+
+    const picker = page.getByRole('dialog', { name: 'Edit what you share' });
+    await expect(
+      picker.getByRole('checkbox', { name: /^acme\.example/ })
+    ).toBeChecked();
+    await expect(
+      picker.getByRole('checkbox', { name: /^partner\.example/ })
+    ).toHaveJSProperty('indeterminate', true);
+    const save = picker.getByRole('button', { name: 'Save', exact: true });
+    await expect(save).toBeDisabled();
+
+    await picker.getByText('acme.example', { exact: true }).click();
+    await expect(
+      picker.getByText(
+        'Stops sharing your threads with them. The company stays in CRM.'
+      )
+    ).toBeVisible();
+    await save.click();
+
+    await expect(picker).toHaveCount(0);
+    expect(await savedRules(page)).toEqual({
+      schema_version: 1,
+      include: [{ kind: 'address', address: 'alex@partner.example' }],
+    });
+    await expect(fixtureState(page)).toHaveAttribute(
+      'data-feedback-success',
+      'Sharing updated'
+    );
+  });
+
+  test('a save in the rules editor and then one in the picker is not read as a change made elsewhere', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?mode=rules`);
+    await page.getByRole('button', { name: 'Edit JSON', exact: true }).click();
+    await page
+      .getByRole('textbox', { name: 'Sharing rules JSON' })
+      .fill(
+        '{"schema_version": 1, "include": [{"kind": "domain", "domain": "acme.example"}]}'
+      );
+    await page
+      .getByRole('button', { name: 'Save and share', exact: true })
+      .click();
+    await expect
+      .poll(async () => (await savedRules(page)).include)
+      .toEqual([{ kind: 'domain', domain: 'acme.example' }]);
+    await page.getByRole('button', { name: 'CRM', exact: true }).click();
+
+    await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Edit what you share' });
+    await picker.getByText('globex.example', { exact: true }).click();
+    await picker.getByRole('button', { name: 'Save', exact: true }).click();
+    await expect(picker).toHaveCount(0);
+    expect((await savedRules(page)).include).toHaveLength(2);
+    await expect(
+      page.getByText('Sharing changed since you opened this')
+    ).toHaveCount(0);
+  });
+
+  test('Change in Email contribution settings opens the share flow instead of nested settings pages', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?mode=all&section=1`);
+    await page
+      .getByRole('button', { name: 'Email contribution settings' })
+      .click();
+    const settingsTitle = page.getByRole('heading', {
+      name: 'Contribute your emails to CRM',
+    });
+    await expect(settingsTitle).toBeVisible();
+    await page.getByRole('button', { name: 'Change', exact: true }).click();
+
+    await expect(shareDialog(page)).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'Change email sharing' })
+    ).toHaveCount(0);
+    await expect(shareAllCard(page)).toBeChecked();
+    await expect(
+      page.getByRole('button', { name: 'Share all mail', exact: true })
+    ).toBeDisabled();
+
+    await page.getByRole('button', { name: 'Cancel', exact: true }).click();
+    await expect(settingsTitle).toBeVisible();
+    await expect(shareTitle(page)).toHaveCount(0);
+  });
+});
+
+test.describe('share flow on a phone', () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    viewport: { width: 390, height: 844 },
+  });
+
+  test('the picker fits the screen with its buttons in reach', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?view=banner&mode=off&touch=1`);
+    await reviewButton(page).tap();
+    await chooseCardLabel(page).tap();
+    await page.getByRole('button', { name: 'Next', exact: true }).tap();
+    const picker = page.getByRole('dialog', { name: 'Choose what to share' });
+    await expect(picker).toBeVisible();
+    await settled(page);
+
+    const save = picker.getByRole('button', { name: 'Save and share' });
+    const saveBox = await box(save);
+    expect(saveBox.y + saveBox.height).toBeLessThanOrEqual(844);
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth)
+    ).toBeLessThanOrEqual(390);
+
+    await picker.getByText('initech.example', { exact: true }).tap();
+    await expect(
+      picker.getByText('3 companies selected', { exact: true })
+    ).toBeVisible();
+    await save.tap();
+    await expect(picker).toHaveCount(0);
+    await expect(fixtureState(page)).toHaveAttribute('data-mode', 'selected');
+  });
 });

@@ -50,6 +50,8 @@ type PageProps = {
   stoppedBack?: (element: HTMLButtonElement) => void;
   /** The stopped page is counting what only this mailbox added. */
   checking?: boolean;
+  /** Opens the picker for choosing what this mailbox shares. */
+  onPick?: () => void;
 };
 
 function policyStatusLabel(
@@ -528,7 +530,9 @@ function ModePage(props: PageProps) {
                     variant="secondary"
                     size="sm"
                     disabled={state.busy || !props.settings.policy()?.token}
-                    onClick={() => props.go('editor')}
+                    onClick={() =>
+                      props.onPick ? props.onPick() : props.go('editor')
+                    }
                   >
                     {t('crm.policySetup')}
                   </Button>
@@ -593,14 +597,28 @@ function ModePage(props: PageProps) {
                 props.settings.canAuthor() && props.settings.policy()?.rules
               }
             >
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={state.busy}
-                onClick={() => props.go('editor')}
-              >
-                {t('crm.policyEdit')}
-              </Button>
+              <div class="flex gap-2">
+                <Show when={props.onPick}>
+                  {(pick) => (
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      disabled={state.busy}
+                      onClick={() => pick()()}
+                    >
+                      {t('crm.shareEditRules')}
+                    </Button>
+                  )}
+                </Show>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  disabled={state.busy}
+                  onClick={() => props.go('editor')}
+                >
+                  {t('crm.policyEdit')}
+                </Button>
+              </div>
             </Show>
           }
         >
@@ -613,7 +631,7 @@ function ModePage(props: PageProps) {
             {(rules) => (
               <>
                 <p class="text-sm text-ink-muted">
-                  {t('crm.policyRuleDescription')}
+                  {t('crm.shareRuleDescription')}
                 </p>
                 <EmailPolicyRules
                   rules={rules()}
