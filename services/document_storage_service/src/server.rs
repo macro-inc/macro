@@ -2378,22 +2378,25 @@ async fn run_server() -> anyhow::Result<()> {
 
     // A name typed after a search operator names the people `contactsNamedBy`
     // would, by the same per-viewer reads, run on the replica search reads.
+    // The adapter keeps each answer for a minute.
     let search_people_names: Arc<dyn search_service_core::operator_names::SearchPeopleNames> =
-        Arc::new(search_service_outbound::people_names::ContactsPeopleNames(
-            Arc::new(contacts_core::list_reads::FlaggedContactReads::new(
-                Arc::new(contacts_core::service::ContactsDomainService {
-                    repository: contacts_outbound::repository::DbContactsRepository::new(
+        Arc::new(
+            search_service_outbound::people_names::ContactsPeopleNames::new(Arc::new(
+                contacts_core::list_reads::FlaggedContactReads::new(
+                    Arc::new(contacts_core::service::ContactsDomainService {
+                        repository: contacts_outbound::repository::DbContactsRepository::new(
+                            readonly_db.clone(),
+                        ),
+                        notifier: None::<contacts_outbound::gateway::ConnectionGatewayNotifier>,
+                    }),
+                    Arc::new(contacts_outbound::repository::DbContactsRepository::new(
                         readonly_db.clone(),
-                    ),
-                    notifier: None::<contacts_outbound::gateway::ConnectionGatewayNotifier>,
-                }),
-                Arc::new(contacts_outbound::repository::DbContactsRepository::new(
-                    readonly_db.clone(),
-                )),
-                contacts_core::list_reads::ContactListReads::new(flags.clone())
-                    .with_refresh(flag_refresh),
+                    )),
+                    contacts_core::list_reads::ContactListReads::new(flags.clone())
+                        .with_refresh(flag_refresh),
+                ),
             )),
-        ));
+        );
 
     // Directory refreshes follow contacts_invalidation immediately after writes.
     // Keep membership, lists and names on the primary, matching the legacy
