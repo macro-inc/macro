@@ -27,15 +27,16 @@ pub struct SearchExtractorMessage {
 impl<'a> From<&'a BackfillSearchDocumentInformation> for SearchExtractorMessage {
     fn from(value: &'a BackfillSearchDocumentInformation) -> Self {
         match value.file_type {
-            FileType::Docx => {
-                SearchExtractorMessage {
-                    user_id: value.owner.clone(),
-                    document_id: value.document_id.clone(),
-                    file_type: FileType::Pdf, // Explicitly override the file type to pdf since we are looking for the converted file
-                    document_version_id: Some(CONVERTED_DOCUMENT_FILE_NAME.to_string()),
-                    index_override: None,
-                }
-            }
+            // A Word document is indexed from its converted PDF, or from its
+            // live copy when it has one: the message the conversion's upload
+            // sends.
+            FileType::Docx => SearchExtractorMessage {
+                user_id: value.owner.clone(),
+                document_id: value.document_id.clone(),
+                file_type: FileType::Docx,
+                document_version_id: Some(CONVERTED_DOCUMENT_FILE_NAME.to_string()),
+                index_override: None,
+            },
             _ => SearchExtractorMessage {
                 user_id: value.owner.clone(),
                 document_id: value.document_id.clone(),

@@ -466,7 +466,6 @@ async fn repair_unindexed_pdf(
 
 /// Processes a message for a standard document and reads the updated contents from s3 and updates
 /// the document in opensearch.
-#[tracing::instrument(skip(opensearch_client, db, s3_client, document_storage_bucket, live_word, search_extractor_message), fields(document_id=search_extractor_message.document_id, file_type=?search_extractor_message.file_type))]
 pub async fn update_search_with_raw_document(
     opensearch_client: &OpensearchClient,
     db: &sqlx::Pool<sqlx::Postgres>,
@@ -474,6 +473,36 @@ pub async fn update_search_with_raw_document(
     document_storage_bucket: &str,
     live_word: &LiveWordReader,
     search_extractor_message: &SearchExtractorMessage,
+) -> anyhow::Result<()> {
+    index_stored_document(
+        opensearch_client,
+        db,
+        s3_client,
+        document_storage_bucket,
+        live_word,
+        search_extractor_message,
+        MissingFile::IndexByName,
+    )
+    .await
+}
+
+/// What a full index does when the document's stored file is gone.
+enum MissingFile {
+    /// Index the document by name.
+    IndexByName,
+    /// Fail with this error: the stored file was only a fallback after it.
+    Fail(anyhow::Error),
+}
+
+#[tracing::instrument(name = "update_search_with_raw_document", skip(opensearch_client, db, s3_client, document_storage_bucket, live_word, search_extractor_message, missing_file), fields(document_id=search_extractor_message.document_id, file_type=?search_extractor_message.file_type, outcome = Empty))]
+async fn index_stored_document(
+    opensearch_client: &OpensearchClient,
+    db: &sqlx::Pool<sqlx::Postgres>,
+    s3_client: &s3_client::S3,
+    document_storage_bucket: &str,
+    live_word: &LiveWordReader,
+    search_extractor_message: &SearchExtractorMessage,
+    missing_file: MissingFile,
 ) -> anyhow::Result<()> {
     if should_index_parent_only(&search_extractor_message.file_type) {
         return update_search_with_parent_only_document(
@@ -579,10 +608,30 @@ pub async fn update_search_with_raw_document(
         return Ok(());
     };
 
-    let content = s3_client
-        .get(document_storage_bucket, &key)
+    // A document whose stored file is gone (a Word document whose conversion
+    // never wrote its PDF) is indexed by name, as the app lists it: a retry
+    // cannot bring the file back, so failing would only dead-letter it. Its
+    // chunks stay, as for an empty file.
+    let Some(content) = s3_client
+        .get_if_present(document_storage_bucket, &key)
         .await
-        .context("unable to get file")?;
+        .context("unable to get file")?
+    else {
+        tracing::Span::current().record("outcome", "file_missing");
+        if let MissingFile::Fail(error) = missing_file {
+            return Err(error);
+        }
+        tracing::warn!(
+            document_id = %search_extractor_message.document_id,
+            "the stored file is missing, indexing the document by name only"
+        );
+        return update_search_with_parent_only_document(
+            opensearch_client,
+            db,
+            search_extractor_message,
+        )
+        .await;
+    };
 
     // Handle empty content for things like new markdown/canvas files: index
     // the document by name only, so it is findable and its next edit finds a
@@ -959,27 +1008,32 @@ pub async fn update_search_with_sync_document(
     let result = match lexical_client.parse_markdown(document_id).await {
         Ok(result) => result,
         Err(e) => {
-            if sync_holds_no_copy(&e) {
+            let missing_file = if sync_holds_no_copy(&e) {
                 tracing::info!(
                     "the sync service holds no copy of the document; indexing its stored content"
                 );
+                MissingFile::IndexByName
             } else if search_extractor_message.index_override.is_some() {
                 // A rebuild into a new index would leave the document out of
                 // it, which is worse than content that may be older.
                 tracing::warn!(error=?e, "failed to parse markdown with lexical; indexing the stored content into the rebuild");
+                // Without a stored file the parse is retried, not written
+                // into the rebuild by name.
+                MissingFile::Fail(e.context("failed to parse markdown with lexical"))
             } else {
                 // The stored content can be older than the edit being
                 // indexed, so a failed parse fails the event instead.
                 return Err(e.context("failed to parse markdown with lexical"));
-            }
+            };
             // call DSS as fallback if lexical/sync service fails
-            update_search_with_raw_document(
+            index_stored_document(
                 opensearch_client,
                 db,
                 s3_client,
                 document_storage_bucket,
                 live_word,
                 search_extractor_message,
+                missing_file,
             )
             .await?;
             return Ok(());

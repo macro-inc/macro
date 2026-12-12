@@ -252,3 +252,27 @@ fn carries_the_index_override() {
         other => panic!("unexpected message: {other:?}"),
     }
 }
+
+/// A Word document is queued as its conversion's upload announces it, so its
+/// full index reads the live copy first, then the converted PDF.
+#[test]
+fn a_word_document_is_queued_as_its_conversion_upload_names_it() {
+    let document = BackfillSearchDocumentInformation {
+        document_id: "docx-1".to_owned(),
+        document_version_id: 62,
+        owner: "macro|owner@example.com".to_owned(),
+        file_type: FileType::Docx,
+        updated_at: None,
+    };
+
+    match full_index_message(&document, None) {
+        SearchQueueMessage::ExtractDocumentText(message) => {
+            assert_eq!(message.file_type, FileType::Docx);
+            assert_eq!(
+                message.document_version_id.as_deref(),
+                Some(s3_key::CONVERTED_DOCUMENT_FILE_NAME)
+            );
+        }
+        other => panic!("unexpected message: {other:?}"),
+    }
+}

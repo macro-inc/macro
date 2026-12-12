@@ -443,6 +443,23 @@ and never opened, whose sync service holds no copy) or content with no text.
 The repair then converges: the next edit finds the parent and queues nothing.
 An empty stored file leaves any chunks in place, since a document edited in
 the app keeps its body in the sync service, not in that file.
+A full index whose stored file is gone (S3 answers `NoSuchKey`: a Word document
+whose conversion never wrote `converted.pdf`, or an older file missing from
+the bucket) indexes the document by name the same way, keeps its chunks, and
+records `outcome` `file_missing` on its `update_search_with_raw_document`
+span, with a warning that names no key; any other storage error still fails
+the event. A rebuild that reads the stored file only because lexical failed
+fails with lexical's error instead, so the parse is retried. S3 answers
+`NoSuchKey` only to a reader that may list the bucket; the document buckets'
+policies grant the search role `s3:ListBucket` (outside Pulumi), and without
+it a missing file reads as `AccessDenied` and fails the event as before. A
+file written later
+(a Word document's conversion re-run) sends its own upload event, which
+indexes its content over the name-only parent. The key it reads is the
+one the app serves: a PDF's first version, a Word document's live copy or
+else its converted PDF, any other file's latest version. The documents
+backfill and this job queue a Word document as its conversion's upload does
+(file type `docx`, version `converted`), so the live copy is read first.
 Each repair is a `search.document_repair` span with `trigger` (`rename`,
 `property_edit`, `new_pdf_version`) and `outcome`. A repair that fails (a
 refused message, an index that cannot answer) logs a warning and records its

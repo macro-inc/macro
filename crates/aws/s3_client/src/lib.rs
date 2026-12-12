@@ -49,6 +49,13 @@ impl S3 {
         get::get(&self.inner, bucket, key).await
     }
 
+    /// Retrieves the provided key from the bucket, or `None` when the bucket
+    /// holds no such key.
+    #[tracing::instrument(skip(self, key))]
+    pub async fn get_if_present(&self, bucket: &str, key: &str) -> anyhow::Result<Option<Vec<u8>>> {
+        get::get_if_present(&self.inner, bucket, key).await
+    }
+
     /// Gets a presigned url for the provided key.
     #[tracing::instrument(skip(self))]
     pub async fn get_presigned_url(
