@@ -88,7 +88,16 @@ function RecordPrivacyMenu(props: {
     on(
       kind,
       (current) => {
-        if (current !== 'loading' && content && !isModality('touch'))
+        // Try again's row leaves as its read starts and would drop focus to
+        // the page; the menu holds it, as on an open that starts loading.
+        if (current === 'loading') {
+          if (
+            props.controller.open() &&
+            content?.isConnected &&
+            !content.contains(document.activeElement)
+          )
+            content.focus({ preventScroll: true });
+        } else if (content && !isModality('touch'))
           highlightFirstMenuItemOnOpen(content);
       },
       { defer: true }

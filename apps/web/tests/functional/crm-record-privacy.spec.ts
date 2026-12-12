@@ -290,6 +290,40 @@ test('a read that fails on a later open asks to try again instead of showing the
   await expect(justMe).not.toHaveAttribute('aria-disabled', 'true');
 });
 
+test('keyboard: Try again keeps focus in the menu while it reads again', async ({
+  page,
+}) => {
+  await openRecord(page, { extra: { privacyRead: 'held' } });
+  await page.evaluate(() =>
+    Reflect.get(window, 'answerPrivacyReads')({ fail: true })
+  );
+  const menu = page.getByRole('menu', { name: 'Who can see this' });
+  const retry = menu.getByRole('menuitem', {
+    name: 'Couldn’t load. Try again',
+  });
+  const loading = menu.getByLabel('Loading who can see this');
+  const finishRead = () =>
+    page.evaluate(() => Reflect.get(window, 'finishPrivacyRead')());
+  await control(page).focus();
+  await page.keyboard.press('Enter');
+  await expect(loading).toBeVisible();
+  await finishRead();
+  await expect(retry).toBeFocused();
+
+  await page.evaluate(() =>
+    Reflect.get(window, 'answerPrivacyReads')({ eligibility: 'eligible' })
+  );
+  await page.keyboard.press('Enter');
+  await expect(loading).toBeVisible();
+  await expect(menu).toBeFocused();
+  await finishRead();
+  await expect(menu.getByRole('menuitemradio', { name: 'Team' })).toBeFocused();
+  await page.keyboard.press('ArrowDown');
+  await expect(
+    menu.getByRole('menuitemradio', { name: 'Just me' })
+  ).toBeFocused();
+});
+
 test('a person under a private company says Just me, and their company decides', async ({
   page,
 }) => {
