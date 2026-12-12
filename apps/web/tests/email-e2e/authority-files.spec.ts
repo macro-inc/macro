@@ -3,7 +3,6 @@ import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
 import { fileIntoDrive } from './harness/ways-faults';
 
-const team = '00000000-0000-4000-8000-000000000001';
 const file = {
   filename: 'notes.txt',
   mimeType: 'text/plain',
@@ -29,10 +28,22 @@ for (const mobile of [false, true]) {
       mailbox,
     }) => {
       await loadAppSteadily(page);
-      let allowed = true;
-      await page.route('**/dss/crm/member-access', (route) =>
-        route.fulfill({ json: { allowed, team_id: team } })
-      );
+      // The page starts under a cache mirror another account left, so the
+      // cache owner's first report retires that account's session.
+      await page.addInitScript(() => {
+        if (localStorage.getItem('graphql-cache:scope')) return;
+        const scope = crypto.randomUUID();
+        localStorage.setItem('graphql-cache:scope', scope);
+        localStorage.setItem(
+          'graphql-cache:authority-hint:v1',
+          JSON.stringify({
+            identity: scope,
+            account: 'macro|previous@example.com',
+            generation: crypto.randomUUID(),
+            ready: true,
+          })
+        );
+      });
       await mailbox.deliver({
         from: 'reader@example.com',
         subject: 'Attached notes',
@@ -51,6 +62,19 @@ for (const mobile of [false, true]) {
       const releaseBody = Promise.withResolvers<void>();
       let bodies = 0;
       let metadata = 0;
+      // Metadata read before the owner starts belongs to the retired session.
+      let before = 0;
+      let ownerStarts = 0;
+      // The cache owner starts once the file's body is requested, so its
+      // first report lands while that body is held.
+      await page.route(
+        /\/cache\.coordinator\.shared-worker-[^/]*\.js$/,
+        async (route) => {
+          ownerStarts++;
+          await firstBody.promise;
+          await route.fallback();
+        }
+      );
       await page.route(`**/dss/documents/${copy}`, (route) => {
         if (route.request().method() === 'GET') metadata++;
         return route.fallback();
@@ -75,6 +99,7 @@ for (const mobile of [false, true]) {
         bodies++;
         const first = bodies === 1;
         if (first) {
+          before = metadata;
           firstBody.resolve();
           await releaseBody.promise;
         }
@@ -89,7 +114,11 @@ for (const mobile of [false, true]) {
         | undefined;
       try {
         await mailbox.open(`/app/code/${copy}`);
-        await firstBody.promise;
+        await expect
+          .poll(() => bodies, {
+            message: 'The file body was never requested',
+          })
+          .toBeGreaterThan(0);
         textWatch = await page.evaluateHandle(() => {
           const result = { retired: false, stop: () => observer.disconnect() };
           const inspect = (text: string | null) => {
@@ -114,31 +143,29 @@ for (const mobile of [false, true]) {
         });
         await expect
           .poll(() =>
-            page.evaluate(() => {
-              const raw = localStorage.getItem(
-                'graphql-cache:authority-hint:v1'
-              );
-              return raw ? JSON.parse(raw).policy : null;
-            })
+            page.evaluate(() =>
+              performance
+                .getEntriesByName('macro.cache.generation-baseline')
+                .some(
+                  (entry) =>
+                    (entry as PerformanceMark).detail?.retirement === 'session'
+                )
+            )
           )
-          .toBe(`${team}:allowed`);
-        const before = metadata;
-        allowed = false;
-        await page.evaluate(() => {
-          window.dispatchEvent(new Event('offline'));
-          window.dispatchEvent(new Event('online'));
-        });
+          .toBe(true);
+        // The owner is bound to the signed-in account after it retired the
+        // previous account's session.
         await expect
           .poll(() =>
             page.evaluate(() => {
               const raw = localStorage.getItem(
                 'graphql-cache:authority-hint:v1'
               );
-              const authority = raw ? JSON.parse(raw) : null;
-              return authority?.ready ? authority.policy : null;
+              return raw ? JSON.parse(raw).account : null;
             })
           )
-          .toBe(`${team}:denied`);
+          .toBe(mailbox.user.macroUserId);
+        expect(ownerStarts).toBeGreaterThan(0);
         releaseBody.resolve();
         await expect(page.locator('.cm-content')).toHaveText(file.text);
         expect(await textWatch.evaluate((watch) => watch.retired)).toBe(false);
