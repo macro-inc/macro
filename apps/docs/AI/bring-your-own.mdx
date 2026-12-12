@@ -9,10 +9,12 @@ description: "Run an agent from Macro or give your agent access to your Macro wo
 
 | Agent | How to connect |
 | --- | --- |
-| **Cursor** | [Connect Cursor Cloud](/AI/cursor) with your Cursor API key. |
-| **Claude** | Run Claude Code with MacroD, or [add Macro MCP to Claude chat](/AI/mcp/overview#claude). |
+| **Cursor** | [Connect Cursor Cloud](/AI/cursor) with your Cursor API key, or link a local session with [`/macro-rc`](#connect-a-live-local-session-with-macro-rc). |
+| **Claude** | Run Claude Code with MacroD, link a live session with [`/macro-rc`](#connect-a-live-local-session-with-macro-rc), or [add Macro MCP to Claude chat](/AI/mcp/overview#claude). |
+| **Codex** | Run Codex with MacroD, or link a live session with [`/macro-rc`](#connect-a-live-local-session-with-macro-rc). |
 | **ChatGPT** | [Add Macro MCP](/AI/mcp/overview#chatgpt) as a custom app in ChatGPT. |
 | **Hermes** | Run Hermes with MacroD. |
+| **Windsurf, OpenCode, Antigravity, Gemini CLI** | Link a live local session through MacroD's local MCP server with [`/macro-rc`](#connect-a-live-local-session-with-macro-rc). |
 
 Using MacroD? Start with [Desktop setup](#on-the-macro-desktop-app) or [Server setup](#connect-your-machine).
 
@@ -32,25 +34,86 @@ To give an AI agent its own Macro account, sign out (or open a private window) a
 
 Use these steps for a server or a computer without the Macro desktop app. You need macOS, Linux, or Windows and an installed, signed-in agent. MacroD detects Claude Code, Codex, OpenCode, OpenClaw, and Hermes. Choose **Custom command** for another Agent Client Protocol (ACP) agent.
 
-1. **Install MacroD.** Choose your operating system below, or download the archive for your system from [Macro releases](https://github.com/macro-inc/macro/releases).
+1. **Install MacroD.** Choose your operating system or Nix setup below, or download the archive for your system from [Macro releases](https://github.com/macro-inc/macro/releases).
 
    <Accordion title="Install on macOS or Linux">
 
    ```bash
-   curl -fsSL https://github.com/macro-inc/macro/releases/latest/download/macrod-install.sh | sh
+   curl -fsSL https://releases.macro.com/macrod/install.sh | sh
    ```
 
-   Open a new terminal after installation. The installer adds `~/.local/bin` to your `PATH`. Use `--no-modify-path` or set `MACROD_NO_MODIFY_PATH=1` to preserve your shell startup files.
+   Open a new terminal after installation. The installer places `macrod` in `~/.local/bin`, adds it to your `PATH`, installs the OS background service (`launchd` on macOS, `systemd --user` on Linux), and configures local MCP and `/macro-rc` for installed coding agents.
+
+   Pass flags after `sh -s --` (or set environment variables) to skip optional steps:
+
+   - `--no-service` or `MACROD_NO_SERVICE=1` — skip installing the OS background service.
+   - `--no-setup-mcp` or `MACROD_NO_SETUP_MCP=1` — skip configuring MCP and `/macro-rc`.
+   - `--no-modify-path` or `MACROD_NO_MODIFY_PATH=1` — preserve your shell startup files.
 
    </Accordion>
 
    <Accordion title="Install on Windows">
 
    ```powershell
-   irm https://github.com/macro-inc/macro/releases/latest/download/macrod-install.ps1 | iex
+   irm https://releases.macro.com/macrod/install.ps1 | iex
    ```
 
-   The installer adds `%LOCALAPPDATA%\Programs\macrod` to your user `PATH`. Open a new PowerShell window after installation.
+   The installer adds `%LOCALAPPDATA%\Programs\macrod` to your user `PATH`, registers the Windows background Scheduled Task, and configures local MCP and `/macro-rc` for installed coding agents. Open a new PowerShell window after installation.
+
+   To skip optional steps with `irm | iex`, set `$env:MACROD_NO_SERVICE = "1"` (skip the Scheduled Task) or `$env:MACROD_NO_SETUP_MCP = "1"` (skip MCP and `/macro-rc` setup) first, or pass `--no-service` / `--no-setup-mcp` with `& ([scriptblock]::Create((irm https://releases.macro.com/macrod/install.ps1))) --no-service`.
+
+   </Accordion>
+
+   <Accordion title="Install with Nix (Home Manager or NixOS)">
+
+   Macro exports first-class Home Manager (`homeManagerModules.macrod`) and NixOS (`nixosModules.macrod`) modules under `services.macrod`.
+
+   ```nix
+   {
+     inputs.macro.url = "github:macro-inc/macro";
+
+     outputs = { nixpkgs, home-manager, macro, ... }: {
+       # Home Manager (macOS launchd or Linux systemd --user)
+       homeConfigurations.workstation = home-manager.lib.homeManagerConfiguration {
+         pkgs = nixpkgs.legacyPackages.aarch64-darwin; # or x86_64-linux
+         modules = [
+           macro.homeManagerModules.macrod
+           {
+             services.macrod = {
+               enable = true;
+               workspace = "/Users/demo/work"; # or /home/demo/work
+               autoConfigureMcp = true;
+               autoStart = true;
+               enableService = true;
+             };
+           }
+         ];
+       };
+
+       # NixOS (system-level hardened systemd service)
+       nixosConfigurations.server = nixpkgs.lib.nixosSystem {
+         system = "x86_64-linux";
+         modules = [
+           macro.nixosModules.macrod
+           {
+             services.macrod = {
+               enable = true;
+               workspace = "/var/lib/macrod/workspace";
+             };
+           }
+         ];
+       };
+     };
+   }
+   ```
+
+   Pairing credentials never enter `/nix/store`. Home Manager merges declarative settings into `~/.macrod/macrod.toml` (`0600`) during activation while preserving `[credentials]` (reformatting the file and removing hand-written comments), and runs `macrod setup-mcp --quiet` when `autoConfigureMcp = true`. NixOS runs a hardened `systemd` unit (`ProtectSystem = "strict"`, `PrivateTmp = true`, `NoNewPrivileges = true`, `UMask = "0077"`) with credentials stored on disk at `/var/lib/macrod/macrod.toml`.
+
+   Skip `macrod service-unit install` when Nix manages your background service. Pair interactively before running the daemon in the background:
+
+   - **Home Manager on Linux:** the user service waits until `[credentials]` is present, so run `macrod` (or `macrod --profile <name>`) to pair, then run `systemctl --user start macrod`.
+   - **Home Manager on macOS:** switch once with `enableService = false` (or unload the LaunchAgent so `macrod.toml.lock` is free), run `macrod` to pair, then set `enableService = true` and switch again.
+   - **NixOS:** the service waits for `/var/lib/macrod/macrod.toml` when `agent` is unset. Pair as the `macrod` user (`sudo -u macrod macrod --config /var/lib/macrod/macrod.toml`), then start it with `sudo systemctl start macrod`.
 
    </Accordion>
 
@@ -62,11 +125,40 @@ Use these steps for a server or a computer without the Macro desktop app. You ne
 
 Use a dedicated workspace folder. Review sharing before you [let agents act without asking](#let-an-agent-act-without-asking). Keep MacroD running and the computer awake while you use the agent. MacroD connects out to Macro, so you can use it without opening inbound ports.
 
+## Connect a live local session with /macro-rc
+
+You can hook any already-running local coding agent session up to Macro and view or steer it from web, desktop, or mobile.
+
+When you install or pair MacroD, it registers a local stdio MCP server (`macrod mcp`) and installs `/macro-rc` for every detected agent on your computer: **Claude Code**, **Codex**, **Cursor**, **Windsurf**, **OpenCode**, **Antigravity**, and **Gemini CLI**. `macrod mcp` talks to the local daemon over an owner-only Unix socket (`~/.macrod/run/<profile>.sock`) or Windows named pipe, so no bearer tokens are written into your agent configs.
+
+1. Start or open a session in any configured agent.
+2. Run `/macro-rc` (in Codex, use `/prompts:macro-rc` or `$macro-rc`), or ask in plain language — for example, *"hook this up to macrod"*.
+3. Open the clickable Macro session link the agent returns (`https://macro.com/app/agent/<id>`).
+
+If MacroD is paired but not running, `macrod mcp` starts the background service automatically. Set `[mcp] auto_start = false` in `macrod.toml` or export `MACROD_NO_AUTO_START=1` to disable auto-start.
+
+### Steering capabilities by environment
+
+| Environment | Live streaming to Macro | Remote steering from Macro | Permissions and stop |
+| --- | --- | --- | --- |
+| **Claude Code or Codex in Herdr** | Full live transcript | Full bidirectional | Remote permission answers and Stop (<kbd>Esc</kbd>) |
+| **Claude Code or Codex in a standalone terminal** | Full live transcript (JSONL) | Observe-only while the local terminal owns the session | Handled in your local terminal |
+| **IDE agents (Cursor, Windsurf, OpenCode, Antigravity, Gemini CLI)** | Connected via local MCP bridge | Session link and updates via MCP | Handled in the local IDE or CLI |
+
+Manage local MCP registration at any time:
+
+```bash
+macrod setup-mcp                   # Configure all detected agents
+macrod setup-mcp --status          # Inspect configured agents without editing files
+macrod setup-mcp --only claude,codex
+macrod setup-mcp --uninstall       # Remove Macro's managed MCP entries and /macro-rc
+```
+
 ## Run agents on a cloud server
 
 To keep agents running while your laptop is off, run MacroD on a cloud server. Connect over SSH, install and sign in to your agent there, then follow [Connect your machine](#connect-your-machine). Open the pairing link in your own browser; the server does not need one.
 
-MacroD connects out to Macro, so the server needs no public address, open port, reverse proxy, or tunnel. Keep `macrod` running after you disconnect, for example in `tmux` or Herdr.
+MacroD connects out to Macro, so the server needs no public address, open port, reverse proxy, or tunnel. Use `macrod service-unit install` to run MacroD as an OS background service (`systemd --user` on Linux, LaunchAgent on macOS, Scheduled Task on Windows), or use `nixosModules.macrod` on NixOS.
 
 ## Create an agent that uses your machine
 
@@ -82,6 +174,19 @@ An agent on your machine asks for permission before some actions, such as runnin
 The machine setting alone doesn't stop the requests: agents set to **Always prompt** keep asking. A change applies from each session's next message.
 
 ## More help with MacroD
+
+<Accordion title="Background service and CLI commands">
+
+Use these commands to manage the background service, local MCP configuration, and headless daemon directly:
+
+- `macrod service-unit install [--profile <name>]` — install and start the OS background service (macOS LaunchAgent, Linux `systemd --user`, Windows Scheduled Task).
+- `macrod service-unit status [--profile <name>]` — inspect whether the OS background service is installed and running.
+- `macrod service-unit uninstall [--profile <name>]` — stop and remove the OS background service.
+- `macrod setup-mcp [--status | --uninstall | --only <agents>]` — install, inspect, or remove the local `macrod` MCP server entry and `/macro-rc` command across detected agents.
+- `macrod mcp [--profile <name>]` — run the local MCP stdio server (invoked automatically by configured coding agents).
+- `macrod service --ignore-stdin-eof [--profile <name> | --config <path>] [--agent <id>] [--workspace <path>]` — run headless under a service manager without shutting down when stdin closes.
+
+</Accordion>
 
 <Accordion title="Pairing details and agent prerequisites">
 

@@ -1,3 +1,144 @@
+# macrod
+
+`macrod` is Macro's local agent harness daemon. It connects your workstation or
+server out to Macro (no inbound ports required) to serve ACP agent sessions,
+drive native Herdr sessions, and expose a local MCP server (`macrod mcp`) for
+hooking any live local coding session up to Macro via `/macro-rc`.
+
+## Installation and setup
+
+### 1. One-liner installer
+
+**macOS and Linux:**
+
+```bash
+curl -fsSL https://releases.macro.com/macrod/install.sh | sh
+```
+
+**Windows (PowerShell):**
+
+```powershell
+irm https://releases.macro.com/macrod/install.ps1 | iex
+```
+
+By default the installer places `macrod` on `PATH` (`~/.local/bin` on Unix,
+`%LOCALAPPDATA%\Programs\macrod` on Windows), installs the OS background
+service (`launchd` LaunchAgent on macOS, `systemd --user` on Linux, Scheduled
+Task on Windows), and runs `macrod setup-mcp` to configure local MCP and
+`/macro-rc` for installed harnesses.
+
+Opt-out flags (after `sh -s --` on Unix, or `& ([scriptblock]::Create((irm ...)))`
+on PowerShell) and environment variables (`$env:MACROD_NO_* = "1"` on PowerShell):
+
+- `--no-service` / `MACROD_NO_SERVICE=1` — skip installing the OS background service.
+- `--no-setup-mcp` / `MACROD_NO_SETUP_MCP=1` — skip configuring MCP and `/macro-rc`.
+- `--no-modify-path` / `MACROD_NO_MODIFY_PATH=1` — leave shell startup files unchanged.
+
+### 2. Declarative Nix (Home Manager and NixOS)
+
+The repository flake exports `homeManagerModules.macrod` and
+`nixosModules.macrod` (defined in `nix/macrod-modules.nix`) along with
+`packages.<system>.macrod`.
+
+```nix
+{
+  inputs.macro.url = "github:macro-inc/macro";
+
+  outputs = { nixpkgs, home-manager, macro, ... }: {
+    # Home Manager: systemd.user.services.macrod (Linux) or launchd.agents.macrod (macOS)
+    homeConfigurations.workstation = home-manager.lib.homeManagerConfiguration {
+      pkgs = nixpkgs.legacyPackages.x86_64-linux; # or aarch64-darwin
+      modules = [
+        macro.homeManagerModules.macrod
+        {
+          services.macrod = {
+            enable = true;
+            workspace = "/home/demo/work";
+            autoConfigureMcp = true;
+            autoStart = true;
+            enableService = true;
+          };
+        }
+      ];
+    };
+
+    # NixOS: hardened system-level systemd.services.macrod
+    nixosConfigurations.server = nixpkgs.lib.nixosSystem {
+      system = "x86_64-linux";
+      modules = [
+        macro.nixosModules.macrod
+        {
+          services.macrod = {
+            enable = true;
+            workspace = "/var/lib/macrod/workspace";
+          };
+        }
+      ];
+    };
+  };
+}
+```
+
+Pairing credentials never enter `/nix/store`:
+- `homeManagerModules.macrod` recursively rejects `credentials` keys and
+  `mhns_` tokens at evaluation and activation time, and merges declarative
+  settings into `~/.macrod/macrod.toml` (or `~/.macrod/profiles/<profile>.toml`,
+  mode `0600`) during activation while preserving `[credentials]` verbatim
+  (activation reformats the file, removing hand-written comments).
+- `nixosModules.macrod` runs a hardened `systemd` unit (`ProtectSystem = "strict"`,
+  `PrivateTmp = true`, `NoNewPrivileges = true`, `UMask = "0077"`) with
+  credentials stored privately on disk at `/var/lib/macrod/macrod.toml`.
+- Skip `macrod service-unit install` when Nix manages the background service.
+- First-time pairing (respecting `macrod.toml.lock`):
+  - **Home Manager (Linux):** `systemd.user.services.macrod` waits until
+    `[credentials]` is present (`ExecCondition`), so run `macrod` (or
+    `macrod --profile <name>`) to pair, then `systemctl --user start macrod`.
+  - **Home Manager (macOS):** switch with `enableService = false` (or unload
+    the LaunchAgent), run `macrod` to pair, then set `enableService = true`
+    and switch again.
+  - **NixOS:** `systemd.services.macrod` waits for `/var/lib/macrod/macrod.toml`
+    (`ConditionPathExists`) when `agent` is unset; pair as `macrod`
+    (`sudo -u macrod macrod --config /var/lib/macrod/macrod.toml`), then run
+    `sudo systemctl start macrod` (or set `agent` + `workspace`).
+
+### 3. OS background service and headless CLI
+
+- `macrod` — interactive TUI control panel (Quickstart, pairing, live sessions, config, logs).
+- `macrod service-unit install [--profile <name>]` — install and enable the OS background service (`launchd` on macOS, `systemd --user` on Linux, Scheduled Task on Windows).
+- `macrod service-unit status [--profile <name>]` — inspect OS background service status.
+- `macrod service-unit uninstall [--profile <name>]` — stop and remove the OS background service.
+- `macrod setup-mcp [--status | --uninstall | --only <harnesses>]` — idempotently register, inspect, or remove the `macrod` MCP server and `/macro-rc` command across detected coding harnesses.
+- `macrod mcp [--profile <name>]` — run the local stdio MCP server (invoked automatically by harnesses).
+- `macrod service --ignore-stdin-eof [--profile <name> | --config <path>] [--agent <id>] [--workspace <path>]` — run headless under a service manager.
+- `macrod profiles` / `macrod detect-agents` / `macrod inspect` — list machines, detect installed ACP agents, and inspect config state as JSON.
+
+## Local MCP server and `/macro-rc`
+
+`macrod mcp` runs as each coding harness's stdio child process and forwards
+requests to the running `macrod` daemon over owner-only local IPC
+(`~/.macrod/run/<profile>.sock` with `0700`/`0600` permissions and peer-UID
+verification on Unix; owner-only Named Pipe on Windows). No bearer tokens or
+secrets are written to harness configs.
+
+Supported harnesses configured by `macrod setup-mcp`:
+**Claude Code**, **Codex**, **Cursor**, **Windsurf**, **OpenCode**,
+**Antigravity**, and **Gemini CLI**.
+
+Inside any configured session, run `/macro-rc` (in Codex, `/prompts:macro-rc`
+or `$macro-rc`) or ask in natural language (*"hook this up to macrod"*). The
+agent calls `macro_remote_connect`, adopts the live session in `macrod`'s
+in-process ACP multiplexer (`adopted:<uuid>`), and replies with a clickable
+Macro session URL (`https://macro.com/app/agent/<id>`). If a paired daemon is
+stopped, `macrod mcp` starts `macrod service --ignore-stdin-eof` automatically
+unless `[mcp] auto_start = false` or `MACROD_NO_AUTO_START=1` is set.
+
+| Environment | Live streaming to Macro | Remote steering from Macro | Permissions and cancel |
+| --- | --- | --- | --- |
+| **Claude Code / Codex in Herdr** | Full (`claude_fold` / `codex_fold` JSONL tail) | Full bidirectional via Herdr | Remote permission approval and Stop (`Esc`) |
+| **Claude Code / Codex in standalone terminal** | Full (JSONL tail) | Observe-only while the local terminal owns the TTY | Local terminal |
+| **IDE agents (Cursor, Windsurf, OpenCode, Antigravity, Gemini CLI)** | Local MCP bridge | Session link and updates via MCP | Local IDE or CLI |
+
+## Native Herdr sessions
 
 ### Repositories in native Herdr sessions
 
