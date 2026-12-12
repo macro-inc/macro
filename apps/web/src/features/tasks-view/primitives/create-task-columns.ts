@@ -28,11 +28,14 @@ import {
   type PersonCellVariant,
   personCellVariant,
   TASK_BUILTIN_COLUMNS,
+  TASK_TITLE_COLUMN,
   type TaskBuiltinColumn,
   type TaskColumn,
   type TaskColumnHostHides,
   taskBuiltinColumns,
   taskPropertyColumns,
+  taskTitleWidth,
+  withTaskTitleWidth,
 } from '../core/task-columns';
 import type { TasksViewState } from '../types';
 
@@ -48,8 +51,16 @@ export type TaskColumns = {
   available: Accessor<TaskColumn[]>;
   /** The columns to draw, left to right. A previewed width wins over the stored one. */
   shown: Accessor<ResolvedColumn<TaskColumn>[]>;
+  /**
+   * The title's width, previewed or stored, or `undefined` while it fills the
+   * room the columns leave.
+   */
+  titleWidth: Accessor<number | undefined>;
   toggle: (id: string) => void;
-  /** Stores the width and ends that column's preview. `drawn` is as for `previewWidth`. */
+  /**
+   * Stores the width and ends that column's preview. `drawn` is as for
+   * `previewWidth`. `TASK_TITLE_COLUMN`'s id sizes the title.
+   */
   setWidth: (id: string, width: number, drawn?: ColumnWidths) => void;
   /**
    * Draws a width during a drag without storing it; `undefined` ends it.
@@ -70,6 +81,8 @@ export type TaskColumns = {
    * restyles the rows only then. `'avatar'` for a column of no people.
    */
   personVariant: (id: string) => PersonCellVariant;
+  /** The title fills the room the columns leave again. */
+  resetTitleWidth: () => void;
   /** Removes the layout, so the list is unmodified again. */
   reset: () => void;
 };
@@ -144,9 +157,9 @@ export function createTaskColumns(options: {
     return offered();
   };
 
-  // The layout after a resize of column `id` to `width`. On an unmodified
-  // list every other column takes its width on screen (`drawn`), so the
-  // resized one alone changes.
+  // The layout after a resize of column `id`, or of the title, to `width`.
+  // On an unmodified list every other column takes its width on screen
+  // (`drawn`), so the resized one alone changes.
   const resized = (
     current: ColumnLayout | undefined,
     id: string,
@@ -154,7 +167,10 @@ export function createTaskColumns(options: {
     drawn: ColumnWidths | undefined
   ) => {
     const start = explicitColumnLayout(current, offered(), defaultIds);
-    const next = withColumnWidth(start, offered(), defaultIds, id, width);
+    const next =
+      id === TASK_TITLE_COLUMN.id
+        ? withTaskTitleWidth(start, width)
+        : withColumnWidth(start, offered(), defaultIds, id, width);
     // The same layout back: `id` is not a shown column, so nothing is resized.
     if (next === start || modified() || !drawn) return next;
 
@@ -167,14 +183,17 @@ export function createTaskColumns(options: {
     width: number;
     drawn?: ColumnWidths;
   }>();
-  const shown = createMemo(() => {
+  // The layout to draw: the stored one, or the one a drag previews.
+  const drawnLayout = createMemo(() => {
     const previewed = preview();
-    const drawn =
-      previewed && enabled()
-        ? resized(layout(), previewed.id, previewed.width, previewed.drawn)
-        : layout();
-    return resolveColumnLayout(drawn, offered(), defaultIds);
+    return previewed && enabled()
+      ? resized(layout(), previewed.id, previewed.width, previewed.drawn)
+      : layout();
   });
+  const shown = createMemo(() =>
+    resolveColumnLayout(drawnLayout(), offered(), defaultIds)
+  );
+  const titleWidth = createMemo(() => taskTitleWidth(drawnLayout()));
 
   // A list draws each column at its layout width once a person chose the
   // columns or drags a width; before that, CSS sizes them.
@@ -242,6 +261,12 @@ export function createTaskColumns(options: {
       withColumnMoved(current, columns, ids, id, targetId, edge)
     );
 
+  const resetTitleWidth = () =>
+    batch(() => {
+      if (preview()?.id === TASK_TITLE_COLUMN.id) setPreview(undefined);
+      edit((current) => withTaskTitleWidth(current, undefined));
+    });
+
   const reset = () =>
     batch(() => {
       setPreview(undefined);
@@ -254,11 +279,13 @@ export function createTaskColumns(options: {
     modified,
     available,
     shown,
+    titleWidth,
     toggle,
     setWidth,
     previewWidth,
     move,
     personVariant,
+    resetTitleWidth,
     reset,
   };
 }

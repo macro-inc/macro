@@ -255,6 +255,82 @@ it('gives the other columns their widths on screen in the first resize of an unm
   expect(columnWrites()).toBe(1);
 });
 
+it('sizes the title in a preview and stores it first, with the widths on screen of an unmodified list', () => {
+  const { columns, state, columnWrites } = setup();
+  const drawn = {
+    content: 500,
+    dueDate: 144,
+    initiative: 136,
+    assignees: 152,
+    timestamp: 80,
+    createdBy: 32,
+  };
+
+  expect(columns.titleWidth()).toBeUndefined();
+
+  columns.previewWidth('content', 420, drawn);
+
+  expect(columns.titleWidth()).toBe(420);
+  expect(shownIds(columns)).toEqual(DEFAULT_ORDER);
+  expect(columns.shown().map((column) => column.width)).toEqual([
+    144, 136, 152, 80, 32,
+  ]);
+  expect(state.columns).toBeUndefined();
+
+  columns.setWidth('content', 430, drawn);
+
+  expect(state.columns).toEqual([
+    { id: 'content', width: 430 },
+    { id: 'dueDate', width: 144 },
+    { id: 'initiative', width: 136 },
+    { id: 'assignees', width: 152 },
+    { id: 'timestamp', width: 80 },
+    { id: 'createdBy', width: 32 },
+  ]);
+  expect(columns.titleWidth()).toBe(430);
+  expect(columnWrites()).toBe(1);
+});
+
+it('clamps the title to its least width, keeps it through column edits, and lets it fill the room again', () => {
+  const { columns, state } = setup({ columns: [{ id: 'dueDate' }] });
+
+  columns.setWidth('content', 40);
+
+  expect(columns.titleWidth()).toBe(192);
+
+  columns.toggle('timestamp');
+  columns.move('timestamp', 'dueDate', 'before');
+  columns.setWidth('timestamp', 100);
+
+  expect(state.columns).toEqual([
+    { id: 'content', width: 192 },
+    { id: 'timestamp', width: 100 },
+    { id: 'dueDate' },
+  ]);
+  expect(shownIds(columns)).toEqual(['timestamp', 'dueDate']);
+  expect(availableIds(columns)).not.toContain('content');
+
+  columns.resetTitleWidth();
+
+  expect(columns.titleWidth()).toBeUndefined();
+  expect(state.columns).toEqual([
+    { id: 'timestamp', width: 100 },
+    { id: 'dueDate' },
+  ]);
+});
+
+it("leaves the title filling the room in a column's first resize", () => {
+  const { columns, state } = setup();
+
+  columns.setWidth('dueDate', 200, { content: 500, initiative: 136 });
+
+  expect(columns.titleWidth()).toBeUndefined();
+  expect(state.columns?.slice(0, 2)).toEqual([
+    { id: 'dueDate', width: 200 },
+    { id: 'initiative', width: 136 },
+  ]);
+});
+
 it('draws Created by as an avatar and Assignees with names while the list is unmodified', () => {
   const { columns } = setup();
 

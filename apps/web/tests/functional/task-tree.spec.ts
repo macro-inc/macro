@@ -1385,7 +1385,8 @@ test('dragging the edge of the Due date header resizes the column in every row, 
   const handle = page.getByRole('separator', { name: 'Resize Due date' });
   const edge = await handle.boundingBox();
   if (!edge) throw new Error('The Due date header has no resize handle');
-  // Every column's handle takes the pointer: none is cut off by its header.
+  // The title's handle and every column's take the pointer: none is cut off
+  // by its header.
   expect(
     await page.getByRole('separator').evaluateAll((handles) =>
       handles.map((each) => {
@@ -1397,7 +1398,7 @@ test('dragging the edge of the Due date header resizes the column in every row, 
         return hit === each ? 'takes the pointer' : each.ariaLabel;
       })
     )
-  ).toEqual(Array(5).fill('takes the pointer'));
+  ).toEqual(Array(6).fill('takes the pointer'));
   // The handle is on the column's right edge.
   const endsAt = Math.round(edge.x + edge.width);
   const dueDateRight = dueDateBefore[0].left + dueDateBefore[0].width;

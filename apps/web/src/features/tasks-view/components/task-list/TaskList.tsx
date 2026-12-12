@@ -375,6 +375,7 @@ export function TaskList(props: TaskListProps) {
     () =>
       !isMobile() &&
       (chosenColumns.modified() ||
+        chosenColumns.titleWidth() !== undefined ||
         chosenColumns.shown().some((column) => column.sized))
   );
   // The checkbox and the title come before the columns.
@@ -715,7 +716,10 @@ export function TaskList(props: TaskListProps) {
               ? undefined
               : `${timestampHeaderWidth()}px`,
           ...(tableMode()
-            ? taskColumnWidthVariables(chosenColumns.shown())
+            ? taskColumnWidthVariables(
+                chosenColumns.shown(),
+                chosenColumns.titleWidth()
+              )
             : undefined),
         }}
       >

@@ -1174,8 +1174,8 @@ it.each([
     expect(list.columns('only')).toEqual({ header: columns, row: columns });
     expect(list.chosenColumns.enabled()).toBe(flag);
     expect(list.chosenColumns.modified()).toBe(false);
-    // One resize handle per column, and none without the flag.
-    expect(list.view.queryAllByRole('separator')).toHaveLength(flag ? 5 : 0);
+    // One resize handle for the title and one per column, and none without the flag.
+    expect(list.view.queryAllByRole('separator')).toHaveLength(flag ? 6 : 0);
     // The grid as it was before a person could choose columns.
     expect(list.gridTemplate(false)).toEqual({
       'grid-template-columns':
@@ -1235,7 +1235,7 @@ it("draws the chosen columns in their order, a custom property among them under 
   // A task without the value still has the cell, empty, to set it from.
   expect(stageCell('plain', 'Stage')).not.toBeNull();
   expect(list.gridTemplate(true)).toEqual({
-    'grid-template-columns': `1rem minmax(16rem, 1fr) var(--task-column-assignees) var(--task-column-property-${STAGE}) var(--task-column-dueDate) minmax(0px, var(--task-table-filler))`,
+    'grid-template-columns': `1rem var(--task-table-title) var(--task-column-assignees) var(--task-column-property-${STAGE}) var(--task-column-dueDate) var(--task-table-end)`,
     'grid-template-areas': `"indicator content assignees property-${STAGE} dueDate ."`,
   });
 });

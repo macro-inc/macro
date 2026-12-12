@@ -1,4 +1,8 @@
-import type { ColumnSpec } from '@app/components/list/columns/column-layout';
+import {
+  type ColumnLayout,
+  type ColumnSpec,
+  columnWidthLimits,
+} from '@app/components/list/columns/column-layout';
 import { t } from '@app/lib/i18n';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { PropertyDefinitionDomain } from '@property/types';
@@ -99,6 +103,46 @@ export const TASK_BUILTIN_COLUMNS = [
 ] as const satisfies readonly TaskBuiltinColumn[];
 
 export type TaskBuiltinColumnId = (typeof TASK_BUILTIN_COLUMNS)[number]['id'];
+
+/**
+ * The title, which a person can resize but not move or hide. A layout names
+ * it only while it has a width; without one it fills the room the columns
+ * leave. No host offers it as a column, so a client that does not know it
+ * skips its entry.
+ */
+export const TASK_TITLE_COLUMN = {
+  id: 'content',
+  get label() {
+    return t('viewMenus.task');
+  },
+  // Without a width the title has at least 16rem, the elastic title's least.
+  defaultWidth: 256,
+  // The status and priority icons, and a few words of the title.
+  minWidth: 192,
+} as const satisfies ColumnSpec;
+
+/** The title's width in `layout`, or `undefined` while it fills the room. */
+export function taskTitleWidth(
+  layout: ColumnLayout | undefined
+): number | undefined {
+  return layout?.find((entry) => entry.id === TASK_TITLE_COLUMN.id)?.width;
+}
+
+/**
+ * The layout with the title at `width`, clamped to its limits, or filling
+ * the room when `width` is `undefined`. The title's entry comes first.
+ */
+export function withTaskTitleWidth(
+  layout: ColumnLayout,
+  width: number | undefined
+): ColumnLayout {
+  const columns = layout.filter((entry) => entry.id !== TASK_TITLE_COLUMN.id);
+  if (width === undefined) return columns;
+
+  const { minWidth, maxWidth } = columnWidthLimits(TASK_TITLE_COLUMN);
+  const clamped = Math.min(Math.max(Math.round(width), minWidth), maxWidth);
+  return [{ id: TASK_TITLE_COLUMN.id, width: clamped }, ...columns];
+}
 
 const PROPERTY_COLUMN_PREFIX = 'property:';
 

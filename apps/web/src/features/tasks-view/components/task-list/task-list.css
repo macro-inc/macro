@@ -273,24 +273,13 @@
 }
 
 /* In the header the title sticks past the checkbox cell's 0.75rem of
-   padding and 1.25rem, and its own 0.5rem margin, and covers that margin. */
+   padding and 1rem. Its resize handle makes its 0.5rem gap from the
+   checkbox padding (`ListColumnHeader`), so its box covers the gap. */
 .task-list-sideways
   .task-grid-row
   > [data-column='indicator']
   + [data-column='content'] {
-  left: 2.25rem;
-}
-
-.task-list-sideways
-  .task-grid-row
-  > [data-column='indicator']
-  + [data-column='content']::before {
-  position: absolute;
-  inset-block: 0;
-  right: 100%;
-  width: 0.5rem;
-  background: inherit;
-  content: '';
+  left: 1.75rem;
 }
 
 /* One line at the pinned title's right edge once the list is scrolled

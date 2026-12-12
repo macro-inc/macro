@@ -5,7 +5,11 @@ import type {
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { DataType } from '@service-storage/generated/schemas/dataType';
 import { EntityType } from '@service-storage/generated/schemas/entityType';
-import type { TaskColumn, TaskListColumn } from '../../core/task-columns';
+import {
+  TASK_TITLE_COLUMN,
+  type TaskColumn,
+  type TaskListColumn,
+} from '../../core/task-columns';
 
 export type TaskGridColumnId =
   | 'indicator'
@@ -119,10 +123,12 @@ const columnWidthVariable = (id: string) =>
   `--task-column-${taskColumnCssName(id)}`;
 
 const TABLE_TITLE_MIN_WIDTH = '16rem';
-const TABLE_TITLE_TRACK = `minmax(${TABLE_TITLE_MIN_WIDTH}, 1fr)`;
+const ELASTIC_TITLE_TRACK = `minmax(${TABLE_TITLE_MIN_WIDTH}, 1fr)`;
 // The room narrower columns leave, as far as the list has it: the grid
 // grows this track before the title's.
-const TABLE_FILLER_TRACK = 'minmax(0px, var(--task-table-filler))';
+const ELASTIC_END_TRACK = 'minmax(0px, var(--task-table-filler))';
+// After a title with a width, the rest of the list.
+const SIZED_END_TRACK = 'minmax(0px, 1fr)';
 
 /**
  * How wide a column is on an unmodified wide list: a built-in column's width
@@ -142,6 +148,10 @@ const sum = (lengths: readonly string[]) =>
  * The list root's CSS variables in table mode. Rows and the header read
  * them, so a new width restyles the root only.
  *
+ * A title a person sized (`titleWidth`) has that width, and the room after
+ * the last column goes to a last track. The rest of this applies while the
+ * title has no width.
+ *
  * Each column is as wide as its layout says: its stored width, or its
  * default width, which the title makes room for. The title is otherwise as
  * wide as on an unmodified list, where CSS sizes the columns (their
@@ -154,21 +164,37 @@ const sum = (lengths: readonly string[]) =>
  * sideways.
  */
 export function taskColumnWidthVariables(
-  columns: readonly ResolvedColumn<TaskColumn>[]
+  columns: readonly ResolvedColumn<TaskColumn>[],
+  titleWidth?: number
 ): Record<string, string> {
   const widths = columns.map((column) => `${column.width}px`);
+  const columnVariables = Object.fromEntries(
+    columns.map((column, index) => [
+      columnWidthVariable(column.spec.id),
+      widths[index],
+    ])
+  );
+  if (titleWidth !== undefined) {
+    const title = `${titleWidth}px`;
+    return {
+      ...columnVariables,
+      '--task-table-title': title,
+      '--task-table-end': SIZED_END_TRACK,
+      '--task-table-filler': '0px',
+      '--task-table-overflow': '0px',
+      '--task-table-tracks-width': `calc(${COLUMN_WIDTHS.indicator} + ${title} + ${sum(widths)})`,
+    };
+  }
+
   const sized = columns.filter((column) => column.sized);
   const sizedWidth = `${sized.reduce((total, column) => total + column.width, 0)}px`;
   const sizedReference = sum(
     sized.map((column) => referenceWidth(column.spec))
   );
   return {
-    ...Object.fromEntries(
-      columns.map((column, index) => [
-        columnWidthVariable(column.spec.id),
-        widths[index],
-      ])
-    ),
+    ...columnVariables,
+    '--task-table-title': ELASTIC_TITLE_TRACK,
+    '--task-table-end': ELASTIC_END_TRACK,
     '--task-table-filler': `max(0px, ${sizedReference} - ${sizedWidth})`,
     '--task-table-overflow': `max(0px, ${sizedWidth} - ${sizedReference})`,
     '--task-table-tracks-width': `calc(${COLUMN_WIDTHS.indicator} + ${TABLE_TITLE_MIN_WIDTH} + ${sum(widths)})`,
@@ -179,9 +205,8 @@ export function taskColumnWidthVariables(
  * A task list's grid: the checkbox unless the row hides it, the title, then
  * the list's columns. Status and Priority are edited beside the title.
  *
- * In table mode a person chose the columns: each track is the width the list
- * root sets, the title keeps at least 16rem, and a last track takes the room
- * narrower columns leave (`taskColumnWidthVariables`). A custom column has no
+ * In table mode a person chose the columns: the title, each column and a
+ * last track take the widths the list root sets (`taskColumnWidthVariables`). A custom column has no
  * other width, so it reads the root's in either mode.
  */
 export function taskListGridTemplate(
@@ -189,7 +214,9 @@ export function taskListGridTemplate(
   options: { checkbox?: boolean; table?: boolean } = {}
 ) {
   const checkbox = options.checkbox !== false;
-  const title = options.table ? TABLE_TITLE_TRACK : COLUMN_WIDTHS.content;
+  const title = options.table
+    ? 'var(--task-table-title)'
+    : COLUMN_WIDTHS.content;
   const tracks = columns.map((column) =>
     options.table || column.kind === 'property'
       ? `var(${columnWidthVariable(column.id)})`
@@ -204,7 +231,7 @@ export function taskListGridTemplate(
       ...(checkbox ? [COLUMN_WIDTHS.indicator] : []),
       title,
       ...tracks,
-      ...(options.table ? [TABLE_FILLER_TRACK] : []),
+      ...(options.table ? ['var(--task-table-end)'] : []),
     ].join(' '),
     'grid-template-areas': `"${[
       ...(checkbox ? ['indicator'] : []),
@@ -238,10 +265,11 @@ const LEADING_TRACKS = 2;
 
 /**
  * Each column's width on screen in CSS pixels, read from a task list header
- * row's grid tracks. Empty while the row is not laid out.
+ * row's grid tracks, and the title's under `TASK_TITLE_COLUMN`'s id. Empty
+ * while the row is not laid out.
  *
  * It tells an unmodified list, which sizes its columns in CSS, how wide each
- * one is drawn.
+ * one is drawn, and a title that fills the room how wide it is.
  */
 export function taskColumnTrackWidths(
   headerRow: HTMLElement,
@@ -255,10 +283,11 @@ export function taskColumnTrackWidths(
     tracks.every((track) => /^[\d.]+px$/.test(track));
   if (!laidOut) return {};
 
-  return Object.fromEntries(
-    columns.map((column, index) => [
+  return Object.fromEntries([
+    [TASK_TITLE_COLUMN.id, Number.parseFloat(tracks[LEADING_TRACKS - 1])],
+    ...columns.map((column, index) => [
       column.id,
       Number.parseFloat(tracks[LEADING_TRACKS + index]),
-    ])
-  );
+    ]),
+  ]);
 }

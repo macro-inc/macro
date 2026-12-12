@@ -899,6 +899,10 @@ loading, every control is as the other sections describe it.
   double-click gives the default width; Escape cancels a drag). The columns
   after it move with the edge. The title and the columns before it stay put,
   and the list scrolls sideways once the columns are wider than the pane.
+  The **Task** title has the same handle: dragging it moves every column,
+  down to 192px. Until it is resized the title fills the room the columns
+  leave, and a double-click on its handle makes it fill again. Its width is
+  stored with the column widths (a `content` entry in the layout).
   Scrolled sideways, the checkbox and title stay exactly in place over the
   columns, with one line at the title's edge from the header down through
   every row.

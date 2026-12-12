@@ -4,6 +4,7 @@ import { DragSessionSensors } from '@app/components/drag-drop/drag-session-senso
 import type { InsertionEdge } from '@app/components/drag-drop/horizontal-insertion';
 import { InsertionLine } from '@app/components/drag-drop/insertion-line';
 import {
+  type ColumnSpec,
   type ColumnWidths,
   columnWidthLimits,
 } from '@app/components/list/columns/column-layout';
@@ -14,7 +15,6 @@ import {
   type ListColumnResize,
 } from '@app/components/list/ListColumnHeader';
 import type { SortSelection } from '@app/features/soup';
-import { t } from '@app/lib/i18n';
 import { createFlip } from '@app/util/flip';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getScrollParentElement } from '@core/util/scrollParent';
@@ -24,9 +24,10 @@ import { cn } from '@ui/utils/classname';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { searchKeepsTaskSort, taskSortDirection } from '../../constants';
-import type {
-  TaskBuiltinColumnId,
-  TaskListColumn,
+import {
+  TASK_TITLE_COLUMN,
+  type TaskBuiltinColumnId,
+  type TaskListColumn,
 } from '../../core/task-columns';
 import { type TasksViewContext, useTasksView } from '../../tasks-view-context';
 import type { TaskSortId } from '../../types';
@@ -153,17 +154,26 @@ export function TaskListHeader(props: {
 
   const widthsOnScreen = () =>
     row ? taskColumnTrackWidths(row, props.columns) : {};
-  // The layout's width. An unmodified list draws its columns from CSS, which
-  // can differ: `widthsOnScreen` is what a resize starts from.
-  const shownWidth = (column: TaskListColumn) => {
+  // The layout's width. An unmodified list draws its columns from CSS, and a
+  // title without a width fills the room, which can differ: `widthsOnScreen`
+  // is what a resize starts from.
+  const shownWidth = (column: ColumnSpec) => {
+    if (column.id === TASK_TITLE_COLUMN.id)
+      return chosenColumns.titleWidth() ?? column.defaultWidth;
     const shown = chosenColumns
       .shown()
       .find(({ spec }) => spec.id === column.id);
     return shown?.width ?? column.defaultWidth;
   };
 
-  /** One column's resize handle, wired to the column controller. */
-  const columnResize = (column: TaskListColumn): ListColumnResize => {
+  /**
+   * One column's resize handle, or the title's, wired to the column
+   * controller. A double-click calls `onReset`.
+   */
+  const columnResize = (
+    column: ColumnSpec,
+    onReset: () => void
+  ): ListColumnResize => {
     // Every column's width on screen when the drag or key press began. The
     // controller needs them for the first resize of an unmodified list.
     let drawn: ColumnWidths = {};
@@ -178,14 +188,17 @@ export function TaskListHeader(props: {
       },
       onPreview: (width) => chosenColumns.previewWidth(column.id, width, drawn),
       onCommit: (width) => chosenColumns.setWidth(column.id, width, drawn),
-      onReset: () =>
-        chosenColumns.setWidth(
-          column.id,
-          column.defaultWidth,
-          widthsOnScreen()
-        ),
+      onReset,
     };
   };
+  // A double-click gives a column its default width, and the title back the
+  // room the columns leave.
+  const resetToDefault = (column: TaskListColumn) => () =>
+    chosenColumns.setWidth(column.id, column.defaultWidth, widthsOnScreen());
+  const titleHandle = columnResize(
+    TASK_TITLE_COLUMN,
+    chosenColumns.resetTitleWidth
+  );
 
   // Found when a drag starts: the list, and its own scroller when the header
   // is inside it. A list that only clips its columns has no scroller, and
@@ -341,14 +354,15 @@ export function TaskListHeader(props: {
             style={{ 'grid-area': 'indicator' }}
           />
           <SortableHeader
-            label={t('viewMenus.task')}
+            label={TASK_TITLE_COLUMN.label}
             area="content"
-            column="content"
+            column={TASK_TITLE_COLUMN.id}
             sortId="title"
+            resize={chosenColumns.enabled() ? titleHandle : undefined}
           />
           <For each={props.columns}>
             {(column) => {
-              const columnHandle = columnResize(column);
+              const columnHandle = columnResize(column, resetToDefault(column));
               // A handle only while a person can choose the columns.
               const resize = () =>
                 chosenColumns.enabled() ? columnHandle : undefined;

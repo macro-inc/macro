@@ -529,6 +529,126 @@ test('a resized width and the columns it pushed are still there after a reload',
   expect(await sidewaysRoom(page)).toBe(50);
 });
 
+test.describe('a resize of the title', () => {
+  test.use({ viewport: { width: 900, height: 700 } });
+
+  const titleWidth = (scope: Locator) =>
+    scope
+      .locator('[data-column="content"]')
+      .first()
+      .evaluate((cell) => Math.round(cell.getBoundingClientRect().width));
+  /** How far each column moved in the header and a row since `before`. */
+  const movedSince = async (
+    page: Page,
+    before: Awaited<ReturnType<typeof columnEdges>>
+  ) => {
+    const now = await columnEdges(page, 'task-3');
+    const moved = (side: 'header' | 'row') =>
+      Object.keys(before[side])
+        .filter((id) => id !== 'indicator' && id !== 'content')
+        .map((id) => now[side][id] - before[side][id]);
+    return { header: moved('header'), row: moved('row') };
+  };
+  const everyColumnMoved = (
+    before: Awaited<ReturnType<typeof columnEdges>>,
+    by: number
+  ) => {
+    const side = (name: 'header' | 'row') =>
+      Object.keys(before[name])
+        .filter((id) => id !== 'indicator' && id !== 'content')
+        .map(() => by);
+    return { header: side('header'), row: side('row') };
+  };
+
+  test('pushes every column, scrolls sideways, and fills the room again on a double-click', async ({
+    page,
+  }) => {
+    await openFixture(page, '?columns=8&tasks=20');
+    const room = await sidewaysRoom(page);
+    const before = await columnEdges(page, 'task-3');
+    const row = taskRow(page, 'task-3');
+    const titleBefore = await titleWidth(row);
+    const handle = page.getByRole('separator', { name: 'Resize Task' });
+
+    // Wider by 80px: every column moves 80px with the edge, in the header
+    // and the rows at once, and the title stays where it starts.
+    const endsAt = await holdResize(page, 'Task', 80);
+    await expect
+      .poll(() => movedSince(page, before))
+      .toEqual(everyColumnMoved(before, 80));
+    const box = await handle.boundingBox();
+    expect(box && Math.round(box.x + box.width)).toBe(endsAt + 80);
+    await page.mouse.up();
+    expect(await titleWidth(row)).toBe(titleBefore + 80);
+    expect((await columnEdges(page, 'task-3')).row.content).toBe(
+      before.row.content
+    );
+    expect(await sidewaysRoom(page)).toBe(room + 80);
+
+    // Narrower by 50px from there.
+    await holdResize(page, 'Task', -50);
+    await page.mouse.up();
+    expect(await movedSince(page, before)).toEqual(
+      everyColumnMoved(before, 30)
+    );
+    expect(await sidewaysRoom(page)).toBe(room + 30);
+
+    // A double-click: the title fills the room again, as before any resize.
+    await handle.dblclick();
+    await expect
+      .poll(() => movedSince(page, before))
+      .toEqual(everyColumnMoved(before, 0));
+    expect(await titleWidth(row)).toBe(titleBefore);
+    expect(await sidewaysRoom(page)).toBe(room);
+  });
+
+  test('keeps the header title over the row titles while scrolled sideways', async ({
+    page,
+  }) => {
+    await openFixture(page, '?columns=8&tasks=20');
+    await holdResize(page, 'Task', 40);
+    await page.mouse.up();
+    const header = page.getByRole('columnheader', { name: 'Task' });
+    const rowTitle = taskRow(page, 'task-3').locator('[data-column="content"]');
+    const edges = async () => {
+      const [headerBox, rowBox] = await Promise.all([
+        header.boundingBox(),
+        rowTitle.boundingBox(),
+      ]);
+      return {
+        header: Math.round((headerBox?.x ?? 0) + (headerBox?.width ?? 0)),
+        row: Math.round((rowBox?.x ?? 0) + (rowBox?.width ?? 0)),
+      };
+    };
+    const atRest = await edges();
+
+    await scrollSideways(page, 200);
+
+    await expect.poll(edges).toEqual(atRest);
+  });
+
+  test('in a wide pane, narrower pulls every column left, and the width is back after a reload', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1400, height: 700 });
+    // A signed-in person with no stored layout: the first resize stores one.
+    await openFixture(page, '?columns=0&tasks=20');
+    const before = await columnEdges(page, 'task-3');
+
+    await holdResize(page, 'Task', -100);
+    await page.mouse.up();
+    expect(await movedSince(page, before)).toEqual(
+      everyColumnMoved(before, -100)
+    );
+    expect(await sidewaysRoom(page)).toBe(0);
+    const resized = await columnEdges(page, 'task-3');
+
+    await page.reload();
+    await expect(taskRow(page, 'task-3')).toBeVisible();
+    await expect.poll(() => columnEdges(page, 'task-3')).toEqual(resized);
+  });
+});
+
 type GlideLog = { columnGlides?: string[] };
 
 /** Logs each FLIP glide a column's cell starts: its key and where it starts from. */
