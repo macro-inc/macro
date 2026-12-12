@@ -254,7 +254,8 @@ async fn mailbox_domain_guard_covers_privacy_sdk_and_existing_entries(
         repo.set_email_sync_for_viewer(&team, &company, false, None)
             .await,
         repo.set_company_hidden_for_viewer(&team, &company, true, None)
-            .await,
+            .await
+            .map(drop),
     ] {
         assert!(matches!(
             result,

@@ -156,9 +156,25 @@ pub struct DeletionCommitted {
     /// People at the deleted companies private to someone else, whom the
     /// deletion left without a company. Never shown to the actor.
     pub detached: Vec<Uuid>,
+    /// The people each deleted company took with it, sorted by company.
+    /// Empty when replayed.
+    pub company_people: Vec<DeletedCompanyPeople>,
     /// True when the request key had already deleted them: nothing was
     /// written.
     pub replayed: bool,
+}
+
+/// The people a deleted company took with it.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct DeletedCompanyPeople {
+    /// The company.
+    pub company: Uuid,
+    /// Its Team people whom its viewers saw with it, sorted: not those
+    /// archived on their own at a company that wasn't, whom plain members
+    /// never saw.
+    pub team: Vec<Uuid>,
+    /// The actor's own private people at it, whom no one else saw, sorted.
+    pub own: Vec<Uuid>,
 }
 
 impl DeletionCommand {

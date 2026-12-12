@@ -136,9 +136,8 @@ function refusedPerson(query: Query): boolean {
 /**
  * A company's people shown in an archive state the company no longer has, or
  * refused as an archive refuses them: an archive or restore of a company sets
- * every person in it, and past the people the server patches one by one it
- * patches only the company. A person archived on their own, and the Archived
- * tab, are left alone when the company's state hasn't changed.
+ * every person in it. A person archived on their own, and the Archived tab,
+ * are left alone when the company's state hasn't changed.
  */
 function peopleMoved(
   patch: CrmCompanyPatch,

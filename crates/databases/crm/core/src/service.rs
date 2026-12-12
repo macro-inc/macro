@@ -1566,14 +1566,21 @@ where
         let team_id = access.team_id();
         let company_id = access.company_id()?;
         let actor = access.member_user();
-        let records = self
-            .company_and_its_people(&team_id, company_id, actor)
-            .await;
-        let viewers_before = self.viewers_before(&records, hidden).await;
-        self.companies_repository
+        // Its Team people follow the company, as in a visibility change: the
+        // company's viewers stand for theirs. Private people are told to
+        // their owner, the only one who saw them.
+        let viewers_before = self
+            .viewers_before(&[ChangedRecord::Company(company_id)], hidden)
+            .await
+            .into_iter()
+            .flat_map(|viewers| viewers.users)
+            .collect();
+        let people = self
+            .companies_repository
             .set_company_hidden_for_viewer(&team_id, &company_id, hidden, actor)
             .await?;
-        self.visibility_changed(records, viewers_before);
+        self.company_visibility_changed(company_id, people.team, viewers_before);
+        self.owned_people_changed(people.private, hidden);
         Ok(())
     }
 

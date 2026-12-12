@@ -1,9 +1,7 @@
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
-import { expect, it, onTestFinished, vi } from 'vitest';
-import { registerActiveGraphqlSoupQuery } from './active-queries';
+import { expect, it, vi } from 'vitest';
 import {
   registerCrmRecordReader,
-  revalidateCrmPeopleListsForSoupUpdates,
   revalidateCrmRecordsForSoupUpdates,
 } from './crm-record-revalidation';
 
@@ -86,48 +84,4 @@ it('runs readers for a batch that only removes CRM records', async () => {
     removedCompanyIds: [],
   });
   release();
-});
-
-function registerList(filters: object) {
-  const refresh = vi.fn(async () => {});
-  onTestFinished(
-    registerActiveGraphqlSoupQuery({
-      isEnabled: () => true,
-      refresh,
-      input: () => ({ initial: { filters } }),
-      cacheMaintained: () => true,
-    })
-  );
-  return refresh;
-}
-
-function company(id: string, hidden: boolean) {
-  return {
-    __typename: 'SoupUpdated',
-    item: { __typename: 'GraphqlSoupCrmCompany', id, hidden },
-  } as SoupPatch;
-}
-
-it('reads open People lists again when a company is archived or taken away', async () => {
-  const people = registerList({
-    crmContactFilter: { literal: { hidden: false } },
-  });
-  const companies = registerList({
-    crmCompanyFilter: { literal: { hidden: false } },
-  });
-
-  await revalidateCrmPeopleListsForSoupUpdates([
-    company('company-1', false),
-    updated('GraphqlSoupCrmContact', 'contact-1'),
-  ]);
-  expect(people).not.toHaveBeenCalled();
-
-  await revalidateCrmPeopleListsForSoupUpdates([company('company-1', true)]);
-  expect(people).toHaveBeenCalledTimes(1);
-
-  await revalidateCrmPeopleListsForSoupUpdates([
-    deleted('GraphqlSoupCrmCompany', 'company-2'),
-  ]);
-  expect(people).toHaveBeenCalledTimes(2);
-  expect(companies).not.toHaveBeenCalled();
 });

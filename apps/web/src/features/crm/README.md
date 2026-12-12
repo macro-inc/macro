@@ -391,9 +391,11 @@ it unavailable. A restore patch reads a refused record again.
 A visible person's patch, or one for a company the viewer didn't hold as visible,
 reads again every address lookup that found no one: a lookup matches any of the
 person's addresses, while a patch names only the primary one (a company's none).
-Past `MAX_PEOPLE_TOLD` people a company's archive or restore patches only the
-company: open people of it and its Team list read again when their archive state
-differs or their read failed, and open People lists read again on its archive.
+A company's archive or restore, like a change of its visibility, patches every
+person it sets (a private one for their owner alone), so open People lists drop
+or show them in place; open people of
+it and its Team list read again when their archive state differs or their read
+failed.
 The first CRM view (`createAppCrmContext`) or person card's address lookup
 (`useCrmContactByEmailQuery` in `record-adapter.ts`) starts it through
 `keepCrmReadsCurrent`, one reader per query client for the client's life, so a

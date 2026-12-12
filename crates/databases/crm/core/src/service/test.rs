@@ -42,6 +42,9 @@ struct StubRepo {
     company_people: Vec<uuid::Uuid>,
     /// The people the company's Archived Team list answers with.
     archived_company_people: Vec<uuid::Uuid>,
+    /// Private people at the company, with their owners, that an archive or
+    /// restore reaches.
+    company_private_people: Vec<(uuid::Uuid, String)>,
     hidden_write_fails: Arc<std::sync::atomic::AtomicBool>,
     told: Arc<Mutex<Vec<Told>>>,
     /// Whether each contact update could change the person's visibility.
@@ -504,8 +507,17 @@ impl CompaniesRepository for StubRepo {
         _company_id: &uuid::Uuid,
         hidden: bool,
         _actor: Option<&str>,
-    ) -> Result<(), CrmError> {
-        self.write_hidden(hidden)
+    ) -> Result<crate::companies_repo::CompanyHiddenPeople, CrmError> {
+        self.write_hidden(hidden)?;
+        Ok(crate::companies_repo::CompanyHiddenPeople {
+            team: self
+                .company_people
+                .iter()
+                .chain(&self.archived_company_people)
+                .copied()
+                .collect(),
+            private: self.company_private_people.clone(),
+        })
     }
 
     async fn set_company_custom_logo(
@@ -1664,12 +1676,15 @@ async fn stored_field_edits_tell_the_record_viewers_and_refused_ones_do_not() {
 }
 
 #[tokio::test]
-async fn an_archive_reads_who_sees_the_company_and_its_people_before_it_writes_and_tells_them_after()
+async fn an_archive_reads_who_sees_the_company_before_it_writes_and_tells_them_of_it_and_its_people_after()
  {
     use crate::record_changes::{ChangedRecord, RecordViewers};
     let people = vec![uuid::Uuid::now_v7(), uuid::Uuid::now_v7()];
+    let kims = uuid::Uuid::now_v7();
+    let kim = "macro|kim@example.com";
     let repo = StubRepo {
         company_people: people.clone(),
+        company_private_people: vec![(kims, kim.to_owned())],
         ..StubRepo::default()
     };
     let told = repo.told.clone();
@@ -1677,49 +1692,40 @@ async fn an_archive_reads_who_sees_the_company_and_its_people_before_it_writes_a
         .with_record_changes(Arc::new(RecordedChanges(told.clone())));
     let company = company_edit_receipt_with_role(TeamRole::Admin);
     let company_id = company.company_id().unwrap();
-    let records = std::iter::once(ChangedRecord::Company(company_id))
-        .chain(people.iter().copied().map(ChangedRecord::Contact))
-        .collect::<Vec<_>>();
-    let viewers_before = records
-        .iter()
-        .map(|record| RecordViewers {
-            record: *record,
-            users: vec![record_viewer()],
-        })
-        .collect::<Vec<_>>();
 
     svc.set_company_hidden(&company, true).await.unwrap();
     svc.set_company_hidden(&company, false).await.unwrap();
 
+    // A private person is told to their owner alone, never to the company's
+    // viewers, who never saw them.
     assert_eq!(
         *told.lock().unwrap(),
         vec![
-            Told::ReadViewers(records.clone()),
+            Told::ReadViewers(vec![ChangedRecord::Company(company_id)]),
             Told::WroteHidden(true),
-            Told::VisibilityChanged(records.clone(), viewers_before),
+            Told::CompanyVisibilityChanged(company_id, people.clone(), vec![record_viewer()]),
+            Told::VisibilityChanged(
+                vec![ChangedRecord::Contact(kims)],
+                vec![RecordViewers {
+                    record: ChangedRecord::Contact(kims),
+                    users: vec![MacroUserIdStr::parse_from_str(kim).unwrap().into_owned()],
+                }],
+            ),
             Told::WroteHidden(false),
-            Told::VisibilityChanged(records, Vec::new()),
+            Told::CompanyVisibilityChanged(company_id, people, Vec::new()),
+            Told::VisibilityChanged(vec![ChangedRecord::Contact(kims)], Vec::new()),
         ]
     );
 }
 
 #[tokio::test]
-async fn a_company_past_the_people_limit_is_told_as_itself_alone() {
-    use crate::record_changes::{ChangedRecord, MAX_PEOPLE_TOLD};
+async fn an_archive_or_restore_tells_every_person_it_sets_with_one_viewer_read() {
+    use crate::record_changes::ChangedRecord;
     let new_people =
         |count: usize| -> Vec<uuid::Uuid> { (0..count).map(|_| uuid::Uuid::now_v7()).collect() };
-    // (visible people, archived people, archive or restore, told one by one)
-    let cases = [
-        (MAX_PEOPLE_TOLD, 0, true, true),
-        (MAX_PEOPLE_TOLD + 1, 0, true, false),
-        (MAX_PEOPLE_TOLD - 10, 10, true, true),
-        (MAX_PEOPLE_TOLD - 10, 11, true, false),
-        (0, MAX_PEOPLE_TOLD, false, true),
-        (0, MAX_PEOPLE_TOLD + 1, false, false),
-    ];
-    for (visible, archived, hidden, told_one_by_one) in cases {
-        let company_people = new_people(visible);
-        let archived_company_people = new_people(archived);
+    for hidden in [true, false] {
+        let company_people = new_people(251);
+        let archived_company_people = new_people(30);
         let repo = StubRepo {
             company_people: company_people.clone(),
             archived_company_people: archived_company_people.clone(),
@@ -1729,36 +1735,34 @@ async fn a_company_past_the_people_limit_is_told_as_itself_alone() {
         let svc = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver)
             .with_record_changes(Arc::new(RecordedChanges(told.clone())));
         let access = company_edit_receipt_with_role(TeamRole::Admin);
-        let company = ChangedRecord::Company(access.company_id().unwrap());
+        let company = access.company_id().unwrap();
 
         svc.set_company_hidden(&access, hidden).await.unwrap();
 
-        let records: Vec<ChangedRecord> = if told_one_by_one {
-            std::iter::once(company)
-                .chain(
-                    company_people
-                        .iter()
-                        .chain(&archived_company_people)
-                        .copied()
-                        .map(ChangedRecord::Contact),
-                )
-                .collect()
-        } else {
-            vec![company]
-        };
-        let case = format!("{visible} visible, {archived} archived, hidden {hidden}");
         let told = told.lock().unwrap().clone();
-        let read_viewers = hidden.then(|| Told::ReadViewers(records.clone()));
+        let company_read = Told::ReadViewers(vec![ChangedRecord::Company(company)]);
         assert_eq!(
             told.iter()
                 .filter(|told| matches!(told, Told::ReadViewers(_)))
                 .collect::<Vec<_>>(),
-            read_viewers.iter().collect::<Vec<_>>(),
-            "{case}"
+            hidden
+                .then_some(&company_read)
+                .into_iter()
+                .collect::<Vec<_>>(),
+            "hidden {hidden}"
         );
+        let everyone = company_people
+            .iter()
+            .chain(&archived_company_people)
+            .copied()
+            .collect::<Vec<_>>();
         assert!(
-            matches!(told.last(), Some(Told::VisibilityChanged(changed, _)) if *changed == records),
-            "{case}"
+            matches!(
+                told.last(),
+                Some(Told::CompanyVisibilityChanged(told_company, people, _))
+                    if *told_company == company && *people == everyone
+            ),
+            "hidden {hidden}"
         );
     }
 }

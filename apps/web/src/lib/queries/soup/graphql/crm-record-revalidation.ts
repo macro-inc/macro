@@ -1,7 +1,4 @@
 import type { SoupUpdatesSubscription } from '@service-storage/graphql/generated/graphql';
-import { refreshActiveGraphqlSoupQueries } from './active-queries';
-import { crmExternalWriteTypes } from './external-write-scope';
-import { soupInitialOf, soupInputFilters } from './input-readers';
 
 type SoupPatch = SoupUpdatesSubscription['soupUpdates'][number];
 type SoupItem = Extract<SoupPatch, { __typename: 'SoupUpdated' }>['item'];
@@ -101,38 +98,4 @@ export async function revalidateCrmRecordsForSoupUpdates(
       }
     })
   );
-}
-
-/** Whether a registered Soup list can show people. */
-function inputCanIncludeCrmContacts(input: unknown): boolean {
-  return (
-    soupInitialOf(input) !== undefined &&
-    crmExternalWriteTypes(soupInputFilters(input)).includes(
-      'GraphqlSoupCrmContact'
-    )
-  );
-}
-
-/** A company taken from the viewer, or archived where they still see it. */
-function archivesCompany(patch: SoupPatch): boolean {
-  if (patch.__typename === 'GraphqlCacheDeletion')
-    return patch.graphqlTypeName === 'GraphqlSoupCrmCompany';
-  return (
-    patch.__typename === 'SoupUpdated' &&
-    patch.item.__typename === 'GraphqlSoupCrmCompany' &&
-    patch.item.hidden
-  );
-}
-
-/**
- * Past the people the server patches one by one, an archive of a company
- * reaches its viewers as the company alone, so open People lists read again
- * to drop its people. A restore reads nothing here: a company patch alone
- * doesn't tell it from an edit.
- */
-export async function revalidateCrmPeopleListsForSoupUpdates(
-  patches: readonly SoupPatch[]
-): Promise<void> {
-  if (!patches.some(archivesCompany)) return;
-  await refreshActiveGraphqlSoupQueries({ where: inputCanIncludeCrmContacts });
 }

@@ -6,7 +6,7 @@
 //! each in id order. The set is read again under the row locks and must
 //! match the preview's revision.
 
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
 use crm_core::model::{CrmError, CrmPermissionRole as Role};
 use sqlx::PgConnection;
@@ -19,7 +19,7 @@ use super::{
 use crate::companies_repo::sql_types::CrmPermissionRole;
 use crm_core::{
     email_privacy::{EmailBlockScope, mailbox_domains},
-    mailbox_removal::deletion::{DeletionOutcome, MAX_DELETE_CASCADE},
+    mailbox_removal::deletion::{DeletedCompanyPeople, DeletionOutcome, MAX_DELETE_CASCADE},
 };
 use messages_outbound::{record_merge::MergedParent, record_removal::park_discussions_in};
 
@@ -38,6 +38,8 @@ struct RecordsRead {
     /// People at the companies private to someone other than the actor,
     /// sorted: the deletion leaves them, without a company.
     detached: Vec<Uuid>,
+    /// The people each company takes with it, sorted by company.
+    company_people: Vec<DeletedCompanyPeople>,
     /// The team companies' domains a block could keep out, mailboxes'
     /// domains included.
     candidates: Vec<String>,
@@ -189,11 +191,13 @@ impl CompaniesRepositoryImpl {
             return Err(RemovalError::RecordsUnavailable);
         }
         // One past the cap is enough to refuse.
-        let mut contacts = sqlx::query_scalar!(
-            r#"SELECT ct.id AS "id!"
+        let people = sqlx::query!(
+            r#"SELECT ct.id AS "id!", company.id AS "company!", ct.visibility = 'team' AS "team!",
+                      ct.hidden AND NOT co.hidden AS "archived_alone!"
                FROM UNNEST($1::uuid[]) AS company(id)
+               JOIN crm_companies co ON co.id = company.id
                CROSS JOIN LATERAL (
-                   SELECT id, visibility, user_id FROM crm_contacts
+                   SELECT id, visibility, user_id, hidden FROM crm_contacts
                    WHERE company_id = company.id OFFSET 0
                ) ct
                WHERE ct.visibility = 'team' OR ct.user_id = $3
@@ -256,6 +260,34 @@ impl CompaniesRepositoryImpl {
         }
         let mut detached: Vec<Uuid> = detached.into_iter().map(|person| person.id).collect();
         detached.sort_unstable();
+        let mut by_company: BTreeMap<Uuid, DeletedCompanyPeople> = companies
+            .iter()
+            .map(|&company| {
+                (
+                    company,
+                    DeletedCompanyPeople {
+                        company,
+                        ..DeletedCompanyPeople::default()
+                    },
+                )
+            })
+            .collect();
+        let mut contacts = Vec::with_capacity(people.len() + named.len());
+        for person in people {
+            if let Some(entry) = by_company.get_mut(&person.company) {
+                match (person.team, person.archived_alone) {
+                    (true, false) => entry.team.push(person.id),
+                    (true, true) => {}
+                    (false, _) => entry.own.push(person.id),
+                }
+            }
+            contacts.push(person.id);
+        }
+        let mut company_people: Vec<DeletedCompanyPeople> = by_company.into_values().collect();
+        for entry in &mut company_people {
+            entry.team.sort_unstable();
+            entry.own.sort_unstable();
+        }
         contacts.extend(named);
         contacts.sort_unstable();
         contacts.dedup();
@@ -286,6 +318,7 @@ impl CompaniesRepositoryImpl {
             companies,
             contacts,
             detached,
+            company_people,
             candidates,
         })
     }
@@ -433,6 +466,7 @@ impl CompaniesRepositoryImpl {
                 purge_after: removal.purge_after,
             },
             detached: Vec::new(),
+            company_people: Vec::new(),
             replayed: true,
         }))
     }
@@ -659,6 +693,7 @@ impl CompaniesRepositoryImpl {
                 purge_after,
             },
             detached: first.detached,
+            company_people: first.company_people,
             replayed: false,
         })
     }

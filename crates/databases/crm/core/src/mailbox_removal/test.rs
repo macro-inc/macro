@@ -20,6 +20,11 @@ fn id(n: u128) -> Uuid {
     Uuid::from_u128(n)
 }
 
+/// More people than a page of a company's people, all left by one deletion.
+fn detached_people() -> Vec<Uuid> {
+    (100..351).map(id).collect()
+}
+
 /// The sharing history entry of an admin's stop.
 const STOP: Uuid = Uuid::from_u128(13);
 
@@ -266,7 +271,16 @@ impl MailboxRemovalRepository for Arc<Repo> {
             detached: if self.deletion_replayed {
                 Vec::new()
             } else {
-                vec![id(7)]
+                detached_people()
+            },
+            company_people: if self.deletion_replayed {
+                Vec::new()
+            } else {
+                vec![deletion::DeletedCompanyPeople {
+                    company: id(1),
+                    team: vec![id(2), id(3), id(4)],
+                    own: vec![id(5)],
+                }]
             },
             replayed: self.deletion_replayed,
         })
@@ -738,6 +752,14 @@ async fn a_deletion_names_between_one_and_five_hundred_records() {
 
 struct Changes(Arc<Repo>);
 
+fn users(users: &[MacroUserIdStr<'static>]) -> String {
+    users
+        .iter()
+        .map(|user| user.as_ref())
+        .collect::<Vec<_>>()
+        .join(",")
+}
+
 impl std::fmt::Debug for Changes {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Changes")
@@ -750,35 +772,55 @@ impl crate::record_changes::RecordChanges for Changes {
         self.0.log(format!("changed {record:?}"));
     }
 
+    fn records_changed(&self, records: Vec<crate::record_changes::ChangedRecord>) {
+        self.0.log(format!("changed {} people", records.len()));
+        for record in records {
+            self.record_changed(record);
+        }
+    }
+
     async fn viewers(
         &self,
         records: &[crate::record_changes::ChangedRecord],
     ) -> Vec<crate::record_changes::RecordViewers> {
         self.0.log(format!("viewers {records:?}"));
-        Vec::new()
+        records
+            .iter()
+            .map(|&record| crate::record_changes::RecordViewers {
+                record,
+                users: vec![MacroUserIdStr::parse_from_str(MEMBER).unwrap().into_owned()],
+            })
+            .collect()
     }
 
     fn visibility_changed(
         &self,
         records: Vec<crate::record_changes::ChangedRecord>,
-        _: Vec<crate::record_changes::RecordViewers>,
+        viewers_before: Vec<crate::record_changes::RecordViewers>,
     ) {
-        self.0.log(format!("tell {records:?}"));
+        let viewers: Vec<String> = viewers_before
+            .iter()
+            .map(|viewers| format!("{:?} {}", viewers.record, users(&viewers.users)))
+            .collect();
+        self.0.log(format!("tell {records:?} seen by {viewers:?}"));
     }
 
     fn company_visibility_changed(
         &self,
         company: uuid::Uuid,
         people: Vec<uuid::Uuid>,
-        _: Vec<macro_user_id::user_id::MacroUserIdStr<'static>>,
+        viewers_before: Vec<MacroUserIdStr<'static>>,
     ) {
-        self.0
-            .log(format!("tell company {company} and people {people:?}"));
+        self.0.log(format!(
+            "tell company {company} and people {people:?} seen by {}",
+            users(&viewers_before)
+        ));
     }
 }
 
 #[tokio::test]
-async fn a_deletion_tells_the_named_records_viewers_and_the_detached_peoples_once_it_commits() {
+async fn a_deletion_tells_each_company_with_its_people_the_named_people_and_the_detached_once_it_commits()
+ {
     use crate::record_changes::ChangedRecord;
     for replayed in [false, true] {
         let repo = Arc::new(Repo {
@@ -801,10 +843,31 @@ async fn a_deletion_tells_the_named_records_viewers_and_the_detached_peoples_onc
         let mut expected = vec![format!("viewers {named:?}"), format!("delete as {ADMIN}")];
         // A retry of a committed deletion tells no one again.
         if !replayed {
-            expected.push(format!("tell {named:?}"));
-            // A teammate's private person the deletion left: their owner's
-            // open views drop the company.
-            expected.push(format!("changed {:?}", ChangedRecord::Contact(id(7))));
+            // The company's viewers stand for its Team people's; the named
+            // person keeps their own, and the admin's private person is
+            // told to the admin alone.
+            expected.push(format!(
+                "tell company {} and people {:?} seen by {MEMBER}",
+                id(1),
+                [id(2), id(4)]
+            ));
+            expected.push(format!(
+                "tell {:?} seen by {:?}",
+                [ChangedRecord::Contact(id(3)), ChangedRecord::Contact(id(5))],
+                [
+                    format!("{:?} {MEMBER}", ChangedRecord::Contact(id(3))),
+                    format!("{:?} {ADMIN}", ChangedRecord::Contact(id(5))),
+                ]
+            ));
+            // Every person the deletion left, a teammate's private ones
+            // included: their viewers' open views drop the company.
+            let detached = detached_people();
+            expected.push(format!("changed {} people", detached.len()));
+            expected.extend(
+                detached
+                    .into_iter()
+                    .map(|person| format!("changed {:?}", ChangedRecord::Contact(person))),
+            );
         }
         assert_eq!(repo.calls(), expected);
     }

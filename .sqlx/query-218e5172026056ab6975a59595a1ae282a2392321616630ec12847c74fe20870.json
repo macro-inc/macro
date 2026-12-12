@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ct.id AS \"id!\", company.id AS \"company!\", ct.visibility = 'team' AS \"team!\",\n                      ct.hidden AND NOT co.hidden AS \"archived_alone!\"\n               FROM UNNEST($1::uuid[]) AS company(id)\n               JOIN crm_companies co ON co.id = company.id\n               CROSS JOIN LATERAL (\n                   SELECT id, visibility, user_id, hidden FROM crm_contacts\n                   WHERE company_id = company.id OFFSET 0\n               ) ct\n               WHERE ct.visibility = 'team' OR ct.user_id = $3\n               LIMIT $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "company!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "team!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "archived_alone!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "218e5172026056ab6975a59595a1ae282a2392321616630ec12847c74fe20870"
+}

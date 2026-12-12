@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_contacts SET hidden = TRUE\n                   WHERE company_id = $1 AND (visibility = 'team' OR user_id = $2) AND NOT hidden\n                   RETURNING id, visibility = 'team' AS \"team!\", user_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "team!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "ae0eefe85c882a01acf072a2131ff86d4deb059fc5c620f33a3d460ae48968b7"
+}

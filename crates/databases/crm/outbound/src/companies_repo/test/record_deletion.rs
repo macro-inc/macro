@@ -958,6 +958,15 @@ async fn a_companys_deletion_leaves_a_teammates_private_person_hers_without_it(p
         .unwrap();
     assert_eq!(deleted.outcome.contacts, set.contacts);
     assert_eq!(deleted.detached, [kims]);
+    // Her person is told as left behind, never as beta's.
+    assert_eq!(
+        deleted.company_people,
+        [crm_core::mailbox_removal::deletion::DeletedCompanyPeople {
+            company: company(2),
+            team: vec![person(2, 1)],
+            own: vec![admins],
+        }]
+    );
     assert_eq!(opened_by(&repo, KIM, kims).await, Some(None));
     assert_eq!(opened_by(&repo, ADMIN, kims).await, None);
     let trash = repo.removals(&scope(ADMIN)).await.unwrap();
@@ -1402,4 +1411,45 @@ async fn a_company_with_more_private_people_than_a_deletion_takes_keeps_them(poo
             .await,
         Err(RemovalError::RecordsUnavailable)
     ));
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/mailbox_removal.sql")
+)]
+async fn a_deletion_reports_the_people_each_companys_viewers_saw_with_it(pool: PgPool) {
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    // Acme (01) is archived with its people. At beta (02), one person is
+    // archived on their own, which plain members, who see beta, never saw.
+    let archived_alone = person(2, 2);
+    sqlx::query!(
+        "UPDATE crm_contacts SET hidden = TRUE WHERE id = $1",
+        archived_alone
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let records = companies(&[company(1), company(2)]);
+    let set = repo.deletion_set(&scope(ADMIN), &records).await.unwrap();
+    assert!(set.contacts.contains(&archived_alone));
+
+    let deleted = repo
+        .delete_records(&scope(ADMIN), &command(records, &set, false))
+        .await
+        .unwrap();
+    assert_eq!(
+        deleted.company_people,
+        [
+            crm_core::mailbox_removal::deletion::DeletedCompanyPeople {
+                company: company(1),
+                team: vec![person(1, 1), person(1, 2)],
+                own: Vec::new(),
+            },
+            crm_core::mailbox_removal::deletion::DeletedCompanyPeople {
+                company: company(2),
+                team: vec![person(2, 1)],
+                own: Vec::new(),
+            },
+        ]
+    );
 }

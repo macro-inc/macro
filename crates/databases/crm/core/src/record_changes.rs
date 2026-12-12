@@ -1,17 +1,12 @@
 //! Telling a record's viewers that its own fields changed, or that it was
 //! archived or restored.
 
-use macro_user_id::user_id::MacroUserIdStr;
+use macro_user_id::{cowlike::CowLike as _, user_id::MacroUserIdStr};
 
 use super::{
     companies_repo::CompaniesRepository, company_metadata_resolver::CompanyMetadataResolver,
-    model::CrmCompanyContactsQuery, service::CrmServiceImpl,
+    service::CrmServiceImpl,
 };
-
-/// The most people an archive or restore of one company tells their viewers
-/// about one by one. Every person costs a message per viewer, so a larger
-/// company is told only as itself, and its viewers' open people read again.
-pub const MAX_PEOPLE_TOLD: usize = 50;
 
 /// A record whose own fields changed, as opposed to its custom properties,
 /// which announce themselves as property events.
@@ -46,6 +41,14 @@ pub trait RecordChanges: std::fmt::Debug + Send + Sync {
     /// Tell the viewers of `record`.
     fn record_changed(&self, record: ChangedRecord);
 
+    /// Tell the viewers of each of `records`, as [`Self::record_changed`]
+    /// does for one.
+    fn records_changed(&self, records: Vec<ChangedRecord>) {
+        for record in records {
+            self.record_changed(record);
+        }
+    }
+
     /// Who can see each of `records` now. Records whose viewers can't be read
     /// are left out.
     async fn viewers(&self, records: &[ChangedRecord]) -> Vec<RecordViewers>;
@@ -67,6 +70,20 @@ pub trait RecordChanges: std::fmt::Debug + Send + Sync {
     );
 }
 
+/// Each of `people`, private records, as seen by its owner alone. Owners
+/// that aren't user ids are left out.
+pub(crate) fn seen_by_owners(people: &[(uuid::Uuid, String)]) -> Vec<RecordViewers> {
+    people
+        .iter()
+        .filter_map(|(id, owner)| {
+            Some(RecordViewers {
+                record: ChangedRecord::Contact(*id),
+                users: vec![MacroUserIdStr::parse_from_str(owner).ok()?.into_owned()],
+            })
+        })
+        .collect()
+}
+
 impl<CR, R> CrmServiceImpl<CR, R>
 where
     CR: CompaniesRepository,
@@ -77,54 +94,6 @@ where
         if let Some(changes) = &self.record_changes {
             changes.record_changed(record);
         }
-    }
-
-    /// The records an archive or restore of a company changes: the company
-    /// and every person in it visible to `actor`, since the write sets them
-    /// all, or the company alone past [`MAX_PEOPLE_TOLD`] people. Empty when no
-    /// one is told.
-    pub(crate) async fn company_and_its_people(
-        &self,
-        team_id: &uuid::Uuid,
-        company_id: uuid::Uuid,
-        actor: Option<&str>,
-    ) -> Vec<ChangedRecord> {
-        if self.record_changes.is_none() {
-            return Vec::new();
-        }
-        let company = vec![ChangedRecord::Company(company_id)];
-        let mut people = Vec::new();
-        for archived in [false, true] {
-            let query = CrmCompanyContactsQuery {
-                archived,
-                search: String::new(),
-                cursor: None,
-                limit: (MAX_PEOPLE_TOLD + 1) as i64,
-            };
-            match self
-                .companies_repository
-                .list_company_contacts_page_for_viewer(team_id, &company_id, true, actor, &query)
-                .await
-            {
-                Ok(page) => people.extend(
-                    page.contacts
-                        .into_iter()
-                        .map(|contact| ChangedRecord::Contact(contact.id)),
-                ),
-                Err(error) => {
-                    tracing::warn!(error = ?error, "failed to list the people an archive changes");
-                    return company;
-                }
-            }
-            if people.len() > MAX_PEOPLE_TOLD {
-                tracing::info!(
-                    crm.record_id = %company_id,
-                    "archive or restore tells only the company: it has more people than are told one by one"
-                );
-                return company;
-            }
-        }
-        [company, people].concat()
     }
 
     /// Who can see `records` before an archive takes them from some of their
@@ -150,6 +119,24 @@ where
         if let Some(changes) = &self.record_changes {
             changes.company_visibility_changed(company, people, viewers_before);
         }
+    }
+
+    /// Call after a company's archive or restore committed, for the private
+    /// `people` at it, each with their owner: an archive may take them from
+    /// that owner, a restore gives them back.
+    pub(crate) fn owned_people_changed(&self, people: Vec<(uuid::Uuid, String)>, hidden: bool) {
+        let viewers_before = if hidden {
+            seen_by_owners(&people)
+        } else {
+            Vec::new()
+        };
+        self.visibility_changed(
+            people
+                .into_iter()
+                .map(|(id, _)| ChangedRecord::Contact(id))
+                .collect(),
+            viewers_before,
+        );
     }
 
     /// Call after the archive or restore of `records` committed.

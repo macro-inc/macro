@@ -520,9 +520,9 @@ plain member for an archived one, anyone but its owner for a private one) gets
 nothing. Archive and restore reach them the same way: on archive, members' open
 lists drop the record (a company with its people) and an open copy shows it
 unavailable, while admins' copies show it archived; on restore, it comes back for
-everyone who can see it. A company of more than 50 people is sent as the company
-alone: its open people and Team list read again, and open People lists drop its
-people on archive but show them again only on their next read after a restore.
+everyone who can see it. A company's people are sent with it however many there
+are, each private person to their owner alone, so open People lists drop them on
+archive and show them again on restore without reading the list again.
 An open person card (hover card or phone sheet) follows too: a member's
 **Open contact** goes away when the person is archived and returns on restore,
 and a card opened after a change made while no card was open shows it.
@@ -1557,7 +1557,10 @@ the first deletion and deletes nothing. A deleted record's discussion waits in
 the Trash under `crm_company_removed` / `crm_contact_removed` (readers treat
 those as no parent), comes back with the record, and is deleted with its
 mentions once the Trash copy goes. The Trash lists a deletion as **Deleted by**
-its author.
+its author. Everyone who could see a deleted company drops it and every person
+it took from their open lists, as when it is made private; the deleter's own
+private people at it are sent to the deleter alone. A person archived on their
+own at a company that wasn't leaves admins' lists at their next sync.
 
 A deletion never takes what the deleter can't see. A person private to
 someone else stays when their company is deleted: they keep their visibility,

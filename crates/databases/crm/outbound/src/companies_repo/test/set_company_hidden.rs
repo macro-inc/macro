@@ -355,3 +355,93 @@ async fn restoring_migrated_archive_keeps_explicit_overlaps(pool: PgPool) -> any
     assert_eq!(fetch_email_sync(&pool, company).await?, Some(false));
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn archive_and_restore_return_the_people_they_reach(pool: PgPool) -> anyhow::Result<()> {
+    let team_id = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let other = "macro|other@example.com";
+    seed_team(&pool, team_id, owner).await?;
+    let other_macro_user = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+        other_macro_user,
+        other,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
+        other,
+        other_macro_user,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')",
+        team_id,
+        other,
+    )
+    .execute(&pool)
+    .await?;
+    let company_id = insert_company(&pool, team_id, true, &["example.com"]).await?;
+    let link_id = insert_email_link(&pool, owner, "owner@example.com").await?;
+    let team_person =
+        insert_contact_with_source(&pool, company_id, "ann@example.com", link_id).await?;
+    let archived_alone =
+        insert_contact_with_source(&pool, company_id, "dee@example.com", link_id).await?;
+    let own_private =
+        insert_contact_with_source(&pool, company_id, "ben@example.com", link_id).await?;
+    let others_private =
+        insert_contact_with_source(&pool, company_id, "cy@example.com", link_id).await?;
+    for (person, user) in [(own_private, owner), (others_private, other)] {
+        sqlx::query!(
+            "UPDATE crm_contacts SET visibility = 'private', user_id = $2 WHERE id = $1",
+            person,
+            user,
+        )
+        .execute(&pool)
+        .await?;
+    }
+    sqlx::query!(
+        "UPDATE crm_contacts SET hidden = TRUE WHERE id = $1",
+        archived_alone
+    )
+    .execute(&pool)
+    .await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let private = |mut people: Vec<(Uuid, String)>| {
+        people.sort();
+        people
+    };
+    let mut both_private = vec![
+        (own_private, owner.to_owned()),
+        (others_private, other.to_owned()),
+    ];
+    both_private.sort();
+
+    // The archive reaches only people it changes: not one archived on their
+    // own, whom plain members never saw.
+    let archived = repo
+        .set_company_hidden_for_viewer(&team_id, &company_id, true, Some(owner))
+        .await?;
+    assert_eq!(archived.team, [team_person]);
+    assert_eq!(private(archived.private), both_private);
+
+    // A restore brings every Team person back, that one too.
+    let restored = repo
+        .set_company_hidden_for_viewer(&team_id, &company_id, false, Some(owner))
+        .await?;
+    let mut team = restored.team.clone();
+    team.sort();
+    let mut expected = vec![team_person, archived_alone];
+    expected.sort();
+    assert_eq!(team, expected);
+    assert_eq!(private(restored.private), both_private);
+    // Another member's private person keeps their own archive state.
+    assert_eq!(
+        fetch_contact_hidden(&pool, others_private).await?,
+        Some(false)
+    );
+    Ok(())
+}

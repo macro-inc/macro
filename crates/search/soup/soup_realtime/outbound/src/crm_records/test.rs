@@ -5,8 +5,10 @@ use crm_core::record_changes::{ChangedRecord, RecordChanges};
 use entity_kind::Entity;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
-use soup_realtime_core::models::{Patch, SharedAccess, SoupRealtimeMessage};
-use soup_realtime_core::ports::{SoupRealtimePublisher, UserAccessExpander};
+use soup_realtime_core::models::{
+    Delivery, Patch, SharedAccess, SoupRealtimeMessage, SoupRealtimePatch,
+};
+use soup_realtime_core::ports::{SoupRealtimePublisher, SoupRealtimeService, UserAccessExpander};
 use soup_realtime_core::service::SoupRealtimeServiceImpl;
 use tokio_util::task::TaskTracker;
 use uuid::Uuid;
@@ -77,11 +79,22 @@ impl SoupRealtimePublisher for Recorded {
     }
 }
 
+/// The realtime service, with the size of each batch it was handed.
+struct Counted(SoupRealtimeServiceImpl, Arc<Mutex<Vec<usize>>>);
+
+impl SoupRealtimeService for Counted {
+    async fn notify_users(&self, patches: Vec<SoupRealtimePatch>) -> Result<Delivery, Report> {
+        self.1.lock().expect("batches lock").push(patches.len());
+        self.0.notify_users(patches).await
+    }
+}
+
 struct Harness {
     audiences: Audiences,
     published: Recorded,
+    batches: Arc<Mutex<Vec<usize>>>,
     tasks: TaskTracker,
-    changes: SoupCrmRecordChanges<SoupRealtimeServiceImpl, Audiences>,
+    changes: SoupCrmRecordChanges<Counted, Audiences>,
 }
 
 impl Harness {
@@ -89,10 +102,11 @@ impl Harness {
         let audiences = Audiences::default();
         let published = Recorded::default();
         let tasks = TaskTracker::new();
+        let batches = Arc::new(Mutex::new(Vec::new()));
         let changes = SoupCrmRecordChanges::new(
-            Arc::new(SoupRealtimeServiceImpl::new(
-                audiences.clone(),
-                published.clone(),
+            Arc::new(Counted(
+                SoupRealtimeServiceImpl::new(audiences.clone(), published.clone()),
+                batches.clone(),
             )),
             Arc::new(audiences.clone()),
             tasks.clone(),
@@ -100,6 +114,7 @@ impl Harness {
         Self {
             audiences,
             published,
+            batches,
             tasks,
             changes,
         }
@@ -159,6 +174,31 @@ async fn a_changed_company_reaches_the_people_who_can_see_it() {
         harness.published().await,
         vec![sent("viewer", Patch::Updated(record_entity(company)))]
     );
+}
+
+#[tokio::test]
+async fn every_person_a_deletion_leaves_reaches_the_people_who_can_see_them() {
+    let harness = Harness::new();
+    let people = (0..450)
+        .map(|n| ChangedRecord::Contact(Uuid::from_u128(5_000 + n)))
+        .collect::<Vec<_>>();
+    for person in &people {
+        harness.audiences.set(*person, &["viewer"]);
+    }
+
+    harness.changes.records_changed(people.clone());
+
+    let batches = harness.batches.clone();
+    assert_eq!(
+        harness.published().await,
+        sorted(
+            people
+                .iter()
+                .map(|person| sent("viewer", Patch::Updated(record_entity(*person))))
+                .collect()
+        )
+    );
+    assert_eq!(*batches.lock().unwrap(), [200, 200, 50]);
 }
 
 #[tokio::test]

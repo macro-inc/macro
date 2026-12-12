@@ -17,8 +17,9 @@ use tokio_util::task::TaskTracker;
 use tracing::Instrument as _;
 
 /// Records per `notify_users` call when an archive, restore or visibility
-/// change patches a company and its people: each record takes up to two patches, and the
-/// Soup consumer bounds its own batches at 500.
+/// change patches a company and its people, or a deletion the people it left:
+/// each record takes up to two patches, and the Soup consumer bounds its own
+/// batches at 500.
 const VISIBILITY_RECORDS_PER_BATCH: usize = 200;
 
 /// Records whose viewers are read at once before an archive: one read each,
@@ -94,6 +95,19 @@ impl<S: SoupRealtimeService, A: UserAccessExpander> RecordChanges for SoupCrmRec
             }
             .instrument(span),
         );
+    }
+
+    fn records_changed(&self, records: Vec<ChangedRecord>) {
+        if records.is_empty() {
+            return;
+        }
+        let span = tracing::info_span!(
+            "crm.records_changed.soup_patch",
+            crm.record_count = records.len(),
+            publish_count = tracing::field::Empty,
+            outcome = tracing::field::Empty,
+        );
+        self.publish_in_batches(records, span, |_| None);
     }
 
     #[tracing::instrument(
@@ -178,7 +192,7 @@ impl<S: SoupRealtimeService, A> SoupCrmRecordChanges<S, A> {
         &self,
         records: Vec<ChangedRecord>,
         former_viewer_count: usize,
-        mut dropped: impl FnMut(ChangedRecord) -> Option<SoupRealtimePatch> + Send + 'static,
+        dropped: impl FnMut(ChangedRecord) -> Option<SoupRealtimePatch> + Send + 'static,
     ) {
         let Some(first) = records.first().copied().map(record_entity) else {
             return;
@@ -192,6 +206,18 @@ impl<S: SoupRealtimeService, A> SoupCrmRecordChanges<S, A> {
             publish_count = tracing::field::Empty,
             outcome = tracing::field::Empty,
         );
+        self.publish_in_batches(records, span, dropped);
+    }
+
+    /// Patch `records` for whoever sees them now, after the `Deleted` that
+    /// `dropped` makes for those who no longer do, in batches on a task in
+    /// `span`, which records the publish count and outcome.
+    fn publish_in_batches(
+        &self,
+        records: Vec<ChangedRecord>,
+        span: tracing::Span,
+        mut dropped: impl FnMut(ChangedRecord) -> Option<SoupRealtimePatch> + Send + 'static,
+    ) {
         let soup = Arc::clone(&self.soup);
         self.tasks.spawn(
             async move {
@@ -208,7 +234,7 @@ impl<S: SoupRealtimeService, A> SoupCrmRecordChanges<S, A> {
                     match soup.notify_users(patches).await {
                         Ok(delivery) => publish_count += delivery.publish_count,
                         Err(error) => {
-                            tracing::warn!(error = ?error, "failed to tell CRM records' viewers of a change in who sees them");
+                            tracing::warn!(error = ?error, "failed to tell CRM records' viewers of a change");
                             span.record("publish_count", publish_count);
                             span.record("outcome", "failed");
                             return;

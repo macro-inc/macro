@@ -34,7 +34,9 @@ use company_listing::{CompanySoupRow, fold_company_soup_rows};
 use contact_filing::ManualContactCompany;
 use crm_core::{
     auth::CrmTeamReceipt,
-    companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
+    companies_repo::{
+        CompaniesRepository, CompanyHiddenPeople, CrmCompanyListSort, CrmCompanySoupCursor,
+    },
     import_requests::{ImportMark, ImportReceipt, ImportRecordKind, ImportRequest},
     model::{
         CrmAddressStatus, CrmBlockedDomain, CrmCompany, CrmCompanyContactsPage,
@@ -3471,7 +3473,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         company_id: &uuid::Uuid,
         hidden: bool,
         actor: Option<&str>,
-    ) -> Result<(), CrmError> {
+    ) -> Result<CompanyHiddenPeople, CrmError> {
         let mut tx = self
             .pool
             .begin()
@@ -3504,7 +3506,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // not see a half-applied cascade either).
         Self::lock_company_domains(&mut tx, team_id, company_id).await?;
 
-        if hidden {
+        let people = if hidden {
             // Keep legacy archive writes until all instances understand the
             // marker. A retry of a future marked archive must preserve its bit.
             // Scoping UPDATE on both id AND team_id rejects cross-team
@@ -3549,13 +3551,17 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             // own individual archive bit across a Team hide/un-hide cycle.
             sqlx::query!(
                 r#"UPDATE crm_contacts SET hidden = TRUE
-                   WHERE company_id = $1 AND (visibility = 'team' OR user_id = $2)"#,
+                   WHERE company_id = $1 AND (visibility = 'team' OR user_id = $2) AND NOT hidden
+                   RETURNING id, visibility = 'team' AS "team!", user_id"#,
                 company_id,
                 actor,
             )
-            .execute(&mut *tx)
+            .fetch_all(&mut *tx)
             .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .into_iter()
+            .map(|row| (row.id, row.team, row.user_id))
+            .collect::<Vec<_>>()
         } else {
             // Serialize with additive deal copies before taking the company row lock.
             sqlx::query!("SELECT pg_advisory_xact_lock(1413824845, 2)")
@@ -3662,20 +3668,47 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             // Cascade: restore contacts visible to the acting user.
             sqlx::query!(
                 r#"UPDATE crm_contacts SET hidden = FALSE
-                   WHERE company_id = $1 AND (visibility = 'team' OR user_id = $2)"#,
+                   WHERE company_id = $1 AND (visibility = 'team' OR user_id = $2)
+                   RETURNING id, visibility = 'team' AS "team!", user_id"#,
                 company_id,
                 actor,
             )
-            .execute(&mut *tx)
+            .fetch_all(&mut *tx)
             .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        }
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .into_iter()
+            .map(|row| (row.id, row.team, row.user_id))
+            .collect::<Vec<_>>()
+        };
+        // Another member's private people keep their own archive bit, but
+        // follow the company for their owner.
+        let others = sqlx::query!(
+            r#"SELECT id, user_id AS "owner!" FROM crm_contacts
+               WHERE company_id = $1 AND visibility = 'private' AND NOT hidden
+                 AND user_id IS NOT NULL AND user_id IS DISTINCT FROM $2"#,
+            company_id,
+            actor,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
-        Ok(())
+        let mut reached = CompanyHiddenPeople::default();
+        for (id, team, owner) in people {
+            match (team, owner) {
+                (true, _) => reached.team.push(id),
+                (false, Some(owner)) => reached.private.push((id, owner)),
+                (false, None) => {}
+            }
+        }
+        reached
+            .private
+            .extend(others.into_iter().map(|row| (row.id, row.owner)));
+        Ok(reached)
     }
 
     #[tracing::instrument(skip_all, fields(%team_id, %company_id, include_hidden), err)]

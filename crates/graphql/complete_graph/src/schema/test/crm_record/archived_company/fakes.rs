@@ -541,7 +541,7 @@ impl CompaniesRepository for InMemoryCompaniesRepo {
         _: &Uuid,
         _: bool,
         _: Option<&str>,
-    ) -> Result<(), CrmError> {
+    ) -> Result<crm_core::companies_repo::CompanyHiddenPeople, CrmError> {
         unimplemented!()
     }
     async fn set_company_custom_logo(

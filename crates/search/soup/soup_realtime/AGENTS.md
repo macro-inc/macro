@@ -38,9 +38,9 @@ entity is `soup_filter_projection`. See [README.md](README.md). Layers: [`core`]
   archive and restore come from the CRM service through `RecordChanges` and
   `SoupCrmRecordChanges`. An archive reads its records' viewers before it
   writes, since afterwards plain members are no longer found to send them
-  `Deleted`. An archive past `MAX_PEOPLE_TOLD` people tells the company
-  alone; clients read its people again. A visibility change tells all its Team
-  people.
+  `Deleted`. A company's archive, restore or visibility change tells its
+  Team people in batches, as the company's viewers; private people go to
+  their owner.
 - Every `macro.time_entries` event refreshes its task's document row: the only
   way a Time logged total reaches other viewers live.
 - Call attendance patches go only to the viewer whose attendance changed; call

@@ -1,7 +1,7 @@
 //! The removal, deletion and Trash use cases shared by the HTTP routes,
 //! GraphQL and the SDK.
 
-use std::sync::Arc;
+use std::{collections::HashSet, sync::Arc};
 
 use entity_access_core::models::MemberTeamRole;
 use tracing::Instrument as _;
@@ -12,14 +12,14 @@ use super::{
     RemovalError, RemovalOutcome, RemovalPreview, RemovalScope, RemovedRecord, RestoreOutcome,
     SharedMailbox, TrashedCounts,
     deletion::{
-        DeletionCommand, DeletionCommitted, DeletionOutcome, DeletionPreview, DeletionSet,
-        MAX_DELETE_RECORDS,
+        DeletedCompanyPeople, DeletionCommand, DeletionCommitted, DeletionOutcome, DeletionPreview,
+        DeletionSet, MAX_DELETE_RECORDS,
     },
 };
 use crate::{
     auth::{CrmMemberAccess, CrmTeamReceipt},
     model::CrmError,
-    record_changes::{ChangedRecord, MAX_PEOPLE_TOLD, RecordChanges},
+    record_changes::{ChangedRecord, RecordChanges, RecordViewers, seen_by_owners},
 };
 
 /// Storage for removals and the Trash.
@@ -592,21 +592,21 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
     ) -> Result<DeletionOutcome, RemovalError> {
         check_deletion_records(&command.records)?;
         let scope = self.scope(access).await?;
-        // Only the named records are told one by one: a deleted company's
-        // viewers read its open people again, as after archiving a large one.
         let (companies, contacts) = DeletionCommand::split(&command.records);
-        let told: Vec<ChangedRecord> = companies
-            .into_iter()
+        let named: Vec<ChangedRecord> = companies
+            .iter()
+            .copied()
             .map(ChangedRecord::Company)
-            .chain(contacts.into_iter().map(ChangedRecord::Contact))
+            .chain(contacts.iter().copied().map(ChangedRecord::Contact))
             .collect();
         let viewers_before = match &self.record_changes {
-            Some(changes) => changes.viewers(&told).await,
+            Some(changes) => changes.viewers(&named).await,
             None => Vec::new(),
         };
         let DeletionCommitted {
             outcome,
             detached,
+            company_people,
             replayed,
         } = self.repository.delete_records(&scope, command).await?;
         let span = tracing::Span::current();
@@ -616,15 +616,69 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
         span.record("blocked_domains", outcome.blocked_domains.len());
         span.record("replayed", replayed);
         if !replayed && let Some(changes) = &self.record_changes {
-            changes.visibility_changed(told, viewers_before);
-            // Past the cap, the deleted company's viewers, who see these
-            // people too, read its open people again.
-            if detached.len() <= MAX_PEOPLE_TOLD {
-                for contact in detached {
-                    changes.record_changed(ChangedRecord::Contact(contact));
-                }
-            }
+            tell_deletion(
+                changes.as_ref(),
+                &scope.actor,
+                (companies, contacts),
+                viewers_before,
+                company_people,
+                detached,
+            );
         }
         Ok(outcome)
     }
+}
+
+/// Tell the viewers of a committed deletion of the `named` companies and
+/// people. Each company goes with its Team people, whose viewers its own
+/// stand for, as in a visibility change; the named people and the actor's
+/// own go as themselves; and the people it left behind are told they changed.
+fn tell_deletion(
+    changes: &dyn RecordChanges,
+    actor: &str,
+    (companies, contacts): (Vec<Uuid>, Vec<Uuid>),
+    viewers_before: Vec<RecordViewers>,
+    company_people: Vec<DeletedCompanyPeople>,
+    detached: Vec<Uuid>,
+) {
+    let named_people: HashSet<Uuid> = contacts.iter().copied().collect();
+    let (company_viewers, mut people_viewers): (Vec<_>, Vec<_>) = viewers_before
+        .into_iter()
+        .partition(|viewers| matches!(viewers.record, ChangedRecord::Company(_)));
+    let mut people: Vec<ChangedRecord> = contacts.into_iter().map(ChangedRecord::Contact).collect();
+    for company in companies {
+        let viewers = company_viewers
+            .iter()
+            .find(|viewers| viewers.record == ChangedRecord::Company(company))
+            .map(|viewers| viewers.users.clone())
+            .unwrap_or_default();
+        let deleted = company_people
+            .iter()
+            .find(|deleted| deleted.company == company);
+        let unnamed = |ids: &[Uuid]| -> Vec<Uuid> {
+            ids.iter()
+                .copied()
+                .filter(|person| !named_people.contains(person))
+                .collect()
+        };
+        let team = deleted
+            .map(|deleted| unnamed(&deleted.team))
+            .unwrap_or_default();
+        changes.company_visibility_changed(company, team, viewers);
+        let own: Vec<(Uuid, String)> = deleted
+            .map(|deleted| unnamed(&deleted.own))
+            .unwrap_or_default()
+            .into_iter()
+            .map(|person| (person, actor.to_owned()))
+            .collect();
+        people.extend(
+            own.iter()
+                .map(|(person, _)| ChangedRecord::Contact(*person)),
+        );
+        people_viewers.extend(seen_by_owners(&own));
+    }
+    if !people.is_empty() {
+        changes.visibility_changed(people, people_viewers);
+    }
+    changes.records_changed(detached.into_iter().map(ChangedRecord::Contact).collect());
 }

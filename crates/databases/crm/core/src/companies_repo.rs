@@ -172,6 +172,18 @@ impl CrmMemberAuthority {
     }
 }
 
+/// The people a company's archive or restore reaches.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CompanyHiddenPeople {
+    /// Team people it archived, or on a restore every Team person, whom the
+    /// company's viewers see with it.
+    pub team: Vec<uuid::Uuid>,
+    /// Private people at the company, the actor's and other members', whom
+    /// it archives or restores for their owner, each with that owner, the
+    /// only one who sees them.
+    pub private: Vec<(uuid::Uuid, String)>,
+}
+
 /// The CompaniesRepository defines persistence operations for CRM
 /// companies and their associated domains.
 pub trait CompaniesRepository:
@@ -858,13 +870,15 @@ pub trait CompaniesRepository:
     /// [`set_contact_hidden_for_viewer`]: CompaniesRepository::set_contact_hidden_for_viewer
     /// Un-hide also copies uncopied legacy deal values into a shared pipeline
     /// in that same transaction; a failed copy leaves the company archived.
+    ///
+    /// Returns the people the change reaches.
     fn set_company_hidden_for_viewer(
         &self,
         team_id: &uuid::Uuid,
         company_id: &uuid::Uuid,
         hidden: bool,
         actor: Option<&str>,
-    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+    ) -> impl Future<Output = Result<CompanyHiddenPeople, CrmError>> + Send;
 
     /// Set the team-scoped display-name override
     /// (`crm_companies.custom_name`) for `(company_id, team_id)` when visible
