@@ -10,7 +10,9 @@
 //   runtime that lists live sessions: `harness` (opaque harness uuid) and
 //   `agent.runtime.reattach_sessions` (sessions bound to it, not counting
 //   dormant ones), `.reattach_eager`, `.reattach_lazy`, `.reattach_skipped`
-//   and `.reattach_failures` (how each was handled).
+//   and `.reattach_failures` (how each was handled). The loop monitor counts
+//   only the dials whose `.reattach_sessions` is above 0: a dial that finds no
+//   session bound to its harness reattaches nothing.
 // - The `tokio runtime starvation detected` warning from
 //   `spawn_starvation_detector` in `crates/platform/http/macro_tower_layers/src/lib.rs`,
 //   logged when a 250 ms tick runs late.
@@ -31,6 +33,16 @@ const REATTACH = `service:${SERVICE} resource_name:agent.runtime.reattach`;
 new datadog.SpansMetric('agent-runtime-reattach', {
   name: 'macro.agent_harness.runtime_reattach',
   filter: { query: REATTACH },
+  compute: { aggregationType: 'count' },
+  groupBies: [ENV, HARNESS],
+});
+
+// Dials that had sessions to reattach. A sleeping laptop's macrod redials on
+// every wake, and one listing no session bound to its harness costs a dial,
+// not a reattach; this leaves those out.
+new datadog.SpansMetric('agent-runtime-reattach-with-sessions', {
+  name: 'macro.agent_harness.runtime_reattach.with_sessions',
+  filter: { query: `${REATTACH} @agent.runtime.reattach_sessions:>0` },
   compute: { aggregationType: 'count' },
   groupBies: [ENV, HARNESS],
 });
@@ -64,7 +76,7 @@ const TASK = 'short_image:agent-harness-service-prod,container_name:service';
 
 const QUERIES = {
   dials:
-    'sum:macro.agent_harness.runtime_reattach{env:prod} by {harness}.as_count()',
+    'sum:macro.agent_harness.runtime_reattach.with_sessions{env:prod} by {harness}.as_count()',
   sessions:
     'sum:macro.agent_harness.runtime_reattach.sessions{env:prod} by {harness}',
   starvation: 'sum:macro.agent_harness.runtime_starvation{env:prod}.as_count()',
@@ -157,7 +169,9 @@ const dashboard = new datadog.Dashboard('agent-harness-runtimes', {
 
 // A healthy runtime dials once per connection. Over the seven days to
 // 2026-11-10 one runtime dialed at most 12 times in any 15 minutes outside
-// reconnect loops, and 24 to 29 times during them.
+// reconnect loops, and 24 to 29 times during them. Counts only dials that had
+// sessions bound to the harness: on 2026-12-12 a sleeping laptop redialed 16
+// to 17 times in 15 minutes and reattached nothing.
 prodMonitor('agent-runtime-reattach-dials', {
   title: TITLES.dials,
   service: SERVICE,
@@ -165,10 +179,11 @@ prodMonitor('agent-runtime-reattach-dials', {
   monitorThresholds: { critical: THRESHOLDS.dials },
   pages: false,
   description:
-    'Runtime {{harness.name}} dialed agent-harness-service {{value}} times in 15 minutes. Each dial reattaches every session it lists, so a reconnect loop loads the same sessions over and over.',
+    'Runtime {{harness.name}} dialed agent-harness-service {{value}} times in 15 minutes with sessions to reattach. Each dial reattaches every session it lists, so a reconnect loop loads the same sessions over and over.',
   dashboard: dashboard.url,
   runbook: `${RUNBOOK}#reattaching-in-a-loop`,
-  alertDetail: '{{value}} dials in 15 minutes (threshold {{threshold}})',
+  alertDetail:
+    '{{value}} dials with sessions in 15 minutes (threshold {{threshold}})',
 });
 
 // Outside storms one runtime listed at most 263 sessions in 15 minutes; on

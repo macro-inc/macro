@@ -2,9 +2,8 @@
 #
 # None of these monitors is deployed to Datadog. The reattach and starvation
 # ones read derived metrics, computed from agent-harness-service's spans and
-# logs (infra/k8s/observability/cluster/modules/derived-metrics): dev's reach
-# them today, prod's when the service's prod sending is turned on. The memory
-# one reads CloudWatch Container Insights, which has prod today.
+# logs (infra/k8s/observability/cluster/modules/derived-metrics), dev's and
+# prod's. The memory one reads CloudWatch Container Insights.
 { q, ... }:
 let
   monitor =
@@ -17,7 +16,6 @@ let
     }
     // attrs;
   prod = metric: ''${metric}{deployment_environment="prod"}'';
-  noProd = " No data until agent-harness-service's prod spans and logs reach the cluster.";
   # The agent harness's service container, per task, in the prod cluster.
   memory = metricName: {
     expression = "SEARCH('{ECS/ContainerInsights,ClusterName,ContainerName,TaskDefinitionFamily,TaskId} MetricName=\"${metricName}\" ClusterName=\"cloud-storage-cluster-prod\" ContainerName=\"service\" TaskDefinitionFamily=agent-harness-service', 'Maximum', 60)";
@@ -34,13 +32,13 @@ in
       inputs = [
         {
           id = "dials";
-          query = q.prometheus "sum by (harness) (sum_over_time(${prod "macro_agent_harness_runtime_reattach"}[15m]))";
+          query = q.prometheus "sum by (harness) (sum_over_time(${prod "macro_agent_harness_runtime_reattach_with_sessions"}[15m]))";
         }
       ];
       window = 900;
       comparator = ">";
       critical = 15;
-      translation = "Reattach spans per `harness` in 15 minutes, from the derived metric of the same spans.${noProd}";
+      translation = "Reattach spans with sessions to reattach (`agent.runtime.reattach_sessions` above 0) per `harness` in 15 minutes, from the derived metric of the same spans.";
       comparison = "Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog, and Datadog has no series of the metric for dev or prod in the week to 2026-11-30. On dev the same query peaked at 3 that week.";
     })
     (monitor {
@@ -55,7 +53,7 @@ in
       window = 900;
       comparator = ">";
       critical = 500;
-      translation = "Sessions the reattach spans of each `harness` carried, summed over 15 minutes (a distribution: its sum).${noProd}";
+      translation = "Sessions the reattach spans of each `harness` carried, summed over 15 minutes (a distribution: its sum).";
     })
     (monitor {
       monitor = "agent-harness-runtime-starvation";
@@ -69,7 +67,7 @@ in
       window = 900;
       comparator = ">";
       critical = 1000;
-      translation = "Starvation warnings logged in 15 minutes, from the derived metric of the same log lines.${noProd}";
+      translation = "Starvation warnings logged in 15 minutes, from the derived metric of the same log lines.";
       comparison = "Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog. Its metric, on dev, 2026-11-25 22:00 to 11-30 05:45 UTC: 239 warnings here against Datadog's 264, the same 15-minute windows non-empty until 11-27 23:00 and the busiest one 17 here, 19 there. Datadog's prod peak that week was 242 in 15 minutes, under the threshold.";
     })
     (monitor {

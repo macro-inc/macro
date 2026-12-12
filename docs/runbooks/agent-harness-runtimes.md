@@ -24,12 +24,18 @@ even past the cap.
 
 ## Reattaching in a loop
 
-One runtime dialed more than 15 times in 15 minutes. A healthy runtime dials
-once per connection, so it is reconnecting over and over and every dial
-reattaches its sessions again.
+One runtime dialed more than 15 times in 15 minutes with sessions bound to its
+harness to reattach. A healthy runtime dials once per connection, so it is
+reconnecting over and over and every dial reattaches its sessions again. Dials
+that find no session bound to the harness (`reattach_sessions` 0) are not
+counted: a laptop's macrod redials on every wake from sleep, and such dials
+reattach nothing.
 
 - Read its connect and disconnect logs: the disconnect reason, and whether the
-  dials land on different replicas.
+  dials land on different replicas. A close right after `closing a WebSocket
+  that stopped answering pings` on the same replica means the runtime went
+  silent (its machine slept, or its network dropped); macrod backs off its
+  redials when its connections keep dying within a minute.
 - A replica that drops it right after reattach is often starving under the
   reattach itself; check **Tokio runtime starving** below.
 - Lever: ask the runtime's owner to stop the daemon until the loop is fixed.

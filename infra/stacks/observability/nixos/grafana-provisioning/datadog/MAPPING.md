@@ -1357,9 +1357,9 @@ Rule group `Datadog harness-runtimes` (every 1m).
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog, and Datadog has no series of the metric for dev or prod in the week to 2026-11-30. On dev the same query peaked at 3 that week.
 
 - Rules: `dd-98097ef090f6-crit` (critical, > 15)
-- `dials`: instant query. Mimir: `sum by (harness) (sum_over_time(macro_agent_harness_runtime_reattach{deployment_environment="prod"}[15m]))`
+- `dials`: instant query. Mimir: `sum by (harness) (sum_over_time(macro_agent_harness_runtime_reattach_with_sessions{deployment_environment="prod"}[15m]))`
 - Value: `$dials`.
-- Translation: Reattach spans per `harness` in 15 minutes, from the derived metric of the same spans. No data until agent-harness-service's prod spans and logs reach the cluster.
+- Translation: Reattach spans with sessions to reattach (`agent.runtime.reattach_sessions` above 0) per `harness` in 15 minutes, from the derived metric of the same spans.
 
 ### `agent-runtime-reattach-sessions`
 
@@ -1370,7 +1370,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-25f81cbdd7bb-crit` (critical, > 500)
 - `sessions`: instant query. Mimir: `histogram_sum(sum by (harness) (sum_over_time(macro_agent_harness_runtime_reattach_sessions{deployment_environment="prod"}[15m])))`
 - Value: `$sessions`.
-- Translation: Sessions the reattach spans of each `harness` carried, summed over 15 minutes (a distribution: its sum). No data until agent-harness-service's prod spans and logs reach the cluster.
+- Translation: Sessions the reattach spans of each `harness` carried, summed over 15 minutes (a distribution: its sum).
 
 ### `agent-harness-runtime-starvation`
 
@@ -1381,7 +1381,7 @@ Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring`
 - Rules: `dd-6b9a04e1b02a-crit` (critical, > 1000)
 - `warnings`: instant query. Mimir: `sum(sum_over_time(macro_agent_harness_runtime_starvation{deployment_environment="prod"}[15m]))`
 - Value: `$warnings`.
-- Translation: Starvation warnings logged in 15 minutes, from the derived metric of the same log lines. No data until agent-harness-service's prod spans and logs reach the cluster.
+- Translation: Starvation warnings logged in 15 minutes, from the derived metric of the same log lines.
 
 ### `agent-harness-task-memory`
 

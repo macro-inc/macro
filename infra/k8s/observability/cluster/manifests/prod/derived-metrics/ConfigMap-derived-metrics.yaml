@@ -1073,6 +1073,27 @@ data:
       exponential_histogram { value = `attributes["agent.runtime.reattach_skipped"]` }
     }
     spans {
+      name        = "macro_agent_harness_runtime_reattach_with_sessions"
+      description = "Datadog macro.agent_harness.runtime_reattach.with_sessions"
+      conditions  = [`name == "agent.runtime.reattach" and resource.attributes["service.name"] == "agent-harness-service" and IsDouble(attributes["agent.runtime.reattach_sessions"]) and attributes["agent.runtime.reattach_sessions"] > 0.0`]
+
+      // None: without this block, every resource attribute becomes a label.
+      include_resource_attributes {
+        key      = "none"
+        optional = true
+      }
+      attributes {
+        key      = "tag.deployment_environment"
+        optional = true
+      }
+      attributes {
+        key      = "tag.harness"
+        optional = true
+      }
+
+      sum { value = "1" }
+    }
+    spans {
       name        = "macro_ai_editing_provider_account_unavailable"
       description = "Datadog macro.ai.editing.provider_account_unavailable"
       conditions  = [`name == "ai.provider_account_unavailable"`]

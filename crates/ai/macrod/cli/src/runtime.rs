@@ -36,8 +36,12 @@ const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 /// How long one dial may take before it is retried.
 const DIAL_TIMEOUT: Duration = Duration::from_secs(5);
 /// A connection that lasted this long was healthy: its loss is redialed at
-/// once rather than after a backoff step.
-const HEALTHY_CONNECTION: Duration = Duration::from_secs(10);
+/// once rather than after a backoff step. A minute, so a link that keeps
+/// dying soon after it connects backs off: the gateway drops a socket after
+/// 6 s without a frame, and a laptop that wakes briefly from sleep connects
+/// for a few seconds at a time; redialing each at once loops, and every dial
+/// makes the service list and reattach this harness's sessions again.
+const HEALTHY_CONNECTION: Duration = Duration::from_secs(60);
 /// The first redial after a failure; later ones double up to the cap. Short:
 /// a booting computer's first dial often races its network.
 const FIRST_RECONNECT_DELAY: Duration = Duration::from_millis(250);

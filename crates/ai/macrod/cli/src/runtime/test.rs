@@ -187,6 +187,10 @@ fn a_healthy_connection_is_redialed_at_once_and_failures_back_off() {
     // A connection that dropped quickly is still a failure.
     let third = redial_delay(Some(Duration::from_secs(1)), &mut backoff);
     assert!(near(third, ms(1_000)), "third redial after {third:?}");
+    // So is one the gateway dropped for silence 20 s in, as a laptop waking
+    // briefly from sleep makes: redialing those at once loops.
+    let fourth = redial_delay(Some(Duration::from_secs(20)), &mut backoff);
+    assert!(near(fourth, ms(2_000)), "fourth redial after {fourth:?}");
     for _ in 0..10 {
         redial_delay(None, &mut backoff);
     }

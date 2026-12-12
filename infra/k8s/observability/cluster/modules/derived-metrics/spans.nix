@@ -204,6 +204,13 @@ let
     };
 
     "macro.agent_harness.runtime_reattach" = reattach null;
+    # Dials that found sessions bound to their harness to reattach.
+    "macro.agent_harness.runtime_reattach.with_sessions" = reattach null // {
+      where = [
+        "IsDouble(${attr "agent.runtime.reattach_sessions"})"
+        "${attr "agent.runtime.reattach_sessions"} > 0.0"
+      ];
+    };
     "macro.agent_harness.runtime_reattach.sessions" = reattach "agent.runtime.reattach_sessions";
     "macro.agent_harness.runtime_reattach.eager" = reattach "agent.runtime.reattach_eager";
     "macro.agent_harness.runtime_reattach.lazy" = reattach "agent.runtime.reattach_lazy";

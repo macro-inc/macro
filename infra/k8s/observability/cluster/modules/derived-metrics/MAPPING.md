@@ -94,6 +94,7 @@ does, its metrics have no `deployment_environment="prod"`.
 | `macro.agent_harness.runtime_reattach.lazy` | `macro_agent_harness_runtime_reattach_lazy` | distribution |  | `env` → `deployment_environment`, `harness` |
 | `macro.agent_harness.runtime_reattach.sessions` | `macro_agent_harness_runtime_reattach_sessions` | distribution |  | `env` → `deployment_environment`, `harness` |
 | `macro.agent_harness.runtime_reattach.skipped` | `macro_agent_harness_runtime_reattach_skipped` | distribution |  | `env` → `deployment_environment`, `harness` |
+| `macro.agent_harness.runtime_reattach.with_sessions` | `macro_agent_harness_runtime_reattach_with_sessions` | count |  | `env` → `deployment_environment`, `harness` |
 | `macro.ai.editing.provider_account_unavailable` | `macro_ai_editing_provider_account_unavailable` | count |  | `env` → `deployment_environment`, `provider`, `reason` |
 | `macro.error_tracking.events` | `macro_error_tracking_events` | count |  | `env` → `deployment_environment`, `error_type`, `issue`, `message`, `operation`, `search`, `service`, `source` |
 | `macro.firecracker.restore.duration` | `macro_firecracker_restore_duration_seconds` | distribution | seconds, not nanoseconds | `env` → `deployment_environment`, `host`, `source` |

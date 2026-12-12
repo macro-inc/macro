@@ -83,9 +83,11 @@ in
       panels = [
         {
           title = "Agent runtime reattaching in a loop";
-          description = "Dials per runtime over the 15 minutes before each point, as the monitor evaluates them.";
+          description = "Dials with sessions to reattach per runtime over the 15 minutes before each point, as the monitor evaluates them.";
           targets = [
-            (l.prom "{{harness}}" (l.deltaSum "15m" "harness" "macro_agent_harness_runtime_reattach" env))
+            (l.prom "{{harness}}" (
+              l.deltaSum "15m" "harness" "macro_agent_harness_runtime_reattach_with_sessions" env
+            ))
           ];
           thresholds.critical = 15;
           w = 6;
