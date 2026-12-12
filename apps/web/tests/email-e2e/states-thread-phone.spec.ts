@@ -39,12 +39,14 @@ const FORMATTED = [
 /**
  * What scrolls sideways around a line of an email body: the body (its shadow
  * root's first box), a box inside it such as a signature, a box the body sits
- * in, or the page.
+ * in, or the page. A line outside an email body answers that instead, so a
+ * poll retries it: a thread refresh can render the body again between finding
+ * the line and reading it, leaving the found line detached.
  */
 function sidewaysScrollers(line: Locator): Promise<string[]> {
   return line.evaluate((element) => {
     const root = element.getRootNode();
-    if (!(root instanceof ShadowRoot)) throw new Error('not in an email body');
+    if (!(root instanceof ShadowRoot)) return ['a line outside an email body'];
     const wider = (box: Element) => box.scrollWidth - box.clientWidth > 1;
     const scrolls = (box: Element) => {
       const { overflowX } = getComputedStyle(box);
