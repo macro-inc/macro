@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { createStore } from 'solid-js/store';
 import { match } from 'ts-pattern';
 import type {
@@ -60,14 +61,14 @@ export function createInteractionController(
       if (result.isErr()) {
         source.onFailure(
           result.error.some((error) => error.code === 'CONFLICT')
-            ? 'The agent is no longer waiting on that request'
-            : "Couldn't send your answer"
+            ? t('agentsView.requestNoLongerWaiting')
+            : t('agentsView.answerFailed')
         );
         return false;
       }
       return true;
     } catch {
-      source.onFailure("Couldn't send your answer");
+      source.onFailure(t('agentsView.answerFailed'));
       return false;
     } finally {
       setAnswering(identity, undefined);

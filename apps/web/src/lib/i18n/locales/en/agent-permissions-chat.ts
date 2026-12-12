@@ -84,5 +84,7 @@ export default {
   applied: 'Applied',
   notChanged: 'Not changed',
   applyFailed: 'Couldn’t apply the changes',
+  answerFailed: "Couldn't send your answer",
+  alreadyAnswered: 'That tool call was already answered',
   onlyOwnerCanApply: 'Only {{name}} can change these permissions.',
 };

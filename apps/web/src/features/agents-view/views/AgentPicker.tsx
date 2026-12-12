@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { ModelCatalogMenu } from '@core/component/AI/component/input/ModelCatalogPicker';
 import { ModelIcon } from '@core/component/AI/component/ProviderIcon';
 import {
@@ -87,12 +88,12 @@ function DesktopAgentPicker(props: AgentPickerProps) {
     <Dropdown open={open()} onOpenChange={setOpen} placement="top-end">
       <Dropdown.Trigger
         variant="ghost"
-        aria-label="Agent"
+        aria-label={t('agentsView.agentPicker')}
         ref={tourTarget(AGENTS_TOUR.picker)}
         title={
           rawModel()
             ? label()
-            : `${props.selected?.name ?? 'Choose agent'} · ${label()}`
+            : `${props.selected?.name ?? t('agentsView.chooseAgent')} · ${label()}`
         }
         class={cn(
           'h-8 min-w-0 gap-[5.625px] px-[7.5px] text-base font-normal text-ink-muted light-mode:text-composer-placeholder',
@@ -105,7 +106,7 @@ function DesktopAgentPicker(props: AgentPickerProps) {
             when={props.selected}
             fallback={
               <span class="min-w-0 truncate text-left leading-5">
-                Choose agent
+                {t('agentsView.chooseAgent')}
               </span>
             }
           >
@@ -216,12 +217,12 @@ function DesktopAgentPicker(props: AgentPickerProps) {
             </For>
             <Show when={!props.loading && !macro() && groups().length === 0}>
               <p role="status" class="px-3 py-2 text-sm text-ink-muted">
-                No agents available
+                {t('agentsView.noAgents')}
               </p>
             </Show>
             <Show when={props.loading}>
               <MenuRowsSkeleton
-                label="Loading agents"
+                label={t('agentsView.loadingAgents')}
                 leading="avatar"
                 class="px-1"
               />
@@ -240,7 +241,7 @@ function DesktopAgentPicker(props: AgentPickerProps) {
                 }}
               >
                 <PlusIcon class="size-4" />
-                Create agent
+                {t('agentsView.createAgent')}
               </Dropdown.Item>
             </Dropdown.Group>
           </div>
@@ -301,7 +302,7 @@ function AgentPickerRow(props: {
             <CaretRightIcon class="size-3 shrink-0 text-ink-muted" />
           </Dropdown.SubTrigger>
           <Dropdown.SubContent
-            aria-label={`Models for ${props.agent.name}`}
+            aria-label={t('agentsView.modelsFor', { agent: props.agent.name })}
             class="w-72 max-w-[calc(100vw-1rem)] max-h-[min(28rem,var(--kb-popper-content-available-height))] overflow-y-auto overscroll-contain"
             onOpenAutoFocus={(event: Event) => event.preventDefault()}
             onPointerDown={(event: PointerEvent) => event.stopPropagation()}

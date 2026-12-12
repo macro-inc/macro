@@ -1,0 +1,21 @@
+id: tsx-agents-view-labels-translated
+valid:
+  - |
+    <ViewSidebar.Root aria-label={t('agentsView.navigation')} />
+  - |
+    <SearchBar placeholder={t('agentsView.searchConversations')} />
+  - |
+    <Dropdown.SubContent aria-label={t('agentsView.modelsFor', { agent: name })} />
+  - |
+    <ListGroupDropdown label={props.label} />
+invalid:
+  - |
+    <ViewSidebar.Root aria-label="Agents navigation" />
+  - |
+    <SearchBar placeholder="Search conversations" />
+  - |
+    <Button tooltip="Stop" />
+  - |
+    <Dropdown.SubContent aria-label={`Models for ${props.agent.name}`} />
+  - |
+    <CollapsibleSection.Root sectionLabel="Archived" />

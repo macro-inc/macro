@@ -13,6 +13,7 @@ import agentScreen from './en/agent-screen';
 import agentSessionLoad from './en/agent-session-load';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
+import agentsView from './en/agents-view';
 import aiToolRows from './en/ai-tool-rows';
 import aiUsage from './en/ai-usage';
 import appearance from './en/appearance';
@@ -123,6 +124,7 @@ export default {
   connectorImport,
   connectorRemoval,
   agentWork,
+  agentsView,
   artifacts,
   calendar,
   calendarPrompt,

@@ -1,0 +1,96 @@
+id: tsx-agents-view-labels-translated
+snapshots:
+  "<Button tooltip=\"Stop\" />\n":
+    labels:
+    - source: tooltip="Stop"
+      style: primary
+      start: 8
+      end: 22
+    - source: tooltip
+      style: secondary
+      start: 8
+      end: 15
+    - source: Stop
+      style: secondary
+      start: 17
+      end: 21
+    - source: "\"Stop\""
+      style: secondary
+      start: 16
+      end: 22
+  "<CollapsibleSection.Root sectionLabel=\"Archived\" />\n":
+    labels:
+    - source: sectionLabel="Archived"
+      style: primary
+      start: 25
+      end: 48
+    - source: sectionLabel
+      style: secondary
+      start: 25
+      end: 37
+    - source: Archived
+      style: secondary
+      start: 39
+      end: 47
+    - source: "\"Archived\""
+      style: secondary
+      start: 38
+      end: 48
+  "<Dropdown.SubContent aria-label={`Models for ${props.agent.name}`} />\n":
+    labels:
+    - source: aria-label={`Models for ${props.agent.name}`}
+      style: primary
+      start: 21
+      end: 66
+    - source: aria-label
+      style: secondary
+      start: 21
+      end: 31
+    - source: "Models for "
+      style: secondary
+      start: 34
+      end: 45
+    - source: "`Models for ${props.agent.name}`"
+      style: secondary
+      start: 33
+      end: 65
+    - source: "{`Models for ${props.agent.name}`}"
+      style: secondary
+      start: 32
+      end: 66
+  "<SearchBar placeholder=\"Search conversations\" />\n":
+    labels:
+    - source: placeholder="Search conversations"
+      style: primary
+      start: 11
+      end: 45
+    - source: placeholder
+      style: secondary
+      start: 11
+      end: 22
+    - source: Search conversations
+      style: secondary
+      start: 24
+      end: 44
+    - source: "\"Search conversations\""
+      style: secondary
+      start: 23
+      end: 45
+  "<ViewSidebar.Root aria-label=\"Agents navigation\" />\n":
+    labels:
+    - source: aria-label="Agents navigation"
+      style: primary
+      start: 18
+      end: 48
+    - source: aria-label
+      style: secondary
+      start: 18
+      end: 28
+    - source: Agents navigation
+      style: secondary
+      start: 30
+      end: 47
+    - source: "\"Agents navigation\""
+      style: secondary
+      start: 29
+      end: 48

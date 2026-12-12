@@ -39,23 +39,47 @@ const pullRequestIcon =
 const TYPE_OPTIONS: ListControlOption<AgentsMode>[] = [
   {
     id: 'chat',
-    label: 'Chat',
+    get label() {
+      return t('agentsView.typeChat');
+    },
     icon: () => <ChatIcon class="size-3.5 text-ink-muted" />,
   },
   {
     id: 'code',
-    label: 'Code',
+    get label() {
+      return t('agentsView.typeCode');
+    },
     icon: () => <CodeIcon class="size-3.5 text-ink-muted" />,
   },
 ];
 
 const STATUS_OPTIONS: ListControlOption<StatusFilter>[] = [
-  { id: 'waiting', label: 'Waiting for you', icon: statusDot('bg-warning') },
-  { id: 'working', label: 'Working', icon: statusDot('bg-accent') },
-  { id: 'unread', label: 'Unread', icon: statusDot('bg-accent') },
+  {
+    id: 'waiting',
+    get label() {
+      return t('agentsView.statusWaiting');
+    },
+    icon: statusDot('bg-warning'),
+  },
+  {
+    id: 'working',
+    get label() {
+      return t('agentsView.statusWorking');
+    },
+    icon: statusDot('bg-accent'),
+  },
+  {
+    id: 'unread',
+    get label() {
+      return t('agentsView.statusUnread');
+    },
+    icon: statusDot('bg-accent'),
+  },
   {
     id: 'idle',
-    label: 'Idle',
+    get label() {
+      return t('agentsView.statusIdle');
+    },
     icon: () => (
       <span class="size-1.5 rounded-full border border-ink-extra-muted" />
     ),
@@ -63,17 +87,39 @@ const STATUS_OPTIONS: ListControlOption<StatusFilter>[] = [
 ];
 
 const PULL_REQUEST_OPTIONS: ListControlOption<PullRequestFilter>[] = [
-  { id: 'open', label: 'Open', icon: pullRequestIcon('text-success') },
+  {
+    id: 'open',
+    get label() {
+      return t('agentsView.pullRequestOpen');
+    },
+    icon: pullRequestIcon('text-success'),
+  },
   {
     id: 'draft',
-    label: 'Draft',
+    get label() {
+      return t('agentsView.pullRequestDraft');
+    },
     icon: pullRequestIcon('text-ink-extra-muted'),
   },
-  { id: 'merged', label: 'Merged', icon: pullRequestIcon('text-note', true) },
-  { id: 'closed', label: 'Closed', icon: pullRequestIcon('text-failure') },
+  {
+    id: 'merged',
+    get label() {
+      return t('agentsView.pullRequestMerged');
+    },
+    icon: pullRequestIcon('text-note', true),
+  },
+  {
+    id: 'closed',
+    get label() {
+      return t('agentsView.pullRequestClosed');
+    },
+    icon: pullRequestIcon('text-failure'),
+  },
   {
     id: 'none',
-    label: 'No pull request',
+    get label() {
+      return t('agentsView.pullRequestNone');
+    },
     icon: pullRequestIcon('text-ink-extra-muted'),
   },
 ];
@@ -82,14 +128,42 @@ const FILTER_GROUPS: ListFilterGroup<
   ConversationFilterCategory,
   FilterValue
 >[] = [
-  { id: 'type', label: 'Type', options: TYPE_OPTIONS },
-  { id: 'status', label: 'Status', options: STATUS_OPTIONS },
-  { id: 'pullRequest', label: 'Pull request', options: PULL_REQUEST_OPTIONS },
+  {
+    id: 'type',
+    get label() {
+      return t('agentsView.filterType');
+    },
+    options: TYPE_OPTIONS,
+  },
+  {
+    id: 'status',
+    get label() {
+      return t('agentsView.filterStatus');
+    },
+    options: STATUS_OPTIONS,
+  },
+  {
+    id: 'pullRequest',
+    get label() {
+      return t('agentsView.filterPullRequest');
+    },
+    options: PULL_REQUEST_OPTIONS,
+  },
 ];
 
 const GROUPING_OPTIONS: ListControlOption<ConversationGrouping>[] = [
-  { id: 'none', label: 'None' },
-  { id: 'status', label: 'Status' },
+  {
+    id: 'none',
+    get label() {
+      return t('agentsView.groupNone');
+    },
+  },
+  {
+    id: 'status',
+    get label() {
+      return t('agentsView.groupStatus');
+    },
+  },
 ];
 
 export type ConversationListControlsProps = {
@@ -125,14 +199,14 @@ export function ConversationListControls(props: ConversationListControlsProps) {
   return (
     <div class="flex shrink-0 items-center">
       <ListGroupDropdown
-        label="Group conversations"
+        label={t('agentsView.groupConversations')}
         class="size-(--sidebar-control-size)"
         value={props.grouping}
         options={GROUPING_OPTIONS}
         onChange={props.onGroupingChange}
       />
       <ListFilterDropdown
-        label="Filter conversations"
+        label={t('agentsView.filterConversations')}
         size={activeCount() ? 'xs' : undefined}
         class={activeCount() ? undefined : 'size-(--sidebar-control-size)'}
         activeCount={activeCount()}

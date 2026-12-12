@@ -340,11 +340,8 @@ export function ChatComposer(props: {
   // wins everywhere; otherwise phones are too narrow for the full hint.
   const placeholder = () => {
     if (props.session?.placeholder) return props.session.placeholder;
-    if (isTouchDevice()) return 'Message Macro AI';
-    return (
-      props.placeholder ??
-      'Type @ to mention docs, people, or channels, / for skills'
-    );
+    if (isTouchDevice()) return t('agentsView.messageMacroAi');
+    return props.placeholder ?? t('agentsView.composerHint');
   };
 
   const editorRow = () => (
@@ -369,7 +366,7 @@ export function ChatComposer(props: {
         }}
         disabled={readOnly()}
         placeholder={placeholder()}
-        ariaLabel="Message the agent"
+        ariaLabel={t('agentsView.messageTheAgent')}
         autofocus={
           !isTouchDevice() &&
           !readOnly() &&
@@ -401,7 +398,7 @@ export function ChatComposer(props: {
           <div
             class="composer-drawer-content"
             role="group"
-            aria-label="Conversation settings"
+            aria-label={t('agentsView.conversationSettings')}
           >
             {props.drawer}
           </div>
@@ -445,7 +442,7 @@ export function ChatComposer(props: {
             <SendButton
               appearance="composer"
               class="touch:bg-transparent touch:text-ink touch:data-disabled:bg-transparent"
-              aria-label="Send"
+              aria-label={t('agentsView.send')}
               title={props.blockedReason}
               disabled={
                 !hasContent() ||
@@ -471,8 +468,8 @@ export function ChatComposer(props: {
       }
     >
       <Button
-        aria-label="Stop"
-        tooltip="Stop"
+        aria-label={t('agentsView.stop')}
+        tooltip={t('agentsView.stop')}
         variant="secondary"
         size="icon-md"
         disabled={disabled()}
@@ -573,7 +570,7 @@ export function ChatComposer(props: {
                   <Show when={canAttach()}>
                     <Input.DropOverlay
                       class="rounded-[28px] touch:rounded-[32px]"
-                      hint="Drop files here to send them to the agent"
+                      hint={t('agentsView.dropFiles')}
                     />
                   </Show>
                   <div
@@ -615,7 +612,7 @@ export function ChatComposer(props: {
                         data-composer-controls
                         class="order-2 ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 touch:max-sm:group-data-[composer-compact=true]/composer:flex-initial"
                         role="group"
-                        aria-label="Composer settings"
+                        aria-label={t('agentsView.composerSettings')}
                       >
                         <Show
                           when={
@@ -627,7 +624,7 @@ export function ChatComposer(props: {
                           <div
                             class="min-w-0 max-w-full"
                             role="group"
-                            aria-label="Conversation settings"
+                            aria-label={t('agentsView.conversationSettings')}
                             hidden={!drawerOpen()}
                           >
                             {props.drawer}

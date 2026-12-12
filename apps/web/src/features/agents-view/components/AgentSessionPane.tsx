@@ -32,6 +32,7 @@ import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { SessionAgentRuntime } from '@app/features/runtime-sharing/views/SessionAgentRuntime';
 import { LocalRuntimePrompt } from '@app/features/settings/components/local-runtime-prompt';
 import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
+import { t } from '@app/lib/i18n';
 import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { SidePanel, useSidePanel } from '@components/app/side-panel';
 import { SplitFileMenu } from '@components/app/split-layout/components/SplitFileMenu';
@@ -259,8 +260,10 @@ function SessionContent(props: {
                                   const provider =
                                     session()?.external?.provider;
                                   return provider
-                                    ? `Open in ${provider.charAt(0).toUpperCase()}${provider.slice(1)}`
-                                    : 'Open externally';
+                                    ? t('agentsView.openIn', {
+                                        provider: `${provider.charAt(0).toUpperCase()}${provider.slice(1)}`,
+                                      })
+                                    : t('agentsView.openExternally');
                                 },
                                 icon: ArrowSquareOut,
                                 condition: () =>
@@ -271,7 +274,7 @@ function SessionContent(props: {
                                 },
                               },
                               {
-                                label: 'Share',
+                                label: () => t('agentsView.share'),
                                 icon: ShareIcon,
                                 action: openShare,
                               },
@@ -318,7 +321,7 @@ function SessionContent(props: {
             <section
               class="page pane size-full min-w-0 @container/agent-session"
               data-active
-              aria-label="Agent session"
+              aria-label={t('agentsView.agentSession')}
             >
               <Show when={!loadFailed()} fallback={<SessionLoadFailure />}>
                 <AgentPreviewBanner />

@@ -1,0 +1,46 @@
+id: tsx-agents-view-labels-translated
+language: tsx
+severity: error
+message: Render the Agents view's labels, placeholders and tooltips with t() so they show in the person's interface language.
+note: |-
+  .agents/rules/web/i18n.md. Add the English text under
+  apps/web/src/lib/i18n/locales/en/agents-view.ts and pass
+  t('agentsView.<key>'); the translation update fills in the other languages.
+  Covers the Agents view files translated so far; add a file here once its
+  labels go through t().
+files:
+  - apps/web/src/features/agents-view/components/AgentsSidebar.tsx
+  - apps/web/src/features/agents-view/components/AgentSessionPane.tsx
+  - apps/web/src/features/agents-view/components/ChatComposer.tsx
+  - apps/web/src/features/agents-view/components/ConversationListControls.tsx
+  - apps/web/src/features/agents-view/components/mobile-composer/send.tsx
+  - apps/web/src/features/agents-view/views/AgentPicker.tsx
+rule:
+  kind: jsx_attribute
+  all:
+    - has:
+        kind: property_identifier
+        regex: ^(aria-label|ariaLabel|label|placeholder|tooltip|hint|searchLabel|sectionLabel)$
+    - any:
+        - has:
+            kind: string
+            has:
+              kind: string_fragment
+              regex: '[A-Za-z]'
+        - has:
+            kind: jsx_expression
+            has:
+              any:
+                - kind: string
+                - kind: template_string
+              stopBy: end
+              has:
+                any:
+                  - kind: string_fragment
+                  - kind: template_string
+                regex: '[A-Za-z]'
+                stopBy: end
+              not:
+                inside:
+                  kind: arguments
+                  stopBy: end

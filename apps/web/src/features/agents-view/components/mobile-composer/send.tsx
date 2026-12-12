@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import ArrowUp from '@icon/system/bold/arrow-up-bold.svg';
 import { Button } from '@ui';
 import { useMobileComposer } from './context';
@@ -16,8 +17,8 @@ export function MobileComposerSend(props: MobileComposerSendProps) {
       finish="flat"
       size={state.collapsed() ? 'icon-lg' : 'icon-md'}
       class="rounded-full bg-composer-action text-composer-action-ink data-disabled:opacity-50"
-      aria-label="Send"
-      tooltip="Send"
+      aria-label={t('agentsView.send')}
+      tooltip={t('agentsView.send')}
       title={props.blockedReason}
       disabled={props.disabled}
       onClick={props.onSend}

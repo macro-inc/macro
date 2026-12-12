@@ -1,5 +1,6 @@
 import { isApprover } from '@app/features/agent-permissions/core/permissions';
 import { holdApprover } from '@app/features/agent-permissions/queries/wire';
+import { t } from '@app/lib/i18n';
 import type { FetchWithTokenErrorCode } from '@core/util/fetchWithToken';
 import type { ResultError } from '@core/util/result';
 import type { PendingInteraction } from '@service-agent-fold/generated/types';
@@ -98,14 +99,14 @@ export function createToolApprovalController(
       if (result.isErr()) {
         source.onFailure(
           result.error.some((error) => error.code === 'CONFLICT')
-            ? 'That tool call was already answered'
-            : "Couldn't send your answer"
+            ? t('agentPermissionsChat.alreadyAnswered')
+            : t('agentPermissionsChat.answerFailed')
         );
         return false;
       }
       return true;
     } catch {
-      source.onFailure("Couldn't send your answer");
+      source.onFailure(t('agentPermissionsChat.answerFailed'));
       return false;
     } finally {
       setAnswering(approvalId, undefined);
