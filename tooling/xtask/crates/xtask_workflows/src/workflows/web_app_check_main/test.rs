@@ -621,6 +621,11 @@ fn every_former_typecheck_step_still_runs() {
             "bun test src",
         ),
         (
+            "Boot Lexical Service Bundle",
+            "services/lexical_service",
+            "bun run smoke:bundle",
+        ),
+        (
             "Check SDK Documentation",
             "packages/sdk-docs",
             "bun run type-check && bun run test",

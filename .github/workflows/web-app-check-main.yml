@@ -446,6 +446,7 @@ jobs:
           check 'Check Agent Portrait Package' 'packages/agent-portrait' 'bun run test'
           check 'Check Lexical Service Types' 'services/lexical_service' 'bun run check'
           check 'Test Lexical Service Endpoints' 'services/lexical_service' 'bun test src'
+          check 'Boot Lexical Service Bundle' 'services/lexical_service' 'bun run smoke:bundle'
           check 'Check SDK Documentation' 'packages/sdk-docs' 'bun run type-check && bun run test'
           check 'Check Editing Worker' 'services/ai_editing_service' 'bun run type-check'
           check 'Check Code Mode SDK' 'packages/code-mode-sdk' 'bun run type-check && bun run test'

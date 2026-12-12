@@ -238,7 +238,7 @@ fn typescript() -> Job {
 /// Typecheck's checks, each `(name, directory, command)`. They read the same
 /// installed tree and write nothing, so they run at once: in sequence they took
 /// about 106 s of a 179 s job. The SDK is built first, for the agent runtime.
-const TYPECHECKS: [(&str, &str, &str); 16] = [
+const TYPECHECKS: [(&str, &str, &str); 17] = [
     // `type-check` runs the native TypeScript 7 compiler.
     ("Check Types", "apps/web", "bun run type-check"),
     // Type-aware oxlint over all of `apps/web`; `no-floating-promises` is an
@@ -277,6 +277,11 @@ const TYPECHECKS: [(&str, &str, &str); 16] = [
         "Test Lexical Service Endpoints",
         "services/lexical_service",
         "bun test src",
+    ),
+    (
+        "Boot Lexical Service Bundle",
+        "services/lexical_service",
+        "bun run smoke:bundle",
     ),
     (
         "Check SDK Documentation",

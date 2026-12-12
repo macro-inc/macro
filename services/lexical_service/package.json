@@ -8,7 +8,9 @@
 		"plaintext": "bash scripts/test-plaintext.sh",
 		"cognition": "bash scripts/test-cognition.sh",
 		"search": "bash scripts/test-search.sh",
-		"check": "tsc --noEmit --project tsconfig.check.json"
+		"check": "tsc --noEmit --project tsconfig.check.json",
+		"bundle": "bun build src/server.ts --target=bun --external loro-crdt --external css-tree",
+		"smoke:bundle": "bash scripts/smoke-bundle.sh"
 	},
 	"dependencies": {
 		"@ai-sdk/anthropic": "^3.0.85",

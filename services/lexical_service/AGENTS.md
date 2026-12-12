@@ -13,10 +13,10 @@ then bind it to a route here. Persistence and CRDT sync belong to
   (`INTERNAL_AUTH_KEY`); it calls `sync-service` with
   `SYNC_SERVICE_AUTH_KEY`. On ECS these come from Doppler and Secrets
   Manager; locally from `docker/docker-compose.yml`.
-- Run the bundle, not `src/server.ts` directly: unbundled, Bun hits a TDZ in
-  the circular `@lexical/*` imports (see the Dockerfile). Bundling breaks
-  dependencies that load files relative to their own module (`css-tree`), so
-  import narrow entry points such as `@macro-inc/email-renderer/signature`.
+- Run the bundle (Dockerfile): unbundled, Bun hits a TDZ in the circular
+  `@lexical/*` imports. Bundling breaks deps that read files relative to their
+  module (`css-tree`): import narrow entry points such as
+  `@macro-inc/email-renderer/signature`. `bun run smoke:bundle` (CI) boots it.
 - Logs carry `version`; monitoring's `log-pipelines.ts` files stderr as errors.
 - The comment-grant gate (`comment-only-change`) fails closed and needs
   `LEXICAL_SERVICE_AUTH_KEY` set before deploy.

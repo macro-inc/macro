@@ -23,7 +23,8 @@ RUN mkdir -p node_modules/@macro-inc \
 # resolves against its own path and fails at startup.
 # The bundle lives under /app so the external imports resolve against
 # /app/node_modules.
-RUN bun build src/server.ts --target=bun --external loro-crdt --external css-tree --outfile=/app/server.bundle.js
+# The `bundle` script holds the flags; `bun run smoke:bundle` boots it in CI.
+RUN bun run bundle --outfile=/app/server.bundle.js
 
 EXPOSE 8096
 
