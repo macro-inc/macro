@@ -34,7 +34,9 @@ export function UnifiedModelTriggerContent() {
   };
   return (
     <span class="flex min-w-0 items-center gap-2">
-      <span class="flex min-w-0 items-center gap-1">
+      {/* Never narrower than its icon, which would otherwise spill over the
+          thinking level. */}
+      <span class="flex min-w-4 items-center gap-1">
         <Show
           when={custom()}
           fallback={<ModelIcon model={state.model} class="size-4 shrink-0" />}
@@ -59,7 +61,11 @@ export function UnifiedModelTriggerContent() {
         </span>
       </Show>
       <Show when={thinking()}>
-        <span class="shrink-0 text-ink-extra-muted">{thinking()}</span>
+        {/* A phone's one-line composer leaves it out, as the hint and the
+            name need that room. */}
+        <span class="shrink-0 text-ink-extra-muted touch:max-sm:group-data-[composer-compact=true]/composer:hidden">
+          {thinking()}
+        </span>
       </Show>
       <Show
         when={
@@ -79,7 +85,8 @@ export function UnifiedModelTriggerContent() {
           </Show>
         </span>
       </Show>
-      <CaretDown class="size-3.5 shrink-0 text-ink-extra-muted" />
+      {/* A phone's one-line composer gives its room to the model name. */}
+      <CaretDown class="size-3.5 shrink-0 text-ink-extra-muted touch:max-sm:group-data-[composer-compact=true]/composer:hidden" />
     </span>
   );
 }

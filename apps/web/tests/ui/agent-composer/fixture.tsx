@@ -3,7 +3,9 @@ import '../../../src/index.css';
 import { ViewShell } from '@app/components/view-shell';
 import { AgentSessionFrame } from '@app/features/agents-view/components/AgentSessionFrame';
 import { ChatSessionInput } from '@app/features/agents-view/components/ChatComposer';
+import { UnifiedModelSelector } from '@app/features/agents-view/model-selector';
 import { AgentBlockLayout } from '@app/features/block-agent/component/AgentBlockLayout';
+import type { SelectSessionConfigOption } from '@app/features/block-agent/state/session-config';
 import { ChangesControllerProvider } from '@app/features/changes/context/changes-controller';
 import { createPaneViewState } from '@app/features/changes/pane-view-state';
 import { createChanges } from '@app/features/changes/primitives/create-changes';
@@ -17,6 +19,7 @@ import { applyTheme } from '@app/features/theme/utils/themeUtils';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
+import { FloatRegionHost } from '@components/app/mobile/float-regions/FloatRegionHost';
 import { PreviewFrame } from '@components/app/PreviewPanel';
 import {
   type SplitBottomPanelRegistration,
@@ -50,6 +53,8 @@ const banner = (params.get('banner') ?? 'outage') as BannerMode;
 const transcript = (params.get('transcript') ?? 'empty') as TranscriptMode;
 // The height of a floating touch header over the session, as SplitPanel measures it.
 const headerOffset = Number(params.get('offset') ?? 0);
+// The real model selector, on a model with a thinking level set, in place of a stand-in label.
+const modelSelector = params.get('model') === 'thinking';
 
 const SIDEBAR_ITEMS = [
   { label: 'Macro Agent Test', meta: '3d', active: true },
@@ -68,6 +73,38 @@ const REPLACED_APPS = [
 ];
 
 const LONG_TURNS = Array.from({ length: 12 }, (_, index) => index + 1);
+
+const FIXTURE_MODELS = [{ id: 'claude-sonnet-5-5', label: 'Sonnet 5.5' }];
+
+const FIXTURE_EFFORT: SelectSessionConfigOption = {
+  id: 'effort',
+  name: 'Thinking',
+  description: null,
+  category: 'thought_level',
+  type: 'select',
+  currentValue: 'medium',
+  options: [
+    { value: 'default', name: 'Default', description: null, group: null },
+    { value: 'medium', name: 'Medium', description: null, group: null },
+  ],
+};
+
+function FixtureModelSelector() {
+  return (
+    <UnifiedModelSelector
+      state={{
+        model: 'claude-sonnet-5-5',
+        models: FIXTURE_MODELS,
+        suggestedModels: FIXTURE_MODELS,
+        effort: FIXTURE_EFFORT,
+        defaultEffortValue: 'default',
+        onModel: () => {},
+        onEffort: () => {},
+        onSpeed: () => {},
+      }}
+    />
+  );
+}
 
 function createFixtureSplitPanel(
   splitHotkeyScope: string
@@ -246,11 +283,21 @@ function SessionBlock() {
         }
         composer={
           <ChatSessionInput
-            placeholder="Message the agent, @mention anything"
+            // With the real selector, the composer's own hint, as a session passes none.
+            {...(modelSelector
+              ? {}
+              : { placeholder: 'Message the agent, @mention anything' })}
             onSend={() => {}}
             onAttachFiles={() => {}}
             modelControl={
-              <span class="px-2 text-xs text-ink-muted">Sonnet 4.6</span>
+              <Show
+                when={modelSelector}
+                fallback={
+                  <span class="px-2 text-xs text-ink-muted">Sonnet 4.6</span>
+                }
+              >
+                <FixtureModelSelector />
+              </Show>
             }
           />
         }
@@ -355,6 +402,10 @@ function App() {
           </SplitPanelContext.Provider>
         </div>
       </div>
+      {/* Where the touch composer floats, as in the app shell. */}
+      <Show when={isTouchDevice()}>
+        <FloatRegionHost />
+      </Show>
     </div>
   );
 }

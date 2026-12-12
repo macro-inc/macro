@@ -165,6 +165,83 @@ async function boxOf(page: Page, selector: string) {
   return box!;
 }
 
+const MODEL_WITH_THINKING =
+  '/tests/ui/agent-composer/index.html?theme=dark&host=split&banner=none&transcript=empty&model=thinking';
+
+/**
+ * Where the model button's icon, model name and thinking level sit, whether
+ * each shows (whole), and whether the composer's hint shows whole.
+ */
+async function modelButtonParts(page: Page) {
+  const button = page.getByRole('button', { name: 'Choose an agent or model' });
+  await expect(button).toBeVisible();
+  return button.evaluate((element) => {
+    // Fractional widths: an ellipsis shows for any sub-pixel overflow,
+    // which scrollWidth and clientWidth round away.
+    const whole = (node: Element) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const box = node.getBoundingClientRect();
+      return (
+        box.width > 0 && range.getBoundingClientRect().width <= box.width + 0.01
+      );
+    };
+    const part = (text: string) => {
+      const span = [...element.querySelectorAll('span')].find(
+        (candidate) =>
+          candidate.children.length === 0 &&
+          candidate.textContent?.trim() === text
+      );
+      if (!span) return undefined;
+      const box = span.getBoundingClientRect();
+      return {
+        left: box.left,
+        right: box.right,
+        whole: whole(span),
+        shown: box.width > 0,
+      };
+    };
+    const svgs = [...element.querySelectorAll('svg')];
+    const icon = svgs.at(0)?.getBoundingClientRect();
+    const caret = svgs.at(-1)?.getBoundingClientRect();
+    const hint = document.querySelector('[data-markdown-placeholder]');
+    return {
+      iconRight: icon?.right ?? Number.NaN,
+      caretShown: (caret?.width ?? 0) > 0,
+      // Inside: its padding and border.
+      buttonRight: element.getBoundingClientRect().right - 9,
+      name: part('Sonnet 5.5'),
+      level: part('Medium'),
+      hintWhole: hint ? whole(hint) : false,
+    };
+  });
+}
+
+/**
+ * The touch composer shows the model button once it has had focus, and keeps
+ * two lines while it has focus; the model card takes focus, so the composer
+ * drops to one line under it.
+ */
+async function openModelCardFromOneLineComposer(page: Page) {
+  await page.getByRole('textbox', { name: 'Message the agent' }).focus();
+  await page.getByRole('button', { name: 'Choose an agent or model' }).tap();
+  await expect(page.locator('[data-composer-compact="true"]')).toHaveCount(1);
+}
+
+test('shows the model name and its thinking level side by side on desktop', async ({
+  page,
+}) => {
+  await stubExternalNetwork(page);
+  await page.goto(MODEL_WITH_THINKING);
+  const parts = await modelButtonParts(page);
+  expect(parts.name?.whole).toBe(true);
+  expect(parts.level?.shown).toBe(true);
+  expect(parts.level?.whole).toBe(true);
+  expect(parts.iconRight).toBeLessThanOrEqual(parts.name!.left);
+  expect(parts.name!.right).toBeLessThanOrEqual(parts.level!.left);
+  expect(parts.caretShown).toBe(true);
+});
+
 test('leaves the header offset to the transcript on desktop', async ({
   page,
 }) => {
@@ -235,6 +312,39 @@ test.describe('phone', () => {
     const after = await boxOf(page, '[data-transcript-start]');
     expect(after.y).toBe(host.y);
   });
+
+  test('keeps the hint and the model name whole in the one-line composer', async ({
+    page,
+  }) => {
+    await stubExternalNetwork(page);
+    await page.goto(MODEL_WITH_THINKING);
+    await openModelCardFromOneLineComposer(page);
+    for (const width of [390, 412]) {
+      await page.setViewportSize({ width, height: 844 });
+      const parts = await modelButtonParts(page);
+      expect(parts.hintWhole).toBe(true);
+      expect(parts.name?.whole).toBe(true);
+      expect(parts.iconRight).toBeLessThanOrEqual(parts.name!.left);
+      // The level and the caret stay out, and leave no empty room behind.
+      expect(parts.level?.shown).toBe(false);
+      expect(parts.caretShown).toBe(false);
+      expect(parts.buttonRight - parts.name!.right).toBeLessThan(1);
+    }
+  });
+
+  test('truncates the model name beside a whole hint in a narrow one-line composer, without overlap', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    await stubExternalNetwork(page);
+    await page.goto(MODEL_WITH_THINKING);
+    await openModelCardFromOneLineComposer(page);
+    const parts = await modelButtonParts(page);
+    expect(parts.hintWhole).toBe(true);
+    expect(parts.name?.shown).toBe(true);
+    expect(parts.iconRight).toBeLessThanOrEqual(parts.name!.left);
+    expect(parts.level?.shown).toBe(false);
+  });
 });
 
 test.describe('tablet', () => {
@@ -242,6 +352,19 @@ test.describe('tablet', () => {
     viewport: { width: 820, height: 1180 },
     hasTouch: true,
     isMobile: true,
+  });
+
+  test('shows the model name, its thinking level and the caret in the one-line composer', async ({
+    page,
+  }) => {
+    await stubExternalNetwork(page);
+    await page.goto(MODEL_WITH_THINKING);
+    await openModelCardFromOneLineComposer(page);
+    const parts = await modelButtonParts(page);
+    expect(parts.name?.whole).toBe(true);
+    expect(parts.level?.whole).toBe(true);
+    expect(parts.name!.right).toBeLessThanOrEqual(parts.level!.left);
+    expect(parts.caretShown).toBe(true);
   });
 
   for (const banner of ['outage', 'none']) {

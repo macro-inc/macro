@@ -356,7 +356,7 @@ export function ChatComposer(props: {
         'py-1.5': !!props.phoneLayout,
         'max-h-[min(15rem,30dvh)]': !collapsed(),
       }}
-      class="min-w-0 flex-1 self-center overflow-y-auto px-[9.375px] touch:group-data-[phone-composer=true]/composer:!px-2.5 touch:group-data-[phone-composer=true]/composer:!min-h-0 not-touch:group-data-[composer-compact=false]/composer:px-1.5 group-data-[composer-compact=true]/composer:px-0 group-data-[composer-coding=true]/composer:min-h-[58px] touch:group-data-[composer-compact=false]/composer:min-h-18 group-data-[composer-compact=false]/composer:flex-none group-data-[composer-compact=false]/composer:basis-full"
+      class="min-w-0 flex-1 self-center overflow-y-auto px-[9.375px] touch:group-data-[phone-composer=true]/composer:!px-2.5 touch:group-data-[phone-composer=true]/composer:!min-h-0 not-touch:group-data-[composer-compact=false]/composer:px-1.5 group-data-[composer-compact=true]/composer:px-0 touch:max-sm:group-data-[composer-compact=true]/composer:min-w-[8.5rem] group-data-[composer-coding=true]/composer:min-h-[58px] touch:group-data-[composer-compact=false]/composer:min-h-18 group-data-[composer-compact=false]/composer:flex-none group-data-[composer-compact=false]/composer:basis-full"
     >
       <MarkdownShell
         class="h-auto min-h-6 text-base leading-6 touch:caret-accent [&_[data-markdown-editable]]:min-h-6 [&_[data-markdown-editable]]:outline-none [&_[data-markdown-editable]>.md-p:first-child]:mt-0 [&_[data-markdown-editable]>.md-p:last-child]:mb-0 [&_[data-markdown-placeholder]]:max-w-full [&_[data-markdown-placeholder]>p]:m-0 [&_[data-markdown-placeholder]>p]:truncate"
@@ -607,9 +607,13 @@ export function ChatComposer(props: {
                         </div>
                       </Show>
                       {editorRow()}
+                      {/* On a phone's one-line row the controls keep their
+                          content width (the model name first) and the draft
+                          takes what is left, never less than the whole phone
+                          hint ("Message Macro AI", 8.5rem). */}
                       <div
                         data-composer-controls
-                        class="order-2 ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2"
+                        class="order-2 ml-auto flex min-w-0 flex-1 flex-wrap items-center justify-end gap-2 touch:max-sm:group-data-[composer-compact=true]/composer:flex-initial"
                         role="group"
                         aria-label="Composer settings"
                       >
