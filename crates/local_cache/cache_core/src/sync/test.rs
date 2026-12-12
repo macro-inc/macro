@@ -343,7 +343,7 @@ fn the_request_carries_the_pass_and_every_lane_s_saved_state() {
             state.id.clone(),
             StoredSyncLane {
                 state,
-                pending_watermark: Vec::new(),
+                ..StoredSyncLane::default()
             },
         )
     })

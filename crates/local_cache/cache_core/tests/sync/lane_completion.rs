@@ -487,3 +487,123 @@ fn a_record_created_between_two_scope_passes_sends_them_back() {
         assert!(run.finish(0.0).unwrap().refetch);
     });
 }
+
+/// The plan before any listing scoped `tasks`: its pages recorded no members.
+fn tasks_before_the_listing() -> Plan {
+    args(vec![lane(
+        "tasks",
+        TASKS,
+        "soup",
+        json!({"kind": "hydrate", "members": false}),
+    )])
+}
+
+/// Caches tasks 1 and 2 as a build before the listing did: no members.
+async fn cached_before_the_listing() -> Engine<InMemoryStorage> {
+    let mut engine = Engine::new(InMemoryStorage::new());
+    let mut run = start(&mut engine, &tasks_before_the_listing()).await;
+    let stream = ndjson(&[
+        soup_page("tasks", 0, &[1, 2], None),
+        lane_done("tasks", 1, 2),
+        end("complete"),
+    ]);
+    run_stream(&mut engine, &mut run, &stream).await.unwrap();
+    engine
+}
+
+/// Runs the listing naming task 1 alone, its laneDone saying `reason`, and
+/// returns what it judged.
+async fn list_task_one(engine: &mut Engine<InMemoryStorage>, reason: &str) -> Option<SyncJudgment> {
+    let mut run = start(engine, &tasks_and_ids()).await;
+    let mut done = lane_done("tasks-ids", 1, 1);
+    done["reason"] = json!(reason);
+    let stream = ndjson(&[
+        lane_done("tasks", 0, 0),
+        ids_page("tasks-ids", &[1]),
+        done,
+        end("complete"),
+    ]);
+    run_stream_with(engine, &mut run, &stream, &Judging::default())
+        .await
+        .unwrap();
+    run.finish(0.0)
+        .unwrap()
+        .lanes
+        .into_iter()
+        .find_map(|lane| lane.judgment)
+}
+
+#[test]
+fn a_record_cached_before_its_listing_existed_leaves_when_the_listing_omits_it() {
+    block_on(async {
+        // Task 2 is no longer the viewer's before any whole pass recorded
+        // it: the catch-up brings nothing and the listing names task 1 alone.
+        let mut engine = cached_before_the_listing().await;
+        assert_eq!(
+            list_task_one(&mut engine, "complete").await,
+            Some(SyncJudgment {
+                judged: 2,
+                kept_listed: 1,
+                deleted: 1,
+                ..SyncJudgment::default()
+            })
+        );
+        assert_eq!(
+            present(&engine, &[task_key(1), task_key(2)]).await,
+            [true, false]
+        );
+    });
+}
+
+#[test]
+fn a_listing_cut_short_judges_nothing_and_a_complete_one_judges_once() {
+    block_on(async {
+        let mut engine = cached_before_the_listing().await;
+        assert_eq!(list_task_one(&mut engine, "maxItems").await, None);
+        assert_eq!(present(&engine, &[task_key(2)]).await, [true]);
+        assert!(list_task_one(&mut engine, "complete").await.is_some());
+
+        // A record a later read caches is left to its own removal.
+        let mut run = start(&mut engine, &tasks_before_the_listing()).await;
+        let stream = ndjson(&[soup_page("tasks", 0, &[3], None), lane_done("tasks", 1, 1)]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert_eq!(list_task_one(&mut engine, "complete").await, None);
+        assert_eq!(present(&engine, &[task_key(3)]).await, [true]);
+    });
+}
+
+#[test]
+fn a_record_a_confirmed_edit_fenced_is_kept_and_counted() {
+    block_on(async {
+        let mut engine = cached_before_the_listing().await;
+        engine.fence_sync_records([&task_key(2)]);
+        assert_eq!(
+            list_task_one(&mut engine, "complete").await,
+            Some(SyncJudgment {
+                judged: 2,
+                kept_listed: 1,
+                kept_fenced: 1,
+                ..SyncJudgment::default()
+            })
+        );
+        assert_eq!(present(&engine, &[task_key(2)]).await, [true]);
+    });
+}
+
+#[test]
+fn a_host_that_does_not_judge_a_listing_leaves_it_to_judge_later() {
+    block_on(async {
+        let mut engine = cached_before_the_listing().await;
+        let mut run = start(&mut engine, &tasks_and_ids()).await;
+        let stream = ndjson(&[
+            lane_done("tasks", 0, 0),
+            ids_page("tasks-ids", &[1]),
+            lane_done("tasks-ids", 1, 1),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stream).await.unwrap();
+        assert_eq!(present(&engine, &[task_key(2)]).await, [true]);
+        assert!(list_task_one(&mut engine, "complete").await.is_some());
+        assert_eq!(present(&engine, &[task_key(2)]).await, [false]);
+    });
+}

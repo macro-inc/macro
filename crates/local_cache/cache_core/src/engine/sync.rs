@@ -38,13 +38,14 @@ use crate::revision::Revisioned;
 use crate::store::{Storage, SyncStorage};
 use crate::sync::{
     LaneDeclaration, RunBasis, StoredSyncLane, SyncEndReason, SyncFailureKind, SyncFrame,
-    SyncLaneDoneReason, SyncLaneKind, SyncLaneState, SyncPageResponse, SyncRun, SyncStartArgs,
-    SyncStreamError, item_created_at, item_keys, page_items, page_watermark,
+    SyncJudgment, SyncLaneDoneReason, SyncLaneKind, SyncLaneState, SyncPageResponse, SyncRun,
+    SyncStartArgs, SyncStreamError, item_created_at, item_keys, page_items, page_watermark,
 };
 use crate::value::EntityKey;
 use chrono::{DateTime, Utc};
 use maybe_send::MaybeSend;
 use serde_json::{Map, Value as Json};
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use thiserror::Error;
 
@@ -96,12 +97,65 @@ pub trait SyncHooks<S: Storage> {
         keys: &[EntityKey<'static>],
     ) -> impl Future<Output = Result<Vec<ProjectionMutation>, Self::Error>> + MaybeSend;
 
+    /// The cached records of a complete membership listing's types that no
+    /// scope lane recorded, judged once per cache against the listing's own
+    /// query: what the viewer can no longer see, and why the rest stays.
+    /// `None` when the host does not judge this listing, which then judges
+    /// nothing.
+    fn judge_unrecorded(
+        &self,
+        _engine: &mut Engine<S>,
+        _listing: &UnrecordedListing<'_>,
+    ) -> impl Future<Output = Result<Option<UnrecordedRecords>, Self::Error>> + MaybeSend {
+        async { Ok(None) }
+    }
+
     /// Monotonic milliseconds, for write timing. A clock that steps back or
     /// fails (`NaN`) counts a write as taking no time.
     fn monotonic_ms(&self) -> f64;
 
     /// Unix milliseconds, for `completedAt`.
     fn wall_clock_ms(&self) -> i64;
+}
+
+/// A complete membership listing, as the host judges the records no scope
+/// lane recorded ([`SyncHooks::judge_unrecorded`]).
+pub struct UnrecordedListing<'a> {
+    /// The variables of the listing's first page.
+    pub variables: &'a Map<String, Json>,
+    /// When the listing's pass started, by the server's clock.
+    pub pass_started_at: DateTime<Utc>,
+    pub(crate) listed: &'a BTreeMap<EntityKey<'static>, Option<DateTime<Utc>>>,
+    pub(crate) members: &'a [EntityKey<'static>],
+}
+
+impl UnrecordedListing<'_> {
+    /// Whether the listing names `key`.
+    pub fn lists(&self, key: &EntityKey<'_>) -> bool {
+        self.listed.contains_key(key)
+    }
+
+    /// The records the listing names.
+    pub fn listed(&self) -> impl Iterator<Item = &EntityKey<'static>> {
+        self.listed.keys()
+    }
+
+    /// The records the listing's scope lanes recorded, in no order.
+    pub fn members(&self) -> &[EntityKey<'static>] {
+        self.members
+    }
+}
+
+/// A host's judgment of a listing's unrecorded records
+/// ([`SyncHooks::judge_unrecorded`]).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct UnrecordedRecords {
+    /// The records the listing leaves out that the viewer can no longer see.
+    /// The engine deletes them as it does unlisted members, except those a
+    /// confirmed edit fenced.
+    pub unlisted: Vec<EntityKey<'static>>,
+    /// The counts, of which the engine fills `kept_fenced` and `deleted`.
+    pub judgment: SyncJudgment,
 }
 
 /// Failure while applying a frame.
@@ -450,6 +504,7 @@ where
             lane.items += page.item_count;
             lane.listed
                 .extend(page.keys.into_iter().zip(page.created_at));
+            lane.listing_variables.get_or_insert(page.variables);
             return Ok(SyncApplied::Recorded);
         }
         self.sync_write_lane_page(run, hooks, &declaration, page)

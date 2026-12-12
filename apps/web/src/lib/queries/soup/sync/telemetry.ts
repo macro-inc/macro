@@ -27,6 +27,11 @@
  *   app's own code).
  * - `cache.sync_fallback_reason` on a pass that handed over to paging, with
  *   `cache.sync_refused_status` when the server refused the stream.
+ * - `cache.sync_judged*` on a stream whose listings judged the cached records
+ *   no scope lane recorded, the first time each ran whole on this cache: how
+ *   many, how many each reason kept, and how many it deleted
+ *   (`cache.sync_judged_deleted`), with `cache.sync_judged_lane_ids` and
+ *   each lane's deletions (`cache.sync_judged_deleted_by_lane`).
  * Only failures and defects are errors: a stop, a busy answer, a refusal and
  * a fallback are not.
  *
@@ -36,12 +41,56 @@
  */
 import type {
   SyncFailure,
+  SyncJudgment,
+  SyncLaneRunSummary,
   SyncPass,
   SyncRunOutcome,
 } from '@graphql-cache/sync-protocol';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { isServerBusy, type SyncFallback } from './policy';
 import type { SyncResume } from './resume';
+
+/**
+ * The span attribute of each count a listing's judgment of unrecorded
+ * records reports, summed over the stream's listings.
+ */
+const JUDGMENT_ATTRIBUTES = {
+  judged: 'cache.sync_judged',
+  keptListed: 'cache.sync_judged_kept_listed',
+  keptOutsideFilter: 'cache.sync_judged_kept_outside_filter',
+  keptQueuedWrite: 'cache.sync_judged_kept_queued_write',
+  keptRecent: 'cache.sync_judged_kept_recent',
+  keptSharedEmail: 'cache.sync_judged_kept_shared_email',
+  keptFenced: 'cache.sync_judged_kept_fenced',
+  deleted: 'cache.sync_judged_deleted',
+} as const satisfies Record<keyof SyncJudgment, string>;
+
+/** Records what the stream's listings judged, with the lanes that did. */
+function recordJudgments(
+  span: Span | undefined,
+  lanes: readonly SyncLaneRunSummary[]
+): void {
+  const judged = lanes.filter((lane) => lane.judgment !== undefined);
+  if (judged.length === 0) return;
+  span?.setAttr(
+    'cache.sync_judged_lane_ids',
+    judged.map((lane) => lane.id)
+  );
+  span?.setAttr(
+    'cache.sync_judged_deleted_by_lane',
+    judged.map((lane) => lane.judgment?.deleted ?? 0)
+  );
+  for (const [count, attribute] of Object.entries(JUDGMENT_ATTRIBUTES)) {
+    span?.setAttr(
+      attribute,
+      judged.reduce(
+        (sum, lane) =>
+          sum + (lane.judgment?.[count as keyof SyncJudgment] ?? 0),
+        0
+      )
+    );
+  }
+}
 
 /** Who stopped a stream that was stopped rather than failed. */
 export type SyncStop = 'timebox' | 'interrupt' | 'host';
@@ -244,6 +293,7 @@ function recordStream(
         failedLanes.slice(0, MAX_FAILED_LANE_IDS)
       );
     if (result.refetch) span?.setAttr('cache.sync_refetch', true);
+    recordJudgments(span, result.lanes);
     totals.bytes += result.bytes;
     totals.pages += pages;
     totals.items += items;

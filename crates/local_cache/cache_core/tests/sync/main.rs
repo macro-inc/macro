@@ -6,8 +6,8 @@ use cache_core::predicate::ProjectionMutation;
 use cache_core::record_selection::RecordSelection;
 use cache_core::store::{InMemoryStorage, Storage, SyncStorage};
 use cache_core::sync::{
-    SyncApplied, SyncCalendarArgs, SyncHooks, SyncPageWrite, SyncRun, SyncRunReason, SyncStartArgs,
-    SyncStreamError, SyncWriteError,
+    SyncApplied, SyncCalendarArgs, SyncHooks, SyncJudgment, SyncPageWrite, SyncRun, SyncRunReason,
+    SyncStartArgs, SyncStreamError, SyncWriteError, UnrecordedListing, UnrecordedRecords,
 };
 use cache_core::value::EntityKey;
 use pollster::block_on;
@@ -65,6 +65,63 @@ impl SyncHooks<InMemoryStorage> for Hooks {
 
     fn wall_clock_ms(&self) -> i64 {
         NOW_MS
+    }
+}
+
+/// A test host that judges every cached task no scope lane recorded as no
+/// longer the viewer's unless the listing names it.
+#[derive(Default)]
+struct Judging(Hooks);
+
+impl SyncHooks<InMemoryStorage> for Judging {
+    type Error = Infallible;
+
+    async fn page_projections(
+        &self,
+        engine: &mut Engine<InMemoryStorage>,
+        page: SyncPageWrite<'_>,
+    ) -> Result<Vec<ProjectionMutation>, Infallible> {
+        self.0.page_projections(engine, page).await
+    }
+
+    async fn deletion_projections(
+        &self,
+        engine: &mut Engine<InMemoryStorage>,
+        keys: &[EntityKey<'static>],
+    ) -> Result<Vec<ProjectionMutation>, Infallible> {
+        self.0.deletion_projections(engine, keys).await
+    }
+
+    async fn judge_unrecorded(
+        &self,
+        engine: &mut Engine<InMemoryStorage>,
+        listing: &UnrecordedListing<'_>,
+    ) -> Result<Option<UnrecordedRecords>, Infallible> {
+        let cached = engine
+            .storage()
+            .record_keys("GraphqlSoupDocument", None, 500)
+            .await?;
+        let mut found = UnrecordedRecords::default();
+        for key in cached
+            .into_iter()
+            .filter(|key| !listing.members().contains(key))
+        {
+            found.judgment.judged += 1;
+            if listing.lists(&key) {
+                found.judgment.kept_listed += 1;
+            } else {
+                found.unlisted.push(key);
+            }
+        }
+        Ok(Some(found))
+    }
+
+    fn monotonic_ms(&self) -> f64 {
+        self.0.monotonic_ms()
+    }
+
+    fn wall_clock_ms(&self) -> i64 {
+        self.0.wall_clock_ms()
     }
 }
 
@@ -192,11 +249,20 @@ async fn run_stream(
     run: &mut SyncRun,
     stream: &[u8],
 ) -> Result<Vec<SyncApplied>, SyncWriteError<Infallible, Infallible>> {
-    let hooks = Hooks::default();
+    run_stream_with(engine, run, stream, &Hooks::default()).await
+}
+
+/// [`run_stream`] with the host `hooks`.
+async fn run_stream_with<H: SyncHooks<InMemoryStorage, Error = Infallible>>(
+    engine: &mut Engine<InMemoryStorage>,
+    run: &mut SyncRun,
+    stream: &[u8],
+    hooks: &H,
+) -> Result<Vec<SyncApplied>, SyncWriteError<Infallible, Infallible>> {
     let mut applied = Vec::new();
     for chunk in stream.chunks(97) {
         run.push_bytes(chunk)?;
-        while let Some(frame) = engine.sync_apply_next(run, &hooks).await? {
+        while let Some(frame) = engine.sync_apply_next(run, hooks).await? {
             applied.push(frame);
         }
     }

@@ -366,6 +366,28 @@ Lane kinds:
   deleted as a server cache deletion and removed from those lanes' members.
   Membership lanes always start fresh, never save a resume point, and take no
   `maxItems`.
+- Unrecorded records: only a scope lane's page records a member, so a record
+  cached before its listing existed (or by another read) and lost before a
+  whole pass recorded it is never a member, and the server never names it
+  again. The first `complete` run of a listing on a cache also has the host
+  judge every cached record of the listing's types that is not a member
+  (`SyncHooks::judge_unrecorded`), once (`judgedUnrecorded` in the listing's
+  saved state); a listing cut short or failed judges nothing. The Soup host
+  judges the CRM listings by their own filter over the local index
+  (`crm::judge_unrecorded` in `soup_filter_cache_adapter`): it keeps a record
+  the listing names, one whose cached facts the filter excludes (an archived
+  company), one with a queued write, one whose cached `updatedAt` (a
+  company's last interaction, a contact's last change) is within the
+  catch-up overlap of the pass's start or missing (the listing may have
+  missed it: created or changed after the scan passed its place, or read
+  from a lagging replica), and a contact that shares a cached email with a listed
+  one or has none cached; the engine also keeps what a confirmed edit
+  fenced (the web fences records whose archive or restore it confirms), and
+  deletes the rest like unlisted members. The counts are the lane summary's
+  `judgment`, recorded on the stream span as `cache.sync_judged*`. A record
+  judged wrongly comes back on its next read. Other listings are not judged:
+  a document cached before the streamed sync and lost before its first whole
+  pass stays.
 - Catch-up refetch: a catch-up pass returns only records changed since the
   lane's watermark, so a record newly shared with the viewer (unchanged
   itself) never arrives through it. When a `complete` membership listing names

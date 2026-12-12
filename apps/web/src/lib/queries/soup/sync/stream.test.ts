@@ -1,4 +1,5 @@
 import type {
+  SyncJudgment,
   SyncRunOutcome,
   SyncRunResult,
 } from '@graphql-cache/sync-protocol';
@@ -946,6 +947,72 @@ describe('sync traces', () => {
     expect(streamAttributes().map((span) => span['cache.sync_stream'])).toEqual(
       [0, 1, 2, 3, 4, 5]
     );
+  });
+
+  it('records what listings judged among unrecorded records on the stream span', async () => {
+    const judged = (judgment: Partial<SyncJudgment>): SyncJudgment => ({
+      judged: 0,
+      keptListed: 0,
+      keptOutsideFilter: 0,
+      keptQueuedWrite: 0,
+      keptRecent: 0,
+      keptSharedEmail: 0,
+      keptFenced: 0,
+      deleted: 0,
+      ...judgment,
+    });
+    const lane = (id: string, judgment?: SyncJudgment) => ({
+      id,
+      pages: 1,
+      items: 1,
+      writeMs: 0,
+      done: true,
+      ...(judgment && { judgment }),
+    });
+    startSyncStream
+      .mockResolvedValueOnce({
+        ok: true,
+        result: {
+          ...complete.result,
+          lanes: [
+            lane('tasks'),
+            lane(
+              'crm-companies-ids',
+              judged({
+                judged: 4,
+                keptListed: 2,
+                keptOutsideFilter: 1,
+                deleted: 1,
+              })
+            ),
+            lane(
+              'crm-contacts-ids',
+              judged({
+                judged: 3,
+                keptListed: 1,
+                keptSharedEmail: 1,
+                deleted: 1,
+              })
+            ),
+          ],
+        },
+      })
+      .mockResolvedValue(complete);
+    await settle(Effect.runPromise(sync()));
+    const [first, second] = streamAttributes();
+    expect(first).toMatchObject({
+      'cache.sync_judged_lane_ids': ['crm-companies-ids', 'crm-contacts-ids'],
+      'cache.sync_judged_deleted_by_lane': [1, 1],
+      'cache.sync_judged_kept_recent': 0,
+      'cache.sync_judged': 7,
+      'cache.sync_judged_kept_listed': 3,
+      'cache.sync_judged_kept_outside_filter': 1,
+      'cache.sync_judged_kept_queued_write': 0,
+      'cache.sync_judged_kept_shared_email': 1,
+      'cache.sync_judged_kept_fenced': 0,
+      'cache.sync_judged_deleted': 2,
+    });
+    expect(second).not.toHaveProperty('cache.sync_judged');
   });
 
   it('records a defect as a defect, not an interruption', async () => {

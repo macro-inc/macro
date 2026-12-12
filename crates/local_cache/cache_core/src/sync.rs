@@ -16,7 +16,8 @@ mod decoder;
 mod run;
 
 pub use crate::engine::sync::{
-    SyncApplied, SyncHooks, SyncPageWrite, SyncStateError, SyncWriteError,
+    SyncApplied, SyncHooks, SyncPageWrite, SyncStateError, SyncWriteError, UnrecordedListing,
+    UnrecordedRecords,
 };
 pub use crate::store::SyncStorage;
 pub use decoder::{MAX_SYNC_LINE_BYTES, NdjsonDecoder};
@@ -250,6 +251,10 @@ pub(crate) struct StoredSyncLane {
     /// Lowest calendar watermark per link across this pass's pages so far.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub(crate) pending_watermark: Vec<CalendarLinkWatermark>,
+    /// A membership listing: a complete pass of it judged the cached records
+    /// of its types that no scope lane recorded ([`SyncJudgment`]).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub(crate) judged_unrecorded: bool,
 }
 
 impl StoredSyncLane {
@@ -402,6 +407,42 @@ pub struct SyncLaneRunSummary {
     /// next run resumes it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub error: Option<String>,
+    /// A membership listing that judged the cached records no scope lane
+    /// recorded, in this run: what it kept and deleted.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub judgment: Option<SyncJudgment>,
+}
+
+/// What a complete membership listing found among the cached records of its
+/// types that no scope lane recorded, the first time it ran whole on this
+/// cache: records cached before the listing existed, or by other reads,
+/// which the members it deletes never include. Each is judged once, so a
+/// wrong deletion shows here, and the record's next read brings it back.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SyncJudgment {
+    /// Cached records of the listing's types that are not members.
+    pub judged: u64,
+    /// Kept: the listing names them.
+    pub kept_listed: u64,
+    /// Kept: their cached facts put them outside the listing's filter (an
+    /// archived company, say, which the listing of visible ones leaves out).
+    pub kept_outside_filter: u64,
+    /// Kept: a write of theirs is still queued for the server.
+    pub kept_queued_write: u64,
+    /// Kept: their cached copy changed this close to the listing's pass, or
+    /// says nothing of when, so the listing may have missed them (made
+    /// visible after the scan passed their place, or read from a lagging
+    /// replica).
+    pub kept_recent: u64,
+    /// Kept: a contact that shares its cached email with a listed one, which
+    /// the server lists in its place, or whose cached copy holds no email to
+    /// tell.
+    pub kept_shared_email: u64,
+    /// Kept: a confirmed edit fenced them while the listing ran.
+    pub kept_fenced: u64,
+    /// Deleted: records the viewer can no longer see.
+    pub deleted: u64,
 }
 
 /// How a successful run ended, as reported to the caller.

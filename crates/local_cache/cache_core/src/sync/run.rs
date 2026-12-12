@@ -3,7 +3,7 @@
 
 use super::{
     LaneDeclaration, MAX_SYNC_LANES, NdjsonDecoder, SYNC_PROTOCOL, StoredSyncLane, SyncClient,
-    SyncEndReason, SyncFrame, SyncLaneKind, SyncLaneRunSummary, SyncPaging, SyncPass,
+    SyncEndReason, SyncFrame, SyncJudgment, SyncLaneKind, SyncLaneRunSummary, SyncPaging, SyncPass,
     SyncRunReason, SyncRunResult, SyncStartArgs, SyncStreamError, is_lane_id,
 };
 use crate::calendar::CalendarSpan;
@@ -47,6 +47,12 @@ pub(crate) struct LaneRun {
     /// Membership lanes: every key listed so far, with when its record was
     /// created, when the page said.
     pub(crate) listed: BTreeMap<EntityKey<'static>, Option<DateTime<Utc>>>,
+    /// Membership lanes: the variables of the first page, the listing's
+    /// query, which a host evaluates over the cache to judge unrecorded
+    /// records.
+    pub(crate) listing_variables: Option<serde_json::Map<String, Json>>,
+    /// What judging unrecorded records found, when the listing did.
+    pub(crate) judgment: Option<SyncJudgment>,
 }
 
 impl LaneRun {
@@ -119,6 +125,7 @@ impl LaneRun {
             write_ms: self.write_ms,
             done: matches!(self.status, LaneStatus::Done),
             error,
+            judgment: self.judgment,
         }
     }
 }
@@ -335,6 +342,8 @@ impl SyncRun {
             items: 0,
             write_ms: 0.0,
             listed: BTreeMap::new(),
+            listing_variables: None,
+            judgment: None,
         });
         Ok(())
     }

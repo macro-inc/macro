@@ -1,5 +1,6 @@
 import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
@@ -92,6 +93,15 @@ export function prepareCrmVisibilityWrite() {
             hidden: change.hidden,
           },
         });
+      const keys = items.flatMap((item) =>
+        item.__typename === 'SoupUpdated' && 'id' in item.item
+          ? [`${item.item.__typename}:${item.item.id}`]
+          : []
+      );
+      // The change was made through REST: a sync run in progress must not
+      // write back or delete what it read before it.
+      if (host.sync)
+        fireAndForget(host.sync.fence(keys), 'crm-visibility-sync-fence');
       try {
         await host.writeQuery({
           generation,
@@ -106,14 +116,7 @@ export function prepareCrmVisibilityWrite() {
         // Confirmed writes stay successful even if the local cache is unavailable.
         if (isCurrent()) {
           try {
-            await host.deleteRecords(
-              items.flatMap((item) =>
-                item.__typename === 'SoupUpdated' && 'id' in item.item
-                  ? [`${item.item.__typename}:${item.item.id}`]
-                  : []
-              ),
-              generation
-            );
+            await host.deleteRecords(keys, generation);
           } catch (error) {
             Telemetry.error(error);
           }

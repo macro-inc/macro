@@ -1,7 +1,9 @@
 //! Completing a membership listing: deleting members it no longer lists, and
 //! sending its scope lanes back for records none of them delivered.
 
-use super::{SyncApplied, SyncHooks, SyncStateError, SyncWriteError};
+use super::{
+    SyncApplied, SyncHooks, SyncStateError, SyncWriteError, UnrecordedListing, UnrecordedRecords,
+};
 use crate::calendar::CalendarRangeStorage;
 use crate::engine::{Engine, EngineError};
 use crate::predicate::PredicateIndexStorage;
@@ -25,7 +27,9 @@ where
     /// and save no resume point. A complete listing deletes the members of
     /// its scopes it did not list; with `refetch`, one that lists a record no
     /// scope lane holds, created before their latest watermark (or at an
-    /// unknown time), also sends those lanes back for it.
+    /// unknown time), also sends those lanes back for it. The first complete
+    /// listing on this cache also has the host judge the cached records of
+    /// its types that no scope lane recorded ([`SyncHooks::judge_unrecorded`]).
     pub(super) async fn finish_membership<H: SyncHooks<S>>(
         &mut self,
         run: &mut SyncRun,
@@ -41,10 +45,11 @@ where
         stored.state.pages = lane.pages;
         stored.state.items = lane.items;
         let listed = std::mem::take(&mut lane.listed);
+        let listing = lane.listing_variables.take();
         if reason != SyncLaneDoneReason::Complete {
             return Ok(SyncApplied::Recorded);
         }
-        let members = self
+        let mut members = self
             .storage
             .load_sync_members(scopes)
             .await
@@ -61,13 +66,62 @@ where
                 !members.contains(key) && created_before(*created_at, latest_pass)
             })
         };
+        let mut judgment = None;
+        if !stored.judged_unrecorded
+            && let Some(variables) = listing
+            && let Ok(pass_started_at) = DateTime::parse_from_rfc3339(&declaration.pass_started_at)
+            && let Some(found) = self
+                .judge_unrecorded(
+                    hooks,
+                    &UnrecordedListing {
+                        variables: &variables,
+                        pass_started_at: pass_started_at.with_timezone(&Utc),
+                        listed: &listed,
+                        members: &members,
+                    },
+                )
+                .await?
+        {
+            stored.judged_unrecorded = true;
+            members.extend(found.unlisted);
+            judgment = Some(found.judgment);
+        }
         let applied = self
             .delete_unlisted(hooks, &declaration.lane, members, &listed)
             .await?;
         if unfetched && self.refetch_scopes(run, scopes).await? {
             run.refetch = true;
         }
+        if judgment.is_some() {
+            run.lane_mut(&declaration.lane)?.judgment = judgment;
+        }
         Ok(applied)
+    }
+
+    /// The host's judgment of the cached records no scope lane recorded,
+    /// with the ones a confirmed edit fenced counted as kept: those the
+    /// listing may predate, which [`Self::delete_unlisted`] keeps too.
+    async fn judge_unrecorded<H: SyncHooks<S>>(
+        &mut self,
+        hooks: &H,
+        listing: &UnrecordedListing<'_>,
+    ) -> Result<Option<UnrecordedRecords>, SyncWriteError<S::Error, H::Error>> {
+        let Some(mut found) = hooks
+            .judge_unrecorded(self, listing)
+            .await
+            .map_err(SyncWriteError::Hooks)?
+        else {
+            return Ok(None);
+        };
+        let members = listing.members.iter().collect::<BTreeSet<_>>();
+        found
+            .unlisted
+            .retain(|key| !listing.lists(key) && !members.contains(key));
+        let before = found.unlisted.len();
+        found.unlisted.retain(|key| !self.sync_fence.holds(key));
+        found.judgment.kept_fenced = (before - found.unlisted.len()) as u64;
+        found.judgment.deleted = found.unlisted.len() as u64;
+        Ok(Some(found))
     }
 
     /// Deletes the `members` the listing did not include, as server cache

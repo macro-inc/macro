@@ -8,8 +8,11 @@
 use super::*;
 use crate::mail::ProjectionError;
 use cache_core::predicate::PredicateIndexStorage;
-use cache_core::predicate::reconciliation::MAX_RECONCILIATION_BASELINE;
+use cache_core::predicate::reconciliation::{
+    MAX_RECONCILIATION_BASELINE, PredicateMembership, predicate_membership,
+};
 use cache_core::store::{DurableRead, Storage};
+use cache_core::sync::{SyncJudgment, UnrecordedListing, UnrecordedRecords};
 use cache_core::value::{CacheValue, EntityKey};
 use item_filter_index::crm;
 use predicate_index::{ExactFact, IntegerFact, PredicateExpr, utc_timestamp_micros};
@@ -418,6 +421,14 @@ fn email_key(value: &serde_json::Value) -> Option<String> {
     Some(value.as_str()?.trim_matches(' ').to_lowercase())
 }
 
+/// A cached contact email field, as the server keys it.
+fn cached_email_key(value: &CacheValue) -> Option<String> {
+    match value {
+        CacheValue::String(email) => Some(email.trim_matches(' ').to_lowercase()),
+        _ => None,
+    }
+}
+
 /// A cached contact's email, as the server keys it.
 enum CachedEmail {
     Known(String),
@@ -462,6 +473,201 @@ async fn cached_contact_emails<S: DurableRead>(
             (key.clone(), email)
         })
         .collect())
+}
+
+/// Cached records of one type read per storage call while judging a listing.
+const JUDGE_BATCH: usize = 500;
+
+/// The server's catch-up overlap (`CATCH_UP_OVERLAP` in `soup_sync_stream`):
+/// a record changed this close to a listing's pass may be missing from the
+/// replica it read.
+const CATCH_UP_OVERLAP: chrono::TimeDelta = chrono::TimeDelta::minutes(10);
+
+/// The cached CRM records a complete CRM listing (`crm-companies-ids`,
+/// `crm-contacts-ids`) judges besides its scopes' members, the first time it
+/// runs whole on this cache: records cached before the listing existed, or
+/// read elsewhere, whose loss of access no scope lane could record. Each is
+/// judged by the listing's own query over the local index. A record its
+/// cached facts place outside the filter (an archived company) stays, as do
+/// records with a queued write, records changed close to the listing's pass,
+/// and contacts that share a cached email with a listed one, which the
+/// server lists in their place. The rest the listing leaves out are the
+/// viewer's no longer. `None` for any other listing.
+#[tracing::instrument(
+    name = "crm.sync.judge_unrecorded",
+    skip_all,
+    fields(
+        crm.sync.judged = tracing::field::Empty,
+        crm.sync.unlisted = tracing::field::Empty,
+    ),
+    err(Debug)
+)]
+pub(crate) async fn judge_unrecorded<S: Storage>(
+    storage: &S,
+    listing: &UnrecordedListing<'_>,
+) -> Result<Option<UnrecordedRecords>, S::Error> {
+    let Some(query) = filter_query(listing.variables) else {
+        return Ok(None);
+    };
+    let members = listing.members().iter().collect::<HashSet<_>>();
+    let changed_since = listing.pass_started_at - CATCH_UP_OVERLAP;
+    let mut judgment = SyncJudgment::default();
+    let mut unlisted = Vec::new();
+    let mut emailed = Vec::new();
+    for (typename, partition) in [
+        (COMPANY, crm::company_partition()),
+        (CONTACT, crm::contact_partition()),
+    ] {
+        if !query
+            .as_query()
+            .partitions
+            .iter()
+            .any(|scope| scope.partition == partition)
+        {
+            continue;
+        }
+        let mut after = None;
+        loop {
+            let page = storage
+                .record_keys(typename, after.as_deref(), JUDGE_BATCH)
+                .await?;
+            let full = page.len() >= JUDGE_BATCH;
+            after = page.last().and_then(|key| {
+                Some(
+                    key.as_ref()
+                        .strip_prefix(typename)?
+                        .strip_prefix(':')?
+                        .to_owned(),
+                )
+            });
+            let mut unrecorded = page
+                .into_iter()
+                .filter(|key| !members.contains(key))
+                .collect::<Vec<_>>();
+            judgment.judged += unrecorded.len() as u64;
+            let before = unrecorded.len();
+            unrecorded.retain(|key| !listing.lists(key));
+            judgment.kept_listed += (before - unrecorded.len()) as u64;
+            let (keys, record_keys): (Vec<_>, Vec<_>) = unrecorded
+                .into_iter()
+                .filter_map(|key| {
+                    let record_key = RecordKey::new(key.to_string()).ok()?;
+                    Some((key, record_key))
+                })
+                .unzip();
+            if !keys.is_empty() {
+                let states = storage.load_projection_states(&record_keys).await?;
+                let shadows = storage.load_optimistic_projections(&record_keys).await?;
+                let records = storage.get_batch(&keys).await?;
+                for (((key, state), shadow), record) in
+                    keys.into_iter().zip(states).zip(shadows).zip(records)
+                {
+                    if shadow.is_some() {
+                        judgment.kept_queued_write += 1;
+                        continue;
+                    }
+                    let field =
+                        |name: &str| record.as_ref().and_then(|record| record.fields.get(name));
+                    if field("updatedAt")
+                        .and_then(cached_time)
+                        .is_none_or(|updated| updated >= changed_since)
+                    {
+                        judgment.kept_recent += 1;
+                        continue;
+                    }
+                    let outside = match predicate_membership(&query, state.as_ref(), None, true) {
+                        PredicateMembership::Match(_) => false,
+                        PredicateMembership::NonMatch => true,
+                        // Facts the index cannot place (a record marked
+                        // stale, or never projected) still keep an archived
+                        // one.
+                        PredicateMembership::Unknown => {
+                            field("hidden") == Some(&CacheValue::Bool(true))
+                        }
+                    };
+                    if outside {
+                        judgment.kept_outside_filter += 1;
+                        continue;
+                    }
+                    if typename != CONTACT {
+                        unlisted.push(key);
+                        continue;
+                    }
+                    match field("emailAddress") {
+                        None => judgment.kept_shared_email += 1,
+                        Some(email) => match cached_email_key(email) {
+                            Some(email) => emailed.push((key, email)),
+                            None => unlisted.push(key),
+                        },
+                    }
+                }
+            }
+            if !full || after.is_none() {
+                break;
+            }
+        }
+    }
+    if !emailed.is_empty() {
+        let listed_emails = listed_contact_emails(storage, listing).await?;
+        for (key, email) in emailed {
+            if listed_emails.contains(&email) {
+                judgment.kept_shared_email += 1;
+            } else {
+                unlisted.push(key);
+            }
+        }
+    }
+    let span = tracing::Span::current();
+    span.record("crm.sync.judged", judgment.judged);
+    span.record("crm.sync.unlisted", unlisted.len());
+    Ok(Some(UnrecordedRecords { unlisted, judgment }))
+}
+
+/// A listing's filter as a local query. A listing sorts by creation, which
+/// the index cannot for contacts (it orders them by interaction); whether a
+/// record matches the filter does not depend on the order, so the filter is
+/// read under the update order.
+fn filter_query(listing: &Object) -> Option<ValidatedIndexQuery> {
+    let mut listing = listing.clone();
+    let initial = listing
+        .get_mut("input")?
+        .get_mut("initial")?
+        .as_object_mut()?;
+    initial.insert("sortMethod".to_owned(), "UPDATED_AT".into());
+    first_page_query(&listing)
+}
+
+/// A cached timestamp, as the server writes them (RFC 3339).
+fn cached_time(value: &CacheValue) -> Option<chrono::DateTime<chrono::Utc>> {
+    let CacheValue::String(time) = value else {
+        return None;
+    };
+    Some(chrono::DateTime::parse_from_rfc3339(time).ok()?.to_utc())
+}
+
+/// The cached emails of the listed contacts.
+async fn listed_contact_emails<S: Storage>(
+    storage: &S,
+    listing: &UnrecordedListing<'_>,
+) -> Result<HashSet<String>, S::Error> {
+    let contacts = listing
+        .listed()
+        .filter(|key| {
+            key.as_ref()
+                .strip_prefix(CONTACT)
+                .is_some_and(|id| id.starts_with(':'))
+        })
+        .cloned()
+        .collect::<Vec<_>>();
+    let mut emails = HashSet::new();
+    for chunk in contacts.chunks(JUDGE_BATCH) {
+        for record in storage.get_batch(chunk).await?.into_iter().flatten() {
+            if let Some(email) = record.fields.get("emailAddress").and_then(cached_email_key) {
+                emails.insert(email);
+            }
+        }
+    }
+    Ok(emails)
 }
 
 /// The full local query of a first page's CRM-only list, or None for any

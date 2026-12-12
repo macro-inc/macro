@@ -18,7 +18,7 @@ use crate::{
 use cache_core::engine::{Engine, EngineError, PassReads};
 use cache_core::predicate::{PredicateIndexStorage, ProjectionMutation};
 use cache_core::store::DurableRead;
-use cache_core::sync::{SyncHooks, SyncPageWrite};
+use cache_core::sync::{SyncHooks, SyncPageWrite, UnrecordedListing, UnrecordedRecords};
 use cache_core::value::EntityKey;
 use maybe_send::MaybeSync;
 use predicate_index::RecordKey;
@@ -151,6 +151,16 @@ where
     ) -> Result<Vec<ProjectionMutation>, Self::Error> {
         let keys = keys.iter().map(ToString::to_string).collect::<Vec<_>>();
         deletion_projections(engine, &keys).await
+    }
+
+    async fn judge_unrecorded(
+        &self,
+        engine: &mut Engine<S>,
+        listing: &UnrecordedListing<'_>,
+    ) -> Result<Option<UnrecordedRecords>, Self::Error> {
+        crate::crm::judge_unrecorded(engine.storage(), listing)
+            .await
+            .map_err(|error| ProjectionFailure::Engine(EngineError::Storage(error)))
     }
 
     fn monotonic_ms(&self) -> f64 {

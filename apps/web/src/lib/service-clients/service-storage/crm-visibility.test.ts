@@ -19,7 +19,11 @@ import {
 
 const mocks = vi.hoisted(() => ({
   client: {},
-  host: { writeQuery: vi.fn(), deleteRecords: vi.fn() },
+  host: {
+    writeQuery: vi.fn(),
+    deleteRecords: vi.fn(),
+    sync: { fence: vi.fn() } as { fence: ReturnType<typeof vi.fn> } | undefined,
+  },
   error: vi.fn(),
 }));
 vi.mock('./graphql-soup', () => ({
@@ -34,6 +38,7 @@ beforeEach(() => {
   mocks.host = {
     writeQuery: vi.fn(async () => undefined),
     deleteRecords: vi.fn(async () => undefined),
+    sync: { fence: vi.fn(async () => undefined) },
   };
   mocks.error.mockClear();
 });
@@ -95,6 +100,24 @@ it('writes confirmed company and contact flags with the generated normalized sub
       },
     },
   ]);
+});
+
+it('fences the confirmed records from a sync run in progress', async () => {
+  await prepareCrmVisibilityWrite().commit({
+    companyId: 'company-1',
+    contactIds: ['contact-1'],
+    hidden: false,
+  });
+  expect(mocks.host.sync?.fence).toHaveBeenCalledWith([
+    'GraphqlSoupCrmContact:contact-1',
+    'GraphqlSoupCrmCompany:company-1',
+  ]);
+  mocks.host.sync = undefined;
+  await prepareCrmVisibilityWrite().commit({
+    contactIds: ['contact-1'],
+    hidden: true,
+  });
+  expect(mocks.host.writeQuery).toHaveBeenCalledTimes(2);
 });
 
 it('does not write a previous session response into the next session', async () => {

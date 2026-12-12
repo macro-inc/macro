@@ -60,6 +60,29 @@ export type SyncLaneRunSummary = {
    * state, so the next run resumes it.
    */
   error?: string;
+  /**
+   * A membership listing's first complete run on this cache judged the
+   * cached records of its types no scope lane recorded. Older engines never
+   * send it.
+   */
+  judgment?: SyncJudgment;
+};
+
+/**
+ * What a listing found among the cached records no scope lane recorded:
+ * those it judged, those it kept and why, and those it deleted as no longer
+ * the viewer's. A wrong deletion shows here; the record's next read brings
+ * it back.
+ */
+export type SyncJudgment = {
+  judged: number;
+  keptListed: number;
+  keptOutsideFilter: number;
+  keptQueuedWrite: number;
+  keptRecent: number;
+  keptSharedEmail: number;
+  keptFenced: number;
+  deleted: number;
 };
 
 export type SyncRunResult = {
