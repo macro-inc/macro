@@ -24,7 +24,7 @@ use uuid::Uuid;
 use crate::agent_session::AgentSessionSearchMetadataSource;
 use crate::content_index::OpensearchContentIndex;
 use crate::email_correspondents::EmailCorrespondentsPgSource;
-use crate::email_search::{EmailSearchPgSource, SenderWindowIndex};
+use crate::email_search::{EmailSearchPgSource, WindowIndexes};
 use crate::operator_names::OperatorNamesPgSource;
 
 /// The production search adapters: read-only Postgres and OpenSearch.
@@ -39,7 +39,7 @@ pub struct PgSearchAdapters<Authorization, Crm> {
     /// OpenSearch client for full-text search.
     pub opensearch_client: Arc<OpensearchClient>,
     /// Whether the index a sender search's window reads is ready on `db`.
-    pub sender_window_index: SenderWindowIndex,
+    pub window_indexes: WindowIndexes,
     /// Agent-session domain service used after the search layer resolves its
     /// authorized session allowlist.
     pub agent_session_search_metadata: Arc<dyn AgentSessionSearchMetadataService>,
@@ -90,7 +90,7 @@ where
         EmailSearchPgSource {
             db: self.db.clone(),
             favorites: PgFavoritesRepo::new((*self.db).clone()),
-            sender_window_index: self.sender_window_index.clone(),
+            window_indexes: self.window_indexes.clone(),
         }
     }
 

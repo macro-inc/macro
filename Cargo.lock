@@ -25712,6 +25712,7 @@ dependencies = [
  "rootcause",
  "search_cursor_types",
  "serde_json",
+ "strum 0.27.2",
  "tokio",
  "tracing",
  "uuid",

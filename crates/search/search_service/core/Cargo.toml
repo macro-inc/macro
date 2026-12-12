@@ -27,6 +27,7 @@ properties_types = { workspace = true }
 rate_limit_core = { workspace = true }
 rootcause = { workspace = true }
 search_cursor_types = { workspace = true }
+strum = { workspace = true }
 tokio = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }

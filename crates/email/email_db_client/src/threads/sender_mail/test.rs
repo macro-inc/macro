@@ -1,4 +1,5 @@
 use super::*;
+use crate::threads::indexes::index_ready;
 use chrono::TimeZone;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
@@ -83,13 +84,13 @@ fn at(minute: u32) -> DateTime<Utc> {
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn the_index_the_window_walks_is_ready_until_it_is_dropped(pool: PgPool) {
-    assert!(received_from_index_ready(&pool).await.unwrap());
+    assert!(index_ready(&pool, RECEIVED_FROM_INDEX).await.unwrap());
 
     sqlx::query!("DROP INDEX idx_email_messages_from_contact_received_occurred")
         .execute(&pool)
         .await
         .unwrap();
-    assert!(!received_from_index_ready(&pool).await.unwrap());
+    assert!(!index_ready(&pool, RECEIVED_FROM_INDEX).await.unwrap());
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

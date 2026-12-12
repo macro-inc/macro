@@ -235,8 +235,9 @@ pub struct ContentHits {
     pub email_states_checked: bool,
     /// The hits hold every content hit after this time but not every one at
     /// or before it, as a narrowed sender's window ends there
-    /// ([`crate::sender_narrowing`]): the merge cuts every source at it, and
-    /// the next page starts there.
+    /// ([`crate::sender_narrowing`]), or a thread set's
+    /// ([`crate::set_windows`]): the merge cuts every source at it, and the
+    /// next page starts there.
     pub bound: Option<DateTime<Utc>>,
 }
 

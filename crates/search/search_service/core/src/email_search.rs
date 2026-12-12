@@ -6,9 +6,11 @@
 //! searched as an allowlist of thread ids. Read, done, notification state and
 //! attachment kinds can each cover most of a mailbox, or have no index to
 //! resolve them by, so those are checked against the threads of each page of
-//! hits.
+//! hits. A search of the Sent or Calendar view alone reads its own threads a
+//! window at a time instead ([`crate::set_windows`]).
 
 use crate::sender_narrowing::SenderSearch;
+use crate::set_windows::{SetWindowSearch, WindowedSet};
 use chrono::{DateTime, Utc};
 use item_filters::ast::email::AttachmentKind;
 use item_filters::{EmailFilters, EmailSearchView, NotificationState, SharedEmailFilter};
@@ -105,7 +107,7 @@ impl SetPath {
 
 /// The threads of a [`ThreadSet`] a search reaches, or why each page of hits
 /// is checked against the set instead.
-enum SetAllowlist {
+pub(crate) enum SetAllowlist {
     Threads(Vec<Uuid>),
     OverCap,
     ReadFailed,
@@ -128,24 +130,30 @@ pub fn record_set_paths(span: &tracing::Span, paths: &[(ThreadSet, SetPath)]) {
         let Some((_, path)) = paths.iter().find(|(read, _)| *read == set) else {
             continue;
         };
-        let (path_field, threads_field) = match set {
-            ThreadSet::Calendar => (
-                "search.email_calendar_path",
-                "search.email_calendar_allowlist_threads",
-            ),
-            ThreadSet::Sent => (
-                "search.email_sent_path",
-                "search.email_sent_allowlist_threads",
-            ),
-            ThreadSet::Drafts => (
-                "search.email_drafts_path",
-                "search.email_drafts_allowlist_threads",
-            ),
-        };
+        let (path_field, threads_field) = set_path_fields(set);
         span.record(path_field, path.as_str());
         if let SetPath::Allowlist(threads) = path {
             span.record(threads_field, threads);
         }
+    }
+}
+
+/// The span fields recording how a search read `set`: its path, and the
+/// threads of its allowlist.
+pub(crate) fn set_path_fields(set: ThreadSet) -> (&'static str, &'static str) {
+    match set {
+        ThreadSet::Calendar => (
+            "search.email_calendar_path",
+            "search.email_calendar_allowlist_threads",
+        ),
+        ThreadSet::Sent => (
+            "search.email_sent_path",
+            "search.email_sent_allowlist_threads",
+        ),
+        ThreadSet::Drafts => (
+            "search.email_drafts_path",
+            "search.email_drafts_allowlist_threads",
+        ),
     }
 }
 
@@ -260,7 +268,7 @@ impl ThreadStates {
     }
 
     /// The states that put a thread in `set`.
-    fn of_set(set: ThreadSet) -> Self {
+    pub(crate) fn of_set(set: ThreadSet) -> Self {
         let mut states = Self::default();
         *states.set_flag(set) = true;
         states
@@ -305,7 +313,11 @@ pub struct EmailThreads {
     /// The threads in the requested folders stopped at [`MAX_PROJECT_THREADS`].
     pub project_capped: bool,
     /// How each [`ThreadSet`] the filters name was resolved, in read order.
+    /// A set read a window at a time is not among them.
     pub set_paths: Vec<(ThreadSet, SetPath)>,
+    /// The one thread set read a window at a time. The rest of the scope is
+    /// then what reads each page against the set when the windows cannot.
+    pub set_window: Option<SetWindowSearch>,
 }
 
 /// The newest mail one address sent to some inboxes, as
@@ -326,6 +338,35 @@ pub struct ReceivedMessage {
     pub thread_id: Uuid,
     /// When it was received, the time the index sorts it by.
     pub received_at: DateTime<Utc>,
+}
+
+/// One thread of a [`ThreadSet`] and the time of its newest message, which no
+/// hit in it is newer than.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SetThread {
+    pub thread_id: Uuid,
+    pub latest_at: DateTime<Utc>,
+}
+
+/// One window of a [`ThreadSet`], as [`EmailSearchSource::set_window`] reads
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum SetWindowRead {
+    /// The index the read walks is missing or not ready yet.
+    IndexMissing,
+    /// More threads at or after the window's start, and holding mail
+    /// without a date, than the read takes.
+    TooManyNewer,
+    Threads {
+        /// The threads holding mail without a date, which the search index
+        /// times by when it indexed it rather than by any message, read
+        /// beside the first window only.
+        undated: Vec<Uuid>,
+        /// The threads at or after the window's start.
+        newer: Vec<Uuid>,
+        /// The newest threads below it, newest first.
+        window: Vec<SetThread>,
+    },
 }
 
 /// Reads the threads a filter reaches, for the caller.
@@ -368,6 +409,21 @@ pub trait EmailSearchSource {
         own_link_ids: &[Uuid],
         thread_ids: &[Uuid],
     ) -> impl Future<Output = Result<Vec<SharedThread>, Report>> + Send;
+
+    /// One window of `set` in the given inboxes starting below `before`: the
+    /// newest `limit` threads whose newest message is before it, newest
+    /// first, and with `newer_limit` every thread at or after it and every
+    /// thread holding mail without a date, or
+    /// [`SetWindowRead::TooManyNewer`] when more than `newer_limit` of those
+    /// two lie there.
+    fn set_window(
+        &self,
+        link_ids: &[Uuid],
+        set: WindowedSet,
+        before: Option<DateTime<Utc>>,
+        newer_limit: Option<usize>,
+        limit: usize,
+    ) -> impl Future<Output = Result<SetWindowRead, Report>> + Send;
 
     /// The threads of `set` in the given inboxes, at most `limit`.
     fn threads_in_set(
@@ -426,6 +482,28 @@ pub trait EmailSearchSource {
         before: Option<DateTime<Utc>>,
         limit: usize,
     ) -> impl Future<Output = Result<Option<Vec<Uuid>>, Report>> + Send;
+}
+
+/// The one thread set a search reads a window at a time: the Sent or
+/// Calendar view asked for alone, with no other thread state, view left out
+/// or set of threads asked for, in the caller's own inboxes. Anything else
+/// can leave a window with no hit, or reads its threads another way.
+fn windowed_set(
+    filters: &EmailFilters,
+    states: &ThreadStates,
+    inboxes: &ViewerInboxes,
+    requested: &[Uuid],
+) -> Option<WindowedSet> {
+    let reads_otherwise = !filters.exclude_views.is_empty()
+        || filters.shared == SharedEmailFilter::Only
+        || inboxes.link_ids.is_empty()
+        || !requested.is_empty();
+    if reads_otherwise {
+        return None;
+    }
+    WindowedSet::ALL
+        .into_iter()
+        .find(|windowed| *states == ThreadStates::of_set(windowed.set()))
 }
 
 pub struct EmailSearchService<S>(pub S);
@@ -588,10 +666,22 @@ impl<S: EmailSearchSource> EmailSearchService<S> {
         let shared_ids: Vec<Uuid> = shared.iter().map(|thread| thread.thread_id).collect();
 
         let mut hit_states = ThreadStates::from_filters(filters);
+        let windowed = windowed_set(filters, &hit_states, inboxes, &requested);
         let mut allowlist: Option<Vec<Uuid>> = None;
         let mut set_paths = Vec::new();
+        let mut set_window = None;
         for set in ThreadSet::ALL {
             if !*hit_states.set_flag(set) {
+                continue;
+            }
+            if let Some(windowed) = windowed.filter(|windowed| windowed.set() == set) {
+                // The set stays a page check, which the windows replace when
+                // they can narrow the page.
+                set_window = Some(SetWindowSearch {
+                    set: windowed,
+                    link_ids: inboxes.link_ids.clone(),
+                    shared_in_set: self.shared_in_set(user, set, &shared_ids).await?,
+                });
                 continue;
             }
             let in_set = self
@@ -636,6 +726,7 @@ impl<S: EmailSearchSource> EmailSearchService<S> {
         threads.hit_states = hit_states;
         threads.shared_capped = shared_capped;
         threads.set_paths = set_paths;
+        threads.set_window = set_window;
 
         if !requested.is_empty() {
             if threads.ids_only {
@@ -704,31 +795,53 @@ impl<S: EmailSearchSource> EmailSearchService<S> {
         let mut allowlist = match shared {
             SharedEmailFilter::Only => Vec::new(),
             SharedEmailFilter::Exclude | SharedEmailFilter::Include => {
-                let own = match self
-                    .0
-                    .threads_in_set(&inboxes.link_ids, set, MAX_THREAD_SET_ALLOWLIST + 1)
-                    .await
-                {
-                    Ok(own) => own,
-                    Err(error) => {
-                        tracing::warn!(set = ?set, error = ?error, "reading a thread set failed");
-                        return Ok(SetAllowlist::ReadFailed);
-                    }
-                };
-                if own.len() > MAX_THREAD_SET_ALLOWLIST {
-                    return Ok(SetAllowlist::OverCap);
+                match self.own_set_threads(&inboxes.link_ids, set).await {
+                    SetAllowlist::Threads(own) => own,
+                    unread => return Ok(unread),
                 }
-                own
             }
         };
-        if !shared_ids.is_empty() {
-            let shared_in_set = self
-                .0
-                .threads_in_states(user, shared_ids, &ThreadStates::of_set(set))
-                .await?;
-            allowlist.extend(shared_ids.iter().filter(|id| shared_in_set.contains(id)));
-        }
+        allowlist.extend(self.shared_in_set(user, set, shared_ids).await?);
         Ok(SetAllowlist::Threads(allowlist))
+    }
+
+    /// The threads of `set` in the `link_ids` inboxes, or why each page of
+    /// hits is checked against it instead: they hold more than
+    /// [`MAX_THREAD_SET_ALLOWLIST`], or reading them failed.
+    pub(crate) async fn own_set_threads(&self, link_ids: &[Uuid], set: ThreadSet) -> SetAllowlist {
+        match self
+            .0
+            .threads_in_set(link_ids, set, MAX_THREAD_SET_ALLOWLIST + 1)
+            .await
+        {
+            Ok(own) if own.len() > MAX_THREAD_SET_ALLOWLIST => SetAllowlist::OverCap,
+            Ok(own) => SetAllowlist::Threads(own),
+            Err(error) => {
+                tracing::warn!(set = ?set, error = ?error, "reading a thread set failed");
+                SetAllowlist::ReadFailed
+            }
+        }
+    }
+
+    /// Which of `shared_ids` are in `set`, in their order.
+    async fn shared_in_set(
+        &self,
+        user: &MacroUserId<Lowercase<'_>>,
+        set: ThreadSet,
+        shared_ids: &[Uuid],
+    ) -> Result<Vec<Uuid>, Report> {
+        if shared_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let in_set = self
+            .0
+            .threads_in_states(user, shared_ids, &ThreadStates::of_set(set))
+            .await?;
+        Ok(shared_ids
+            .iter()
+            .filter(|id| in_set.contains(id))
+            .copied()
+            .collect())
     }
 
     /// Which of `thread_ids` meet `states` and none of its exclusions.

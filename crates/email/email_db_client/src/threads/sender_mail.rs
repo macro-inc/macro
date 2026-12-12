@@ -10,28 +10,10 @@ use sqlx::types::Uuid;
 #[cfg(test)]
 mod test;
 
-/// The index [`received_from`] walks, which a deploy can run ahead of.
+/// The index [`received_from`] walks, which a deploy can run ahead of:
+/// without it a busy sender's every message is read
+/// ([`super::indexes::index_ready`]).
 pub const RECEIVED_FROM_INDEX: &str = "idx_email_messages_from_contact_received_occurred";
-
-/// Whether [`RECEIVED_FROM_INDEX`] exists and is valid. Without it
-/// [`received_from`] reads every message a busy sender ever sent.
-#[tracing::instrument(skip(pool), err)]
-pub async fn received_from_index_ready(pool: &PgPool) -> anyhow::Result<bool> {
-    let ready = sqlx::query_scalar!(
-        r#"
-        SELECT COALESCE(
-            (SELECT i.indisvalid AND i.indisready
-             FROM pg_index i
-             WHERE i.indexrelid = to_regclass($1)),
-            FALSE
-        ) AS "ready!"
-        "#,
-        RECEIVED_FROM_INDEX,
-    )
-    .fetch_one(pool)
-    .await?;
-    Ok(ready)
-}
 
 /// Whether `address` (lowercased) is the address of one of `link_ids`.
 #[tracing::instrument(skip_all, fields(link_count = link_ids.len()), err)]

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT u.thread_id AS \"thread_id!\"\n                FROM unnest($1::uuid[]) AS links(link_id)\n                CROSS JOIN LATERAL (\n                    SELECT DISTINCT m.thread_id\n                    FROM email_messages m\n                    JOIN email_threads t ON t.id = m.thread_id\n                    WHERE m.link_id = links.link_id\n                      AND m.is_draft\n                      AND m.internal_date_ts IS NULL\n                      AND t.latest_outbound_message_ts IS NOT NULL\n                    LIMIT $2\n                ) u\n                LIMIT $2\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "thread_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "58b8a2fb2df8b0bfe2b294270cc876936cf917e8f9c26da59fb5f64933242829"
+}

@@ -5,11 +5,13 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use chrono::{DateTime, Utc};
+use email_db_client::threads::indexes::index_ready;
 use email_db_client::threads::search_filters::{
     ThreadAttachmentKind, ThreadStateFilter, calendar_thread_ids, draft_thread_ids,
     sent_thread_ids, thread_ids_matching_states,
 };
 use email_db_client::threads::sender_mail;
+use email_db_client::threads::set_windows::{self, SetWindowRows, WindowSet};
 use entity_access_outbound::{
     get_user_source_ids, project_email_threads, project_shared_email_threads, shared_email_threads,
 };
@@ -27,10 +29,11 @@ use rootcause::Report;
 use uuid::Uuid;
 
 use search_service_core::email_search::{
-    EmailSearchSource, ReceivedMail, ReceivedMessage, SharedThread, TagOption, ThreadSet,
-    ThreadStates,
+    EmailSearchSource, ReceivedMail, ReceivedMessage, SetThread, SetWindowRead, SharedThread,
+    TagOption, ThreadSet, ThreadStates,
 };
 use search_service_core::sender_narrowing::SenderSearch;
+use search_service_core::set_windows::WindowedSet;
 
 #[cfg(test)]
 mod test;
@@ -38,18 +41,20 @@ mod test;
 pub struct EmailSearchPgSource {
     pub db: ReadOnlyPool,
     pub favorites: PgFavoritesRepo,
-    pub sender_window_index: SenderWindowIndex,
+    pub window_indexes: WindowIndexes,
 }
 
-/// How often a missing [`sender_mail::RECEIVED_FROM_INDEX`] is looked for
-/// again.
+/// How often a missing index is looked for again.
 const INDEX_RECHECK: Duration = Duration::from_secs(60);
 
-/// Whether the index a sender's window reads is ready on this pool. A deploy
-/// can run ahead of the migration that builds it, so it is looked for until
-/// it is there, at most once a [`INDEX_RECHECK`], and then trusted.
-#[derive(Clone, Default)]
-pub struct SenderWindowIndex(Arc<Mutex<Option<IndexCheck>>>);
+/// Whether one index a window reads is ready on this pool. A deploy can run
+/// ahead of the migration that builds it, so it is looked for until it is
+/// there, at most once a [`INDEX_RECHECK`], and then trusted.
+#[derive(Clone)]
+pub struct IndexReadiness {
+    index: &'static str,
+    known: Arc<Mutex<Option<IndexCheck>>>,
+}
 
 #[derive(Clone, Copy)]
 enum IndexCheck {
@@ -57,23 +62,56 @@ enum IndexCheck {
     Missing(Instant),
 }
 
-impl SenderWindowIndex {
+impl IndexReadiness {
+    pub fn new(index: &'static str) -> Self {
+        Self {
+            index,
+            known: Arc::default(),
+        }
+    }
+
     async fn ready(&self, db: &ReadOnlyPool) -> Result<bool, Report> {
-        let known = *self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let known = *self.known.lock().unwrap_or_else(PoisonError::into_inner);
         match known {
             Some(IndexCheck::Ready) => return Ok(true),
             Some(IndexCheck::Missing(at)) if at.elapsed() < INDEX_RECHECK => return Ok(false),
             _ => {}
         }
-        let ready = sender_mail::received_from_index_ready(db)
+        let ready = index_ready(db, self.index)
             .await
             .map_err(|error| rootcause::report!("{error:#}"))?;
-        *self.0.lock().unwrap_or_else(PoisonError::into_inner) = Some(if ready {
+        *self.known.lock().unwrap_or_else(PoisonError::into_inner) = Some(if ready {
             IndexCheck::Ready
         } else {
             IndexCheck::Missing(Instant::now())
         });
         Ok(ready)
+    }
+}
+
+/// Whether each index a window walks is ready on this pool: a sender's
+/// received mail, and the Sent and Calendar threads by their newest message.
+#[derive(Clone)]
+pub struct WindowIndexes {
+    received_from: IndexReadiness,
+    sent: IndexReadiness,
+    calendar: IndexReadiness,
+}
+
+impl Default for WindowIndexes {
+    fn default() -> Self {
+        Self {
+            received_from: IndexReadiness::new(sender_mail::RECEIVED_FROM_INDEX),
+            sent: IndexReadiness::new(WindowSet::Sent.index()),
+            calendar: IndexReadiness::new(WindowSet::Calendar.index()),
+        }
+    }
+}
+
+fn window_set(set: WindowedSet) -> WindowSet {
+    match set {
+        WindowedSet::Sent => WindowSet::Sent,
+        WindowedSet::Calendar => WindowSet::Calendar,
     }
 }
 
@@ -171,6 +209,51 @@ impl EmailSearchSource for EmailSearchPgSource {
         Ok(threads.into_iter().map(shared_thread).collect())
     }
 
+    async fn set_window(
+        &self,
+        link_ids: &[Uuid],
+        set: WindowedSet,
+        before: Option<DateTime<Utc>>,
+        newer_limit: Option<usize>,
+        max: usize,
+    ) -> Result<SetWindowRead, Report> {
+        let index = match set {
+            WindowedSet::Sent => &self.window_indexes.sent,
+            WindowedSet::Calendar => &self.window_indexes.calendar,
+        };
+        if !index.ready(&self.db).await? {
+            return Ok(SetWindowRead::IndexMissing);
+        }
+        let rows = set_windows::set_window(
+            &self.db,
+            window_set(set),
+            link_ids,
+            before,
+            newer_limit,
+            max,
+        )
+        .await
+        .map_err(|error| rootcause::report!("{error:#}"))?;
+        Ok(match rows {
+            SetWindowRows::TooManyNewer => SetWindowRead::TooManyNewer,
+            SetWindowRows::Threads {
+                undated,
+                newer,
+                window,
+            } => SetWindowRead::Threads {
+                undated,
+                newer,
+                window: window
+                    .into_iter()
+                    .map(|thread| SetThread {
+                        thread_id: thread.id,
+                        latest_at: thread.latest_at,
+                    })
+                    .collect(),
+            },
+        })
+    }
+
     async fn threads_in_set(
         &self,
         link_ids: &[Uuid],
@@ -261,7 +344,7 @@ impl EmailSearchSource for EmailSearchPgSource {
         if own {
             return Ok(ReceivedMail::OwnInbox);
         }
-        if !self.sender_window_index.ready(&self.db).await? {
+        if !self.window_indexes.received_from.ready(&self.db).await? {
             return Ok(ReceivedMail::IndexMissing);
         }
         let messages = sender_mail::received_from(

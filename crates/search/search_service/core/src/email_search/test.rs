@@ -1,4 +1,5 @@
 use super::*;
+use crate::set_windows::{SetWindowSearch, WindowedSet};
 use item_filters::{EmailLabelMatch, NotificationFilters};
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -99,6 +100,17 @@ impl EmailSearchSource for Source {
             .filter(|thread| thread_ids.contains(&thread.thread_id))
             .copied()
             .collect())
+    }
+
+    async fn set_window(
+        &self,
+        _: &[Uuid],
+        _: crate::set_windows::WindowedSet,
+        _: Option<chrono::DateTime<chrono::Utc>>,
+        _: Option<usize>,
+        _: usize,
+    ) -> Result<crate::email_search::SetWindowRead, Report> {
+        unreachable!("the scope reads no window")
     }
 
     async fn threads_in_set(
@@ -340,10 +352,11 @@ async fn calendar_only_becomes_an_allowlist_of_threads_with_an_invitation() {
 }
 
 #[tokio::test]
-async fn calendar_only_without_invitations_searches_no_email() {
+async fn calendar_only_read_whole_without_invitations_searches_no_email() {
     let service = EmailSearchService(Source::default());
     let filters = EmailFilters {
         calendar_only: Some(true),
+        is_read: Some(false),
         ..Default::default()
     };
 
@@ -365,6 +378,7 @@ async fn calendar_only_past_the_allowlist_limit_is_checked_hit_by_hit() {
     });
     let filters = EmailFilters {
         calendar_only: Some(true),
+        is_read: Some(false),
         ..Default::default()
     };
 
@@ -378,6 +392,7 @@ async fn calendar_only_past_the_allowlist_limit_is_checked_hit_by_hit() {
     assert!(!scope.ids_only);
     assert!(scope.thread_ids.is_empty());
     assert!(scope.hit_states.calendar_only);
+    assert_eq!(scope.set_window, None);
 }
 
 #[tokio::test]
@@ -498,8 +513,7 @@ fn thread_states_carry_the_view_and_attachment_kinds() {
     );
 }
 
-#[tokio::test]
-async fn sent_becomes_an_allowlist_of_threads_with_a_sent_message() {
+fn sent_with_shares() -> EmailSearchService<Source> {
     let mut source = Source {
         shared: vec![shared(10), shared(11)],
         own_sent: vec![Uuid::from_u128(20), Uuid::from_u128(21)],
@@ -512,15 +526,20 @@ async fn sent_becomes_an_allowlist_of_threads_with_a_sent_message() {
             ..Default::default()
         },
     );
-    let service = EmailSearchService(source);
+    EmailSearchService(source)
+}
+
+#[tokio::test]
+async fn sent_with_another_state_becomes_an_allowlist_of_threads_with_a_sent_message() {
     let filters = EmailFilters {
         view: Some(EmailSearchView::Sent),
         shared: SharedEmailFilter::Include,
+        is_read: Some(false),
         ..Default::default()
     };
 
     let scope = threads(
-        service
+        sent_with_shares()
             .scope(&viewer(), &filters, &inboxes())
             .await
             .unwrap(),
@@ -535,11 +554,151 @@ async fn sent_becomes_an_allowlist_of_threads_with_a_sent_message() {
             Uuid::from_u128(11)
         ]
     );
-    assert!(scope.hit_states.is_empty());
+    assert_eq!(
+        scope.hit_states,
+        ThreadStates {
+            is_read: Some(false),
+            ..ThreadStates::default()
+        }
+    );
     assert_eq!(
         scope.set_paths,
         vec![(ThreadSet::Sent, SetPath::Allowlist(3))]
     );
+    assert_eq!(scope.set_window, None);
+}
+
+#[tokio::test]
+async fn sent_alone_is_read_a_window_at_a_time_beside_its_shared_threads() {
+    let filters = EmailFilters {
+        view: Some(EmailSearchView::Sent),
+        shared: SharedEmailFilter::Include,
+        ..Default::default()
+    };
+
+    let scope = threads(
+        sent_with_shares()
+            .scope(&viewer(), &filters, &inboxes())
+            .await
+            .unwrap(),
+    );
+
+    assert_eq!(
+        scope.set_window,
+        Some(SetWindowSearch {
+            set: WindowedSet::Sent,
+            link_ids: vec![OWN_LINK],
+            shared_in_set: vec![Uuid::from_u128(11)],
+        })
+    );
+    // When the windows cannot narrow a page, it is checked against the set.
+    assert!(!scope.ids_only);
+    assert_eq!(scope.inbox_link_ids, vec![OWN_LINK]);
+    assert_eq!(
+        scope.thread_ids,
+        vec![Uuid::from_u128(10), Uuid::from_u128(11)]
+    );
+    assert_eq!(scope.hit_states, ThreadStates::of_set(ThreadSet::Sent));
+    assert!(scope.set_paths.is_empty());
+}
+
+#[tokio::test]
+async fn each_view_alone_is_read_a_window_at_a_time_without_reading_the_set() {
+    for windowed in WindowedSet::ALL {
+        let set = windowed.set();
+        let service = EmailSearchService(Source {
+            unreadable_sets: vec![set],
+            ..Source::default()
+        });
+
+        let scope = threads(
+            service
+                .scope(&viewer(), &asking_for(set), &inboxes())
+                .await
+                .unwrap(),
+        );
+
+        assert_eq!(
+            scope.set_window,
+            Some(SetWindowSearch {
+                set: windowed,
+                link_ids: vec![OWN_LINK],
+                shared_in_set: Vec::new(),
+            }),
+            "{set:?}"
+        );
+        assert!(!scope.ids_only, "{set:?}");
+        assert_eq!(scope.inbox_link_ids, vec![OWN_LINK], "{set:?}");
+        assert!(scope.thread_ids.is_empty(), "{set:?}");
+        assert_eq!(scope.hit_states, ThreadStates::of_set(set), "{set:?}");
+        assert!(scope.set_paths.is_empty(), "{set:?}: the set was not read");
+    }
+}
+
+#[tokio::test]
+async fn a_view_beside_anything_that_narrows_otherwise_is_read_whole() {
+    type Change = fn(&mut EmailFilters);
+    let changes: [(&str, Change); 6] = [
+        ("another state", |filters| filters.is_read = Some(true)),
+        ("a view left out", |filters| {
+            filters.exclude_views = vec![EmailSearchView::Drafts];
+        }),
+        ("shared threads alone", |filters| {
+            filters.shared = SharedEmailFilter::Only;
+        }),
+        ("threads asked for", |filters| {
+            filters.email_thread_ids = vec![Uuid::from_u128(20).to_string()];
+        }),
+        ("an attachment left out", |filters| {
+            filters.has_attachment = Some(false);
+        }),
+        ("drafts", |filters| {
+            filters.view = Some(EmailSearchView::Drafts);
+        }),
+    ];
+    for windowed in WindowedSet::ALL {
+        let set = windowed.set();
+        for (case, change) in changes {
+            let service = EmailSearchService(Source {
+                shared: vec![shared(10)],
+                own_calendar: vec![Uuid::from_u128(20)],
+                own_sent: vec![Uuid::from_u128(20)],
+                own_drafts: vec![Uuid::from_u128(20)],
+                ..Source::default()
+            });
+            let mut filters = asking_for(set);
+            change(&mut filters);
+
+            let scope = service
+                .scope(&viewer(), &filters, &inboxes())
+                .await
+                .unwrap();
+
+            if let EmailScope::Threads(threads) = scope {
+                assert_eq!(threads.set_window, None, "{set:?} with {case}");
+            }
+        }
+        let both = EmailFilters {
+            calendar_only: Some(true),
+            ..asking_for(ThreadSet::Sent)
+        };
+        let scope = threads(
+            EmailSearchService(Source {
+                own_calendar: vec![Uuid::from_u128(20)],
+                own_sent: vec![Uuid::from_u128(20)],
+                ..Source::default()
+            })
+            .scope(&viewer(), &both, &inboxes())
+            .await
+            .unwrap(),
+        );
+        assert_eq!(scope.set_window, None, "two views");
+        let no_inbox = EmailSearchService(Source::default())
+            .scope(&viewer(), &asking_for(set), &ViewerInboxes::default())
+            .await
+            .unwrap();
+        assert_eq!(no_inbox, EmailScope::Nothing, "{set:?} without an inbox");
+    }
 }
 
 #[tokio::test]
@@ -597,6 +756,7 @@ async fn sent_past_the_allowlist_limit_is_checked_hit_by_hit() {
     });
     let filters = EmailFilters {
         view: Some(EmailSearchView::Sent),
+        is_read: Some(true),
         ..Default::default()
     };
 
@@ -1173,12 +1333,18 @@ fn failing_to_read(set: ThreadSet) -> EmailSearchService<Source> {
     })
 }
 
+/// With a thread asked for by id, so even a view a window can read is read
+/// whole.
 async fn asked_for_set_that_cannot_be_read_is_checked_hit_by_hit(set: ThreadSet) {
     let service = failing_to_read(set);
+    let filters = EmailFilters {
+        email_thread_ids: vec![Uuid::from_u128(61).to_string()],
+        ..asking_for(set)
+    };
 
     let scope = threads(
         service
-            .scope(&viewer(), &asking_for(set), &inboxes())
+            .scope(&viewer(), &filters, &inboxes())
             .await
             .expect("a failed set read falls back instead of failing the search"),
     );

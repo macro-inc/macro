@@ -82,6 +82,17 @@ impl EmailSearchSource for NoThreads {
         unreachable!()
     }
 
+    async fn set_window(
+        &self,
+        _: &[Uuid],
+        _: crate::set_windows::WindowedSet,
+        _: Option<chrono::DateTime<chrono::Utc>>,
+        _: Option<usize>,
+        _: usize,
+    ) -> Result<crate::email_search::SetWindowRead, Report> {
+        unreachable!("the scope reads no window")
+    }
+
     async fn threads_in_set(
         &self,
         _: &[Uuid],

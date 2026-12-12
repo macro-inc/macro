@@ -220,6 +220,38 @@ fn the_unified_search_span_carries_how_each_thread_set_was_read() {
     assert!(!span.contains_key("search.email_calendar_path"));
 }
 
+/// A search of one thread set read a window at a time records how, under the
+/// names the span declares.
+#[test]
+fn the_unified_search_span_carries_how_a_set_search_read_its_windows() {
+    use crate::api::search::span_capture::SpanFields;
+    use search_service_core::set_windows::{
+        SetWindowPath, SetWindowRounds, WindowedSet, record_set_windows,
+    };
+
+    let (fields, _guard) = SpanFields::install();
+    let span = unified_search_span(&agent_of_caller(), &no_paging(), &search_request("in:sent"));
+    span.in_scope(|| {
+        record_set_windows(
+            &tracing::Span::current(),
+            WindowedSet::Sent,
+            &SetWindowRounds {
+                path: SetWindowPath::Windowed,
+                rounds: 2,
+                window_threads: 510,
+                window_filled: Some(true),
+            },
+        );
+    });
+
+    let span = fields.of("perform_unified_search");
+    assert_eq!(span["search.email_sent_path"], "windowed");
+    assert_eq!(span["search.email_set_window_rounds"], "2");
+    assert_eq!(span["search.email_set_window_threads"], "510");
+    assert_eq!(span["search.email_set_window_filled"], "true");
+    assert!(!span.contains_key("search.email_calendar_path"));
+}
+
 #[test]
 fn the_unified_search_span_defaults_the_page_size() {
     use crate::api::search::span_capture::SpanFields;
@@ -594,7 +626,7 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<TestSearchAdapter
             crm: UnusedCrmSearch,
             db: readonly_pool::ReadOnlyPool(pool.clone()),
             opensearch_client: index,
-            sender_window_index: Default::default(),
+            window_indexes: Default::default(),
             agent_session_search_metadata: std::sync::Arc::new(NoSessions),
             people_names: std::sync::Arc::new(NoPeople),
             calendar_event_labels: std::sync::Arc::new(NoLabels),

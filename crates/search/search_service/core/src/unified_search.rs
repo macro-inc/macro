@@ -441,18 +441,19 @@ where
         filter_chat_response.terms = search_terms.clone();
         filter_chat_response.tag_groups = tag_groups.clone();
         let email_searchable = email.is_some();
-        let (mut filter_email_response, email_hit_states) = match email {
+        let (mut filter_email_response, email_hit_states, set_window) = match email {
             Some(EmailSearch {
                 args,
                 hit_states,
                 shared_capped,
                 project_capped,
                 set_paths,
+                set_window,
             }) => {
                 tracing::Span::current().record("search.email_shared_capped", shared_capped);
                 tracing::Span::current().record("search.email_project_capped", project_capped);
                 record_set_paths(&tracing::Span::current(), &set_paths);
-                (args, hit_states)
+                (args, hit_states, set_window)
             }
             None => Default::default(),
         };
@@ -655,6 +656,7 @@ where
                         args,
                         &email_hit_states,
                         sender.as_ref(),
+                        set_window.as_ref(),
                     )
                     .await
                     .map_err(|error| match error {

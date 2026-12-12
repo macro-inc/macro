@@ -3182,7 +3182,7 @@ async fn run_server() -> anyhow::Result<()> {
         search_lanes: Arc::new(search_service_core::search_lanes::SearchLanes::new(
             search_service_core::search_lanes::LanePolicy::DEFAULT,
         )),
-        sender_window_index: Default::default(),
+        window_indexes: Default::default(),
         api_key_search_buckets,
         search_people_names,
         saved_views,
