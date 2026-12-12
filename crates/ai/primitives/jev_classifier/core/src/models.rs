@@ -128,7 +128,7 @@ impl DecisionRequest {
     ) -> Result<(Vec<String>, Vec<YesNoQuestion>), DecisionValidationError> {
         if !(1..=MAX_QUESTIONS).contains(&self.questions.len()) {
             return Err(DecisionValidationError::Invalid(
-                "ask between 1 and 32 yes/no questions",
+                "ask between 1 and 32 yes/no questions; for up to 256, use POST /decisions/batch (macro.ai.decideInBatches)",
             ));
         }
         let bytes = serde_json::to_vec(self)

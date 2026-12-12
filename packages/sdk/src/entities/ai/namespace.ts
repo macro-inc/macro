@@ -8,7 +8,7 @@ import type {
   StructuredCompletionResponse,
   UsageRequest,
 } from '../../../generated/cognition/types.gen';
-import { iterate, paginate, unwrap } from '../../utils';
+import { iterate, MacroError, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { User } from '../users/user';
 import {
@@ -18,6 +18,9 @@ import {
   mapLedgerEntry,
   validateLedgerOptions,
 } from './ledger';
+
+/** Most questions `/decisions` takes in one request; more go to `/decisions/batch`. */
+const MAX_DECISION_QUESTIONS = 32;
 
 export type {
   AiFeature,
@@ -127,17 +130,29 @@ export class AiNamespace {
   }
 
   /**
-   * Ask named yes/no questions about JSON input. Each probability estimates
-   * yes, from 0 to 1. This classifies supplied data without running tools.
+   * Ask 1 to 256 named yes/no questions about JSON input; each probability
+   * estimates yes, from 0 to 1. This classifies supplied data without running
+   * tools. More than 32 questions are asked through `decideInBatches`, and
+   * the call throws if any of them goes unanswered; use `decideInBatches`
+   * directly to keep the partial answers.
    *
    * @readonly
    */
   async decide(request: DecisionRequest): Promise<DecisionResponse> {
-    return unwrap(await this.client.cognition.decisions({ body: request }));
+    if (Object.keys(request.questions).length <= MAX_DECISION_QUESTIONS) {
+      return unwrap(await this.client.cognition.decisions({ body: request }));
+    }
+    const { probabilities, unanswered } = await this.decideInBatches(request);
+    if (unanswered.length > 0) {
+      throw new MacroError(
+        `${unanswered.length} of ${Object.keys(request.questions).length} questions went unanswered (${unanswered.join(', ')}); use macro.ai.decideInBatches to keep the partial answers`,
+      );
+    }
+    return { probabilities };
   }
 
   /**
-   * Ask up to 256 named yes/no questions about JSON input at once, as
+   * Ask 1 to 256 named yes/no questions about JSON input at once, as
    * parallel requests of 32 under one deadline. Each probability estimates
    * yes, from 0 to 1; a question whose request failed or ran late is listed
    * in `unanswered` instead.

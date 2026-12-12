@@ -68,6 +68,50 @@ test('shared AI endpoints preserve request, auth and complete result contracts',
   ).toBe(true);
 });
 
+const manyQuestions = (count: number) =>
+  Object.fromEntries(
+    Array.from({ length: count }, (_, i) => [`q${i}`, `Is item ${i} due?`]),
+  );
+
+test('decide asks more than 32 questions through the batch endpoint', async () => {
+  const requests: Request[] = [];
+  const questions = manyQuestions(40);
+  const probabilities = Object.fromEntries(
+    Object.keys(questions).map((key) => [key, 0.5]),
+  );
+  globalThis.fetch = (async (input) => {
+    const request = input instanceof Request ? input : new Request(input);
+    requests.push(request);
+    return request.url.endsWith('/decisions/batch')
+      ? Response.json({ probabilities, unanswered: [] })
+      : Response.json(
+          { error: 'ask between 1 and 32 yes/no questions' },
+          { status: 400 },
+        );
+  }) as typeof fetch;
+  const request = { input: { subject: 'Invoices' }, questions };
+  await expect(macro().ai.decide(request)).resolves.toEqual({
+    probabilities,
+  });
+  expect(requests.map((r) => r.url)).toEqual([
+    'https://cognition.example.test/decisions/batch',
+  ]);
+  expect(await requests[0].json()).toEqual(request);
+});
+
+test('decide throws naming the questions a batch left unanswered', async () => {
+  globalThis.fetch = (async (_input) =>
+    Response.json({
+      probabilities: { q0: 0.9 },
+      unanswered: ['q1', 'q2'],
+    })) as typeof fetch;
+  const error = await macro()
+    .ai.decide({ input: 'hello', questions: manyQuestions(33) })
+    .catch((error: unknown) => error);
+  expect(error).toBeInstanceOf(MacroError);
+  expect((error as MacroError).message).toContain('q1, q2');
+});
+
 test('AI allowance and unavailable responses remain explicit API errors', async () => {
   for (const status of [402, 503]) {
     globalThis.fetch = (async (_input) =>
