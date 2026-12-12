@@ -46,6 +46,9 @@ struct StubRepo {
     contact_updates_may_change_visibility: Arc<Mutex<Vec<bool>>>,
     /// Contact updates succeed instead of finding no one.
     contact_updates_succeed: bool,
+    /// Contact updates change the person's visibility, so the store refuses
+    /// them without the authority to.
+    contact_updates_change_visibility: bool,
 }
 
 /// What reached the record-change port, and archive writes, in order.
@@ -580,7 +583,9 @@ impl CompaniesRepository for StubRepo {
             .lock()
             .unwrap()
             .push(may_change_visibility);
-        if self.contact_updates_succeed {
+        if self.contact_updates_change_visibility && !may_change_visibility {
+            Err(CrmError::PrivateRecordsUnavailable)
+        } else if self.contact_updates_succeed {
             Ok(bare_contact(*contact_id, None))
         } else {
             Err(CrmError::ContactNotFoundForTeam)
@@ -2604,8 +2609,19 @@ struct PrivateRecordsOn;
 
 #[async_trait::async_trait]
 impl crate::record_visibility::PrivateRecordsGate for PrivateRecordsOn {
-    async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> bool {
-        true
+    async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> Result<bool, CrmError> {
+        Ok(true)
+    }
+}
+
+/// A rollout that couldn't be read.
+#[derive(Debug)]
+struct PrivateRecordsUnknown;
+
+#[async_trait::async_trait]
+impl crate::record_visibility::PrivateRecordsGate for PrivateRecordsUnknown {
+    async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> Result<bool, CrmError> {
+        Err(CrmError::PrivateRecordsAvailabilityUnknown)
     }
 }
 
@@ -2850,4 +2866,60 @@ async fn only_a_persons_own_session_may_move_a_team_person_into_or_out_of_a_priv
             .unwrap(),
         [false, false]
     );
+}
+
+#[tokio::test]
+async fn a_move_that_changes_visibility_asks_for_a_retry_when_the_rollout_cant_be_read() {
+    use entity_access_core::models::EditAccessLevel;
+    let team_id = uuid::Uuid::from_u128(42);
+    let contact_id = uuid::Uuid::from_u128(7);
+    let user = MacroUserIdStr::parse_from_str("macro|user@example.com")
+        .unwrap()
+        .into_owned();
+    let access = CrmContactReceipt::new(
+        EntityAccessReceipt::<EditAccessLevel>::dangerously_assert_authenticated_user(
+            user,
+            &contact_id.to_string(),
+            EntityType::CrmContact,
+        ),
+        team_id,
+        TeamRole::Member,
+    );
+    for (unknown, changes_visibility, expected) in [
+        (
+            true,
+            true,
+            Some(CrmError::PrivateRecordsAvailabilityUnknown),
+        ),
+        (true, false, None),
+        (false, true, Some(CrmError::PrivateRecordsUnavailable)),
+    ] {
+        let repo = StubRepo {
+            contact_updates_succeed: true,
+            contact_updates_change_visibility: changes_visibility,
+            ..StubRepo::default()
+        };
+        let mut svc = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver);
+        if unknown {
+            svc = svc.with_private_records_gate(Arc::new(PrivateRecordsUnknown));
+        }
+        let moved = svc
+            .set_contact_company(&access, uuid::Uuid::from_u128(9))
+            .await;
+        let unlinked = svc.unlink_contact_company(&access).await;
+        for result in [moved, unlinked] {
+            assert_eq!(
+                result.err().map(|error| error.to_string()),
+                expected.as_ref().map(ToString::to_string),
+                "unknown {unknown}, changes visibility {changes_visibility}"
+            );
+        }
+        assert_eq!(
+            *svc.companies_repository
+                .contact_updates_may_change_visibility
+                .lock()
+                .unwrap(),
+            [false, false]
+        );
+    }
 }

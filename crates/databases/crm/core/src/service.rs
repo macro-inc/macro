@@ -1849,15 +1849,14 @@ where
         // private, and moving them out shares them again: the authorization of
         // changing their visibility directly. Like making them private, the
         // move tells whoever loses them to drop them.
-        let may_change_visibility = super::record_visibility::authoring_actor(
+        let authority = super::record_visibility::VisibilityAuthority::of(
             &self.private_records_gate,
             access.receipt().auth(),
         )
-        .await
-        .is_ok();
+        .await;
         let contact_id = access.contact_id()?;
         let records = vec![ChangedRecord::Contact(contact_id)];
-        let viewers_before = self.viewers_before(&records, may_change_visibility).await;
+        let viewers_before = self.viewers_before(&records, authority.granted()).await;
         let contact = self
             .companies_repository
             .update_contact_for_viewer(
@@ -1866,9 +1865,10 @@ where
                 &super::contact_update::ContactFieldUpdate::Company(company_id),
                 access.include_hidden(),
                 access.member_user(),
-                may_change_visibility,
+                authority.granted(),
             )
-            .await?;
+            .await
+            .map_err(|error| authority.refusal(error))?;
         self.visibility_changed(records, viewers_before);
         Ok(contact)
     }
@@ -1975,12 +1975,11 @@ where
         access: &CrmContactReceipt<EditAccessLevel>,
     ) -> Result<CrmContact, CrmError> {
         // Unlinking a person from a private company shares them again.
-        let may_change_visibility = super::record_visibility::authoring_actor(
+        let authority = super::record_visibility::VisibilityAuthority::of(
             &self.private_records_gate,
             access.receipt().auth(),
         )
-        .await
-        .is_ok();
+        .await;
         self.companies_repository
             .update_contact_for_viewer(
                 &access.team_id(),
@@ -1988,9 +1987,10 @@ where
                 &super::contact_update::ContactFieldUpdate::NoCompany,
                 access.include_hidden(),
                 access.member_user(),
-                may_change_visibility,
+                authority.granted(),
             )
             .await
+            .map_err(|error| authority.refusal(error))
             .inspect(|contact| self.record_changed(ChangedRecord::Contact(contact.id)))
     }
 

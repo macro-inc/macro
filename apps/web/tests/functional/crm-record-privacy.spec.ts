@@ -229,6 +229,10 @@ for (const { put, message } of [
       'Only whoever added this record, or whose email it came from, can make it private',
   },
   { put: 'record_busy', message: 'Another change is in progress. Try again.' },
+  {
+    put: 'private_records_availability_unknown',
+    message: 'Couldn’t check whether private records are available. Try again.',
+  },
 ] as const) {
   test(`a change refused with ${put} says why and keeps Team`, async ({
     page,
@@ -372,6 +376,19 @@ test('a person who can’t be private is told why before the move is sent', asyn
   await picker.getByText('Example Co', { exact: true }).click();
   await expect(picker.getByRole('alert')).toHaveText(
     'Teammates’ email or private people are part of this record'
+  );
+  expect(await companySaves(page)).toBe(0);
+});
+
+test('a move whose visibility can’t be checked asks to try again before it is sent', async ({
+  page,
+}) => {
+  const picker = await openCompanyPicker(page, {
+    read: 'private_records_availability_unknown',
+  });
+  await picker.getByText('Example Co', { exact: true }).click();
+  await expect(picker.getByRole('alert')).toHaveText(
+    'Couldn’t check whether private records are available. Try again.'
   );
   expect(await companySaves(page)).toBe(0);
 });

@@ -242,7 +242,22 @@ export function ContactCompanyField(props: {
   );
   const removable = createMemo(() => independent() && !heldByPrivateCompany());
   const removalShares = createMemo(() => privateRecords() && sharedOnLeaving());
+  // Without the destination's visibility no move can be told apart from one
+  // that changes who sees the person, so an unchecked rollout asks for a retry.
   const checkMove = async (companyId: string): Promise<CompanyMoveCheck> => {
+    try {
+      return await checkMoveVisibility(companyId);
+    } catch (error) {
+      if (
+        thrownResultErrorHasCode(error, 'private_records_availability_unknown')
+      )
+        return { kind: 'refused', message: t('crmRecord.privacyUnchecked') };
+      throw error;
+    }
+  };
+  const checkMoveVisibility = async (
+    companyId: string
+  ): Promise<CompanyMoveCheck> => {
     if (!privateRecords()) return { kind: 'save' };
     if (props.contact.private && !sharedOnLeaving()) return { kind: 'save' };
     const company = await context.readRecordPrivacy({

@@ -117,7 +117,8 @@ pub struct SetCrmRecordVisibilityRequest {
 #[derive(Debug, Serialize, ToSchema)]
 pub struct CrmRecordVisibilityErrorResponse {
     /// A stable code: `private_records_unavailable` (private records are off
-    /// for the caller, or a program asked), or the reason the record can't be
+    /// for the caller, or a program asked), `private_records_availability_unknown`
+    /// (that couldn't be checked; try again), or the reason the record can't be
     /// made private: `inherited`, `shared_with_others` or
     /// `no_ownership_evidence`.
     pub code: String,
@@ -137,6 +138,10 @@ impl IntoResponse for RecordVisibilityHttpError {
             CrmError::PrivateRecordsUnavailable => {
                 (StatusCode::FORBIDDEN, "private_records_unavailable")
             }
+            CrmError::PrivateRecordsAvailabilityUnknown => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                "private_records_availability_unknown",
+            ),
             CrmError::PrivateRecordRefused(eligibility) => (
                 StatusCode::CONFLICT,
                 match eligibility {
@@ -171,6 +176,7 @@ impl IntoResponse for RecordVisibilityHttpError {
         (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = CrmRecordVisibilityErrorResponse, description = "Whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again"),
     ),
 )]
 #[tracing::instrument(skip_all, err, fields(%company_id))]
@@ -208,7 +214,7 @@ pub async fn get_company_handler<
         (status = 404, body = ErrorResponse),
         (status = 409, body = CrmRecordVisibilityErrorResponse, description = "The company can't be made private (`shared_with_others`, `no_ownership_evidence`)"),
         (status = 500, body = ErrorResponse),
-        (status = 503, body = ErrorResponse, description = "Another change to the team's records held the lock; try again"),
+        (status = 503, body = ErrorResponse, description = "Another change to the team's records held the lock, or whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again"),
     ),
 )]
 #[tracing::instrument(skip_all, err, fields(%company_id, to = ?req.visibility))]
@@ -243,6 +249,7 @@ pub async fn set_company_handler<
         (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = CrmRecordVisibilityErrorResponse, description = "Whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again"),
     ),
 )]
 #[tracing::instrument(skip_all, err, fields(%contact_id))]
@@ -280,7 +287,7 @@ pub async fn get_contact_handler<
         (status = 404, body = ErrorResponse),
         (status = 409, body = CrmRecordVisibilityErrorResponse, description = "The person can't change visibility (`inherited`, `shared_with_others`, `no_ownership_evidence`)"),
         (status = 500, body = ErrorResponse),
-        (status = 503, body = ErrorResponse, description = "Another change to the team's records held the lock; try again"),
+        (status = 503, body = ErrorResponse, description = "Another change to the team's records held the lock, or whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again"),
     ),
 )]
 #[tracing::instrument(skip_all, err, fields(%contact_id, to = ?req.visibility))]

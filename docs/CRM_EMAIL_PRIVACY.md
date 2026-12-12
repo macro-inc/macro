@@ -597,7 +597,9 @@ eligibility; moving them out from under it, to a Team company or none, shares
 them again, so it needs the same session and rollout. `GET` and `PUT` on `/crm/companies/{id}/visibility` and
 `/crm/contacts/{id}/visibility` read and change it, and refusals carry a code
 (`private_records_unavailable`, `inherited`, `shared_with_others`,
-`no_ownership_evidence`). Like an archive or restore, a change tells the people
+`no_ownership_evidence`). When the rollout flag can't be read (twice), the
+read, the change and a move that changes who sees a person answer 503
+`private_records_availability_unknown` instead of refusing: try again. Like an archive or restore, a change tells the people
 who lose the record to drop it and those who gain it to read it; a request for
 the visibility it already has tells no one. A company's Team people follow it,
 so its viewers before the change stand for theirs: one viewer read, then a

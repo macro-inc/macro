@@ -38,6 +38,7 @@ export async function crmContactPhonesRefusal(response: Response) {
 
 const RECORD_VISIBILITY_REFUSALS = [
   'private_records_unavailable',
+  'private_records_availability_unknown',
   'inherited',
   'shared_with_others',
   'no_ownership_evidence',
@@ -53,16 +54,18 @@ export type CrmRecordVisibilityErrorCode =
 
 /** The coded refusal of a visibility read or change; other failures keep their status. */
 export async function crmRecordVisibilityRefusal(response: Response) {
-  if (response.status === 503)
-    return { code: 'record_busy' as const, message: 'try again' };
-  if (response.status !== 403 && response.status !== 409) return undefined;
+  if (![403, 409, 503].includes(response.status)) return undefined;
   const { body, message } = await errorBody(response);
   return match(body)
     .with({ code: P.union(...RECORD_VISIBILITY_REFUSALS) }, ({ code }) => ({
       code,
       message,
     }))
-    .otherwise(() => undefined);
+    .otherwise(() =>
+      response.status === 503
+        ? { code: 'record_busy' as const, message: 'try again' }
+        : undefined
+    );
 }
 
 /**

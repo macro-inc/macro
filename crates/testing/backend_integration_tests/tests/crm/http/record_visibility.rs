@@ -12,6 +12,7 @@ use axum::{
     http::StatusCode,
 };
 use crm_core::{
+    model::CrmError,
     record_changes::{ChangedRecord, RecordChanges, RecordViewers},
     record_visibility::PrivateRecordsGate,
     service::CrmServiceImpl,
@@ -119,8 +120,19 @@ struct OnExceptFlagOff;
 
 #[async_trait::async_trait]
 impl PrivateRecordsGate for OnExceptFlagOff {
-    async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> bool {
-        actor.as_ref() != "macro|flag-off@example.com"
+    async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> Result<bool, CrmError> {
+        Ok(actor.as_ref() != "macro|flag-off@example.com")
+    }
+}
+
+/// A flag check that fails for everyone, as a PostHog timeout does.
+#[derive(Debug)]
+struct Unread;
+
+#[async_trait::async_trait]
+impl PrivateRecordsGate for Unread {
+    async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> Result<bool, CrmError> {
+        Err(CrmError::PrivateRecordsAvailabilityUnknown)
     }
 }
 
@@ -178,11 +190,15 @@ fn app(pool: &PgPool) -> Router {
 }
 
 fn app_telling(pool: &PgPool, changes: RecordedChanges) -> Router {
+    gated_app(pool, Arc::new(OnExceptFlagOff), changes)
+}
+
+fn gated_app(pool: &PgPool, gate: Arc<dyn PrivateRecordsGate>, changes: RecordedChanges) -> Router {
     let service = CrmServiceImpl::new(
         CompaniesRepositoryImpl::new(pool.clone()),
         NoOpCompanyMetadataResolver,
     )
-    .with_private_records_gate(Arc::new(OnExceptFlagOff))
+    .with_private_records_gate(gate)
     .with_record_changes(Arc::new(changes));
     crm_router(CrmRouterState {
         service: Arc::new(service),
@@ -732,4 +748,65 @@ async fn a_change_tells_its_viewers_and_a_repeat_or_a_refusal_tells_no_one(pool:
         )])],
         "a refusal on the record's facts tells no one"
     );
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/record_visibility.sql")
+)]
+async fn a_flag_that_cant_be_read_asks_for_a_retry_and_changes_no_one(pool: PgPool) {
+    let app = gated_app(&pool, Arc::new(Unread), RecordedChanges::default());
+    let unknown = json!("private_records_availability_unknown");
+    let (status, body) = visibility(&app, "record-owner", "companies", ADDED_COMPANY).await;
+    assert_eq!(
+        (status, &body["code"]),
+        (StatusCode::SERVICE_UNAVAILABLE, &unknown),
+        "{body}"
+    );
+    let (status, body) = set_visibility(
+        &app,
+        "record-owner",
+        "companies",
+        ADDED_COMPANY,
+        "private",
+        false,
+    )
+    .await;
+    assert_eq!(
+        (status, &body["code"]),
+        (StatusCode::SERVICE_UNAVAILABLE, &unknown),
+        "{body}"
+    );
+    assert_eq!(
+        stored(&pool, "crm_companies", ADDED_COMPANY).await,
+        ("team".into(), None)
+    );
+
+    let move_to = |company: Uuid| {
+        let app = app.clone();
+        async move {
+            send(
+                &app,
+                "record-owner",
+                "PUT",
+                &format!("/contacts/{PERSON_TO_MOVE}/company"),
+                Some(json!({ "companyId": company })),
+                false,
+            )
+            .await
+        }
+    };
+    let (status, body) = move_to(OWN_PRIVATE_COMPANY).await;
+    assert_eq!(
+        status,
+        StatusCode::SERVICE_UNAVAILABLE,
+        "a move that makes them private: {body}"
+    );
+    assert_eq!(
+        stored(&pool, "crm_contacts", PERSON_TO_MOVE).await,
+        ("team".into(), None)
+    );
+    assert_eq!(revision(&pool).await, 0);
+    let (status, body) = move_to(ADDED_COMPANY).await;
+    assert_eq!(status, StatusCode::OK, "a move that changes no one: {body}");
 }

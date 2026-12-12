@@ -26,6 +26,8 @@ export default {
     'Only whoever added this record, or whose email it came from, can make it private',
   privacyUnavailable: 'Private records aren’t available to you',
   privacyBusy: 'Another change is in progress. Try again.',
+  privacyUnchecked:
+    'Couldn’t check whether private records are available. Try again.',
   privacyFailed: 'Couldn’t change who can see this',
   privateCompany: 'Private',
   moveUnderPrivateTitle: 'Make this person private?',

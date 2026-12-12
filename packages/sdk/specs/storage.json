@@ -11685,6 +11685,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmRecordVisibilityErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -11776,7 +11786,7 @@
             }
           },
           "503": {
-            "description": "Another change to the team's records held the lock; try again",
+            "description": "Another change to the team's records held the lock, or whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -12154,6 +12164,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Another change held the person's records, or the move changes who sees the person and whether private records are on for the caller couldn't be checked; try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -12236,6 +12256,16 @@
           },
           "500": {
             "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Another change held the person's records, or the move changes who sees the person and whether private records are on for the caller couldn't be checked; try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -13173,6 +13203,16 @@
                 }
               }
             }
+          },
+          "503": {
+            "description": "Whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CrmRecordVisibilityErrorResponse"
+                }
+              }
+            }
           }
         }
       },
@@ -13264,7 +13304,7 @@
             }
           },
           "503": {
-            "description": "Another change to the team's records held the lock; try again",
+            "description": "Another change to the team's records held the lock, or whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again",
             "content": {
               "application/json": {
                 "schema": {
@@ -50874,7 +50914,7 @@
         "properties": {
           "code": {
             "type": "string",
-            "description": "A stable code: `private_records_unavailable` (private records are off\nfor the caller, or a program asked), or the reason the record can't be\nmade private: `inherited`, `shared_with_others` or\n`no_ownership_evidence`."
+            "description": "A stable code: `private_records_unavailable` (private records are off\nfor the caller, or a program asked), `private_records_availability_unknown`\n(that couldn't be checked; try again), or the reason the record can't be\nmade private: `inherited`, `shared_with_others` or\n`no_ownership_evidence`."
           },
           "message": {
             "type": "string",

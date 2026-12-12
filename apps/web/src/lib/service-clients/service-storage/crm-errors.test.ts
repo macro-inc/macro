@@ -48,6 +48,7 @@ describe('crmRecordVisibilityRefusal', () => {
   it('keeps the code of a refused visibility change', async () => {
     for (const [status, code] of [
       [403, 'private_records_unavailable'],
+      [503, 'private_records_availability_unknown'],
       [409, 'inherited'],
       [409, 'shared_with_others'],
       [409, 'no_ownership_evidence'],

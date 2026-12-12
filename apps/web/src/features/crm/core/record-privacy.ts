@@ -36,6 +36,8 @@ export type PrivacyChangeFailure =
   | { kind: 'unavailable' }
   /** Another change held the team's privacy lock. */
   | { kind: 'busy' }
+  /** Whether private records are on for the viewer couldn't be read. */
+  | { kind: 'unchecked' }
   /** The record is gone, or no longer the viewer's to see. */
   | { kind: 'missing' }
   | { kind: 'failed' };
@@ -88,6 +90,9 @@ export function privacyChangeFailure(
       )
       .with('private_records_unavailable', () => ({ kind: 'unavailable' }))
       .with('record_busy', () => ({ kind: 'busy' }))
+      .with('private_records_availability_unknown', () => ({
+        kind: 'unchecked',
+      }))
       .with('NOT_FOUND', 'UNAUTHORIZED', () => ({ kind: 'missing' }))
       .otherwise(() => undefined);
     if (failure) return failure;

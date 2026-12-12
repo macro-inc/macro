@@ -70,6 +70,9 @@ describe('privacyChangeFailure', () => {
       kind: 'unavailable',
     });
     expect(privacyChangeFailure(['record_busy'])).toEqual({ kind: 'busy' });
+    expect(
+      privacyChangeFailure(['private_records_availability_unknown'])
+    ).toEqual({ kind: 'unchecked' });
     expect(privacyChangeFailure(['NOT_FOUND'])).toEqual({ kind: 'missing' });
     expect(privacyChangeFailure(['UNAUTHORIZED'])).toEqual({
       kind: 'missing',

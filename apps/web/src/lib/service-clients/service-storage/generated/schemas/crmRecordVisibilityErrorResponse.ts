@@ -11,7 +11,8 @@
 export interface CrmRecordVisibilityErrorResponse {
   /**
    * A stable code: `private_records_unavailable` (private records are off
-   * for the caller, or a program asked), or the reason the record can't be
+   * for the caller, or a program asked), `private_records_availability_unknown`
+   * (that couldn't be checked; try again), or the reason the record can't be
    * made private: `inherited`, `shared_with_others` or
    * `no_ownership_evidence`.
    */

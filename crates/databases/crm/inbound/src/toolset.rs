@@ -262,6 +262,7 @@ pub(crate) fn crm_error_description(err: &CrmError) -> String {
         CrmError::Upstream(error) => error.to_string(),
         CrmError::ContactPhonesAvailabilityUnknown
         | CrmError::PrivateRecordsUnavailable
+        | CrmError::PrivateRecordsAvailabilityUnknown
         | CrmError::PrivateRecordRefused(_)
         | CrmError::LogoUrlImportRefused => err.to_string(),
         _ => "CRM request failed".to_string(),

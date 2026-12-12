@@ -591,6 +591,10 @@ pub enum CrmError {
     /// own session.
     #[error("private CRM records are not available")]
     PrivateRecordsUnavailable,
+    /// Whether private records are on for the caller couldn't be read; the
+    /// same request can be sent again.
+    #[error("couldn't check whether private CRM records are available; try again")]
+    PrivateRecordsAvailabilityUnknown,
     /// The record can't change visibility; the reason names no one else.
     #[error("{}", .0.refusal())]
     PrivateRecordRefused(crate::record_visibility::PrivateRecordEligibility),

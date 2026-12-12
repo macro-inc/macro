@@ -179,17 +179,19 @@ pub trait RecordVisibilityRepository: Send + Sync {
 /// `async_trait` lets the CRM service hold it as `Arc<dyn PrivateRecordsGate>`.
 #[async_trait::async_trait]
 pub trait PrivateRecordsGate: std::fmt::Debug + Send + Sync {
-    /// A missing or unavailable flag refuses authoring.
-    async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> bool;
+    /// A missing flag refuses authoring. A flag that couldn't be read is
+    /// neither on nor off: [`CrmError::PrivateRecordsAvailabilityUnknown`], so
+    /// the caller can try again.
+    async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> Result<bool, CrmError>;
 }
 
 /// An absent gate keeps authoring off.
 #[async_trait::async_trait]
 impl PrivateRecordsGate for Option<Arc<dyn PrivateRecordsGate>> {
-    async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> bool {
+    async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> Result<bool, CrmError> {
         match self {
             Some(gate) => gate.enabled_for(actor).await,
-            None => false,
+            None => Ok(false),
         }
     }
 }
@@ -204,10 +206,58 @@ pub async fn authoring_actor<'a, G: PrivateRecordsGate + ?Sized>(
     auth: &'a EntityAccessAuth,
 ) -> Result<MacroUserIdStr<'a>, CrmError> {
     let actor = actor(auth)?;
-    if agent_attribution::context::by_program() || !gate.enabled_for(actor.clone()).await {
+    if agent_attribution::context::by_program() || !gate.enabled_for(actor.clone()).await? {
         return Err(CrmError::PrivateRecordsUnavailable);
     }
     Ok(actor)
+}
+
+/// Whether [`authoring_actor`] accepts the caller, for a write that needs it
+/// only when it changes who sees a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum VisibilityAuthority {
+    /// The caller may change who sees a record.
+    Granted,
+    /// Private records are off for the caller, or a program asked.
+    Refused,
+    /// The rollout couldn't be read; the same request can be sent again.
+    Unknown,
+}
+
+impl VisibilityAuthority {
+    /// The caller's authority; a credential that isn't a session is refused.
+    pub async fn of<G: PrivateRecordsGate + ?Sized>(gate: &G, auth: &EntityAccessAuth) -> Self {
+        match authoring_actor(gate, auth).await {
+            Ok(_) => Self::Granted,
+            Err(CrmError::PrivateRecordsAvailabilityUnknown) => Self::Unknown,
+            Err(_) => Self::Refused,
+        }
+    }
+
+    /// Whether the caller may change who sees a record.
+    pub fn granted(self) -> bool {
+        self == Self::Granted
+    }
+
+    /// A write refused for want of authority the rollout couldn't confirm
+    /// asks for a retry instead.
+    pub fn refusal(self, error: CrmError) -> CrmError {
+        match (self, error) {
+            (Self::Unknown, CrmError::PrivateRecordsUnavailable) => {
+                CrmError::PrivateRecordsAvailabilityUnknown
+            }
+            (_, error) => error,
+        }
+    }
+
+    /// For a read that reports whether the caller may change visibility.
+    fn answer(self) -> Result<bool, CrmError> {
+        match self {
+            Self::Granted => Ok(true),
+            Self::Refused => Ok(false),
+            Self::Unknown => Err(CrmError::PrivateRecordsAvailabilityUnknown),
+        }
+    }
 }
 
 /// An authorized inspection of the state.
@@ -267,7 +317,7 @@ impl<R: RecordVisibilityRepository, G: PrivateRecordsGate> RecordVisibilityServi
             .company_visibility(access.team_id(), access.company_id()?, actor.as_ref())
             .await?
             .ok_or(CrmError::CompanyNotFoundForTeam)?;
-        Ok(view(facts, self.authoring(access.receipt().auth()).await))
+        Ok(view(facts, self.authoring(access.receipt().auth()).await?))
     }
 
     /// Inspect a person; their parent never grants broader access to the person.
@@ -282,11 +332,11 @@ impl<R: RecordVisibilityRepository, G: PrivateRecordsGate> RecordVisibilityServi
             .contact_visibility(access.team_id(), access.contact_id()?, actor.as_ref())
             .await?
             .ok_or(CrmError::ContactNotFoundForTeam)?;
-        Ok(view(facts, self.authoring(access.receipt().auth()).await))
+        Ok(view(facts, self.authoring(access.receipt().auth()).await?))
     }
 
-    async fn authoring(&self, auth: &EntityAccessAuth) -> bool {
-        authoring_actor(&self.gate, auth).await.is_ok()
+    async fn authoring(&self, auth: &EntityAccessAuth) -> Result<bool, CrmError> {
+        VisibilityAuthority::of(&self.gate, auth).await.answer()
     }
 
     /// Make a company private or Team again, for the person whose own session

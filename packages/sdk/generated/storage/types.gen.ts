@@ -8389,7 +8389,8 @@ export type CrmRecordVisibility = 'team' | 'private';
 export type CrmRecordVisibilityErrorResponse = {
     /**
      * A stable code: `private_records_unavailable` (private records are off
-     * for the caller, or a program asked), or the reason the record can't be
+     * for the caller, or a program asked), `private_records_availability_unknown`
+     * (that couldn't be checked; try again), or the reason the record can't be
      * made private: `inherited`, `shared_with_others` or
      * `no_ownership_evidence`.
      */
@@ -36740,6 +36741,10 @@ export type GetCrmCompanyVisibilityErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * Whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again
+     */
+    503: CrmRecordVisibilityErrorResponse;
 };
 
 export type GetCrmCompanyVisibilityError = GetCrmCompanyVisibilityErrors[keyof GetCrmCompanyVisibilityErrors];
@@ -36775,7 +36780,7 @@ export type SetCrmCompanyVisibilityErrors = {
     409: CrmRecordVisibilityErrorResponse;
     500: ErrorResponse;
     /**
-     * Another change to the team's records held the lock; try again
+     * Another change to the team's records held the lock, or whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again
      */
     503: ErrorResponse;
 };
@@ -36919,6 +36924,10 @@ export type UnlinkCrmContactCompanyErrors = {
     404: ErrorResponse;
     409: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * Another change held the person's records, or the move changes who sees the person and whether private records are on for the caller couldn't be checked; try again
+     */
+    503: ErrorResponse;
 };
 
 export type UnlinkCrmContactCompanyError = UnlinkCrmContactCompanyErrors[keyof UnlinkCrmContactCompanyErrors];
@@ -36948,6 +36957,10 @@ export type SetCrmContactCompanyErrors = {
     404: ErrorResponse;
     409: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * Another change held the person's records, or the move changes who sees the person and whether private records are on for the caller couldn't be checked; try again
+     */
+    503: ErrorResponse;
 };
 
 export type SetCrmContactCompanyError = SetCrmContactCompanyErrors[keyof SetCrmContactCompanyErrors];
@@ -37280,6 +37293,10 @@ export type GetCrmContactVisibilityErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * Whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again
+     */
+    503: CrmRecordVisibilityErrorResponse;
 };
 
 export type GetCrmContactVisibilityError = GetCrmContactVisibilityErrors[keyof GetCrmContactVisibilityErrors];
@@ -37315,7 +37332,7 @@ export type SetCrmContactVisibilityErrors = {
     409: CrmRecordVisibilityErrorResponse;
     500: ErrorResponse;
     /**
-     * Another change to the team's records held the lock; try again
+     * Another change to the team's records held the lock, or whether private records are on for the caller couldn't be checked (`private_records_availability_unknown`); try again
      */
     503: ErrorResponse;
 };

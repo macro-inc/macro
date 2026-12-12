@@ -251,7 +251,9 @@ the flag is off for, a program acting with their access (an agent, a routine,
 an artifact's page, an account manager's credential, a code-mode request), an
 API key or SDK token, and an internal service get `private_records_unavailable`.
 The same goes for moving a person into or out of a private company, which
-changes their visibility too. A request that sets the
+changes their visibility too. When the flag can't be read (twice), the read,
+the change and such a move answer 503 `private_records_availability_unknown`:
+try again. A request that sets the
 visibility the record already has tells no one.
 
 In the app, record headers show **Just me** for a private record (a person under
@@ -263,14 +265,17 @@ With the flag on, **Who can see this** beside **Archive** reads the visibility
 route only when its menu opens, disables a refused choice with the reason mapped
 from `eligibility` (a read answering `authoring: false` carries none), and maps
 refused writes by `code` (`private_records_unavailable` says so and keeps the
-control, since a failed flag check answers it too; 503 asks to try again). The person's company picker marks
+control; a 503, whether the flag couldn't be checked or another change held the
+lock, asks to try again). The person's company picker marks
 private companies (`private` on CRM company search items; Soup GraphQL rows
 also resolve `private`, which the web selects only once every server serves
 it, since a server without a selected field refuses the whole Soup document)
 and, before moving a Team person under one, reads both records' visibility: a
 refusal is shown without sending, otherwise it asks to confirm. Moving a person
 who is private only through their company to a Team company asks to confirm
-too, and removing that company says the team will see them. With the flag off
+too, and removing that company says the team will see them. Either check reads
+the chosen company's visibility first, so for any move of such a person it asks
+to try again when that read can't check the rollout. With the flag off
 it leaves private companies out for a Team person and locks the company of a
 person private only through their company. New companies and people start as
 Team.

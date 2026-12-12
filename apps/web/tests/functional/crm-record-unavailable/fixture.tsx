@@ -398,8 +398,9 @@ function CrmRecordUnavailableFixture() {
   const hiddenRecords = { company: false, contact: false };
   // Private records: `privacy=on` turns them on for the viewer,
   // `visibility=private` starts the record private, `eligibility` refuses Just
-  // me, `authoring=0` is a program's read, `put` refuses every change with that
-  // code, `companyPrivate=1` puts the person under a private company, and
+  // me, `authoring=0` is a program's read, `put` refuses every change and
+  // `read` every read with that code, `companyPrivate=1` puts the person under a
+  // private company, and
   // `ownPrivate=1` makes them private on their own too.
   const privateRecords = queryParams.get('privacy') === 'on';
   const privacy: { visibility: CrmRecordVisibility } = {
@@ -412,6 +413,9 @@ function CrmRecordUnavailableFixture() {
   const authoring = queryParams.get('authoring') !== '0';
   const putRefusal = queryParams.get(
     'put'
+  ) as CrmRecordVisibilityErrorCode | null;
+  const readRefusal = queryParams.get(
+    'read'
   ) as CrmRecordVisibilityErrorCode | null;
   const companyPrivate = queryParams.get('companyPrivate') === '1';
   const ownPrivate = queryParams.get('ownPrivate') === '1';
@@ -533,6 +537,8 @@ function CrmRecordUnavailableFixture() {
         }),
       getCrmRecordVisibility: async ({ kind, id }) => {
         setPrivacyReads((count) => count + 1);
+        if (readRefusal)
+          return err([{ code: readRefusal, message: readRefusal }]);
         if (kind === 'company' && id === OTHER_COMPANY_ID)
           return ok<CrmRecordVisibilityResponse>({
             visibility: 'team',

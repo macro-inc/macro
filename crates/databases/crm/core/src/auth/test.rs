@@ -114,8 +114,19 @@ impl VisibilityStorage {
 
 #[async_trait::async_trait]
 impl PrivateRecordsGate for bool {
-    async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> bool {
-        *self
+    async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> Result<bool, CrmError> {
+        Ok(*self)
+    }
+}
+
+/// A rollout that couldn't be read.
+#[derive(Debug)]
+struct Unread;
+
+#[async_trait::async_trait]
+impl PrivateRecordsGate for Unread {
+    async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> Result<bool, CrmError> {
+        Err(CrmError::PrivateRecordsAvailabilityUnknown)
     }
 }
 
@@ -273,6 +284,57 @@ async fn only_a_persons_own_session_with_private_records_on_changes_visibility()
             RecordVisibility::Private
         )]
     );
+    Ok(())
+}
+
+#[tokio::test]
+async fn an_unread_rollout_asks_for_a_retry_instead_of_answering_off() -> anyhow::Result<()> {
+    use entity_access_core::models::EditAccessLevel;
+    use macro_user_id::cowlike::CowLike;
+    let user = MacroUserIdStr::parse_from_str("macro|member@example.com")?.into_owned();
+    let company = company_uuid();
+    let viewer = CrmCompanyReceipt::new(
+        EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_authenticated_user(
+            user.clone(),
+            &company.to_string(),
+            EntityType::CrmCompany,
+        ),
+        team_uuid(),
+        TeamRole::Member,
+    );
+    let editor = CrmCompanyReceipt::new(
+        EntityAccessReceipt::<EditAccessLevel>::dangerously_assert_authenticated_user(
+            user,
+            &company.to_string(),
+            EntityType::CrmCompany,
+        ),
+        team_uuid(),
+        TeamRole::Member,
+    );
+    let writes = std::sync::Arc::default();
+    let storage = || VisibilityStorage {
+        facts: Some(FACTS),
+        writes: std::sync::Arc::clone(&writes),
+    };
+    let unread = RecordVisibilityService::new(storage(), Unread);
+    assert!(matches!(
+        unread.company(&viewer).await,
+        Err(CrmError::PrivateRecordsAvailabilityUnknown)
+    ));
+    let read_before = std::sync::atomic::AtomicUsize::new(0);
+    let set = unread
+        .set_company(&editor, RecordVisibility::Private, async {
+            read_before.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        })
+        .await;
+    assert!(
+        matches!(set, Err(CrmError::PrivateRecordsAvailabilityUnknown)),
+        "{set:?}"
+    );
+    assert_eq!(read_before.load(std::sync::atomic::Ordering::Relaxed), 0);
+    assert!(writes.lock().unwrap().is_empty());
+    let off = RecordVisibilityService::new(storage(), false);
+    assert!(!off.company(&viewer).await?.authoring);
     Ok(())
 }
 

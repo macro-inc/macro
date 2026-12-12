@@ -8,6 +8,10 @@ use feature_flags_core::FeatureFlags;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
 
+/// How many times one request reads the flag before its answer is unknown.
+/// Each read is bounded by the adapter's timeout.
+const ATTEMPTS: u32 = 2;
+
 /// Internal rollout is configured in PostHog; there is no local allow override.
 pub struct FlaggedPrivateRecords<F>(pub F);
 
@@ -21,15 +25,41 @@ impl<F> std::fmt::Debug for FlaggedPrivateRecords<F> {
 
 #[async_trait::async_trait]
 impl<F: FeatureFlags + Send + Sync> PrivateRecordsGate for FlaggedPrivateRecords<F> {
-    #[tracing::instrument(name = "crm.private_records.availability", skip_all)]
-    async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> bool {
-        match self.0.load(&actor).await {
-            Ok(flags) => flags.is_enabled(PRIVATE_RECORDS_FLAG),
-            Err(error) => {
-                tracing::warn!(error = ?error, "failed to load private CRM records flag");
-                false
+    #[tracing::instrument(
+        name = "crm.private_records.availability",
+        skip_all,
+        fields(
+            feature_flag.key = PRIVATE_RECORDS_FLAG.key(),
+            outcome = tracing::field::Empty,
+            attempts = tracing::field::Empty,
+        )
+    )]
+    async fn enabled_for(&self, actor: MacroUserIdStr<'_>) -> Result<bool, CrmError> {
+        let mut attempt = 0;
+        let enabled = loop {
+            attempt += 1;
+            match self.0.load(&actor).await {
+                Ok(flags) => break Ok(flags.is_enabled(PRIVATE_RECORDS_FLAG)),
+                Err(error) if attempt < ATTEMPTS => {
+                    tracing::warn!(error = ?error, attempt, "failed to load private CRM records flag; retrying");
+                }
+                // An unread flag is not an off one: the caller tries again.
+                Err(error) => {
+                    tracing::warn!(error = ?error, attempt, "failed to load private CRM records flag");
+                    break Err(CrmError::PrivateRecordsAvailabilityUnknown);
+                }
             }
-        }
+        };
+
+        let outcome = match enabled {
+            Ok(true) => "on",
+            Ok(false) => "off",
+            Err(_) => "unknown",
+        };
+        let span = tracing::Span::current();
+        span.record("outcome", outcome);
+        span.record("attempts", attempt);
+        enabled
     }
 }
 

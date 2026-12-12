@@ -42,6 +42,7 @@ pub struct SetContactCompanyRequest {
         (status = 404, body = ErrorResponse),
         (status = 409, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = ErrorResponse, description = "Another change held the person's records, or the move changes who sees the person and whether private records are on for the caller couldn't be checked; try again"),
     ),
 )]
 #[tracing::instrument(skip_all, err, fields(%contact_id))]
@@ -91,6 +92,7 @@ pub async fn handler<
         (status = 404, body = ErrorResponse),
         (status = 409, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 503, body = ErrorResponse, description = "Another change held the person's records, or the move changes who sees the person and whether private records are on for the caller couldn't be checked; try again"),
     ),
 )]
 #[tracing::instrument(skip_all, err, fields(%contact_id))]

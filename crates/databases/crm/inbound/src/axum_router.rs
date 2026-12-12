@@ -410,6 +410,13 @@ impl IntoResponse for CrmHttpError {
                     message: "private CRM records are not available".into(),
                 }),
             ),
+            CrmError::PrivateRecordsAvailabilityUnknown => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(ErrorResponse {
+                    message: "couldn't check whether private CRM records are available; try again"
+                        .into(),
+                }),
+            ),
             CrmError::PrivateRecordRefused(eligibility) => (
                 StatusCode::CONFLICT,
                 Json(ErrorResponse {

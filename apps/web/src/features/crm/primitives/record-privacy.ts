@@ -81,6 +81,9 @@ export function createRecordPrivacyControl(
       .with({ kind: 'busy' }, () =>
         deps.feedback.failure(t('crmRecord.privacyBusy'))
       )
+      .with({ kind: 'unchecked' }, () =>
+        deps.feedback.failure(t('crmRecord.privacyUnchecked'))
+      )
       // The record's view says it is gone once it reads again.
       .with({ kind: 'missing' }, () => undefined)
       .with({ kind: 'failed' }, () =>
