@@ -1,8 +1,9 @@
 # Cursor-managed agents as a third session transport
 
-Status: historical implementation design. The Cursor ACP crate described below
-is absent from the current workspace. Its implementation details and original
-source references are retained as historical context, not current source navigation.
+Status: implemented. The adapter is `crates/ai/cloud_agents/cursor_cloud_agents`
+and the provider is `crates/ai/sessions/agent_harness/outbound/src/cursor/`. Most
+of this page is the original design, kept for its reasoning; its line references
+are historical. "Resume" and "Honest limitations" describe the current code.
 
 ## Goal
 
@@ -549,9 +550,7 @@ The crate is currently shaped for one process, one key, stdio. Four changes:
    notifier. The bin keeps passing stdio; the harness passes a duplex half.
    `StdioWriter`/`StdioNotifier` become a writer/notifier over any `AsyncWrite`.
 
-2. **Implement `session/load` and advertise it.** Two separate bugs here, and
-   without both, `resume` does not merely degrade — the session *dies*. See
-   "Resume is the sharp edge" below.
+2. **Implement `session/load` and advertise it.** Done; see "Resume" below.
 
 3. **Report the created agent back out.** The manager has to persist
    `external_id`, `external_name`, and `external_url` when the first prompt mints
@@ -572,50 +571,32 @@ generic `serve`. It stays a real working ACP agent for editor clients, but it
 holds no logic the harness path does not also go through — nothing gets to be
 "the stdio special case."
 
-### Resume is the sharp edge
+### Resume
 
-Two independent gaps that only bite on the second prompt after a restart, so
-they will not show up in a first happy-path test.
+A resumed session re-enters with `session/load`, so the agent must advertise
+it and must find the session id the harness stored. Both hold today:
 
-**The capability gate.** `begin_opening`
-(`crates/ai/sessions/agent_session/core/src/session/session.rs:270`) picks the opening
-method from what the agent advertised at `initialize`:
+- **Capability.** `agent_capabilities()` (`inbound/src/acp.rs`) advertises
+  `load_session(true)`. Without it, `begin_opening`
+  (`agent_session/core/src/session/session.rs`) has a stored
+  `acp_session_id`, no way to reopen it, and calls `resume_unsupported`: the
+  session dies.
+- **Rehydration.** The service is sans-io and keeps sessions in memory, so a
+  fresh process cannot find the stored id on its own.
+  `CursorContainerManager::resume` (`agent_harness/outbound/src/cursor/manager.rs`)
+  reads `agent_session.acp_session_id` and `external_agent_session` (Cursor
+  agent id, last delivered run) and seeds the service with
+  `restore_session_with_watermark` before serving the pipe. The agent half may
+  be missing (the session died before its first prompt): the session still
+  loads and the next prompt mints the agent. No acp id at all means the
+  session never opened, and it is served fresh like `spawn`.
+- **History.** `session/load` replays the conversation from the Postgres
+  journal (`replay_session`; see the crate's `REPLAY.md`), or hydrates it from
+  Cursor's run list when the journal is incomplete, and fails the load rather
+  than publish a partial history.
 
-```rust
-Some(session_id) if restore.resume => self.build_resume_session_request(session_id),
-Some(session_id) if restore.load  => self.build_load_session_request(session_id),
-Some(_) => { self.resume_unsupported(effects); return; }   // <- session dies
-None    => self.build_new_session_request(),
-```
-
-`cursor_acp`'s `agent_capabilities()` (`inbound/acp.rs:188`) is
-`AgentCapabilities::default().prompt_capabilities(…embedded_context(true))` —
-it advertises **neither** `session_capabilities.resume` nor `load_session`. So
-any session with a stored `acp_session_id` that gets resumed hits
-`resume_unsupported` and dies. Advertising `load_session` is mandatory, not
-optional polish.
-
-**Session-id rehydration.** `CursorSessionService::new_session` mints ids from an
-in-memory counter (`cursor-acp-{n}`, `service.rs:96`) and holds sessions in a
-`HashMap` that starts empty in a fresh process. The harness, meanwhile, persists
-that string as `agent_session.acp_session_id` and sends it back on
-`session/load`. So after a restart the id the harness asks for cannot be found,
-and the service has no database to look it up in — by design, it is sans-io.
-
-The manager closes that loop. `CursorContainerManager::resume`:
-
-1. reads `external_agent_session` for the session's `external_id` (`bc-…`) and
-   `agent_session.acp_session_id`,
-2. constructs the `CursorSessionService` **pre-seeded** with that
-   `(AcpSessionId → CursorAgentId)` pair and the resolved repo,
-3. then serves the pipe, so the incoming `session/load` finds a live session
-   already pointing at the right Cursor agent.
-
-This wants a constructor like `CursorSessionService::with_sessions(...)` — or a
-`restore_session(id, agent)` method the manager calls before serving. Either way
-the service stays sans-io and the manager stays the only thing that touches
-Postgres. Worth stating plainly because it is the one piece of the design that is
-not obvious from either crate alone.
+The standalone `cursor_acp` binary uses a process-local journal and cannot
+restore a previous process's sessions.
 
 ## In-memory registry and boot reconciliation
 
@@ -645,18 +626,25 @@ reported as bugs:
 - **Repo access is the user's, not ours.** Cursor cloud agents reach GitHub
   through the Cursor GitHub App installation on the key owner's account. A repo
   our Daytona sandboxes can clone may be invisible to their Cursor agent.
-- **No MCP servers from our side.** `inbound/acp.rs` already logs a warning and
-  ignores `mcpServers` on `session/new`. The Cursor API does accept inline MCP
-  definitions at create time, so this is a later possibility, not a wall.
+- **Only remote MCP servers, fixed at agent creation.** `forwardable_mcp_servers`
+  (`inbound/src/acp.rs`) forwards `http` and `sse` servers from
+  `session/new` and `session/load`, with their headers, and Cursor receives
+  them when the first prompt creates the agent. `stdio` servers (an
+  executable on the client's machine) and unknown transports are dropped with
+  a warning; the capabilities advertise only `http` and `sse`. Cursor fixes an
+  agent's MCP config at creation, so a later list does not reach an existing
+  agent, and the harness passes none on resume: a session restored before its
+  first prompt creates its agent without servers.
 - **Streaming can degrade, but a turn cannot lose its answer.** Cursor's
   stream endpoint refuses connects (`stream_unavailable`, both as a 409 and
   as an in-stream error) for a second or two after a run is created, and can
   drop mid-run. The client reconnects through the head-of-stream refusals,
   and any later streaming failure falls back to polling `GET run` until the
   run is terminal, delivering the final result text. What the fallback gives
-  up is liveness and per-tool-call detail, never the outcome. `Last-Event-ID`
-  resumption (picking a broken stream back up mid-run without losing detail)
-  remains a follow-up.
+  up is liveness and per-tool-call detail, never the outcome. Reconnects
+  deliberately send no `Last-Event-ID`: remote resume is not assumed, and a
+  reopened stream is checked against the content already captured before
+  anything new is appended (`REPLAY.md`).
 - **Turns driven from cursor.com mirror into Macro within about a second.**
   While a session's pipe is up, the manager polls the agent's runs once a
   second (Cursor's v1 API has no webhooks yet) and replays anything it did
