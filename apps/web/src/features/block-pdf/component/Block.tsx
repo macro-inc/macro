@@ -67,6 +67,7 @@ export default function BlockPdf() {
           canEdit: canEdit(),
           isOwner: isOwner(),
         }}
+        commentPresentation={isTouchDevice() ? 'drawer' : 'margin'}
         locationParams={getLocationParams(searchParams)}
         navigationTarget={target()}
         registerMethods={registerMethods}

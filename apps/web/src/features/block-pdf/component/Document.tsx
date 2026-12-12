@@ -86,6 +86,9 @@ const PDF_TO_CSS_UNITS = CSS / PDF;
 function InnerDocument() {
   const pdfViewer = usePdfViewer();
   const isPopup = useIsPopup();
+  const comments = usePdfComments();
+  const showMarginComments = () =>
+    !isPopup && comments.presentation === 'margin';
   const viewer = isPopup ? pdfViewer.popup : pdfViewer.root;
   const getViewer = viewer.instance;
 
@@ -177,7 +180,7 @@ function InnerDocument() {
                   pageViewDiv={pageViewDiv}
                 />
               </Portal>
-              <Show when={!isPopup}>
+              <Show when={showMarginComments()}>
                 <Portal mount={container}>
                   <RightMarginLayout pageIndex={pageIndex} />
                 </Portal>

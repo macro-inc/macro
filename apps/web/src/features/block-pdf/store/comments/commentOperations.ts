@@ -15,6 +15,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { Message } from '@service-storage/messages';
 import { createCallback } from '@solid-primitives/rootless';
+import { batch } from 'solid-js';
 import { usePdfComments } from '../../context/pdf-comments-context';
 import { usePdfViewer } from '../../context/pdf-viewer-context';
 import {
@@ -95,8 +96,12 @@ export function useCreateMessageComment(): MessageCommentOperations['createComme
     }
 
     if (created) {
-      deleteNewComments();
-      comments.activateThread(created.id);
+      // Activate the posted thread before the draft goes, as one change: the
+      // touch drawer follows the active thread and would close in between.
+      batch(() => {
+        comments.activateThread(created.id);
+        deleteNewComments();
+      });
     }
     return created;
   });

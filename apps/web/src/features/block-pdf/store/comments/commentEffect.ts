@@ -35,6 +35,8 @@ const useScrollToActiveThreadEffect = () => {
   });
 
   createEffect(() => {
+    // The drawer shows the thread itself; there is no margin card to bring in.
+    if (commentsContext.presentation === 'drawer') return;
     if (activeThreadScrollingSuppressed()) return;
 
     const activeThreadId = activeCommentThreadId();

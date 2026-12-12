@@ -84,6 +84,7 @@ function setup(initialTarget?: LocationBlockParams, initiallyReady = false) {
       documentId="document"
       documentName="PDF"
       permissions={{ canComment: false, canEdit: false, isOwner: false }}
+      commentPresentation="margin"
       navigationTarget={target()}
       registerMethods={(value) => (methods = value)}
     >

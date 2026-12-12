@@ -4,18 +4,16 @@ import {
   THREAD_WIDTH,
 } from '@block-pdf/signal/viewerThreeColumnLayout';
 import { usePageCommentLayout } from '@block-pdf/store/comments/commentLayout';
-import { useCreateMessageComment } from '@block-pdf/store/comments/commentOperations';
+import { usePdfThreadCommentsContext } from '@block-pdf/store/comments/threadContext';
 import type { ThreadId } from '@core/comments/commentType';
 import {
   baseCommentTheme,
   CommentsContext,
-  type CommentsContextType,
   Thread,
 } from '@core/comments/Thread';
 import { Key } from '@solid-primitives/keyed';
 import { createSelector } from 'solid-js';
 import { usePdfComments } from '../context/pdf-comments-context';
-import { usePdfDocument } from '../context/pdf-document-context';
 
 const rightMarginStyle = {
   minWidth: `${MIN_RIGHT_COLUMN_WIDTH}px`,
@@ -33,35 +31,6 @@ export function RightMarginLayout(props: { pageIndex: number }) {
     </div>
   );
 }
-
-const useCommentsContext = (
-  setThreadHeight: CommentsContextType['setThreadHeight']
-): CommentsContextType => {
-  const pdf = usePdfDocument();
-  const comments = usePdfComments();
-  const setActiveThread = (threadId: ThreadId | null) => {
-    if (threadId == null) {
-      comments.clearActiveThread();
-    } else {
-      comments.activateThread(threadId);
-    }
-  };
-
-  const createComment = useCreateMessageComment();
-
-  const commentsContext: CommentsContextType = {
-    setActiveThread,
-    setThreadHeight,
-    canComment: () => !pdf.isNested() && pdf.permissions.canComment(),
-    isDocumentOwner: pdf.permissions.isOwner,
-    documentId: pdf.documentId(),
-    documentType: 'pdf',
-    messageOperations: { createComment },
-    highlightedCommentId: () => null,
-  };
-
-  return commentsContext;
-};
 
 function CommentsAndSuggestions(props: { pageIndex: number }) {
   const comments = usePdfComments();
@@ -97,7 +66,7 @@ function CommentsAndSuggestions(props: { pageIndex: number }) {
     document.addEventListener('mouseup', handleMouseUp, true);
   };
 
-  const commentsContext = useCommentsContext(setThreadHeight);
+  const commentsContext = usePdfThreadCommentsContext(setThreadHeight);
 
   return (
     <CommentsContext.Provider value={commentsContext}>

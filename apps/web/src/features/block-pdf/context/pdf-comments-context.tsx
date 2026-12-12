@@ -9,7 +9,14 @@ import {
 } from 'solid-js';
 import type { CommentStore } from '../type/comments';
 
+/**
+ * Where threads show: floating cards in the page's right margin, or one bottom
+ * drawer for the active thread on touch, where the margin is off screen.
+ */
+export type PdfCommentPresentation = 'margin' | 'drawer';
+
 type PdfCommentsContextValue = {
+  presentation: PdfCommentPresentation;
   all: Accessor<CommentStore>;
   byId: Accessor<Map<CommentId, CommentStore[number]>>;
   activeThreadId: Accessor<ThreadId | null>;
@@ -27,6 +34,7 @@ const PdfCommentsContext = createContext<PdfCommentsContextValue>();
 
 export const PdfCommentsProvider: FlowComponent<{
   comments: Accessor<CommentStore>;
+  presentation: PdfCommentPresentation;
 }> = (props) => {
   const [activeThreadId, setActiveThreadId] = createSignal<ThreadId | null>(
     null
@@ -44,6 +52,9 @@ export const PdfCommentsProvider: FlowComponent<{
   return (
     <PdfCommentsContext.Provider
       value={{
+        get presentation() {
+          return props.presentation;
+        },
         all: props.comments,
         byId,
         activeThreadId,

@@ -32,6 +32,7 @@ import {
 } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import { openLoginModal } from '@core/component/TopBar/LoginButton';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import Printer from '@icon/system/regular/printer.svg';
@@ -195,6 +196,7 @@ export function PdfDetailDocument(props: {
           canEdit: hasPermissions(permissions(), Permissions.CAN_EDIT),
           isOwner: props.data.userAccessLevel === 'owner',
         }}
+        commentPresentation={isTouchDevice() ? 'drawer' : 'margin'}
         locationParams={getLocationParams(searchParams)}
         navigationTarget={target()}
       >

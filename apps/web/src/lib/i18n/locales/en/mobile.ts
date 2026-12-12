@@ -6,6 +6,9 @@ export default {
   unreadItems: 'Unread items',
   views: 'Views',
 
+  // Comment drawer on documents
+  comments: 'Comments',
+
   // Search category pills
   all: 'All',
   projects: 'Projects',

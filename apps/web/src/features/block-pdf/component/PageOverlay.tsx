@@ -9,6 +9,7 @@ import { useCommentPlaceables } from '@block-pdf/store/comments/freeComments';
 import { useCreateHighlightCommentAtSelection } from '@block-pdf/store/comments/highlightComments';
 import { useCreatePlaceable } from '@block-pdf/store/placeables';
 import { PayloadMode, type PayloadType } from '@block-pdf/type/placeables';
+import { skipCommentThreadClicks } from '@block-pdf/util/comment-thread-clicks';
 import { getHighlightsFromSelection } from '@block-pdf/util/pdfjsUtils';
 import { useIsAuthenticated } from '@core/auth';
 import type { ThreadId } from '@core/comments/commentType';
@@ -87,7 +88,7 @@ export function PageOverlay(props: IPageOverlayProps) {
   const isPopup = useIsPopup();
   const popupDispatchCtx = usePopupContextUpdate(isPopup);
   const popupTerms = usePopupStore(isPopup).terms;
-  const resetUserHighlights = useResetUserHighlights();
+  const resetUserHighlights = skipCommentThreadClicks(useResetUserHighlights());
   const isAuth = useIsAuthenticated();
   const createPlaceable = useCreatePlaceable();
   const commentPlaceables = useCommentPlaceables();
@@ -102,7 +103,7 @@ export function PageOverlay(props: IPageOverlayProps) {
       return;
     }
 
-    resetUserHighlights();
+    resetUserHighlights(e);
 
     const tgt = e.target as Element;
     const parent = tgt.parentElement;
@@ -257,8 +258,11 @@ export function PageOverlay(props: IPageOverlayProps) {
   });
 
   onMount(() => {
-    const resetMode = (_e: MouseEvent) => {
-      comments.clearActiveThread();
+    const clearActiveThread = skipCommentThreadClicks(() =>
+      comments.clearActiveThread()
+    );
+    const resetMode = (e: MouseEvent) => {
+      clearActiveThread(e);
       pdf.markup.commands.cancelPlacement();
     };
     const el = pdfViewer.rootElement();
