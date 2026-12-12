@@ -298,3 +298,32 @@ describe('GitHub outages', () => {
     });
   });
 });
+
+describe('GitHub link status', () => {
+  // Production marked every unlinked user's status check as a failed request.
+  test.each([
+    [404, 'NOT_FOUND', false],
+    [428, 'REAUTHENTICATION_REQUIRED', false],
+    [401, 'UNAUTHORIZED', true],
+    [500, 'SERVER_ERROR', true],
+  ])(
+    'answers %i as %s; the request span fails: %s',
+    async (status, code, spanFails) => {
+      let init: FetchWithTokenInit | undefined;
+      fetchCheckout.mockImplementationOnce(
+        async (_input: RequestInfo, options: FetchWithTokenInit) => {
+          init = options;
+          const error = await options.errorResponseHandler?.(
+            new Response('{}', { status })
+          );
+          return err([error]);
+        }
+      );
+      const result = await authServiceClient.checkGithubLinkStatus();
+      expect(result._unsafeUnwrapErr()[0]?.code).toBe(code);
+      expect((init?.trace?.expectedStatusCodes ?? []).includes(status)).toBe(
+        !spanFails
+      );
+    }
+  );
+});
