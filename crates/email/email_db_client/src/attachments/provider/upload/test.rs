@@ -567,6 +567,73 @@ async fn insertable_attachments_condition_5_repeated_invocation_does_not_reclaim
         scripts("fetch_insertable_attachments_for_new_email")
     )
 )]
+async fn condition_five_timeout_rolls_back_the_claim_and_pool_settings(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    let worker = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(pool.connect_options().as_ref().clone().options([
+            ("plan_cache_mode", "force_generic_plan"),
+            ("statement_timeout", "15s"),
+        ]))
+        .await?;
+    // Wait after the qualifying row was updated. The server's real statement
+    // timeout must undo that update and restore the worker's session settings.
+    sqlx::raw_sql(
+        "CREATE FUNCTION wait_after_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+         BEGIN
+             IF current_setting('plan_cache_mode') <> 'force_generic_plan'
+                 OR current_setting('statement_timeout') <> '10s' THEN
+                 RAISE EXCEPTION 'unexpected claim settings';
+             END IF;
+             PERFORM pg_advisory_xact_lock(9418, 1);
+             RETURN NULL;
+         END $$;
+         CREATE TRIGGER wait_after_claim AFTER UPDATE OF upload_claimed_at ON email_attachments
+         FOR EACH ROW EXECUTE FUNCTION wait_after_claim()",
+    )
+    .execute(&pool)
+    .await?;
+    let mut blocker = pool.begin().await?;
+    sqlx::query!("SELECT pg_advisory_xact_lock(9418, 1) AS lock")
+        .execute(&mut *blocker)
+        .await?;
+
+    let link = Uuid::parse_str("00000000-0000-0000-0000-00000000001a")?;
+    let attachment = Uuid::parse_str("00000000-0000-0000-0000-0000004a0401")?;
+    let error = new_email_document_atts(&worker, link, "target-msg-401")
+        .await
+        .unwrap_err();
+    let sqlstate = error
+        .downcast_ref::<sqlx::Error>()
+        .and_then(|error| error.as_database_error()?.code());
+    assert_eq!(sqlstate.as_deref(), Some("57014"), "{error}");
+    assert!(!attachment_is_claimed(&pool, attachment).await?);
+    blocker.rollback().await?;
+
+    assert_eq!(
+        new_email_document_atts(&worker, link, "target-msg-401")
+            .await?
+            .len(),
+        1
+    );
+    let settings = sqlx::query!(
+        "SELECT current_setting('plan_cache_mode') AS \"plan!\", current_setting('statement_timeout') AS \"timeout!\""
+    )
+    .fetch_one(&worker)
+    .await?;
+    assert_eq!(settings.plan, "force_generic_plan");
+    assert_eq!(settings.timeout, "15s");
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../fixtures",
+        scripts("fetch_insertable_attachments_for_new_email")
+    )
+)]
 async fn insertable_attachments_condition_5_never_contacted_participant_does_not_claim(
     pool: Pool<Postgres>,
 ) -> Result<()> {

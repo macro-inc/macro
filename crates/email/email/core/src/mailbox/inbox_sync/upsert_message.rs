@@ -413,60 +413,66 @@ where
         );
     }
 
-    let refused_upload = handle_attachment_upload(ctx, link, payload, &message.attachments).await?;
-
-    handle_contacts_sync(
-        ctx,
-        link,
-        &recipient_emails,
-        sender_email.as_deref(),
-        is_sent,
-        is_spam_or_trash,
-    )
-    .await?;
-
-    // Ask for a CRM population per address. Mirrors `backfill_message.rs`:
-    // sent → to/cc/bcc, received → from, drafts → skipped. The consumer
-    // branches on `is_sent` for the company-insert gate.
-    if !crm_recipients.is_empty() {
-        let self_email = link.email_address.0.as_ref().to_ascii_lowercase();
-        request_crm_populations(ctx, link.id, &self_email, crm_recipients, is_sent).await?;
-    }
-
-    // trigger FE inbox refresh
-    ctx.effects
-        .refresh(
-            link.macro_id.as_ref(),
-            InboxSyncRefresh::UpsertMessage(link.id),
-        )
-        .await;
-
-    // notify downstream services of new messages
-    if !message_already_exists {
-        notify_for_new_message(
+    let upload_result = handle_attachment_upload(ctx, link, payload, &message.attachments).await;
+    let remaining_effects = async {
+        handle_contacts_sync(
             ctx,
             link,
-            &payload.provider_message_id,
-            message_db_id,
-            thread_db_id,
+            &recipient_emails,
+            sender_email.as_deref(),
+            is_sent,
+            is_spam_or_trash,
         )
         .await?;
+
+        // Ask for a CRM population per address. Mirrors `backfill_message.rs`:
+        // sent → to/cc/bcc, received → from, drafts → skipped. The consumer
+        // branches on `is_sent` for the company-insert gate.
+        if !crm_recipients.is_empty() {
+            let self_email = link.email_address.0.as_ref().to_ascii_lowercase();
+            request_crm_populations(ctx, link.id, &self_email, crm_recipients, is_sent).await?;
+        }
+
+        // trigger FE inbox refresh
+        ctx.effects
+            .refresh(
+                link.macro_id.as_ref(),
+                InboxSyncRefresh::UpsertMessage(link.id),
+            )
+            .await;
+
+        // notify downstream services of new messages
+        if !message_already_exists {
+            notify_for_new_message(
+                ctx,
+                link,
+                &payload.provider_message_id,
+                message_db_id,
+                thread_db_id,
+            )
+            .await?;
+        }
+
+        Ok(())
     }
+    .await;
 
     // Requeued only after the steps above, which are safe to repeat: the retry
     // finds the message saved, so it doesn't notify again.
-    if let Some(error) = refused_upload {
-        return Err(handle_operation_error(
+    match (upload_result, remaining_effects) {
+        (Ok(Some(error)), _) => Err(handle_operation_error(
             &ctx.queue,
             ctx.retry_worker,
             link.id,
             InboxSyncOperation::UpsertMessage(payload.clone()),
             error,
         )
-        .await);
+        .await),
+        (Err(error @ ProcessingError::Retryable(_)), _)
+        | (_, Err(error @ ProcessingError::Retryable(_))) => Err(error),
+        (Err(error), _) => Err(error),
+        (Ok(None), effects) => effects,
     }
-
-    Ok(())
 }
 
 /// The labels a message brought to a thread that was just imported whole. The

@@ -26,7 +26,7 @@ where
     }
 
     // upload attachments to Macro
-    let (document_atts, media_atts) = tokio::try_join!(
+    let (document_atts, media_atts) = tokio::join!(
         async {
             if documents {
                 ctx.repository
@@ -45,36 +45,58 @@ where
                 Ok(Vec::<AttachmentUploadMetadata>::new())
             }
         }
-    )
-    .map_err(|e| {
-        ProcessingError::Retryable(DetailedError {
-            reason: FailureReason::DatabaseQueryFailed,
-            source: e
-                .into_original()
-                .context("Failed to fetch attachments to insert".to_string()),
-        })
-    })?;
-
-    let mut attachments = document_atts;
-    attachments.extend(media_atts);
+    );
+    // Each claim commits independently. Finish a successful sibling before
+    // redelivering the message for the claim that rolled back.
+    let mut claim_error = None;
+    let mut attachments = Vec::new();
+    for (kind, claim) in [("document", document_atts), ("media", media_atts)] {
+        match claim {
+            Ok(claimed) => attachments.extend(claimed),
+            Err(error) => {
+                let error = error.into_original();
+                tracing::warn!(claim_kind = kind, link_id = %link.id,
+                    message_provider_id = %payload.provider_message_id, %error, "attachment claim failed");
+                claim_error.get_or_insert(error);
+            }
+        }
+    }
     if !attachments.is_empty() {
         let message_ids = attachments
             .iter()
             .map(|a| a.message_db_id)
             .collect::<Vec<_>>();
 
-        let message_recipients = ctx
-            .repository
-            .attachment_recipients(&message_ids)
-            .await
-            .map_err(|e| {
-                ProcessingError::NonRetryable(DetailedError {
+        let message_recipients = match ctx.repository.attachment_recipients(&message_ids).await {
+            Ok(recipients) => recipients,
+            Err(error) => {
+                // No upload has started. Release every successful claim before
+                // returning the delivery, including siblings of a failed claim.
+                let mut retry = claim_error.is_some();
+                for attachment in &attachments {
+                    if let Err(error) = ctx
+                        .repository
+                        .release_attachment(attachment.attachment_db_id)
+                        .await
+                    {
+                        tracing::warn!(attachment_id = %attachment.attachment_db_id,
+                            error = %error.into_original(), "could not release unprocessed attachment");
+                        retry = true;
+                    }
+                }
+                let detail = DetailedError {
                     reason: FailureReason::DatabaseQueryFailed,
-                    source: e.into_original().context(
-                        "Failed to fetch db recipients for thread attachment backfill".to_string(),
-                    ),
-                })
-            })?;
+                    source: claim_error
+                        .unwrap_or_else(|| error.into_original())
+                        .context("Failed to prepare claimed attachments for upload"),
+                };
+                return Err(if retry {
+                    ProcessingError::Retryable(detail)
+                } else {
+                    ProcessingError::NonRetryable(detail)
+                });
+            }
+        };
 
         let mut uploads = Vec::with_capacity(attachments.len());
         for attachment in attachments {
@@ -105,12 +127,21 @@ where
             });
         }
 
-        return upload_claimed_attachments(&ctx.repository, uploads, |args| {
+        let refused = upload_claimed_attachments(&ctx.repository, uploads, |args| {
             ctx.effects.upload(link, args)
         })
-        .await;
+        .await?;
+        if refused.is_some() {
+            return Ok(refused);
+        }
     }
 
+    if let Some(error) = claim_error {
+        return Err(ProcessingError::Retryable(DetailedError {
+            reason: FailureReason::DatabaseQueryFailed,
+            source: error.context("Failed to fetch attachments to insert"),
+        }));
+    }
     Ok(None)
 }
 

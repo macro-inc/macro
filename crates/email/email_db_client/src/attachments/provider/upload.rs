@@ -491,7 +491,10 @@ pub async fn new_email_document_atts(
             UNION
             SELECT emr.contact_id
             FROM email_messages em
-            JOIN email_message_recipients emr ON emr.message_id = em.id
+            CROSS JOIN LATERAL (
+                SELECT contact_id FROM email_message_recipients
+                WHERE message_id = em.id OFFSET 0
+            ) emr
             WHERE em.thread_id = (SELECT thread_id FROM message_info)
         ),
         claimed AS (
@@ -513,19 +516,20 @@ pub async fn new_email_document_atts(
                     AND EXISTS (
                         SELECT 1
                         FROM participants p
-                        WHERE NOT EXISTS (
-                                SELECT 1
-                                FROM self_contact
-                                WHERE self_contact.id = p.contact_id
-                            )
-                            AND EXISTS (
-                                SELECT 1
-                                FROM email_message_recipients emr
-                                JOIN email_messages sent_message ON sent_message.id = emr.message_id
-                                WHERE emr.contact_id = p.contact_id
-                                    AND sent_message.link_id = $2
-                                    AND sent_message.is_sent = true
-                            )
+                        -- Check self first. The owner can occur on every incoming message.
+                        WHERE CASE WHEN EXISTS (SELECT 1 FROM self_contact WHERE id = p.contact_id)
+                            THEN FALSE ELSE (
+                                -- Scalar subqueries keep the recipient lookup keyed by contact
+                                -- and the sent flag lookup keyed by message under either plan mode.
+                                SELECT TRUE
+                                FROM email_message_recipients history
+                                WHERE history.contact_id = p.contact_id
+                                    AND (
+                                        SELECT sent.is_sent AND sent.link_id = $2
+                                        FROM email_messages sent WHERE sent.id = history.message_id
+                                    )
+                                LIMIT 1
+                            ) END
                     )
             )
             RETURNING id, upload_claimed_at
@@ -553,11 +557,17 @@ pub async fn new_email_document_atts(
         ATTACHMENT_MIME_TYPE_FILTERS
     );
 
+    // A frequent non-self recipient can still have a long history.
+    let mut tx = db.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '10s'")
+        .execute(&mut *tx)
+        .await?;
     let rows = sqlx::query(&query2)
         .bind(message_provider_id)
         .bind(link_id)
-        .fetch_all(db)
+        .fetch_all(&mut *tx)
         .await?;
+    tx.commit().await?;
 
     let attachments = rows
         .into_iter()

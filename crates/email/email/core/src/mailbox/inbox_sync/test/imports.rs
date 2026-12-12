@@ -458,18 +458,86 @@ fn with_attachments() -> (
     (svc, fake)
 }
 #[tokio::test]
-async fn attachment_claim_and_recipient_failures_keep_their_distinct_dispositions() {
-    for (step, terminal) in [
-        ("documents", false),
-        ("media", false),
-        ("attachment_recipients", true),
-    ] {
+async fn a_failed_claim_uploads_the_successful_sibling_before_redelivery() {
+    for (failed, uploads) in [("documents", 2), ("media", 1)] {
         let (svc, fake) = with_attachments();
-        fake.0.lock().unwrap().failures.push((step, 1));
+        fake.0.lock().unwrap().failures.push((failed, 1));
         let (delete, error) = failure(svc.process(Ok(input(operation()))).await);
-        assert_eq!(delete, terminal);
+        assert!(!delete);
         assert_eq!(error.reason, FailureReason::DatabaseQueryFailed);
-        assert!(!names(&fake.calls()).contains(&"upload"));
+        assert_eq!(
+            names(&fake.calls())
+                .iter()
+                .filter(|n| **n == "upload")
+                .count(),
+            uploads
+        );
+    }
+}
+
+#[tokio::test]
+async fn terminal_contact_failure_preserves_sibling_uploads_and_claim_redelivery() {
+    for document_failed in [false, true] {
+        let (mut svc, fake) = with_attachments();
+        svc.features.contacts_sync = true;
+        {
+            let mut state = fake.0.lock().unwrap();
+            state
+                .import
+                .fetched
+                .as_mut()
+                .unwrap()
+                .as_mut()
+                .unwrap()
+                .message
+                .from = Some(email_types::service::address::ContactInfo {
+                email: "peer@example.net".into(),
+                name: None,
+                photo_url: None,
+            });
+            state.failures.push(("connect", 1));
+            if document_failed {
+                state.failures.push(("documents", 1));
+            }
+        }
+        let (delete, error) = failure(svc.process(Ok(input(operation()))).await);
+        assert_eq!(delete, !document_failed);
+        let reason = if document_failed {
+            FailureReason::DatabaseQueryFailed
+        } else {
+            FailureReason::SqsEnqueueFailed
+        };
+        assert_eq!(error.reason, reason);
+        assert_eq!(
+            names(&fake.calls())
+                .iter()
+                .filter(|n| **n == "upload")
+                .count(),
+            if document_failed { 2 } else { 3 }
+        );
+    }
+}
+
+#[tokio::test]
+async fn failed_recipient_lookup_releases_claims_and_preserves_a_sibling_retry() {
+    for document_failed in [false, true] {
+        let (svc, fake) = with_attachments();
+        {
+            let mut state = fake.0.lock().unwrap();
+            state.failures.push(("attachment_recipients", 1));
+            if document_failed {
+                state.failures.push(("documents", 1));
+            }
+        }
+        let (delete, error) = failure(svc.process(Ok(input(operation()))).await);
+        assert_eq!(delete, !document_failed);
+        assert_eq!(error.reason, FailureReason::DatabaseQueryFailed);
+        let calls = fake.calls();
+        assert!(!names(&calls).contains(&"upload"));
+        assert_eq!(
+            names(&calls).iter().filter(|n| **n == "release").count(),
+            if document_failed { 2 } else { 3 }
+        );
     }
 }
 #[tokio::test]
@@ -677,7 +745,7 @@ async fn crm_fanout_rejects_each_malformed_shape_and_preserves_valid_neighbours(
 
 #[tokio::test]
 async fn a_failed_crm_fanout_remains_retryable_after_the_message_was_committed() {
-    let (svc, fake) = setup();
+    let (svc, fake) = with_attachments();
     {
         let mut s = fake.0.lock().unwrap();
         s.import
@@ -692,6 +760,8 @@ async fn a_failed_crm_fanout_remains_retryable_after_the_message_was_committed()
             name: None,
             photo_url: None,
         });
+        // A terminal attachment preparation failure must not consume the CRM retry.
+        s.failures.push(("attachment_recipients", 1));
         s.failures.push(("crm_population", 1));
     }
     let (delete, error) = failure(svc.process(Ok(input(operation()))).await);
