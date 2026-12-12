@@ -16,6 +16,7 @@ use tracing::{
 struct CapturedTracing {
     event_levels: Mutex<Vec<Level>>,
     warning_fields: Mutex<Vec<HashMap<String, String>>>,
+    debug_fields: Mutex<Vec<HashMap<String, String>>>,
     span_level: Mutex<Option<Level>>,
     span_target: Mutex<Option<String>>,
     declared_span_fields: Mutex<HashSet<String>>,
@@ -96,6 +97,10 @@ impl tracing::Subscriber for TracingCapture {
             let mut fields = HashMap::new();
             event.record(&mut FieldCapture(&mut fields));
             self.captured.warning_fields.lock().unwrap().push(fields);
+        } else if *event.metadata().level() == Level::DEBUG {
+            let mut fields = HashMap::new();
+            event.record(&mut FieldCapture(&mut fields));
+            self.captured.debug_fields.lock().unwrap().push(fields);
         }
     }
 
@@ -250,7 +255,7 @@ async fn starvation_detector_warns_when_runtime_blocked() {
 
     // Jump past multiple ticks without polling the detector in between. Unlike
     // real sleeps, this models exactly one stalled interval regardless of CI load.
-    tokio::time::advance(Duration::from_millis(50)).await;
+    tokio::time::advance(Duration::from_millis(150)).await;
     tokio::task::yield_now().await;
 
     assert_eq!(captured.event_count(Level::WARN), 1);
@@ -258,8 +263,8 @@ async fn starvation_detector_warns_when_runtime_blocked() {
         let warnings = captured.warning_fields.lock().unwrap();
         let fields = &warnings[0];
         assert_eq!(fields.get("expected_ms").unwrap(), "10");
-        assert_eq!(fields.get("actual_ms").unwrap(), "50");
-        assert_eq!(fields.get("delay_ms").unwrap(), "40");
+        assert_eq!(fields.get("actual_ms").unwrap(), "150");
+        assert_eq!(fields.get("delay_ms").unwrap(), "140");
         let schedstat = crate::thread_cpu::ThreadCpuSample::take().is_some();
         assert_eq!(fields.contains_key("cpu_wait_ms"), schedstat);
         assert_eq!(fields.contains_key("cpu_run_ms"), schedstat);
@@ -282,7 +287,7 @@ async fn starvation_detector_runs_once_per_runtime() {
     spawn_starvation_detector(Duration::from_millis(10));
     tokio::task::yield_now().await;
 
-    tokio::time::advance(Duration::from_millis(50)).await;
+    tokio::time::advance(Duration::from_millis(150)).await;
     tokio::task::yield_now().await;
 
     assert_eq!(captured.event_count(Level::WARN), 1);
@@ -454,6 +459,51 @@ async fn starvation_detector_does_not_warn_within_grace_period() {
     tokio::task::yield_now().await;
 
     assert_eq!(captured.event_count(Level::WARN), 0);
+}
+
+/// Production logged ~232k starvation WARNs a day at a 5 ms threshold, mostly
+/// 7-41 ms delays with no CPU wait. Those must log at DEBUG, not WARN.
+#[tokio::test(start_paused = true)]
+async fn starvation_detector_logs_short_delays_at_debug_not_warn() {
+    let (subscriber, captured) = TracingCapture::new();
+    let _guard = set_default(subscriber);
+
+    spawn_starvation_detector(Duration::from_millis(250));
+    tokio::task::yield_now().await;
+
+    // 99 ms late: below the 100 ms WARN threshold.
+    tokio::time::advance(Duration::from_millis(349)).await;
+    tokio::task::yield_now().await;
+
+    assert_eq!(captured.event_count(Level::WARN), 0);
+    let debugs = captured.debug_fields.lock().unwrap();
+    let starvation: Vec<_> = debugs
+        .iter()
+        .filter(|fields| {
+            fields.get("message").map(String::as_str) == Some("tokio runtime starvation detected")
+        })
+        .collect();
+    assert_eq!(starvation.len(), 1);
+    assert_eq!(starvation[0].get("delay_ms").unwrap(), "99");
+}
+
+#[test]
+fn tick_delay_severity_warns_from_100ms() {
+    for (delay_ms, severity) in [
+        (0, TickDelaySeverity::OnTime),
+        (5, TickDelaySeverity::OnTime),
+        (6, TickDelaySeverity::Debug),
+        (41, TickDelaySeverity::Debug),
+        (99, TickDelaySeverity::Debug),
+        (100, TickDelaySeverity::Warn),
+        (1_153, TickDelaySeverity::Warn),
+    ] {
+        assert_eq!(
+            TickDelaySeverity::of(Duration::from_millis(delay_ms)),
+            severity,
+            "{delay_ms} ms"
+        );
+    }
 }
 
 #[test]

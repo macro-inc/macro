@@ -269,14 +269,48 @@ type ServiceBuilderAlias = ServiceBuilder<
 static WATCHED_RUNTIMES: LazyLock<Mutex<HashSet<tokio::runtime::Id>>> =
     LazyLock::new(Default::default);
 
+/// A tick later than this is logged at DEBUG; smaller delays are timer jitter.
+const STARVATION_DEBUG_DELAY: Duration = Duration::from_millis(5);
+
+/// A tick this late is logged at WARN.
+///
+/// One whole CFS quota period (100 ms): a delay this long means tasks waited
+/// out a throttled period or a thread was held for as long. Shorter delays are
+/// routine on busy services (agent-harness p50 10 ms, connection-gateway 7 ms,
+/// with no CPU wait) and only reach the `tokio.runtime.tick_delay` histogram
+/// and DEBUG, so the WARNs that remain are the stalls worth reading.
+const STARVATION_WARN_DELAY: Duration = Duration::from_millis(100);
+
+/// How loudly to report a tick that arrived `delay` late.
+#[derive(Debug, PartialEq, Eq)]
+enum TickDelaySeverity {
+    OnTime,
+    Debug,
+    Warn,
+}
+
+impl TickDelaySeverity {
+    fn of(delay: Duration) -> Self {
+        if delay >= STARVATION_WARN_DELAY {
+            Self::Warn
+        } else if delay > STARVATION_DEBUG_DELAY {
+            Self::Debug
+        } else {
+            Self::OnTime
+        }
+    }
+}
+
 /// Spawns a background task that detects tokio runtime starvation.
 ///
-/// Ticks on `interval` and warns if the actual time between ticks exceeds it.
-/// A large gap means the tokio runtime is not polling tasks promptly. Starts
-/// at most one detector per runtime, so a service that builds several routers
-/// logs each late tick once.
+/// Ticks on `interval` and records how late each tick was (`delay_ms`) in the
+/// `tokio.runtime.tick_delay` histogram. A late tick means the tokio runtime is
+/// not polling tasks promptly: delays over 5 ms log at DEBUG and delays of
+/// [`STARVATION_WARN_DELAY`] (100 ms) or more at WARN. Starts at most one
+/// detector per runtime, so a service that builds several routers logs each
+/// late tick once.
 ///
-/// On Linux the warning also says what the process's threads did during that
+/// On Linux the log also says what the process's threads did during that
 /// late interval (`actual_ms` long):
 ///
 /// - `cpu_wait_ms` is the longest any one thread was runnable but got no CPU.
@@ -299,6 +333,11 @@ pub fn spawn_starvation_detector(interval: Duration) {
     if !unwatched {
         return;
     }
+    let tick_delay = opentelemetry::global::meter("macro_tower_layers")
+        .u64_histogram("tokio.runtime.tick_delay")
+        .with_unit("ms")
+        .with_description("How late the starvation detector's tick fired")
+        .build();
     tokio::spawn(async move {
         let mut tick = tokio::time::interval(interval);
         tick.set_missed_tick_behavior(MissedTickBehavior::Skip);
@@ -315,15 +354,26 @@ pub fn spawn_starvation_detector(interval: Duration) {
                 .zip(threads_before.as_ref())
                 .map(|(now, before)| now.since(before));
             threads_before = threads_now;
-            if elapsed > interval + Duration::from_millis(5) {
-                tracing::warn!(
-                    expected_ms = interval.as_millis() as u64,
-                    actual_ms = elapsed.as_millis() as u64,
-                    delay_ms = elapsed.saturating_sub(interval).as_millis() as u64,
-                    cpu_wait_ms = threads.map(|threads| threads.longest_wait.as_millis() as u64),
-                    cpu_run_ms = threads.map(|threads| threads.run.as_millis() as u64),
-                    "tokio runtime starvation detected"
-                );
+            let delay = elapsed.saturating_sub(interval);
+            tick_delay.record(delay.as_millis() as u64, &[]);
+            macro_rules! log_late_tick {
+                ($level:expr) => {
+                    tracing::event!(
+                        $level,
+                        expected_ms = interval.as_millis() as u64,
+                        actual_ms = elapsed.as_millis() as u64,
+                        delay_ms = delay.as_millis() as u64,
+                        cpu_wait_ms =
+                            threads.map(|threads| threads.longest_wait.as_millis() as u64),
+                        cpu_run_ms = threads.map(|threads| threads.run.as_millis() as u64),
+                        "tokio runtime starvation detected"
+                    )
+                };
+            }
+            match TickDelaySeverity::of(delay) {
+                TickDelaySeverity::OnTime => {}
+                TickDelaySeverity::Debug => log_late_tick!(tracing::Level::DEBUG),
+                TickDelaySeverity::Warn => log_late_tick!(tracing::Level::WARN),
             }
         }
     });

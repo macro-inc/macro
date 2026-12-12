@@ -19,7 +19,7 @@ even past the cap.
 | Dials | Spans: `service:agent-harness-service resource_name:agent.runtime.reattach`, by `@harness` |
 | Sessions per dial | `@agent.runtime.reattach_sessions` (listed, not dormant); `.reattach_eager`, `.reattach_lazy`, `.reattach_capped` (recent, left lazy by the cap), `.reattach_required` (restored past any cap), `.reattach_dormant`, `.reattach_skipped`, `.reattach_failures` |
 | Connects and disconnects | Logs: `@telemetry_event:(harness_runtime_connected OR harness_runtime_disconnected)` `@harness:<id>` |
-| Starvation | Logs: `service:agent-harness-service "tokio runtime starvation detected"`, by `host`; `@delay_ms` |
+| Starvation | Logs (WARN at 100 ms late or more, DEBUG from 5 ms): `service:agent-harness-service "tokio runtime starvation detected"`, by `host`; `@delay_ms`. Every tick's delay: histogram `tokio.runtime.tick_delay` (ms) |
 | Task memory | Metrics: `ecs.fargate.mem.rss` / `ecs.fargate.mem.limit`, `short_image:agent-harness-service-prod,container_name:service`, by `task_arn` |
 
 ## Reattaching in a loop

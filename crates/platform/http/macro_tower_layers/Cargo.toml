@@ -8,7 +8,7 @@ version = "0.1.0"
 axum = { workspace = true }
 http = { workspace = true }
 nom = { workspace = true }
-opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry = { workspace = true, features = ["metrics", "trace"] }
 opentelemetry-http = { workspace = true }
 tokio = { workspace = true, features = ["rt", "time"] }
 tower = { workspace = true }

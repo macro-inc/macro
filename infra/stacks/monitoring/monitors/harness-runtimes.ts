@@ -15,7 +15,8 @@
 //   session bound to its harness reattaches nothing.
 // - The `tokio runtime starvation detected` warning from
 //   `spawn_starvation_detector` in `crates/platform/http/macro_tower_layers/src/lib.rs`,
-//   logged when a 250 ms tick runs late.
+//   logged at WARN when a 250 ms tick runs 100 ms or more late (since
+//   2026-12-12; before that, over 5 ms, so older counts are not comparable).
 // - The ECS Fargate integration's `ecs.fargate.mem.rss` and
 //   `ecs.fargate.mem.limit` for the `service` container of the
 //   `agent-harness-service-prod` image, per `task_arn`. Only that container
