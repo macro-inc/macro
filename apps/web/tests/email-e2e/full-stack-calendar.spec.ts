@@ -360,16 +360,21 @@ async function withoutExtraction(page: Page): Promise<void> {
   );
 }
 
-/** The event composer, once it shows the email's subject and Grace as a guest. */
-async function composerFor(page: Page, grace: string): Promise<Locator> {
+/**
+ * The event composer, once it shows the email's subject and one guest. The
+ * closed guests summary counts its guests without naming them, so the tests
+ * that save the event check at the provider that its guest is Grace.
+ */
+async function composerFor(page: Page): Promise<Locator> {
   const composer = page
     .getByRole('dialog')
     .filter({ has: page.getByRole('textbox', { name: 'Title' }) });
   await expect(composer.getByRole('textbox', { name: 'Title' })).toHaveValue(
     TITLE
   );
-  // The guests fold into a summary that names them.
-  await expect(composer.getByRole('button', { name: grace })).toBeVisible();
+  await expect(
+    composer.getByRole('button', { name: /^1 guest\b/ })
+  ).toBeVisible();
   return composer;
 }
 
@@ -483,7 +488,7 @@ for (const provider of PROVIDERS) {
 
       await create.click();
       did('AC-044');
-      const composer = await composerFor(page, grace);
+      const composer = await composerFor(page);
       await composer.getByRole('button', { name: 'Create event' }).click();
 
       await expect
@@ -516,7 +521,7 @@ for (const provider of PROVIDERS) {
 
       await page.keyboard.press('b');
       did('AL-136');
-      const composer = await composerFor(page, grace);
+      const composer = await composerFor(page);
       saw('STL-988');
       await composer.getByRole('button', { name: 'Create event' }).click();
 
@@ -632,7 +637,7 @@ test.describe('first calendar sync from email', { tag: '@full-stack' }, () => {
 
       await page.keyboard.press('b');
       did('AL-136');
-      const composer = await composerFor(page, grace);
+      const composer = await composerFor(page);
       const title = composer.getByRole('textbox', { name: 'Title' });
       await expect(
         composer.getByRole('status').filter({ hasText: syncing })
@@ -895,12 +900,15 @@ test.describe('calendar Today control', { tag: '@full-stack' }, () => {
         .poll(() =>
           header.evaluate((element) => {
             const bounds = element.getBoundingClientRect();
+            // The collapsed search field stays mounted for its width
+            // animation, inert and hidden; its controls are not on screen.
             const buttons = [...element.querySelectorAll('button')]
               .filter((button) => {
                 const style = getComputedStyle(button);
                 return (
                   button.getClientRects().length > 0 &&
-                  style.visibility !== 'hidden'
+                  style.visibility !== 'hidden' &&
+                  !button.closest('[inert], [aria-hidden="true"]')
                 );
               })
               .map((button) => button.getBoundingClientRect());
