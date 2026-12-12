@@ -1,0 +1,17 @@
+[package]
+edition = "2024"
+name = "sheets_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+loro = { workspace = true }
+opc_core = { workspace = true }
+quick-xml = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+office_conformance = { workspace = true }
+proptest = { workspace = true }

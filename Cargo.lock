@@ -26445,6 +26445,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sheets_core"
+version = "0.1.0"
+dependencies = [
+ "loro",
+ "office_conformance",
+ "opc_core",
+ "proptest",
+ "quick-xml",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "shell-words"
 version = "1.1.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"

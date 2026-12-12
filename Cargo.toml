@@ -447,6 +447,7 @@ members = [
   "crates/notifications/notification_inbox/outbound",
   "crates/office/conformance",
   "crates/office/opc_core",
+  "crates/office/sheets/core",
   "crates/office/slides/core",
   "crates/office/word/core",
   "crates/passwords/import/password_import",

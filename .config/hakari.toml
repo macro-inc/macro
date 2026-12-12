@@ -171,6 +171,9 @@ workspace-members = [
     "opc_core",
     # office_conformance: dev-only pure-Rust conformance harness for Office engines.
     "office_conformance",
+    # sheets_core: pure-Rust, zero-I/O SpreadsheetML engine shared by browser wasm
+    # and backend services, so it must stay wasm-safe.
+    "sheets_core",
     # slides_core: pure-Rust, zero-I/O PresentationML engine shared by browser wasm
     # and backend services, so it must stay wasm-safe.
     "slides_core",

@@ -25618,6 +25618,11 @@
       "crates/types/primitives/pagination_types",
       "crates/workspace_hack"
     ],
+    "sheets_core": [
+      "crates/office/opc_core",
+      "crates/office/sheets",
+      "crates/office/sheets/core"
+    ],
     "shown_text": [
       "crates/ai/primitives/shown_text",
       "crates/workspace_hack"
