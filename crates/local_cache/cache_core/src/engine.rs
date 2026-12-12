@@ -1482,7 +1482,7 @@ impl<S: Storage> Engine<S> {
         };
         let bucket_set: BTreeSet<_> = buckets.iter().map(String::as_str).collect();
         let overlay = self.optimistic_search_overlay(request.profile).await?;
-        let query = SearchQuery::new(&request.query);
+        let query = SearchQuery::with_match(&request.query, request.token_match);
         let mut ranker = SearchRanker::new(request, &query);
         for bucket in &buckets {
             if !request.profile.buckets().contains(&bucket.as_str()) {

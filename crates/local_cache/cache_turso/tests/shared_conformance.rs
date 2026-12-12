@@ -232,19 +232,32 @@ async fn search_projection_contract<S: Storage>(storage: &mut S) {
         .put_batch(vec![(searchable_key.clone(), searchable)])
         .await
         .unwrap();
-    let mut loaded = Vec::new();
-    let query = cache_core::search::SearchQuery::new("qtrly plan");
-    storage
-        .visit_search_documents(SearchProfile::QuickAccessV1, "document", &query, |row| {
-            loaded.push(row.into_owned())
-        })
-        .await
-        .unwrap();
-    assert!(
-        loaded
-            .iter()
-            .any(|document| document.record_key == searchable_key)
-    );
+    use cache_core::search::{SearchQuery, TokenMatch};
+    // `qtrly` holds the name's letters spread out, `quart` a run from a word's
+    // start: the looser match finds both, the unbroken run only the second.
+    for (query, token_match, finds) in [
+        ("qtrly plan", TokenMatch::Subsequence, true),
+        ("quart plan", TokenMatch::UnbrokenRun, true),
+        ("qtrly plan", TokenMatch::UnbrokenRun, false),
+    ] {
+        let mut loaded = Vec::new();
+        storage
+            .visit_search_documents(
+                SearchProfile::QuickAccessV1,
+                "document",
+                &SearchQuery::with_match(query, token_match),
+                |row| loaded.push(row.into_owned()),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            loaded
+                .iter()
+                .any(|document| document.record_key == searchable_key),
+            finds,
+            "{query} as {token_match:?}"
+        );
+    }
     let browsed = storage
         .browse_search_documents(SearchProfile::QuickAccessV1, "document", None, 1)
         .await
@@ -256,11 +269,14 @@ async fn search_projection_contract<S: Storage>(storage: &mut S) {
         .delete_batch(std::slice::from_ref(&searchable_key))
         .await
         .unwrap();
-    loaded.clear();
+    let mut loaded = Vec::new();
     storage
-        .visit_search_documents(SearchProfile::QuickAccessV1, "document", &query, |row| {
-            loaded.push(row.into_owned())
-        })
+        .visit_search_documents(
+            SearchProfile::QuickAccessV1,
+            "document",
+            &SearchQuery::new("qtrly plan"),
+            |row| loaded.push(row.into_owned()),
+        )
         .await
         .unwrap();
     assert!(

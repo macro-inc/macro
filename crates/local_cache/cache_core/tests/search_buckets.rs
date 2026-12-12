@@ -28,6 +28,7 @@ fn request(buckets: &[&str]) -> SearchRequest {
         limit: 20,
         cursor: None,
         now_ms: 1_000,
+        token_match: Default::default(),
     }
 }
 async fn patch(

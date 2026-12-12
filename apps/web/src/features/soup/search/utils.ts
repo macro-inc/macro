@@ -146,8 +146,13 @@ export function orderByNameMatch<T>(
 }
 
 /** Ranks the local pool for a search; a word holding `@` also finds a
- * channel by the address of a member other than `viewerId`. */
-export const createSoupFreshSearch = (viewerId?: string) =>
+ * channel by the address of a member other than `viewerId`. With
+ * `unbrokenTermsOnly`, a typed word matches a name only whole or run on
+ * across words from a word's start, as the Search page asks. */
+export const createSoupFreshSearch = (
+  viewerId?: string,
+  { unbrokenTermsOnly = false }: { unbrokenTermsOnly?: boolean } = {}
+) =>
   createFreshSearch<SoupSearchPoolEntry>({
     config: {
       useViewedAt: true,
@@ -157,6 +162,7 @@ export const createSoupFreshSearch = (viewerId?: string) =>
       timeWeight: 0.3,
       minFuzzyThreshold: 0.1,
       commaSeparatedChannelMatch: true,
+      unbrokenTermsOnly,
     },
     getName: (item) => item.data.name,
     isChannelItem: (item) => item.data.type === 'channel',

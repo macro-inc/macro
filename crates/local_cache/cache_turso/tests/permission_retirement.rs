@@ -123,6 +123,7 @@ fn permission_retirement_preserves_reply_command_without_restoring_original_thre
                 cursor: None,
                 limit: 50,
                 now_ms: 100,
+                token_match: Default::default(),
             })
             .await
             .unwrap();

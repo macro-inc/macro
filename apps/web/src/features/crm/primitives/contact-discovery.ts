@@ -1,4 +1,4 @@
-import { matchesTokenSubsequences } from '@core/util/string';
+import { matchesTokenRuns } from '@core/util/string';
 import type { CrmContactEntity } from '@entity';
 import { type Accessor, createMemo } from 'solid-js';
 import { mergeDiscoveredContacts } from '../core/contact-discovery';
@@ -29,10 +29,11 @@ export type ServerContactPages = {
   refresh: () => Promise<void>;
 };
 
-/** Rows answering an earlier query show only while the cache's matching
- * semantics still match them against the live query by name or email. */
+/** Rows answering an earlier query show only while the cached list's
+ * matching still finds them for the live query by name or email: each word
+ * as an unbroken run, as Cmd+K and phone search, its only callers, match. */
 const stillMatches = (contact: CrmContactEntity, query: string) =>
-  matchesTokenSubsequences(`${contact.name} | ${contact.email ?? ''}`, query);
+  matchesTokenRuns(`${contact.name} | ${contact.email ?? ''}`, query);
 
 const NO_ANSWER: ServerAnswer = { query: '', contacts: [] };
 

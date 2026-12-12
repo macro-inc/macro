@@ -337,8 +337,10 @@ export function useCrmContactSearch(search: Accessor<string>) {
   };
 }
 
-/** Contacts matching a typed query: cached matches at once, then authorized
- * server pages across the viewer's CRM-enabled teams beyond the cached rows. */
+/** Contacts matching a typed query in Cmd+K and phone search: cached matches
+ * at once, then authorized server pages across the viewer's CRM-enabled teams
+ * beyond the cached rows. Each typed word matches as an unbroken run, as the
+ * rest of those menus match. */
 export function useCrmContactDiscovery(
   search: Accessor<string>,
   active: Accessor<boolean>
@@ -354,6 +356,7 @@ export function useCrmContactDiscovery(
   const cached = useQuickAccess().useList({
     buckets: ['crm_contact'],
     searchTerm: query,
+    unbrokenTermsOnly: true,
     enabled,
   });
   const server = useCrmContactsQuery(

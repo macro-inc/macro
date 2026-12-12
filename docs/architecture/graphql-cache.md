@@ -457,12 +457,15 @@ entity-only optimism and retain that recovery query for eventual commit/replay.
 ## Streaming text search
 
 Text search streams each `(profile, bucket)` through
-`search_documents_browse_idx`, and the adapter drops rows in which some query
-token is not an ordered byte subsequence of `search_text` before decoding the
-rest. A token whose characters occur in order also has its UTF-8 bytes in order,
-so this keeps every row the core accepts. It replaces a SQL `LIKE '%a%b%c%'`
-prefilter that Turso evaluated several times slower per token; contact search,
-which must avoid decoding records, keeps its bound LIKE. Searching documents does not
+`search_documents_browse_idx`, and the adapter drops rows no token can match
+before decoding the rest. A request's `tokenMatch` says how a token must occur:
+by default its characters in order (`subsequence`), tested on bytes, since a
+token whose characters occur in order also has its UTF-8 bytes in order; or,
+for Cmd+K and the phone's search, whole or run across words from a word's start
+(`unbrokenRun`), tested with the core's own `SearchQuery::matches`. Either way
+the prefilter keeps every row the core accepts. It replaces a SQL
+`LIKE '%a%b%c%'` prefilter that Turso evaluated several times slower per token;
+contact search, which must avoid decoding records, keeps that bound LIKE. Searching documents does not
 read cached email buckets. Empty bucket selection still means every profile bucket.
 The index includes `search_text` and `source_hash` after its existing browse keys,
 so filtering and result reads use an index-only scan without table lookups.

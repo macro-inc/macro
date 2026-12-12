@@ -140,10 +140,17 @@ export type SearchDocumentWire = {
   sourceHash: string;
 };
 
+/** How each query word must occur in a name (cache_core's `TokenMatch`):
+ * its characters in order anywhere (the default), or whole or run on across
+ * words from a word's start. Native engines older than the field ignore it and
+ * match the looser way. */
+export type CacheSearchTokenMatch = 'subsequence' | 'unbrokenRun';
+
 export type SearchCacheArgs = {
   profile: SearchProfile;
   buckets?: string[];
   query?: string;
+  tokenMatch?: CacheSearchTokenMatch;
   cursor?: SearchCursor;
   limit: number;
   /** Injected for deterministic freshness scoring. Defaults to Date.now(). */
@@ -430,6 +437,13 @@ export function isValidCacheSearchBucket(value: unknown): value is string {
   return typeof value === 'string' && /^[a-z_]{1,64}$/.test(value);
 }
 
+/** Non-throwing cache-search token match validation for wire ingress. */
+export function isValidCacheSearchTokenMatch(
+  value: unknown
+): value is CacheSearchTokenMatch {
+  return value === 'subsequence' || value === 'unbrokenRun';
+}
+
 /** Non-throwing cache-search clock validation for wire ingress. */
 export function isValidCacheSearchNowMs(value: unknown): value is number {
   return Number.isSafeInteger(value) && (value as number) >= 0;
@@ -649,6 +663,12 @@ export function validateCacheSearchArgs(
     buckets.some((bucket) => !isValidCacheSearchBucket(bucket))
   ) {
     throw new RangeError('invalid cache search bucket');
+  }
+  if (
+    args.tokenMatch !== undefined &&
+    !isValidCacheSearchTokenMatch(args.tokenMatch)
+  ) {
+    throw new RangeError('invalid cache search token match');
   }
   const nowMs = args.nowMs === undefined ? Date.now() : args.nowMs;
   if (!isValidCacheSearchNowMs(nowMs)) {

@@ -171,6 +171,22 @@ describe('contact discovery', () => {
     expect(t.ids()).toEqual([]);
   });
 
+  it('keeps an earlier answer only where each typed word runs unbroken', () => {
+    const t = setup();
+    t.search('ac');
+    t.setAnswer({
+      query: 'ac',
+      contacts: [
+        contact('scattered', { name: 'Isaac Mendez' }),
+        contact('whole', { name: 'Acme Buyer' }),
+      ],
+    });
+    expect(t.ids()).toEqual(['whole', 'scattered']);
+
+    t.setQuery('acme');
+    expect(t.ids()).toEqual(['whole']);
+  });
+
   it('judges pages by the query they answer, not the query that is settling', () => {
     const t = setup();
     t.search('ash');

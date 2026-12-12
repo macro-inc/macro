@@ -36,26 +36,39 @@ describe('pending Quick Access matches', () => {
     }
   });
 
+  // [name, query, matches as an ordered subsequence, matches as an unbroken run]
   it.each([
-    ['Some early afternoon music', 'seamu', true],
-    ['Seamus snip', ' SNIP\tSEAMU ', true],
-    ['Seamus snip', 'seamux', false],
-    ['Seamus snip', 'suames', false],
-    ['a😀b🎵c', '😀🎵', true],
-    ['a😀b🎵c', '🎵😀', false],
-    ['Alpha', 'aa', true],
-    ['Alpha', 'aaa', false],
-    ['Avery Morgan, Blair Chen', 'Blair, aver', true],
-    ['Avery Morgan, Blair Chen', 'Blair,Avery', true],
-    ['Avery Morgan, Blair Chen', 'Blair, casey', false],
-    ['Avery Morgan, Blair Chen', ' , ', false],
+    ['Seamus snip', ' SNIP\tSEAMU ', true, true],
+    ['Seamus snip', 'seamux', false, false],
+    ['Seamus snip', 'suames', false, false],
+    ['Some early afternoon music', 'seamu', true, false],
+    ['a😀b🎵c', '😀b', true, true],
+    ['a😀b🎵c', '😀🎵', true, false],
+    ['a😀b🎵c', '🎵😀', false, false],
+    ['Alpha', 'lph', true, true],
+    ['Alpha', 'aa', true, false],
+    ['Alpha', 'aaa', false, false],
+    ['User Zero', 'userzero', true, true],
+    ['User Zero', 'serzero', true, false],
+    ['Macro Support x campus events', 'acme', true, false],
+    ['The contract amendment', 'team', true, false],
+    ['Macro Support x cold paper', 'copper', true, false],
+    ['Avery Morgan, Blair Chen', 'Blair, aver', true, true],
+    ['Avery Morgan, Blair Chen', 'Blair,Avery', true, true],
+    ['Avery Morgan, Blair Chen', 'Blair, casey', false, false],
+    ['Avery Morgan, Blair Chen', ' , ', false, false],
   ])(
-    'matches cache subsequence semantics for %s and %s',
-    (name, query, matches) => {
+    'matches cache semantics for %s and %s in both modes',
+    (name, query, asSubsequence, asRun) => {
       const ranked = items(name);
       expect(filterQuickAccessItems(ranked, query)).toEqual(
-        matches ? ranked : []
+        asSubsequence ? ranked : []
       );
+      expect(
+        filterQuickAccessItems(ranked, query, undefined, {
+          unbrokenTermsOnly: true,
+        })
+      ).toEqual(asRun ? ranked : []);
     }
   );
 
@@ -84,6 +97,32 @@ describe('local Quick Access search', () => {
     };
     return item;
   }
+
+  it('finds a channel only where each word runs unbroken in its name, when asked', () => {
+    const items = [
+      channel('campus', 'channel', 'Macro Support x campus events'),
+      channel('acme', 'channel', 'Acme renewal'),
+      channel('amendment', 'channel', 'The contract amendment'),
+      channel('team', 'channel', 'Support team'),
+      channel('paper', 'channel', 'Macro Support x cold paper'),
+      channel('copper', 'channel', 'Macro Support x north-copper'),
+      channel('zero', 'dm', 'User Zero'),
+    ];
+    const found = (query: string) =>
+      searchQuickAccessItems(items, query, undefined, {
+        unbrokenTermsOnly: true,
+      }).map((item) => item.id);
+
+    expect(found('acme')).toEqual(['acme']);
+    expect(found('team')).toEqual(['team']);
+    expect(found('copper')).toEqual(['copper']);
+    expect(found('userzero')).toEqual(['zero']);
+    const loosely = searchQuickAccessItems(items, 'acme').map(
+      (item) => item.id
+    );
+    expect(loosely).toContain('campus');
+    expect(loosely).toContain('acme');
+  });
 
   it('finds channels and DMs by names typed in any order', () => {
     const items = [

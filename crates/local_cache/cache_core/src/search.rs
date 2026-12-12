@@ -10,7 +10,9 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
-use subsequence_match::{normalize_text as normalize_search_text, subsequence_score};
+use subsequence_match::{
+    holds_run, normalize_text as normalize_search_text, run_score, subsequence_score,
+};
 use thiserror::Error;
 
 mod changes;
@@ -144,6 +146,10 @@ pub struct SearchRequest {
     /// Fuzzy query. Empty queries use the indexed recent browse path.
     #[serde(default)]
     pub query: String,
+    /// How each query word must occur in a name. Older clients omit it and
+    /// get the default, the looser match.
+    #[serde(default)]
+    pub token_match: TokenMatch,
     /// Exclusive continuation cursor for empty-query browsing.
     pub cursor: Option<SearchCursor>,
     /// Maximum result count.
@@ -512,27 +518,80 @@ fn search_value_text(value: &CacheValue) -> Vec<&str> {
     }
 }
 
-/// Normalized text-search input shared by storage filtering and ranking.
-/// Storage may return a superset of matches; the ranker always checks each row.
-pub struct SearchQuery(String);
+/// How a query word must occur in a name; each caller picks one.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub enum TokenMatch {
+    /// Its characters in order anywhere, so `qtr` finds "Quarterly plan".
+    #[default]
+    Subsequence,
+    /// Whole, or run on across the following words from a word's start
+    /// ([`run_score`]), so `acme` never finds "Macro campus events". Letters
+    /// spread out otherwise never match, as in the server's channel search and
+    /// people search.
+    UnbrokenRun,
+}
 
-impl SearchQuery {
-    /// Applies the same Unicode lowercase and whitespace normalization as the projection.
-    pub fn new(query: &str) -> Self {
-        Self(normalize_search_text(query))
+impl TokenMatch {
+    fn holds(self, text: &str, token: &str) -> bool {
+        match self {
+            Self::Subsequence => subsequence_score(text, token).is_some(),
+            Self::UnbrokenRun => holds_run(text, token),
+        }
     }
 
-    /// Whitespace/comma-separated tokens, each matching an ordered subsequence.
+    fn score(self, text: &str, token: &str) -> Option<f64> {
+        match self {
+            Self::Subsequence => subsequence_score(text, token),
+            Self::UnbrokenRun => run_score(text, token),
+        }
+    }
+}
+
+/// Normalized text-search input shared by storage filtering and ranking.
+/// Storage may return a superset of matches; the ranker always checks each row.
+pub struct SearchQuery {
+    text: String,
+    token_match: TokenMatch,
+}
+
+impl SearchQuery {
+    /// Applies the same Unicode lowercase and whitespace normalization as the
+    /// projection, matching each token as [`TokenMatch::Subsequence`].
+    pub fn new(query: &str) -> Self {
+        Self::with_match(query, TokenMatch::default())
+    }
+
+    /// As [`SearchQuery::new`], matching each token as `token_match` says.
+    pub fn with_match(query: &str, token_match: TokenMatch) -> Self {
+        Self {
+            text: normalize_search_text(query),
+            token_match,
+        }
+    }
+
+    /// How each token must occur.
+    pub fn token_match(&self) -> TokenMatch {
+        self.token_match
+    }
+
+    /// Whether the query has no text.
+    pub fn is_empty(&self) -> bool {
+        self.text.is_empty()
+    }
+
+    /// Whitespace/comma-separated tokens.
     pub fn tokens(&self) -> impl Iterator<Item = &str> {
-        self.0
+        self.text
             .split(|c: char| c.is_whitespace() || c == ',')
             .filter(|token| !token.is_empty())
     }
 
-    /// Whether every token matches, independent of freshness and ranking.
+    /// Whether every token occurs in `text` as [`Self::token_match`] says,
+    /// independent of freshness and ranking.
     pub fn matches(&self, text: &str) -> bool {
         self.tokens()
-            .all(|token| subsequence_score(text, token).is_some())
+            .all(|token| self.token_match.holds(text, token))
     }
 }
 
@@ -616,35 +675,37 @@ fn compare_recent_rows(left: SearchDocumentRef<'_>, right: SearchDocumentRef<'_>
         .then_with(|| compare_record_keys(left.record_key, right.record_key))
 }
 
-/// Returns a fuzzy+freshness score, or `None` when every query token fails to
-/// match as an ordered subsequence. Fuzzy relevance contributes 70%, freshness
-/// contributes 30%, and matching direct messages receive the legacy 1.8x boost.
-pub fn fuzzy_freshness_score(document: &SearchDocument, query: &str, now_ms: i64) -> Option<f64> {
-    score_normalized_query(
-        document.as_borrowed(),
-        &normalize_search_text(query),
-        now_ms,
-    )
+/// Returns a fuzzy+freshness score, or `None` when a query token does not occur
+/// as the query's [`TokenMatch`] says. Fuzzy relevance contributes 70%,
+/// freshness contributes 30%, and matching direct messages receive the legacy
+/// 1.8x boost.
+pub fn fuzzy_freshness_score(
+    document: &SearchDocument,
+    query: &SearchQuery,
+    now_ms: i64,
+) -> Option<f64> {
+    score_normalized_query(document.as_borrowed(), query, now_ms)
 }
 
 fn score_normalized_query(
     document: SearchDocumentRef<'_>,
-    normalized: &str,
+    query: &SearchQuery,
     now_ms: i64,
 ) -> Option<f64> {
-    if normalized.is_empty() {
+    if query.is_empty() {
         return Some(1.0);
     }
     let mut score = 0.0;
     let mut tokens = 0usize;
     // Commas separate tokens as in the server's channel name search. Left on a
     // token, a comma would only match a name with one after it.
-    for token in normalized
+    for token in query
+        .text
         .split([' ', ','])
         .filter(|token| !token.is_empty())
     {
         tokens += 1;
-        score += subsequence_score(document.search_text, token)?;
+        score += query.token_match.score(document.search_text, token)?;
     }
     if tokens == 0 {
         return None;

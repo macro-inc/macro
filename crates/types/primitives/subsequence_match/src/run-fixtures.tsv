@@ -1,0 +1,28 @@
+text	token	holds	subsequence
+weekly plan	plan	1	1
+weekly plan	lan	1	1
+north-copper	copper	1	1
+macro support x copper studio	copper	1	1
+user zero	userzero	1	1
+macro support x team alpha	teamal	1	1
+rock n' roll	nroll	1	1
+café crème	écrè	0	1
+café crème	cafécr	1	1
+漢字 計画	字計	0	1
+漢字 計画	漢字計	1	1
+a😀 b🎵c	a😀b	0	1
+a1 b2	a1b2	1	1
+user zero	serzero	0	1
+user zero	user.zero	0	0
+aéxb	ab	0	1
+macro support x campus events	acme	0	1
+the contract amendment	team	0	1
+macro support x cold paper	copper	0	1
+quarterly plan	qtr	0	1
+support team	team	1	1
+acme renewal	acme	1	1
+محمّد علي	محمد	1	1
+محمد علي	محمّد	1	0
+محمّد علي	محمدعلي	1	1
+שָׁלוֹם עֲלֵיכֶם	שלום	1	1
+مكتب حمد	محمد	0	1

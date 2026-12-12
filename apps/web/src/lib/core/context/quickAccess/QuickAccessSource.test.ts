@@ -1248,6 +1248,62 @@ describe('Quick Access source integration', () => {
     expect(snapshots.every((ids) => ids.join() === expected.join())).toBe(true);
   });
 
+  it('matches typed words as unbroken runs only in a list that asks, in the cache and while it answers', async () => {
+    const names = ['Seamus snip', 'Some early afternoon music'];
+    mocks.history = names.map((name, index) => ({
+      id: `mention-${index}`,
+      name,
+      type: 'document',
+      fileType: 'md',
+      ownerId: 'owner',
+    }));
+    const results: SearchCachePage = {
+      documents: names.map((name, index) => ({
+        profile: 'quick-access-v1',
+        recordKey: `GraphqlSoupDocument:mention-${index}`,
+        bucket: 'note',
+        searchText: name.toLowerCase(),
+        timestampMs: 1,
+        sourceHash: 'hash',
+      })),
+      nextCursor: null,
+    };
+    mocks.search.mockResolvedValue(results);
+    const [query, setQuery] = createSignal('seam');
+    const lists = setup((source) => ({
+      runs: source.useList({
+        buckets: ['note'],
+        searchTerm: query,
+        unbrokenTermsOnly: true,
+      }),
+      loose: source.useList({ buckets: ['note'], searchTerm: query }),
+    }));
+    await vi.waitFor(() => {
+      expect(lists.runs.isLoading()).toBe(false);
+      expect(lists.loose.isLoading()).toBe(false);
+    });
+    const tokenMatches = mocks.search.mock.calls.map(
+      ([args]) => args.tokenMatch
+    );
+    expect(tokenMatches).toContain('unbrokenRun');
+    expect(tokenMatches).toContain(undefined);
+    // The mock answers as a native engine older than `tokenMatch` would, with
+    // the looser match's rows: the strict list still lists only its own.
+    const ids = (list: typeof lists.runs) =>
+      list.items().map((item) => item.id);
+    expect(ids(lists.runs)).toEqual(['mention-0']);
+    expect(ids(lists.loose)).toEqual(['mention-0', 'mention-1']);
+
+    const pending = Promise.withResolvers<SearchCachePage>();
+    mocks.search.mockReturnValue(pending.promise);
+    setQuery('seamu');
+    expect(ids(lists.runs)).toEqual(['mention-0']);
+    expect(ids(lists.loose)).toEqual(['mention-0', 'mention-1']);
+    pending.resolve(results);
+    await vi.waitFor(() => expect(lists.runs.isLoading()).toBe(false));
+    expect(ids(lists.runs)).toEqual(['mention-0']);
+  });
+
   it('lets initially empty cached channels populate during hydration and replays the last change', async () => {
     const first = retainedQueryData.channels;
     const latest = [{ ...first[0], name: 'Updated channel' }];

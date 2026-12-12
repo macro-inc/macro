@@ -25,6 +25,7 @@ import {
   isValidCacheSearchNowMs,
   isValidCacheSearchProfile,
   isValidCacheSearchQuery,
+  isValidCacheSearchTokenMatch,
   isValidCalendarCommitArgs,
   isValidCalendarRangeArgs,
   isValidNormalizedRecordKey,
@@ -531,6 +532,7 @@ const isSearchRequest = (value: unknown): boolean => {
       'profile',
       'buckets',
       'query',
+      'tokenMatch',
       'cursor',
       'limit',
       'nowMs',
@@ -541,6 +543,8 @@ const isSearchRequest = (value: unknown): boolean => {
     isValidCacheSearchQuery(value.query) &&
     isValidCacheSearchLimit(value.limit) &&
     isValidCacheSearchNowMs(value.nowMs) &&
+    (value.tokenMatch === undefined ||
+      isValidCacheSearchTokenMatch(value.tokenMatch)) &&
     (value.cursor === undefined || isValidCacheSearchCursor(value.cursor))
   );
 };

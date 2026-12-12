@@ -1218,7 +1218,8 @@ export function createQuickAccessValue(): QuickAccessContextValue {
         ? searchQuickAccessItems(
             baseList(),
             options.searchTerm?.() ?? '',
-            directoryScope().userId
+            directoryScope().userId,
+            { unbrokenTermsOnly: options.unbrokenTermsOnly }
           )
         : baseList()
     );
@@ -1274,11 +1275,16 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               return cacheRevision() + manualRefreshRevision();
             },
             searchTerm: options.searchTerm,
+            ...(options.unbrokenTermsOnly
+              ? { tokenMatch: 'unbrokenRun' as const }
+              : {}),
             // An empty bucket list means "all" to the cache, not "none".
             enabled: () => projectedBuckets().length > 0 && readsCache(),
             existingItems: localItems,
             filterPreviousItems: (items, query) =>
-              filterQuickAccessItems(items, query, directoryScope().userId),
+              filterQuickAccessItems(items, query, directoryScope().userId, {
+                unbrokenTermsOnly: options.unbrokenTermsOnly,
+              }),
             sourceAttributes: () => {
               const channelIndex = channelEntries();
               return {

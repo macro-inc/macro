@@ -1,5 +1,5 @@
 use super::*;
-use cache_core::search::fuzzy_freshness_score;
+use cache_core::search::{TokenMatch, fuzzy_freshness_score};
 use proptest::prelude::*;
 
 /// ASCII, case pairs, multibyte letters whose lowercase changes length, NUL,
@@ -28,14 +28,17 @@ fn document(search_text: String) -> SearchDocument {
 proptest! {
     #![proptest_config(ProptestConfig { cases: 20_000, ..ProptestConfig::default() })]
 
-    /// The prefilter keeps every row the core ranks, so search results are unchanged.
+    /// The prefilter keeps every row the core ranks, in either token match, so
+    /// search results are unchanged.
     #[test]
     fn prefilter_keeps_every_row_the_core_matches(raw_text in text(24), raw_query in text(8)) {
         // The projection's normalization (`subsequence_match::normalize_text`).
         let search_text = raw_text.split_whitespace().collect::<Vec<_>>().join(" ").to_lowercase();
-        let query = SearchQuery::new(&raw_query);
-        if fuzzy_freshness_score(&document(search_text.clone()), &raw_query, 0).is_some() {
-            prop_assert!(search::may_match(&query, &search_text));
+        for token_match in [TokenMatch::Subsequence, TokenMatch::UnbrokenRun] {
+            let query = SearchQuery::with_match(&raw_query, token_match);
+            if fuzzy_freshness_score(&document(search_text.clone()), &query, 0).is_some() {
+                prop_assert!(search::may_match(&query, &search_text));
+            }
         }
     }
 }

@@ -37,6 +37,7 @@ fn search_100k_rows() {
                     cursor: None,
                     limit: 50,
                     now_ms: 2_000,
+                    token_match: Default::default(),
                 })
                 .await
                 .unwrap();

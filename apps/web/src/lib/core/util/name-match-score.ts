@@ -1,3 +1,5 @@
+import { holdsTokenRun } from './string';
+
 /** Text up to this length (any row's name) is remembered with the others. */
 const REMEMBERED_TEXT_LENGTH = 1_000;
 /** Remembered text past this many characters in all is forgotten. */
@@ -76,6 +78,9 @@ export type NameQuery = {
   readonly parts: readonly string[];
   /** The text split at spaces, as `nameMatchQuality` matches it. */
   readonly tokens: readonly string[];
+  /** The text split at spaces and commas, as the Quick Access cache search
+   * splits it: the words `nameMatchQuality` matches as unbroken runs. */
+  readonly runs: readonly string[];
 };
 
 /** Prepares a query for a ranking pass. Rows given the result skip
@@ -85,6 +90,7 @@ export function nameQuery(query: string): NameQuery {
   const term = normalizedQuery(query);
   let parts: readonly string[] | undefined;
   let tokens: readonly string[] | undefined;
+  let runs: readonly string[] | undefined;
   return {
     term,
     get parts() {
@@ -95,8 +101,15 @@ export function nameQuery(query: string): NameQuery {
       tokens ??= term.split(' ');
       return tokens;
     },
+    get runs() {
+      runs ??= runWords(term);
+      return runs;
+    },
   };
 }
+
+const runWords = (term: string) =>
+  term.split(/[\p{White_Space},]+/u).filter(Boolean);
 
 const termOf = (query: string | NameQuery) =>
   typeof query === 'string' ? normalizedQuery(query) : query.term;
@@ -112,9 +125,13 @@ export function startsWordsOf(
   return parts.every((part) => words.some((word) => word.startsWith(part)));
 }
 
+/** Where `tokens` sit in `text`. A token not found whole is matched by its
+ * letters in order, which `unbrokenRuns` limits to a run across words from a
+ * word's start (`holdsTokenRun`). */
 function span(
   text: string,
-  tokens: readonly string[]
+  tokens: readonly string[],
+  unbrokenRuns: boolean
 ): { start: number; length: number } | undefined {
   let first = Infinity;
   let last = 0;
@@ -125,6 +142,7 @@ function span(
       last = Math.max(last, contiguous + token.length);
       continue;
     }
+    if (unbrokenRuns && !holdsTokenRun(text, token)) return undefined;
     let position = 0;
     for (const character of token) {
       const start = text.indexOf(character, position);
@@ -148,23 +166,35 @@ export function nameMatchRank(
   return name.startsWith(term) ? 1 : 0;
 }
 
+/** How closely `query` matches a row, or undefined for no match. A word not
+ * found whole may match by its letters in order; with `unbrokenRuns`, as in
+ * the Quick Access cache search, only where they run across words from a
+ * word's start, and commas separate words too. */
 export function nameMatchQuality(
   label: string,
   text: string,
   query: string | NameQuery,
   gapWeight: number,
-  startDecay: number
+  startDecay: number,
+  unbrokenRuns = false
 ): number | undefined {
   const term = termOf(query);
   if (!term) return 1;
   // A ranking pass splits its query once; each row would otherwise split it.
-  const tokens = typeof query === 'string' ? term.split(' ') : query.tokens;
-  const textSpan = span(normalizeNameText(text), tokens);
+  const tokens =
+    typeof query === 'string'
+      ? unbrokenRuns
+        ? runWords(term)
+        : term.split(' ')
+      : unbrokenRuns
+        ? query.runs
+        : query.tokens;
+  const textSpan = span(normalizeNameText(text), tokens, unbrokenRuns);
   if (!textSpan) return undefined;
   const match =
     label === text
       ? textSpan
-      : (span(normalizeNameText(label), tokens) ?? textSpan);
+      : (span(normalizeNameText(label), tokens, unbrokenRuns) ?? textSpan);
   const ratio = Math.min(1, term.length / Math.max(1, match.length));
   return (
     (1 - (1 - ratio) * Math.max(0, Math.min(1, gapWeight))) /

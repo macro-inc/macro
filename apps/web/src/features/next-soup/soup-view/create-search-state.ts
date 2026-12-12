@@ -145,6 +145,7 @@ export const createSearchState = ({
     // next search's arrive.
     keepRowsWhileSearching: () => surface() === 'search',
     viewerId: userId,
+    unbrokenTermsOnly: () => surface() === 'search',
   });
 
   return {

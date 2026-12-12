@@ -420,14 +420,14 @@ describe('command menu search ranking', () => {
     expect(ids([...items].reverse(), 'Planning')).toEqual(['a', 'b', 'older']);
   });
 
-  it('uses the same per-row subsequences for cached/local entities without widening command keywords', () => {
+  it('matches a word only as an unbroken run, keeping rows the cache returned after it, without widening command keywords', () => {
     const items = [
       channel('b', 'Quarterly plan'),
       channel('a', 'Quarterly plan'),
       command('unmatched-command', 'Quarterly plan', NOW),
       channel('direct-match', 'Qtr plan', NOW - DAY),
     ];
-    expect(ids(items, 'qtr', false)).toEqual(['direct-match', 'a', 'b']);
+    expect(ids(items, 'qtr', false)).toEqual(['direct-match']);
     expect(ids(items, 'qtr')).toEqual(['direct-match', 'a', 'b']);
     expect(ids([...items].reverse(), 'qtr')).toEqual([
       'direct-match',
@@ -531,7 +531,7 @@ describe('command menu search ranking', () => {
     ];
 
     expect(ids(items, 'qtr')).toEqual(['crm', 'dm']);
-    expect(ids(items, 'qtr', false)).toEqual(['crm', 'dm']);
+    expect(ids(items, 'qtr', false)).toEqual(['crm']);
   });
 
   it('keeps a CRM contact named with the query above a server-matched person that only holds its letters in order', () => {
@@ -715,6 +715,7 @@ describe('command menu search ranking', () => {
       note('word', 'Major Jacob review', NOW - 20 * DAY),
     ];
 
+    expect(ids(items, 'jacob', false)).toEqual(['word']);
     expect(ids(items, 'jacob')).toEqual(['word', 'scattered']);
   });
 
@@ -1082,7 +1083,7 @@ describe('people outside the team', () => {
     ]);
   });
 
-  it('lists a team row matched by letters spread across its name after a person outside the team named by the query', () => {
+  it('leaves out a team row matched only by letters spread across its name', () => {
     const items = [
       note('loose', 'Ultra secret report', NOW),
       { ...person('outside', 'Userman Diaz'), personOrder: 0 },
@@ -1093,9 +1094,7 @@ describe('people outside the team', () => {
       viewerId: VIEWER,
     }).map((item) => item.id);
 
-    // Without the cache's extra matches, the loose note is listed only
-    // because the menu's matcher accepts it.
-    expect(order).toEqual(['outside', 'loose']);
+    expect(order).toEqual(['outside']);
   });
 
   it('counts letters typed across a name’s words as a name match only from a word’s start', () => {
@@ -1117,7 +1116,7 @@ describe('people outside the team', () => {
         teammateIds: TEAM,
         viewerId: VIEWER,
       }).map((item) => item.id)
-    ).toEqual(['joined', 'outside', 'across']);
+    ).toEqual(['joined', 'outside']);
   });
 
   it('lists a company found by its domain before the contacts at that domain', () => {

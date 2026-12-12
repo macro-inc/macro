@@ -63,10 +63,10 @@ impl<'a> SearchRanker<'a> {
     }
 
     pub(crate) fn push(&mut self, document: SearchDocumentRef<'_>) {
-        let score = if self.query.0.is_empty() {
+        let score = if self.query.is_empty() {
             Some(0.0)
         } else {
-            score_normalized_query(document, &self.query.0, self.request.now_ms)
+            score_normalized_query(document, self.query, self.request.now_ms)
         };
         let Some(score) = score else { return };
         if self.best.len() < self.request.limit + 1 {
@@ -95,7 +95,7 @@ impl<'a> SearchRanker<'a> {
             .collect();
         let next_cursor = documents
             .last()
-            .filter(|_| self.query.0.is_empty() && has_more)
+            .filter(|_| self.query.is_empty() && has_more)
             .map(|last| SearchCursor {
                 timestamp_ms: last.timestamp_ms,
                 record_key: last.record_key.clone(),

@@ -1,5 +1,6 @@
+import type { EntityItem } from '@core/context/quickAccess/types';
 import { describe, expect, it } from 'vitest';
-import { entitySearchBuckets } from './entity-search';
+import { entitySearchBuckets, pendingServiceItems } from './entity-search';
 
 describe('entitySearchBuckets', () => {
   it('lists the buckets asked for beyond the category, once each', () => {
@@ -30,5 +31,32 @@ describe('entitySearchBuckets', () => {
       entitySearchBuckets('all', { typed: true, excludeEmails: true })
     ).not.toContain('email');
     expect(entitySearchBuckets('commands', { typed: true })).toBeUndefined();
+  });
+});
+
+describe('pendingServiceItems', () => {
+  const channel = (id: string, name: string): EntityItem => ({
+    id,
+    kind: 'entity',
+    bucket: 'channel',
+    searchText: name,
+    sortTimestamp: 0,
+    timestamps: {},
+    data: {
+      id,
+      type: 'channel',
+      name,
+      ownerId: 'owner',
+      channelType: 'private',
+    },
+  });
+
+  it('keeps an earlier answer only where each typed word runs unbroken', () => {
+    const scattered = channel('1', 'Macro campus events');
+    const whole = channel('2', 'Acme launch');
+    const answered = [scattered, whole];
+
+    expect(pendingServiceItems(answered, 'ac', 'ac')).toEqual(answered);
+    expect(pendingServiceItems(answered, 'acme', 'ac')).toEqual([whole]);
   });
 });

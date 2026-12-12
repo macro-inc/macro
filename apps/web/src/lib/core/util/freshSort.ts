@@ -20,6 +20,7 @@ import {
   nameQuery,
   normalizeNameText,
 } from './name-match-score';
+import { holdsTokenRun } from './string';
 
 const fuzzyEligibility = new uFuzzy(ANY_SCRIPT_FUZZY_OPTIONS);
 
@@ -68,6 +69,8 @@ export interface FreshSortConfig<T = unknown> {
   startBonusDecay?: number;
   /** Rank names equal to the query first, then names starting with it, then other matches, ignoring case; the blended score orders each group. People whose first name equals the query count as equal to it. Default: false */
   rankNameMatchesFirst?: boolean;
+  /** Match only rows whose text holds every query word as an unbroken run, as the Quick Access cache search does; without it, a word's letters may also be spread across the text. Rows found by a member's address still match. Default: false */
+  unbrokenTermsOnly?: boolean;
 }
 
 type FreshSortConfigWithDefaults = Required<FreshSortConfig<unknown>>;
@@ -103,6 +106,7 @@ const DEFAULT_CONFIG = {
   gapPenaltyWeight: 0,
   startBonusDecay: 0,
   rankNameMatchesFirst: false,
+  unbrokenTermsOnly: false,
 } as const;
 
 function extractTimestamp(
@@ -253,7 +257,8 @@ function filterNameMatches<T>(
   getDisplayName: NameFn<T>,
   query: NameQuery,
   gapPenaltyWeight: number,
-  startBonusDecay: number
+  startBonusDecay: number,
+  unbrokenRuns: boolean
 ): FuzzyFilterResult<T>[] {
   return items.flatMap((item) => {
     const text = getName(item);
@@ -263,7 +268,8 @@ function filterNameMatches<T>(
       text,
       query,
       gapPenaltyWeight,
-      startBonusDecay
+      startBonusDecay,
+      unbrokenRuns
     );
     return quality === undefined
       ? []
@@ -476,6 +482,14 @@ export function createFreshSearch<T>({
 
     if (finalConfig.commaSeparatedChannelMatch && !hasTerms) return [];
 
+    const holdsEveryRun = finalConfig.unbrokenTermsOnly
+      ? (text: string) => {
+          const name = normalizeNameText(text);
+          for (const word of termWords)
+            if (!holdsTokenRun(name, word)) return false;
+          return true;
+        }
+      : undefined;
     // Multi-person channel matching adds reversed participant terms without
     // widening other local entity rows. Single-token subsequences retain the
     // shared corpus-independent matcher used by cached/local rows.
@@ -490,20 +504,24 @@ export function createFreshSearch<T>({
       getDisplayName,
       prepared,
       finalConfig.gapPenaltyWeight,
-      finalConfig.startBonusDecay
+      finalConfig.startBonusDecay,
+      finalConfig.unbrokenTermsOnly
     );
-    const nameResults = useMultiTermChannelMatch
-      ? [
-          ...fuzzyResults,
-          ...outOfOrderChannelMatches(
-            items,
-            fuzzyResults,
-            trimmedQuery,
-            getName,
-            isChannelItem
-          ),
-        ]
-      : fuzzyResults;
+    const outOfOrder = useMultiTermChannelMatch
+      ? outOfOrderChannelMatches(
+          items,
+          fuzzyResults,
+          trimmedQuery,
+          getName,
+          isChannelItem
+        )
+      : [];
+    const nameResults = [
+      ...fuzzyResults,
+      ...(holdsEveryRun
+        ? outOfOrder.filter((result) => holdsEveryRun(result.string))
+        : outOfOrder),
+    ];
     const addressResults = getMemberAddresses
       ? memberAddressMatches(
           items,

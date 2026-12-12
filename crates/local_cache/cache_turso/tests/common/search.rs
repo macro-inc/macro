@@ -123,7 +123,8 @@ pub async fn assert_search_contract<S: Storage>(mut storage: S) -> S {
             let mut expected: Vec<_> = corpus
                 .iter()
                 .filter_map(|document| {
-                    fuzzy_freshness_score(document, query, 2_000).map(|score| (document, score))
+                    fuzzy_freshness_score(document, &SearchQuery::new(query), 2_000)
+                        .map(|score| (document, score))
                 })
                 .collect();
             expected.sort_by(|(left, left_score), (right, right_score)| {
@@ -144,6 +145,7 @@ pub async fn assert_search_contract<S: Storage>(mut storage: S) -> S {
                     cursor: None,
                     limit,
                     now_ms: 2_000,
+                    token_match: Default::default(),
                 })
                 .await
                 .unwrap();

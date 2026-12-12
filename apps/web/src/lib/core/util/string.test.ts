@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatOrdinal, isEmojiOnly } from './string';
+import runFixtures from '../../../../../../crates/types/primitives/subsequence_match/src/run-fixtures.tsv?raw';
+import {
+  formatOrdinal,
+  holdsTokenRun,
+  isCharacterSubsequence,
+  isEmojiOnly,
+  matchesTokenRuns,
+} from './string';
 
 describe('formatOrdinal', () => {
   it.each([
@@ -75,5 +82,36 @@ describe('isEmojiOnly', () => {
   it('returns false for punctuation', () => {
     expect(isEmojiOnly('!')).toBe(false);
     expect(isEmojiOnly('🎉!')).toBe(false);
+  });
+});
+
+describe('token matches', () => {
+  it('agree with the native fixtures in both modes', () => {
+    for (const line of runFixtures.trimEnd().split('\n').slice(1)) {
+      const [text, token, holds, subsequence] = line.split('\t');
+      expect(holdsTokenRun(text, token), `${text} / ${token}`).toBe(
+        holds === '1'
+      );
+      expect(isCharacterSubsequence(token, text), `${text} / ${token}`).toBe(
+        subsequence === '1'
+      );
+    }
+  });
+});
+
+describe('matchesTokenRuns', () => {
+  it.each([
+    ['Macro Support x hello', 'SUPPORT  hello', true],
+    ['Avery Morgan, Blair Chen', 'blair,avery', true],
+    ['User Zero', 'userzero', true],
+    ['Macro Support x campus events', 'acme', false],
+    ['Avery Morgan, Blair Chen', 'blair, casey', false],
+    ['Avery Morgan', ' , ', false],
+    ['Avery Morgan', '  ', true],
+    // Split at Unicode white space only, as the cache's SearchQuery splits.
+    ['Weekly plan', 'weekly\u0085plan', true],
+    ['Weekly plan', 'weekly\uFEFFplan', false],
+  ])('%s for %s is %s', (text, query, matches) => {
+    expect(matchesTokenRuns(text, query)).toBe(matches);
   });
 });

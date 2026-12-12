@@ -109,6 +109,7 @@ pub async fn assert_contact_search<S: Storage>(engine: &mut Engine<S>, total: us
             cursor: None,
             limit: 7,
             now_ms: 0,
+            token_match: Default::default(),
         };
         let page = engine.search(&request).await.unwrap();
         assert_eq!(page.projection_version, QUICK_ACCESS_PROJECTION_VERSION);
@@ -219,6 +220,7 @@ pub async fn assert_account_reset<S: Storage>(engine: &mut Engine<S>) {
             cursor: None,
             limit: 500,
             now_ms: 0,
+            token_match: Default::default(),
         })
         .await
         .unwrap();
@@ -294,6 +296,7 @@ pub async fn assert_contact_top_up<S: Storage>(engine: &mut Engine<S>) {
                 cursor: None,
                 limit: 1,
                 now_ms: 0,
+                token_match: Default::default(),
             })
             .await
             .unwrap();

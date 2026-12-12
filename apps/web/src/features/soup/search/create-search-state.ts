@@ -71,6 +71,9 @@ export type CreateSearchStateOptions = {
   /** The viewer, whose own address finds no channel: a word holding `@`
    * finds one by another member's. */
   viewerId?: Accessor<string | undefined>;
+  /** Match each typed word in the local pool only whole or as a run from a
+   * word's start (`createSoupFreshSearch`). */
+  unbrokenTermsOnly?: Accessor<boolean>;
 };
 
 /**
@@ -194,7 +197,9 @@ export function createSearchState(options: CreateSearchStateOptions) {
   const localRanking = createMemo(() => {
     const query = localText();
     if (options.disableLocalSearch?.() || !query) return [];
-    return createSoupFreshSearch(options.viewerId?.())(localPool(), query);
+    return createSoupFreshSearch(options.viewerId?.(), {
+      unbrokenTermsOnly: options.unbrokenTermsOnly?.() ?? false,
+    })(localPool(), query);
   });
 
   const localChannelMatchIds = createMemo(

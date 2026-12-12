@@ -116,17 +116,139 @@ export function isCharacterSubsequence(token: string, text: string) {
   return true;
 }
 
-/** Whether every query token appears in `text` as an ordered character
- * subsequence, case-insensitively. Whitespace and commas separate tokens.
- * Mirrors cache_core/src/search.rs matching. */
-export function matchesTokenSubsequences(text: string, query: string) {
-  const tokens = query
+/** Split as the cache's `SearchQuery` splits: at Unicode white space and
+ * commas. */
+const queryTokens = (query: string) =>
+  query
     .toLowerCase()
-    .trim()
-    .split(/[\s,]+/)
+    .split(/[\p{White_Space},]+/u)
     .filter(Boolean);
+
+/** Whether every query token appears in `text` as an ordered character
+ * subsequence, case-insensitively. Whitespace and commas separate tokens. */
+export function matchesTokenSubsequences(text: string, query: string) {
+  const tokens = queryTokens(query);
   if (tokens.length === 0) return !query.trim();
 
   const haystack = text.toLowerCase();
   return tokens.every((token) => isCharacterSubsequence(token, haystack));
+}
+
+const NON_ASCII_ALPHANUMERIC = /[\p{Alphabetic}\p{Number}]/u;
+const LETTERS_AND_DIGITS = /^[\p{Alphabetic}\p{Number}]+$/u;
+
+function isAlphanumeric(codePoint: number) {
+  if (codePoint < 128)
+    return (
+      (codePoint >= 48 && codePoint <= 57) ||
+      (codePoint >= 65 && codePoint <= 90) ||
+      (codePoint >= 97 && codePoint <= 122)
+    );
+  return NON_ASCII_ALPHANUMERIC.test(String.fromCodePoint(codePoint));
+}
+
+/** Arabic harakat and Hebrew points, as `subsequence_match`'s
+ * `is_pointing_mark` lists them. Writing leaves them out at will, so a run
+ * skips them in the text and in the typed word alike. */
+function isPointingMark(codePoint: number) {
+  if (codePoint < 0x0591 || codePoint > 0x06ed) return false;
+  return (
+    codePoint <= 0x05bd ||
+    codePoint === 0x05bf ||
+    codePoint === 0x05c1 ||
+    codePoint === 0x05c2 ||
+    codePoint === 0x05c4 ||
+    codePoint === 0x05c5 ||
+    codePoint === 0x05c7 ||
+    (codePoint >= 0x0610 && codePoint <= 0x061a) ||
+    (codePoint >= 0x064b && codePoint <= 0x065f) ||
+    codePoint === 0x0670 ||
+    (codePoint >= 0x06d6 && codePoint <= 0x06dc) ||
+    (codePoint >= 0x06df && codePoint <= 0x06e4) ||
+    codePoint === 0x06e7 ||
+    codePoint === 0x06e8 ||
+    (codePoint >= 0x06ea && codePoint <= 0x06ed)
+  );
+}
+
+const POINTING_MARKS =
+  /[\u0591-\u05BD\u05BF\u05C1\u05C2\u05C4\u05C5\u05C7\u0610-\u061A\u064B-\u065F\u0670\u06D6-\u06DC\u06DF-\u06E4\u06E7\u06E8\u06EA-\u06ED]/g;
+
+/** The code point ending just before UTF-16 offset `at`. */
+function codePointBefore(text: string, at: number) {
+  const low = text.charCodeAt(at - 1);
+  if (at >= 2 && low >= 0xdc00 && low <= 0xdfff)
+    return text.codePointAt(at - 2) ?? low;
+  return low;
+}
+
+/** Whether `letters` run from `start` on, skipping separators and pointing
+ * marks. */
+function runsFrom(text: string, start: number, letters: string) {
+  let at = start;
+  let wanted = 0;
+  while (wanted < letters.length) {
+    const letter = text.codePointAt(at);
+    if (letter === undefined) return false;
+    at += letter > 0xffff ? 2 : 1;
+    if (!isAlphanumeric(letter) || isPointingMark(letter)) continue;
+    const next = letters.codePointAt(wanted) ?? -1;
+    if (letter !== next) return false;
+    wanted += next > 0xffff ? 2 : 1;
+  }
+  return true;
+}
+
+let checkedToken = '';
+let checkedTokenLetters = '';
+/** A token's letters without pointing marks, or empty when it holds anything
+ * but letters and digits. A ranking pass asks for every row, so the last
+ * answer is kept. */
+function runLetters(token: string) {
+  if (token !== checkedToken) {
+    checkedToken = token;
+    checkedTokenLetters = LETTERS_AND_DIGITS.test(token)
+      ? token.replace(POINTING_MARKS, '')
+      : '';
+  }
+  return checkedTokenLetters;
+}
+
+/** Whether `token`, letters and digits only, is the start of `text`'s words
+ * from some word on, joined without their separators. Only word starts
+ * holding the token's first character are walked. */
+function runsAcrossWords(text: string, token: string) {
+  const letters = runLetters(token);
+  if (!letters) return false;
+  const first = String.fromCodePoint(letters.codePointAt(0) ?? 0);
+  for (
+    let start = text.indexOf(first);
+    start >= 0;
+    start = text.indexOf(first, start + 1)
+  ) {
+    const startsWord =
+      start === 0 || !isAlphanumeric(codePointBefore(text, start));
+    if (startsWord && runsFrom(text, start, letters)) return true;
+  }
+  return false;
+}
+
+/** Whether lowercase `token` occurs in lowercase `text` as an unbroken run:
+ * whole, or run on across the following words from a word's start, their
+ * separators skipped (`userzero` in "user zero"). Letters spread out
+ * otherwise don't count. Mirrors `holds_run` in the subsequence_match crate. */
+export function holdsTokenRun(text: string, token: string) {
+  return text.includes(token) || runsAcrossWords(text, token);
+}
+
+/** Whether every query token appears in `text` as an unbroken run
+ * (`holdsTokenRun`), case-insensitively. Whitespace and commas separate
+ * tokens. Mirrors the Quick Access cache search (`SearchQuery::matches` in
+ * cache_core/src/search.rs). */
+export function matchesTokenRuns(text: string, query: string) {
+  const tokens = queryTokens(query);
+  if (tokens.length === 0) return !query.trim();
+
+  const haystack = text.toLowerCase();
+  return tokens.every((token) => holdsTokenRun(haystack, token));
 }

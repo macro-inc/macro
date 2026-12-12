@@ -115,6 +115,21 @@ function showInRecencyList(item: CommandMenuItem): boolean {
   return item.bucket !== 'crm_company' || item.timestamps.viewedAt != null;
 }
 
+/** The search service's rows, answered for `answeredFor`, while its answer
+ * for `text` loads: the ones whose names still match `text`, each word as an
+ * unbroken run, as the cache matches Cmd+K's words. */
+export function pendingServiceItems(
+  rows: QuickAccessItem[],
+  text: string,
+  answeredFor: string
+): QuickAccessItem[] {
+  return text === answeredFor
+    ? rows
+    : filterQuickAccessItems(rows, text, undefined, {
+        unbrokenTermsOnly: true,
+      });
+}
+
 /** The buckets a category's name search lists, with `alsoList` beyond them. */
 export function entitySearchBuckets(
   category: EntitySearchCategory | 'commands',
@@ -190,6 +205,7 @@ export function useEntitySearch(
     return quickAccess.useList({
       buckets,
       searchTerm: scopedSearchTerm,
+      unbrokenTermsOnly: true,
       enabled: searchActive,
       peopleMode: 'command',
       excludeSelf: true,
@@ -241,7 +257,7 @@ export function useEntitySearch(
       buckets.has(item.bucket)
     );
     const text = scopedSearchTerm().trim();
-    return text === serviceText() ? rows : filterQuickAccessItems(rows, text);
+    return pendingServiceItems(rows, text, serviceText());
   });
   const serviceLoading = () => serviceActive() && !!service?.isLoading();
   // One span per query the search service is asked for: why the cache was

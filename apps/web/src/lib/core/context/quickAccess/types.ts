@@ -202,6 +202,10 @@ export type QuickAccessListOptions<
   buckets: B;
   /** Search only this list; omitted values retain ordinary browse ordering. */
   searchTerm?: Accessor<string>;
+  /** Match each typed word only whole or as a run from a word's start, in
+   * the local ranking and the cache's search alike (Cmd+K and phone search).
+   * Other lists find a name holding the word's letters in order. */
+  unbrokenTermsOnly?: boolean;
   /** Disable this list without affecting other Quick Access consumers. */
   enabled?: Accessor<boolean>;
   /** While false, an enabled list keeps its in-memory rows but neither

@@ -3,7 +3,7 @@ import {
   memberAddressMatch,
   otherMemberAddresses,
 } from '@core/util/member-address-match';
-import { matchesTokenSubsequences } from '@core/util/string';
+import { matchesTokenRuns, matchesTokenSubsequences } from '@core/util/string';
 import type { EntityItem, QuickAccessItem } from './types';
 
 const isChannelItem = (item: QuickAccessItem) =>
@@ -18,9 +18,21 @@ export function quickAccessMemberAddresses(
   return otherMemberAddresses(item.data.participantIds, viewerId);
 }
 
-const quickAccessSearch = (viewerId: string | undefined) =>
+export type QuickAccessMatch = {
+  /** Match each typed word only whole or as a run from a word's start. */
+  unbrokenTermsOnly?: boolean;
+};
+
+const quickAccessSearch = (
+  viewerId: string | undefined,
+  { unbrokenTermsOnly = false }: QuickAccessMatch
+) =>
   createFreshSearch<QuickAccessItem>({
-    config: { useViewedAt: true, commaSeparatedChannelMatch: true },
+    config: {
+      useViewedAt: true,
+      commaSeparatedChannelMatch: true,
+      unbrokenTermsOnly,
+    },
     getName: (item) => item.searchText,
     isChannelItem,
     getTimestamp: (item) => item.timestamps,
@@ -28,20 +40,25 @@ const quickAccessSearch = (viewerId: string | undefined) =>
   });
 
 /** Filter a pending cache search without replacing its established ranking.
- * Match tokens as ordered subsequences, as cache_core/src/search.rs does; uFuzzy's
- * stricter matching would drop cached hits only to restore them on completion.
- * A channel row a query word holding `@` finds by another member's address
- * stays too. */
+ * Match each token as cache_core/src/search.rs does for the same request: as
+ * an ordered subsequence, or with `unbrokenTermsOnly` as an unbroken run;
+ * uFuzzy's stricter matching would drop cached hits only to restore them on
+ * completion. A channel row a query word holding `@` finds by another member's
+ * address stays too. */
 export function filterQuickAccessItems(
   items: QuickAccessItem[],
   query: string,
-  viewerId?: string
+  viewerId?: string,
+  { unbrokenTermsOnly = false }: QuickAccessMatch = {}
 ): QuickAccessItem[] {
   if (!query.trim()) return items;
   const namesAnAddress = query.includes('@');
+  const matchesName = unbrokenTermsOnly
+    ? matchesTokenRuns
+    : matchesTokenSubsequences;
   return items.filter(
     (item) =>
-      matchesTokenSubsequences(item.searchText, query) ||
+      matchesName(item.searchText, query) ||
       (namesAnAddress &&
         isChannelItem(item) &&
         memberAddressMatch(
@@ -57,10 +74,13 @@ export function filterQuickAccessItems(
 export function searchQuickAccessItems(
   items: QuickAccessItem[],
   query: string,
-  viewerId?: string
+  viewerId?: string,
+  match: QuickAccessMatch = {}
 ): QuickAccessItem[] {
   if (!query.trim()) return items;
-  return quickAccessSearch(viewerId)(items, query).map(({ item }) => item);
+  return quickAccessSearch(viewerId, match)(items, query).map(
+    ({ item }) => item
+  );
 }
 
 /** Fuzzy-ranks entity candidates using the existing mentions semantics. */

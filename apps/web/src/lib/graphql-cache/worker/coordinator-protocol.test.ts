@@ -2,7 +2,11 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { INITIAL_CACHE_REVISION } from '../protocol';
+import {
+  INITIAL_CACHE_REVISION,
+  type SearchCacheArgs,
+  validateCacheSearchArgs,
+} from '../protocol';
 import {
   CACHE_COORDINATOR_PROTOCOL_VERSION,
   CACHE_STORAGE_VERSION,
@@ -707,6 +711,27 @@ describe('coordinator runtime protocol', () => {
     ).toBe(true);
   });
 
+  it('passes every field a page may send in a search request', () => {
+    // Required: a field added to the request fails to compile here until the
+    // coordinator's check is shown to accept it.
+    const every: Required<SearchCacheArgs> = {
+      profile: 'quick-access-v1',
+      buckets: ['channel'],
+      query: 'acme',
+      tokenMatch: 'unbrokenRun',
+      cursor: { timestampMs: 1, recordKey: 'GraphqlSoupChannel:one' },
+      limit: 20,
+      nowMs: 123,
+    };
+    expect(
+      isCacheRequest({
+        id: 2,
+        kind: 'search',
+        request: validateCacheSearchArgs(every),
+      })
+    ).toBe(true);
+  });
+
   it('enforces search and record-key bounds at coordinator ingress', () => {
     const validSearch = {
       profile: 'quick-access-v1',
@@ -724,6 +749,13 @@ describe('coordinator runtime protocol', () => {
     );
     expect(acceptsSearch({ ...validSearch, buckets: ['Invalid'] })).toBe(false);
     expect(acceptsSearch({ ...validSearch, nowMs: -1 })).toBe(false);
+    expect(acceptsSearch({ ...validSearch, tokenMatch: 'unbrokenRun' })).toBe(
+      true
+    );
+    expect(acceptsSearch({ ...validSearch, tokenMatch: 'subsequence' })).toBe(
+      true
+    );
+    expect(acceptsSearch({ ...validSearch, tokenMatch: 'prefix' })).toBe(false);
     expect(
       acceptsSearch({
         ...validSearch,

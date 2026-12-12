@@ -600,6 +600,7 @@ fn search_uses_native_materialized_projection() {
         cursor: None,
         limit: 20,
         now_ms: 1_735_787_046_000,
+        token_match: Default::default(),
     }))
     .unwrap();
     assert_eq!(page.documents.len(), 1);

@@ -1,4 +1,5 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { matchesTokenRuns } from '@core/util/string';
 import type {
   CacheHost,
   SearchCursor,
@@ -6,6 +7,7 @@ import type {
 } from '@graphql-cache/index';
 import {
   type CacheResponseErrorCode,
+  type CacheSearchTokenMatch,
   isCacheResponseErrorCode,
   isOwnerEpochLostError,
   isOwnerHandoffBlockedError,
@@ -173,6 +175,8 @@ export function createProjectedList<T extends { id: string }>(options: {
   buckets: readonly Bucket[];
   revision: Accessor<number>;
   searchTerm?: Accessor<string>;
+  /** How the cache matches each typed word; its default when omitted. */
+  tokenMatch?: CacheSearchTokenMatch;
   enabled?: Accessor<boolean>;
   /** Visible fallback rows; duplicates do not grow the combined menu. */
   existingItems?: Accessor<readonly T[]>;
@@ -307,13 +311,25 @@ export function createProjectedList<T extends { id: string }>(options: {
                 profile: 'quick-access-v1',
                 buckets: request.buckets,
                 query: request.query,
+                ...(options.tokenMatch
+                  ? { tokenMatch: options.tokenMatch }
+                  : {}),
                 limit: request.query ? SEARCH_LIMIT : BROWSE_PAGE_SIZE,
                 ...(cursor ? { cursor } : {}),
               },
               { signal: request.superseded.signal }
             );
             span.setAttr('search.result_count', result.documents.length);
-            return result;
+            // A native engine older than `tokenMatch` ignores it and matches
+            // the looser way; hold its rows to the list's own rule.
+            return options.tokenMatch === 'unbrokenRun' && request.query
+              ? {
+                  ...result,
+                  documents: result.documents.filter((document) =>
+                    matchesTokenRuns(document.searchText, request.query)
+                  ),
+                }
+              : result;
           }
         );
         if (isStale(request)) return;

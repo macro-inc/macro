@@ -73,6 +73,7 @@ fn request(query: &str, limit: usize) -> SearchRequest {
         cursor: None,
         limit,
         now_ms: 1_000,
+        token_match: Default::default(),
     }
 }
 

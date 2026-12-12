@@ -46,6 +46,7 @@ fn viewed_first_browse_order_is_applied_before_the_page_limit() {
             cursor: None,
             limit: 50,
             now_ms: 3,
+            token_match: Default::default(),
         };
         let first = engine.search(&request).await.unwrap();
         assert_eq!(first.documents.len(), 50);

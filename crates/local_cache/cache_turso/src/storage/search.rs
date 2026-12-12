@@ -1,13 +1,14 @@
-//! Bucket scans for the core's Unicode-normalized subsequence search. Rows
-//! stream from the covering browse index, and a byte-level subsequence test
-//! drops rows no token can match before the core scores the rest, without a
-//! limit. Turso's LIKE does the same test several times slower per token, so
-//! only the contact search, which must skip decoding records, still filters in
-//! SQL.
+//! Bucket scans for the core's Unicode-normalized search. Rows stream from the
+//! covering browse index, and a test as strict as the query's token match drops
+//! rows no token can match before the core scores the rest, without a limit.
+//! Turso's LIKE does a subsequence test several times slower per token, so only
+//! the contact search, which must skip decoding records, still filters in SQL,
+//! with that looser pattern (a token's characters in order), which keeps every
+//! row either match accepts.
 
 use super::{SEARCH_LOAD, SearchProfile, SearchQuery, driver, text};
 use crate::{PhysicalResetReason, TursoStorageError, key::RecordKey, sql::Sql};
-use cache_core::search::SearchDocumentRef;
+use cache_core::search::{SearchDocumentRef, TokenMatch};
 use turso_core::{Numeric, Row, Value};
 
 pub(super) fn visit_row(
@@ -58,23 +59,30 @@ pub(super) fn statement(profile: SearchProfile, bucket: &str) -> (&'static str, 
     (SEARCH_LOAD, vec![text(profile.as_str()), text(bucket)])
 }
 
-/// Whether every token of `query` occurs in `text` as an ordered subsequence of
-/// bytes. A token whose characters occur in order also has its UTF-8 bytes in
-/// order, so this keeps every row the core's character match accepts.
+/// Whether every token of `query` may occur in `text` as the query's token
+/// match says. For a subsequence, a byte-level test: a token whose characters
+/// occur in order also has its UTF-8 bytes in order, so this keeps every row
+/// the core's character match accepts. For an unbroken run, the core's own
+/// test ([`SearchQuery::matches`]), which keeps exactly the rows it accepts.
 pub(super) fn may_match(query: &SearchQuery, text: &str) -> bool {
-    let text = text.as_bytes();
-    query.tokens().all(|token| {
-        let mut rest = text;
-        token.bytes().all(
-            |byte| match rest.iter().position(|candidate| *candidate == byte) {
-                Some(at) => {
-                    rest = rest.get(at + 1..).unwrap_or_default();
-                    true
-                }
-                None => false,
-            },
-        )
-    })
+    match query.token_match() {
+        TokenMatch::Subsequence => {
+            let text = text.as_bytes();
+            query.tokens().all(|token| {
+                let mut rest = text;
+                token.bytes().all(|byte| {
+                    match rest.iter().position(|candidate| *candidate == byte) {
+                        Some(at) => {
+                            rest = rest.get(at + 1..).unwrap_or_default();
+                            true
+                        }
+                        None => false,
+                    }
+                })
+            })
+        }
+        TokenMatch::UnbrokenRun => query.matches(text),
+    }
 }
 
 pub(super) fn statement_with_base(

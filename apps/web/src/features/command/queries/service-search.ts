@@ -120,7 +120,9 @@ export function useCommandServiceSearch(
     // While the next query loads, the previous answer stays listed, as far as
     // its names still match the text, as a pending cache search keeps its rows.
     return query.isPlaceholderData
-      ? (filterQuickAccessItems(rows, search()) as EntityItem[])
+      ? (filterQuickAccessItems(rows, search(), undefined, {
+          unbrokenTermsOnly: true,
+        }) as EntityItem[])
       : rows;
   };
   return {

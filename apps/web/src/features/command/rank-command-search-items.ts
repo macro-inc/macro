@@ -310,6 +310,7 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
       timeWeight: 0.7,
       minFuzzyThreshold: 0.1,
       commaSeparatedChannelMatch: true,
+      unbrokenTermsOnly: true,
     },
     getName: (item) => item.searchText,
     getDisplayName: displayName,
@@ -478,7 +479,7 @@ export function rankCommandSearchItems<T extends CommandMenuItem>(
   const preserved = (item: CommandMenuItem) =>
     options.preservedIds?.has(item.id) ||
     (options.preserveAdditionalEntityMatches && item.kind === 'entity');
-  // Cache search accepts broader subsequences than the menu's fuzzy matcher.
+  // Cache and server search match some rows the menu's matcher does not.
   // Keep these additional matches reachable after every name match, people
   // outside the team's included, and people outside the team after the
   // team's additional matches too.

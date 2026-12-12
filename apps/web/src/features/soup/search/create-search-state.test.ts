@@ -482,3 +482,45 @@ it('keeps a channel before group chats whose names match as well', () => {
 
   expect(searchPool(pool, 'm').listed).toContain('marketing');
 });
+
+it('matches typed words in the local pool as unbroken runs only where asked', () => {
+  const channel = (id: string, name: string): SoupSearchPoolEntry => ({
+    data: {
+      type: 'channel',
+      id,
+      name,
+      ownerId: 'macro|viewer@example.com',
+      channelType: 'public',
+      participantIds: [],
+    },
+  });
+  const pool = [
+    channel('campus', 'Macro Support x campus events'),
+    channel('acme', 'Acme renewal'),
+    channel('paper', 'Macro Support x cold paper'),
+  ];
+  const channelMatches = (query: string, unbrokenTermsOnly: boolean) => {
+    const { state, dispose } = createRoot((dispose) => ({
+      state: createSearchState({
+        surface: () => 'search',
+        text: () => query,
+        localPool: () => pool,
+        unbrokenTermsOnly: () => unbrokenTermsOnly,
+        buildRequest: ({ query, matchType }) => ({
+          params: {},
+          body: { query, match_type: matchType },
+        }),
+      }),
+      dispose,
+    }));
+    vi.advanceTimersByTime(50);
+    const ids = state.localChannelMatchIds();
+    dispose();
+    return ids;
+  };
+
+  expect(channelMatches('acme', true)).toEqual(['acme']);
+  expect(channelMatches('copper', true)).toEqual([]);
+  expect(channelMatches('acme', false)).toEqual(['campus', 'acme']);
+  expect(channelMatches('copper', false)).toEqual(['paper']);
+});

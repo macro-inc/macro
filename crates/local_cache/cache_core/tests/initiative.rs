@@ -194,6 +194,7 @@ fn initiative_search(query: &str) -> SearchRequest {
         cursor: None,
         limit: 20,
         now_ms: 1_000,
+        token_match: Default::default(),
     }
 }
 

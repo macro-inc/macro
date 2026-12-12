@@ -2087,10 +2087,14 @@ runs across its words from the start of one (`userzero` for User Zero): a
 person's names and addresses, the person in a one-to-one DM, a company's name
 and domains, any other row's title.
 The rest follow every name match, an outside person's included, the team's
-first: rows only the cache's looser letter match or the server's content
-search found, rows the menu matched through other text (a mail's sender, a
-channel's member addresses), and rows it matched by letters spread across a
-name. Before typing, outside people follow the team's recent rows, ahead of
+first: rows only the server's content search found, and rows matched through
+other text (a mail's sender, a channel's member addresses). Cmd+K, mobile name
+search and the Search page's on-device rows (the menu, the channel directory
+and the local cache alike) match a typed word only where it occurs whole or
+runs across words from a word's start; its letters spread anywhere else match
+nothing, so `acme` no longer lists a channel that only holds its letters apart.
+Pickers and other lists still find a name holding a word's letters in order
+(`@qtr` finds Quarterly plan). Before typing, outside people follow the team's recent rows, ahead of
 the command catalog that ends the list. Among themselves they keep the usual
 order, people the viewer messages first. Typing such a person's exact email
 address, or a full name of two or more words, ranks them among the team's
