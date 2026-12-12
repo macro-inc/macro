@@ -10,8 +10,14 @@ pub mod entity_access_directory;
 #[cfg(feature = "postgres")]
 pub mod pg_databases_repo;
 
+#[cfg(feature = "postgres")]
+pub mod pg_entity_property_hydrator;
+
 #[cfg(all(feature = "postgres", feature = "view_rows"))]
 pub mod pg_view_rows;
+
+#[cfg(feature = "postgres")]
+mod viewer_access;
 
 #[cfg(feature = "postgres")]
 pub mod pg_definition_store;

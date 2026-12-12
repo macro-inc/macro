@@ -598,6 +598,7 @@ async fn a_batch_of_only_derivations_backfills_every_row_and_bumps_the_table(poo
         name: name.into(),
         kind: QueryKind::Number,
         formula,
+        read_only: false,
     };
     let query_table = database_sql_engine::catalog::Table {
         id: table,

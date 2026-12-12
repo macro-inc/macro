@@ -4,6 +4,7 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+import type { EntityPropertyTarget } from './entityPropertyTarget.ts';
 import type { Formula } from './formula.ts';
 
 /**
@@ -26,4 +27,11 @@ export type ColumnConfig =
     }
   | {
       kind: 'percentage';
+    }
+  | {
+      kind: 'entity_property';
+      /** Another column placement on the same table (a single-valued stored Entity column). */
+      source_column_id: string;
+      /** Which property on the referenced entity to project. */
+      target: EntityPropertyTarget;
     };

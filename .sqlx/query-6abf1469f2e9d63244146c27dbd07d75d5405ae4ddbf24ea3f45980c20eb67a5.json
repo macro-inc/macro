@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ini.id AS \"id!\"\n            FROM initiative ini\n            WHERE ini.id = ANY($1::uuid[])\n              AND (\n                  EXISTS (\n                      SELECT 1\n                      FROM entity_access ea\n                      WHERE ea.entity_id = ini.id\n                        AND ea.entity_type = 'initiative'\n                        AND ea.source_id = ANY($2::text[])\n                  )\n                  OR EXISTS (\n                      SELECT 1\n                      FROM \"SharePermission\" sp\n                      JOIN team_user owner_team ON owner_team.user_id = ini.owner_user_id\n                      WHERE sp.id = ini.share_permission_id\n                        AND sp.\"linkShareAccessLevel\" IS NOT NULL\n                        AND sp.\"linkShare\" = 'TEAM'\n                        AND owner_team.team_id::text = ANY($2::text[])\n                  )\n              )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "6abf1469f2e9d63244146c27dbd07d75d5405ae4ddbf24ea3f45980c20eb67a5"
+}

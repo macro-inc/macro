@@ -852,6 +852,7 @@ fn exact_case_resolves_a_case_insensitive_collision() {
             name: "Name".into(),
             kind: ColumnKind::Text,
             formula: None,
+            read_only: false,
         }],
     };
     let catalog = Catalog {
@@ -989,5 +990,38 @@ fn a_grouped_query_names_an_ungrouped_row_position() {
         .unwrap_err()
         .to_string()
         .replace("row_id", "row_position")
+    );
+}
+
+#[test]
+fn writes_to_a_read_only_column_are_refused() {
+    let mut cat = catalog();
+    cat.tables
+        .iter_mut()
+        .find(|table| table.id == DEALS)
+        .unwrap()
+        .columns
+        .iter_mut()
+        .find(|column| column.id == STAGE)
+        .unwrap()
+        .read_only = true;
+
+    assert_eq!(
+        compile(
+            &cat,
+            "INSERT INTO crm.deals (name, stage) VALUES ('Acme', 'Won')",
+        ),
+        Err(CompileError::Resolve(ResolveError::ReadOnlyColumn {
+            column: "stage".into(),
+        }))
+    );
+    assert_eq!(
+        compile(
+            &cat,
+            "UPDATE crm.deals SET stage = 'Won' WHERE name = 'Acme'"
+        ),
+        Err(CompileError::Resolve(ResolveError::ReadOnlyColumn {
+            column: "stage".into(),
+        }))
     );
 }

@@ -31,6 +31,9 @@ export function databaseSqlSchema(
           ...(column.config?.kind === 'derived'
             ? { formula: column.config.formula }
             : {}),
+          ...(column.config?.kind === 'entity_property'
+            ? { readOnly: true }
+            : {}),
         })),
       })),
     })),

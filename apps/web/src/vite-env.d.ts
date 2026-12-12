@@ -32,6 +32,7 @@ interface ImportMetaEnv {
   /** `true` logs each `perfMark` as a `[perf]` console line. */
   readonly VITE_PERF_LOG?: string;
   readonly VITE_ENABLE_ROUTINE_CODE_STEPS?: string;
+  readonly VITE_ENABLE_ENTITY_PROPERTY_COLUMNS?: string;
 }
 
 interface ImportMeta {

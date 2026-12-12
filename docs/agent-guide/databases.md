@@ -124,6 +124,7 @@ restore them. A later successful positive lookup/backfill can add them again.
 ## Feature flag
 
 `showDatabaseSql` (`VITE_SHOW_DATABASE_SQL`) shows the SQL behind database answers.
+`enableEntityPropertyColumns` (`VITE_ENABLE_ENTITY_PROPERTY_COLUMNS`, on by default in dev/local) enables adding **Entity property** columns from **Change type**.
 
 The table selector matches the inset project/channel navigation. In narrow panes,
 scroll its tabs horizontally with a trackpad, mouse wheel, or the arrow buttons.
@@ -273,6 +274,26 @@ has **Edit formula**. A number formula also offers **Change type** between Numbe
 and Percentage. Values follow edits to their inputs
 at once, and sort and filter like numbers or dates. Deleting a column a formula uses
 is refused ("Total's formula uses Quantity; change that formula first").
+
+**Entity property columns.** When `enableEntityPropertyColumns` is on, **Change
+type → Entity property** (disabled with *"Add a Documents, Tasks, Projects,
+Companies, or Contacts column first"* if the table has no compatible single-entity
+column) opens a
+two-step picker (popover on desktop; bottom sheet on touch devices): choose a
+compatible single-entity source column on the same table (`Documents`, `Tasks`,
+`Projects`, `Companies`, or `Contacts`; auto-selected when there is only one),
+then search and pick a custom or system property for that entity type and confirm
+the column name (prefilled with the property name, or `{Source} · {Property}` if
+taken). Personal (user-owned) properties show a note that only you will see their
+values. Entity property columns render read-only cells with the live target
+property's type and select options, stay synced as the referenced entities change,
+and support filtering and sorting. Their header menu shows the link subtitle
+(`Spec Doc → Role`) and **Edit property link** (retargeting the source column or
+property) while hiding **Change type** and **Edit options**; a deleted or
+inaccessible target property shows a header warning and blank cells without
+breaking the table. Deleting or retyping the source column while referenced is
+refused, and formulas cannot reference entity property columns.
+
 **Delete column** opens a confirmation;
 it removes this table’s column and values while preserving other tables.
 Drag a column header left or right to reorder it, or use **Move left / Move right**.

@@ -31,6 +31,7 @@ pub fn virtual_columns(table: TableId) -> [Column; 2] {
                 target: EntityKind::Row,
             },
             formula: None,
+            read_only: false,
         },
         Column {
             id: row_position_key(table),
@@ -38,6 +39,7 @@ pub fn virtual_columns(table: TableId) -> [Column; 2] {
             name: ROW_POSITION.into(),
             kind: ColumnKind::Text,
             formula: None,
+            read_only: false,
         },
     ]
 }

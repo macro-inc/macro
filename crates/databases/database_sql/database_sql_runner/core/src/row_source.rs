@@ -5,6 +5,8 @@
 mod test;
 
 use std::collections::{HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
 use std::sync::Arc;
 
 use contacts_core::ports::ContactsService;
@@ -12,6 +14,7 @@ use database_sql_engine::catalog::{Catalog, ColumnKind, PEOPLE_EMAIL, PEOPLE_ID,
 use database_sql_engine::fold::{Bin, Cell, Row};
 use database_sql_engine::run::{Page, RowSource};
 use database_sql_engine::split::{GqlQuery, KeyHint};
+use databases_core::entity_property_hydration::EntityPropertyRowHydrator;
 use databases_types::position::PositionError;
 use databases_types::{DateRange, OptionId, RowId, TableId};
 use email_core::models::PreviewView;
@@ -35,6 +38,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use pagination_types::{
     Base64SerdeErr, Base64Str, CursorWithValAndFilter, Query, SimpleSortMethod, TypeEraseCursor,
 };
+use properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition;
 use properties_types::service::property_value::PropertyValue;
 use soup_core::models::{
     GroupedSortRequest, SoupErr, SoupPropertiesField, SoupQuery, SoupRequest, SoupSortDirection,
@@ -44,6 +48,27 @@ use soup_core::ports::SoupService;
 use soup_types::item::SoupItem;
 use uuid::Uuid;
 
+/// Dyn-compatible adapter over [`EntityPropertyRowHydrator`] so [`crate::DatabasesSql`]
+/// can hydrate live entity-property columns without expanding its generic signature.
+pub trait RowPropertyHydrator: Send + Sync + 'static {
+    /// Hydrate visible entity-property column values onto the given `DATABASE_ROW` cells.
+    fn hydrate_rows<'a>(
+        &'a self,
+        user_id: &'a MacroUserIdStr<'static>,
+        rows: &'a mut HashMap<RowId, Vec<EntityPropertyWithDefinition>>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>>;
+}
+
+impl<H: EntityPropertyRowHydrator> RowPropertyHydrator for H {
+    fn hydrate_rows<'a>(
+        &'a self,
+        user_id: &'a MacroUserIdStr<'static>,
+        rows: &'a mut HashMap<RowId, Vec<EntityPropertyWithDefinition>>,
+    ) -> Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>> {
+        Box::pin(EntityPropertyRowHydrator::hydrate_rows(self, user_id, rows))
+    }
+}
+
 /// The rows of a statement's tables as `viewer` may read them.
 pub(crate) struct SoupRowSource<'statement, Soup, Contacts> {
     pub(crate) soup: &'statement Soup,
@@ -51,6 +76,8 @@ pub(crate) struct SoupRowSource<'statement, Soup, Contacts> {
     pub(crate) viewer: &'statement MacroUserIdStr<'static>,
     /// The statement's catalog, for the value kinds of grouped columns.
     pub(crate) catalog: &'statement Catalog,
+    /// Optional hydrator for live entity-property columns on interactive SQL reads.
+    pub(crate) entity_property_hydrator: Option<&'statement dyn RowPropertyHydrator>,
 }
 
 /// Why the server's row source could not answer a read.
@@ -127,6 +154,9 @@ pub(crate) enum SoupSourceError {
     /// Bins were asked of a query that does not group.
     #[error("only a grouped query has bins")]
     BinsOfUngroupedQuery,
+    /// Hydrating live entity-property columns for a page failed.
+    #[error("could not hydrate entity-property columns")]
+    EntityPropertyHydration(rootcause::Report),
 }
 
 impl SoupSourceError {
@@ -135,6 +165,9 @@ impl SoupSourceError {
         match self {
             SoupSourceError::Contacts(report) => report
                 .context("the viewer's contacts could not be listed")
+                .into_dynamic(),
+            SoupSourceError::EntityPropertyHydration(report) => report
+                .context("could not hydrate entity-property columns")
                 .into_dynamic(),
             other => rootcause::Report::new(other).into_dynamic(),
         }
@@ -271,12 +304,55 @@ where
             email_preview_view: PreviewView::default(),
             link_ids: Vec::new(),
         };
-        let page = self
+        let mut page = self
             .soup
             .get_user_soup_with_properties(request, None)
             .await
             .map_err(|source| SoupSourceError::Soup { table, source })?
             .type_erase();
+        let has_read_only_columns = self
+            .catalog
+            .tables
+            .iter()
+            .any(|t| t.id == table && t.columns.iter().any(|c| c.read_only));
+        if has_read_only_columns && let Some(hydrator) = self.entity_property_hydrator {
+            let mut row_props: HashMap<RowId, Vec<EntityPropertyWithDefinition>> = HashMap::new();
+            for enriched in &mut page.items {
+                if let SoupItem::DatabaseRow(row) = &mut enriched.item {
+                    let row_id_str = row.id.to_string();
+                    let props = std::mem::take(&mut row.extra.properties)
+                        .into_iter()
+                        .map(|sp| EntityPropertyWithDefinition {
+                            property: properties_types::service::entity_property::EntityProperty {
+                                id: sp.id,
+                                entity_id: row_id_str.clone(),
+                                entity_type: properties_types::EntityType::DatabaseRow,
+                                property_definition_id: sp.definition.id,
+                                created_at: sp.definition.created_at,
+                                updated_at: sp.definition.updated_at,
+                            },
+                            definition: sp.definition,
+                            value: sp.value,
+                            options: None,
+                        })
+                        .collect();
+                    row_props.insert(RowId::from_uuid(row.id), props);
+                }
+            }
+            if !row_props.is_empty() {
+                hydrator
+                    .hydrate_rows(self.viewer, &mut row_props)
+                    .await
+                    .map_err(SoupSourceError::EntityPropertyHydration)?;
+                for enriched in &mut page.items {
+                    if let SoupItem::DatabaseRow(row) = &mut enriched.item
+                        && let Some(props) = row_props.remove(&RowId::from_uuid(row.id))
+                    {
+                        row.extra.properties = props.into_iter().map(Into::into).collect();
+                    }
+                }
+            }
+        }
         Ok(Page {
             rows: page
                 .items

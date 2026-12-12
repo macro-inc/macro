@@ -1171,3 +1171,61 @@ fn a_read_that_names_its_rows_asks_for_only_those_rows() {
         }
     );
 }
+
+#[test]
+fn join_on_read_only_column_omits_key_hint_and_joins_in_memory() {
+    let mut cat = catalog();
+    let projected_role = Uuid::from_u128(0xdead_beef);
+    cat.tables
+        .iter_mut()
+        .find(|t| t.id == TASKS)
+        .unwrap()
+        .columns
+        .push(crate::catalog::Column {
+            id: projected_role,
+            placement: databases_types::ColumnId::from_uuid(projected_role),
+            name: "projected_role".into(),
+            kind: crate::catalog::ColumnKind::Text,
+            formula: None,
+            read_only: true,
+        });
+    let (outcome, requests) = drive(
+        &cat,
+        "SELECT d.name, t.title FROM crm.deals d JOIN macro.tasks t ON d.name = t.projected_role",
+        |query| match *query {
+            GqlQuery::Soup { table, .. } if table == DEALS => vec![Row {
+                id: ACME,
+                position: None,
+                cells: HashMap::from([(NAME, Cell::Text("Reviewer".into()))]),
+            }],
+            GqlQuery::Soup { table, .. } if table == TASKS => vec![Row {
+                id: SHIP_IT,
+                position: None,
+                cells: HashMap::from([
+                    (TITLE, Cell::Text("Audit Spec".into())),
+                    (projected_role, Cell::Text("Reviewer".into())),
+                ]),
+            }],
+            _ => Vec::new(),
+        },
+    );
+    assert!(
+        matches!(
+            requests[1].query,
+            GqlQuery::Soup {
+                table,
+                key_hint: None,
+                ..
+            } if table == TASKS
+        ),
+        "expected key_hint: None for join on read_only column, got {:?}",
+        requests[1].query
+    );
+    assert_eq!(
+        outcome.rows,
+        vec![vec![
+            Some(Cell::Text("Reviewer".into())),
+            Some(Cell::Text("Audit Spec".into())),
+        ]]
+    );
+}

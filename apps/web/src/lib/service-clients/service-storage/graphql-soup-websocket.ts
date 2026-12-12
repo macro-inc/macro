@@ -20,6 +20,7 @@ import {
   revalidateCrmPeopleListsForSoupUpdates,
   revalidateCrmRecordsForSoupUpdates,
 } from '../../queries/soup/graphql/crm-record-revalidation';
+import { notifyEntityPropertySoupUpdates } from '../../queries/soup/graphql/entity-property-revalidation';
 import { revalidateInitiativeListsForSoupUpdates } from '../../queries/soup/graphql/initiative-list-revalidation';
 import {
   revalidateMailAttachmentListsForSoupUpdates,
@@ -694,6 +695,7 @@ export function createGraphqlSoupSubscriptionsLifecycle(
                 revalidateInitiativeListsForSoupUpdates(patches),
                 'graphql-soup-subscriptions'
               );
+              notifyEntityPropertySoupUpdates(patches);
               fireAndForget(
                 revalidateCrmRecordsForSoupUpdates(patches),
                 'graphql-soup-subscriptions'

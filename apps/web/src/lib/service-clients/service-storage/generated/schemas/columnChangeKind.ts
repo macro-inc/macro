@@ -16,6 +16,7 @@ export const ColumnChangeKind = {
   rename: 'rename',
   change_type: 'change_type',
   set_formula: 'set_formula',
+  set_entity_property: 'set_entity_property',
   delete: 'delete',
   add_options: 'add_options',
   update_option: 'update_option',

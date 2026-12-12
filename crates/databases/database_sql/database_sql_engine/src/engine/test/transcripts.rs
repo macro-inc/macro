@@ -70,6 +70,7 @@ fn crm() -> Catalog {
                         name: "name".into(),
                         kind: ColumnKind::Text,
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: AMOUNT,
@@ -77,6 +78,7 @@ fn crm() -> Catalog {
                         name: "amount".into(),
                         kind: ColumnKind::Number,
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: STAGE,
@@ -96,6 +98,7 @@ fn crm() -> Catalog {
                             ],
                         },
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: OWNER,
@@ -106,6 +109,7 @@ fn crm() -> Catalog {
                             target: EntityKind::Row,
                         },
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: PITCH,
@@ -113,6 +117,7 @@ fn crm() -> Catalog {
                         name: "pitch".into(),
                         kind: ColumnKind::Text,
                         formula: None,
+                        read_only: false,
                     },
                 ],
                 source: TableSource::Database,
@@ -128,6 +133,7 @@ fn crm() -> Catalog {
                     name: "name".into(),
                     kind: ColumnKind::Text,
                     formula: None,
+                    read_only: false,
                 }],
                 source: TableSource::Database,
             },

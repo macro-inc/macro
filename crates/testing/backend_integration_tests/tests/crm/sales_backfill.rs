@@ -343,7 +343,7 @@ async fn copied_pipelines_open_in_order_and_other_databases_are_untouched(pool: 
         NoOpTableEventPublisher,
         NoopMacroEventBroker,
     )
-    .storage_tables(DatabaseId::from_uuid(database))
+    .storage_tables(DatabaseId::from_uuid(database), None)
     .await
     .unwrap();
     assert_eq!(tables.len(), 1);

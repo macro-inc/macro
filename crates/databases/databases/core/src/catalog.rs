@@ -13,7 +13,8 @@ use properties_types::service::property_option::PropertyOptionValue;
 use properties_types::shared::{DataType, PropertyOwner};
 
 use crate::models::{
-    Column, Database, DatabaseId, DatabaseView, PropertyDefinitionId, Table, TableId, grant_writes,
+    Column, Database, DatabaseId, DatabaseView, EntityPropertyTargetStatus, PropertyDefinitionId,
+    Table, TableId, grant_writes,
 };
 
 /// One table the viewer can see, with what the service needs to write and
@@ -71,6 +72,10 @@ pub struct ColumnEntry {
     pub definition: PropertyDefinitionWithOptions,
     /// Whether the viewer may write this column.
     pub writable: bool,
+    /// Live availability of an entity-property column's target property for the viewer.
+    pub entity_property_status: Option<EntityPropertyTargetStatus>,
+    /// Live display name of an entity-property column's target property when available to the viewer.
+    pub entity_property_target_name: Option<String>,
 }
 
 impl ColumnEntry {
@@ -105,10 +110,88 @@ impl ColumnEntry {
     /// Whether the definition belongs to something beyond `database_id`, so
     /// a change to it shows wherever else it is used.
     pub fn shared_outside(&self, database_id: DatabaseId) -> bool {
+        if self.column.is_entity_property() {
+            return false;
+        }
         !matches!(
             self.definition.definition.owner,
             PropertyOwner::Database { database_id: owner } if DatabaseId::from_uuid(owner) == database_id
         )
+    }
+}
+
+/// Whether `target` is a valid, non-database-owned property applicable to `source_entity_type`.
+pub fn is_entity_property_target_applicable(
+    target: &properties_types::service::property_definition::PropertyDefinition,
+    source_entity_type: properties_types::EntityType,
+) -> bool {
+    if matches!(target.owner, PropertyOwner::Database { .. }) {
+        return false;
+    }
+    if !properties_core::is_property_applicable_to(target.id, source_entity_type) {
+        return false;
+    }
+    if source_entity_type == properties_types::EntityType::Company
+        && properties_core::is_company_deal_property(target)
+    {
+        return false;
+    }
+    true
+}
+
+/// Hydrate an entity-property column's placeholder definition with the live
+/// target definition's type and select options, keeping the placeholder's id
+/// as the unique cell key and preserving target option ids.
+pub fn hydrate_entity_property_definition(
+    placeholder: &PropertyDefinitionWithOptions,
+    target: &PropertyDefinitionWithOptions,
+) -> PropertyDefinitionWithOptions {
+    use properties_types::service::property_definition::PropertyDefinition;
+    use properties_types::service::property_option::PropertyOption;
+    PropertyDefinitionWithOptions {
+        definition: PropertyDefinition {
+            id: placeholder.definition.id,
+            owner: placeholder.definition.owner.clone(),
+            display_name: placeholder.definition.display_name.clone(),
+            data_type: target.definition.data_type,
+            is_multi_select: target.definition.is_multi_select,
+            specific_entity_type: target.definition.specific_entity_type,
+            created_at: placeholder.definition.created_at,
+            updated_at: placeholder.definition.updated_at,
+            is_system: false,
+            is_metadata: false,
+        },
+        property_options: target
+            .property_options
+            .iter()
+            .map(|option| PropertyOption {
+                property_definition_id: placeholder.definition.id,
+                ..option.clone()
+            })
+            .collect(),
+    }
+}
+
+/// Neutral placeholder definition returned when an entity-property column's
+/// target is restricted or deleted, leaking nothing of the private definition.
+pub fn redacted_entity_property_definition(
+    placeholder: &PropertyDefinitionWithOptions,
+) -> PropertyDefinitionWithOptions {
+    use properties_types::service::property_definition::PropertyDefinition;
+    PropertyDefinitionWithOptions {
+        definition: PropertyDefinition {
+            id: placeholder.definition.id,
+            owner: placeholder.definition.owner.clone(),
+            display_name: placeholder.definition.display_name.clone(),
+            data_type: DataType::String,
+            is_multi_select: false,
+            specific_entity_type: None,
+            created_at: placeholder.definition.created_at,
+            updated_at: placeholder.definition.updated_at,
+            is_system: false,
+            is_metadata: false,
+        },
+        property_options: Vec::new(),
     }
 }
 
@@ -162,6 +245,7 @@ pub fn storage_schema_columns(columns: &[ColumnEntry]) -> Vec<SchemaColumn> {
                     .map(|(id, _)| id)
                     .collect(),
             )
+            .with_read_only(column.column.is_entity_property())
         })
         .collect()
 }
@@ -193,6 +277,7 @@ pub fn engine_table(entry: &StorageTable, database: &str) -> database_sql_engine
                         .collect(),
                 ),
                 formula: column.column.formula().cloned(),
+                read_only: column.column.is_entity_property(),
             })
             .collect(),
     }
@@ -204,6 +289,103 @@ pub fn build_entries(
     tables: &[Table],
     columns: &[Column],
     definitions: &HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions>,
+    views: &[DatabaseView],
+    grants: &HashMap<DatabaseId, AccessLevel>,
+) -> Vec<TableEntry> {
+    build_entries_with_entity_properties(
+        databases,
+        tables,
+        columns,
+        definitions,
+        &HashMap::new(),
+        &std::collections::HashSet::new(),
+        views,
+        grants,
+    )
+}
+
+/// Resolve one table's columns, hydrating any entity-property columns against
+/// live target definitions visible to the viewer (or degrading neutrally when
+/// restricted, deleted, or read without a viewer).
+pub(crate) fn resolve_table_columns(
+    table_columns: &[&Column],
+    definitions: &HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions>,
+    target_definitions: &HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions>,
+    visible_target_ids: &std::collections::HashSet<PropertyDefinitionId>,
+    writable: bool,
+) -> Vec<ColumnEntry> {
+    table_columns
+        .iter()
+        .filter_map(|column| {
+            let placeholder = definitions.get(&column.property_definition_id)?;
+            if let Some((source_column_id, target)) = column.entity_property() {
+                let databases_types::EntityPropertyTarget::Property { property_id } = target;
+                let target_id = property_id.into_uuid();
+                let source_entity_type = table_columns
+                    .iter()
+                    .find(|other| other.id == source_column_id)
+                    .and_then(|source| definitions.get(&source.property_definition_id))
+                    .and_then(|def| def.definition.specific_entity_type)
+                    .filter(|entity_type| {
+                        crate::models::EntityPropertySourceKind::from_entity_type(*entity_type)
+                            .is_some()
+                    });
+                let (definition, status, target_name) = match target_definitions.get(&target_id) {
+                    None => (
+                        redacted_entity_property_definition(placeholder),
+                        EntityPropertyTargetStatus::Deleted,
+                        None,
+                    ),
+                    Some(target_def)
+                        if visible_target_ids.contains(&target_id)
+                            && source_entity_type.is_some_and(|entity_type| {
+                                is_entity_property_target_applicable(
+                                    &target_def.definition,
+                                    entity_type,
+                                )
+                            }) =>
+                    {
+                        (
+                            hydrate_entity_property_definition(placeholder, target_def),
+                            EntityPropertyTargetStatus::Available,
+                            Some(target_def.definition.display_name.clone()),
+                        )
+                    }
+                    Some(_) => (
+                        redacted_entity_property_definition(placeholder),
+                        EntityPropertyTargetStatus::Restricted,
+                        None,
+                    ),
+                };
+                return Some(ColumnEntry {
+                    column: (*column).clone(),
+                    definition,
+                    writable: false,
+                    entity_property_status: Some(status),
+                    entity_property_target_name: target_name,
+                });
+            }
+            Some(ColumnEntry {
+                column: (*column).clone(),
+                definition: placeholder.clone(),
+                writable,
+                entity_property_status: None,
+                entity_property_target_name: None,
+            })
+        })
+        .collect()
+}
+
+/// Assemble the viewer's entries, hydrating any entity-property columns against
+/// live target definitions visible to the viewer.
+#[allow(clippy::too_many_arguments)]
+pub fn build_entries_with_entity_properties(
+    databases: &[Database],
+    tables: &[Table],
+    columns: &[Column],
+    definitions: &HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions>,
+    target_definitions: &HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions>,
+    visible_target_ids: &std::collections::HashSet<PropertyDefinitionId>,
     views: &[DatabaseView],
     grants: &HashMap<DatabaseId, AccessLevel>,
 ) -> Vec<TableEntry> {
@@ -224,19 +406,17 @@ pub fn build_entries(
             let grant = *grants.get(&table.database_id)?;
             let database = *databases_by_id.get(&table.database_id)?;
             let writable = grant_writes(grant);
-            let columns = columns_by_table
+            let table_columns = columns_by_table
                 .get(&table.id)
-                .into_iter()
-                .flatten()
-                .filter_map(|column| {
-                    let definition = definitions.get(&column.property_definition_id)?.clone();
-                    Some(ColumnEntry {
-                        column: (*column).clone(),
-                        definition,
-                        writable,
-                    })
-                })
-                .collect();
+                .map(Vec::as_slice)
+                .unwrap_or(&[]);
+            let columns = resolve_table_columns(
+                table_columns,
+                definitions,
+                target_definitions,
+                visible_target_ids,
+                writable,
+            );
             let mut table_views: Vec<DatabaseView> = views
                 .iter()
                 .filter(|view| view.table_id == table.id)
@@ -352,6 +532,9 @@ pub fn column_kind(
     column: &Column,
     definition: &PropertyDefinitionWithOptions,
 ) -> Option<ColumnKind> {
+    if column.is_entity_property() {
+        return None;
+    }
     if let Some(crate::models::ColumnConfig::Link {
         database_id,
         table_id,
@@ -421,6 +604,10 @@ pub fn storage_schema_image<'a>(
                 definition: column.definition.definition.id,
                 kind: column_kind(&column.column, &column.definition),
                 formula: column.column.formula().cloned(),
+                entity_property: column
+                    .column
+                    .entity_property()
+                    .map(|(source, target)| (source, target.clone())),
                 options: options
                     .into_iter()
                     .map(|option| OptionImage {

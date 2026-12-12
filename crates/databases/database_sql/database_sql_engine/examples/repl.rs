@@ -59,6 +59,7 @@ fn catalog() -> Catalog {
                     name: "name".into(),
                     kind: ColumnKind::Text,
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: AMOUNT,
@@ -66,6 +67,7 @@ fn catalog() -> Catalog {
                     name: "amount".into(),
                     kind: ColumnKind::Number,
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: STAGE,
@@ -89,6 +91,7 @@ fn catalog() -> Catalog {
                         ],
                     },
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: CLOSED_AT,
@@ -96,6 +99,7 @@ fn catalog() -> Catalog {
                     name: "closed at".into(),
                     kind: ColumnKind::Date,
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: OWNER,
@@ -106,6 +110,7 @@ fn catalog() -> Catalog {
                         target: EntityKind::User,
                     },
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: TAGS,
@@ -125,6 +130,7 @@ fn catalog() -> Catalog {
                         ],
                     },
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: DONE,
@@ -132,6 +138,7 @@ fn catalog() -> Catalog {
                     name: "done".into(),
                     kind: ColumnKind::Boolean,
                     formula: None,
+                    read_only: false,
                 },
             ],
             source: TableSource::Database,

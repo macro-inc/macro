@@ -1,4 +1,4 @@
-import { type Component, createContext, useContext } from 'solid-js';
+import { type Component, createContext, type JSX, useContext } from 'solid-js';
 import type { ColumnTypeMenuProps } from '../components/column-type-menu';
 import type { DatabaseViewColumn } from '../core/database-view';
 
@@ -10,6 +10,8 @@ export type ColumnMenuAction = {
   disabled?: boolean;
   /** A field the action shows, focused inside the tap so a phone raises its keyboard. */
   focuses?: string;
+  /** Opens an in-sheet editor page inside a touch drawer instead of closing the drawer. */
+  sheetPage?: 'entity-property-edit';
   run: () => void;
 };
 
@@ -23,6 +25,16 @@ export type ColumnMenuProps = {
   pending: boolean;
   /** Changing the type, when the viewer may. */
   types?: ColumnTypeMenuProps;
+  /** Subtle source link shown under the column name (e.g. `Spec Doc → Role`). */
+  subtitle?: string;
+  /** Warning shown when the column's source property is deleted or restricted. */
+  warning?: string;
+  /** Renders the 2-step entity-property picker inside the touch drawer. */
+  renderEntityPropertyEditor?: (
+    mode: 'create' | 'edit',
+    onBack: () => void,
+    onClose: () => void
+  ) => JSX.Element;
   /** The menu has closed; preventing the event keeps focus where the action put it. */
   onClosed: (event: Event) => void;
 };

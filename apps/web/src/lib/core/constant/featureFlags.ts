@@ -180,6 +180,15 @@ export const showDatabaseSql = defineFlag({
  */
 export const PROD_MODE_ENV = import.meta.env.MODE === 'production';
 
+/**
+ * Entity property columns in databases: live read-only columns projecting a
+ * property from an entity referenced by another column on the same table.
+ */
+export const enableEntityPropertyColumns = defineFlag({
+  env: 'ENABLE_ENTITY_PROPERTY_COLUMNS',
+  default: DEV_MODE_ENV || LOCAL_ONLY,
+});
+
 /** Controls appearance editing only; saved icons and colors remain visible. */
 export const enableEntityAppearance = defineFlag({
   key: 'enable-entity-appearance',

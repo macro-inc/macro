@@ -1,11 +1,13 @@
 import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { triggerFocusNewElement } from '@core/directive/focusInput';
+import ArrowBendDownRightIcon from '@icon/system/regular/arrow-bend-down-right.svg';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import DatabaseIcon from '@icon/system/regular/database.svg';
 import FunctionIcon from '@icon/system/regular/function.svg';
+import WarningCircleIcon from '@icon/system/regular/warning-circle.svg';
 import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
@@ -13,8 +15,10 @@ import {
   createUniqueId,
   For,
   type JSX,
+  Match,
   on,
   Show,
+  Switch,
 } from 'solid-js';
 import {
   type ColumnTypeMenuProps,
@@ -34,8 +38,14 @@ import {
  * list of types in the same sheet, with Back, where a phone has no room for
  * a submenu beside the menu.
  */
+type DrawerPage =
+  | 'actions'
+  | 'types'
+  | 'entity-property-create'
+  | 'entity-property-edit';
+
 export function ColumnMenuDrawer(props: ColumnMenuProps) {
-  const [page, setPage] = createSignal<'actions' | 'types'>('actions');
+  const [page, setPage] = createSignal<DrawerPage>('actions');
   // The header closes this sheet itself once a type is chosen, so the page
   // follows `open`: every opening starts on the actions.
   createEffect(
@@ -67,12 +77,29 @@ export function ColumnMenuDrawer(props: ColumnMenuProps) {
         <MobileDrawer.Overlay />
         <MobileDrawer.Content aria-label={`${props.column.name} column`}>
           <MobileDrawer.Handle />
-          <p class="shrink-0 px-4 pb-4 text-sm font-medium break-words text-ink-muted">
-            {props.column.name}
-          </p>
+          <div class="shrink-0 px-4 pb-4">
+            <p class="text-sm font-medium break-words text-ink-muted">
+              {props.column.name}
+            </p>
+            <Show when={props.subtitle}>
+              {(subtitle) => (
+                <p class="mt-0.5 flex items-center gap-1 text-xs text-ink-placeholder">
+                  <ArrowBendDownRightIcon class="size-3 shrink-0" />
+                  <span class="truncate">{subtitle()}</span>
+                </p>
+              )}
+            </Show>
+            <Show when={props.warning}>
+              {(warning) => (
+                <p class="mt-1.5 flex items-start gap-1.5 rounded-md bg-failure-ink/10 px-2.5 py-1.5 text-xs text-failure-ink">
+                  <WarningCircleIcon class="mt-0.5 size-3.5 shrink-0" />
+                  <span>{warning()}</span>
+                </p>
+              )}
+            </Show>
+          </div>
           <MobileDrawer.ScrollBody>
-            <Show
-              when={page() === 'types' && props.types}
+            <Switch
               fallback={
                 <For each={['edit', 'view', 'delete']}>
                   {(group) => (
@@ -99,6 +126,13 @@ export function ColumnMenuDrawer(props: ColumnMenuProps) {
                                   : undefined
                               }
                               onClick={() => {
+                                if (
+                                  action.sheetPage &&
+                                  props.renderEntityPropertyEditor
+                                ) {
+                                  setPage(action.sheetPage);
+                                  return;
+                                }
                                 if (action.focuses)
                                   triggerFocusNewElement(action.focuses, {
                                     touchOnly: true,
@@ -127,15 +161,58 @@ export function ColumnMenuDrawer(props: ColumnMenuProps) {
                 </For>
               }
             >
-              {(types) => (
-                <ColumnTypePage
-                  types={types()}
-                  labelId={typeLabelId}
-                  onBack={() => setPage('actions')}
-                  onKeep={() => props.onOpenChange(false)}
-                />
-              )}
-            </Show>
+              <Match
+                when={
+                  page() === 'types' && props.types ? props.types : undefined
+                }
+              >
+                {(types) => (
+                  <ColumnTypePage
+                    types={types()}
+                    labelId={typeLabelId}
+                    onBack={() => setPage('actions')}
+                    onKeep={() => props.onOpenChange(false)}
+                    onOpenEntityProperty={
+                      props.renderEntityPropertyEditor
+                        ? () => setPage('entity-property-create')
+                        : undefined
+                    }
+                  />
+                )}
+              </Match>
+              <Match
+                when={
+                  page() === 'entity-property-create' &&
+                  props.renderEntityPropertyEditor
+                    ? props.renderEntityPropertyEditor
+                    : undefined
+                }
+              >
+                {(render) =>
+                  render()(
+                    'create',
+                    () => setPage('types'),
+                    () => props.onOpenChange(false)
+                  )
+                }
+              </Match>
+              <Match
+                when={
+                  page() === 'entity-property-edit' &&
+                  props.renderEntityPropertyEditor
+                    ? props.renderEntityPropertyEditor
+                    : undefined
+                }
+              >
+                {(render) =>
+                  render()(
+                    'edit',
+                    () => setPage('actions'),
+                    () => props.onOpenChange(false)
+                  )
+                }
+              </Match>
+            </Switch>
           </MobileDrawer.ScrollBody>
         </MobileDrawer.Content>
       </MobileDrawer.Portal>
@@ -185,6 +262,7 @@ function ColumnTypePage(props: {
   onBack: () => void;
   /** The column's own type was chosen: nothing changes. */
   onKeep: () => void;
+  onOpenEntityProperty?: () => void;
 }) {
   const choices = createColumnTypeChoices(props.types, () => true);
   const relationRow = (table: DatabaseRelationTable) => {
@@ -250,6 +328,32 @@ function ColumnTypePage(props: {
               >
                 <FunctionIcon class="size-4 shrink-0 text-ink-muted" />
                 Formula
+              </MobileDrawer.Item>
+            )}
+          </Show>
+          <Show when={props.types.onEntityProperty}>
+            {(onEntityProperty) => (
+              <MobileDrawer.Item
+                type="button"
+                disabled={
+                  choices.protectedType() ||
+                  !props.types.hasEntityPropertySource
+                }
+                onClick={() => {
+                  if (props.onOpenEntityProperty) props.onOpenEntityProperty();
+                  else onEntityProperty()();
+                }}
+              >
+                <ArrowBendDownRightIcon class="size-4 shrink-0 text-ink-muted" />
+                <span class="flex min-w-0 flex-1 flex-col text-left">
+                  <span class="truncate">Entity property</span>
+                  <Show when={!props.types.hasEntityPropertySource}>
+                    <span class="text-xs text-ink-muted">
+                      Add a Documents, Tasks, Projects, Companies, or Contacts
+                      column first
+                    </span>
+                  </Show>
+                </span>
               </MobileDrawer.Item>
             )}
           </Show>

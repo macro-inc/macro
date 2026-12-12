@@ -37,6 +37,7 @@ fn orders(price_kind: ColumnKind) -> Table {
         name: name.into(),
         kind,
         formula,
+        read_only: false,
     };
     Table {
         id: TableId::from_uuid(Uuid::from_u128(50)),

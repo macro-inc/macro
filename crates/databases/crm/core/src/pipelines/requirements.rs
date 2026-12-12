@@ -58,6 +58,7 @@ pub(super) fn validate_rule(
             || !seen.insert(*id)
             || !column.writable
             || column.column.formula().is_some()
+            || column.column.is_entity_property()
             || column.column.is_relation()
         {
             return Err(PipelineError::Invalid(
@@ -76,7 +77,7 @@ impl<R: PipelineRepo, D: DatabaseStorageService, A, S> PipelineServiceImpl<R, D,
     ) -> Result<TableDetail, PipelineError> {
         let mut table = self
             .databases
-            .storage_tables(pipeline.database_id)
+            .storage_tables(pipeline.database_id, None)
             .await?
             .into_iter()
             .find(|table| table.table.id == pipeline.table_id)
@@ -395,7 +396,9 @@ fn validate_batch(
                         }
                     }
                 }
-                ColumnChange::ChangeType { .. } | ColumnChange::SetFormula { .. }
+                ColumnChange::ChangeType { .. }
+                | ColumnChange::SetFormula { .. }
+                | ColumnChange::SetEntityProperty { .. }
                     if rules.iter().any(|r| {
                         r.stage_column_id == *column || r.required_column_ids.contains(column)
                     }) =>

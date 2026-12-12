@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                doc.id AS \"id!\",\n                (dst.sub_type = 'task') AS \"is_task\"\n            FROM \"Document\" doc\n            LEFT JOIN document_sub_type dst ON dst.document_id = doc.id\n            WHERE doc.id = ANY($1::text[])\n              AND doc.\"deletedAt\" IS NULL\n              AND (\n                  EXISTS (\n                      SELECT 1\n                      FROM entity_access ea\n                      WHERE ea.entity_id = (\n                          CASE\n                              WHEN doc.id ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'\n                              THEN doc.id::uuid\n                          END\n                      )\n                        AND ea.entity_type = 'document'\n                        AND ea.source_id = ANY($2::text[])\n                  )\n                  OR EXISTS (\n                      SELECT 1\n                      FROM \"DocumentPermission\" dp\n                      JOIN \"SharePermission\" sp ON sp.id = dp.\"sharePermissionId\"\n                      WHERE dp.\"documentId\" = doc.id\n                        AND document_id_is_guessable(doc.id, doc.owner) IS NOT TRUE\n                        AND sp.\"linkShareAccessLevel\" IS NOT NULL\n                        AND sp.\"linkShare\" = 'TEAM'\n                        AND EXISTS (\n                            SELECT 1\n                            FROM owner_team(doc.owner) ot\n                            WHERE ot.team_id::text = ANY($2::text[])\n                        )\n                  )\n              )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "is_task",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "cd6a56c367b05b9b0500763fbff940f8c01bc840efe1342f709d53009a3d8787"
+}

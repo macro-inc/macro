@@ -693,3 +693,50 @@ fn a_row_position_condition_never_pushes_down() {
         vec![NAME, crate::resolve::row_position_key(DEALS)]
     );
 }
+
+#[test]
+fn a_read_only_column_never_pushes_filters_or_groups_to_soup() {
+    let mut cat = catalog();
+    let deals = cat
+        .tables
+        .iter_mut()
+        .find(|table| table.id == DEALS)
+        .unwrap();
+    deals
+        .columns
+        .iter_mut()
+        .find(|col| col.id == STAGE)
+        .unwrap()
+        .read_only = true;
+
+    let stmt = crate::parse::parse("SELECT name FROM crm.deals WHERE stage = 'Won'").unwrap();
+    let crate::resolve::Query::Select(query) = crate::resolve::resolve(&cat, stmt).unwrap() else {
+        panic!("expected SELECT");
+    };
+    let plan = split(&cat, query);
+    assert_eq!(
+        plan.relations[0].query,
+        GqlQuery::Soup {
+            table: DEALS,
+            property_filter: None,
+            key_hint: None,
+        }
+    );
+    assert!(plan.residual.is_some());
+    assert_eq!(plan.relations[0].needs, vec![NAME, STAGE]);
+
+    let stmt = crate::parse::parse("SELECT stage, COUNT(*) FROM crm.deals GROUP BY stage").unwrap();
+    let crate::resolve::Query::Select(query) = crate::resolve::resolve(&cat, stmt).unwrap() else {
+        panic!("expected SELECT");
+    };
+    let grouped_plan = split(&cat, query);
+    assert_eq!(
+        grouped_plan.relations[0].query,
+        GqlQuery::Soup {
+            table: DEALS,
+            property_filter: None,
+            key_hint: None,
+        }
+    );
+    assert_eq!(grouped_plan.relations[0].needs, vec![STAGE]);
+}

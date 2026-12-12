@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ct.id AS \"id!\"\n            FROM crm_contacts ct\n            JOIN team_user tu\n              ON tu.team_id = ct.team_id\n             AND tu.user_id = $1\n            LEFT JOIN crm_companies co ON co.id = ct.company_id\n            WHERE ct.id = ANY($2::uuid[])\n              AND (tu.crm_access OR tu.team_role <> 'member')\n              AND (NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member')\n              AND (ct.visibility = 'team' OR ct.user_id = $1)\n              AND (\n                  ct.company_id IS NULL\n                  OR (co.team_id = ct.team_id AND (co.visibility = 'team' OR co.user_id = $1))\n              )\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "60f7896c41df1792441f8d573af29f773e4e6c9e69741b553f5afee206ab0d1d"
+}

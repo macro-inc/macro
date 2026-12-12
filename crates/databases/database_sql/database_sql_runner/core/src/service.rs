@@ -26,7 +26,7 @@ use soup_core::ports::SoupService;
 use crate::catalog::ViewerCatalog;
 use crate::ops_sink::{ReceiptOpsSink, ReceiptWriteError};
 use crate::outcome::{SqlOutcome, shape};
-use crate::row_source::{SoupRowSource, SoupSourceError};
+use crate::row_source::{RowPropertyHydrator, SoupRowSource, SoupSourceError};
 use crate::view_only::ViewOnlyAccess;
 
 /// SQL over the databases a viewer can reach. Reads go through Soup and the
@@ -36,6 +36,7 @@ pub struct DatabasesSql<Databases, Access, Soup, Contacts> {
     entity_access: Arc<Access>,
     soup: Arc<Soup>,
     contacts: Arc<Contacts>,
+    entity_property_hydrator: Option<Arc<dyn RowPropertyHydrator>>,
     read_only: bool,
 }
 
@@ -46,6 +47,7 @@ impl<Databases, Access, Soup, Contacts> Clone for DatabasesSql<Databases, Access
             entity_access: self.entity_access.clone(),
             soup: self.soup.clone(),
             contacts: self.contacts.clone(),
+            entity_property_hydrator: self.entity_property_hydrator.clone(),
             read_only: self.read_only,
         }
     }
@@ -209,8 +211,15 @@ where
             entity_access,
             soup,
             contacts,
+            entity_property_hydrator: None,
             read_only: false,
         }
+    }
+
+    /// Attach a live entity-property column hydrator for interactive SQL reads.
+    pub fn with_entity_property_hydrator(mut self, hydrator: Arc<dyn RowPropertyHydrator>) -> Self {
+        self.entity_property_hydrator = Some(hydrator);
+        self
     }
 
     /// The same SQL over access capped at view: it reads what the viewer can
@@ -222,6 +231,7 @@ where
             read_only: true,
             soup: self.soup.clone(),
             contacts: self.contacts.clone(),
+            entity_property_hydrator: self.entity_property_hydrator.clone(),
         }
     }
 
@@ -336,6 +346,7 @@ where
             contacts: self.contacts.as_ref(),
             viewer: &viewer.user_id,
             catalog: catalog.catalog(),
+            entity_property_hydrator: self.entity_property_hydrator.as_deref(),
         };
         let sink = ReceiptOpsSink {
             databases: self.databases.as_ref(),

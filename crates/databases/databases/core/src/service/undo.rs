@@ -42,8 +42,9 @@ where
                 .map_err(repository_error)?
                 .ok_or(DatabaseError::NotFound)?;
             let grant = receipt_grant(&receipt, AccessLevel::Edit);
+            let scope = DefinitionScope::from_viewer(&viewer);
             let entries = self
-                .entries_for(&HashMap::from([(database_id, grant)]))
+                .entries_for(&HashMap::from([(database_id, grant)]), &scope)
                 .await?;
             if !entries
                 .iter()
@@ -126,6 +127,38 @@ where
                 {
                     return Ok(UndoOutcome::Refused {
                         reason: journal::UndoRefusal::AlreadyBack,
+                        by: None,
+                    });
+                }
+                Err(DatabaseError::InvalidOp(refusal))
+                    if batch.ops.get(refusal.op).is_some_and(|op| {
+                        matches!(
+                            op,
+                            DatabaseOp::Column {
+                                change: databases_types::ColumnChange::SetEntityProperty { .. }
+                                    | databases_types::ColumnChange::Create {
+                                        definition: databases_types::NewColumn::EntityProperty {
+                                            ..
+                                        },
+                                        ..
+                                    },
+                                ..
+                            }
+                        ) || matches!(
+                            op,
+                            DatabaseOp::Column {
+                                column,
+                                change: databases_types::ColumnChange::Create { .. },
+                                ..
+                            } if restoration
+                                .columns
+                                .get(column)
+                                .is_some_and(|restored| restored.entity_property.is_some())
+                        )
+                    }) =>
+                {
+                    return Ok(UndoOutcome::Refused {
+                        reason: journal::UndoRefusal::ChangedSince,
                         by: None,
                     });
                 }

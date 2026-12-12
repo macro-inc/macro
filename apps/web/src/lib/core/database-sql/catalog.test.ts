@@ -266,4 +266,54 @@ describe('databaseSqlSchema', () => {
     });
     expect(fixture.scope).toBe(CRM);
   });
+
+  it('marks entity-property columns readOnly so SQL writes and Soup pushdown stay blocked', () => {
+    const projectedColId = id('c0c099');
+    const placeholderDefId = id('de0099');
+    const targetPropId = id('de0100');
+    const withEntityProperty: DatabaseDetail = {
+      ...crm,
+      tables: [
+        {
+          ...crm.tables[0],
+          columns: [
+            ...crm.tables[0].columns,
+            {
+              shared_outside_database: false,
+              entity_property_status: 'available',
+              column: {
+                id: projectedColId,
+                table_id: DEALS,
+                property_definition_id: placeholderDefId,
+                position: 'e',
+                config: {
+                  kind: 'entity_property',
+                  source_column_id: CONTACT_COLUMN,
+                  target: { kind: 'property', propertyId: targetPropId },
+                },
+                display_name: 'Contact Role',
+                infer_type: false,
+              },
+              sql_name: '"Contact Role"',
+              definition: {
+                definition: definition(
+                  placeholderDefId,
+                  'Role',
+                  'SELECT_STRING'
+                ),
+                property_options: [],
+              },
+              writable: false,
+            },
+          ],
+        },
+      ],
+    };
+
+    const schema = databaseSqlSchema([withEntityProperty]);
+    const projected = schema.databases[0].tables[0].columns.find(
+      (column) => column.id === projectedColId
+    );
+    expect(projected?.readOnly).toBe(true);
+  });
 });

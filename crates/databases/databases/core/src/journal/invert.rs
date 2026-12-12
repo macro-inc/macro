@@ -239,6 +239,26 @@ impl Inverter<'_> {
                     change: ColumnChange::SetFormula { formula },
                 });
             }
+            ColumnChange::SetEntityProperty { .. } => {
+                if later.iter().any(|step| !matches!(step.write, Write::Unchanged { .. }) && matches!(step.op, DatabaseOp::Column { column: named, change: ColumnChange::SetEntityProperty { .. }, .. } if *named == column)) {
+                    return;
+                }
+                let Some((source_column, target)) = image.and_then(|image| image.entity_property)
+                else {
+                    return;
+                };
+                self.push(DatabaseOp::Column {
+                    table,
+                    column,
+                    change: ColumnChange::SetEntityProperty {
+                        source_column,
+                        target,
+                    },
+                });
+                if let Write::ReplaceColumn { views, .. } = write {
+                    self.restore_views(table, views);
+                }
+            }
             ColumnChange::ChangeType { .. } => {
                 let Some(image) = image else { return };
                 let Some(kind) = image.kind else { return };
@@ -262,6 +282,7 @@ impl Inverter<'_> {
                         infer_type: image.infer_type,
                         nullable: image.nullable,
                         formula: image.formula.clone(),
+                        entity_property: image.entity_property.clone(),
                     },
                 );
                 self.push(DatabaseOp::Column {

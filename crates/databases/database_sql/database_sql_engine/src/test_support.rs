@@ -52,6 +52,7 @@ pub fn catalog() -> Catalog {
                         name: "name".into(),
                         kind: ColumnKind::Text,
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: AMOUNT,
@@ -59,6 +60,7 @@ pub fn catalog() -> Catalog {
                         name: "amount".into(),
                         kind: ColumnKind::Number,
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: STAGE,
@@ -78,6 +80,7 @@ pub fn catalog() -> Catalog {
                             ],
                         },
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: CLOSED_AT,
@@ -85,6 +88,7 @@ pub fn catalog() -> Catalog {
                         name: "closed at".into(),
                         kind: ColumnKind::Date,
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: OWNER,
@@ -95,6 +99,7 @@ pub fn catalog() -> Catalog {
                             target: EntityKind::User,
                         },
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: TAGS,
@@ -108,6 +113,7 @@ pub fn catalog() -> Catalog {
                             }],
                         },
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: DONE,
@@ -115,6 +121,7 @@ pub fn catalog() -> Catalog {
                         name: "done".into(),
                         kind: ColumnKind::Boolean,
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: WEBSITE,
@@ -122,6 +129,7 @@ pub fn catalog() -> Catalog {
                         name: "website".into(),
                         kind: ColumnKind::Link,
                         formula: None,
+                        read_only: false,
                     },
                 ],
                 source: TableSource::Database,
@@ -137,6 +145,7 @@ pub fn catalog() -> Catalog {
                     name: "name".into(),
                     kind: ColumnKind::Text,
                     formula: None,
+                    read_only: false,
                 }],
                 source: TableSource::Database,
             },
@@ -160,6 +169,7 @@ pub fn catalog() -> Catalog {
                         name: "title".into(),
                         kind: ColumnKind::Text,
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: PRIORITY,
@@ -179,6 +189,7 @@ pub fn catalog() -> Catalog {
                             ],
                         },
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: ASSIGNEES,
@@ -189,6 +200,7 @@ pub fn catalog() -> Catalog {
                             target: EntityKind::User,
                         },
                         formula: None,
+                        read_only: false,
                     },
                     Column {
                         id: DEAL,
@@ -199,6 +211,7 @@ pub fn catalog() -> Catalog {
                             target: EntityKind::Row,
                         },
                         formula: None,
+                        read_only: false,
                     },
                 ],
                 source: TableSource::Database,
@@ -254,6 +267,7 @@ pub fn issues_catalog() -> Catalog {
                     name: "summary".into(),
                     kind: ColumnKind::Text,
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: POINTS,
@@ -261,6 +275,7 @@ pub fn issues_catalog() -> Catalog {
                     name: "points".into(),
                     kind: ColumnKind::Number,
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: STATUS,
@@ -284,6 +299,7 @@ pub fn issues_catalog() -> Catalog {
                         ],
                     },
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: DUE,
@@ -291,6 +307,7 @@ pub fn issues_catalog() -> Catalog {
                     name: "due date".into(),
                     kind: ColumnKind::Date,
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: BLOCKED,
@@ -298,6 +315,7 @@ pub fn issues_catalog() -> Catalog {
                     name: "blocked".into(),
                     kind: ColumnKind::Boolean,
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: LABELS,
@@ -317,6 +335,7 @@ pub fn issues_catalog() -> Catalog {
                         ],
                     },
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: ASSIGNEE,
@@ -327,6 +346,7 @@ pub fn issues_catalog() -> Catalog {
                         target: EntityKind::User,
                     },
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: REVIEWERS,
@@ -337,6 +357,7 @@ pub fn issues_catalog() -> Catalog {
                         target: EntityKind::User,
                     },
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: SPEC,
@@ -344,6 +365,7 @@ pub fn issues_catalog() -> Catalog {
                     name: "\"spec\" link".into(),
                     kind: ColumnKind::Link,
                     formula: None,
+                    read_only: false,
                 },
                 Column {
                     id: PARENT,
@@ -354,6 +376,7 @@ pub fn issues_catalog() -> Catalog {
                         target: EntityKind::Row,
                     },
                     formula: None,
+                    read_only: false,
                 },
             ],
             source: TableSource::Database,

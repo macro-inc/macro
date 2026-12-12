@@ -12,9 +12,10 @@ use databases_types::views::{
 };
 use databases_types::{
     CellValue, CellWrite, ColumnChange, ColumnId, ColumnKind, ColumnResult, DatabaseId, DatabaseOp,
-    EntityKind, EntityRef, Formula, NewColumn, NewOption, OpResult, Operator, OptionId, OptionRef,
-    PropertyId, RowChange, RowChanges, RowId, RowsChange, RowsResult, TableChange, TableId,
-    TableResult, TableVersion, VersionedTable, ViewChange, ViewId, ViewResult,
+    EntityKind, EntityPropertyTarget, EntityRef, Formula, NewColumn, NewOption, OpResult, Operator,
+    OptionId, OptionRef, PropertyId, RowChange, RowChanges, RowId, RowsChange, RowsResult,
+    TableChange, TableId, TableResult, TableVersion, VersionedTable, ViewChange, ViewId,
+    ViewResult,
 };
 use serde_json::{Map, Value};
 use utoipa::OpenApi;
@@ -216,8 +217,24 @@ fn ops() -> Vec<DatabaseOp> {
             },
             after: Some(NAME),
         }),
+        column(ColumnChange::Create {
+            definition: NewColumn::EntityProperty {
+                name: "Role".into(),
+                source_column: NAME,
+                target: EntityPropertyTarget::Property {
+                    property_id: PROPERTY,
+                },
+            },
+            after: Some(NAME),
+        }),
         column(ColumnChange::SetFormula {
             formula: every_formula(),
+        }),
+        column(ColumnChange::SetEntityProperty {
+            source_column: NAME,
+            target: EntityPropertyTarget::Property {
+                property_id: PROPERTY,
+            },
         }),
         column(ColumnChange::Rename {
             name: "Title".into(),
@@ -429,6 +446,7 @@ fn results() -> Vec<OpResult> {
         column(ColumnResult::OptionUpdated),
         column(ColumnResult::OptionDeleted),
         column(ColumnResult::FormulaSet),
+        column(ColumnResult::EntityPropertySet),
         rows(RowsResult::Inserted { rows: vec![ROW] }),
         rows(RowsResult::Updated { affected: 1 }),
         rows(RowsResult::Deleted { affected: 2 }),

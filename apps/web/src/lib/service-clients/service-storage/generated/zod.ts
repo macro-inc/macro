@@ -20256,6 +20256,38 @@ export const ApplyCrmPipelineOpsBody = zod
                               .describe(
                                 "An existing property, a person's, a team's or a system one, bound\ninto the table under its own name."
                               ),
+                            zod
+                              .object({
+                                name: zod
+                                  .string()
+                                  .describe(
+                                    "The column's name, unique within the table ignoring case."
+                                  ),
+                                source: zod.enum(['entity_property']),
+                                sourceColumn: zod
+                                  .uuid()
+                                  .describe(
+                                    'Another column placement on the same table (a single-valued stored Entity column).'
+                                  ),
+                                target: zod
+                                  .object({
+                                    kind: zod.enum(['property']),
+                                    propertyId: zod
+                                      .uuid()
+                                      .describe(
+                                        'The target property definition id.'
+                                      ),
+                                  })
+                                  .describe(
+                                    'A real `property_definitions` row (custom or system property).'
+                                  )
+                                  .describe(
+                                    'Which property on the referenced entity to project.'
+                                  ),
+                              })
+                              .describe(
+                                'A live column projecting a property from the entity referenced by\n`source_column` on the same table.'
+                              ),
                           ])
                           .describe('What the column holds.'),
                         kind: zod.enum(['create']),
@@ -20504,6 +20536,31 @@ export const ApplyCrmPipelineOpsBody = zod
                       })
                       .describe(
                         'Give a derived column a new formula. Its cells follow at once: it\nstores none.'
+                      ),
+                    zod
+                      .object({
+                        kind: zod.enum(['set_entity_property']),
+                        sourceColumn: zod
+                          .uuid()
+                          .describe(
+                            'Another column placement on the same table (a single-valued stored Entity column).'
+                          ),
+                        target: zod
+                          .object({
+                            kind: zod.enum(['property']),
+                            propertyId: zod
+                              .uuid()
+                              .describe('The target property definition id.'),
+                          })
+                          .describe(
+                            'A real `property_definitions` row (custom or system property).'
+                          )
+                          .describe(
+                            'Which property on the referenced entity to project.'
+                          ),
+                      })
+                      .describe(
+                        'Retarget an entity-property column to a different source entity column\nor target property.'
                       ),
                     zod
                       .object({
@@ -22292,6 +22349,11 @@ export const ApplyCrmPipelineOpsResponse = zod
                         kind: zod.enum(['formula_set']),
                       })
                       .describe('Its formula changed.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['entity_property_set']),
+                      })
+                      .describe('Its entity-property target changed.'),
                   ])
                   .describe('What happened to it.'),
                 column: zod.uuid().describe('The column.'),
@@ -24335,6 +24397,31 @@ export const GetCrmPipelineTableResponse = zod
                         .describe(
                           'A number shown as a percent: 0.25 displays as 25%.'
                         ),
+                      zod
+                        .object({
+                          kind: zod.enum(['entity_property']),
+                          source_column_id: zod
+                            .uuid()
+                            .describe(
+                              'Another column placement on the same table (a single-valued stored Entity column).'
+                            ),
+                          target: zod
+                            .object({
+                              kind: zod.enum(['property']),
+                              propertyId: zod
+                                .uuid()
+                                .describe('The target property definition id.'),
+                            })
+                            .describe(
+                              'A real `property_definitions` row (custom or system property).'
+                            )
+                            .describe(
+                              'Which property on the referenced entity to project.'
+                            ),
+                        })
+                        .describe(
+                          'A live projection of a property from the entity referenced by `source_column_id`.\nIts placeholder definition holds no stored `DATABASE_ROW` cells.'
+                        ),
                     ])
                     .describe('Column-kind specific configuration.'),
                 ]),
@@ -24565,6 +24652,18 @@ export const GetCrmPipelineTableResponse = zod
                 ),
               })
               .describe('The bound definition (name, type, options).'),
+            entity_property_status: zod
+              .enum(['available', 'restricted', 'deleted'])
+              .optional()
+              .describe(
+                "Live availability of an entity-property column's target property for the viewer."
+              ),
+            entity_property_target_name: zod
+              .string()
+              .optional()
+              .describe(
+                "Live display name of an entity-property column's target property when available to the viewer."
+              ),
             shared_outside_database: zod
               .boolean()
               .describe(
@@ -27055,6 +27154,33 @@ export const GetDatabaseResponse = zod
                                 .describe(
                                   'A number shown as a percent: 0.25 displays as 25%.'
                                 ),
+                              zod
+                                .object({
+                                  kind: zod.enum(['entity_property']),
+                                  source_column_id: zod
+                                    .uuid()
+                                    .describe(
+                                      'Another column placement on the same table (a single-valued stored Entity column).'
+                                    ),
+                                  target: zod
+                                    .object({
+                                      kind: zod.enum(['property']),
+                                      propertyId: zod
+                                        .uuid()
+                                        .describe(
+                                          'The target property definition id.'
+                                        ),
+                                    })
+                                    .describe(
+                                      'A real `property_definitions` row (custom or system property).'
+                                    )
+                                    .describe(
+                                      'Which property on the referenced entity to project.'
+                                    ),
+                                })
+                                .describe(
+                                  'A live projection of a property from the entity referenced by `source_column_id`.\nIts placeholder definition holds no stored `DATABASE_ROW` cells.'
+                                ),
                             ])
                             .describe('Column-kind specific configuration.'),
                         ]),
@@ -27289,6 +27415,18 @@ export const GetDatabaseResponse = zod
                         ),
                       })
                       .describe('The bound definition (name, type, options).'),
+                    entity_property_status: zod
+                      .enum(['available', 'restricted', 'deleted'])
+                      .optional()
+                      .describe(
+                        "Live availability of an entity-property column's target property for the viewer."
+                      ),
+                    entity_property_target_name: zod
+                      .string()
+                      .optional()
+                      .describe(
+                        "Live display name of an entity-property column's target property when available to the viewer."
+                      ),
                     shared_outside_database: zod
                       .boolean()
                       .describe(
@@ -28516,6 +28654,38 @@ export const ApplyDatabaseOpsBody = zod
                               .describe(
                                 "An existing property, a person's, a team's or a system one, bound\ninto the table under its own name."
                               ),
+                            zod
+                              .object({
+                                name: zod
+                                  .string()
+                                  .describe(
+                                    "The column's name, unique within the table ignoring case."
+                                  ),
+                                source: zod.enum(['entity_property']),
+                                sourceColumn: zod
+                                  .uuid()
+                                  .describe(
+                                    'Another column placement on the same table (a single-valued stored Entity column).'
+                                  ),
+                                target: zod
+                                  .object({
+                                    kind: zod.enum(['property']),
+                                    propertyId: zod
+                                      .uuid()
+                                      .describe(
+                                        'The target property definition id.'
+                                      ),
+                                  })
+                                  .describe(
+                                    'A real `property_definitions` row (custom or system property).'
+                                  )
+                                  .describe(
+                                    'Which property on the referenced entity to project.'
+                                  ),
+                              })
+                              .describe(
+                                'A live column projecting a property from the entity referenced by\n`source_column` on the same table.'
+                              ),
                           ])
                           .describe('What the column holds.'),
                         kind: zod.enum(['create']),
@@ -28764,6 +28934,31 @@ export const ApplyDatabaseOpsBody = zod
                       })
                       .describe(
                         'Give a derived column a new formula. Its cells follow at once: it\nstores none.'
+                      ),
+                    zod
+                      .object({
+                        kind: zod.enum(['set_entity_property']),
+                        sourceColumn: zod
+                          .uuid()
+                          .describe(
+                            'Another column placement on the same table (a single-valued stored Entity column).'
+                          ),
+                        target: zod
+                          .object({
+                            kind: zod.enum(['property']),
+                            propertyId: zod
+                              .uuid()
+                              .describe('The target property definition id.'),
+                          })
+                          .describe(
+                            'A real `property_definitions` row (custom or system property).'
+                          )
+                          .describe(
+                            'Which property on the referenced entity to project.'
+                          ),
+                      })
+                      .describe(
+                        'Retarget an entity-property column to a different source entity column\nor target property.'
                       ),
                     zod
                       .object({
@@ -30556,6 +30751,11 @@ export const ApplyDatabaseOpsResponse = zod
                         kind: zod.enum(['formula_set']),
                       })
                       .describe('Its formula changed.'),
+                    zod
+                      .object({
+                        kind: zod.enum(['entity_property_set']),
+                      })
+                      .describe('Its entity-property target changed.'),
                   ])
                   .describe('What happened to it.'),
                 column: zod.uuid().describe('The column.'),
@@ -31811,6 +32011,7 @@ export const GetDatabaseTableChangesResponse = zod
                 'rename',
                 'change_type',
                 'set_formula',
+                'set_entity_property',
                 'delete',
                 'add_options',
                 'update_option',
@@ -32369,6 +32570,31 @@ export const InferDatabaseColumnTypeResponse = zod
                     .describe(
                       'A number shown as a percent: 0.25 displays as 25%.'
                     ),
+                  zod
+                    .object({
+                      kind: zod.enum(['entity_property']),
+                      source_column_id: zod
+                        .uuid()
+                        .describe(
+                          'Another column placement on the same table (a single-valued stored Entity column).'
+                        ),
+                      target: zod
+                        .object({
+                          kind: zod.enum(['property']),
+                          propertyId: zod
+                            .uuid()
+                            .describe('The target property definition id.'),
+                        })
+                        .describe(
+                          'A real `property_definitions` row (custom or system property).'
+                        )
+                        .describe(
+                          'Which property on the referenced entity to project.'
+                        ),
+                    })
+                    .describe(
+                      'A live projection of a property from the entity referenced by `source_column_id`.\nIts placeholder definition holds no stored `DATABASE_ROW` cells.'
+                    ),
                 ])
                 .describe('Column-kind specific configuration.'),
             ]),
@@ -32593,6 +32819,18 @@ export const InferDatabaseColumnTypeResponse = zod
             ),
           })
           .describe('The bound definition (name, type, options).'),
+        entity_property_status: zod
+          .enum(['available', 'restricted', 'deleted'])
+          .optional()
+          .describe(
+            "Live availability of an entity-property column's target property for the viewer."
+          ),
+        entity_property_target_name: zod
+          .string()
+          .optional()
+          .describe(
+            "Live display name of an entity-property column's target property when available to the viewer."
+          ),
         shared_outside_database: zod
           .boolean()
           .describe(

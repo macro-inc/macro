@@ -550,18 +550,23 @@ fn tool_columns(columns: Vec<ColumnDetail>) -> Vec<ToolColumn> {
 
 impl From<ColumnDetail> for ToolColumn {
     fn from(column: ColumnDetail) -> Self {
-        // A derived column's type follows its formula.
-        let (safe_types, checked_types) = match column.column.formula() {
-            Some(_) if column.definition.definition.data_type == DataType::Number => {
-                let other = if column.column.is_percentage() {
-                    databases_types::ColumnKind::Number
-                } else {
-                    databases_types::ColumnKind::Percentage
-                };
-                (vec![other], Vec::new())
+        // A derived column's type follows its formula; an entity-property column
+        // mirrors its target property and cannot be cast or written directly.
+        let (safe_types, checked_types) = if column.column.is_entity_property() {
+            (Vec::new(), Vec::new())
+        } else {
+            match column.column.formula() {
+                Some(_) if column.definition.definition.data_type == DataType::Number => {
+                    let other = if column.column.is_percentage() {
+                        databases_types::ColumnKind::Number
+                    } else {
+                        databases_types::ColumnKind::Percentage
+                    };
+                    (vec![other], Vec::new())
+                }
+                Some(_) => (Vec::new(), Vec::new()),
+                None => cast_targets(&column.column, &column.definition),
             }
-            Some(_) => (Vec::new(), Vec::new()),
-            None => cast_targets(&column.column, &column.definition),
         };
         Self {
             safe_types: safe_types.into_iter().map(SpelledColumnType).collect(),
@@ -575,7 +580,9 @@ impl From<ColumnDetail> for ToolColumn {
             },
             specific_entity_type: column.entity_type(),
             is_multi_select: column.is_multi_valued(),
-            writable: column.writable && column.column.formula().is_none(),
+            writable: column.writable
+                && column.column.formula().is_none()
+                && !column.column.is_entity_property(),
             // The catalog's labels, not the raw option text: duplicates are
             // disambiguated there, and a label that does not round-trip is
             // one SQL rejects.

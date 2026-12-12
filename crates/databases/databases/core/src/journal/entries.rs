@@ -23,7 +23,7 @@ pub fn reads(writes: &Writes) -> Reads {
             .journal
             .schema
             .column(*column)
-            .is_some_and(|image| image.formula.is_some())
+            .is_some_and(|image| image.formula.is_some() || image.entity_property.is_some())
     };
     let mut reads = Reads::default();
     for (op, write) in writes.journal.ops.iter().zip(&writes.writes) {
@@ -437,6 +437,7 @@ fn column_touches(planned: &[Planned<'_>]) -> Vec<ColumnTouch> {
                     ColumnChange::Rename { .. } => ColumnChangeKind::Rename,
                     ColumnChange::ChangeType { .. } => ColumnChangeKind::ChangeType,
                     ColumnChange::SetFormula { .. } => ColumnChangeKind::SetFormula,
+                    ColumnChange::SetEntityProperty { .. } => ColumnChangeKind::SetEntityProperty,
                     ColumnChange::Delete => ColumnChangeKind::Delete,
                     ColumnChange::AddOptions { .. } => ColumnChangeKind::AddOptions,
                     ColumnChange::UpdateOption { .. } => ColumnChangeKind::UpdateOption,

@@ -1501,6 +1501,7 @@ where
         &self,
         pipelines: Vec<Pipeline>,
         rows: &HashMap<Uuid, Vec<RowId>>,
+        viewer: Option<&Viewer>,
     ) -> Result<ReadTables, PipelineError> {
         let mut pending: Vec<Uuid> = pipelines.iter().map(|pipeline| pipeline.id).collect();
         let mut pipelines: HashMap<Uuid, Pipeline> = pipelines
@@ -1543,7 +1544,7 @@ where
                 .collect();
             let mut answered: HashMap<_, _> = self
                 .databases
-                .storage_tables_rows(&read)
+                .storage_tables_rows(&read, viewer)
                 .await?
                 .into_iter()
                 .map(|table| (table.table, table))
@@ -2008,10 +2009,16 @@ where
                 Some((group.first()?.pipeline_id, rows))
             })
             .collect();
+        let db_viewer = Viewer {
+            user_id: viewer.clone(),
+            acting_bot: None,
+        };
         let ReadTables {
             pipelines,
             mut tables,
-        } = self.rows_at_one_version(live, &rows).await?;
+        } = self
+            .rows_at_one_version(live, &rows, Some(&db_viewer))
+            .await?;
         let groups: Vec<_> = references
             .chunk_by(|a, b| a.pipeline_id == b.pipeline_id)
             .filter_map(|group| {
@@ -2294,11 +2301,19 @@ where
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<TableDetail, PipelineError> {
         let pipeline = self.readable(&receipt).await?;
+        let viewer = match receipt.auth() {
+            EntityAccessAuth::Authenticated(user) => Some(Viewer {
+                user_id: user.clone(),
+                acting_bot: None,
+            }),
+            _ => None,
+        };
+        let viewer = viewer.as_ref();
         let (pipeline, mut table) = self
             .at_one_version(&receipt, pipeline, |pipeline| async move {
                 let table = self
                     .databases
-                    .storage_tables(pipeline.database_id)
+                    .storage_tables(pipeline.database_id, viewer)
                     .await?
                     .into_iter()
                     .find(|table| table.table.id == pipeline.table_id)
@@ -2341,6 +2356,10 @@ where
     ) -> Result<StorageRows, PipelineError> {
         let pipeline = self.readable(&receipt).await?;
         let viewer = actor(&receipt)?;
+        let db_viewer = Viewer {
+            user_id: viewer.clone(),
+            acting_bot: None,
+        };
         // One activity request, with its one budget, serves every read of
         // the request; each projects for the pipeline it reads.
         let request = Arc::new(activity::CompanyActivityRequest::new(
@@ -2348,7 +2367,7 @@ where
             viewer.as_ref(),
             Some(pipeline.id),
         ));
-        let (request, query) = (&request, &query);
+        let (request, query, db_viewer) = (&request, &query, &db_viewer);
         self.at_one_version(&receipt, pipeline, |pipeline| async move {
             let projection = activity::CompanyActivity::for_pipeline(request.clone(), &pipeline);
             Ok(self
@@ -2356,6 +2375,7 @@ where
                 .storage_rows_projected(
                     pipeline.database_id,
                     pipeline.table_id,
+                    Some(db_viewer),
                     query.clone(),
                     &projection,
                 )
@@ -2389,15 +2409,23 @@ where
     ) -> Result<Vec<StorageRow>, PipelineError> {
         let pipeline = self.readable(&receipt).await?;
         let viewer = actor(&receipt)?;
+        let db_viewer = Viewer {
+            user_id: viewer.clone(),
+            acting_bot: None,
+        };
+        let db_viewer = &db_viewer;
         let (pipeline, mut table) = self
             .at_one_version(&receipt, pipeline, |pipeline| async move {
                 let table = self
                     .databases
-                    .storage_tables_rows(&[StorageRowsRead {
-                        database: pipeline.database_id,
-                        table: pipeline.table_id,
-                        rows: rows.to_vec(),
-                    }])
+                    .storage_tables_rows(
+                        &[StorageRowsRead {
+                            database: pipeline.database_id,
+                            table: pipeline.table_id,
+                            rows: rows.to_vec(),
+                        }],
+                        Some(db_viewer),
+                    )
                     .await?
                     .pop()
                     .ok_or(PipelineError::NotFound)?;

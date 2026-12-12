@@ -41,6 +41,7 @@ pub(super) fn question_columns(table: &TableDetail) -> HashMap<ColumnId, Questio
     table
         .columns
         .iter()
+        .filter(|column| !column.column.is_entity_property())
         .filter_map(|column| {
             let kind = catalog::column_kind(&column.column, &column.definition)?;
             let mut options: Vec<_> = column.definition.property_options.iter().collect();

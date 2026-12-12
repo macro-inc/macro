@@ -19,8 +19,9 @@ pub use ids::{
 };
 pub use ops::{
     CellValue, CellWrite, ColumnChange, ColumnKind, ColumnResult, DatabaseOp, EntityKind,
-    EntityRef, NewColumn, NewOption, OpResult, OptionRef, RowChange, RowChanges, RowsChange,
-    RowsResult, TableChange, TableResult, TakenId, VersionedTable, ViewChange, ViewResult,
+    EntityPropertyTarget, EntityRef, NewColumn, NewOption, OpResult, OptionRef, RowChange,
+    RowChanges, RowsChange, RowsResult, TableChange, TableResult, TakenId, VersionedTable,
+    ViewChange, ViewResult,
 };
 
 /// Longest SQL statement, run or saved, anywhere a statement is accepted.

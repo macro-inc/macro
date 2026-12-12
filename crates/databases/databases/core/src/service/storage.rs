@@ -19,9 +19,11 @@ fn column_detail(column: ColumnEntry, database: DatabaseId) -> ColumnDetail {
     ColumnDetail {
         sql_name: catalog::sql_identifier(column.name()),
         shared_outside_database: column.shared_outside(database),
+        entity_property_status: column.entity_property_status,
+        entity_property_target_name: column.entity_property_target_name,
         column: column.column,
         definition: column.definition,
-        writable: true,
+        writable: column.writable,
     }
 }
 
@@ -55,8 +57,13 @@ where
     B: MacroEventBroker,
 {
     /// The columns of `tables` with their definitions, by table, then in
-    /// display order.
-    async fn column_entries(&self, tables: &[TableId]) -> Result<Vec<ColumnEntry>, DatabaseError> {
+    /// display order. When `viewer` is supplied, entity-property columns
+    /// hydrate live under `#13983` visibility for that viewer.
+    async fn column_entries(
+        &self,
+        tables: &[TableId],
+        viewer: Option<&Viewer>,
+    ) -> Result<Vec<ColumnEntry>, DatabaseError> {
         let columns = self
             .repository
             .columns_for_tables(tables)
@@ -65,6 +72,8 @@ where
         let definition_ids: Vec<_> = columns
             .iter()
             .map(|column| column.property_definition_id)
+            .collect::<HashSet<_>>()
+            .into_iter()
             .collect();
         let definitions: HashMap<_, _> = self
             .definitions
@@ -74,29 +83,46 @@ where
             .into_iter()
             .map(|definition| (definition.definition.id, definition))
             .collect();
-        columns
-            .into_iter()
-            .map(|column| {
-                Ok(ColumnEntry {
-                    definition: definitions
-                        .get(&column.property_definition_id)
-                        .cloned()
-                        .ok_or(DatabaseError::NotFound)?,
-                    column,
-                    writable: true,
-                })
-            })
-            .collect()
+        let scope = viewer.map(DefinitionScope::from_viewer);
+        let (target_definitions, visible_target_ids) = self
+            .load_entity_property_targets(&columns, scope.as_ref())
+            .await?;
+        let mut by_table: HashMap<TableId, Vec<&crate::models::Column>> = HashMap::new();
+        for column in &columns {
+            by_table.entry(column.table_id).or_default().push(column);
+        }
+        let mut entries = Vec::with_capacity(columns.len());
+        let mut seen = HashSet::with_capacity(tables.len());
+        for table_id in tables {
+            if !seen.insert(*table_id) {
+                continue;
+            }
+            let Some(table_columns) = by_table.get(table_id) else {
+                continue;
+            };
+            entries.extend(catalog::resolve_table_columns(
+                table_columns,
+                &definitions,
+                &target_definitions,
+                &visible_target_ids,
+                true,
+            ));
+        }
+        Ok(entries)
     }
 
-    async fn storage_entries(&self, id: DatabaseId) -> Result<Vec<StorageTable>, DatabaseError> {
+    async fn storage_entries(
+        &self,
+        id: DatabaseId,
+        viewer: Option<&Viewer>,
+    ) -> Result<Vec<StorageTable>, DatabaseError> {
         let tables = self
             .repository
             .tables_for_databases(&[id])
             .await
             .map_err(repository_error)?;
         let ids: Vec<_> = tables.iter().map(|table| table.id).collect();
-        let columns = self.column_entries(&ids).await?;
+        let columns = self.column_entries(&ids, viewer).await?;
         let views = self
             .repository
             .views_for_tables(&ids)
@@ -118,6 +144,26 @@ where
                 table,
             })
             .collect())
+    }
+
+    /// Hydrate live entity-property cells for `viewer` directly into `cells`
+    /// when a hydrator is wired and at least one row is present.
+    async fn hydrate_storage_entity_properties(
+        &self,
+        viewer: Option<&Viewer>,
+        cells: &mut HashMap<RowId, HashMap<PropertyDefinitionId, PropertyValue>>,
+    ) -> Result<(), DatabaseError> {
+        let (Some(viewer), Some(hydrator)) = (viewer, self.entity_property_hydrator.as_ref())
+        else {
+            return Ok(());
+        };
+        if cells.is_empty() {
+            return Ok(());
+        }
+        hydrator
+            .hydrate_storage_cells(&viewer.user_id, cells)
+            .await
+            .map_err(DatabaseError::Repo)
     }
 }
 
@@ -159,9 +205,13 @@ where
             .map_err(repository_error)
     }
 
-    async fn storage_tables(&self, id: DatabaseId) -> Result<Vec<TableDetail>, DatabaseError> {
+    async fn storage_tables(
+        &self,
+        id: DatabaseId,
+        viewer: Option<&Viewer>,
+    ) -> Result<Vec<TableDetail>, DatabaseError> {
         Ok(self
-            .storage_entries(id)
+            .storage_entries(id, viewer)
             .await?
             .into_iter()
             .map(|entry| TableDetail {
@@ -183,7 +233,7 @@ where
         table: TableId,
         request: StorageRowsQuery,
     ) -> Result<StorageRows, DatabaseError> {
-        self.storage_rows_projected(id, table, request, &NoStorageProjection)
+        self.storage_rows_projected(id, table, None, request, &NoStorageProjection)
             .await
     }
 
@@ -191,12 +241,13 @@ where
         &self,
         id: DatabaseId,
         table: TableId,
+        viewer: Option<&Viewer>,
         request: StorageRowsQuery,
         projection: &P,
     ) -> Result<StorageRows, DatabaseError> {
         const PAGE_SIZE: i64 = 500;
         let entry = self
-            .storage_entries(id)
+            .storage_entries(id, viewer)
             .await?
             .into_iter()
             .find(|entry| entry.table.id == table)
@@ -213,6 +264,17 @@ where
             .any(|column| projection.columns().contains(column));
         let project_before_query =
             has_projection && query::uses_columns(&entry, &request, projection.columns());
+        let entity_property_columns: Vec<ColumnId> = entry
+            .columns
+            .iter()
+            .filter(|column| column.column.is_entity_property())
+            .map(|column| column.column.id)
+            .collect();
+        let has_entity_properties = viewer.is_some()
+            && self.entity_property_hydrator.is_some()
+            && !entity_property_columns.is_empty();
+        let hydrate_entity_properties_before_query = has_entity_properties
+            && query::uses_columns(&entry, &request, &entity_property_columns);
         let mut sorted_columns = Vec::new();
         if request.row_ids.is_none() {
             for key in &request.query.sort {
@@ -248,6 +310,13 @@ where
                 .collect();
             let ids: Vec<_> = refs.iter().map(|row| row.id).collect();
             let mut cells = self.cells.cells(&ids).await.map_err(repository_error)?;
+            if hydrate_entity_properties_before_query {
+                for row_id in &ids {
+                    cells.entry(*row_id).or_default();
+                }
+                self.hydrate_storage_entity_properties(viewer, &mut cells)
+                    .await?;
+            }
             if project_before_query {
                 let mut projected: Vec<_> = refs
                     .iter()
@@ -334,12 +403,20 @@ where
             .last()
             .copied()
             .filter(|_| start + page.len() < ordered.len());
+        let mut page_cells: HashMap<RowId, HashMap<PropertyDefinitionId, PropertyValue>> = page
+            .iter()
+            .map(|row_id| (*row_id, values.remove(row_id).unwrap_or_default()))
+            .collect();
+        if has_entity_properties && !hydrate_entity_properties_before_query {
+            self.hydrate_storage_entity_properties(viewer, &mut page_cells)
+                .await?;
+        }
         let mut rows: Vec<_> = page
             .into_iter()
             .map(|row_id| {
                 storage_row(
                     row_id,
-                    &values.remove(&row_id).unwrap_or_default(),
+                    &page_cells.remove(&row_id).unwrap_or_default(),
                     &entry.columns,
                 )
             })
@@ -372,11 +449,14 @@ where
         rows: &[RowId],
     ) -> Result<Vec<StorageRow>, DatabaseError> {
         Ok(self
-            .storage_tables_rows(&[StorageRowsRead {
-                database: id,
-                table,
-                rows: rows.to_vec(),
-            }])
+            .storage_tables_rows(
+                &[StorageRowsRead {
+                    database: id,
+                    table,
+                    rows: rows.to_vec(),
+                }],
+                None,
+            )
             .await?
             .pop()
             .ok_or(DatabaseError::NotFound)?
@@ -386,6 +466,7 @@ where
     async fn storage_tables_rows(
         &self,
         reads: &[StorageRowsRead],
+        viewer: Option<&Viewer>,
     ) -> Result<Vec<StorageTableRows>, DatabaseError> {
         if reads.is_empty() {
             return Ok(Vec::new());
@@ -410,7 +491,7 @@ where
             return Ok(Vec::new());
         }
         let table_ids: Vec<_> = reads.iter().map(|read| read.table).collect();
-        let columns = self.column_entries(&table_ids).await?;
+        let columns = self.column_entries(&table_ids, viewer).await?;
         // A row counts only for the table it was asked for with.
         let asked: HashSet<_> = reads
             .iter()
@@ -427,7 +508,19 @@ where
             .filter(|wanted| asked.contains(wanted))
             .collect();
         let ids: Vec<_> = wanted.iter().map(|(_, row)| *row).collect();
-        let cells = self.cells.cells(&ids).await.map_err(repository_error)?;
+        let mut cells = self.cells.cells(&ids).await.map_err(repository_error)?;
+        if viewer.is_some()
+            && self.entity_property_hydrator.is_some()
+            && columns
+                .iter()
+                .any(|column| column.column.is_entity_property())
+        {
+            for row_id in &ids {
+                cells.entry(*row_id).or_default();
+            }
+            self.hydrate_storage_entity_properties(viewer, &mut cells)
+                .await?;
+        }
         let empty = HashMap::new();
         reads
             .into_iter()
@@ -475,7 +568,7 @@ where
     ) -> Result<AppliedOps, DatabaseError> {
         refuse_external_bindings(&batch)?;
         for _ in 0..ops::MAX_PLANNING_ATTEMPTS {
-            let entries = self.storage_entries(id).await?;
+            let entries = self.storage_entries(id, Some(&viewer)).await?;
             let (writes, planner) = self
                 .prepare_storage_batch(id, &entries, &viewer, &batch, &Restoration::default())
                 .await?;
@@ -493,8 +586,10 @@ where
     }
 }
 
-/// Storage consumers authorize external bindings and relations themselves, so
-/// these entry points refuse ops that would add one.
+/// External `Existing` property bindings and cross-resource relations require
+/// host-level authorization outside shared storage. Live `EntityProperty`
+/// columns are authorized directly in `prepare_storage_batch` against `viewer`
+/// under `#13983` definition visibility and source-column applicability rules.
 fn refuse_external_bindings(batch: &OpBatch) -> Result<(), DatabaseError> {
     for (index, op) in batch.ops.iter().enumerate() {
         if matches!(
@@ -526,7 +621,7 @@ fn refuse_external_bindings(batch: &OpBatch) -> Result<(), DatabaseError> {
                 row: None,
                 column: None,
                 taken: None,
-                reason: "Storage consumers must authorize external bindings and relations".into(),
+                reason: "This column type is not supported in this table".into(),
             }));
         }
     }
@@ -584,7 +679,7 @@ where
     ) -> Result<AppliedOps, DatabaseError> {
         refuse_external_bindings(&batch)?;
         for _ in 0..ops::MAX_PLANNING_ATTEMPTS {
-            let entries = self.storage_entries(id).await?;
+            let entries = self.storage_entries(id, Some(&viewer)).await?;
             let (writes, planner) = self
                 .prepare_storage_batch(id, &entries, &viewer, &batch, &Restoration::default())
                 .await?;

@@ -124,6 +124,7 @@ fn schema() -> SchemaImage {
                 kind: Some(ColumnKind::Text),
                 options: Vec::new(),
                 formula: None,
+                entity_property: None,
             },
             ColumnImage {
                 nullable: true,
@@ -152,6 +153,7 @@ fn schema() -> SchemaImage {
                     },
                 ],
                 formula: None,
+                entity_property: None,
             },
             ColumnImage {
                 nullable: true,
@@ -164,6 +166,7 @@ fn schema() -> SchemaImage {
                 kind: Some(ColumnKind::Number),
                 options: Vec::new(),
                 formula: None,
+                entity_property: None,
             },
         ],
         views: views().to_vec(),

@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ColumnKind } from './columnKind.ts';
+import type { EntityPropertyTarget } from './entityPropertyTarget.ts';
 import type { Formula } from './formula.ts';
 import type { NewOption } from './newOption.ts';
 
@@ -47,4 +48,13 @@ export type NewColumn =
       /** The property's definition. */
       property: string;
       source: 'existing';
+    }
+  | {
+      /** The column's name, unique within the table ignoring case. */
+      name: string;
+      source: 'entity_property';
+      /** Another column placement on the same table (a single-valued stored Entity column). */
+      sourceColumn: string;
+      /** Which property on the referenced entity to project. */
+      target: EntityPropertyTarget;
     };

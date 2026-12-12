@@ -17,6 +17,8 @@ provider ([linked devices](architecture/whatsapp-linked-devices.md)) and the
 
 Document sync: [DSS sync router](architecture/sync-router.md).
 
+Databases: [entity property columns](architecture/database-entity-property-columns.md).
+
 Artifacts: [static artifacts](architecture/artifacts.md) (versions, the content
 domain, the frame and the content token) and the
 [platform design](design/artifacts-platform.md).

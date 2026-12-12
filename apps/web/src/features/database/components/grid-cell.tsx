@@ -484,21 +484,33 @@ export function GridCell(props: GridCellProps) {
             }}
             tabindex={-1}
             data-cell-display
-            class="px-2.5 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ink/50"
+            class="flex min-h-9 min-w-0 items-center px-2.5 py-1.5 outline-none focus-visible:ring-2 focus-visible:ring-ink/50"
             classList={{
               'min-h-8 font-normal': look.property,
               'text-ink': look.ink,
             }}
           >
             <Show
-              when={props.value !== null}
+              when={databaseCellValues(props.value, props.column).some(
+                (value) => value !== null
+              )}
               fallback={<EmptyValue look={look}>{props.emptyLabel}</EmptyValue>}
             >
-              <SelectPill
-                label={String(props.value)}
-                column={props.column}
-                ink={look.ink}
-              />
+              <span class="flex min-w-0 flex-wrap gap-1">
+                <For
+                  each={databaseCellValues(props.value, props.column)
+                    .filter((value) => value !== null)
+                    .map(String)}
+                >
+                  {(value) => (
+                    <SelectPill
+                      label={value}
+                      column={props.column}
+                      ink={look.ink}
+                    />
+                  )}
+                </For>
+              </span>
             </Show>
           </div>
         </Match>

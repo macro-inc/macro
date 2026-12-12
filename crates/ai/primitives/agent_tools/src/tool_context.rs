@@ -1685,19 +1685,27 @@ pub fn build_databases_sql_tool_context(
     pool: sqlx::PgPool,
     flags: Option<feature_flags_outbound::FeatureFlagsClient>,
 ) -> ToolDatabasesSqlToolContext {
-    DatabasesSqlToolContext::new(DatabasesSql::new(
-        databases.service.clone(),
-        databases.entity_access_service.clone(),
-        soup_service,
-        Arc::new(FlaggedContactReads::new(
-            Arc::new(ContactsDomainService {
-                repository: DbContactsRepository::new(pool.clone()),
-                notifier: None,
-            }),
-            Arc::new(DbContactsRepository::new(pool)),
-            ContactListReads::optional(flags),
-        )),
-    ))
+    let hydrator = Arc::new(
+        databases_outbound::pg_entity_property_hydrator::PgEntityPropertyHydrator::new(
+            pool.clone(),
+        ),
+    );
+    DatabasesSqlToolContext::new(
+        DatabasesSql::new(
+            databases.service.clone(),
+            databases.entity_access_service.clone(),
+            soup_service,
+            Arc::new(FlaggedContactReads::new(
+                Arc::new(ContactsDomainService {
+                    repository: DbContactsRepository::new(pool.clone()),
+                    notifier: None,
+                }),
+                Arc::new(DbContactsRepository::new(pool)),
+                ContactListReads::optional(flags),
+            )),
+        )
+        .with_entity_property_hydrator(hydrator),
+    )
 }
 
 /// Type alias for the chat service implementation used by AI tools.

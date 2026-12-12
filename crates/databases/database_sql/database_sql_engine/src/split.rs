@@ -160,7 +160,13 @@ pub enum Shape {
 pub fn split(catalog: &Catalog, mut query: SelectQuery) -> Plan {
     let relations = query.relations.len();
     let (pushed, residual) = match query.where_.take() {
-        Some(filter) => pushdown::divide(filter, &query.bindings, &query.relations, &query.joins),
+        Some(filter) => pushdown::divide(
+            catalog,
+            filter,
+            &query.bindings,
+            &query.relations,
+            &query.joins,
+        ),
         None => (vec![None; relations], None),
     };
 
@@ -335,10 +341,12 @@ fn server_side_group(
 ) -> Option<Uuid> {
     column_of(catalog, bindings, relations, key)
         .filter(|column| {
-            matches!(
-                column.kind,
-                ColumnKind::Select { multi: false, .. } | ColumnKind::Entity { multi: false, .. }
-            )
+            !column.read_only
+                && matches!(
+                    column.kind,
+                    ColumnKind::Select { multi: false, .. }
+                        | ColumnKind::Entity { multi: false, .. }
+                )
         })
         .map(|column| column.id)
 }

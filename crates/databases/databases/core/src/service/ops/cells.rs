@@ -63,6 +63,12 @@ impl Planner {
                 column.name()
             )));
         }
+        if column.column.is_entity_property() {
+            return Err(place.refuse(format!(
+                "\"{}\" is read from its linked entity and can't be written directly",
+                column.name()
+            )));
+        }
         let data_type = column.definition.definition.data_type;
         let misfit = || {
             place.refuse(format!(

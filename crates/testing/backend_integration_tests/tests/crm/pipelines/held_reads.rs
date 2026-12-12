@@ -86,8 +86,12 @@ impl DatabaseStorageService for HeldReads {
         self.hold().await;
         positions
     }
-    async fn storage_tables(&self, id: DatabaseId) -> Result<Vec<TableDetail>, DatabaseError> {
-        let tables = self.inner.storage_tables(id).await;
+    async fn storage_tables(
+        &self,
+        id: DatabaseId,
+        viewer: Option<&Viewer>,
+    ) -> Result<Vec<TableDetail>, DatabaseError> {
+        let tables = self.inner.storage_tables(id, viewer).await;
         self.hold().await;
         tables
     }
@@ -103,6 +107,7 @@ impl DatabaseStorageService for HeldReads {
         &self,
         id: DatabaseId,
         table: TableId,
+        viewer: Option<&Viewer>,
         query: StorageRowsQuery,
         projection: &P,
     ) -> Result<StorageRows, DatabaseError> {
@@ -112,7 +117,7 @@ impl DatabaseStorageService for HeldReads {
             storage: self,
         };
         self.inner
-            .storage_rows_projected(id, table, query, &held)
+            .storage_rows_projected(id, table, viewer, query, &held)
             .await
     }
     async fn storage_row_cells(
@@ -126,9 +131,10 @@ impl DatabaseStorageService for HeldReads {
     async fn storage_tables_rows(
         &self,
         reads: &[StorageRowsRead],
+        viewer: Option<&Viewer>,
     ) -> Result<Vec<StorageTableRows>, DatabaseError> {
         self.tables_read.fetch_add(reads.len(), Ordering::SeqCst);
-        let rows = self.inner.storage_tables_rows(reads).await;
+        let rows = self.inner.storage_tables_rows(reads, viewer).await;
         self.hold().await;
         rows
     }

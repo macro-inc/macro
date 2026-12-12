@@ -1,0 +1,78 @@
+{
+  "scenario": "entity-property-columns",
+  "description": "Two teammates in Acme (Alice owner, Bob member) with shared specs, reviews, a shared task, and one private document (Project Falcon) visible only to Alice, for testing Entity Property database columns and per-viewer redaction.",
+  "users": {
+    "alice": {
+      "email": "alice@entity-props.seed.macro.local",
+      "first_name": "Alice",
+      "last_name": "Owner",
+      "roles": ["team_subscriber", "sub_opus"]
+    },
+    "bob": {
+      "email": "bob@entity-props.seed.macro.local",
+      "first_name": "Bob",
+      "last_name": "Member",
+      "roles": ["team_subscriber", "sub_opus"]
+    }
+  },
+  "teams": {
+    "acme": {
+      "name": "Acme",
+      "owner": "alice",
+      "members": {
+        "bob": "member"
+      },
+      "crm_enabled": true
+    }
+  },
+  "documents": {
+    "auth-spec": {
+      "owner": "alice",
+      "name": "Auth Architecture Spec",
+      "share": [{ "with": "team:acme", "level": "edit" }]
+    },
+    "auth-review": {
+      "owner": "alice",
+      "name": "Auth Security Review",
+      "share": [{ "with": "team:acme", "level": "edit" }]
+    },
+    "billing-spec": {
+      "owner": "alice",
+      "name": "Billing Metering Spec",
+      "share": [{ "with": "team:acme", "level": "edit" }]
+    },
+    "billing-review": {
+      "owner": "alice",
+      "name": "Billing Finance Review",
+      "share": [{ "with": "team:acme", "level": "edit" }]
+    },
+    "sync-spec": {
+      "owner": "alice",
+      "name": "Realtime Sync Spec",
+      "share": [{ "with": "team:acme", "level": "edit" }]
+    },
+    "sync-review": {
+      "owner": "alice",
+      "name": "Realtime Sync Review",
+      "share": [{ "with": "team:acme", "level": "edit" }]
+    },
+    "secret-merger-spec": {
+      "owner": "alice",
+      "name": "Project Falcon (Confidential)"
+    },
+    "falcon-review": {
+      "owner": "alice",
+      "name": "Public Launch Checklist",
+      "share": [{ "with": "team:acme", "level": "view" }]
+    }
+  },
+  "tasks": {
+    "rollout-task": {
+      "owner": "alice",
+      "name": "Rollout Checklist Task",
+      "status": "in_progress",
+      "assignees": ["alice", "bob"],
+      "share_with_team": true
+    }
+  }
+}

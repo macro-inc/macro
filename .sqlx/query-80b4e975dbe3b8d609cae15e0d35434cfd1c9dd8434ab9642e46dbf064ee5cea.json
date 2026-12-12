@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                r.id AS \"row_id!\",\n                ep_col.property_definition_id AS \"placeholder_definition_id!\",\n                src_col.property_definition_id AS \"source_definition_id!\",\n                src_pd.specific_entity_type::text AS \"source_entity_type\",\n                ep_col.config AS \"config!\"\n            FROM database_rows r\n            JOIN database_columns ep_col\n              ON ep_col.table_id = r.table_id\n             AND ep_col.config->>'kind' = 'entity_property'\n            JOIN database_columns src_col\n              ON src_col.table_id = r.table_id\n             AND src_col.id::text = ep_col.config->>'source_column_id'\n            JOIN property_definitions src_pd\n              ON src_pd.id = src_col.property_definition_id\n             AND src_pd.data_type = 'ENTITY'::property_data_type\n             AND NOT src_pd.is_multi_select\n            WHERE r.id = ANY($1::uuid[])\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "row_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "placeholder_definition_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "source_definition_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "source_entity_type",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "config!",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      null,
+      true
+    ]
+  },
+  "hash": "80b4e975dbe3b8d609cae15e0d35434cfd1c9dd8434ab9642e46dbf064ee5cea"
+}

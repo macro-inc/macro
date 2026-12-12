@@ -27,6 +27,7 @@ fn guests() -> Vec<SchemaColumn> {
             values: ValueKind::Text,
             multi: false,
             options: vec![],
+            read_only: false,
         },
         SchemaColumn {
             id: STATUS,
@@ -35,6 +36,7 @@ fn guests() -> Vec<SchemaColumn> {
             values: ValueKind::Options,
             multi: false,
             options: vec![GOING, DECLINED],
+            read_only: false,
         },
         SchemaColumn {
             id: DIET,
@@ -43,6 +45,7 @@ fn guests() -> Vec<SchemaColumn> {
             values: ValueKind::Options,
             multi: true,
             options: vec![VEGAN],
+            read_only: false,
         },
         SchemaColumn {
             id: PLUS_ONES,
@@ -51,6 +54,7 @@ fn guests() -> Vec<SchemaColumn> {
             values: ValueKind::Number,
             multi: false,
             options: vec![],
+            read_only: false,
         },
         SchemaColumn {
             id: HOST,
@@ -62,6 +66,7 @@ fn guests() -> Vec<SchemaColumn> {
             values: ValueKind::Entities,
             multi: false,
             options: vec![],
+            read_only: false,
         },
         SchemaColumn {
             id: HELPERS,
@@ -73,6 +78,7 @@ fn guests() -> Vec<SchemaColumn> {
             values: ValueKind::Entities,
             multi: true,
             options: vec![],
+            read_only: false,
         },
     ]
 }

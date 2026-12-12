@@ -35,7 +35,7 @@ export async function loadFormulaTools(
   };
 }
 
-/** The columns a formula can use: numbers, dates and other derived columns, never date ranges. */
+/** The columns a formula can use: numbers, dates and other derived columns, never date ranges or entity properties. */
 export function formulaInputs(
   columns: readonly DatabaseViewColumn[],
   own?: string
@@ -44,6 +44,7 @@ export function formulaInputs(
     (column) =>
       column.id !== own &&
       !column.relation &&
+      !column.entityProperty &&
       (column.dataType === 'NUMBER' || column.dataType === 'DATE')
   );
 }
@@ -69,6 +70,7 @@ export function formulaCatalog(
           name: column.name,
           kind: engineKind(column),
           ...(column.formula ? { formula: column.formula } : {}),
+          ...(column.entityProperty ? { readOnly: true } : {}),
         })),
       },
     ],

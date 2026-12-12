@@ -239,7 +239,7 @@ impl Engine {
             query: None,
             truncated: false,
         });
-        begin_relation(read, &mut self.requests)
+        begin_relation(read, &self.catalog, &mut self.requests)
     }
 
     /// A relation is complete: give it its row ids and positions, then move
@@ -266,7 +266,7 @@ impl Engine {
         }
         read.current += 1;
         if read.current < read.plan.relations.len() {
-            return begin_relation(read, &mut self.requests);
+            return begin_relation(read, &self.catalog, &mut self.requests);
         }
         let fetched = std::mem::take(&mut read.fetched);
         let (rows, row_ids) = fold_relations(&self.catalog, &read.plan, fetched);
@@ -382,11 +382,11 @@ impl Read {
     /// The rows the current relation needs: for the `FROM` table, the rows
     /// its `WHERE` names by id; for a joined one, the values it is joined on.
     /// `None` past [`MAX_KEY_HINT_VALUES`].
-    fn key_hint(&self) -> Option<KeyHint> {
+    fn key_hint(&self, catalog: &Catalog) -> Option<KeyHint> {
         if self.current == 0 {
             return self.named_rows_hint();
         }
-        self.join_hint()
+        self.join_hint(catalog)
     }
 
     /// The rows a `WHERE row_id IN (…)` names, which never pushes into
@@ -406,15 +406,33 @@ impl Read {
     }
 
     /// The values the current relation is joined on, from the rows of the
-    /// relation on the other side of the join's first equality, one member
-    /// each.
-    fn join_hint(&self) -> Option<KeyHint> {
+    /// relation on the other side of the join's first pushable equality, one
+    /// member each. Equalities targeting `read_only` (computed/projected)
+    /// columns are skipped because those columns have no stored `DATABASE_ROW`
+    /// cells for a Soup `propertiesFilter`.
+    fn join_hint(&self, catalog: &Catalog) -> Option<KeyHint> {
         let join = self
             .plan
             .joins
             .iter()
             .find(|join| join.relation == self.current)?;
-        let (left, right) = *join.on.first()?;
+        let target_table = self
+            .plan
+            .relations
+            .get(self.current)
+            .and_then(|plan| catalog.tables.iter().find(|t| t.id == plan.relation.table));
+        let (left, right_column) = join.on.iter().find_map(|&(left, right)| {
+            let column = binding(&self.plan.bindings, right)?.column;
+            let is_read_only = column.is_some_and(|col_id| {
+                target_table.is_some_and(|table| {
+                    table
+                        .columns
+                        .iter()
+                        .any(|col| col.id == col_id && col.read_only)
+                })
+            });
+            (!is_read_only).then_some((left, column))
+        })?;
         let owner = binding(&self.plan.bindings, left)?;
         let mut seen: HashSet<CellKey> = HashSet::new();
         let mut values: Vec<Cell> = Vec::new();
@@ -434,7 +452,7 @@ impl Read {
             }
         }
         Some(KeyHint {
-            column: binding(&self.plan.bindings, right)?.column,
+            column: right_column,
             values,
         })
     }
@@ -458,7 +476,11 @@ impl Read {
 
 /// Start fetching the current relation, with the join's key hint filled
 /// in.
-fn begin_relation(read: &mut Read, requests: &mut Requests) -> Result<Step, RunError> {
+fn begin_relation(
+    read: &mut Read,
+    catalog: &Catalog,
+    requests: &mut Requests,
+) -> Result<Step, RunError> {
     read.fetched.push(Vec::new());
     let mut query = read.current_relation()?.query.clone();
     if let GqlQuery::GroupSoup { .. } = query {
@@ -470,7 +492,7 @@ fn begin_relation(read: &mut Read, requests: &mut Requests) -> Result<Step, RunE
             limit: 0,
         }));
     }
-    if let Some(hint) = read.key_hint() {
+    if let Some(hint) = read.key_hint(catalog) {
         match &mut query {
             GqlQuery::Soup { key_hint, .. } => *key_hint = Some(hint),
             // This source accepts user identities, not arbitrary join values.

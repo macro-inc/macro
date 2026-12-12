@@ -80,6 +80,7 @@ async fn activity_orders_and_filters_the_whole_relation_before_paging(pool: PgPo
     db.storage_rows_projected(
         p.database_id,
         p.table_id,
+        None,
         StorageRowsQuery::default(),
         &count,
     )
@@ -89,7 +90,7 @@ async fn activity_orders_and_filters_the_whole_relation_before_paging(pool: PgPo
         count.rows.swap(0, std::sync::atomic::Ordering::Relaxed),
         500
     );
-    db.storage_rows_projected(p.database_id, p.table_id,
+    db.storage_rows_projected(p.database_id, p.table_id, None,
         serde_json::from_value(json!({"rowIds":[newest], "query":{"sort":[{"column":activity,"direction":"descending"}]}})).unwrap(), &count).await.unwrap();
     assert_eq!(count.rows.load(std::sync::atomic::Ordering::Relaxed), 1);
     let ordered = json!({"sort":[{"column":activity,"direction":"descending"}]});

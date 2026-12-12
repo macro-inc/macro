@@ -22,5 +22,6 @@ mod view_only;
 pub mod view_rows;
 
 pub use outcome::{ResultColumn, ResultSet, SavedQueryResult, SqlOutcome, SqlStatement};
+pub use row_source::RowPropertyHydrator;
 pub use service::{ChartColumns, DatabasesSql, SqlError, SqlRequest};
 pub use view_only::ViewOnlyAccess;

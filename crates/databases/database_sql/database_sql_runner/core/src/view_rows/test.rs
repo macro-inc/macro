@@ -23,6 +23,7 @@ impl ViewRowsRepository for Rows {
         _: TableVersion,
         after: Option<RowId>,
         limit: u16,
+        _: &ViewRowsContext,
     ) -> Result<Vec<RowId>, ViewRowsError> {
         assert_eq!(limit, 3);
         self.0.lock().unwrap().push(after);

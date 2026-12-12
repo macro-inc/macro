@@ -66,10 +66,10 @@ use super::ports::{
 use super::service::{PropertiesService, TeamReceipt, team_id_from_receipt};
 
 use helpers::{
-    extract_option_ids_from_property_value, is_company_deal_definition, is_company_deal_property,
-    is_property_applicable_to, is_system_company_deal_field, reject_company_deal_field,
-    reject_derived_property,
+    extract_option_ids_from_property_value, is_company_deal_definition,
+    is_system_company_deal_field, reject_company_deal_field, reject_derived_property,
 };
+pub use helpers::{is_company_deal_property, is_property_applicable_to};
 use visibility::definition_viewer;
 
 // Database cells must commit with their table version and change journal.

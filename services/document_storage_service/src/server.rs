@@ -2362,6 +2362,10 @@ async fn run_server() -> anyhow::Result<()> {
         ),
     );
 
+    let entity_property_hydrator = Arc::new(
+        databases_outbound::pg_entity_property_hydrator::PgEntityPropertyHydrator::new(db.clone()),
+    );
+
     // SQL predicates and follow-up reads use the primary, matching the catalog
     // versions and writes; replica lag must not select stale rows for an edit.
     let sql_service = database_sql_runner_core::DatabasesSql::new(
@@ -2369,7 +2373,8 @@ async fn run_server() -> anyhow::Result<()> {
         entity_access_service.clone(),
         primary_entity_soup.clone(),
         contact_reads.clone(),
-    );
+    )
+    .with_entity_property_hydrator(entity_property_hydrator.clone());
 
     // A name typed after a search operator names the people `contactsNamedBy`
     // would, by the same per-viewer reads, run on the replica search reads.
@@ -3448,6 +3453,7 @@ async fn run_server() -> anyhow::Result<()> {
         sync_service_client: sync_service_client.clone(),
         system_properties_service: system_properties_service.clone(),
         properties_service: properties_service.clone(),
+        entity_property_hydrator,
         task_settings_state: properties_inbound::task_settings::TaskSettingsRouterState {
             service: Arc::new(properties_core::task_settings::TaskSettingsService::new(
                 properties_outbound::task_settings::PgTaskSettingsRepository::new(db.clone()),

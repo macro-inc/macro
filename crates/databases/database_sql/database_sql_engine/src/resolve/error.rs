@@ -143,6 +143,11 @@ pub enum ResolveError {
         /// The column.
         column: String,
     },
+    /// An `INSERT` or `UPDATE` writes a read-only column (such as an entity-property column).
+    ReadOnlyColumn {
+        /// The column.
+        column: String,
+    },
     /// Two tables of a `SELECT` share an alias.
     DuplicateAlias {
         /// The alias.
@@ -337,6 +342,9 @@ impl fmt::Display for ResolveError {
                 f,
                 "\"{column}\" is computed by its formula and can't be written; write the columns it reads instead"
             ),
+            Self::ReadOnlyColumn { column } => {
+                write!(f, "\"{column}\" is read-only and can't be written directly")
+            }
             Self::DuplicateAlias { alias, table } => write!(
                 f,
                 "\"{alias}\" already names {table}; give the other table an alias, like JOIN crm.people p"

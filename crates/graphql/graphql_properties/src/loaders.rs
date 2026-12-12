@@ -150,6 +150,17 @@ impl EntityPropertyReader for NoOpEntityPropertyReader {
     }
 }
 
+/// Hydrates live entity-property column values onto already-authorized
+/// `DATABASE_ROW` property lists on behalf of the requesting user.
+pub trait DatabaseRowPropertyHydrator: Send + Sync + 'static {
+    /// Inject visible, access-checked entity-property values keyed by row id.
+    fn hydrate_database_rows<'a>(
+        &'a self,
+        user_id: &'a MacroUserIdStr<'static>,
+        rows: &'a mut HashMap<Uuid, Vec<EntityPropertyWithDefinition>>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Result<(), rootcause::Report>> + Send + 'a>>;
+}
+
 /// GraphQL property reader backed by the properties domain service and the
 /// canonical entity access service.
 pub struct PropertiesEntityPropertyReader<P, A> {
@@ -157,6 +168,8 @@ pub struct PropertiesEntityPropertyReader<P, A> {
     properties_service: Arc<P>,
     /// Access service used to authorize each requested entity.
     entity_access_service: Arc<A>,
+    /// Optional hydrator that projects live entity-property column values onto database rows.
+    database_row_hydrator: Option<Arc<dyn DatabaseRowPropertyHydrator>>,
 }
 
 impl<P, A> PropertiesEntityPropertyReader<P, A> {
@@ -166,7 +179,17 @@ impl<P, A> PropertiesEntityPropertyReader<P, A> {
         Self {
             properties_service,
             entity_access_service,
+            database_row_hydrator: None,
         }
+    }
+
+    /// Attach a hydrator for live database entity-property columns.
+    pub fn with_database_row_hydrator(
+        mut self,
+        hydrator: Arc<dyn DatabaseRowPropertyHydrator>,
+    ) -> Self {
+        self.database_row_hydrator = Some(hydrator);
+        self
     }
 }
 
@@ -403,6 +426,38 @@ where
             };
             if let Some(properties) = properties_by_entity.get(&batch_key) {
                 result.insert(key.clone(), properties.clone());
+            }
+        }
+
+        if let Some(hydrator) = &self.database_row_hydrator {
+            let mut row_keys: HashMap<Uuid, entity_kind::Entity<'static>> = HashMap::new();
+            let mut row_props: HashMap<Uuid, Vec<EntityPropertyWithDefinition>> = HashMap::new();
+            for receipt in &receipts {
+                if receipt.entity().entity_type != entity_kind::EntityType::DatabaseRow {
+                    continue;
+                }
+                let Ok(row_id) = Uuid::parse_str(&receipt.entity().entity_id) else {
+                    continue;
+                };
+                let Some(key) = keys.iter().find(|candidate| {
+                    candidate.entity_type == entity_kind::EntityType::DatabaseRow
+                        && candidate.entity_id.as_ref() == receipt.entity().entity_id
+                }) else {
+                    continue;
+                };
+                let existing = result.remove(key).unwrap_or_default();
+                row_keys.insert(row_id, key.clone());
+                row_props.insert(row_id, existing);
+            }
+            if !row_props.is_empty() {
+                hydrator
+                    .hydrate_database_rows(user_id, &mut row_props)
+                    .await?;
+                for (row_id, properties) in row_props {
+                    if let Some(key) = row_keys.remove(&row_id) {
+                        result.insert(key, properties);
+                    }
+                }
             }
         }
 

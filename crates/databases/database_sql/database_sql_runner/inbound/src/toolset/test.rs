@@ -98,6 +98,8 @@ fn world() -> Shared {
                         },
                         writable: true,
                         shared_outside_database: true,
+                        entity_property_status: None,
+                        entity_property_target_name: None,
                     },
                     ColumnDetail {
                         column: Column {
@@ -154,6 +156,8 @@ fn world() -> Shared {
                         },
                         writable: true,
                         shared_outside_database: true,
+                        entity_property_status: None,
+                        entity_property_target_name: None,
                     },
                 ],
                 views: Vec::new(),

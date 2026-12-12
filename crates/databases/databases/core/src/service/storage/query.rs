@@ -123,6 +123,7 @@ pub(super) fn rows(
             name: format!("__sort_rank_{synthetic}"),
             kind: database_sql_engine::catalog::ColumnKind::Number,
             formula: None,
+            read_only: false,
         });
         for row in &mut rows {
             if let Some(&rank) = sort_ranks.get(&(column, row.id)) {

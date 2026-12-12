@@ -81,6 +81,8 @@ import {
   useDatabaseSubscription,
 } from '../queries/database-subscription';
 import { createMacroDatabaseApi, editorTable } from '../queries/editor-api';
+import { APP_ENTITY_PROPERTY_HOST } from '../queries/entity-property-definitions';
+import { useEntityPropertySync } from '../queries/entity-property-sync';
 import { useFormsAskingColumns } from '../queries/forms-usage';
 import { deleteDatabaseOption, updateDatabaseOption } from '../queries/options';
 import { relationTargets } from '../queries/relation-targets';
@@ -307,6 +309,11 @@ function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
     () => refreshInBackground(source),
     props.schema
   );
+  useEntityPropertySync({
+    columns: source.columns,
+    rows: () => source.snapshot()?.rows ?? [],
+    onRefresh: () => refreshInBackground(source),
+  });
   const boardPositions = useDatabaseBoardPositions(
     databaseId,
     () => props.view,
@@ -374,6 +381,7 @@ function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
               inferNewColumns
             >
               <DatabaseRecords
+                entityPropertyHost={APP_ENTITY_PROPERTY_HOST}
                 contentClass={
                   props.contentClass ??
                   'mx-4 mb-4 mt-1 rounded-xl border border-edge-muted'

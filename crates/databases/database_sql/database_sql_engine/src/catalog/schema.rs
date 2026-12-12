@@ -74,6 +74,11 @@ pub struct ColumnSchema {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub formula: Option<Formula>,
+    /// Whether the column's cells are projected live from another entity
+    /// rather than stored on `DATABASE_ROW`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub read_only: bool,
 }
 
 /// A column's type as the properties system stores it.
@@ -181,6 +186,7 @@ pub fn build(schema: &Schema, scope: Option<DatabaseId>) -> Catalog {
                     name: column.name.clone(),
                     kind: column.kind(),
                     formula: column.formula.clone(),
+                    read_only: column.read_only,
                 })
                 .collect(),
             source: TableSource::Database,

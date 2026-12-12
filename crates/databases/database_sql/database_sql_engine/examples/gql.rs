@@ -213,6 +213,7 @@ impl Api {
             },
             options: Vec::new(),
             formula: None,
+            read_only: false,
         }];
         for definition in definitions
             .into_iter()
@@ -254,6 +255,7 @@ impl Api {
                 },
                 options,
                 formula: None,
+                read_only: false,
             });
         }
         let schema = Schema {

@@ -230,9 +230,11 @@ impl GraphqlCrmPipelineColumn {
         self.detail().is_multi_valued()
     }
 
-    /// Whether the column's cells take writes; derived columns are computed.
+    /// Whether the column's cells take writes; derived and entity-property columns are read-only.
     async fn writable(&self) -> bool {
-        self.detail().writable && self.detail().column.formula().is_none()
+        self.detail().writable
+            && self.detail().column.formula().is_none()
+            && !self.detail().column.is_entity_property()
     }
 
     /// The required entity type for a reference column, when constrained.

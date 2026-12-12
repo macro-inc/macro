@@ -43,6 +43,7 @@ mod derived_columns;
 mod discovery;
 mod domain_events;
 mod duplicate;
+mod entity_property_columns;
 mod fakes;
 mod infer_column_type;
 mod metadata;

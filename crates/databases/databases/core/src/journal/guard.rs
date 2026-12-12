@@ -234,9 +234,9 @@ pub fn guard(
                 ops.push(op.clone());
             }
             DatabaseOp::Column {
+                table,
                 column,
                 change: column_change,
-                ..
             } => {
                 let present = current.schema.column(*column);
                 match column_change {
@@ -259,6 +259,20 @@ pub fn guard(
                         }) {
                             return refused(UndoRefusal::ChangedSince, Some(writer));
                         }
+                        if let Some(reader) = current.schema.columns.iter().find(|existing| {
+                            existing.table == *table
+                                && existing.id != *column
+                                && !removed.contains(&existing.id)
+                                && existing
+                                    .entity_property
+                                    .as_ref()
+                                    .is_some_and(|(src, _)| src == column)
+                        }) {
+                            return refused(
+                                UndoRefusal::ChangedSince,
+                                last_column_change(later, reader.id),
+                            );
+                        }
                         if present.is_none() {
                             continue;
                         }
@@ -267,6 +281,48 @@ pub fn guard(
                     ColumnChange::Create { .. } => {
                         if present.is_some() {
                             return refused(UndoRefusal::AlreadyBack, None);
+                        }
+                        if let Some((source_column, target)) = inverse
+                            .restored_columns
+                            .get(column)
+                            .and_then(|restored| restored.entity_property.as_ref())
+                        {
+                            let source_ok = recreated.contains(source_column)
+                                || current.schema.column(*source_column).is_some_and(|src| {
+                                    src.table == *table
+                                        && src.entity_property.is_none()
+                                        && matches!(
+                                            src.kind,
+                                            Some(databases_types::ColumnKind::Entity {
+                                                target: databases_types::EntityKind::Document
+                                                    | databases_types::EntityKind::Task
+                                                    | databases_types::EntityKind::Initiative
+                                                    | databases_types::EntityKind::Company
+                                                    | databases_types::EntityKind::Contact,
+                                                multi: false,
+                                            })
+                                        )
+                                });
+                            if !source_ok {
+                                return refused(
+                                    UndoRefusal::ChangedSince,
+                                    last_column_change(later, *source_column),
+                                );
+                            }
+                            if let Some(duplicate) =
+                                current.schema.columns.iter().find(|existing| {
+                                    existing.table == *table
+                                        && existing.id != *column
+                                        && !removed.contains(&existing.id)
+                                        && existing.entity_property.as_ref()
+                                            == Some(&(*source_column, target.clone()))
+                                })
+                            {
+                                return refused(
+                                    UndoRefusal::ChangedSince,
+                                    last_column_change(later, duplicate.id),
+                                );
+                            }
                         }
                         recreated.insert(*column);
                     }
@@ -280,7 +336,7 @@ pub fn guard(
                             );
                         }
                     }
-                    ColumnChange::SetFormula { .. } => {
+                    ColumnChange::SetFormula { .. } | ColumnChange::SetEntityProperty { .. } => {
                         if present.is_none() {
                             continue;
                         }
@@ -291,6 +347,20 @@ pub fn guard(
                         }
                     }
                     ColumnChange::ChangeType { .. } => {
+                        if let Some(reader) = current.schema.columns.iter().find(|existing| {
+                            existing.table == *table
+                                && existing.id != *column
+                                && !removed.contains(&existing.id)
+                                && existing
+                                    .entity_property
+                                    .as_ref()
+                                    .is_some_and(|(src, _)| src == column)
+                        }) {
+                            return refused(
+                                UndoRefusal::ChangedSince,
+                                last_column_change(later, reader.id),
+                            );
+                        }
                         if let Some(writer) = later.iter().rev().find(|record| {
                             record
                                 .rows

@@ -1,6 +1,10 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest';
-import { resolveCellMentionOpener } from './database-view';
+import {
+  type DatabaseViewColumn,
+  isBoardGroupColumn,
+  resolveCellMentionOpener,
+} from './database-view';
 
 describe('resolveCellMentionOpener', () => {
   const openDocument = () => 'doc';
@@ -65,5 +69,30 @@ describe('resolveCellMentionOpener', () => {
         title: openTitle,
       })
     ).toEqual({ open: undefined, shiftOpens: false });
+  });
+});
+
+describe('isBoardGroupColumn', () => {
+  it('excludes read-only entity-property columns even when their live type is a single select', () => {
+    const select: DatabaseViewColumn = {
+      id: 'role',
+      name: 'Role',
+      dataType: 'SELECT_STRING',
+      isMultiSelect: false,
+      options: [],
+      writable: true,
+    };
+    expect(isBoardGroupColumn(select)).toBe(true);
+    expect(
+      isBoardGroupColumn({
+        ...select,
+        writable: false,
+        entityProperty: {
+          sourceColumnId: 'spec',
+          targetPropertyId: 'prop-role',
+          targetStatus: 'available',
+        },
+      })
+    ).toBe(false);
   });
 });

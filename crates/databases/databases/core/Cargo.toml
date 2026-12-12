@@ -25,6 +25,7 @@ macro_event_topics = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 permissions_types = { workspace = true }
+properties_core = { workspace = true, default-features = false }
 properties_types = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
@@ -39,5 +40,4 @@ uuid = { workspace = true }
 
 [dev-dependencies]
 model_owner = { workspace = true }
-properties_core = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

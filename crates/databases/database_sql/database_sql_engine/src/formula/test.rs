@@ -43,6 +43,7 @@ fn orders() -> Table {
         name: name.into(),
         kind,
         formula: None,
+        read_only: false,
     };
     Table {
         id: TableId::from_uuid(Uuid::from_u128(0xd0)),
@@ -61,6 +62,7 @@ fn orders() -> Table {
                 name: "Total".into(),
                 kind: ColumnKind::Number,
                 formula: Some(binary(Operator::Multiply, column(PRICE), column(QUANTITY))),
+                read_only: false,
             },
             Column {
                 id: WITH_TAX,
@@ -72,6 +74,7 @@ fn orders() -> Table {
                     column(TOTAL),
                     Formula::Number { value: 1.2 },
                 )),
+                read_only: false,
             },
         ],
         source: TableSource::Database,
@@ -300,5 +303,24 @@ fn evaluates_under_relation_keys() {
     assert_eq!(
         evaluate(&table, &column(TOTAL), &cells, key),
         Some(Cell::Number(6.0))
+    );
+}
+
+#[test]
+fn rejects_read_only_entity_property_column() {
+    let mut table = orders();
+    let score = Uuid::from_u128(0x99);
+    table.columns.push(Column {
+        id: score,
+        placement: placement(score),
+        name: "Doc Score".into(),
+        kind: ColumnKind::Number,
+        formula: None,
+        read_only: true,
+    });
+    let error = check(&table, None, &column(score)).unwrap_err();
+    assert!(
+        error.contains("Doc Score") && error.contains("read-only"),
+        "unexpected error: {error}"
     );
 }

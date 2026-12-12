@@ -25,6 +25,8 @@ mod deadlock_retry;
 mod derived_cells;
 #[cfg(feature = "gateway")]
 mod duplicate;
+#[cfg(feature = "view_rows")]
+mod entity_property_columns;
 mod entity_split;
 mod folders;
 #[cfg(feature = "gateway")]

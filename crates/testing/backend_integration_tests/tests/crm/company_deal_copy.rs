@@ -398,7 +398,7 @@ async fn copies_company_values_into_one_company_deals_pipeline(pool: PgPool) {
         NoOpTableEventPublisher,
         NoopMacroEventBroker,
     )
-    .storage_tables(DatabaseId::from_uuid(database))
+    .storage_tables(DatabaseId::from_uuid(database), None)
     .await
     .unwrap();
     assert_eq!(tables.len(), 1);

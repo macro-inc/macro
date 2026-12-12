@@ -14,6 +14,7 @@ use crate::entity_access_directory::EntityAccessDirectory;
 use crate::pg_cell_store::PgCellStore;
 use crate::pg_databases_repo::PgDatabasesRepo;
 use crate::pg_definition_store::PgDefinitionStore;
+use crate::pg_entity_property_hydrator::PgEntityPropertyHydrator;
 use databases_core::ports::TableEventPublisher;
 use databases_core::service::DatabasesServiceImpl;
 
@@ -40,6 +41,7 @@ where
     Broker: MacroEventBroker,
     EntityAccess: EntityAccessService + AccessibleDatabases,
 {
+    let hydrator = Arc::new(PgEntityPropertyHydrator::new(pool.clone()));
     DatabasesServiceImpl::new(
         PgDatabasesRepo::new(pool.clone(), PropertiesPgRepo::new(pool.clone())),
         PgDefinitionStore::new(pool.clone(), PropertiesPgRepo::new(pool.clone())),
@@ -48,4 +50,5 @@ where
         EntityAccessDirectory::new(entity_access),
         broker,
     )
+    .with_entity_property_hydrator(hydrator)
 }

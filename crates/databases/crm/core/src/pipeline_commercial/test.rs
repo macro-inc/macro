@@ -115,6 +115,8 @@ fn prepare_supplies_team_default_currency_on_insert_and_preserves_existing_curre
             },
             writable: true,
             shared_outside_database: false,
+            entity_property_status: None,
+            entity_property_target_name: None,
         };
         (column_id, detail)
     };

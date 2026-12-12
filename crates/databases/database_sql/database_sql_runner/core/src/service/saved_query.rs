@@ -75,6 +75,9 @@ where
             contacts: self.contacts.as_ref(),
             viewer: &viewer.user_id,
             catalog: catalog.catalog(),
+            // Saved query outputs may be stored and shown to others who lack
+            // access to the runner's referenced entities.
+            entity_property_hydrator: None,
         };
         let sink = ReceiptOpsSink {
             databases: self.databases.as_ref(),

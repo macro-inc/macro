@@ -91,8 +91,9 @@ where
     ) -> Result<Option<AppliedOps>, DatabaseError> {
         let database_id = receipt_database_id(receipt)?;
         let grant = receipt_grant(receipt, AccessLevel::Edit);
+        let scope = DefinitionScope::from_viewer(viewer);
         let entries: Vec<StorageTable> = self
-            .entries_for(&HashMap::from([(database_id, grant)]))
+            .entries_for(&HashMap::from([(database_id, grant)]), &scope)
             .await?
             .into_iter()
             .map(StorageTable::from)
@@ -157,7 +158,9 @@ where
             }
         }
 
-        let mut found = self.found_for(database_id, entries, viewer, ops).await?;
+        let mut found = self
+            .found_for(database_id, entries, viewer, ops, restoration)
+            .await?;
         let rebound: Vec<PropertyDefinitionId> = restoration.rebinds.values().copied().collect();
         if !rebound.is_empty() {
             found.rebound = self
@@ -236,8 +239,17 @@ where
         entries: &[StorageTable],
         viewer: &Viewer,
         ops: &[DatabaseOp],
+        restoration: &Restoration,
     ) -> Result<Found, DatabaseError> {
         let mut found = Found::default();
+        let mut entity_property_target_ids: Vec<PropertyId> = Vec::new();
+        for column in restoration.columns.values() {
+            if let Some((_, databases_types::EntityPropertyTarget::Property { property_id })) =
+                &column.entity_property
+            {
+                entity_property_target_ids.push(*property_id);
+            }
+        }
         for op in ops {
             let DatabaseOp::Column {
                 table,
@@ -247,6 +259,23 @@ where
             else {
                 continue;
             };
+            match change {
+                ColumnChange::Create {
+                    definition:
+                        NewColumn::EntityProperty {
+                            target: databases_types::EntityPropertyTarget::Property { property_id },
+                            ..
+                        },
+                    ..
+                }
+                | ColumnChange::SetEntityProperty {
+                    target: databases_types::EntityPropertyTarget::Property { property_id },
+                    ..
+                } => {
+                    entity_property_target_ids.push(*property_id);
+                }
+                _ => {}
+            }
             let target_database = match change {
                 ColumnChange::Create {
                     definition:
@@ -336,6 +365,34 @@ where
                         .map_err(repository_error)?
                 };
                 found.cells.insert(*column, ColumnCells { rows, cells });
+            }
+        }
+        if !entity_property_target_ids.is_empty() {
+            entity_property_target_ids.sort();
+            entity_property_target_ids.dedup();
+            let raw_ids: Vec<PropertyDefinitionId> = entity_property_target_ids
+                .iter()
+                .map(|id| id.into_uuid())
+                .collect();
+            let loaded: HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions> = self
+                .definitions
+                .definitions(&raw_ids)
+                .await
+                .map_err(repository_error)?
+                .into_iter()
+                .map(|def| (def.definition.id, def))
+                .collect();
+            let scope = DefinitionScope::from_viewer(viewer);
+            let visible = self
+                .visible_entity_property_targets(&loaded, &scope)
+                .await?;
+            for property_id in entity_property_target_ids {
+                let uuid = property_id.into_uuid();
+                let allowed = visible
+                    .contains(&uuid)
+                    .then(|| loaded.get(&uuid).cloned())
+                    .flatten();
+                found.entity_property_targets.insert(property_id, allowed);
             }
         }
         Ok(found)
@@ -742,6 +799,7 @@ fn op_results(
                         ColumnChange::Rename { .. } => ColumnResult::Renamed,
                         ColumnChange::ChangeType { .. } => ColumnResult::TypeChanged,
                         ColumnChange::SetFormula { .. } => ColumnResult::FormulaSet,
+                        ColumnChange::SetEntityProperty { .. } => ColumnResult::EntityPropertySet,
                         ColumnChange::Delete => ColumnResult::Deleted,
                         ColumnChange::AddOptions { .. } => ColumnResult::OptionsAdded {
                             added: match write {
@@ -896,6 +954,9 @@ struct Found {
     /// Each property a new column binds, as the properties system lets the
     /// viewer bind it; `None` when it may not.
     properties: HashMap<PropertyId, Option<PropertyDefinitionWithOptions>>,
+    /// Each property targeted by an EntityProperty create/retarget op, if it
+    /// exists, is not database-owned, and is visible to the viewer under `#13983`.
+    entity_property_targets: HashMap<PropertyId, Option<PropertyDefinitionWithOptions>>,
     /// Each database outside the batch's that a relation points into, with
     /// its tables; `None` when the viewer cannot reach it.
     relation_targets: HashMap<DatabaseId, Option<Vec<TableId>>>,
@@ -1080,6 +1141,10 @@ impl Planner {
             ColumnChange::SetFormula { formula } => {
                 self.set_formula(place, entry, target?, formula)
             }
+            ColumnChange::SetEntityProperty {
+                source_column,
+                target: property_target,
+            } => self.set_entity_property(place, entry, target?, *source_column, property_target),
             ColumnChange::AddOptions { options } => {
                 self.add_options(place, entry, target?, options)
             }
@@ -1121,6 +1186,12 @@ impl Planner {
     /// Refuse an option change to a column that holds no options, or whose
     /// options the viewer may not change.
     fn option_column(&self, place: Place, column: &ColumnEntry) -> Result<(), DatabaseError> {
+        if column.column.is_entity_property() {
+            return Err(place.refuse(format!(
+                "\"{}\" reads its options from the source property; edit options on that property instead",
+                column.name()
+            )));
+        }
         let definition = &column.definition.definition;
         if !takes_options(definition.data_type) {
             return Err(place.refuse(format!(

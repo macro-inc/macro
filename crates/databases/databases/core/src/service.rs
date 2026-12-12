@@ -25,21 +25,24 @@ mod views;
 
 use databases_types::MAX_OPTION_LABEL_LEN;
 use std::collections::{HashMap, HashSet};
+use std::sync::Arc;
 
 use activity_core::Actor;
 use chrono::Utc;
 use entity_access_core::models::{
-    AccessLevel, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt, EntityPermission,
-    OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
+    AccessLevel, BotReceiptScope, EditAccessLevel, EntityAccessAuth, EntityAccessReceipt,
+    EntityPermission, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
 };
 use macro_event_broker_core::MacroEventBroker;
+use properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions;
 use properties_types::service::property_option::PropertyOptionValue;
 use properties_types::service::property_value::PropertyValue;
-use properties_types::shared::DataType;
+use properties_types::shared::{DataType, PropertyOwner};
 use tracing::Level;
 use uuid::Uuid;
 
 use crate::catalog::{self, TableEntry, takes_options};
+use crate::entity_property_hydration::EntityPropertyCellHydrator;
 use crate::events::{
     self, DatabaseCreatedMetadata, DatabaseMacroEvent, DatabasePurgedMetadata,
     DatabaseRenamedMetadata, DatabaseRestoredMetadata, DatabaseTablesChangedMetadata,
@@ -80,6 +83,7 @@ pub struct DatabasesServiceImpl<Repository, Definitions, Cells, Events, Access, 
     events: Events,
     access: Access,
     broker: Broker,
+    entity_property_hydrator: Option<Arc<dyn EntityPropertyCellHydrator>>,
 }
 
 fn repository_error<E: std::error::Error + Send + Sync + 'static>(e: E) -> DatabaseError {
@@ -263,7 +267,18 @@ where
             events,
             access,
             broker,
+            entity_property_hydrator: None,
         }
+    }
+
+    /// Attach a viewer-gated live entity-property cell hydrator used by
+    /// storage-consumer row reads (such as CRM pipelines).
+    pub fn with_entity_property_hydrator(
+        mut self,
+        hydrator: Arc<dyn EntityPropertyCellHydrator>,
+    ) -> Self {
+        self.entity_property_hydrator = Some(hydrator);
+        self
     }
 
     /// Publish one domain event. The write it describes already committed,
@@ -281,11 +296,108 @@ where
             tracing::warn!(error = ?error, %id, "failed to clean up unused column definition");
         }
     }
+}
+
+/// Who is reading target property definitions behind entity-property columns,
+/// for `#13983` definition visibility enforcement.
+#[derive(Debug, Clone)]
+pub(super) enum DefinitionScope {
+    /// Internal system caller: sees all non-database-owned definitions.
+    Internal,
+    /// Authenticated user (or user-scoped bot).
+    User(macro_user_id::user_id::MacroUserIdStr<'static>),
+    /// Team-scoped bot.
+    Team(Uuid),
+    /// Unauthenticated or channel-scoped caller: system definitions only.
+    Public,
+}
+
+impl DefinitionScope {
+    pub(super) fn from_auth(auth: &EntityAccessAuth) -> Self {
+        match auth {
+            EntityAccessAuth::Internal => Self::Internal,
+            EntityAccessAuth::Authenticated(user) => Self::User(user.clone()),
+            EntityAccessAuth::Bot(bot) => match bot.scope() {
+                BotReceiptScope::User { acting_user } => Self::User(acting_user.clone()),
+                BotReceiptScope::Team { team_id } => Self::Team(*team_id),
+                BotReceiptScope::Channel { .. } => Self::Public,
+            },
+            EntityAccessAuth::Unauthenticated => Self::Public,
+        }
+    }
+
+    pub(super) fn from_viewer(viewer: &Viewer) -> Self {
+        Self::User(viewer.user_id.clone())
+    }
+}
+
+/// Build catalog entries for a set of databases the viewer holds grants on.
+impl<Repository, Definitions, Cells, Events, Access, Broker>
+    DatabasesServiceImpl<Repository, Definitions, Cells, Events, Access, Broker>
+where
+    Repository: DatabasesRepo,
+    Definitions: ColumnDefinitionStore,
+    Cells: CellStore,
+    Events: TableEventPublisher,
+    Access: AccessDirectory,
+    Broker: MacroEventBroker,
+{
+    /// Resolve which of `definitions` are visible to `scope` under `#13983`.
+    /// Database-owned definitions are never valid entity-property targets.
+    pub(super) async fn visible_entity_property_targets(
+        &self,
+        definitions: &HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions>,
+        scope: &DefinitionScope,
+    ) -> Result<HashSet<PropertyDefinitionId>, DatabaseError> {
+        let mut visible = HashSet::new();
+        let mut team_defs = Vec::new();
+        for (&id, def) in definitions {
+            let owner = &def.definition.owner;
+            if matches!(owner, PropertyOwner::Database { .. }) {
+                continue;
+            }
+            let allowed = match (scope, owner) {
+                (DefinitionScope::Internal, _) | (_, PropertyOwner::System) => true,
+                (DefinitionScope::User(user), PropertyOwner::User { user_id }) => {
+                    user.as_ref() == user_id
+                }
+                (DefinitionScope::Team(scope_team), PropertyOwner::Team { team_id }) => {
+                    scope_team == team_id
+                }
+                (DefinitionScope::User(_), PropertyOwner::Team { .. }) => {
+                    team_defs.push(id);
+                    false
+                }
+                _ => false,
+            };
+            if allowed {
+                visible.insert(id);
+            }
+        }
+        if let DefinitionScope::User(user_id) = scope
+            && !team_defs.is_empty()
+        {
+            team_defs.sort_unstable();
+            team_defs.dedup();
+            let viewer = Viewer {
+                user_id: user_id.clone(),
+                acting_bot: None,
+            };
+            visible.extend(
+                self.definitions
+                    .editable_definitions(&viewer, &team_defs)
+                    .await
+                    .map_err(repository_error)?,
+            );
+        }
+        Ok(visible)
+    }
 
     /// Build catalog entries for a set of databases the viewer holds grants on.
     pub(super) async fn entries_for(
         &self,
         grants: &HashMap<DatabaseId, AccessLevel>,
+        scope: &DefinitionScope,
     ) -> Result<Vec<TableEntry>, DatabaseError> {
         let database_ids: Vec<DatabaseId> = grants.keys().copied().collect();
         let mut databases = self
@@ -312,7 +424,7 @@ where
             .collect::<HashSet<_>>()
             .into_iter()
             .collect();
-        let definitions = self
+        let definitions: HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions> = self
             .definitions
             .definitions(&definition_ids)
             .await
@@ -320,21 +432,80 @@ where
             .into_iter()
             .map(|definition| (definition.definition.id, definition))
             .collect();
+        let (target_definitions, visible_target_ids) = self
+            .load_entity_property_targets(&columns, Some(scope))
+            .await?;
         let views = self
             .repository
             .views_for_tables(&table_ids)
             .await
             .map_err(repository_error)?;
-        Ok(catalog::build_entries(
+        Ok(catalog::build_entries_with_entity_properties(
             &databases,
             &tables,
             &columns,
             &definitions,
+            &target_definitions,
+            &visible_target_ids,
             &views,
             grants,
         ))
     }
 
+    /// Load live target definitions referenced by entity-property columns and
+    /// filter them to the ones visible to `scope` (`#13983`). When `scope` is
+    /// `None` (system/internal callers without a viewer), no target definitions
+    /// are marked visible so private definitions can never leak.
+    pub(super) async fn load_entity_property_targets(
+        &self,
+        columns: &[crate::models::Column],
+        scope: Option<&DefinitionScope>,
+    ) -> Result<
+        (
+            HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions>,
+            HashSet<PropertyDefinitionId>,
+        ),
+        DatabaseError,
+    > {
+        let target_ids: Vec<Uuid> = columns
+            .iter()
+            .filter_map(|column| {
+                let (_, databases_types::EntityPropertyTarget::Property { property_id }) =
+                    column.entity_property()?;
+                Some(property_id.into_uuid())
+            })
+            .collect::<HashSet<_>>()
+            .into_iter()
+            .collect();
+        if target_ids.is_empty() {
+            return Ok((HashMap::new(), HashSet::new()));
+        }
+        let loaded: HashMap<PropertyDefinitionId, PropertyDefinitionWithOptions> = self
+            .definitions
+            .definitions(&target_ids)
+            .await
+            .map_err(repository_error)?
+            .into_iter()
+            .map(|definition| (definition.definition.id, definition))
+            .collect();
+        let visible = match scope {
+            Some(scope) => self.visible_entity_property_targets(&loaded, scope).await?,
+            None => HashSet::new(),
+        };
+        Ok((loaded, visible))
+    }
+}
+
+impl<Repository, Definitions, Cells, Events, Access, Broker>
+    DatabasesServiceImpl<Repository, Definitions, Cells, Events, Access, Broker>
+where
+    Repository: DatabasesRepo,
+    Definitions: ColumnDefinitionStore,
+    Cells: CellStore,
+    Events: TableEventPublisher,
+    Access: AccessDirectory,
+    Broker: MacroEventBroker,
+{
     /// The viewer's grant on one live database; `None` when they hold none or
     /// it is trashed, which callers treat as missing.
     pub(super) async fn live_database_grant(
@@ -376,6 +547,8 @@ where
             .map(|column| ColumnDetail {
                 sql_name: catalog::sql_identifier(column.name()),
                 shared_outside_database: column.shared_outside(database_id),
+                entity_property_status: column.entity_property_status,
+                entity_property_target_name: column.entity_property_target_name,
                 column: column.column,
                 definition: column.definition,
                 writable: column.writable,
@@ -476,8 +649,9 @@ where
         grant: AccessLevel,
         table_id: TableId,
         column_id: ColumnId,
+        scope: &DefinitionScope,
     ) -> Result<ColumnDetail, DatabaseError> {
-        self.entries_for(&HashMap::from([(database_id, grant)]))
+        self.entries_for(&HashMap::from([(database_id, grant)]), scope)
             .await?
             .into_iter()
             .map(Self::table_detail)
@@ -745,7 +919,8 @@ where
             .collect();
         let mut entries_by_database: HashMap<DatabaseId, Vec<TableEntry>> = HashMap::new();
         let mut databases: Vec<Database> = Vec::new();
-        for entry in self.entries_for(&grants).await? {
+        let scope = DefinitionScope::from_viewer(&viewer);
+        for entry in self.entries_for(&grants, &scope).await? {
             if !entries_by_database.contains_key(&entry.database.id) {
                 databases.push(entry.database.clone());
             }
@@ -782,8 +957,9 @@ where
         if database.trashed_at.is_some() {
             return Err(DatabaseError::NotFound);
         }
+        let scope = DefinitionScope::from_auth(receipt.auth());
         let entries = self
-            .entries_for(&HashMap::from([(database_id, grant)]))
+            .entries_for(&HashMap::from([(database_id, grant)]), &scope)
             .await?;
         Ok(Self::detail(database, grant, entries))
     }

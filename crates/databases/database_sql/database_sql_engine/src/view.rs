@@ -42,6 +42,7 @@ fn schema_column(column: &Column) -> SchemaColumn {
         column.kind.is_multi(),
         options,
     )
+    .with_read_only(column.read_only)
 }
 
 /// The column a view names by placement.

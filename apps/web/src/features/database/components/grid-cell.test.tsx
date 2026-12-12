@@ -2083,5 +2083,30 @@ describe('grid cell', () => {
       await waitFor(() => expect(onNavigate).toHaveBeenCalledWith(1));
       expect(onWrite).not.toHaveBeenCalled();
     });
+    it('renders every pill for a read-only multi-select column', () => {
+      render(() => (
+        <GridCell
+          column={{
+            ...column,
+            id: 'doc-tags',
+            name: 'Doc Tags',
+            dataType: 'SELECT_STRING',
+            isMultiSelect: true,
+            writable: false,
+            options: [
+              { id: 'o1', label: 'Spec', color: '#3b82f6' },
+              { id: 'o2', label: 'Urgent', color: '#ef4444' },
+            ],
+          }}
+          value='["Spec","Urgent"]'
+          canEdit
+          onWrite={vi.fn(async () => true)}
+          onAddOption={vi.fn(async () => true)}
+        />
+      ));
+      expect(screen.getByText('Spec')).toBeTruthy();
+      expect(screen.getByText('Urgent')).toBeTruthy();
+      expect(screen.queryByRole('button')).toBeNull();
+    });
   });
 });

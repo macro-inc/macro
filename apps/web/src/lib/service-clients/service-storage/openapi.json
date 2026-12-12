@@ -47752,6 +47752,26 @@
           },
           {
             "type": "object",
+            "description": "Retarget an entity-property column to a different source entity column\nor target property.",
+            "required": ["sourceColumn", "target", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["set_entity_property"]
+              },
+              "sourceColumn": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Another column placement on the same table (a single-valued stored Entity column)."
+              },
+              "target": {
+                "$ref": "#/components/schemas/EntityPropertyTarget",
+                "description": "Which property on the referenced entity to project."
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "Remove one option of a select or tag column, and take it out of every\ncell holding it: a single-valued cell is emptied, a multi-valued one\nkeeps its other options. Like [`ColumnChange::UpdateOption`], an\noption of a shared property goes everywhere it is used.",
             "required": ["option", "kind"],
             "properties": {
@@ -47777,6 +47797,7 @@
           "rename",
           "change_type",
           "set_formula",
+          "set_entity_property",
           "delete",
           "add_options",
           "update_option",
@@ -47836,6 +47857,26 @@
               "kind": {
                 "type": "string",
                 "enum": ["percentage"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A live projection of a property from the entity referenced by `source_column_id`.\nIts placeholder definition holds no stored `DATABASE_ROW` cells.",
+            "required": ["source_column_id", "target", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["entity_property"]
+              },
+              "source_column_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Another column placement on the same table (a single-valued stored Entity column)."
+              },
+              "target": {
+                "$ref": "#/components/schemas/EntityPropertyTarget",
+                "description": "Which property on the referenced entity to project."
               }
             }
           }
@@ -47902,6 +47943,14 @@
           "definition": {
             "$ref": "#/components/schemas/PropertyDefinitionWithOptions",
             "description": "The bound definition (name, type, options)."
+          },
+          "entity_property_status": {
+            "$ref": "#/components/schemas/EntityPropertyTargetStatus",
+            "description": "Live availability of an entity-property column's target property for the viewer."
+          },
+          "entity_property_target_name": {
+            "type": "string",
+            "description": "Live display name of an entity-property column's target property when available to the viewer."
           },
           "shared_outside_database": {
             "type": "boolean",
@@ -48185,6 +48234,17 @@
               "kind": {
                 "type": "string",
                 "enum": ["formula_set"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Its entity-property target changed.",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["entity_property_set"]
               }
             }
           }
@@ -58760,6 +58820,32 @@
         ],
         "description": "API response envelope for entity permissions."
       },
+      "EntityPropertyTarget": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A real `property_definitions` row (custom or system property).",
+            "required": ["propertyId", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["property"]
+              },
+              "propertyId": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The target property definition id."
+              }
+            }
+          }
+        ],
+        "description": "Which property or field on the referenced entity an entity-property column projects."
+      },
+      "EntityPropertyTargetStatus": {
+        "type": "string",
+        "description": "Live availability of an entity-property column's target property for the viewer.",
+        "enum": ["available", "restricted", "deleted"]
+      },
       "EntityRef": {
         "type": "object",
         "description": "A reference to one Macro entity.",
@@ -68258,6 +68344,30 @@
               "source": {
                 "type": "string",
                 "enum": ["existing"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A live column projecting a property from the entity referenced by\n`source_column` on the same table.",
+            "required": ["name", "sourceColumn", "target", "source"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "description": "The column's name, unique within the table ignoring case."
+              },
+              "source": {
+                "type": "string",
+                "enum": ["entity_property"]
+              },
+              "sourceColumn": {
+                "type": "string",
+                "format": "uuid",
+                "description": "Another column placement on the same table (a single-valued stored Entity column)."
+              },
+              "target": {
+                "$ref": "#/components/schemas/EntityPropertyTarget",
+                "description": "Which property on the referenced entity to project."
               }
             }
           }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DatabaseViewColumn } from './database-view';
-import { formulaCompletion } from './formula';
+import { formulaCompletion, formulaInputs } from './formula';
 
 const column = (id: string, name: string): DatabaseViewColumn => ({
   id,
@@ -41,5 +41,20 @@ describe('formula completion', () => {
     expect(formulaCompletion('testa', 5, columns)).toBeUndefined();
     expect(formulaCompletion('{Unit price}', 12, columns)).toBeUndefined();
     expect(formulaCompletion('zz', 2, columns)).toBeUndefined();
+  });
+
+  it('excludes entity-property columns from formula inputs', () => {
+    const projected: DatabaseViewColumn = {
+      ...column('doc-score', 'Doc Score'),
+      writable: false,
+      entityProperty: {
+        sourceColumnId: 'doc',
+        targetPropertyId: 'prop-score',
+        targetStatus: 'available',
+      },
+    };
+    expect(
+      formulaInputs([...columns, projected]).map((entry) => entry.id)
+    ).toEqual(['testa', 'price', 'latest']);
   });
 });

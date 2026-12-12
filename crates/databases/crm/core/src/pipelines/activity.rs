@@ -437,7 +437,7 @@ where
         }
         let table = self
             .databases
-            .storage_tables(pipeline.database_id)
+            .storage_tables(pipeline.database_id, None)
             .await?
             .into_iter()
             .find(|table| table.table.id == pipeline.table_id)

@@ -46,6 +46,8 @@ import {
   createDatabaseProjectNavigation,
   refreshReferencedProjects,
 } from '../block-database/navigation-adapter';
+import { APP_ENTITY_PROPERTY_HOST } from '../block-database/queries/entity-property-definitions';
+import { useEntityPropertySync } from '../block-database/queries/entity-property-sync';
 import { DatabaseProvider, useDatabase } from '../database/context/database';
 import type { CardMove } from '../database/core/board-moves';
 import type { DatabaseEntityType } from '../database/core/column-inference';
@@ -77,6 +79,7 @@ import {
   createPipelinePoll,
   createPipelineWrites,
 } from './primitives/pipeline-poll';
+import { crmKeys } from './queries/keys';
 import { createPipelineApi } from './queries/pipeline-data';
 import {
   createPipelineViews,
@@ -279,10 +282,14 @@ function PipelineRecords(props: {
             editColumns: canEdit(),
           }}
         >
-          <PipelineRefresh writing={writes.writing} />
+          <PipelineRefresh
+            pipelineId={props.pipeline.id}
+            writing={writes.writing}
+          />
           <PipelineRowsPending />
           <DatabasePageRecords>
             <DatabaseRecords
+              entityPropertyHost={APP_ENTITY_PROPERTY_HOST}
               contentClass="mx-4 mb-4 mt-1 rounded-xl border border-edge-muted touch:m-0 touch:rounded-none touch:border-0"
               view={view()}
               stored={!!selectedView()}
@@ -527,8 +534,30 @@ function PipelineRowsPending() {
 }
 
 /** CRM owns the polling subscription; the shared source owns invalidation. */
-function PipelineRefresh(props: { writing: () => boolean }) {
+function PipelineRefresh(props: {
+  pipelineId: string;
+  writing: () => boolean;
+}) {
   const database = useDatabase();
+  const client = useQueryClient();
   onMount(() => createPipelinePoll(database.data.rows, props.writing));
+  useEntityPropertySync({
+    columns: () => database.data.rows.columns(),
+    rows: () => database.data.rows.snapshot()?.rows ?? [],
+    onRefresh: () => {
+      if (!props.writing()) {
+        // Mark the cached pipeline schema stale so tableAt() awaits the fresh
+        // hydrated target options/status even when table.version did not move.
+        fireAndForget(
+          client.invalidateQueries({
+            queryKey: crmKeys.pipelineSchema(props.pipelineId).queryKey,
+            refetchType: 'none',
+          }),
+          'crm'
+        );
+        database.data.rows.refresh('refresh');
+      }
+    },
+  });
   return null;
 }

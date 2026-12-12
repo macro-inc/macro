@@ -147,6 +147,7 @@ export function createDatabaseTableModel(options: DatabaseTableModelOptions) {
   return {
     table,
     rows: () => options.rows,
+    allColumns: () => options.columns,
     visibleColumns,
     width,
     resize,

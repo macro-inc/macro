@@ -26,6 +26,7 @@ import {
 } from '@property/utils/select-options';
 import { isCompletedStatus } from '@property/utils/task-status';
 import { refreshCrmAssociatedSoupQueries } from '@queries/soup/crm-association';
+import { notifyEntityPropertyEntityChanged } from '@queries/soup/graphql/entity-property-revalidation';
 import { DeleteEntityPropertyDocument } from '@service-storage/graphql/generated/graphql';
 import {
   getGraphqlCacheHost,
@@ -243,6 +244,7 @@ async function invalidatePropertiesForEntity(
   entityType: EntityType | PropertyTargetEntityType,
   entityId: string
 ) {
+  notifyEntityPropertyEntityChanged(entityType, entityId);
   const invalidate = queryClient.invalidateQueries({
     queryKey: propertiesKeys.entity({ entityType, entityId }).queryKey,
   });

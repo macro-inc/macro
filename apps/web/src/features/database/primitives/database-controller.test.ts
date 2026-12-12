@@ -444,6 +444,95 @@ describe('shared database controller', () => {
       baseVersions: { table: 8 },
     });
   });
+  it('creates and retargets entity-property columns through atomic ops', async () => {
+    const { controller, applyOps, setColumns } = fixture();
+    setColumns([
+      {
+        id: 'spec',
+        name: 'Spec Doc',
+        dataType: 'ENTITY',
+        specificEntityType: 'DOCUMENT',
+        writable: true,
+        isMultiSelect: false,
+        options: [],
+      },
+      {
+        id: 'blank',
+        name: 'Unnamed',
+        dataType: 'STRING',
+        writable: true,
+        isMultiSelect: false,
+        options: [],
+        inferType: true,
+      },
+    ]);
+
+    const createdId = (
+      await controller.entityPropertyEditing()!.createEntityPropertyColumn({
+        name: 'Role',
+        sourceColumnId: 'spec',
+        targetPropertyId: 'role-def',
+        beside: 'blank',
+        replace: true,
+      })
+    )._unsafeUnwrap();
+
+    expect(applyOps).toHaveBeenLastCalledWith({
+      ops: [
+        {
+          kind: 'column',
+          table: 'table',
+          column: 'blank',
+          change: { kind: 'delete' },
+        },
+        {
+          kind: 'column',
+          table: 'table',
+          column: createdId,
+          change: {
+            kind: 'create',
+            definition: {
+              source: 'entity_property',
+              name: 'Role',
+              sourceColumn: 'spec',
+              target: { kind: 'property', propertyId: 'role-def' },
+            },
+          },
+        },
+        {
+          kind: 'table',
+          table: 'table',
+          change: {
+            kind: 'reorder_columns',
+            order: ['spec', createdId],
+          },
+        },
+      ],
+      baseVersions: { table: 7 },
+    });
+
+    const retargeted = await controller
+      .entityPropertyEditing()!
+      .setEntityProperty(createdId, {
+        sourceColumnId: 'spec',
+        targetPropertyId: 'status-def',
+      });
+    expect(retargeted.isOk()).toBe(true);
+    expect(applyOps).toHaveBeenLastCalledWith({
+      ops: [
+        {
+          kind: 'column',
+          table: 'table',
+          column: createdId,
+          change: {
+            kind: 'set_entity_property',
+            sourceColumn: 'spec',
+            target: { kind: 'property', propertyId: 'status-def' },
+          },
+        },
+      ],
+    });
+  });
   it('hides unsupported schema actions and rechecks revoked capabilities', async () => {
     const { controller, applyOps, capabilities } = fixture();
     const savedAction = controller.schemaEditing()!.remove;

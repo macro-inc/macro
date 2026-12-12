@@ -141,5 +141,6 @@ fn column_schema(column: &ColumnDetail) -> ColumnSchema {
             })
             .collect(),
         formula: column.column.formula().cloned(),
+        read_only: column.column.is_entity_property(),
     }
 }

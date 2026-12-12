@@ -3,11 +3,13 @@
 mod query;
 
 use database_sql_engine::{catalog::Table, resolve::SelectQuery};
+use databases_core::models::EntityPropertySourceKind;
+use databases_core::view_rows::{ViewRowsContext, ViewRowsError, ViewRowsRepository};
 use databases_types::{RowId, TableVersion};
 use sqlx::PgPool;
 use tracing::Instrument;
 
-use databases_core::view_rows::{ViewRowsError, ViewRowsRepository};
+use crate::viewer_access::load_viewer_source_ids;
 
 /// The database-row read model, including the property values that determine
 /// membership and order. Only the selected identities are hydrated afterward.
@@ -27,7 +29,18 @@ fn persistence(error: sqlx::Error) -> ViewRowsError {
 }
 
 impl ViewRowsRepository for PgViewRows {
-    #[tracing::instrument(name = "database.view_rows.page", skip_all, fields(database.table_id = %table.id, database.page_limit = limit, database.rows), err)]
+    #[tracing::instrument(
+        name = "database.view_rows.page",
+        skip_all,
+        fields(
+            database.table_id = %table.id,
+            database.page_limit = i64::from(limit),
+            database.rows = tracing::field::Empty,
+            database.entity_property_joins = tracing::field::Empty,
+            database.viewer_sources_count = tracing::field::Empty,
+        ),
+        err
+    )]
     async fn page(
         &self,
         table: &Table,
@@ -35,8 +48,13 @@ impl ViewRowsRepository for PgViewRows {
         version: TableVersion,
         after: Option<RowId>,
         limit: u16,
+        context: &ViewRowsContext,
     ) -> Result<Vec<RowId>, ViewRowsError> {
-        let mut sql = query::page(table, query, after, limit)?;
+        let ep_plan = query::entity_property_join_plan(table, query, context)?;
+        tracing::Span::current().record(
+            "database.entity_property_joins",
+            ep_plan.active_joins as i64,
+        );
         let mut transaction = self
             .pool
             .begin()
@@ -58,6 +76,22 @@ impl ViewRowsRepository for PgViewRows {
         if actual != Some(version.0) {
             return Err(ViewRowsError::Stale);
         }
+        let viewer_source_ids = if ep_plan.needs_viewer_sources {
+            match &context.viewer_user_id {
+                Some(user_id) => load_viewer_source_ids(&mut *transaction, user_id.as_ref())
+                    .instrument(tracing::info_span!("database.view_rows.viewer_sources"))
+                    .await
+                    .map_err(persistence)?,
+                None => Vec::new(),
+            }
+        } else {
+            Vec::new()
+        };
+        tracing::Span::current().record(
+            "database.viewer_sources_count",
+            viewer_source_ids.len() as i64,
+        );
+        let mut sql = query::page(table, query, after, limit, context, &viewer_source_ids)?;
         let rows: Vec<uuid::Uuid> = sql
             .build_query_scalar()
             .fetch_all(&mut *transaction)
@@ -65,7 +99,16 @@ impl ViewRowsRepository for PgViewRows {
             .await
             .map_err(persistence)?;
         transaction.commit().await.map_err(persistence)?;
-        tracing::Span::current().record("database.rows", rows.len());
+        tracing::Span::current().record("database.rows", rows.len() as i64);
         Ok(rows.into_iter().map(RowId::from_uuid).collect())
     }
+}
+
+pub(crate) fn needs_entity_access_sources(kind: EntityPropertySourceKind) -> bool {
+    matches!(
+        kind,
+        EntityPropertySourceKind::Document
+            | EntityPropertySourceKind::Task
+            | EntityPropertySourceKind::Initiative
+    )
 }

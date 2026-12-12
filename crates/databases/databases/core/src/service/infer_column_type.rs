@@ -33,8 +33,15 @@ where
         }
         // Resolve the complete response before committing. A later refresh
         // failure must never turn a committed schema operation into a failure.
+        let scope = DefinitionScope::from_auth(receipt.auth());
         let mut detail = self
-            .column_detail(database.id, AccessLevel::Edit, table.id, command.column_id)
+            .column_detail(
+                database.id,
+                AccessLevel::Edit,
+                table.id,
+                command.column_id,
+                &scope,
+            )
             .await?;
         let definition = &detail.definition.definition;
         if !detail.column.infer_type

@@ -37,4 +37,7 @@ export type ColumnResult =
     }
   | {
       kind: 'formula_set';
+    }
+  | {
+      kind: 'entity_property_set';
     };

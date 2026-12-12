@@ -634,6 +634,66 @@ impl CellStore for FakeCells {
     }
 }
 
+impl crate::ports::DatabaseStorage for FakeCells {
+    type Error = FakeError;
+    async fn create_storage(&self) -> Result<DatabaseId, FakeError> {
+        let id = DatabaseId::generate();
+        let now = Utc::now();
+        self.0.lock().unwrap().databases.push(Database {
+            id,
+            name: String::new(),
+            owner_id: OWNER.to_string(),
+            appearance: Default::default(),
+            created_at: now,
+            trashed_at: None,
+            project_id: None,
+        });
+        Ok(id)
+    }
+    async fn storage_row_page(
+        &self,
+        table: TableId,
+        after: Option<RowId>,
+        limit: i64,
+    ) -> Result<Vec<RowRef>, FakeError> {
+        let world = self.0.lock().unwrap();
+        let rows = world.rows.get(&table).cloned().unwrap_or_default();
+        let start = match after {
+            Some(row_id) => rows
+                .iter()
+                .position(|row| row.id == row_id)
+                .map_or(rows.len(), |index| index + 1),
+            None => 0,
+        };
+        Ok(rows
+            .into_iter()
+            .skip(start)
+            .take(usize::try_from(limit).unwrap_or(0))
+            .collect())
+    }
+    async fn delete_storage(&self, id: DatabaseId) -> Result<(), FakeError> {
+        let mut world = self.0.lock().unwrap();
+        world.databases.retain(|db| db.id != id);
+        let removed_tables: Vec<TableId> = world
+            .tables
+            .iter()
+            .filter(|table| table.database_id == id)
+            .map(|table| table.id)
+            .collect();
+        world.tables.retain(|table| table.database_id != id);
+        world
+            .columns
+            .retain(|col| !removed_tables.contains(&col.table_id));
+        for table in removed_tables {
+            world.rows.remove(&table);
+        }
+        Ok(())
+    }
+    async fn apply_storage_writes(&self, writes: &Writes) -> Result<WritesOutcome, FakeError> {
+        self.apply_writes(writes).await
+    }
+}
+
 impl crate::duplicate::DatabaseDuplicateRepo for FakeCells {
     type Error = FakeError;
     async fn duplicate_database(

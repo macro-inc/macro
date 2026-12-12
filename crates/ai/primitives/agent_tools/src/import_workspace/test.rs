@@ -69,6 +69,8 @@ fn a_new_database_is_written_into_its_starter_table_and_title_column() {
                 },
                 writable: true,
                 shared_outside_database: false,
+                entity_property_status: None,
+                entity_property_target_name: None,
             }],
             views: vec![],
         }],

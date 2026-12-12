@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { Column } from './column.ts';
+import type { EntityPropertyTargetStatus } from './entityPropertyTargetStatus.ts';
 import type { PropertyDefinitionWithOptions } from './propertyDefinitionWithOptions.ts';
 
 /**
@@ -15,6 +16,10 @@ export interface ColumnDetail {
   column: Column;
   /** The bound definition (name, type, options). */
   definition: PropertyDefinitionWithOptions;
+  /** Live availability of an entity-property column's target property for the viewer. */
+  entity_property_status?: EntityPropertyTargetStatus;
+  /** Live display name of an entity-property column's target property when available to the viewer. */
+  entity_property_target_name?: string;
   /**
    * Whether the definition belongs to something beyond this database (a
    * person's, a team's or a system property), so changing its options

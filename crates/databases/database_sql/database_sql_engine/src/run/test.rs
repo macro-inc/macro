@@ -883,6 +883,7 @@ fn catalog_with_derived() -> Catalog {
             }),
             right: Box::new(Formula::Number { value: 2.0 }),
         }),
+        read_only: false,
     });
     deals.columns.push(crate::catalog::Column {
         id: FOLLOW_UP,
@@ -896,6 +897,7 @@ fn catalog_with_derived() -> Catalog {
             }),
             right: Box::new(Formula::Number { value: 7.0 }),
         }),
+        read_only: false,
     });
     catalog
 }
@@ -995,6 +997,7 @@ fn catalog_with_contract() -> Catalog {
         name: "contract".into(),
         kind: crate::catalog::ColumnKind::DateRange,
         formula: None,
+        read_only: false,
     });
     catalog
 }

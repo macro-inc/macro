@@ -129,6 +129,8 @@ fn status_column() -> ColumnDetail {
         },
         writable: true,
         shared_outside_database: false,
+        entity_property_status: None,
+        entity_property_target_name: None,
     }
 }
 

@@ -160,12 +160,25 @@ export function createPipelineApi(
   };
   // Every write moves the table version, columns and options included, so a
   // page maps through the table read at its own version, read again only
-  // when the version moved.
+  // when the version moved — or when an entity-property schema refresh is
+  // invalidated/in-flight (external target options/status change without
+  // bumping `table.version`).
+  const hasEntityProperty = (detail: TableDetail) =>
+    detail.columns.some(
+      (column) => column.column.config?.kind === 'entity_property'
+    );
   const tableAt = (
     version: number
   ): ResultAsync<TableDetail, DatabaseReadFailure | { kind: 'moved' }> => {
     const cached = client.getQueryData(schema.queryKey);
-    if (cached?.table.version === version) return okAsync(cached);
+    const schemaState = client.getQueryState(schema.queryKey);
+    const entityPropertySchemaStale =
+      cached !== undefined &&
+      hasEntityProperty(cached) &&
+      (schemaState?.isInvalidated || schemaState?.fetchStatus === 'fetching');
+    if (cached?.table.version === version && !entityPropertySchemaStale) {
+      return okAsync(cached);
+    }
     if (cached && cached.table.version > version) {
       return errAsync({ kind: 'moved' as const });
     }
@@ -251,7 +264,9 @@ export function createPipelineApi(
             batch.ops.some(
               (op) =>
                 op.kind === 'column' &&
-                (op.change.kind === 'create' || op.change.kind === 'delete')
+                (op.change.kind === 'create' ||
+                  op.change.kind === 'delete' ||
+                  op.change.kind === 'set_entity_property')
             )
           ) {
             // Personal settings validate column IDs against this toolbar schema.

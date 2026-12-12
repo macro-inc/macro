@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { ColumnKind } from './columnKind.ts';
+import type { EntityPropertyTarget } from './entityPropertyTarget.ts';
 import type { Formula } from './formula.ts';
 import type { NewColumn } from './newColumn.ts';
 import type { NewOption } from './newOption.ts';
@@ -66,6 +67,13 @@ export type ColumnChange =
       /** The formula, over the table's other columns. */
       formula: Formula;
       kind: 'set_formula';
+    }
+  | {
+      kind: 'set_entity_property';
+      /** Another column placement on the same table (a single-valued stored Entity column). */
+      sourceColumn: string;
+      /** Which property on the referenced entity to project. */
+      target: EntityPropertyTarget;
     }
   | {
       kind: 'delete_option';

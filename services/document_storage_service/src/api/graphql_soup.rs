@@ -292,7 +292,10 @@ fn insert_graphql_context_data(
     let property_reader = complete_graph::PropertiesEntityPropertyReader::new(
         state.properties_service.clone(),
         read_access.clone(),
-    );
+    )
+    .with_database_row_hydrator(std::sync::Arc::new(EntityPropertyGraphqlHydrator(
+        state.entity_property_hydrator.clone(),
+    )));
     let dependencies = complete_graph::task_dependency_loader(
         macro_user_id.clone(),
         complete_graph::PropertiesTaskDependencyReader::new(
@@ -480,6 +483,36 @@ fn insert_graphql_context_data(
         macro_user_id,
         state.activity_reader.clone(),
     ));
+}
+
+struct EntityPropertyGraphqlHydrator(
+    Arc<databases_outbound::pg_entity_property_hydrator::PgEntityPropertyHydrator>,
+);
+
+impl complete_graph::DatabaseRowPropertyHydrator for EntityPropertyGraphqlHydrator {
+    fn hydrate_database_rows<'a>(
+        &'a self,
+        user_id: &'a macro_user_id::user_id::MacroUserIdStr<'static>,
+        rows: &'a mut std::collections::HashMap<
+            Uuid,
+            Vec<properties_types::service::entity_property_with_definition::EntityPropertyWithDefinition>,
+        >,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<(), rootcause::Report>> + Send + 'a>,
+    > {
+        Box::pin(async move {
+            use databases_core::entity_property_hydration::EntityPropertyRowHydrator;
+            let mut by_row_id = rows
+                .drain()
+                .map(|(id, props)| (databases_types::RowId::from_uuid(id), props))
+                .collect();
+            self.0.hydrate_rows(user_id, &mut by_row_id).await?;
+            for (row_id, props) in by_row_id {
+                rows.insert(row_id.into_uuid(), props);
+            }
+            Ok(())
+        })
+    }
 }
 
 #[cfg(test)]

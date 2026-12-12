@@ -38,6 +38,7 @@ async fn page_fixture(pool: &PgPool) -> (QueryTable, Vec<RowId>) {
                 name: "Amount".into(),
                 kind: ColumnKind::Number,
                 formula: None,
+                read_only: false,
             }],
         },
         rows.into_iter().map(|row| row.id).collect(),
@@ -65,7 +66,14 @@ async fn pages(pool: &PgPool, table: &QueryTable, view: &ViewQuery) -> Vec<RowId
     let mut all = Vec::new();
     loop {
         let page = reader
-            .page(table, &query, TableVersion(version), all.last().copied(), 2)
+            .page(
+                table,
+                &query,
+                TableVersion(version),
+                all.last().copied(),
+                2,
+                &databases_core::view_rows::ViewRowsContext::default(),
+            )
             .await
             .unwrap();
         if page.is_empty() {
@@ -127,7 +135,14 @@ async fn changed_versions_cannot_continue_an_old_page(pool: PgPool) {
     .unwrap();
     assert!(matches!(
         PgViewRows::new(pool)
-            .page(&table, &query, TableVersion(-1), None, 2)
+            .page(
+                &table,
+                &query,
+                TableVersion(-1),
+                None,
+                2,
+                &databases_core::view_rows::ViewRowsContext::default(),
+            )
             .await,
         Err(ViewRowsError::Stale)
     ));
@@ -156,6 +171,7 @@ async fn formula_fixture(pool: &PgPool) -> (QueryTable, Vec<RowId>) {
         name: name.into(),
         kind,
         formula: None,
+        read_only: false,
     };
     let derived = |id: Uuid, name: &str, kind: ColumnKind, formula: Formula| Column {
         formula: Some(formula),

@@ -8,10 +8,14 @@ use std::{future::Future, sync::Arc};
 
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use databases_core::{
-    models::{DatabaseError, RowId, TableId, TableVersion},
+    models::{
+        DatabaseError, EntityPropertySourceKind, EntityPropertyTargetStatus, RowId, TableDetail,
+        TableId, TableVersion,
+    },
     ports::DatabasesService,
-    view_rows::{ViewRowsError, ViewRowsRepository},
+    view_rows::{ViewEntityProperty, ViewRowsContext, ViewRowsError, ViewRowsRepository},
 };
+use databases_types::EntityPropertyTarget;
 use databases_types::views::{ViewProblem, ViewQuery};
 use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
 use serde::{Deserialize, Serialize};
@@ -118,6 +122,34 @@ fn decode_cursor(encoded: &str, query: &str) -> Result<Cursor, ViewPageError> {
     Ok(cursor)
 }
 
+fn view_entity_properties(stored: &TableDetail) -> Vec<ViewEntityProperty> {
+    stored
+        .columns
+        .iter()
+        .filter_map(|column| {
+            let (source_column_id, target) = column.column.entity_property()?;
+            let source = stored
+                .columns
+                .iter()
+                .find(|candidate| candidate.column.id == source_column_id)?;
+            let source_entity_type =
+                EntityPropertySourceKind::from_entity_type(source.entity_type()?)?;
+            let target_property_id = match column.entity_property_status {
+                Some(EntityPropertyTargetStatus::Available) => match target {
+                    EntityPropertyTarget::Property { property_id } => Some(property_id.into_uuid()),
+                },
+                _ => None,
+            };
+            Some(ViewEntityProperty {
+                column_definition_id: column.column.property_definition_id,
+                source_definition_id: source.column.property_definition_id,
+                source_entity_type,
+                target_property_id,
+            })
+        })
+        .collect()
+}
+
 impl<Databases: DatabasesService, Rows: ViewRowsRepository> ViewRowsService
     for DatabaseViewRows<Databases, Rows>
 {
@@ -130,6 +162,7 @@ impl<Databases: DatabasesService, Rows: ViewRowsRepository> ViewRowsService
         if !(1..=VIEW_PAGE_LIMIT).contains(&request.limit) {
             return Err(ViewPageError::InvalidLimit);
         }
+        let viewer_user_id = receipt.acting_user_id().cloned();
         let detail = self.databases.get_database(receipt).await?;
         let catalog = ViewerCatalog::new(vec![detail], None);
         let query = database_sql_engine::compile_table_query(
@@ -150,10 +183,16 @@ impl<Databases: DatabasesService, Rows: ViewRowsRepository> ViewRowsService
             .ok_or(ViewProblem::UnknownTable {
                 table: request.table_id,
             })?;
+        let entity_properties = view_entity_properties(stored);
+        let context = ViewRowsContext {
+            viewer_user_id,
+            entity_properties,
+        };
         let version = stored.table.version;
         let key = query_key(request.table_id, &request.query)?;
         let schema = URL_SAFE_NO_PAD.encode(Sha256::digest(
-            serde_json::to_vec(table).map_err(|_| ViewPageError::InvalidCursor)?,
+            serde_json::to_vec(&(table, &context.entity_properties))
+                .map_err(|_| ViewPageError::InvalidCursor)?,
         ));
         let cursor = request
             .cursor
@@ -174,6 +213,7 @@ impl<Databases: DatabasesService, Rows: ViewRowsRepository> ViewRowsService
                 version,
                 cursor.map(|cursor| cursor.after),
                 request.limit + 1,
+                &context,
             )
             .await?;
         let more = rows.len() > usize::from(request.limit);

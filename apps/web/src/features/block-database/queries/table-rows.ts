@@ -351,8 +351,18 @@ export function createDatabaseRowsSource(props: {
     const reading = span.run(() => {
       const failed = rowsQuery.error();
       const staleSchema = failed && isStaleSchema(failed);
-      const schema = staleSchema ? refreshSchema() : okAsync(undefined);
-      span.setAttr('database.refresh_schema', Boolean(staleSchema));
+      // External target property option/visibility changes do not bump
+      // database_tables.version, so refresh schema on explicit/sync refreshes
+      // whenever the table contains entity-property columns.
+      const hasEntityProperty =
+        reason === 'refresh' &&
+        (currentTable()?.columns.some(
+          (column) => column.column.config?.kind === 'entity_property'
+        ) ??
+          false);
+      const needsSchema = Boolean(staleSchema || hasEntityProperty);
+      const schema = needsSchema ? refreshSchema() : okAsync(undefined);
+      span.setAttr('database.refresh_schema', needsSchema);
       return schema.andThen(() => {
         const table = currentTable();
         return table

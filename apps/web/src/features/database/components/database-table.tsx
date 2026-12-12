@@ -1018,6 +1018,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
                     onConvert={props.onConvertColumn}
                     onDelete={props.onDeleteColumn}
                     column={column()}
+                    tableColumns={props.model.allColumns()}
                     sortDirection={header().column.getIsSorted() || undefined}
                     resizeHandle={
                       props.resizable ? (

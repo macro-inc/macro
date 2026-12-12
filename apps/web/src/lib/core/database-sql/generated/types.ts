@@ -141,6 +141,11 @@ export type Column = {
   kind: ColumnKind;
   /**  For a derived column, how its cells are computed: it stores none. */
   formula?: Formula | null;
+  /**
+   *  Whether the column's cells are projected live from another entity
+   *  rather than stored on `DATABASE_ROW` (read-only and excluded from Soup pushdown).
+   */
+  readOnly?: boolean;
 };
 
 /**  A change to one column. */
@@ -234,6 +239,17 @@ export type ColumnChange =
       formula: Formula;
     }
   /**
+   *  Retarget an entity-property column to a different source entity column
+   *  or target property.
+   */
+  | {
+      kind: 'set_entity_property';
+      /**  Another column placement on the same table (a single-valued stored Entity column). */
+      sourceColumn: ColumnId;
+      /**  Which property on the referenced entity to project. */
+      target: EntityPropertyTarget;
+    }
+  /**
    *  Remove one option of a select or tag column, and take it out of every
    *  cell holding it: a single-valued cell is emptied, a multi-valued one
    *  keeps its other options. Like [`ColumnChange::UpdateOption`], an
@@ -307,7 +323,9 @@ export type ColumnResult =
   /**  One of its options was removed. */
   | { kind: 'option_deleted' }
   /**  Its formula changed. */
-  | { kind: 'formula_set' };
+  | { kind: 'formula_set' }
+  /**  Its entity-property target changed. */
+  | { kind: 'entity_property_set' };
 
 /**  One column placement and the property definition behind it. */
 export type ColumnSchema = {
@@ -326,6 +344,11 @@ export type ColumnSchema = {
    *  formula yields.
    */
   formula?: Formula | null;
+  /**
+   *  Whether the column's cells are projected live from another entity
+   *  rather than stored on `DATABASE_ROW`.
+   */
+  readOnly?: boolean;
 };
 
 /**  How a group's conditions combine. */
@@ -547,6 +570,15 @@ export type EntityKind =
   | 'INITIATIVE'
   /**  Rows of another table: the column is a relation. */
   | 'DATABASE_ROW';
+
+/**  Which property or field on the referenced entity an entity-property column projects. */
+export type EntityPropertyTarget =
+  /**  A real `property_definitions` row (custom or system property). */
+  {
+    kind: 'property';
+    /**  The target property definition id. */
+    propertyId: PropertyId;
+  };
 
 /**  A reference to one Macro entity. */
 export type EntityRef = {
@@ -858,6 +890,19 @@ export type NewColumn =
       source: 'existing';
       /**  The property's definition. */
       property: PropertyId;
+    }
+  /**
+   *  A live column projecting a property from the entity referenced by
+   *  `source_column` on the same table.
+   */
+  | {
+      source: 'entity_property';
+      /**  The column's name, unique within the table ignoring case. */
+      name: string;
+      /**  Another column placement on the same table (a single-valued stored Entity column). */
+      sourceColumn: ColumnId;
+      /**  Which property on the referenced entity to project. */
+      target: EntityPropertyTarget;
     };
 
 /**  A select or tag option to create. */
@@ -1082,7 +1127,9 @@ export type OpResultKind =
   /**  [`OpResult::ReorderTables`]. */
   | 'tablesReordered'
   /**  [`ColumnResult::FormulaSet`] of an [`OpResult::Column`]. */
-  | 'formulaSet';
+  | 'formulaSet'
+  /**  [`ColumnResult::EntityPropertySet`] of an [`OpResult::Column`]. */
+  | 'entityPropertySet';
 
 /**  An arithmetic operator. */
 export type Operator =
@@ -1502,6 +1549,12 @@ export type ResolveError =
    */
   | {
       kind: 'derivedColumn';
+      /**  The column. */
+      column: string;
+    }
+  /**  An `INSERT` or `UPDATE` writes a read-only column (such as an entity-property column). */
+  | {
+      kind: 'readOnlyColumn';
       /**  The column. */
       column: string;
     }

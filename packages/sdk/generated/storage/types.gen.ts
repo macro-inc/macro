@@ -6039,6 +6039,16 @@ export type ColumnChange = {
     formula: Formula;
     kind: 'set_formula';
 } | {
+    kind: 'set_entity_property';
+    /**
+     * Another column placement on the same table (a single-valued stored Entity column).
+     */
+    sourceColumn: string;
+    /**
+     * Which property on the referenced entity to project.
+     */
+    target: EntityPropertyTarget;
+} | {
     kind: 'delete_option';
     /**
      * The option.
@@ -6049,7 +6059,7 @@ export type ColumnChange = {
 /**
  * How a change touched a column.
  */
-export type ColumnChangeKind = 'create' | 'rename' | 'change_type' | 'set_formula' | 'delete' | 'add_options' | 'update_option' | 'delete_option' | 'reorder' | 'infer_type' | 'related';
+export type ColumnChangeKind = 'create' | 'rename' | 'change_type' | 'set_formula' | 'set_entity_property' | 'delete' | 'add_options' | 'update_option' | 'delete_option' | 'reorder' | 'infer_type' | 'related';
 
 /**
  * Column-kind specific configuration stored on the placement.
@@ -6076,6 +6086,16 @@ export type ColumnConfig = {
     percentage?: boolean;
 } | {
     kind: 'percentage';
+} | {
+    kind: 'entity_property';
+    /**
+     * Another column placement on the same table (a single-valued stored Entity column).
+     */
+    source_column_id: string;
+    /**
+     * Which property on the referenced entity to project.
+     */
+    target: EntityPropertyTarget;
 };
 
 /**
@@ -6126,6 +6146,14 @@ export type ColumnDetail = {
      * The bound definition (name, type, options).
      */
     definition: PropertyDefinitionWithOptions;
+    /**
+     * Live availability of an entity-property column's target property for the viewer.
+     */
+    entity_property_status?: EntityPropertyTargetStatus;
+    /**
+     * Live display name of an entity-property column's target property when available to the viewer.
+     */
+    entity_property_target_name?: string;
     /**
      * Whether the definition belongs to something beyond this database (a
      * person's, a team's or a system property), so changing its options
@@ -6229,6 +6257,8 @@ export type ColumnResult = {
     kind: 'option_deleted';
 } | {
     kind: 'formula_set';
+} | {
+    kind: 'entity_property_set';
 };
 
 /**
@@ -13095,6 +13125,22 @@ export type EntityPermissionResponse = {
 };
 
 /**
+ * A real `property_definitions` row (custom or system property).
+ */
+export type EntityPropertyTarget = {
+    kind: 'property';
+    /**
+     * The target property definition id.
+     */
+    propertyId: string;
+};
+
+/**
+ * Live availability of an entity-property column's target property for the viewer.
+ */
+export type EntityPropertyTargetStatus = 'available' | 'restricted' | 'deleted';
+
+/**
  * A reference to one Macro entity.
  */
 export type EntityRef = {
@@ -19049,6 +19095,20 @@ export type NewColumn = {
      */
     property: string;
     source: 'existing';
+} | {
+    /**
+     * The column's name, unique within the table ignoring case.
+     */
+    name: string;
+    source: 'entity_property';
+    /**
+     * Another column placement on the same table (a single-valued stored Entity column).
+     */
+    sourceColumn: string;
+    /**
+     * Which property on the referenced entity to project.
+     */
+    target: EntityPropertyTarget;
 };
 
 /**

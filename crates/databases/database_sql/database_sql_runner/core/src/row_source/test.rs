@@ -372,6 +372,7 @@ async fn replay(name: &str) -> Vec<EntityFilterAst> {
         contacts: &NoContacts,
         viewer: &viewer,
         catalog: &transcript.catalog,
+        entity_property_hydrator: None,
     };
     let outcome = database_sql_engine::run(
         &transcript.catalog,

@@ -1,10 +1,30 @@
 import type { ColumnDetail } from '@service-storage/generated/schemas/columnDetail';
-import type { DatabaseViewColumn } from '../core/database-view';
+import type {
+  DatabaseEntityPropertyColumn,
+  DatabaseViewColumn,
+} from '../core/database-view';
+
+function entityPropertyOf(
+  column: ColumnDetail
+): DatabaseEntityPropertyColumn | undefined {
+  const config = column.column.config;
+  if (config?.kind !== 'entity_property') return undefined;
+  const targetStatus = column.entity_property_status ?? 'available';
+  return {
+    sourceColumnId: config.source_column_id,
+    targetPropertyId: config.target.propertyId,
+    targetStatus,
+    ...(targetStatus === 'available' && column.entity_property_target_name
+      ? { targetPropertyName: column.entity_property_target_name }
+      : {}),
+  };
+}
 
 export function toViewColumn(column: ColumnDetail): DatabaseViewColumn {
   const config = column.column.config;
   const relation = config?.kind === 'link' ? config : undefined;
   const formula = config?.kind === 'derived' ? config.formula : undefined;
+  const entityProperty = entityPropertyOf(column);
   const percentage =
     (config?.kind === 'derived' && !!config.percentage) ||
     config?.kind === 'percentage';
@@ -19,10 +39,11 @@ export function toViewColumn(column: ColumnDetail): DatabaseViewColumn {
       label: String(option.value.value),
       color: option.color,
     })),
-    writable: column.writable && !formula,
+    writable: column.writable && !formula && !entityProperty,
     sharedOutsideDatabase: column.shared_outside_database,
     ...(formula ? { formula } : {}),
     ...(percentage ? { percentage: true } : {}),
+    ...(entityProperty ? { entityProperty } : {}),
     ...(relation
       ? {
           relation: {

@@ -74,6 +74,8 @@ fn details_become_the_schema_the_engine_builds_its_catalog_from() {
                     },
                     writable: true,
                     shared_outside_database: true,
+                    entity_property_status: None,
+                    entity_property_target_name: None,
                 },
                 ColumnDetail {
                     column: Column {
@@ -130,6 +132,8 @@ fn details_become_the_schema_the_engine_builds_its_catalog_from() {
                     },
                     writable: true,
                     shared_outside_database: true,
+                    entity_property_status: None,
+                    entity_property_target_name: None,
                 },
                 ColumnDetail {
                     column: Column {
@@ -161,6 +165,8 @@ fn details_become_the_schema_the_engine_builds_its_catalog_from() {
                     },
                     writable: true,
                     shared_outside_database: true,
+                    entity_property_status: None,
+                    entity_property_target_name: None,
                 },
                 ColumnDetail {
                     column: Column {
@@ -195,6 +201,8 @@ fn details_become_the_schema_the_engine_builds_its_catalog_from() {
                     },
                     writable: true,
                     shared_outside_database: true,
+                    entity_property_status: None,
+                    entity_property_target_name: None,
                 },
             ],
             views: Vec::new(),
@@ -223,6 +231,7 @@ fn details_become_the_schema_the_engine_builds_its_catalog_from() {
                             },
                             options: vec![],
                             formula: None,
+                            read_only: false,
                         },
                         ColumnSchema {
                             id: ColumnId::from_uuid(Uuid::from_u128(0xb002)),
@@ -247,6 +256,7 @@ fn details_become_the_schema_the_engine_builds_its_catalog_from() {
                                 },
                             ],
                             formula: None,
+                            read_only: false,
                         },
                         ColumnSchema {
                             id: ColumnId::from_uuid(Uuid::from_u128(0xb003)),
@@ -260,6 +270,7 @@ fn details_become_the_schema_the_engine_builds_its_catalog_from() {
                             },
                             options: vec![],
                             formula: None,
+                            read_only: false,
                         },
                         ColumnSchema {
                             id: ColumnId::from_uuid(Uuid::from_u128(0xb004)),
@@ -273,6 +284,7 @@ fn details_become_the_schema_the_engine_builds_its_catalog_from() {
                             },
                             options: vec![],
                             formula: None,
+                            read_only: false,
                         },
                     ],
                 }],
@@ -333,6 +345,8 @@ fn a_shared_relation_definition_relates_each_table_to_its_own_target() {
             definition: link.clone(),
             writable: true,
             shared_outside_database: true,
+            entity_property_status: None,
+            entity_property_target_name: None,
         }],
         views: Vec::new(),
     };

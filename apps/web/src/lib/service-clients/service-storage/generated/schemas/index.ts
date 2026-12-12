@@ -599,6 +599,8 @@ export * from './entityMessageLegacyParams.ts';
 export * from './entityName.ts';
 export * from './entityPermission.ts';
 export * from './entityPermissionResponse.ts';
+export * from './entityPropertyTarget.ts';
+export * from './entityPropertyTargetStatus.ts';
 export * from './entityRef.ts';
 export * from './entityReference.ts';
 export * from './entityType.ts';

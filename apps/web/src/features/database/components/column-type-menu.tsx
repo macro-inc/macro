@@ -1,3 +1,4 @@
+import ArrowBendDownRightIcon from '@icon/system/regular/arrow-bend-down-right.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import DatabaseIcon from '@icon/system/regular/database.svg';
@@ -64,6 +65,10 @@ export type ColumnTypeMenuProps = {
   onConvertToNewColumn?: (choice: DatabaseColumnConversionChoice) => void;
   /** Offer a formula; the host decides where the formula column goes. */
   onFormula?: () => void;
+  /** Offer an entity property column; omitted when disabled by flag or read-only. */
+  onEntityProperty?: () => void;
+  /** Whether the table has a compatible single-entity column to read properties from. */
+  hasEntityPropertySource?: boolean;
 };
 
 /**
@@ -246,20 +251,43 @@ export function ColumnTypeMenu(props: ColumnTypeMenuProps) {
               )}
             </For>
           </Dropdown.Group>
-          <Show when={props.onFormula}>
-            {(onFormula) => (
-              <Dropdown.Group>
-                <Dropdown.Item
-                  disabled={protectedType()}
-                  onSelect={() => onFormula()()}
-                >
-                  <FunctionIcon class="size-3.5 shrink-0 text-ink-muted" />
-                  <Dropdown.ItemLabel class="flex-1">
-                    Formula
-                  </Dropdown.ItemLabel>
-                </Dropdown.Item>
-              </Dropdown.Group>
-            )}
+          <Show when={props.onFormula || props.onEntityProperty}>
+            <Dropdown.Group>
+              <Show when={props.onFormula}>
+                {(onFormula) => (
+                  <Dropdown.Item
+                    disabled={protectedType()}
+                    onSelect={() => onFormula()()}
+                  >
+                    <FunctionIcon class="size-3.5 shrink-0 text-ink-muted" />
+                    <Dropdown.ItemLabel class="flex-1">
+                      Formula
+                    </Dropdown.ItemLabel>
+                  </Dropdown.Item>
+                )}
+              </Show>
+              <Show when={props.onEntityProperty}>
+                {(onEntityProperty) => (
+                  <Dropdown.Item
+                    disabled={protectedType() || !props.hasEntityPropertySource}
+                    onSelect={() => onEntityProperty()()}
+                  >
+                    <ArrowBendDownRightIcon class="size-3.5 shrink-0 text-ink-muted" />
+                    <span class="flex min-w-0 flex-1 flex-col">
+                      <Dropdown.ItemLabel class="truncate">
+                        Entity property
+                      </Dropdown.ItemLabel>
+                      <Show when={!props.hasEntityPropertySource}>
+                        <Dropdown.ItemDescription class="text-xs text-ink-muted">
+                          Add a Documents, Tasks, Projects, Companies, or
+                          Contacts column first
+                        </Dropdown.ItemDescription>
+                      </Show>
+                    </span>
+                  </Dropdown.Item>
+                )}
+              </Show>
+            </Dropdown.Group>
           </Show>
           <Show when={choices.tablesHere().length}>
             <Dropdown.Group>

@@ -93,6 +93,7 @@ pub fn people_table() -> Table {
                     target: EntityKind::User,
                 },
                 formula: None,
+                read_only: false,
             },
             Column {
                 id: PEOPLE_NAME,
@@ -100,6 +101,7 @@ pub fn people_table() -> Table {
                 name: "name".into(),
                 kind: ColumnKind::Text,
                 formula: None,
+                read_only: false,
             },
             Column {
                 id: PEOPLE_EMAIL,
@@ -107,6 +109,7 @@ pub fn people_table() -> Table {
                 name: "email".into(),
                 kind: ColumnKind::Text,
                 formula: None,
+                read_only: false,
             },
         ],
         source: TableSource::People,
@@ -130,6 +133,11 @@ pub struct Column {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[specta(optional)]
     pub formula: Option<Formula>,
+    /// Whether the column's cells are projected live from another entity
+    /// rather than stored on `DATABASE_ROW` (read-only and excluded from Soup pushdown).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    #[specta(optional)]
+    pub read_only: bool,
 }
 
 /// The value type of a column, mirroring the property data types a query can

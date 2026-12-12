@@ -769,3 +769,246 @@ it('starts no read while the read of an edited row is out', async () => {
   reads.answerAll();
   polling.dispose();
 });
+
+it('maps hydrated entity-property columns and cells and refreshes schema on set_entity_property', async () => {
+  const entityPropertyColumn: TableDetail['columns'][number] = {
+    sql_name: 'Company Tier',
+    writable: false,
+    shared_outside_database: false,
+    entity_property_status: 'available',
+    entity_property_target_name: 'Tier',
+    column: {
+      id: 'company-tier',
+      table_id: 'records',
+      property_definition_id: 'tier-placeholder',
+      position: 'a1',
+      config: {
+        kind: 'entity_property',
+        source_column_id: 'company',
+        target: { kind: 'property', propertyId: 'tier-def' },
+      },
+      display_name: 'Company Tier',
+      infer_type: false,
+    },
+    definition: {
+      definition: {
+        id: 'tier-placeholder',
+        display_name: 'Company Tier',
+        data_type: 'SELECT_STRING',
+        specific_entity_type: null,
+        is_multi_select: false,
+        is_system: false,
+        is_metadata: false,
+        owner: { scope: 'database', database_id: 'storage-only' },
+        created_at: '2026-10-01T00:00:00Z',
+        updated_at: '2026-10-01T00:00:00Z',
+      },
+      property_options: [
+        {
+          id: 'opt-enterprise',
+          property_definition_id: 'tier-def',
+          display_order: 0,
+          value: { type: 'string', value: 'Enterprise' },
+          color: null,
+          created_at: '2026-10-01T00:00:00Z',
+          updated_at: '2026-10-01T00:00:00Z',
+        },
+      ],
+    },
+  };
+
+  const viewColumn = pipelineViewColumn(entityPropertyColumn, pipeline);
+  expect(viewColumn.writable).toBe(false);
+  expect(viewColumn.dataType).toBe('SELECT_STRING');
+  expect(viewColumn.entityProperty).toEqual({
+    sourceColumnId: 'company',
+    targetPropertyId: 'tier-def',
+    targetPropertyName: 'Tier',
+    targetStatus: 'available',
+  });
+  expect(viewColumn.options).toEqual([
+    { id: 'opt-enterprise', label: 'Enterprise', color: null },
+  ]);
+  expect(
+    pipelineCell(
+      { type: 'SelectOption', value: ['opt-enterprise'] },
+      entityPropertyColumn
+    )
+  ).toBe('Enterprise');
+
+  const host = setup();
+  await waitFor(() => expect(host.data().rows.snapshot()).toBeDefined());
+  const queryKey = crmKeys.pipelineTable(pipeline.id).queryKey;
+  let schema: TableDetail = {
+    ...table,
+    columns: [...table.columns, entityPropertyColumn],
+  };
+  const observer = new QueryObserver(host.client, {
+    queryKey,
+    queryFn: async () => schema,
+  });
+  const unsubscribe = observer.subscribe(() => {});
+  try {
+    await observer.refetch();
+    schema = {
+      ...schema,
+      columns: [
+        table.columns[0],
+        {
+          ...entityPropertyColumn,
+          column: {
+            ...entityPropertyColumn.column,
+            config: {
+              kind: 'entity_property',
+              source_column_id: 'company',
+              target: { kind: 'property', propertyId: 'industry-def' },
+            },
+          },
+        },
+      ],
+    };
+    const updated = await host.api.applyOps({
+      ops: [
+        {
+          kind: 'column',
+          table: 'records',
+          column: 'company-tier',
+          change: {
+            kind: 'set_entity_property',
+            sourceColumn: 'company',
+            target: { kind: 'property', propertyId: 'industry-def' },
+          },
+        },
+      ],
+    });
+    expect(updated.isOk()).toBe(true);
+    const refreshed = host.client
+      .getQueryData<TableDetail>(queryKey)
+      ?.columns.find(({ column }) => column.id === 'company-tier');
+    expect(refreshed?.column.config).toEqual({
+      kind: 'entity_property',
+      source_column_id: 'company',
+      target: { kind: 'property', propertyId: 'industry-def' },
+    });
+  } finally {
+    unsubscribe();
+  }
+});
+
+it('refreshes entity-property target options at an unchanged table version when schema is invalidated', async () => {
+  const tierColumn = (
+    options: TableDetail['columns'][number]['definition']['property_options']
+  ): TableDetail['columns'][number] => ({
+    sql_name: 'Company Tier',
+    writable: false,
+    shared_outside_database: false,
+    entity_property_status: 'available',
+    entity_property_target_name: 'Tier',
+    column: {
+      id: 'company-tier',
+      table_id: 'records',
+      property_definition_id: 'tier-placeholder',
+      position: 'a1',
+      config: {
+        kind: 'entity_property',
+        source_column_id: 'company',
+        target: { kind: 'property', propertyId: 'tier-def' },
+      },
+      display_name: 'Company Tier',
+      infer_type: false,
+    },
+    definition: {
+      definition: {
+        id: 'tier-placeholder',
+        display_name: 'Company Tier',
+        data_type: 'SELECT_STRING',
+        specific_entity_type: null,
+        is_multi_select: false,
+        is_system: false,
+        is_metadata: false,
+        owner: { scope: 'database', database_id: 'storage-only' },
+        created_at: '2026-10-01T00:00:00Z',
+        updated_at: '2026-10-01T00:00:00Z',
+      },
+      property_options: options,
+    },
+  });
+
+  const optA = {
+    id: 'opt-a',
+    property_definition_id: 'tier-def',
+    display_order: 0,
+    value: { type: 'string' as const, value: 'Starter' },
+    color: null,
+    created_at: '2026-10-01T00:00:00Z',
+    updated_at: '2026-10-01T00:00:00Z',
+  };
+  const optB = {
+    id: 'opt-b',
+    property_definition_id: 'tier-def',
+    display_order: 1,
+    value: { type: 'string' as const, value: 'Growth' },
+    color: null,
+    created_at: '2026-10-01T00:00:00Z',
+    updated_at: '2026-10-01T00:00:00Z',
+  };
+
+  let currentOptions = [optA];
+  let currentOptionId = 'opt-a';
+  const client = new QueryClient();
+  clients.push(client);
+  const storage = {
+    getCrmPipelineTable: vi.fn(async () =>
+      ok({
+        ...table,
+        columns: [...table.columns, tierColumn(currentOptions)],
+      })
+    ),
+    queryCrmPipelineRows: vi.fn(async () =>
+      ok({
+        rows: [
+          {
+            rowId: 'row1',
+            cells: {
+              'company-tier': {
+                type: 'SelectOption' as const,
+                value: [currentOptionId],
+              },
+            },
+          },
+        ],
+        next: null,
+        version: 1,
+      })
+    ),
+    applyCrmPipelineOps: vi.fn(),
+  };
+
+  const api = createPipelineApi({ storage, client }, pipeline);
+  const first = await api.readRows({
+    tableId: 'records',
+    query: { filter: null },
+  });
+  expect(first.isOk()).toBe(true);
+  if (first.isOk()) {
+    expect(first.value.rows[0].cells['company-tier']).toBe('Starter');
+  }
+
+  // External option added without bumping table.version (still version 1).
+  currentOptions = [optA, optB];
+  currentOptionId = 'opt-b';
+  await client.invalidateQueries({
+    queryKey: crmKeys.pipelineSchema(pipeline.id).queryKey,
+    refetchType: 'none',
+  });
+
+  const second = await api.readRows({
+    tableId: 'records',
+    query: { filter: null },
+  });
+  expect(second.isOk()).toBe(true);
+  if (second.isOk()) {
+    expect(second.value.rows[0].cells['company-tier']).toBe('Growth');
+  }
+  expect(storage.getCrmPipelineTable).toHaveBeenCalledTimes(2);
+});

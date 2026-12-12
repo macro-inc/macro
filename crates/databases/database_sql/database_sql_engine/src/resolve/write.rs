@@ -88,16 +88,21 @@ pub fn resolve_update(catalog: &Catalog, update: Update) -> Result<UpdateQuery, 
     })
 }
 
-/// The column, unless a formula computes its cells.
+/// The column, unless a formula computes its cells or it is read-only.
 pub(super) fn stored_column(
     column: &crate::catalog::Column,
 ) -> Result<&crate::catalog::Column, ResolveError> {
-    match column.formula {
-        Some(_) => Err(ResolveError::DerivedColumn {
+    if column.formula.is_some() {
+        return Err(ResolveError::DerivedColumn {
             column: column.name.clone(),
-        }),
-        None => Ok(column),
+        });
     }
+    if column.read_only {
+        return Err(ResolveError::ReadOnlyColumn {
+            column: column.name.clone(),
+        });
+    }
+    Ok(column)
 }
 
 pub fn resolve_delete(catalog: &Catalog, delete: Delete) -> Result<DeleteQuery, ResolveError> {

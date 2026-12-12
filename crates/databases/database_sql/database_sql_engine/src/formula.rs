@@ -200,6 +200,12 @@ fn check_in(
             if path.contains(column) {
                 return Err(CheckError::Cycle(found.name.clone()));
             }
+            if found.read_only {
+                return Err(CheckError::Other(format!(
+                    "{} is a read-only entity property column and can't be used in a formula.",
+                    found.name
+                )));
+            }
             match &found.formula {
                 Some(inner) => {
                     if path.len() >= MAX_DEPTH {

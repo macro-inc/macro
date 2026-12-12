@@ -1255,6 +1255,9 @@ pub(crate) struct ApiContext {
     >,
     pub system_properties_service: Arc<SystemPropertiesService>,
     pub properties_service: Arc<PropertiesService>,
+    /// Live hydrator for database entity-property columns on `DATABASE_ROW` GraphQL edges.
+    pub entity_property_hydrator:
+        Arc<databases_outbound::pg_entity_property_hydrator::PgEntityPropertyHydrator>,
     /// Authenticated task completion settings, independent of the generic properties service.
     pub task_settings_state: TaskSettingsHandlerState,
     /// Dependency storage shared by request-scoped loaders and realtime fanout.

@@ -1,3 +1,4 @@
+import ArrowBendDownRightIcon from '@icon/system/regular/arrow-bend-down-right.svg';
 import ArrowDownIcon from '@icon/system/regular/arrow-down.svg';
 import ArrowUpIcon from '@icon/system/regular/arrow-up.svg';
 import EyeSlashIcon from '@icon/system/regular/eye-slash.svg';
@@ -318,6 +319,9 @@ function RecordFields(
                   percentage={!!column().percentage}
                   entityType={column().specificEntityType}
                 />
+                <Show when={column().entityProperty}>
+                  <ArrowBendDownRightIcon class="size-3 shrink-0 text-ink-muted/70" />
+                </Show>
                 <TruncatedText text={column().name} />
               </div>
               <div class="min-w-0">

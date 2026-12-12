@@ -74,6 +74,8 @@ pub async fn backfill_table(
                 column,
                 definition,
                 writable: false,
+                entity_property_status: None,
+                entity_property_target_name: None,
             })
         })
         .collect::<anyhow::Result<Vec<_>>>()?;

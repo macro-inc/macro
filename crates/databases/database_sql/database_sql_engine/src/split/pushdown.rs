@@ -20,7 +20,7 @@
 use filter_ast::Expr;
 use item_filters::ast::properties::{EntityRefId, PropertiesLiteral, PropertyMatchValue};
 
-use crate::catalog::TableSource;
+use crate::catalog::{Catalog, TableSource};
 use crate::resolve::{
     Binding, ComparisonOperator, Filter, JoinKind, Relation, ResolvedJoin, Value, binding,
 };
@@ -28,6 +28,7 @@ use crate::resolve::{
 /// The expression pushed into each relation's query, indexed by relation,
 /// and the filter that remains.
 pub fn divide(
+    catalog: &Catalog,
     filter: Filter,
     bindings: &[Binding],
     relations: &[Relation],
@@ -39,7 +40,7 @@ pub fn divide(
         .map(|join| join.relation)
         .collect();
     let pushable = |filter: &Filter| {
-        pushable(filter, bindings, relations)
+        pushable(catalog, filter, bindings, relations)
             .filter(|(relation, _)| !left_joined.contains(relation))
     };
     let mut pushed: Vec<Vec<Expr<PropertiesLiteral>>> = vec![Vec::new(); relations.len()];
@@ -81,6 +82,7 @@ pub fn divide(
 /// The relation a whole filter tests and its `propf` form, or `None` if it
 /// spans relations, tests `people`, or any part of it cannot be expressed.
 fn pushable(
+    catalog: &Catalog,
     filter: &Filter,
     bindings: &[Binding],
     relations: &[Relation],
@@ -99,18 +101,23 @@ fn pushable(
     if spans || relations.get(relation)?.source != TableSource::Database {
         return None;
     }
-    Some((relation, push(filter, bindings)?))
+    Some((relation, push(catalog, filter, bindings, relations)?))
 }
 
 /// The whole filter as a `propf` expression, or `None` if any part of it
 /// cannot be expressed.
-fn push(filter: &Filter, bindings: &[Binding]) -> Option<Expr<PropertiesLiteral>> {
+fn push(
+    catalog: &Catalog,
+    filter: &Filter,
+    bindings: &[Binding],
+    relations: &[Relation],
+) -> Option<Expr<PropertiesLiteral>> {
     match filter {
         Filter::Comparison {
             column,
             operator: ComparisonOperator::Equal,
             value,
-        } => literal(*column, value, bindings),
+        } => literal(catalog, *column, value, bindings, relations),
         Filter::In {
             column,
             values,
@@ -118,7 +125,7 @@ fn push(filter: &Filter, bindings: &[Binding]) -> Option<Expr<PropertiesLiteral>
         } => balanced(
             values
                 .iter()
-                .map(|value| literal(*column, value, bindings))
+                .map(|value| literal(catalog, *column, value, bindings, relations))
                 .collect::<Option<Vec<_>>>()?,
             Expr::or,
         ),
@@ -126,18 +133,18 @@ fn push(filter: &Filter, bindings: &[Binding]) -> Option<Expr<PropertiesLiteral>
             column,
             value,
             negated: false,
-        } => literal(*column, value, bindings),
+        } => literal(catalog, *column, value, bindings, relations),
         Filter::And(parts) => balanced(
             parts
                 .iter()
-                .map(|part| push(part, bindings))
+                .map(|part| push(catalog, part, bindings, relations))
                 .collect::<Option<Vec<_>>>()?,
             Expr::and,
         ),
         Filter::Or(parts) => balanced(
             parts
                 .iter()
-                .map(|part| push(part, bindings))
+                .map(|part| push(catalog, part, bindings, relations))
                 .collect::<Option<Vec<_>>>()?,
             Expr::or,
         ),
@@ -166,12 +173,19 @@ fn balanced<T>(
 }
 
 /// A match on one option or one entity reference of the property behind a
-/// key.
+/// key. Read-only (entity-property) columns hold no stored `DATABASE_ROW`
+/// cells, so predicates on them stay residual for the fold.
 fn literal(
+    catalog: &Catalog,
     key: uuid::Uuid,
     value: &Value,
     bindings: &[Binding],
+    relations: &[Relation],
 ) -> Option<Expr<PropertiesLiteral>> {
+    let column = super::column_of(catalog, bindings, relations, key)?;
+    if column.read_only {
+        return None;
+    }
     let definition = binding(bindings, key)?.column?;
     let value = match value {
         Value::Option(option) => PropertyMatchValue::SelectOption(option.into_uuid()),

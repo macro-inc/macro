@@ -356,6 +356,9 @@ pub enum OpResultKind {
     /// [`ColumnResult::FormulaSet`] of an [`OpResult::Column`].
     #[strum(serialize = "a formula set")]
     FormulaSet,
+    /// [`ColumnResult::EntityPropertySet`] of an [`OpResult::Column`].
+    #[strum(serialize = "an entity property set")]
+    EntityPropertySet,
 }
 
 impl From<&OpResult> for OpResultKind {
@@ -401,6 +404,10 @@ impl From<&OpResult> for OpResultKind {
                 change: ColumnResult::FormulaSet,
                 ..
             } => OpResultKind::FormulaSet,
+            OpResult::Column {
+                change: ColumnResult::EntityPropertySet,
+                ..
+            } => OpResultKind::EntityPropertySet,
             OpResult::Column {
                 change: ColumnResult::OptionsAdded { .. },
                 ..

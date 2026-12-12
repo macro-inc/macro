@@ -21,12 +21,33 @@ where
     Broker: MacroEventBroker,
 {
     /// Why a column's type cannot change at all, whatever it holds: a board
-    /// groups by it.
+    /// groups by it, it is an entity-property column, or another entity-property
+    /// column reads from it.
     async fn retype_blocker(
         &self,
         table_id: TableId,
         detail: &ColumnDetail,
-    ) -> Result<Option<SchemaError>, DatabaseError> {
+        table_columns: &[ColumnDetail],
+    ) -> Result<Option<String>, DatabaseError> {
+        if detail.column.is_entity_property() {
+            return Ok(Some(
+                "an entity property column's type follows its source property".to_owned(),
+            ));
+        }
+        if let Some(reader) = table_columns.iter().find(|other| {
+            other.column.id != detail.column.id
+                && other
+                    .column
+                    .entity_property()
+                    .is_some_and(|(source, _)| source == detail.column.id)
+        }) {
+            return Ok(Some(format!(
+                "\"{}\" reads from \"{}\"; delete or retarget \"{}\" first",
+                reader.name(),
+                detail.name(),
+                reader.name()
+            )));
+        }
         let views = self
             .repository
             .views_for_tables(&[table_id])
@@ -37,7 +58,8 @@ where
             detail.column.id,
             databases_types::views::written_at(),
         )
-        .err())
+        .err()
+        .map(|error| error.to_string()))
     }
 
     pub(super) async fn preview_casts(
@@ -48,15 +70,27 @@ where
     ) -> Result<Vec<ColumnCast>, DatabaseError> {
         let database_id = receipt_database_id(&receipt)?;
         let grant = receipt_grant(&receipt, AccessLevel::View);
-        let detail = self
-            .column_detail(database_id, grant, table_id, column_id)
-            .await?;
+        let scope = DefinitionScope::from_auth(receipt.auth());
+        let table = self
+            .entries_for(&HashMap::from([(database_id, grant)]), &scope)
+            .await?
+            .into_iter()
+            .map(Self::table_detail)
+            .find(|entry| entry.table.id == table_id)
+            .ok_or(DatabaseError::NotFound)?;
+        let detail = table
+            .columns
+            .iter()
+            .find(|column| column.column.id == column_id)
+            .ok_or(DatabaseError::NotFound)?;
         let targets = TARGETS
             .into_iter()
             .map(PropertyType::from_column_kind)
             .chain([PropertyType::RELATION]);
-        if let Some(reason) = self.retype_blocker(table_id, &detail).await? {
-            let reason = reason.to_string();
+        if let Some(reason) = self
+            .retype_blocker(table_id, detail, &table.columns)
+            .await?
+        {
             return Ok(targets.map(|target| never(target, &reason)).collect());
         }
 
@@ -140,8 +174,9 @@ where
     ) -> Result<ColumnConversion, DatabaseError> {
         let database_id = receipt_database_id(&receipt)?;
         let grant = receipt_grant(&receipt, AccessLevel::View);
+        let scope = DefinitionScope::from_auth(receipt.auth());
         let entry = self
-            .entries_for(&HashMap::from([(database_id, grant)]))
+            .entries_for(&HashMap::from([(database_id, grant)]), &scope)
             .await?
             .into_iter()
             .find(|entry| entry.table.id == table_id)

@@ -96,28 +96,31 @@ async fn named_rows_are_read_only_from_the_table_each_read_names(pool: PgPool) {
     );
 
     let read = service(&pool)
-        .storage_tables_rows(&[
-            StorageRowsRead {
-                database: guests.database_id,
-                table: guests.table_id,
-                rows: vec![kim, robin, sam, missing],
-            },
-            StorageRowsRead {
-                database: guests.database_id,
-                table: elsewhere_table,
-                rows: vec![robin],
-            },
-            StorageRowsRead {
-                database: elsewhere.id,
-                table: elsewhere_table,
-                rows: vec![robin, alex],
-            },
-            StorageRowsRead {
-                database: guests.database_id,
-                table: guests.table_id,
-                rows: vec![alex],
-            },
-        ])
+        .storage_tables_rows(
+            &[
+                StorageRowsRead {
+                    database: guests.database_id,
+                    table: guests.table_id,
+                    rows: vec![kim, robin, sam, missing],
+                },
+                StorageRowsRead {
+                    database: guests.database_id,
+                    table: elsewhere_table,
+                    rows: vec![robin],
+                },
+                StorageRowsRead {
+                    database: elsewhere.id,
+                    table: elsewhere_table,
+                    rows: vec![robin, alex],
+                },
+                StorageRowsRead {
+                    database: guests.database_id,
+                    table: guests.table_id,
+                    rows: vec![alex],
+                },
+            ],
+            None,
+        )
         .await
         .unwrap();
 
@@ -380,6 +383,7 @@ async fn generic_database_entity_column_sorts_by_entity_id_with_empty_last(pool:
                         name: name.into(),
                         kind,
                         formula: None,
+                        read_only: false,
                     })
                 })
                 .collect(),
@@ -431,7 +435,14 @@ async fn generic_database_entity_column_sorts_by_entity_id_with_empty_last(pool:
                 database_sql_engine::compile_table_query(guests.table_id, &asc_query, &catalog)
                     .unwrap();
             let view_asc = view_reader
-                .page(&query_table, &compiled_asc, table_version, None, 50)
+                .page(
+                    &query_table,
+                    &compiled_asc,
+                    table_version,
+                    None,
+                    50,
+                    &databases_core::view_rows::ViewRowsContext::default(),
+                )
                 .await
                 .unwrap();
             assert_eq!(view_asc, vec![r_low, r_mid, r_high, r_empty]);
@@ -471,7 +482,14 @@ async fn generic_database_entity_column_sorts_by_entity_id_with_empty_last(pool:
                 database_sql_engine::compile_table_query(guests.table_id, &desc_query, &catalog)
                     .unwrap();
             let view_desc = view_reader
-                .page(&query_table, &compiled_desc, table_version, None, 50)
+                .page(
+                    &query_table,
+                    &compiled_desc,
+                    table_version,
+                    None,
+                    50,
+                    &databases_core::view_rows::ViewRowsContext::default(),
+                )
                 .await
                 .unwrap();
             assert_eq!(view_desc, vec![r_high, r_mid, r_low, r_empty]);
