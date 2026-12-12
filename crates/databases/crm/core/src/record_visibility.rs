@@ -164,8 +164,10 @@ pub trait RecordVisibilityRepository: Send + Sync {
         actor: &str,
         to: RecordVisibility,
     ) -> impl Future<Output = Result<Option<VisibilitySet>, CrmError>> + Send;
-    /// Up to `limit` ids of `company`'s Team people, archived or not, after
-    /// `after` in id order: the people whose visibility follows the company's.
+    /// Up to `limit` ids of `company`'s Team people after `after` in id
+    /// order: the people whose visibility follows the company's, as its
+    /// viewers saw them. A person archived on their own at a company that
+    /// isn't archived is left out, since plain members never saw them.
     fn company_people_page(
         &self,
         team: Uuid,

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- One page of a company's Team people in id order after $3 (NULL on the first\n-- page), for telling who lost or gained them. A person archived on their own\n-- at a company that isn't archived is left out: only admins saw them, and\n-- the company's viewers stand for theirs. The nil uuid keeps the cursor an\n-- index condition on crm_contacts_company_id_id_idx.\nSELECT id\nFROM crm_contacts\nWHERE company_id = $1\n  AND id > COALESCE($3::uuid, '00000000-0000-0000-0000-000000000000'::uuid)\n  AND team_id = $2\n  AND visibility = 'team'\n  AND (NOT hidden OR (SELECT co.hidden FROM crm_companies co WHERE co.id = $1))\nORDER BY id\nLIMIT $4\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "63b2b6eedf3d58baa671f6542ff069f903c84e96315961ab9341b9b8a28bb9cf"
+}

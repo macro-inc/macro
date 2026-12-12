@@ -524,11 +524,24 @@ async fn a_companys_team_people_are_listed_by_id_a_page_at_a_time(pool: PgPool) 
         .await
         .unwrap();
 
-    // The archived fourth person follows the company; Sam's private fifth
-    // never did, and the other company's person isn't its.
+    // The fourth person, archived on their own, was never seen by members
+    // who see the company; Sam's private fifth never followed it, and the
+    // other company's person isn't its.
     assert_eq!(first, people[..2]);
-    assert_eq!(second, people[2..4]);
+    assert_eq!(second, people[2..3]);
     assert!(third.is_empty());
+    // Once the company is archived, its archived people are seen with it.
+    sqlx::query("UPDATE crm_companies SET hidden = TRUE WHERE id = $1")
+        .bind(acme)
+        .execute(&pool)
+        .await
+        .unwrap();
+    assert_eq!(
+        repo.company_people_page(TEAM, acme, None, 10)
+            .await
+            .unwrap(),
+        people[..4]
+    );
     assert!(
         repo.company_people_page(Uuid::from_u128(1), acme, None, 10)
             .await

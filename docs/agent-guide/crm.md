@@ -254,7 +254,10 @@ The same goes for moving a person into or out of a private company, which
 changes their visibility too. When the flag can't be read (twice), the read,
 the change and such a move answer 503 `private_records_availability_unknown`:
 try again. A request that sets the
-visibility the record already has tells no one.
+visibility the record already has tells no one. A company's change tells
+whoever loses or gains it about its Team people too, as the company's viewers,
+except a person archived on their own at a company that isn't archived, whom
+plain members never saw.
 
 In the app, record headers show **Just me** for a private record (a person under
 a private company too) and **Team** otherwise; the REST company and contact
