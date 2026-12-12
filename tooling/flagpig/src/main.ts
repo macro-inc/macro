@@ -5,7 +5,8 @@
 // overridden. Saved overrides live in the git-ignored file beside it
 // (FLAGPIG_OVERRIDES, default `<declared>.local`), re-read when it changes.
 // FLAGPIG_ON / FLAGPIG_OFF (comma-separated declared keys) set those flags on
-// or off on every start, as unsaved overrides.
+// or off on every start, as unsaved overrides. Undeclared keys in either, or
+// in the overrides file, are ignored with a warning (log, API, dashboard).
 
 import { watchFile } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -40,11 +41,13 @@ const overridesPath = process.env.FLAGPIG_OVERRIDES || `${declaredPath}.local`;
 let store: Store;
 try {
   store = new Store(overridesPath, declared);
-  store.override(startupFlags(process.env));
+  store.start(startupFlags(process.env));
 } catch (error) {
   console.error(`flagpig: ${(error as Error).message}`);
   process.exit(1);
 }
+let warned = store.warning();
+if (warned) console.warn(`flagpig: ${warned}`);
 
 // A stat poll, not an inotify watch: it sees the file appear, be replaced by
 // a rename (an editor's or our own save) and disappear alike.
@@ -52,6 +55,9 @@ watchFile(overridesPath, { interval: 1000 }, () => {
   if (store.reload()) console.log(`flagpig: ${overridesPath} changed; serving its overrides`);
   const error = store.error();
   if (error) console.error(`flagpig: kept the last overrides: ${error}`);
+  const warning = store.warning();
+  if (warning && warning !== warned) console.warn(`flagpig: ${warning}`);
+  warned = warning;
 });
 
 const dashboard = dashboardPage();

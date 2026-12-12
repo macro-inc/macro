@@ -33,14 +33,14 @@ instead of PostHog. Design and user guide: the Feature flags section of
   hourly `PostHog flag drift` run), not here. A new flag is
   created in PostHog by hand or the API (the `feature-flags` skill).
 - It serves exactly `feature-flags.json`'s flags: an undeclared key is a 404.
-- `FLAGPIG_ON` / `FLAGPIG_OFF` (comma-separated declared keys) are unsaved
-  overrides on every start; an undeclared key there stops flagPig.
+- `FLAGPIG_ON`/`FLAGPIG_OFF` (comma-separated keys): unsaved startup overrides.
 - The CLI's commands, exit codes and `--json` shapes are a contract with
   agents and the docs: change them with the skill and running-locally.
 - Overrides persist only in the git-ignored `feature-flags.json.local`
   (`FLAGPIG_OVERRIDES`), written by `POST /api/overrides/save`; flips are
-  in memory. A bad file stops flagPig at start; on change (a stat poll) it
-  is refused and the last overrides kept, else it replaces them.
+  in memory. A malformed file stops flagPig at start; on change (a stat
+  poll) it is refused and the last overrides kept, else it replaces them.
+  Undeclared keys there or in `FLAGPIG_ON/OFF` only warn (`Store.warning`).
 - A plain bun process on the host (no container): one per stack instance,
   reached by containers on `host.docker.internal` (so it binds 0.0.0.0:
   the host-gateway address varies by Docker setup; see `src/main.ts`).

@@ -158,6 +158,7 @@ export async function run(
         `sources: ${Object.entries(s.bySource as Json).map(([k, n]) => `${n} ${k}`).join(', ')}`,
         `overrides file: ${s.file}${s.unsaved ? ' (unsaved changes)' : ''}`,
         ...(s.error ? [`overrides file refused: ${s.error}`] : []),
+        ...(s.warning ? [`warning: ${s.warning}`] : []),
       ].join('\n');
       return { json: { ...s, url: base, dashboard }, text };
     }

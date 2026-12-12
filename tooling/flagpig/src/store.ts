@@ -18,7 +18,7 @@ export type Overrides = Record<string, boolean>;
  * The flags the stack sets on every start: `FLAGPIG_ON` and `FLAGPIG_OFF`,
  * comma-separated keys, applied as unsaved overrides (they hold until the
  * next start unless saved). A key in both lists is refused;
- * `Store.override` refuses an undeclared one.
+ * `Store.start` ignores an undeclared one, with a warning.
  */
 export function startupFlags(env: Record<string, string | undefined>): Overrides {
   const values: Overrides = {};
@@ -43,20 +43,25 @@ export class UndeclaredFlagError extends Error {
   }
 }
 
+/** An overrides file's overrides, and the keys in it no longer declared. */
+export type FileOverrides = { overrides: Overrides; ignored: string[] };
+
 /**
- * Read an overrides file: a JSON object of declared flag keys to `true` or
- * `false`. A missing or empty file has none. Anything else (not JSON, a
- * non-boolean value, an undeclared key) throws: flagPig never guesses.
+ * Read an overrides file: a JSON object of flag keys to `true` or `false`.
+ * A missing or empty file has none. A key no longer declared (a flag
+ * removed from feature-flags.json since it was saved) is left out and
+ * listed in `ignored`. Anything else (not JSON, a non-boolean value)
+ * throws: flagPig never guesses.
  */
-export function readOverrides(path: string, declared: Declarations): Overrides {
+export function readOverrides(path: string, declared: Declarations): FileOverrides {
   let raw: string;
   try {
     raw = readFileSync(path, 'utf8');
   } catch (error) {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return {};
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') return { overrides: {}, ignored: [] };
     throw error;
   }
-  if (raw.trim() === '') return {};
+  if (raw.trim() === '') return { overrides: {}, ignored: [] };
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
@@ -67,14 +72,13 @@ export function readOverrides(path: string, declared: Declarations): Overrides {
     throw new Error(`${path} must be a JSON object of flag keys to true or false`);
   }
   const overrides: Overrides = {};
+  const ignored: string[] = [];
   for (const [key, value] of Object.entries(parsed)) {
-    if (!(key in declared)) {
-      throw new Error(`${path}: ${key} is not declared in feature-flags.json; remove it or declare it`);
-    }
     if (typeof value !== 'boolean') throw new Error(`${path}: ${key} must be true or false`);
-    overrides[key] = value;
+    if (key in declared) overrides[key] = value;
+    else ignored.push(key);
   }
-  return overrides;
+  return { overrides, ignored: ignored.sort() };
 }
 
 const sorted = (overrides: Overrides): Overrides =>
@@ -90,13 +94,19 @@ export class Store {
   private saved: Overrides;
   /** Why the file was last refused on a reload; cleared by a good read or a save. */
   private fileError: string | undefined;
+  /** Undeclared keys in the file, ignored; a save drops them from it. */
+  private ignoredInFile: string[];
+  /** Undeclared keys in FLAGPIG_ON / FLAGPIG_OFF, ignored. */
+  private ignoredAtStart: string[] = [];
 
-  /** Reads the overrides file; throws when it is unreadable or names an undeclared flag. */
+  /** Reads the overrides file, ignoring undeclared keys; throws when it is unreadable or malformed. */
   constructor(
     readonly path: string,
     readonly declared: Declarations = {}
   ) {
-    this.saved = readOverrides(path, declared);
+    const file = readOverrides(path, declared);
+    this.saved = file.overrides;
+    this.ignoredInFile = file.ignored;
     this.live = { ...this.saved };
   }
 
@@ -140,6 +150,25 @@ export class Store {
   /** The last refused reload of the file, if the file is still bad. */
   error(): string | undefined {
     return this.fileError;
+  }
+
+  /** Which undeclared keys are being ignored, and where they came from, if any are. */
+  warning(): string | undefined {
+    const parts: string[] = [];
+    if (this.ignoredInFile.length) {
+      parts.push(`${this.path} names flags no longer in feature-flags.json, ignored until the next save drops them: ${this.ignoredInFile.join(', ')}`);
+    }
+    if (this.ignoredAtStart.length) {
+      parts.push(`FLAGPIG_ON/FLAGPIG_OFF name flags not in feature-flags.json, ignored: ${this.ignoredAtStart.join(', ')}`);
+    }
+    return parts.length ? parts.join('; ') : undefined;
+  }
+
+  /** Apply the startup flags (unsaved): declared keys are overridden, the rest ignored with a {@link warning}. */
+  start(values: Overrides): void {
+    const declared = Object.entries(values).filter(([key]) => key in this.declared);
+    this.ignoredAtStart = Object.keys(values).filter((key) => !(key in this.declared)).sort();
+    this.override(Object.fromEntries(declared));
   }
 
   /** Override a declared flag (unsaved); throws {@link UndeclaredFlagError} for any other key. */
@@ -188,18 +217,22 @@ export class Store {
     }
     this.saved = overrides;
     this.fileError = undefined;
+    this.ignoredInFile = [];
   }
 
   /**
    * Read the file again after it changed on disk (an edit by hand, a
    * checkout): its overrides replace the served ones, unsaved edits
-   * included. A bad file is refused: the served overrides stay and
-   * {@link error} says why. Returns whether anything changed.
+   * included. Undeclared keys are ignored ({@link warning} names them). A
+   * bad file is refused: the served overrides stay and {@link error} says
+   * why. Returns whether anything changed.
    */
   reload(): boolean {
     let next: Overrides;
     try {
-      next = readOverrides(this.path, this.declared);
+      const file = readOverrides(this.path, this.declared);
+      next = file.overrides;
+      this.ignoredInFile = file.ignored;
     } catch (error) {
       this.fileError = (error as Error).message;
       return false;

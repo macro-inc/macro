@@ -221,6 +221,7 @@ function render() {
   let kind = '';
   let html;
   if (state.error && !note) { kind = 'error'; html = `The overrides file was refused (${escapeHtml(state.error)}); serving the last good overrides.`; }
+  else if (state.warning && !note) { kind = 'error'; html = escapeHtml(state.warning); }
   else if (note) { kind = note.kind; html = note.text + (note.undo?.length ? ' <button class="linkbtn" type="button" data-act="undo">Undo</button>' : ''); }
   else if (!text && !cursor.picked) html = 'Type to find a flag. <kbd>↵</kbd> flips it when exactly one matches.';
   else if (!matches.keys.length) { kind = 'none'; html = 'No flag matches.'; }

@@ -34,11 +34,13 @@ async function readBody(request: Request): Promise<Record<string, unknown> | und
 /** The overrides file and whether the served overrides differ from it. */
 function overrides(store: Store) {
   const error = store.error();
+  const warning = store.warning();
   return {
     file: store.path,
     overrides: store.overrides(),
     unsaved: store.unsaved(),
     ...(error ? { error } : {}),
+    ...(warning ? { warning } : {}),
   };
 }
 
@@ -47,7 +49,7 @@ function status(store: Store) {
   const flags = Object.values(store.flags());
   const bySource: Record<string, number> = {};
   for (const flag of flags) bySource[flag.source] = (bySource[flag.source] ?? 0) + 1;
-  const { file, unsaved, error } = overrides(store);
+  const { file, unsaved, error, warning } = overrides(store);
   return {
     ok: true,
     flags: flags.length,
@@ -56,6 +58,7 @@ function status(store: Store) {
     file,
     unsaved,
     ...(error ? { error } : {}),
+    ...(warning ? { warning } : {}),
   };
 }
 

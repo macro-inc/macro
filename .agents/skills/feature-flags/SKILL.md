@@ -325,8 +325,10 @@ overrides to the checkout's git-ignored `feature-flags.json.local`, the only
 place overrides persist. flagPig reads that file at start and again when it
 changes on disk: an edit by hand replaces the served overrides (unsaved
 flips included). The file is a JSON object of declared keys to `true` or
-`false`; an undeclared key or a malformed file stops flagPig at start, and
-is refused (last overrides kept, `status` says why) while it runs. Every
+`false`. A key no longer declared (a flag deleted since it was saved) is
+ignored with a warning (`status`, the dashboard, flagPig's log) and dropped
+on the next `save`; a malformed file stops flagPig at start, and is refused
+(last overrides kept, `status` says why) while it runs. Every
 instance of a checkout shares the file.
 
 ```sh

@@ -70,19 +70,32 @@ describe('declared flags', () => {
     expect(store.unsaved()).toBe(false);
   });
 
-  test('undeclared keys are refused, in a flip and in the file', () => {
+  test('undeclared keys are refused in a flip', () => {
     const store = new Store(statePath, declared);
     expect(() => store.set('enable-undeclared', true)).toThrow('not declared in feature-flags.json');
     expect(() => store.unset('enable-undeclared')).toThrow('not declared');
     expect(store.get('enable-undeclared')).toBeUndefined();
-    writeFileSync(statePath, '{"enable-undeclared": true}');
-    expect(() => new Store(statePath, declared)).toThrow('enable-undeclared is not declared');
+    expect(store.warning()).toBeUndefined();
+  });
+
+  test('a flag removed from feature-flags.json but still in the file is ignored with a warning, and dropped on save', () => {
+    writeFileSync(statePath, '{"enable-removed": true, "enable-b": true}');
+    const store = new Store(statePath, declared);
+    expect(store.get('enable-removed')).toBeUndefined();
+    expect(store.get('enable-b')).toEqual({ enabled: true, source: 'override' });
+    expect(store.overrides()).toEqual({ 'enable-b': true });
+    expect(store.unsaved()).toBe(false);
+    expect(store.error()).toBeUndefined();
+    expect(store.warning()).toContain('enable-removed');
+    store.save();
+    expect(saved()).toEqual({ 'enable-b': true });
+    expect(store.warning()).toBeUndefined();
   });
 
   test('a missing or empty file has no overrides; a malformed one is refused', () => {
-    expect(readOverrides(statePath, declared)).toEqual({});
+    expect(readOverrides(statePath, declared)).toEqual({ overrides: {}, ignored: [] });
     writeFileSync(statePath, '');
-    expect(readOverrides(statePath, declared)).toEqual({});
+    expect(readOverrides(statePath, declared)).toEqual({ overrides: {}, ignored: [] });
     writeFileSync(statePath, '{"enable-a": ');
     expect(() => readOverrides(statePath, declared)).toThrow('not JSON');
     writeFileSync(statePath, '{"enable-a": "on"}');
@@ -98,13 +111,17 @@ describe('declared flags', () => {
     expect(store.reload()).toBe(true);
     expect(store.overrides()).toEqual({ 'connect-v2': true });
     expect(store.unsaved()).toBe(false);
-    writeFileSync(statePath, '{"nango": true}');
+    writeFileSync(statePath, '{"connect-v2": "on"}');
     expect(store.reload()).toBe(false);
-    expect(store.error()).toContain('nango is not declared');
+    expect(store.error()).toContain('true or false');
     expect(store.overrides()).toEqual({ 'connect-v2': true });
-    writeFileSync(statePath, '{"connect-v2": true}');
+    writeFileSync(statePath, '{"connect-v2": true, "nango": true}');
     expect(store.reload()).toBe(false);
     expect(store.error()).toBeUndefined();
+    expect(store.warning()).toContain('nango');
+    writeFileSync(statePath, '{"connect-v2": true}');
+    expect(store.reload()).toBe(false);
+    expect(store.warning()).toBeUndefined();
   });
 });
 
@@ -118,10 +135,13 @@ describe('startup flags', () => {
     expect(store.unsaved()).toBe(true);
   });
 
-  test('a doubled or undeclared key is refused', () => {
+  test('a doubled key is refused; an undeclared one is ignored with a warning', () => {
     expect(startupFlags({})).toEqual({});
     expect(() => startupFlags({ FLAGPIG_ON: 'nango', FLAGPIG_OFF: 'nango' })).toThrow('both');
-    expect(() => new Store(statePath, declared).override({ nango: true })).toThrow('not declared');
+    const store = new Store(statePath, declared);
+    store.start(startupFlags({ FLAGPIG_ON: 'nango,enable-b' }));
+    expect(store.overrides()).toEqual({ 'enable-b': true });
+    expect(store.warning()).toContain('nango');
   });
 });
 
@@ -148,6 +168,13 @@ describe('HTTP API', () => {
       overrides: {},
       unsaved: false,
     });
+  });
+
+  test('reports a stale key in the overrides file as a warning in status and detail', async () => {
+    writeFileSync(statePath, '{"enable-removed": true}');
+    const call = server();
+    expect((await call('GET', '/api/status')).body.warning).toContain('enable-removed');
+    expect((await call('GET', '/api/flags?detail=1')).body.warning).toContain('enable-removed');
   });
 
   test('get, set and reset a declared flag; an undeclared one is a 404', async () => {

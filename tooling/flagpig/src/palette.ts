@@ -24,6 +24,8 @@ export type State = {
   unsaved: boolean;
   /** Why the overrides file was refused on its last change, if it was. */
   error?: string;
+  /** Undeclared keys flagPig is ignoring (a stale overrides file, FLAGPIG_ON/OFF), if any. */
+  warning?: string;
 };
 
 export const DEFAULTS_FILE = 'feature-flags.json';
