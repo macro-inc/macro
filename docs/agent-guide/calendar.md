@@ -2575,7 +2575,8 @@ otherwise occurrences still showing the series' value take the edit, and guests
 added or removed on the series are added to or removed from every occurrence. Check the
 cancellation/reinvitation acknowledgement before `Replace event`; focus then
 moves to `Done` once the replacement completes, or `Continue replacement` while
-it is still under way. The old
+it is still under way. `Done` closes the editor and focuses the new event's chip
+once the calendar draws it. The old
 invitation is cancelled after the replacement is prepared; guests receive a new
 invitation and must respond again. Closing the dialog before confirming discards
 the preview. There is no other entry point: Google events remove Meet with an

@@ -69,6 +69,7 @@ export function useOpenEventComposer() {
         id: 'calendar-event-compose',
         params: {
           event: options.event,
+          calendarBoundary: host?.boundary,
           onPreviewReady: (
             read: Parameters<NonNullable<typeof host>['bindPreview']>[1]
           ) => host?.bindPreview(previewOwner, read, options.event),

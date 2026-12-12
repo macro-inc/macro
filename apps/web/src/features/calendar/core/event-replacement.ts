@@ -13,6 +13,8 @@ export type EventReplacementPreview = {
   removeConference: boolean;
   providerUrl?: string;
   replacementUrl?: string;
+  /** The new event, once the replacement is complete. */
+  replacementEventId?: string;
   completedSteps: number;
   totalSteps: number;
 };

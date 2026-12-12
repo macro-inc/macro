@@ -259,6 +259,7 @@ export function CalendarComposerSurface(props: { session: ComposerSession }) {
             </Popover.Title>
             <CalendarComposerEditor
               {...session.request}
+              calendarBoundary={host.boundary}
               onPreviewReady={(read) =>
                 host.bindPreview(previewOwner, read, session.request.event)
               }

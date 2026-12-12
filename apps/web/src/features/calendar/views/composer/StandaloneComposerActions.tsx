@@ -43,7 +43,7 @@ export function StandaloneComposerActions(props: {
   replacementRequest: (
     scope?: CalendarUpdateScope
   ) => EventReplacementRequest | undefined;
-  onDone: () => void;
+  onDone: (replacementEventId?: string) => void;
 }) {
   const replacement = useEventReplacement(() => props.event.eventId);
   const canReplace = () =>

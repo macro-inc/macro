@@ -2,9 +2,11 @@
  * @vitest-environment jsdom
  */
 
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   findCalendarEventChip,
+  findCalendarEventOccurrenceChip,
+  focusEventAfterEditorCloses,
   isKeyboardActivation,
   leaveSurfaceByTab,
   resolveComposerReturnFocus,
@@ -195,5 +197,171 @@ describe('leaveSurfaceByTab', () => {
     expect(tab(menuItem, true).defaultPrevented).toBe(false);
     expect(tab(menuItem).defaultPrevented).toBe(false);
     expect(tab(option).defaultPrevented).toBe(false);
+  });
+});
+
+const chip = (eventId: string, occurrenceKey: string) => {
+  const element = document.createElement('div');
+  element.tabIndex = 0;
+  element.dataset.calendarEventId = JSON.stringify([eventId, occurrenceKey]);
+  return element;
+};
+
+describe('findCalendarEventOccurrenceChip', () => {
+  it('finds a chip of any occurrence of the event, not of an event whose id starts the same', () => {
+    const other = chip('evt-10', '2026-12-10');
+    const first = chip('evt-1', '2026-12-11');
+    document.body.append(other, first, chip('evt-1', '2026-12-12'));
+
+    expect(findCalendarEventOccurrenceChip(document, 'evt-1')).toBe(first);
+  });
+
+  it('finds the button of an agenda row and skips inert pages', () => {
+    const inert = document.createElement('div');
+    inert.setAttribute('inert', '');
+    inert.append(chip('evt-1', '2026-12-11'));
+    const row = document.createElement('div');
+    row.dataset.agendaOccurrence = JSON.stringify(['evt-1', '2026-12-11']);
+    const button = document.createElement('button');
+    row.append(button);
+    document.body.append(inert, row);
+
+    expect(findCalendarEventOccurrenceChip(document, 'evt-1')).toBe(button);
+  });
+});
+
+describe('focusEventAfterEditorCloses', () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+  afterEach(async () => {
+    await vi.runAllTimersAsync();
+    vi.useRealTimers();
+  });
+
+  const advance = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
+  const page = () => {
+    const calendar = document.createElement('div');
+    calendar.tabIndex = -1;
+    const editor = document.createElement('div');
+    const done = document.createElement('button');
+    editor.append(done);
+    document.body.append(calendar, editor);
+    done.focus();
+    return { calendar, editor, done };
+  };
+  const start = (calendar: HTMLElement, editor: HTMLElement) =>
+    focusEventAfterEditorCloses(editor, {
+      calendar,
+      eventId: 'new',
+      occurrenceKey: '2026-12-16',
+      openedFromId: JSON.stringify(['old', '2026-12-16']),
+    });
+
+  it('focuses the event once the editor has closed', async () => {
+    const { calendar, editor } = page();
+    const replacement = chip('new', '2026-12-16');
+    calendar.append(replacement);
+    start(calendar, editor);
+    await advance();
+    expect(document.activeElement).not.toBe(replacement);
+
+    editor.remove();
+    await advance();
+    expect(document.activeElement).toBe(replacement);
+  });
+
+  it('waits for the calendar to draw the event', async () => {
+    const { calendar, editor } = page();
+    start(calendar, editor);
+    editor.remove();
+    calendar.focus();
+    await advance(2_000);
+
+    const replacement = chip('new', '2026-12-16');
+    calendar.append(replacement);
+    await advance();
+    expect(document.activeElement).toBe(replacement);
+  });
+
+  it('looks only in its calendar and prefers the occurrence the editor was opened on', async () => {
+    const { calendar, editor } = page();
+    const elsewhere = chip('new', '2026-12-16');
+    const monday = chip('new', '2026-12-14');
+    const thursday = chip('new', '2026-12-16');
+    document.body.prepend(elsewhere);
+    calendar.append(monday, thursday);
+    start(calendar, editor);
+    editor.remove();
+    await advance();
+
+    expect(document.activeElement).toBe(thursday);
+  });
+
+  it('moves focus on from the chip the editor was opened from', async () => {
+    const { calendar, editor } = page();
+    const openedFrom = chip('old', '2026-12-16');
+    calendar.append(openedFrom);
+    start(calendar, editor);
+    editor.remove();
+    openedFrom.focus();
+    await advance();
+
+    const replacement = chip('new', '2026-12-16');
+    calendar.append(replacement);
+    await advance();
+    expect(document.activeElement).toBe(replacement);
+  });
+
+  it('holds the chip while a closing sheet hands focus back to the page, then lets go', async () => {
+    const { calendar, editor } = page();
+    const replacement = chip('new', '2026-12-16');
+    calendar.append(replacement);
+    start(calendar, editor);
+    editor.remove();
+    await advance();
+    expect(document.activeElement).toBe(replacement);
+
+    replacement.blur();
+    await advance();
+    expect(document.activeElement).toBe(replacement);
+
+    await advance(1_000);
+    replacement.blur();
+    await advance();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('gives up five seconds after Done', async () => {
+    const { calendar, editor } = page();
+    start(calendar, editor);
+    editor.remove();
+    await advance(5_000);
+
+    calendar.append(chip('new', '2026-12-16'));
+    await advance();
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('leaves focus the person moved, and stops at their next press', async () => {
+    const { calendar, editor } = page();
+    const search = document.createElement('input');
+    document.body.append(search);
+    start(calendar, editor);
+    editor.remove();
+    search.focus();
+    await advance();
+    calendar.append(chip('new', '2026-12-16'));
+    await advance();
+    expect(document.activeElement).toBe(search);
+
+    const again = page();
+    start(again.calendar, again.editor);
+    again.editor.remove();
+    again.calendar.focus();
+    document.body.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+    again.calendar.append(chip('new', '2026-12-16'));
+    await advance();
+    expect(document.activeElement).toBe(again.calendar);
   });
 });

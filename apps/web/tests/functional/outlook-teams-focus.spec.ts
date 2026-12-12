@@ -63,6 +63,8 @@ test('Undo returns focus to the call row it restores', async ({ page }) => {
   await pressUndo(page);
 });
 
+const replacementChip = (page: Page) => page.getByTestId('replacement-chip');
+
 test('Replace event hands focus to Done once the replacement completes', async ({
   page,
 }) => {
@@ -71,7 +73,8 @@ test('Replace event hands focus to Done once the replacement completes', async (
   await expect(dialog.getByRole('button', { name: 'Done' })).toBeFocused();
   await expectFocusNeverLeftTheDialog(frames);
   await page.keyboard.press('Enter');
-  await expect(page.getByTestId('done')).toHaveText('true');
+  await expect(dialog).toHaveCount(0);
+  await expect(replacementChip(page)).toBeFocused();
 });
 
 test('a replacement still under way keeps focus on its next action', async ({
@@ -117,10 +120,14 @@ test.describe('on a phone', () => {
     await pressUndo(page);
   });
 
-  test('Replace event in the sheet hands focus to Done', async ({ page }) => {
+  test('Replace event in the sheet hands focus to Done, then to the replacement', async ({
+    page,
+  }) => {
     await open(page, '?phone');
     const { dialog, frames } = await confirmReplacement(page);
     await expect(dialog.getByRole('button', { name: 'Done' })).toBeFocused();
     await expectFocusNeverLeftTheDialog(frames);
+    await dialog.getByRole('button', { name: 'Done' }).tap();
+    await expect(replacementChip(page)).toBeFocused();
   });
 });

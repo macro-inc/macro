@@ -62,7 +62,7 @@ export function EventReplacementDialog(props: {
   controller: EventReplacementController;
   timeFormat: CalendarTimeFormat;
   onOpenUrl: (url: string) => void;
-  onDone: () => void;
+  onDone: (replacementEventId?: string) => void;
 }) {
   const state = props.controller;
   let panel: HTMLDivElement | undefined;
@@ -226,7 +226,7 @@ export function EventReplacementDialog(props: {
                   <Button
                     variant="secondary"
                     data-replacement-next=""
-                    onClick={props.onDone}
+                    onClick={() => props.onDone(preview().replacementEventId)}
                   >
                     {t('calendar.replacementDone')}
                   </Button>

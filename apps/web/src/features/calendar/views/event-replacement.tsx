@@ -21,7 +21,7 @@ export function useEventReplacement(eventId: Accessor<string | undefined>) {
 /** The replacement dialog `useEventReplacement`'s controller opens. */
 export function EventReplacement(props: {
   controller: EventReplacementController;
-  onDone: () => void;
+  onDone: (replacementEventId?: string) => void;
 }) {
   const [preferences] = useCalendarPreferences();
   return (

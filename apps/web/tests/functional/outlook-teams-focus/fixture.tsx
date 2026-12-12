@@ -7,6 +7,7 @@ import type { EventReplacementSource } from '@app/features/calendar/context/even
 import type { EventReplacementPreview } from '@app/features/calendar/core/event-replacement';
 import { createCalendarComposer } from '@app/features/calendar/primitives/create-calendar-composer';
 import { createEventReplacement } from '@app/features/calendar/primitives/create-event-replacement';
+import { focusEventAfterEditorCloses } from '@app/features/calendar/utils/composer-focus';
 import { MobileComposerConference } from '@app/features/calendar/views/composer/mobile/MobileComposerConference';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
@@ -35,6 +36,7 @@ const preview = (
   removeConference: true,
   completedSteps: status === 'complete' ? 2 : 0,
   totalSteps: 2,
+  replacementEventId: status === 'complete' ? 'replacement' : undefined,
 });
 
 // Outlook takes longer than the phone sheet's focus trap to answer.
@@ -98,35 +100,68 @@ function OutlookTeamsFocusFixture() {
   });
   const replacement = createEventReplacement(source);
   const [done, setDone] = createSignal(false);
+  // The calendar draws the replacement once its occurrences are read again.
+  const [drawn, setDrawn] = createSignal(false);
+  const occurrence = (eventId: string) =>
+    JSON.stringify([eventId, '2026-12-16T15:00:00Z']);
+  let editor: HTMLDivElement | undefined;
+  let calendar: HTMLDivElement | undefined;
   return (
     <main class="portal-scope flex flex-col gap-4 p-4">
-      <EventComposer.Root model={composer}>
-        <Show when={params.has('phone')} fallback={<EventComposer.Call />}>
-          <MobileComposerConference />
+      <div tabIndex={0} data-calendar-event-id={occurrence('replacement')}>
+        Planning in another calendar
+      </div>
+      <Show when={!done()}>
+        <div ref={editor} class="flex flex-col gap-4">
+          <EventComposer.Root model={composer}>
+            <Show when={params.has('phone')} fallback={<EventComposer.Call />}>
+              <MobileComposerConference />
+            </Show>
+            <EventComposer.Notices />
+          </EventComposer.Root>
+          <button
+            type="button"
+            onClick={() =>
+              fireAndForget(
+                replacement.start({
+                  target: { eventId: 'planning' },
+                  changes: {},
+                }),
+                'calendar-replacement'
+              )
+            }
+          >
+            Replace without meeting
+          </button>
+          <EventReplacementDialog
+            controller={replacement}
+            timeFormat="12-hour"
+            onOpenUrl={() => {}}
+            onDone={(replacementEventId) => {
+              if (editor && calendar && replacementEventId)
+                focusEventAfterEditorCloses(editor, {
+                  calendar,
+                  eventId: replacementEventId,
+                  occurrenceKey: '2026-12-16T15:00:00Z',
+                  openedFromId: occurrence('planning'),
+                });
+              setDone(true);
+              setTimeout(() => setDrawn(true), 300);
+            }}
+          />
+        </div>
+      </Show>
+      <div ref={calendar} tabIndex={-1}>
+        <Show when={drawn()}>
+          <div
+            tabIndex={0}
+            data-testid="replacement-chip"
+            data-calendar-event-id={occurrence('replacement')}
+          >
+            Planning
+          </div>
         </Show>
-        <EventComposer.Notices />
-      </EventComposer.Root>
-      <button
-        type="button"
-        onClick={() =>
-          fireAndForget(
-            replacement.start({ target: { eventId: 'planning' }, changes: {} }),
-            'calendar-replacement'
-          )
-        }
-      >
-        Replace without meeting
-      </button>
-      <output data-testid="done">{String(done())}</output>
-      <EventReplacementDialog
-        controller={replacement}
-        timeFormat="12-hour"
-        onOpenUrl={() => {}}
-        onDone={() => {
-          setDone(true);
-          replacement.close();
-        }}
-      />
+      </div>
     </main>
   );
 }

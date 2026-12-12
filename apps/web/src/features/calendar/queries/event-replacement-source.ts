@@ -26,6 +26,7 @@ export function decodeReplacement(
     allDay: time.kind === 'allDay',
     providerUrl: view.providerUrl ?? undefined,
     replacementUrl: view.replacementUrl ?? undefined,
+    replacementEventId: view.event?.id,
   };
 }
 
