@@ -11444,6 +11444,7 @@ version = "0.1.0"
 dependencies = [
  "askama",
  "chrono",
+ "entity_kind",
  "hmac 0.12.1",
  "macro_env",
  "macro_user_id",
@@ -11455,6 +11456,7 @@ dependencies = [
  "service_urls",
  "sha2 0.10.9",
  "tracing",
+ "uuid",
  "workspace-hack",
 ]
 
@@ -20002,6 +20004,7 @@ dependencies = [
  "serde_json",
  "sqlx",
  "strum 0.27.2",
+ "tracing",
  "unicode-segmentation",
  "utoipa",
  "uuid",

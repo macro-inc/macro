@@ -66,7 +66,12 @@ impl NotifPreview {
             .collect()
     }
 
-    #[tracing::instrument(err)]
+    /// Records only the notification's id and kind: the row holds the owner's
+    /// email and the message text, and its errors can quote that text.
+    #[tracing::instrument(skip_all, fields(
+        notification_id = %v.notification_id,
+        event_type = %v.notification_event_type,
+    ))]
     fn new(v: UserNotificationRow<NotifEvent>) -> Result<Self, Report> {
         let title = v
             .notification_metadata
@@ -102,16 +107,29 @@ impl EmailDigestNotification {
 
         let input_len = notifications.len();
 
-        fn log_err<E: std::fmt::Debug>(e: &E) {
-            tracing::error!("{e:?}");
-        }
-
+        // Errors are logged by kind only: their text can quote the payload.
         let notifs: Vec<_> = notifications
             .into_iter()
-            .map(|v| v.deserialize_metadata::<NotifEvent>())
-            .filter_map(|res| res.inspect_err(log_err).ok())
-            .map(NotifPreview::new)
-            .filter_map(Result::ok)
+            .filter_map(|v| {
+                let notification_id = v.notification_id;
+                v.deserialize_metadata::<NotifEvent>()
+                    .inspect_err(|e| {
+                        tracing::error!(
+                            %notification_id,
+                            error_kind = ?e.classify(),
+                            "digest notification metadata does not deserialize"
+                        );
+                    })
+                    .ok()
+            })
+            .filter_map(|v| {
+                let notification_id = v.notification_id;
+                NotifPreview::new(v)
+                    .inspect_err(|_| {
+                        tracing::error!(%notification_id, "digest notification has no preview");
+                    })
+                    .ok()
+            })
             .take(TRUNCATE_LEN)
             .collect();
 

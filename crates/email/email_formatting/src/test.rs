@@ -205,3 +205,54 @@ fn digest_previews_replies_and_attachment_only_messages() {
         assert!(!html.contains("m-reply-target"), "{html}");
     }
 }
+
+#[test]
+fn digest_keeps_a_message_with_a_bare_angle_bracket() {
+    use entity_kind::EntityType;
+    use model_notifications::{ChannelMessageSendMetadata, ChannelType, CommonChannelMetadata};
+    use notification_core::models::{Notification, NotificationState, TaggedContent};
+
+    let event = ChannelMessageSendMetadata {
+        sender: None,
+        sender_display_name: Some("Helper Bot".to_string()),
+        message_content: "use <name> here".to_string(),
+        message_id: "m1".to_string(),
+        has_attachments: false,
+        common: CommonChannelMetadata {
+            channel_type: ChannelType::Team,
+            channel_name: "AI Team".to_string(),
+        },
+        sender_profile_picture_url: None,
+    };
+    let row = UserNotificationRow {
+        owner_id: macro_user_id::user_id::MacroUserIdStr::try_from_email("owner@example.com")
+            .unwrap(),
+        notification_id: uuid::Uuid::nil(),
+        notification_event_type: ChannelMessageSendMetadata::TYPE_NAME.to_string(),
+        entity: EntityType::Channel.with_entity_str("11111111-1111-1111-1111-111111111111"),
+        sent: false,
+        state: NotificationState::Unseen,
+        created_at: Utc::now(),
+        viewed_at: None,
+        updated_at: Utc::now(),
+        deleted_at: None,
+        notification_metadata: serde_json::from_value::<TaggedContent<serde_json::Value>>(
+            serde_json::to_value(TaggedContent::new(event)).unwrap(),
+        )
+        .unwrap(),
+        sender_id: None,
+    };
+    let digest = EmailDigestNotification::new_from_digest_batch(
+        DigestBatch {
+            user_id: row.owner_id.clone(),
+            notifications: vec![row],
+        },
+        Environment::Production,
+        Hmac::<Sha256>::new_from_slice(b"test-secret").unwrap(),
+    )
+    .unwrap();
+
+    let html = digest.inner_html_string;
+    assert!(html.contains("use &#60;name&#62; here"), "{html}");
+    assert!(!html.contains("more notification"), "{html}");
+}

@@ -2301,3 +2301,26 @@ fn each_grant_stage_has_its_own_email_rate_limit_bucket() {
         key(AccountManagerNoticeStage::Approved, Some("Other"))
     );
 }
+
+#[test]
+fn channel_message_with_a_bare_angle_bracket_still_has_a_body() {
+    let notification = ChannelMessageSendMetadata {
+        message_content: "use <name> here".to_string(),
+        ..bot_channel_message_send()
+    };
+
+    assert_eq!(notification.format_body(None).unwrap(), "use <name> here");
+}
+
+#[test]
+fn channel_message_with_a_bare_angle_bracket_keeps_its_mentions() {
+    let notification = ChannelMessageSendMetadata {
+        message_content: r#"if a < b ask <m-user-mention>{"userId":"macro|someone@example.com","email":"someone@example.com"}</m-user-mention>"#
+            .to_string(),
+        ..bot_channel_message_send()
+    };
+
+    let body = notification.format_body(None).unwrap();
+    assert!(body.starts_with("if a < b ask "), "{body}");
+    assert!(!body.contains("m-user-mention"), "{body}");
+}
