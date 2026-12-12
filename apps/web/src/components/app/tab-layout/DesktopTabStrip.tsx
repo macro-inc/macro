@@ -18,6 +18,13 @@ import { Button, cn, Tooltip, TruncatedText } from '@ui';
 import { createEffect, createSignal, For, on, Show } from 'solid-js';
 import type { DesktopTab, TabManager } from './tab-manager';
 
+/** The strip's tabs in order, for moving focus between them. */
+function tabsBeside(tab: HTMLElement): HTMLElement[] {
+  const list = tab.closest('[role="tablist"]');
+  if (!list) return [];
+  return [...list.querySelectorAll<HTMLElement>('[role="tab"]')];
+}
+
 function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
   const title = () => props.tabManager.tabTitle(props.tab) ?? t('tabs.newTab');
   const active = () => props.tabManager.activeTabId() === props.tab.id;
@@ -27,7 +34,72 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
   // "Rename Tab" from the menu waits for the menu to finish closing, so its
   // focus return to the tab doesn't blur the name field straight away.
   let renameAfterMenu = false;
+  // F2 renames from the keyboard; once the name field closes, focus goes back
+  // to the tab instead of the page.
+  let renameFromKeyboard = false;
   let ref!: HTMLDivElement;
+
+  const startKeyboardRename = () => {
+    renameFromKeyboard = true;
+    setRenaming(true);
+  };
+
+  const exitRename = () => {
+    setRenaming(false);
+    if (!renameFromKeyboard) return;
+    renameFromKeyboard = false;
+    // Blur runs before focus lands on whatever was clicked; wait for it.
+    requestAnimationFrame(() => {
+      const focused = document.activeElement;
+      if (ref.isConnected && (!focused || focused === document.body)) {
+        ref.focus();
+      }
+    });
+  };
+
+  // Roving focus as in the ARIA tabs pattern: arrows and Home/End move focus
+  // without switching tabs (a switch swaps every pane), Enter or Space
+  // switches. Modified keys stay with the app's hotkeys and Shift+F10.
+  const handleKeyDown = (event: KeyboardEvent) => {
+    // Keys typed in the name field or on the close button aren't the tab's.
+    if (event.target !== ref) return;
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+      return;
+    }
+    const tabs = tabsBeside(ref);
+    const index = tabs.indexOf(ref);
+    switch (event.key) {
+      case 'ArrowLeft':
+        tabs[(index - 1 + tabs.length) % tabs.length]?.focus();
+        break;
+      case 'ArrowRight':
+        tabs[(index + 1) % tabs.length]?.focus();
+        break;
+      case 'Home':
+        tabs[0]?.focus();
+        break;
+      case 'End':
+        tabs.at(-1)?.focus();
+        break;
+      case 'Enter':
+      case ' ':
+        props.tabManager.activateTab(props.tab.id);
+        break;
+      case 'F2':
+        startKeyboardRename();
+        break;
+      case 'Delete': {
+        if (!closable()) return;
+        const next = tabs[index + 1] ?? tabs[index - 1];
+        props.tabManager.closeTab(props.tab.id);
+        next?.focus();
+        break;
+      }
+      default:
+        return;
+    }
+    event.preventDefault();
+  };
 
   // Tabs scroll once they shrink to their minimum width; keep the active one visible.
   createEffect(
@@ -43,13 +115,15 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
           ref={ref}
           role="tab"
           aria-selected={active()}
+          tabIndex={active() ? 0 : -1}
           class={cn(
-            'group flex h-8 min-w-[76px] max-w-72 flex-initial basis-72 items-center gap-1.5 rounded-md p-1 pl-2.5 text-xs select-none',
+            'group flex h-8 min-w-[76px] max-w-72 flex-initial basis-72 items-center gap-1.5 rounded-md p-1 pl-2.5 text-xs select-none outline-none keyboard-focus:focus-visible:outline-2 keyboard-focus:focus-visible:outline-solid keyboard-focus:focus-visible:-outline-offset-2 keyboard-focus:focus-visible:outline-edge-focus',
             active()
               ? 'bg-active text-ink'
               : 'text-ink-muted not-touch:hover:bg-hover not-touch:hover:text-ink'
           )}
           onClick={() => props.tabManager.activateTab(props.tab.id)}
+          onKeyDown={handleKeyDown}
           onDblClick={(event) => {
             // A double-click on the close button isn't a rename.
             if ((event.target as Element).closest('button')) return;
@@ -101,7 +175,7 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
                 }
                 class="w-full text-xs font-normal"
                 autofocus
-                onExit={() => setRenaming(false)}
+                onExit={exitRename}
               />
             </span>
           </Show>
@@ -110,6 +184,8 @@ function TabItem(props: { tabManager: TabManager; tab: DesktopTab }) {
               variant="ghost"
               size="icon-xs"
               aria-label={t('tabs.closeTab')}
+              // Delete closes the focused tab; one Tab stop per strip.
+              tabIndex={-1}
               class={cn(
                 'shrink-0',
                 !active() && 'invisible not-touch:group-hover:visible'
