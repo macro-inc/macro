@@ -201,7 +201,7 @@ where
 
                 DomainResolution::Resolved(Box::new(DomainMetadata {
                     name,
-                    description: response.description,
+                    description: response.description.as_deref().and_then(decoded_text),
                     icon_url: response.favicon_url,
                     ..Default::default()
                 }))
@@ -216,6 +216,14 @@ where
             }
         }
     }
+}
+
+/// `raw` with HTML character references decoded and whitespace collapsed, or
+/// `None` when nothing is left.
+fn decoded_text(raw: &str) -> Option<String> {
+    let decoded = html_escape::decode_html_entities(raw);
+    let normalized = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
+    (!normalized.is_empty()).then_some(normalized)
 }
 
 fn resolve_company_name(domain: &str, url: &str, tags: &HashMap<String, String>) -> Option<String> {
@@ -279,10 +287,8 @@ fn extract_brand_from_text(
     stem: &str,
     is_site_name: bool,
 ) -> Option<String> {
-    let decoded = html_escape::decode_html_entities(raw);
-    let normalized = decoded.split_whitespace().collect::<Vec<_>>().join(" ");
-    if normalized.is_empty()
-        || is_http_url(&normalized, url)
+    let normalized = decoded_text(raw)?;
+    if is_http_url(&normalized, url)
         || is_lowercase_bare_domain(&normalized, domain)
         || is_interstitial_text(&normalized)
     {

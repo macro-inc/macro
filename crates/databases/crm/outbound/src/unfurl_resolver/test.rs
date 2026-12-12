@@ -68,6 +68,44 @@ async fn homepage_metadata_supplies_company_name_description_and_icon() {
 }
 
 #[tokio::test]
+async fn description_html_codes_are_decoded_once_and_whitespace_collapsed() {
+    let resolver = UnfurlCompanyMetadataResolver::new(Arc::new(WebsiteMetadata::new(
+        "https://example.com",
+        &[
+            ("title", "Example"),
+            (
+                "property:og:description",
+                "  Websites &amp; automation&nbsp;for &lt;small&gt; teams &amp;amp; more ",
+            ),
+        ],
+    )));
+
+    let DomainResolution::Resolved(metadata) = resolver.resolve("example.com").await else {
+        panic!("website metadata should resolve the company");
+    };
+    assert_eq!(
+        metadata.description.as_deref(),
+        Some("Websites & automation for <small> teams &amp; more")
+    );
+}
+
+#[tokio::test]
+async fn description_of_only_whitespace_codes_is_absent() {
+    let resolver = UnfurlCompanyMetadataResolver::new(Arc::new(WebsiteMetadata::new(
+        "https://example.com",
+        &[
+            ("title", "Example"),
+            ("property:og:description", "&nbsp; &nbsp;"),
+        ],
+    )));
+
+    let DomainResolution::Resolved(metadata) = resolver.resolve("example.com").await else {
+        panic!("website metadata should resolve the company");
+    };
+    assert_eq!(metadata.description, None);
+}
+
+#[tokio::test]
 async fn site_name_signals_take_precedence_over_page_titles_and_slogans() {
     assert_eq!(
         resolve_name(
