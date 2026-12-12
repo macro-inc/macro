@@ -1,0 +1,4 @@
+{"type":"user","uuid":"u0","message":{"role":"user","content":"Create hello.txt"}}
+{"type":"assistant","uuid":"u1","message":{"model":"claude-sonnet-4-6","stop_reason":"tool_use","content":[{"type":"thinking","thinking":"Writing the file"},{"type":"tool_use","id":"toolu_01","name":"Write","input":{"file_path":"/work/repo/hello.txt","content":"hello\n"}}]}}
+{"type":"user","uuid":"u2","message":{"content":[{"type":"tool_result","tool_use_id":"toolu_01","content":"File created"}]}}
+{"type":"assistant","uuid":"u3","message":{"model":"claude-sonnet-4-6","stop_reason":"end_turn","content":[{"type":"text","text":"Created hello.txt."}]}}

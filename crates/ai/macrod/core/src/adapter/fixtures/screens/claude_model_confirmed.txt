@@ -1,0 +1,3 @@
+> /model sonnet
+  ⎿ Set model to sonnet (claude-sonnet-4-6)
+>

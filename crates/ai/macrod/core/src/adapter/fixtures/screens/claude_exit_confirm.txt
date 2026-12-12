@@ -1,0 +1,6 @@
+Background tasks are still running
+
+❯ 1. Stay
+  2. Exit and stop tasks
+
+Esc to cancel

@@ -1,0 +1,6 @@
+{"timestamp":"2026-10-01T12:00:00Z","type":"session_meta","payload":{"id":"codex-sess-1","cwd":"/work/repo"}}
+{"timestamp":"2026-10-01T12:00:01Z","type":"turn_context","payload":{"model":"gpt-5.6"}}
+{"timestamp":"2026-10-01T12:00:02Z","type":"event_msg","payload":{"type":"task_started"}}
+{"timestamp":"2026-10-01T12:00:03Z","type":"event_msg","payload":{"type":"item_completed","thread_id":"t1","turn_id":"u1","item":{"type":"CommandExecution","id":"exec-1","command":["/bin/bash","-lc","cargo test -p macrod_core"],"parsed_cmd":[{"type":"unknown","cmd":"cargo test -p macrod_core"}],"status":"completed","aggregated_output":"ok","exit_code":0}}}
+{"timestamp":"2026-10-01T12:00:04Z","type":"event_msg","payload":{"type":"item_completed","thread_id":"t1","turn_id":"u1","item":{"type":"AgentMessage","id":"m1","phase":"final","content":[{"type":"Text","text":"All tests passed."}]}}}
+{"timestamp":"2026-10-01T12:00:05Z","type":"event_msg","payload":{"type":"task_complete","last_agent_message":"All tests passed."}}

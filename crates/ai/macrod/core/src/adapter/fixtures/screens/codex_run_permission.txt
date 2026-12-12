@@ -1,0 +1,6 @@
+  Would you like to run the following command?
+
+  $ cargo test -p macrod_cli
+
+› 1. Yes, proceed (y)
+  2. No, and tell Codex what to do differently (esc)

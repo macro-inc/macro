@@ -1,0 +1,4 @@
+> /model sonnet
+  ⎿ Set model to sonnet (claude-sonnet-4-6)
+> /model sonnet
+  (still waiting for response)

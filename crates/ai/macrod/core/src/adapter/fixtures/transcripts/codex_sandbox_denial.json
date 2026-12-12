@@ -1,0 +1,57 @@
+{
+  "confined_denied": {
+    "jsonrpc": "2.0",
+    "id": 1,
+    "error": {
+      "code": -32603,
+      "message": "Internal error",
+      "data": {
+        "details": "invalid value for `sandbox_mode`: `WorkspaceWrite` is not in the allowed set [ReadOnly] (set by /etc/codex/requirements.toml)"
+      }
+    }
+  },
+  "unconfined_denied": {
+    "jsonrpc": "2.0",
+    "id": 2,
+    "error": {
+      "code": -32603,
+      "message": "Internal error",
+      "data": {
+        "details": "failed to apply policy: invalid value for `sandbox_mode`: `DangerFullAccess` is not in the allowed set [ReadOnly, WorkspaceWrite] (set by /Library/Managed Preferences/codex.plist)"
+      }
+    }
+  },
+  "file_read_denials": {
+    "jsonrpc": "2.0",
+    "id": 3,
+    "error": {
+      "code": -32603,
+      "message": "Internal error",
+      "data": {
+        "details": "invalid value for `sandbox_mode`: `DangerFullAccess` is not in the allowed set [read-only, workspace-write] (set by enterprise policy at /opt/corp/secret-policy.toml)"
+      }
+    }
+  },
+  "empty_allowed_set": {
+    "jsonrpc": "2.0",
+    "id": 4,
+    "error": {
+      "code": -32603,
+      "message": "Internal error",
+      "data": {
+        "details": "invalid value for `sandbox_mode`: `ReadOnly` is not in the allowed set [] (set by /private/var/root/policy.toml)"
+      }
+    }
+  },
+  "unrelated_internal_error": {
+    "jsonrpc": "2.0",
+    "id": 5,
+    "error": {
+      "code": -32603,
+      "message": "Internal error",
+      "data": {
+        "details": "connection reset by peer"
+      }
+    }
+  }
+}

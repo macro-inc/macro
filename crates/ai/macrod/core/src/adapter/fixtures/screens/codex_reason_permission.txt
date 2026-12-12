@@ -1,0 +1,6 @@
+  Would you like to allow network access?
+
+  Reason: Fetch crate index metadata
+
+› 1. Yes, proceed (y)
+  2. No, and tell Codex what to do differently (esc)

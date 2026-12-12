@@ -739,7 +739,7 @@
       guestBinaryDefinitions = [
         {
           pname = "macrod";
-          packageName = "macrod";
+          packageName = "macrod_cli";
         }
         {
           pname = "harnessd";

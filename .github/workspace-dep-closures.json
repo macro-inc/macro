@@ -21189,7 +21189,7 @@
     "macro_uuid": [
       "crates/types/ids/macro_uuid"
     ],
-    "macrod": [
+    "macrod_cli": [
       "crates/ai/cloud_agents/bots",
       "crates/ai/cloud_agents/bots/core",
       "crates/ai/cloud_agents/harnesses",
@@ -21200,6 +21200,8 @@
       "crates/ai/folds/claude_fold",
       "crates/ai/folds/codex_fold",
       "crates/ai/macrod",
+      "crates/ai/macrod/cli",
+      "crates/ai/macrod/core",
       "crates/ai/primitives/ai_toolset",
       "crates/ai/primitives/jev_classifier",
       "crates/ai/primitives/jev_classifier/core",
@@ -21317,6 +21319,23 @@
       "crates/types/primitives/model_error_response",
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
+      "crates/workspace_hack"
+    ],
+    "macrod_core": [
+      "crates/ai/folds/agent_fold",
+      "crates/ai/folds/agent_fold/core",
+      "crates/ai/folds/claude_fold",
+      "crates/ai/folds/codex_fold",
+      "crates/ai/macrod",
+      "crates/ai/macrod/core",
+      "crates/ai/sessions/agent_runtime_protocol",
+      "crates/ai/sessions/agent_runtime_protocol/core",
+      "crates/ai/sessions/dynamic_ui",
+      "crates/types/ids/agent_session_id",
+      "crates/types/ids/macro_user_id",
+      "crates/types/ids/macro_uuid",
+      "crates/types/primitives/cowlike",
+      "crates/types/primitives/non_empty",
       "crates/workspace_hack"
     ],
     "maybe_send": [

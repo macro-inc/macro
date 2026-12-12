@@ -19071,7 +19071,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "macrod"
+name = "macrod_cli"
 version = "0.1.0"
 dependencies = [
  "agent-client-protocol",
@@ -19079,6 +19079,7 @@ dependencies = [
  "agent_runtime_protocol_core",
  "agent_runtime_protocol_outbound",
  "agent_session_core",
+ "agent_session_id",
  "agent_session_inbound",
  "agent_trigger_core",
  "arboard",
@@ -19088,8 +19089,6 @@ dependencies = [
  "channels_core",
  "chrono",
  "clap",
- "claude_fold",
- "codex_fold",
  "crossterm 0.29.0",
  "event_stream_core",
  "eventsource-stream",
@@ -19107,6 +19106,7 @@ dependencies = [
  "macro_tower_layers",
  "macro_user_id",
  "macro_uuid",
+ "macrod_core",
  "messages_core",
  "mimalloc",
  "nom 8.0.0",
@@ -19147,6 +19147,25 @@ dependencies = [
  "workspace-hack",
  "zeroize",
  "zip",
+]
+
+[[package]]
+name = "macrod_core"
+version = "0.1.0"
+dependencies = [
+ "agent-client-protocol",
+ "agent_fold_core",
+ "agent_runtime_protocol_core",
+ "agent_session_id",
+ "claude_fold",
+ "codex_fold",
+ "lazy-regex",
+ "serde",
+ "serde_json",
+ "strum 0.27.2",
+ "thiserror 2.0.18",
+ "uuid",
+ "workspace-hack",
 ]
 
 [[package]]

@@ -1,0 +1,6 @@
+  Would you like to make the following edits?
+
+  src/lib.rs (+4 -1)
+
+› 1. Yes, proceed (y)
+  2. No, and tell Codex what to do differently (esc)
