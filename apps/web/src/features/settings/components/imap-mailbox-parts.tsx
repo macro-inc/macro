@@ -152,7 +152,7 @@ export function ImapFolderRow(props: {
 
 function RoleOption(props: { value: string; children: string }) {
   return (
-    <Dropdown.RadioItem value={props.value}>
+    <Dropdown.RadioItem value={props.value} closeOnSelect>
       <span class="flex-1">{props.children}</span>
       <Dropdown.ItemIndicator>
         <CheckIcon class="size-3.5 text-ink" />
