@@ -35,6 +35,9 @@ pipeline (`pipeline-record-mention.tsx` over
 by pipeline so the name never reaches other surfaces), and opening it shows the
 record's denied state. Add deal, Add contact and the board's add-to-column
 action follow `crmAccessAllowed`, as does the CRM import under Integrations.
+The sidebar's Pipelines section (`components/pipeline-sidebar.tsx`) drops New
+pipeline on denial, and the section itself when it has no pipelines to list, no
+load under way and no failed load to retry.
 The workspace owns the record
 detail gate and unmounts its content on denial; standalone record views retain
 their own gate and share `RecordDetailError` (`components/record-error.tsx`)

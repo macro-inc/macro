@@ -647,6 +647,7 @@ export function CrmWorkspaceView(props: {
                 activeId={settings.isOpen() ? undefined : pipelineId()}
                 loading={pipelines.loading()}
                 error={pipelines.error()}
+                denied={accessState() === 'denied'}
                 canCreate={canCreatePipeline()}
                 onCreate={() => setCreatingPipeline(true)}
                 onSelect={(id, event) => {

@@ -951,7 +951,9 @@ rows in a generic pipeline, in the shared records editor. They have their own id
 storage does not appear as a separate database in navigation.
 **New pipeline** is available as soon as the user belongs to a team; email
 contribution consent is not required. Verify this with a newly created team
-as well as an existing team.
+as well as an existing team. A member whose CRM access is turned off has no
+**New pipeline**, and the sidebar's **Pipelines** section shows only when a
+pipeline is shared with them.
 Choose **New pipeline**, enter a name in the dialog's first row, pick
 **Companies** (the default), **Contacts**, or **Generic** from the record-type pill, and tick
 **Share with my team** to share it (unticked keeps it private). **Create
