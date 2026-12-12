@@ -72,7 +72,12 @@ async fn setup_rows_record_states_backoff_and_count_as_team_data(pool: PgPool) {
     // recreates its request.
     repository.close_team(team).await.expect("close");
     assert!(repository.vault_setup_due().await.expect("due").is_empty());
+    assert!(!repository.team_purged(team).await.expect("purged"));
     repository.purge_team_metadata(team).await.expect("purge");
+    assert!(
+        repository.team_purged(team).await.expect("purged"),
+        "a retried team deletion finds the purge finished"
+    );
     for state in [
         VaultSetupState::Ready,
         VaultSetupState::Failed,
@@ -84,13 +89,20 @@ async fn setup_rows_record_states_backoff_and_count_as_team_data(pool: PgPool) {
             .expect("late outcome");
         assert_eq!(repository.vault_setup(team).await.expect("state"), None);
     }
+    assert!(
+        !repository.request_vault_setup(team).await.expect("request"),
+        "a closed team never gets a new setup request"
+    );
+    assert_eq!(repository.vault_setup(team).await.expect("state"), None);
+
     // Deleting the team removes its request.
-    assert!(repository.request_vault_setup(team).await.expect("request"));
-    sqlx::query!("DELETE FROM team WHERE id=$1", team.0)
+    let open = owned_team(&repository.pool, "open").await;
+    assert!(repository.request_vault_setup(open).await.expect("request"));
+    sqlx::query!("DELETE FROM team WHERE id=$1", open.0)
         .execute(&repository.pool)
         .await
         .expect("delete team");
-    assert_eq!(repository.vault_setup(team).await.expect("state"), None);
+    assert_eq!(repository.vault_setup(open).await.expect("state"), None);
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

@@ -296,6 +296,39 @@ async fn a_closed_team_is_never_set_up_again() {
 }
 
 #[tokio::test]
+async fn a_closed_team_never_requests_a_new_vault_setup() {
+    let fixture = fixture();
+    fixture
+        .repository
+        .vault_setups
+        .lock()
+        .unwrap()
+        .insert(fixture.team.0, (VaultSetupState::SettingUp, 1));
+    fixture
+        .setup
+        .namespace_unreachable
+        .store(true, Ordering::SeqCst);
+    fixture
+        .service
+        .purge_team(fixture.team)
+        .await
+        .expect("purge");
+
+    // An agent's write admits it without the fence and reaches the vault
+    // before staging; it must not provision a namespace that the retried purge,
+    // finding the purge finished, would never erase.
+    assert!(fixture.service.ensure_vault(fixture.team).await.is_err());
+    assert_eq!(fixture.setup.calls.load(Ordering::SeqCst), 0);
+    assert_eq!(setup_row(&fixture), None);
+    fixture
+        .service
+        .purge_team(fixture.team)
+        .await
+        .expect("the retried purge finds it finished");
+    assert!(fixture.provider.purged.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
 async fn purge_skips_erasing_a_namespace_an_unfinished_setup_never_created() {
     let fixture = fixture();
     fixture
@@ -335,6 +368,70 @@ async fn purge_skips_erasing_a_namespace_an_unfinished_setup_never_created() {
         .await
         .expect("purge");
     assert_eq!(*fixture.provider.purged.lock().unwrap(), vec![fixture.team]);
+}
+
+#[tokio::test]
+async fn purge_deletes_an_empty_unfinished_setup_while_the_provider_is_unreachable() {
+    let fixture = fixture();
+    fixture
+        .repository
+        .vault_setups
+        .lock()
+        .unwrap()
+        .insert(fixture.team.0, (VaultSetupState::SettingUp, 9));
+    fixture
+        .setup
+        .namespace_unreachable
+        .store(true, Ordering::SeqCst);
+    fixture
+        .service
+        .purge_team(fixture.team)
+        .await
+        .expect("an empty vault that was never set up needs no provider");
+    assert!(fixture.provider.purged.lock().unwrap().is_empty());
+    assert!(
+        fixture
+            .repository
+            .closed_teams
+            .lock()
+            .unwrap()
+            .contains(&fixture.team.0)
+    );
+    assert_eq!(setup_row(&fixture), None);
+
+    // A later step of the team's deletion can fail and retry the purge: the
+    // finished purge needs nothing from the provider.
+    fixture.provider.fail_purge.store(true, Ordering::SeqCst);
+    fixture
+        .service
+        .purge_team(fixture.team)
+        .await
+        .expect("a finished purge needs no provider");
+    assert!(fixture.provider.purged.lock().unwrap().is_empty());
+
+    // A setup whose `ready` write was lost lets writes through: once the team
+    // holds an item, purge still needs the provider and keeps the metadata.
+    let fixture = self::fixture();
+    fixture
+        .service
+        .create(&fixture.owner, fixture.team, login(Uuid::now_v7()))
+        .await
+        .expect("the first write sets the vault up");
+    fixture
+        .repository
+        .vault_setups
+        .lock()
+        .unwrap()
+        .insert(fixture.team.0, (VaultSetupState::SettingUp, 9));
+    fixture
+        .setup
+        .namespace_unreachable
+        .store(true, Ordering::SeqCst);
+    assert_eq!(
+        fixture.service.purge_team(fixture.team).await.err(),
+        Some(Error::Unavailable)
+    );
+    assert_eq!(setup_row(&fixture), Some((VaultSetupState::SettingUp, 9)));
 }
 
 #[tokio::test]

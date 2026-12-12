@@ -337,8 +337,10 @@ impl Repository for PgRepository {
         state.map(|state| setup_state(&state)).transpose()
     }
     async fn request_vault_setup(&self, team: TeamId) -> Result<bool, Error> {
+        // Never for a closed team: its purge may already have run, and a retry
+        // of that purge returns without asking the provider.
         let inserted = sqlx::query!(
-            "INSERT INTO password_vault_setup(team_id, state, requested_trace_id) VALUES($1, 'setting_up', $2) ON CONFLICT(team_id) DO NOTHING",
+            "INSERT INTO password_vault_setup(team_id, state, requested_trace_id) SELECT $1, 'setting_up', $2 WHERE NOT EXISTS(SELECT 1 FROM password_team_lifecycle WHERE team_id=$1) ON CONFLICT(team_id) DO NOTHING",
             team.0,
             requesting_trace_id()
         )
@@ -458,7 +460,23 @@ impl Repository for PgRepository {
         .execute(&mut *transaction)
         .await
         .map_err(database_error)?;
+        sqlx::query!(
+            "UPDATE password_team_lifecycle SET purged_at = now() WHERE team_id=$1",
+            team.0
+        )
+        .execute(&mut *transaction)
+        .await
+        .map_err(database_error)?;
         transaction.commit().await.map_err(database_error)
+    }
+    async fn team_purged(&self, team: TeamId) -> Result<bool, Error> {
+        sqlx::query_scalar!(
+            r#"SELECT EXISTS(SELECT 1 FROM password_team_lifecycle WHERE team_id=$1 AND purged_at IS NOT NULL) AS "purged!""#,
+            team.0
+        )
+        .fetch_one(&self.pool)
+        .await
+        .map_err(database_error)
     }
     async fn item_cleanup_due(&self) -> Result<Vec<(TeamId, ItemId)>, Error> {
         self.pending_item_cleanup().await

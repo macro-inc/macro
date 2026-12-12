@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE password_team_lifecycle SET purged_at = now() WHERE team_id=$1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7e3fc6bcf658b3bd27c98ea71c8f3dec4e138e3e61d8fb1170c62ed050b83ca2"
+}

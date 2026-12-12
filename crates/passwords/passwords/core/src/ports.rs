@@ -26,7 +26,8 @@ pub trait Repository: Send + Sync {
     async fn has_vault_values(&self, team: TeamId) -> Result<bool, Error>;
     /// The team's automatic vault setup state; `None` before the first request.
     async fn vault_setup(&self, team: TeamId) -> Result<Option<VaultSetupState>, Error>;
-    /// Record a setup request with the current trace id; false when one already exists.
+    /// Record a setup request with the current trace id; false when one already
+    /// exists or the team is closed.
     async fn request_vault_setup(&self, team: TeamId) -> Result<bool, Error>;
     /// Record a setup outcome. `SettingUp` counts a failed attempt and schedules
     /// the next one with backoff; the other states are final for the worker.
@@ -41,8 +42,11 @@ pub trait Repository: Send + Sync {
 
     /// Durably close a team vault before provider deletion; future human admissions fail.
     async fn close_team(&self, team: TeamId) -> Result<(), Error>;
-    /// Remove team vault metadata only after acknowledged namespace erasure.
+    /// Remove team vault metadata only after acknowledged namespace erasure,
+    /// and record on the closed-team fence that the purge finished.
     async fn purge_team_metadata(&self, team: TeamId) -> Result<(), Error>;
+    /// A purge of this closed team finished: nothing is left to erase.
+    async fn team_purged(&self, team: TeamId) -> Result<bool, Error>;
     /// Discover bounded retained explicit item-deletion retries, ahead of repeats.
     async fn item_cleanup_due(&self) -> Result<Vec<(TeamId, ItemId)>, Error>;
 

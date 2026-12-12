@@ -35,6 +35,7 @@ pub struct FakeRepository {
     pub lock_calls: AtomicUsize,
     pub calls: AtomicUsize,
     pub closed_teams: Mutex<HashSet<Uuid>>,
+    pub purged_teams: Mutex<HashSet<Uuid>>,
     pub agents: Mutex<HashSet<String>>,
     pub admins: Mutex<HashSet<(String, TeamId)>>,
     pub cleanup_calls: AtomicUsize,
@@ -78,6 +79,7 @@ impl FakeRepository {
             lock_calls: AtomicUsize::new(0),
             calls: AtomicUsize::new(0),
             closed_teams: Mutex::new(HashSet::new()),
+            purged_teams: Mutex::new(HashSet::new()),
             agents: Mutex::new(HashSet::new()),
             admins: Mutex::new(HashSet::new()),
             cleanup_calls: AtomicUsize::new(0),
@@ -194,6 +196,9 @@ impl Repository for FakeRepository {
             .map(|(state, _)| *state))
     }
     async fn request_vault_setup(&self, team: TeamId) -> Result<bool, Error> {
+        if self.closed_teams.lock().unwrap().contains(&team.0) {
+            return Ok(false);
+        }
         let mut setups = self.vault_setups.lock().unwrap();
         if setups.contains_key(&team.0) {
             return Ok(false);
@@ -283,7 +288,14 @@ impl Repository for FakeRepository {
             .retain(|(stored_team, _, _)| *stored_team != team);
         self.imports.lock().unwrap().retain(|entry| entry.0 != team);
         self.folders.lock().unwrap().retain(|key, _| key.0 != team);
+        if self.closed_teams.lock().unwrap().contains(&team.0) {
+            self.purged_teams.lock().unwrap().insert(team.0);
+        }
         Ok(())
+    }
+    async fn team_purged(&self, team: TeamId) -> Result<bool, Error> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        Ok(self.purged_teams.lock().unwrap().contains(&team.0))
     }
     async fn item_cleanup_due(&self) -> Result<Vec<(TeamId, ItemId)>, Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
@@ -1152,6 +1164,8 @@ pub struct FakeVaultSetup {
     /// Deadlines the domain passed, in call order.
     pub deadlines: Mutex<Vec<std::time::Duration>>,
     pub namespace_exists: AtomicBool,
+    /// The provisioner cannot be reached, so whether a namespace exists is unknown.
+    pub namespace_unreachable: AtomicBool,
 }
 impl FakeVaultSetup {
     pub fn new(provider: Arc<FakeProvider>) -> Self {
@@ -1162,6 +1176,7 @@ impl FakeVaultSetup {
             calls: AtomicUsize::new(0),
             deadlines: Mutex::new(vec![]),
             namespace_exists: AtomicBool::new(false),
+            namespace_unreachable: AtomicBool::new(false),
         }
     }
 }
@@ -1185,6 +1200,9 @@ impl VaultSetup for FakeVaultSetup {
         outcome
     }
     async fn namespace_exists(&self, _team: TeamId) -> Result<bool, SetupError> {
+        if self.namespace_unreachable.load(Ordering::SeqCst) {
+            return Err(SetupError::Unavailable);
+        }
         Ok(self.namespace_exists.load(Ordering::SeqCst))
     }
 }

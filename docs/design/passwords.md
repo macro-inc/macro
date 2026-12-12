@@ -103,7 +103,18 @@ first create cannot race the proof. If data appears under that lease, release it
 before DSS takes the same lease for namespace purge. Any retained item or tombstone requires
 the trusted internal team purge, independent of user rollout. Absent provider
 configuration or failed purge blocks ordinary team cleanup. Namespace erasure precedes metadata purge; incomplete
-erasure retains retry identities and the closed-team fence.
+erasure retains retry identities and the closed-team fence. A finished purge
+records `purged_at` on the fence, so a retried team deletion (a later deletion
+step failed) returns at once without the provider; a closed team never requests
+a new setup, so no write recreates a namespace after the purge.
+A vault whose automatic setup never finished and that holds no item, intent or
+verification-code seed is the exception: purge asks the provisioner whether the
+setup created a namespace and erases it if so, but when the provisioner cannot
+answer it closes the fence and deletes the metadata anyway (`passwords.team.purge`
+outcome `namespace_unverified`). A namespace such a setup created partly stays
+at the provider, holding no values: it is the `team-<id>` namespace of a team
+whose closed-team fence outlives its `team` row, and the lifecycle role setup
+writes first can still erase it.
 
 Human admission evaluates `enable-passwords-v1` for the authenticated user through
 the shared strict feature_flags transport, matching frontend discovery. Disabled,
