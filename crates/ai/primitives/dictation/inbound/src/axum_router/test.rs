@@ -385,3 +385,100 @@ async fn rejects_bodies_over_the_recording_cap() {
     assert_eq!(response.status(), StatusCode::PAYLOAD_TOO_LARGE);
     assert!(harness.service.calls().is_empty());
 }
+
+/// Captures formatted tracing output for the span-field assertions below.
+#[derive(Clone, Default)]
+struct CapturedLogs(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for CapturedLogs {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.lock().unwrap().extend_from_slice(bytes);
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+impl<'a> tracing_subscriber::fmt::MakeWriter<'a> for CapturedLogs {
+    type Writer = Self;
+    fn make_writer(&'a self) -> Self {
+        self.clone()
+    }
+}
+
+struct EchoProvider;
+
+impl dictation_core::TranscriptionProvider for EchoProvider {
+    fn model_id(&self) -> &'static str {
+        "whisper-1"
+    }
+
+    async fn transcribe(
+        &self,
+        _recording: dictation_core::Recording,
+    ) -> Result<Transcript, DictationError> {
+        Ok(Transcript {
+            text: "hello".into(),
+            duration_seconds: 1.0,
+        })
+    }
+}
+
+struct OneSecond;
+
+impl dictation_core::RecordingInspector for OneSecond {
+    async fn duration(
+        &self,
+        _recording: dictation_core::Recording,
+    ) -> Result<std::time::Duration, DictationError> {
+        Ok(std::time::Duration::from_secs(1))
+    }
+}
+
+/// A `MacroUserId` is the caller's email address: neither the request span nor
+/// the service's `dictation.transcribe` span may record it.
+#[tokio::test]
+async fn dictation_spans_carry_no_user_email() {
+    use tracing::instrument::WithSubscriber as _;
+
+    let logs = CapturedLogs::default();
+    let subscriber = tracing_subscriber::fmt()
+        .without_time()
+        .with_ansi(false)
+        .with_span_events(tracing_subscriber::fmt::format::FmtSpan::CLOSE)
+        .with_max_level(tracing::Level::TRACE)
+        .with_writer(logs.clone())
+        .finish();
+    let router = dictation_router::<_, _, _, ()>(DictationRouterState::new(
+        dictation_core::DictationServiceImpl::new(
+            EchoProvider,
+            OneSecond,
+            Arc::new(ai_usage_core::NoOpUsageRecorder),
+        ),
+        FakeRateLimiter::default(),
+        MacroAuthorizationState::new(Arc::new(FakeAuthorizationService)),
+    ));
+    let request = Request::builder()
+        .method("POST")
+        .uri("/transcribe")
+        .header(header::AUTHORIZATION, "Bearer valid")
+        .body(Body::from(Bytes::from_static(
+            b"OggS\x00\x02\x00\x00\x00\x00\x00\x00\x00\x00",
+        )))
+        .unwrap();
+    let response = router
+        .oneshot(request)
+        .with_subscriber(subscriber)
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::OK);
+
+    let output = String::from_utf8(logs.0.lock().unwrap().clone()).unwrap();
+    assert!(
+        output.contains("dictation.request") && output.contains("dictation.transcribe"),
+        "both spans must close under the subscriber: {output}"
+    );
+    assert!(!output.contains('@'), "a span records an email: {output}");
+}

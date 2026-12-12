@@ -41,7 +41,6 @@ impl<P: TranscriptionProvider, I: RecordingInspector> DictationService
     for DictationServiceImpl<P, I>
 {
     #[tracing::instrument(name = "dictation.transcribe", skip_all, err, fields(
-        user_id = %user,
         audio.bytes = audio.len(),
         audio.format = tracing::field::Empty,
         audio.duration_seconds = tracing::field::Empty,

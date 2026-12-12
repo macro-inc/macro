@@ -9885,6 +9885,7 @@ dependencies = [
 name = "dictation_inbound"
 version = "0.1.0"
 dependencies = [
+ "ai_usage_core",
  "axum",
  "axum-extra",
  "bytes",

@@ -142,11 +142,6 @@ where
             .extract_with_state(state)
             .await
             .map_err(IntoResponse::into_response)?;
-        // This runs before the body is buffered and before rate-limit rejection.
-        tracing::Span::current().record(
-            "user_id",
-            authorization.authorization.macro_user_id.as_ref(),
-        );
         Ok(Self(authorization))
     }
 }
@@ -168,7 +163,6 @@ where
 
 /// Covers extractor failures as well as the handler, under the shared HTTP span.
 #[tracing::instrument(name = "dictation.request", skip_all, fields(
-    user_id = tracing::field::Empty,
     http.response.status_code = tracing::field::Empty,
 ))]
 async fn trace_request(request: axum::extract::Request, next: axum::middleware::Next) -> Response {

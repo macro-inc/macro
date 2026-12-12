@@ -267,7 +267,7 @@ where
     }
 
     // Skip `code` (the device secret) and `req`; the caller is safe to record.
-    #[tracing::instrument(skip(self, req, code), fields(caller = %caller), err)]
+    #[tracing::instrument(skip(self, caller, req, code), err)]
     async fn approve_pairing(
         &self,
         caller: MacroUserIdStr<'static>,
@@ -376,7 +376,7 @@ where
         })))
     }
 
-    #[tracing::instrument(skip(self), fields(caller = %caller), err)]
+    #[tracing::instrument(skip(self, caller), err)]
     async fn list_harnesses(
         &self,
         caller: MacroUserIdStr<'static>,
@@ -389,7 +389,7 @@ where
         self.with_team_agents(harnesses).await
     }
 
-    #[tracing::instrument(skip(self), fields(caller = %caller), err)]
+    #[tracing::instrument(skip(self, caller), err)]
     async fn list_directory(
         &self,
         caller: MacroUserIdStr<'static>,
@@ -402,7 +402,7 @@ where
         self.with_team_agents(harnesses).await
     }
 
-    #[tracing::instrument(skip(self, req), fields(caller = %caller, team_id = %req.team_id, enabled = req.enabled), err)]
+    #[tracing::instrument(skip(self, caller, req), fields(team_id = %req.team_id, enabled = req.enabled), err)]
     async fn set_team_access(
         &self,
         caller: MacroUserIdStr<'static>,
@@ -442,7 +442,7 @@ where
             .map_err(Into::into)?)
     }
 
-    #[tracing::instrument(skip(self), fields(caller = %caller), err)]
+    #[tracing::instrument(skip(self, caller), err)]
     async fn list_residents(
         &self,
         caller: MacroUserIdStr<'static>,
@@ -463,7 +463,7 @@ where
             .map_err(Into::into)?)
     }
 
-    #[tracing::instrument(skip(self, req), fields(caller = %caller), err)]
+    #[tracing::instrument(skip(self, caller, req), err)]
     async fn patch_harness(
         &self,
         caller: MacroUserIdStr<'static>,
@@ -501,7 +501,7 @@ where
         self.with_team_agent(updated).await
     }
 
-    #[tracing::instrument(skip(self), fields(caller = %caller), err)]
+    #[tracing::instrument(skip(self, caller), err)]
     async fn delete_harness(
         &self,
         caller: MacroUserIdStr<'static>,
@@ -591,7 +591,7 @@ where
 
     #[tracing::instrument(
         skip(self, req),
-        fields(team_id = %req.team_id, computer_id = %req.computer_id, created_by = %req.created_by),
+        fields(team_id = %req.team_id, computer_id = %req.computer_id),
         err
     )]
     async fn create_hosted_pairing(
@@ -631,7 +631,7 @@ where
 
     #[tracing::instrument(
         skip(self, req),
-        fields(team_id = %req.team_id, computer_id = %req.computer_id, created_by = %req.created_by),
+        fields(team_id = %req.team_id, computer_id = %req.computer_id),
         err
     )]
     async fn create_hosted_harness(
@@ -718,7 +718,7 @@ where
             .map_err(Into::into)?)
     }
 
-    #[tracing::instrument(skip(self), fields(caller = %caller), err)]
+    #[tracing::instrument(skip(self, caller), err)]
     async fn authorize_harness(
         &self,
         caller: MacroUserIdStr<'static>,
