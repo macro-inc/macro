@@ -103,6 +103,11 @@ function GuardedView() {
   return <p data-testid="guarded">guarded</p>;
 }
 
+function ParamGuardedView() {
+  useBeforeLeave(() => allowLeave, { params: true });
+  return <WorkspaceView />;
+}
+
 function SearchGuardedView() {
   useBeforeLeave(() => allowLeave, { search: ['list'] });
   return <ListView />;
@@ -196,6 +201,12 @@ const paneRoutes = [
   }),
   defineRoute({ id: 'home', path: 'home', component: () => <p>home</p> }),
   defineRoute({ id: 'guarded', path: 'guarded', component: GuardedView }),
+  defineRoute({
+    id: 'param-guarded',
+    path: 'param-guarded/:itemId',
+    params: z.object({ itemId: z.string().min(1) }),
+    component: ParamGuardedView,
+  }),
   defineRoute({
     id: 'watched-list',
     path: 'watched-list',
@@ -299,6 +310,17 @@ beforeEach(() => {
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
+});
+
+it('opts a mounted view into leave guards for its route params', async () => {
+  const { router } = renderPanes('/param-guarded/a');
+  const pane = router.panes()[0]!;
+  allowLeave = false;
+  await router.navigatePane(pane, '/param-guarded/b');
+  expect(screen.getByTestId('workspace').textContent).toBe('item:a');
+  allowLeave = true;
+  await router.navigatePane(pane, '/param-guarded/b');
+  expect(screen.getByTestId('workspace').textContent).toBe('item:b');
 });
 
 it('opts a mounted view into leave guards for its search namespace', () => {

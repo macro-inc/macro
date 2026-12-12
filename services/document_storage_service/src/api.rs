@@ -400,6 +400,9 @@ fn api_router(state: ApiContext, agent_permissions: bool) -> Router {
                 .with_state(PropertiesHandlerState::from_ref(&state))
                 .merge(properties_inbound::task_settings::router(
                     state.task_settings_state.clone(),
+                ))
+                .merge(properties_inbound::status_options::router(
+                    state.status_options_state.clone(),
                 )),
         )
         .nest(

@@ -5,7 +5,7 @@ use properties_types::EntityType;
 use super::*;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
-use system_properties_core::model::{PropertyRow, SystemPropertyKey};
+use system_properties_core::model::{PropertyRow, StatusOption, SystemPropertyKey};
 
 mod start_date_migration;
 
@@ -701,18 +701,15 @@ async fn task_status_policy_rejection_is_typed_and_retained_completion_succeeds(
     .await?;
     let repo = PgSystemPropertiesRepository::new(pool.clone());
     let error = repo
-        .update_task_status(&a.to_string(), StatusOption::Completed)
+        .update_task_status(&a.to_string(), "Completed")
         .await
         .unwrap_err();
     assert!(matches!(error, SystemPropertyError::TaskCompletionBlocked));
-    repo.update_task_status(&b.to_string(), StatusOption::Completed)
+    repo.update_task_status(&b.to_string(), "Completed").await?;
+    repo.update_task_status(&a.to_string(), "Completed").await?;
+    repo.update_task_status(&b.to_string(), "In Progress")
         .await?;
-    repo.update_task_status(&a.to_string(), StatusOption::Completed)
-        .await?;
-    repo.update_task_status(&b.to_string(), StatusOption::InProgress)
-        .await?;
-    repo.update_task_status(&a.to_string(), StatusOption::Completed)
-        .await?;
+    repo.update_task_status(&a.to_string(), "Completed").await?;
     let value = sqlx::query_scalar!(
         "SELECT values FROM entity_properties WHERE entity_id = $1 AND property_definition_id = $2",
         a.to_string(),
@@ -727,29 +724,25 @@ async fn task_status_policy_rejection_is_typed_and_retained_completion_succeeds(
         )
     );
     // Removing team sharing does not change the pinned team controller.
-    repo.update_task_status(&a.to_string(), StatusOption::InProgress)
+    repo.update_task_status(&a.to_string(), "In Progress")
         .await?;
     sqlx::query!("DELETE FROM entity_access WHERE entity_id = ANY($1) AND entity_type = 'document' AND source_type = 'team'", &[a, b]).execute(&pool).await?;
     assert!(matches!(
-        repo.update_task_status(&a.to_string(), StatusOption::Completed)
-            .await,
+        repo.update_task_status(&a.to_string(), "Completed").await,
         Err(SystemPropertyError::TaskCompletionBlocked)
     ));
-    repo.update_task_status(&a.to_string(), StatusOption::InProgress)
+    repo.update_task_status(&a.to_string(), "In Progress")
         .await?;
     sqlx::query!("UPDATE \"User\" SET prevent_completing_blocked_tasks = TRUE WHERE id = 'macro|owner@example.com'").execute(&pool).await?;
     assert!(matches!(
-        repo.update_task_status(&a.to_string(), StatusOption::Completed)
-            .await,
+        repo.update_task_status(&a.to_string(), "Completed").await,
         Err(SystemPropertyError::TaskCompletionBlocked)
     ));
-    repo.update_task_status(&b.to_string(), StatusOption::Canceled)
+    repo.update_task_status(&b.to_string(), "Canceled").await?;
+    repo.update_task_status(&a.to_string(), "Completed").await?;
+    repo.update_task_status(&a.to_string(), "In Progress")
         .await?;
-    repo.update_task_status(&a.to_string(), StatusOption::Completed)
-        .await?;
-    repo.update_task_status(&a.to_string(), StatusOption::InProgress)
-        .await?;
-    repo.update_task_status(&b.to_string(), StatusOption::InProgress)
+    repo.update_task_status(&b.to_string(), "In Progress")
         .await?;
     sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) SELECT task, 'document', $2, 'team', 'view' FROM unnest($1::uuid[]) task", &[a, b], team.to_string()).execute(&pool).await?;
     sqlx::query!(
@@ -758,9 +751,8 @@ async fn task_status_policy_rejection_is_typed_and_retained_completion_succeeds(
     )
     .execute(&pool)
     .await?;
-    repo.update_task_status(&a.to_string(), StatusOption::Completed)
-        .await?;
-    repo.update_task_status(&a.to_string(), StatusOption::InProgress)
+    repo.update_task_status(&a.to_string(), "Completed").await?;
+    repo.update_task_status(&a.to_string(), "In Progress")
         .await?;
     sqlx::query!(
         "UPDATE team SET prevent_completing_blocked_tasks = TRUE WHERE id = $1",
@@ -769,8 +761,7 @@ async fn task_status_policy_rejection_is_typed_and_retained_completion_succeeds(
     .execute(&pool)
     .await?;
     assert!(matches!(
-        repo.update_task_status(&a.to_string(), StatusOption::Completed)
-            .await,
+        repo.update_task_status(&a.to_string(), "Completed").await,
         Err(SystemPropertyError::TaskCompletionBlocked)
     ));
     Ok(())
@@ -856,11 +847,11 @@ async fn a_status_update_stamps_the_row_with_its_time(pool: Pool<Postgres>) -> a
     .execute(&pool)
     .await?;
 
-    repo.update_task_status(
-        task_id,
-        system_properties_core::model::StatusOption::Completed,
-    )
-    .await?;
+    assert!(matches!(
+        repo.update_task_status(task_id, "Someday").await,
+        Err(SystemPropertyError::Validation(_))
+    ));
+    repo.update_task_status(task_id, "completed").await?;
 
     let stamped_now = sqlx::query_scalar!(
         r#"SELECT updated_at > NOW() - INTERVAL '1 hour' AS "stamped_now!" FROM entity_properties
@@ -888,8 +879,7 @@ async fn status_writes_store_their_facts(pool: Pool<Postgres>) -> anyhow::Result
         SystemPropertyKey::Status.uuid(),
     )])
     .await?;
-    repo.update_task_status("task-facts", StatusOption::Canceled)
-        .await?;
+    repo.update_task_status("task-facts", "canceled").await?;
     repo.copy_task_properties("task-facts", "task-facts-copy")
         .await?;
     for task in ["task-facts", "task-facts-copy"] {

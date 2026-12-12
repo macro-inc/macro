@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT EXISTS (\n                SELECT 1 FROM team t\n                WHERE t.id = $2\n                    AND (t.owner_id = $1 OR EXISTS (\n                        SELECT 1 FROM team_user tu\n                        WHERE tu.user_id = $1 AND tu.team_id = t.id\n                            AND tu.team_role IN ('owner', 'admin')))\n            ) AS \"admin!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "admin!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "315442a9f29d4f8a01613fb55c21036e6bd5f437c0c4a541658aceab42604d11"
+}

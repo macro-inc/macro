@@ -11,6 +11,11 @@ import type { PropertyOwner } from './propertyOwner.ts';
  * Property option response (API representation).
  */
 export interface PropertyOptionResponse {
+  /**
+   * An archived option stays on the values that hold it but is no longer
+   * offered for new ones.
+   */
+  archived?: boolean;
   /** @nullable */
   color?: string | null;
   displayOrder: number;

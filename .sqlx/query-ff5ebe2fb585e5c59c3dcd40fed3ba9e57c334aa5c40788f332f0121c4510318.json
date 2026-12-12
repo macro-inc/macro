@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        UPDATE property_options\n        SET number_value = CASE WHEN $3 THEN $4 ELSE number_value END,\n            string_value = CASE WHEN $3 THEN $5 ELSE string_value END,\n            color = CASE WHEN $6 THEN $7 ELSE color END,\n            updated_at = NOW()\n        WHERE id = $2 AND property_definition_id = $1\n        RETURNING\n            id,\n            property_definition_id,\n            display_order,\n            number_value,\n            string_value,\n            color,\n            option_group,\n            owner_user_id,\n            owner_team_id,\n            source_option_id,\n            created_at,\n            updated_at\n        ",
+  "query": "\n            INSERT INTO property_options (\n                id, property_definition_id, display_order, string_value, color,\n                option_group, owner_user_id, owner_team_id\n            )\n            SELECT $1, $2, COALESCE(MAX(display_order) + 1, 0), $3, $4, $5, $6, $7\n            FROM property_options\n            WHERE property_definition_id = $2\n                AND COALESCE(owner_user_id, '') = COALESCE($6, '')\n                AND COALESCE(owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                    = COALESCE($7, '00000000-0000-0000-0000-000000000000'::uuid)\n            RETURNING id, property_definition_id, display_order, number_value, string_value,\n                color, option_group, owner_user_id, owner_team_id, source_option_id,\n                archived_at, created_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -55,11 +55,16 @@
       },
       {
         "ordinal": 10,
-        "name": "created_at",
+        "name": "archived_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
         "name": "updated_at",
         "type_info": "Timestamptz"
       }
@@ -68,11 +73,11 @@
       "Left": [
         "Uuid",
         "Uuid",
-        "Bool",
-        "Float8",
         "Text",
-        "Bool",
-        "Text"
+        "Text",
+        "Text",
+        "Text",
+        "Uuid"
       ]
     },
     "nullable": [
@@ -86,9 +91,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "45dc2957b6b2f708696a0cacf2554b8cbff2caa8c542ef158a432ac5fbc5e6dd"
+  "hash": "ff5ebe2fb585e5c59c3dcd40fed3ba9e57c334aa5c40788f332f0121c4510318"
 }

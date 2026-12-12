@@ -185,9 +185,9 @@ pub fn columns(facts: &[StatusFacts]) -> (Vec<Option<String>>, Vec<Option<Uuid>>
 /// writers, `system_properties_core::legacy_status_write`) or another
 /// catalog's (a template captured elsewhere), else `option_id`'s own row.
 ///
-/// The pick, in order: the task catalog's option that is, or was copied from,
-/// the requested option's built-in; the catalog's first option in display
-/// order with the requested group; then the same two in the system catalog,
+/// The pick, in order: the task catalog's active option that is, or was copied
+/// from, the requested option's built-in; the catalog's first active option in
+/// display order with the requested group; then the same two in the system catalog,
 /// for a catalog without the status. A task created in the same transaction
 /// has no binding yet; its initial scope stands in. Every lookup seeks an
 /// owner key (`unique_property_options_source_per_owner`,
@@ -226,6 +226,7 @@ pub async fn task_catalog_status_option(
                 AND COALESCE(own.owner_user_id, '') = catalog.owner_user
                 AND COALESCE(own.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)
                     = catalog.owner_team
+                AND own.archived_at IS NULL
             UNION ALL
             SELECT 0, own.id, own.display_order
             FROM property_options own
@@ -233,6 +234,7 @@ pub async fn task_catalog_status_option(
                 AND COALESCE(own.owner_user_id, '') = catalog.owner_user
                 AND COALESCE(own.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)
                     = catalog.owner_team
+                AND own.archived_at IS NULL
             UNION ALL
             (SELECT 1, own.id, own.display_order
             FROM property_options own
@@ -240,6 +242,7 @@ pub async fn task_catalog_status_option(
                 AND COALESCE(own.owner_user_id, '') = catalog.owner_user
                 AND COALESCE(own.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)
                     = catalog.owner_team
+                AND own.archived_at IS NULL
                 AND own.option_group = $3
             ORDER BY own.display_order, own.id
             LIMIT 1)
@@ -258,6 +261,68 @@ pub async fn task_catalog_status_option(
     match pick {
         Some(id) if id != requested.id => converted(option_row(conn, id).await?),
         _ => converted(requested),
+    }
+}
+
+/// The option of a task's catalog a writer means by a Status `name` (the agent
+/// task-status tool, imports, the document task adapter), `None` when no
+/// active option has it. Names match case-insensitively, a space and an
+/// underscore alike, among the task catalog's options and the system ones.
+/// The pick, in order: an option in the category of the built-in with that
+/// name, so a renamed built-in's name keeps its category; the catalog's own
+/// over a system option; the exact spelling; display order. A system option
+/// then maps to the task catalog's own, as [`task_catalog_status_option`].
+#[tracing::instrument(skip(conn), err)]
+pub async fn task_catalog_status_option_by_name(
+    conn: &mut PgConnection,
+    task_id: &str,
+    name: &str,
+) -> Result<Option<PropertyOption>, sqlx::Error> {
+    // A task without a catalog reads the system options alone.
+    let (owner_user, owner_team) = task_catalog(&mut *conn, task_id).await?.unwrap_or_default();
+    let named = sqlx::query!(
+        r#"
+        WITH built_in AS (
+            SELECT option.option_group
+            FROM property_options option
+            WHERE option.property_definition_id = $1
+                AND option.owner_user_id IS NULL AND option.owner_team_id IS NULL
+                AND lower(replace(option.string_value, ' ', '_'))
+                    = lower(replace($4, ' ', '_'))
+            LIMIT 1
+        )
+        SELECT option.id,
+            option.owner_user_id IS NULL AND option.owner_team_id IS NULL AS "system!"
+        FROM property_options option
+        LEFT JOIN built_in ON TRUE
+        -- The system catalog and the task's own, as
+        -- idx_property_options_definition_owner serves them.
+        WHERE option.property_definition_id = $1
+            AND COALESCE(option.owner_user_id, '') = ANY(ARRAY['', $2::text])
+            AND COALESCE(option.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                = ANY(ARRAY['00000000-0000-0000-0000-000000000000'::uuid, $3::uuid])
+            AND option.archived_at IS NULL
+            AND lower(replace(option.string_value, ' ', '_'))
+                = lower(replace($4, ' ', '_'))
+        ORDER BY option.option_group = built_in.option_group IS NOT FALSE DESC,
+            option.owner_user_id IS NULL AND option.owner_team_id IS NULL,
+            option.string_value = $4 DESC,
+            option.display_order, option.id
+        LIMIT 1
+        "#,
+        SystemPropertyKey::STATUS_UUID,
+        owner_user,
+        owner_team,
+        name,
+    )
+    .fetch_optional(&mut *conn)
+    .await?;
+    match named {
+        None => Ok(None),
+        Some(named) if named.system => task_catalog_status_option(conn, task_id, named.id)
+            .await
+            .map(Some),
+        Some(named) => converted(option_row(conn, named.id).await?).map(Some),
     }
 }
 
@@ -307,6 +372,7 @@ async fn option_row(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         FROM property_options

@@ -119,6 +119,11 @@ export type LeaveGuardOptions = {
   search?: readonly string[];
   /** Also guard opening or replacing a child route while this view stays mounted. */
   descendants?: boolean;
+  /**
+   * Also guard a change to the route's params, such as a path segment, while
+   * this view stays mounted.
+   */
+  params?: boolean;
 };
 
 export type RouteMatchInfo = {

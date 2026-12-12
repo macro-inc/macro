@@ -135,6 +135,10 @@ function SelectEditorBody(props: { taskId?: string }) {
           options={options().map((opt) => ({
             id: opt.id,
             label: formatOptionValue(opt),
+            status:
+              property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
+                ? opt
+                : undefined,
             disabled: isCompletedStatus(opt) && completionDisabled(),
             disabledReason:
               isCompletedStatus(opt) && completionDisabled()

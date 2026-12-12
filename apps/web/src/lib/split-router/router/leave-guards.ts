@@ -47,7 +47,7 @@ export function createLeaveGuards() {
       }
     },
 
-    /** Select unmount guards and explicitly watched search changes. */
+    /** Select unmount guards and explicitly watched param and search changes. */
     select(
       pane: PaneId,
       fromDepth: number | undefined,
@@ -58,15 +58,18 @@ export function createLeaveGuards() {
         if (fromDepth !== undefined) {
           if (item.depth >= fromDepth || item.options.descendants) return true;
         }
-        return (
-          !!context?.to &&
-          !!item.options.search?.some(
-            (namespace) =>
-              !deepEqual(
-                context.from.location.search?.[namespace],
-                context.to?.location.search?.[namespace]
-              )
-          )
+        if (!context?.to) return false;
+        if (
+          item.options.params &&
+          !deepEqual(context.from.location.route, context.to.location.route)
+        )
+          return true;
+        return !!item.options.search?.some(
+          (namespace) =>
+            !deepEqual(
+              context.from.location.search?.[namespace],
+              context.to?.location.search?.[namespace]
+            )
         );
       };
       return registered.filter(relevant).map((item) => item.guard);

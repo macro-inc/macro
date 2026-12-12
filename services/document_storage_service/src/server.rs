@@ -3463,6 +3463,13 @@ async fn run_server() -> anyhow::Result<()> {
             )),
             authorization: authorization_state.clone(),
         },
+        status_options_state: properties_inbound::status_options::StatusOptionsRouterState {
+            service: Arc::new(properties_core::status_options::StatusOptionsService::new(
+                properties_outbound::status_options::PgStatusOptionsRepository::new(db.clone()),
+                flags.clone(),
+            )),
+            authorization: authorization_state.clone(),
+        },
         task_dependency_repository,
         opensearch_client: Arc::new(opensearch_client),
         passwords_state,

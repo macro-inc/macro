@@ -764,6 +764,15 @@ impl PropertiesRepo for PropertiesPgRepo {
             .await
     }
 
+    async fn task_catalog_status_option_by_name(
+        &self,
+        task_id: &str,
+        name: &str,
+    ) -> Result<Option<PropertyOption>, Self::Err> {
+        property_option_queries::get_task_catalog_status_option_by_name(&self.pool, task_id, name)
+            .await
+    }
+
     #[tracing::instrument(skip(self), err)]
     async fn task_status_is_closed(&self, task_id: &str) -> Result<bool, Self::Err> {
         Ok(crate::status_facts::task_status_is_closed(&self.pool, task_id).await?)

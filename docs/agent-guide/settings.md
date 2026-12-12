@@ -247,6 +247,25 @@ puts the switch back and shows a toast. See
 [recording consent](calls.md#recording-consent) for what each choice does to
 a call.
 
+### Task statuses
+
+`/app/settings/tasks`, below the completion switches, behind the
+`enable-custom-task-statuses` flag. The team's card comes first, then
+**Yours**; a member who isn't a team owner or admin sees the team card
+read-only under "Only team admins can edit these statuses". Each card lists
+Backlog, Unstarted, Started, Completed and Canceled. The plus beside a
+category adds a status named in place (off, with a tooltip, at 50 custom
+statuses); clicking a name renames it; the glyph opens a color menu (category
+color plus twelve); the trash archives it, and is disabled for the last
+Unstarted or Completed status ("This category needs a status"). Drag a row's
+handle, or press the up or down arrow on it, to reorder within its category;
+only an unsaved status changes category. Changed rows carry a dot, and the
+card's Cancel and Save footer appears once it has changes. Leaving Settings or
+switching tabs with unsaved changes asks "Save task status changes?" with Keep
+editing, Discard and Save. Archived statuses stay on the tasks that hold them
+and leave every picker. Phones show the same cards with handles and delete
+always visible.
+
 ### Team membership
 
 Team membership has no size cap, including free teams. Invitations and domain

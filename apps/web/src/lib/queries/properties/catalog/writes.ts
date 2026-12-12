@@ -415,6 +415,7 @@ export async function addPropertyOption(
       group: null,
       owner: null,
       sourceOptionId: null,
+      archived: false,
       createdAt: now,
       updatedAt: now,
     };

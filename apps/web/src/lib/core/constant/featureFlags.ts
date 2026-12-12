@@ -903,6 +903,12 @@ export const enableCursorAgents = defineFlag({
   key: 'enable-cursor-agents',
 });
 
+// Custom task statuses: Settings > Tasks edits the personal and team status
+// catalogs. Off until the status catalog switch has run.
+export const enableCustomTaskStatuses = defineFlag({
+  key: 'enable-custom-task-statuses',
+});
+
 // Codex composer choices.
 export const enableCodexAgents = defineFlag({
   key: 'enable-codex-agents',

@@ -80,6 +80,7 @@ fn prepare_supplies_team_default_currency_on_insert_and_preserves_existing_curre
                 group: None,
                 owner: None,
                 source_option_id: None,
+                archived: false,
                 display_order: i32::try_from(order).unwrap(),
                 created_at: Utc::now(),
                 updated_at: Utc::now(),

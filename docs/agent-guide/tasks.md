@@ -2452,7 +2452,8 @@ above.
 Task rows show the custom circular status icon: empty for Not started, partially
 filled for In progress or In review, checked for Completed, and crossed for
 Canceled. Status group headers, property pills, filters, and pickers use the same
-`TaskStatusIcon` renderer. Task @mention pills and @mention menu rows use the
+`TaskStatusIcon` renderer; a catalog's own status shows its category's icon
+and header tint. Task @mention pills and @mention menu rows use the
 same live status and update when a task changes. Pills show status only in their
 leading icon; the trailing badges carry priority and the first assignee.
 Lightweight previews fall back to the task completion flag until status

@@ -175,6 +175,7 @@ fn column_detail(
                     group: None,
                     owner: None,
                     source_option_id: None,
+                    archived: false,
                     created_at: the_epoch(),
                     updated_at: the_epoch(),
                 })

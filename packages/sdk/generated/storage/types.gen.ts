@@ -22831,6 +22831,11 @@ export type PropertyInput = {
  * A selectable option for select-type properties (service representation).
  */
 export type PropertyOption = {
+    /**
+     * An archived option stays on the values that hold it but is no longer
+     * offered for new ones.
+     */
+    archived?: boolean;
     color: string | null;
     created_at: string;
     display_order: number;

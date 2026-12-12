@@ -10,6 +10,7 @@ import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
 import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { PropertyValueIcon } from '@property/component/propertyValue';
+import { useTaskStatusLookup } from '@property/hooks/useTaskStatus';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { Button, cn, Layer, TruncatedCellText } from '@ui';
 import {
@@ -53,6 +54,9 @@ export function ProjectsGantt(props: {
   ) => JSX.Element;
   ref?: (element: HTMLDivElement) => void;
 }) {
+  const statusOf = useTaskStatusLookup(
+    () => props.collection.groupBy() === 'status'
+  );
   const [calendar] = useCalendarPreferences();
   const collection = props.collection;
   const range = createMemo(() => {
@@ -225,7 +229,9 @@ export function ProjectsGantt(props: {
                             <Gantt.GroupHeader
                               class={
                                 collection.groupBy() === 'status'
-                                  ? statusGroupHeaderTint(group().groupId)
+                                  ? statusGroupHeaderTint(
+                                      statusOf(group().groupId)
+                                    )
                                   : undefined
                               }
                             >

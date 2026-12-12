@@ -1168,6 +1168,7 @@ mod tests {
                             team_id: Uuid::from_u128(9),
                         }),
                         source_option_id: Some(Uuid::from_u128(4)),
+                        archived: false,
                         created_at: now,
                         updated_at: now,
                     },

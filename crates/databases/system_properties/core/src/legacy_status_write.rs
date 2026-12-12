@@ -3,10 +3,12 @@
 //! REST, integrations, imports, "mark complete").
 //!
 //! `properties_outbound::status_facts::task_catalog_status_option` swaps such
-//! an option for the task's own catalog option: its copy (`source_option_id`),
-//! else the first in display order with the same group. Tasks still on the system catalog
-//! keep the option. Each use is counted by caller kind, without user ids, so
-//! this path can be deleted once nothing calls it.
+//! an option for the task's own catalog option: its active copy
+//! (`source_option_id`), else the first active option in display order with
+//! the same group. Tasks still on the system catalog keep the option. A name
+//! resolves through `status_facts::task_catalog_status_option_by_name` against
+//! the catalog's own options first. Each use is counted by caller kind, without
+//! user ids, so this path can be deleted once nothing calls it.
 
 use std::sync::OnceLock;
 

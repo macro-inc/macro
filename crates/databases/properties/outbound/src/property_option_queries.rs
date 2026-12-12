@@ -69,6 +69,7 @@ pub async fn get_property_option(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         FROM property_options 
@@ -94,6 +95,18 @@ pub async fn get_task_catalog_status_option(
     Ok(super::status_facts::task_catalog_status_option(&mut conn, task_id, option_id).await?)
 }
 
+/// The option a Status write by name stores on a task
+/// ([`super::status_facts::task_catalog_status_option_by_name`]).
+#[tracing::instrument(skip(pool), err)]
+pub async fn get_task_catalog_status_option_by_name(
+    pool: &Pool<Postgres>,
+    task_id: &str,
+    name: &str,
+) -> anyhow::Result<Option<PropertyOption>> {
+    let mut conn = pool.acquire().await?;
+    Ok(super::status_facts::task_catalog_status_option_by_name(&mut conn, task_id, name).await?)
+}
+
 /// Gets all property options for a property definition, ordered for display.
 #[tracing::instrument(skip(executor))]
 pub async fn get_property_options(
@@ -114,6 +127,7 @@ pub async fn get_property_options(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         FROM property_options 
@@ -163,6 +177,7 @@ pub async fn get_entity_read_options_batch(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         FROM property_options
@@ -221,6 +236,7 @@ pub async fn get_property_options_batch(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         FROM property_options 
@@ -312,6 +328,7 @@ pub async fn insert_property_option(
         group: None,
         owner: None,
         source_option_id: None,
+        archived: false,
         created_at: row.created_at,
         updated_at: row.updated_at,
     })
@@ -373,6 +390,7 @@ pub async fn insert_property_option_unless_id_taken(
         group: None,
         owner: None,
         source_option_id: None,
+        archived: false,
         created_at: row.created_at,
         updated_at: row.updated_at,
     }))
@@ -480,6 +498,7 @@ pub async fn update_property_option(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         "#,
@@ -540,6 +559,7 @@ pub async fn patch_property_option(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         "#,
@@ -816,6 +836,7 @@ pub async fn replace_property_options(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         FROM property_options

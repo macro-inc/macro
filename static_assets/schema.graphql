@@ -9371,6 +9371,11 @@ type GraphqlPropertyOption {
 	"""
 	sourceOptionId: ID
 	"""
+	Archived options stay on the values that hold them but are no longer
+	offered for new ones.
+	"""
+	archived: Boolean!
+	"""
 	Creation time as RFC 3339.
 	"""
 	createdAt: String!

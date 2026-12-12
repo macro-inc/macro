@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT COUNT(*) AS \"count!\"\n            FROM property_options\n            WHERE property_definition_id = $1\n                AND COALESCE(owner_user_id, '') = COALESCE($2, '')\n                AND COALESCE(owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                    = COALESCE($3, '00000000-0000-0000-0000-000000000000'::uuid)\n                AND source_option_id IS NULL\n                AND archived_at IS NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "b3e0372406840c3db4f64f88956bc4cf01c82e808b52721d463f17945ee893a8"
+}

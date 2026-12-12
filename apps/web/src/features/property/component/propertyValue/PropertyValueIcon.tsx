@@ -3,13 +3,21 @@ import PriorityUrgent from '@icon/system/fill/priority-urgent-fill.svg';
 import PriorityHigh from '@icon/wide-priority-high.svg';
 import PriorityLow from '@icon/wide-priority-low.svg';
 import PriorityMedium from '@icon/wide-priority-medium.svg';
-import { isKnownTaskStatus } from '@property/utils/task-status';
+import {
+  isKnownTaskStatus,
+  type TaskStatus,
+} from '@property/utils/task-status';
 import { type Component, Match, Switch } from 'solid-js';
 import { twMerge } from 'tailwind-merge';
 import { PROPERTY_OPTION_IDS } from '../../constants';
 
 type PropertyValueIconProps = {
   optionId: string;
+  /**
+   * The Status option as the caller resolved it (`useTaskStatus`), so a
+   * catalog's own status shows its category. Without it only system ids do.
+   */
+  status?: TaskStatus;
   class?: string;
 };
 
@@ -18,8 +26,8 @@ const knownPropertyIds = new Set<string>(
 );
 
 /**
- * Render appropriate icons for property option values - based on common,
- * hard-coded property option ids.
+ * Render appropriate icons for property option values: fixed Priority ids,
+ * and Status options, including a catalog's own, by their category.
  *
  * @example
  * ```tsx
@@ -29,10 +37,9 @@ const knownPropertyIds = new Set<string>(
  * ```
  */
 export const PropertyValueIcon: Component<PropertyValueIconProps> = (props) => {
-  const isTaskStatus = () => isKnownTaskStatus(props.optionId);
-  if (!knownPropertyIds.has(props.optionId) && !isTaskStatus()) {
-    return null;
-  }
+  const status = () => props.status ?? props.optionId;
+  const isTaskStatus = () =>
+    !knownPropertyIds.has(props.optionId) && isKnownTaskStatus(status());
   return (
     <Switch>
       {/* Priority */}
@@ -65,7 +72,7 @@ export const PropertyValueIcon: Component<PropertyValueIconProps> = (props) => {
       <Match when={isTaskStatus()}>
         <TaskStatusIcon
           decorative
-          status={props.optionId}
+          status={status()}
           class={twMerge('size-3 shrink-0', props.class)}
         />
       </Match>

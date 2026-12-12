@@ -794,6 +794,7 @@ async fn shared_priority_column(seeded: &Seeded) -> Column {
             group: None,
             owner: None,
             source_option_id: None,
+            archived: false,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         });

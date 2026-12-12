@@ -229,10 +229,12 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     created: 'createPropertyDefinition',
     deleted:
       'deletePropertyDefinition deletePropertyOption deleteEntityProperty',
-    added: 'addPropertyOption addEntityPropertyOption',
+    added: 'addPropertyOption addEntityPropertyOption createStatusOption',
     removed: 'removeEntityPropertyOption',
+    reordered: 'reorderStatusOptions',
+    archived: 'archiveStatusOption',
     edited: `
-      updatePropertyOption bulkUpdateEntityPropertyOptions setEntityProperty
+      updatePropertyOption updateStatusOption bulkUpdateEntityPropertyOptions setEntityProperty
       bulkUpdateEntitiesPropertyOptions
     `,
   },

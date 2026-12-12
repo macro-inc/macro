@@ -763,6 +763,7 @@ impl ColumnDefinitionStore for FakeDefinitions {
                 group: None,
                 owner: None,
                 source_option_id: None,
+                archived: false,
                 created_at: Utc::now(),
                 updated_at: Utc::now(),
             })

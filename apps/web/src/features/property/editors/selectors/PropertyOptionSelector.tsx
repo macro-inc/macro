@@ -519,6 +519,7 @@ export const PropertyOptionSelector = (props: SelectOptionsProps) => {
                                   >
                                     <PropertyValueIcon
                                       optionId={optionItem().option.id}
+                                      status={optionItem().option.status}
                                       class={props.optionIconClass}
                                     />
                                     <div class="flex-1 min-w-0 text-left">

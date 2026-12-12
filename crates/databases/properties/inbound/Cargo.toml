@@ -23,6 +23,7 @@ axum = {workspace = true}
 bot_id = { workspace = true }
 chrono = { workspace = true }
 macro_user_id = { workspace = true }
+feature_flags_core = { workspace = true }
 entity_kind = { workspace = true }
 properties_types = { workspace = true }
 properties_core = { workspace = true,  default-features = false }

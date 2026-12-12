@@ -308,7 +308,11 @@ function OptionPill(props: {
         props.class
       )}
     >
-      <PropertyValueIcon optionId={props.entry.id} class="size-3 shrink-0" />
+      <PropertyValueIcon
+        optionId={props.entry.id}
+        status={props.entry.status}
+        class="size-3 shrink-0"
+      />
       <Show when={props.entry.color}>
         {(color) => <TagDot color={color()} class="size-2" />}
       </Show>

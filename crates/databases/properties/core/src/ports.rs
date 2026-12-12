@@ -442,6 +442,14 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         option_id: Uuid,
     ) -> impl Future<Output = Result<PropertyOption, Self::Err>> + Send;
 
+    /// `task_catalog_status_option_by_name`: the option of the task's catalog
+    /// a writer means by a Status name, `None` when nothing has the name.
+    fn task_catalog_status_option_by_name(
+        &self,
+        task_id: &str,
+        name: &str,
+    ) -> impl Future<Output = Result<Option<PropertyOption>, Self::Err>> + Send;
+
     /// Whether a task's stored Status group is completed or canceled. A task
     /// without Status is open.
     fn task_status_is_closed(

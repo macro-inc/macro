@@ -1,4 +1,5 @@
 import type { IUser } from '@core/user';
+import type { SelectedOption } from '@property/utils/task-status';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { Accessor } from 'solid-js';
 import type { CombinedEntity } from './entityUtils';
@@ -8,6 +9,8 @@ export type SelectableOption = {
   label: string;
   disabled?: boolean;
   disabledReason?: string;
+  /** A Status option's group and source, so its icon shows its category. */
+  status?: SelectedOption;
 };
 
 export type OptionSelectorConfig = {

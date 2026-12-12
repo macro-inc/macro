@@ -248,6 +248,7 @@ fn property_option_for_event(
         group: None,
         owner: None,
         source_option_id: None,
+        archived: false,
         created_at,
         updated_at,
     }
@@ -3398,6 +3399,7 @@ async fn canonical_document_task_status_write_stores_and_returns_the_task_option
             user_id: caller_user_id().to_string(),
         }),
         source_option_id: Some(StatusOption::COMPLETED_UUID),
+        archived: false,
         ..stored_status_option(copy)
     };
     let expected = stored.clone();

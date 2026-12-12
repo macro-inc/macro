@@ -144,6 +144,7 @@ fn option(label: &str, display_order: i32) -> PropertyOption {
         group: None,
         owner: None,
         source_option_id: None,
+        archived: false,
         created_at: Utc::now(),
         updated_at: Utc::now(),
     }

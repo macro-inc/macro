@@ -702,22 +702,31 @@ where
         source: Option<&PropertyChangeSource>,
         option_id: Uuid,
     ) -> Result<PropertyOption, PropertiesErr> {
-        let caller = match (source, access.auth()) {
-            (Some(PropertyChangeSource::GithubPullRequest { .. }), _) => {
-                LegacyStatusCaller::Integration
-            }
-            (None, EntityAccessAuth::Bot(_)) => LegacyStatusCaller::Agent,
-            (None, EntityAccessAuth::Internal) => LegacyStatusCaller::Internal,
-            (None, EntityAccessAuth::Authenticated(_) | EntityAccessAuth::Unauthenticated) => {
-                LegacyStatusCaller::User
-            }
-        };
         Ok(self
             .repository
             .task_catalog_status_option(access.entity_id(), option_id)
-            .instrument(legacy_status_write_span(caller))
+            .instrument(legacy_status_write_span(legacy_status_caller(
+                access, source,
+            )))
             .await
             .map_err(anyhow::Error::from)?)
+    }
+}
+
+/// Who sent a legacy Status write, for its counter.
+fn legacy_status_caller(
+    access: &EditReceipt,
+    source: Option<&PropertyChangeSource>,
+) -> LegacyStatusCaller {
+    match (source, access.auth()) {
+        (Some(PropertyChangeSource::GithubPullRequest { .. }), _) => {
+            LegacyStatusCaller::Integration
+        }
+        (None, EntityAccessAuth::Bot(_)) => LegacyStatusCaller::Agent,
+        (None, EntityAccessAuth::Internal) => LegacyStatusCaller::Internal,
+        (None, EntityAccessAuth::Authenticated(_) | EntityAccessAuth::Unauthenticated) => {
+            LegacyStatusCaller::User
+        }
     }
 }
 
@@ -929,19 +938,21 @@ where
             .await
     }
 
-    async fn catalog_status_option(
+    async fn catalog_status_option_by_name(
         &self,
         access: &EditReceipt,
         source: Option<&PropertyChangeSource>,
-        option_id: Uuid,
+        name: &str,
     ) -> Result<Uuid, PropertiesErr> {
-        if !is_system_status_option(option_id) {
-            return Ok(option_id);
-        }
-        Ok(self
-            .legacy_status_option(access, source, option_id)
-            .await?
-            .id)
+        self.repository
+            .task_catalog_status_option_by_name(access.entity_id(), name)
+            .instrument(legacy_status_write_span(legacy_status_caller(
+                access, source,
+            )))
+            .await
+            .map_err(anyhow::Error::from)?
+            .map(|option| option.id)
+            .ok_or_else(|| PropertiesErr::Validation(format!("unknown status: {name}")))
     }
 
     // The value is never recorded: a user reference carries a user id,
@@ -3038,6 +3049,7 @@ fn build_property_option(display_order: i32, value: PropertyOptionValue) -> Prop
         group: None,
         owner: None,
         source_option_id: None,
+        archived: false,
         created_at: chrono::Utc::now(),
         updated_at: chrono::Utc::now(),
     }

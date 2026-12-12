@@ -24656,6 +24656,12 @@ export const GetCrmPipelineTableResponse = zod
                 property_options: zod.array(
                   zod
                     .object({
+                      archived: zod
+                        .boolean()
+                        .optional()
+                        .describe(
+                          'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+                        ),
                       color: zod.string().nullable(),
                       created_at: zod.iso.datetime({ offset: true }),
                       display_order: zod.int(),
@@ -27417,6 +27423,12 @@ export const GetDatabaseResponse = zod
                         property_options: zod.array(
                           zod
                             .object({
+                              archived: zod
+                                .boolean()
+                                .optional()
+                                .describe(
+                                  'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+                                ),
                               color: zod.string().nullable(),
                               created_at: zod.iso.datetime({ offset: true }),
                               display_order: zod.int(),
@@ -32827,6 +32839,12 @@ export const InferDatabaseColumnTypeResponse = zod
             property_options: zod.array(
               zod
                 .object({
+                  archived: zod
+                    .boolean()
+                    .optional()
+                    .describe(
+                      'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+                    ),
                   color: zod.string().nullable(),
                   created_at: zod.iso.datetime({ offset: true }),
                   display_order: zod.int(),

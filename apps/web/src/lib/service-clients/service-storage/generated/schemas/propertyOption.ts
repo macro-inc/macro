@@ -11,6 +11,11 @@ import type { PropertyOwner } from './propertyOwner.ts';
  * A selectable option for select-type properties (service representation).
  */
 export interface PropertyOption {
+  /**
+   * An archived option stays on the values that hold it but is no longer
+   * offered for new ones.
+   */
+  archived?: boolean;
   /** @nullable */
   color: string | null;
   created_at: string;

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT \n            id,\n            property_definition_id,\n            display_order,\n            number_value,\n            string_value,\n            color,\n            option_group,\n            owner_user_id,\n            owner_team_id,\n            source_option_id,\n            created_at,\n            updated_at\n        FROM property_options \n        WHERE id = $1\n        ",
+  "query": "\n        SELECT \n            id,\n            property_definition_id,\n            display_order,\n            number_value,\n            string_value,\n            color,\n            option_group,\n            owner_user_id,\n            owner_team_id,\n            source_option_id,\n            archived_at,\n            created_at,\n            updated_at\n        FROM property_options \n        WHERE id = $1\n        ",
   "describe": {
     "columns": [
       {
@@ -55,11 +55,16 @@
       },
       {
         "ordinal": 10,
-        "name": "created_at",
+        "name": "archived_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
         "name": "updated_at",
         "type_info": "Timestamptz"
       }
@@ -80,9 +85,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "55cfad5712e3e37c63a4e28ae41fcc62aa7713a7e2185bea71db897b090b8e32"
+  "hash": "499903f50baf7b57560d676a36b403df76d1bce6acec9b0fc8e5183198f4e18a"
 }

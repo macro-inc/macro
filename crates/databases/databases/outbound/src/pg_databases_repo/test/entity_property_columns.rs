@@ -90,7 +90,7 @@ async fn load_raw_row_props(
             specific_message_id: None,
         })
         .collect();
-    let fetched = entity_properties_get_query::get_bulk_entity_properties_values(pool, &refs)
+    let fetched = entity_properties_get_query::get_bulk_entity_properties_values(pool, &refs, None)
         .await
         .unwrap();
     rows.iter()

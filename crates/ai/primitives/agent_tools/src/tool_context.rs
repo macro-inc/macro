@@ -88,7 +88,7 @@ use {
 };
 use {soup_core::service::SoupImpl, soup_inbound::toolset::SoupToolContext};
 use {
-    system_properties_core::model::PriorityOption, system_properties_core::model::StatusOption,
+    system_properties_core::model::PriorityOption,
     system_properties_core::service::SystemPropertiesService as _,
     system_properties_core::service::SystemPropertiesServiceImpl,
     system_properties_outbound::pgpool::PgSystemPropertiesRepository,
@@ -978,10 +978,9 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
     ) -> anyhow::Result<()> {
         use properties_core::PropertiesService as _;
 
-        let status_option = StatusOption::try_from(status).map_err(|e| anyhow::anyhow!(e))?;
         let option_id = self
             .properties
-            .catalog_status_option(access, source, status_option.uuid())
+            .catalog_status_option_by_name(access, source, status)
             .await?;
         let current = self
             .properties
@@ -2131,15 +2130,11 @@ impl ToolEntityCreator {
         let principal = Self::creation_principal(user);
 
         if let Some(status) = properties.status.as_deref()
-            && let Err(e) = match StatusOption::try_from(status) {
-                Ok(option) => self
-                    .task_properties
-                    .system_properties
-                    .update_task_status(task_id, option)
-                    .await
-                    .map_err(anyhow::Error::from),
-                Err(e) => Err(anyhow::anyhow!(e)),
-            }
+            && let Err(e) = self
+                .task_properties
+                .system_properties
+                .update_task_status(task_id, status)
+                .await
         {
             tracing::warn!(task_id, status, error = ?e, "failed to set imported task status");
         }

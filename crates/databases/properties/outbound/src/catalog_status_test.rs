@@ -367,6 +367,140 @@ async fn another_catalogs_option_maps_to_the_task_catalog(pool: PgPool) -> anyho
     Ok(())
 }
 
+async fn archive(pool: &PgPool, option: Uuid) -> anyhow::Result<()> {
+    sqlx::query!(
+        "UPDATE property_options SET archived_at = NOW() WHERE id = $1",
+        option
+    )
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_archived_copy_falls_back_to_the_first_active_option_of_its_category(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let task = personal_task(&pool, OWNER).await?;
+    let queued = copy_option(&pool, "Queued", "unstarted", 0, None).await?;
+    let todo = copy_option(
+        &pool,
+        "Todo",
+        "unstarted",
+        1,
+        Some(StatusOption::NOT_STARTED_UUID),
+    )
+    .await?;
+    let done = copy_option(
+        &pool,
+        "Done",
+        "completed",
+        3,
+        Some(StatusOption::COMPLETED_UUID),
+    )
+    .await?;
+    archive(&pool, todo).await?;
+    archive(&pool, done).await?;
+
+    // The archived copy is skipped for the first active unstarted option.
+    assert_eq!(
+        repo.task_catalog_status_option(&task, StatusOption::NOT_STARTED_UUID)
+            .await?
+            .id,
+        queued
+    );
+    // No active completed option: the system option stays.
+    assert_eq!(
+        repo.task_catalog_status_option(&task, StatusOption::COMPLETED_UUID)
+            .await?
+            .id,
+        StatusOption::COMPLETED_UUID
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_status_name_resolves_in_the_task_catalog(pool: PgPool) -> anyhow::Result<()> {
+    let repo = PropertiesPgRepo::new(pool.clone());
+    let task = personal_task(&pool, OWNER).await?;
+    let todo = copy_option(
+        &pool,
+        "Todo",
+        "unstarted",
+        0,
+        Some(StatusOption::NOT_STARTED_UUID),
+    )
+    .await?;
+    let backlog = copy_option(
+        &pool,
+        "Backlog",
+        "backlog",
+        -1,
+        Some(StatusOption::BACKLOG_UUID),
+    )
+    .await?;
+    let review = copy_option(&pool, "Needs Review", "started", 2, None).await?;
+    let shipped = copy_option(&pool, "Shipped", "completed", 3, None).await?;
+    let gone = copy_option(&pool, "Gone", "canceled", 4, None).await?;
+    archive(&pool, gone).await?;
+
+    let by_name = |name: &'static str| {
+        let repo = &repo;
+        let task = &task;
+        async move {
+            anyhow::Ok(
+                repo.task_catalog_status_option_by_name(task, name)
+                    .await?
+                    .map(|option| option.id),
+            )
+        }
+    };
+    // Custom statuses, any case, spaces or underscores.
+    assert_eq!(by_name("needs review").await?, Some(review));
+    assert_eq!(by_name("NEEDS_REVIEW").await?, Some(review));
+    assert_eq!(by_name("backlog").await?, Some(backlog));
+    // A built-in's name reaches its renamed copy.
+    assert_eq!(by_name("Not Started").await?, Some(todo));
+    assert_eq!(by_name("not_started").await?, Some(todo));
+    // A built-in without a copy maps to the first of its category.
+    assert_eq!(by_name("Completed").await?, Some(shipped));
+    // Duplicate has no copy and the catalog no active canceled option.
+    assert_eq!(
+        by_name("Duplicate").await?,
+        Some(StatusOption::DUPLICATE_UUID)
+    );
+    // A custom status that took a built-in's name in another category does
+    // not catch writers of that name: they mean the built-in.
+    copy_option(&pool, "In Progress", "backlog", 5, None).await?;
+    assert_eq!(by_name("In Progress").await?, Some(review));
+    // Archived and unknown names match nothing.
+    assert_eq!(by_name("Gone").await?, None);
+    assert_eq!(by_name("Someday").await?, None);
+
+    // Another person's statuses are not this task's.
+    owned_option(
+        &pool,
+        "macro|other@example.com",
+        "Parked",
+        "backlog",
+        0,
+        None,
+    )
+    .await?;
+    assert_eq!(by_name("Parked").await?, None);
+
+    // A task on the system catalog reads the system names.
+    let catalogless = personal_task(&pool, "macro|third@example.com").await?;
+    assert_eq!(
+        repo.task_catalog_status_option_by_name(&catalogless, "in review")
+            .await?
+            .map(|option| option.id),
+        Some(StatusOption::IN_REVIEW_UUID)
+    );
+    Ok(())
+}
+
 /// The Status option ids an entity read attaches to `task`.
 fn attached(
     properties: &std::collections::HashMap<

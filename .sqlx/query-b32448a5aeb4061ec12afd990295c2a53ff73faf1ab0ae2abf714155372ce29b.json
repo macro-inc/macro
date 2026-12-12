@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            id,\n            property_definition_id,\n            display_order,\n            number_value,\n            string_value,\n            color,\n            option_group,\n            owner_user_id,\n            owner_team_id,\n            source_option_id,\n            created_at,\n            updated_at\n        FROM property_options\n        WHERE id = $1\n        ",
+  "query": "\n        UPDATE property_options\n        SET property_definition_id = $2,\n            display_order = COALESCE(\n                (\n                    SELECT MAX(display_order) + 1\n                    FROM property_options\n                    WHERE property_definition_id = $2\n                ),\n                0\n            ),\n            updated_at = NOW()\n        WHERE id = $1\n        RETURNING\n            id,\n            property_definition_id,\n            display_order,\n            number_value,\n            string_value,\n            color,\n            option_group,\n            owner_user_id,\n            owner_team_id,\n            source_option_id,\n            archived_at,\n            created_at,\n            updated_at\n        ",
   "describe": {
     "columns": [
       {
@@ -55,17 +55,23 @@
       },
       {
         "ordinal": 10,
-        "name": "created_at",
+        "name": "archived_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
         "name": "updated_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -80,9 +86,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "5c2b3eeb7a4e7de1d0fd433a90959bce83d0ef72deae03e45b5497311129f5a4"
+  "hash": "b32448a5aeb4061ec12afd990295c2a53ff73faf1ab0ae2abf714155372ce29b"
 }

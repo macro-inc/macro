@@ -18,6 +18,7 @@ import ProjectIcon from '@icon/system/regular/cube.svg';
 import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
+import { useTaskStatusLookup } from '@property/hooks/useTaskStatus';
 import { systemOptionLabel } from '@property/utils/system-labels';
 import { Button, cn, Layer, TruncatedCellText } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -109,6 +110,7 @@ export function TaskGanttView(props: {
   ) => JSX.Element;
   ref?: (element: HTMLDivElement) => void;
 }) {
+  const statusOf = useTaskStatusLookup(() => props.groupBy === 'status');
   const [calendar] = useCalendarPreferences();
   const dates = createMemo(() =>
     (props.source.boardRows ?? props.source.items)().flatMap((row) =>
@@ -280,7 +282,9 @@ export function TaskGanttView(props: {
                             <Gantt.GroupHeader
                               class={
                                 props.groupBy === 'status'
-                                  ? statusGroupHeaderTint(group().groupId)
+                                  ? statusGroupHeaderTint(
+                                      statusOf(group().groupId)
+                                    )
                                   : undefined
                               }
                             >
@@ -331,6 +335,7 @@ export function TaskGanttView(props: {
                                   >
                                     <PropertyValueIcon
                                       optionId={group().groupId}
+                                      status={statusOf(group().groupId)}
                                       class="size-3.5 shrink-0"
                                     />
                                   </Match>

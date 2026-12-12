@@ -1,12 +1,26 @@
+import { v7 as uuidv7 } from 'uuid';
+import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Company } from '../crm/company';
 import type { Contact } from '../crm/contact';
 import type { Initiative } from '../initiatives/initiative';
 import type { Project } from '../projects/project';
+import { PropertyOption } from '../properties/property-option';
 import type { SearchOpts } from '../search/options';
 import type { Team } from '../teams/team';
 import type { User } from '../users/user';
 import { type SimilarTask, Task, type TaskSummary } from './task';
+
+/** The Status property's definition id. */
+const STATUS_PROPERTY_ID = '00000001-0000-0000-0000-000000000002';
+
+/** The category a Status belongs to; it decides when a task counts as done. */
+export type TaskStatusCategory =
+  | 'backlog'
+  | 'unstarted'
+  | 'started'
+  | 'completed'
+  | 'canceled';
 
 /**
  * Tasks: one `create` call sets initiative, assignees and due date; one
@@ -102,6 +116,96 @@ export class TaskNamespace {
     shareWithTeam?: boolean;
   }): Promise<Task> {
     return Task.create(this.client, opts);
+  }
+
+  /**
+   * Add a status to your own task statuses, or your team's when you are a
+   * team owner or admin. It goes last in its category, which never changes.
+   * Read a catalog's statuses with the Status property's `options()`.
+   *
+   * @write
+   */
+  async createStatus(opts: {
+    name: string;
+    category: TaskStatusCategory;
+    /** `#RRGGBB`; omitted to use the category's color. */
+    color?: string;
+    /** The team whose statuses to add to; omitted for your own. */
+    team?: Team;
+  }): Promise<PropertyOption> {
+    const record = unwrap(
+      await this.client.properties.createStatusOption({
+        body: {
+          id: uuidv7(),
+          name: opts.name,
+          group: opts.category,
+          color: opts.color,
+          team_id: opts.team?.id,
+        },
+      }),
+    );
+    return PropertyOption.from(this.client, STATUS_PROPERTY_ID, record);
+  }
+
+  /**
+   * Rename or recolor a status. A `null` color puts back the category's.
+   *
+   * @write
+   * @idempotent
+   * @mcp-exclude Takes a handle built from a listing record, which an MCP call can't reference.
+   */
+  async updateStatus(
+    status: PropertyOption,
+    updates: { name?: string; color?: string | null },
+  ): Promise<PropertyOption> {
+    const record = unwrap(
+      await this.client.properties.updateStatusOption({
+        path: { option_id: status.id },
+        body: {
+          name: updates.name,
+          color: updates.color === null ? '' : updates.color,
+        },
+      }),
+    );
+    return PropertyOption.from(this.client, STATUS_PROPERTY_ID, record);
+  }
+
+  /**
+   * Set the order of every active status in your own catalog, or your
+   * team's. Pass them all; a status keeps its category.
+   *
+   * @write
+   * @idempotent
+   * @mcp-exclude Takes handles built from a listing record, which an MCP call can't reference.
+   */
+  async reorderStatuses(
+    statuses: PropertyOption[],
+    opts?: { team?: Team },
+  ): Promise<void> {
+    unwrap(
+      await this.client.properties.reorderStatusOptions({
+        body: {
+          option_ids: statuses.map((status) => status.id),
+          team_id: opts?.team?.id,
+        },
+      }),
+    );
+  }
+
+  /**
+   * Archive a status: tasks that have it keep it, and it is no longer
+   * offered. A catalog keeps at least one unstarted and one completed status.
+   *
+   * @destructive
+   * @idempotent
+   * @mcp-exclude Takes a handle built from a listing record, which an MCP call can't reference.
+   */
+  async archiveStatus(status: PropertyOption): Promise<void> {
+    unwrap(
+      await this.client.properties.archiveStatusOption({
+        path: { option_id: status.id },
+      }),
+    );
   }
 
   /**

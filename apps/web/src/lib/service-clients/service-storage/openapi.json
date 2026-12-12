@@ -74398,6 +74398,10 @@
           "updated_at"
         ],
         "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "An archived option stays on the values that hold it but is no longer\noffered for new ones."
+          },
           "color": {
             "type": ["string", "null"]
           },

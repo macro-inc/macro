@@ -259,6 +259,7 @@ struct DefinitionOptionRow {
     option_owner_user_id: Option<String>,
     option_owner_team_id: Option<Uuid>,
     option_source_option_id: Option<Uuid>,
+    option_archived_at: Option<chrono::DateTime<chrono::Utc>>,
     option_created_at: Option<chrono::DateTime<chrono::Utc>>,
     option_updated_at: Option<chrono::DateTime<chrono::Utc>>,
 }
@@ -300,6 +301,7 @@ async fn read_property_definitions_with_options(
             po.owner_user_id as option_owner_user_id,
             po.owner_team_id as option_owner_team_id,
             po.source_option_id as option_source_option_id,
+            po.archived_at as option_archived_at,
             po.created_at as "option_created_at?",
             po.updated_at as "option_updated_at?"
         FROM property_definitions pd
@@ -353,6 +355,7 @@ async fn read_property_definitions_with_options(
             po.owner_user_id as option_owner_user_id,
             po.owner_team_id as option_owner_team_id,
             po.source_option_id as option_source_option_id,
+            po.archived_at as option_archived_at,
             po.created_at as "option_created_at?",
             po.updated_at as "option_updated_at?"
         FROM property_definitions pd
@@ -454,6 +457,7 @@ async fn read_property_definitions_with_options(
                     row.option_owner_team_id,
                 ),
                 source_option_id: row.option_source_option_id,
+                archived: row.option_archived_at.is_some(),
                 created_at: row.option_created_at.unwrap_or(row.created_at),
                 updated_at: row.option_updated_at.unwrap_or(row.updated_at),
             };
@@ -975,6 +979,7 @@ pub async fn get_caller_tag_definitions_with_options(
                 group: None,
                 owner: None,
                 source_option_id: None,
+                archived: false,
                 created_at: row.option_created_at.unwrap_or(row.created_at),
                 updated_at: row.option_updated_at.unwrap_or(row.updated_at),
             });

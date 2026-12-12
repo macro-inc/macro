@@ -7,6 +7,7 @@ import {
   formatOptionValue,
   UNTRANSLATED_LOCALE,
 } from '@property/utils/formatting';
+import type { SelectedOption } from '@property/utils/task-status';
 import { readStoredDate } from '@property/utils/whole-day';
 import { match } from 'ts-pattern';
 
@@ -15,6 +16,8 @@ export type SelectOptionEntry = {
   id: string;
   label: string;
   color: string | null;
+  /** The option's group and source, so a custom Status shows its category. */
+  status: SelectedOption;
 };
 
 /** Validated entity references for a host that can resolve their display names. */
@@ -66,6 +69,11 @@ export function selectOptionEntries(
           id,
           label: inEnglish(() => formatOptionValue(option)),
           color: option.color ?? null,
+          status: {
+            id,
+            group: option.group ?? null,
+            source_option_id: option.source_option_id ?? null,
+          },
         },
       ];
     });

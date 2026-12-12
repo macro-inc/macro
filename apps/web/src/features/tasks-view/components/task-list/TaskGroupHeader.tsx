@@ -16,8 +16,12 @@ import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
+import { useTaskStatus } from '@property/hooks/useTaskStatus';
 import { systemOptionLabel } from '@property/utils/system-labels';
-import { systemTaskStatusId } from '@property/utils/task-status';
+import {
+  systemTaskStatusId,
+  type TaskStatus,
+} from '@property/utils/task-status';
 import { ComposerSurface, cn, Layer } from '@ui';
 import { createMemo, Match, Show, Switch } from 'solid-js';
 import type { TaskGroupBy } from '../../types';
@@ -53,8 +57,10 @@ const STATUS_GROUP_HEADER_TINTS: Record<string, string> = {
 };
 
 /** A status group's header tint, from the system option it stands for. */
-export function statusGroupHeaderTint(statusId: string): string | undefined {
-  const systemId = systemTaskStatusId(statusId);
+export function statusGroupHeaderTint(
+  status: TaskStatus | undefined
+): string | undefined {
+  const systemId = systemTaskStatusId(status);
   return systemId ? STATUS_GROUP_HEADER_TINTS[systemId] : undefined;
 }
 
@@ -113,11 +119,10 @@ export function TaskGroupHeader(props: {
 
     return props.row.label;
   });
-  const statusTint = createMemo(() =>
-    props.groupBy === 'status'
-      ? statusGroupHeaderTint(props.row.groupId)
-      : undefined
+  const status = useTaskStatus(() =>
+    props.groupBy === 'status' ? props.row.groupId : undefined
   );
+  const statusTint = createMemo(() => statusGroupHeaderTint(status()));
 
   return (
     <div
@@ -201,6 +206,7 @@ export function TaskGroupHeader(props: {
                     >
                       <PropertyValueIcon
                         optionId={props.row.groupId}
+                        status={status()}
                         class="min-h-4 min-w-4 shrink-0"
                       />
                     </Match>

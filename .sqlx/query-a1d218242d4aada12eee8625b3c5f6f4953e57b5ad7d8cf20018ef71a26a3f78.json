@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        WITH built_in AS (\n            SELECT option.option_group\n            FROM property_options option\n            WHERE option.property_definition_id = $1\n                AND option.owner_user_id IS NULL AND option.owner_team_id IS NULL\n                AND lower(replace(option.string_value, ' ', '_'))\n                    = lower(replace($4, ' ', '_'))\n            LIMIT 1\n        )\n        SELECT option.id,\n            option.owner_user_id IS NULL AND option.owner_team_id IS NULL AS \"system!\"\n        FROM property_options option\n        LEFT JOIN built_in ON TRUE\n        -- The system catalog and the task's own, as\n        -- idx_property_options_definition_owner serves them.\n        WHERE option.property_definition_id = $1\n            AND COALESCE(option.owner_user_id, '') = ANY(ARRAY['', $2::text])\n            AND COALESCE(option.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                = ANY(ARRAY['00000000-0000-0000-0000-000000000000'::uuid, $3::uuid])\n            AND option.archived_at IS NULL\n            AND lower(replace(option.string_value, ' ', '_'))\n                = lower(replace($4, ' ', '_'))\n        ORDER BY option.option_group = built_in.option_group IS NOT FALSE DESC,\n            option.owner_user_id IS NULL AND option.owner_team_id IS NULL,\n            option.string_value = $4 DESC,\n            option.display_order, option.id\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "system!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "a1d218242d4aada12eee8625b3c5f6f4953e57b5ad7d8cf20018ef71a26a3f78"
+}

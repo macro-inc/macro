@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT pick.id AS \"id!\"\n        FROM (VALUES (0, $4::text, $5::uuid), (1, '', '00000000-0000-0000-0000-000000000000'::uuid))\n            AS catalog(rank, owner_user, owner_team)\n        CROSS JOIN LATERAL (\n            SELECT 0 AS exact, own.id, own.display_order\n            FROM property_options own\n            WHERE own.id = $1\n                AND COALESCE(own.owner_user_id, '') = catalog.owner_user\n                AND COALESCE(own.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                    = catalog.owner_team\n                AND own.archived_at IS NULL\n            UNION ALL\n            SELECT 0, own.id, own.display_order\n            FROM property_options own\n            WHERE own.source_option_id = $1\n                AND COALESCE(own.owner_user_id, '') = catalog.owner_user\n                AND COALESCE(own.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                    = catalog.owner_team\n                AND own.archived_at IS NULL\n            UNION ALL\n            (SELECT 1, own.id, own.display_order\n            FROM property_options own\n            WHERE own.property_definition_id = $2\n                AND COALESCE(own.owner_user_id, '') = catalog.owner_user\n                AND COALESCE(own.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                    = catalog.owner_team\n                AND own.archived_at IS NULL\n                AND own.option_group = $3\n            ORDER BY own.display_order, own.id\n            LIMIT 1)\n        ) pick\n        ORDER BY catalog.rank, pick.exact, pick.display_order, pick.id\n        LIMIT 1\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "7a0b0206d66318dd2cf0382884fe774df9577853c2749d6305f0c1293292ae05"
+}

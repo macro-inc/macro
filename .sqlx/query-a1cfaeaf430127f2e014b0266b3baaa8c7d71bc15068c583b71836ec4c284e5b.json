@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT\n            pd.id,\n            pd.team_id,\n            pd.user_id,\n            pd.database_id,\n            pd.display_name,\n            pd.data_type as \"data_type: DataType\",\n            pd.is_multi_select,\n            pd.specific_entity_type as \"specific_entity_type: Option<EntityType>\",\n            pd.created_at,\n            pd.updated_at,\n            pd.is_system,\n            po.id as \"option_id?\",\n            po.display_order as \"option_display_order?\",\n            po.number_value as option_number_value,\n            po.string_value as option_string_value,\n            po.color as option_color,\n            po.option_group as option_group,\n            po.owner_user_id as option_owner_user_id,\n            po.owner_team_id as option_owner_team_id,\n            po.source_option_id as option_source_option_id,\n            po.created_at as \"option_created_at?\",\n            po.updated_at as \"option_updated_at?\"\n        FROM property_definitions pd\n        LEFT JOIN property_options po ON pd.id = po.property_definition_id\n            -- Options owned by other users and teams (other Status catalogs)\n            -- are not the caller's; unowned options always pass. Matches\n            -- idx_property_options_definition_owner, so the read seeks to the\n            -- caller's options. A missing caller or team stays a NULL array\n            -- element, which matches nothing; coalescing it would let custom\n            -- plans fall back to filtering every owner's copies.\n            AND COALESCE(po.owner_user_id, '') = ANY(ARRAY['', $2])\n            AND COALESCE(po.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                = ANY(ARRAY['00000000-0000-0000-0000-000000000000'::uuid, $1])\n        WHERE\n            pd.id = ANY($4)\n            AND (\n                ($3 AND pd.is_system)\n                OR ($1::uuid IS NOT NULL AND pd.team_id = $1)\n                OR ($2::text IS NOT NULL AND pd.user_id = $2)\n            )\n        ORDER BY LOWER(pd.display_name), po.display_order, po.number_value, LOWER(po.string_value)\n        ",
+  "query": "\n        SELECT\n            pd.id,\n            pd.team_id,\n            pd.user_id,\n            pd.database_id,\n            pd.display_name,\n            pd.data_type as \"data_type: DataType\",\n            pd.is_multi_select,\n            pd.specific_entity_type as \"specific_entity_type: Option<EntityType>\",\n            pd.created_at,\n            pd.updated_at,\n            pd.is_system,\n            po.id as \"option_id?\",\n            po.display_order as \"option_display_order?\",\n            po.number_value as option_number_value,\n            po.string_value as option_string_value,\n            po.color as option_color,\n            po.option_group as option_group,\n            po.owner_user_id as option_owner_user_id,\n            po.owner_team_id as option_owner_team_id,\n            po.source_option_id as option_source_option_id,\n            po.archived_at as option_archived_at,\n            po.created_at as \"option_created_at?\",\n            po.updated_at as \"option_updated_at?\"\n        FROM property_definitions pd\n        LEFT JOIN property_options po ON pd.id = po.property_definition_id\n            -- Options owned by other users and teams (other Status catalogs)\n            -- are not the caller's; unowned options always pass. Matches\n            -- idx_property_options_definition_owner, so the read seeks to the\n            -- caller's options. A missing caller or team stays a NULL array\n            -- element, which matches nothing; coalescing it would let custom\n            -- plans fall back to filtering every owner's copies.\n            AND COALESCE(po.owner_user_id, '') = ANY(ARRAY['', $2])\n            AND COALESCE(po.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                = ANY(ARRAY['00000000-0000-0000-0000-000000000000'::uuid, $1])\n        WHERE\n            pd.id = ANY($4)\n            AND (\n                ($3 AND pd.is_system)\n                OR ($1::uuid IS NOT NULL AND pd.team_id = $1)\n                OR ($2::text IS NOT NULL AND pd.user_id = $2)\n            )\n        ORDER BY LOWER(pd.display_name), po.display_order, po.number_value, LOWER(po.string_value)\n        ",
   "describe": {
     "columns": [
       {
@@ -144,11 +144,16 @@
       },
       {
         "ordinal": 20,
-        "name": "option_created_at?",
+        "name": "option_archived_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 21,
+        "name": "option_created_at?",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 22,
         "name": "option_updated_at?",
         "type_info": "Timestamptz"
       }
@@ -182,9 +187,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "2dee1703c38b2d3dc1844003dd41709fc22ef9b6bc285d1c6da9820981f69f17"
+  "hash": "a1cfaeaf430127f2e014b0266b3baaa8c7d71bc15068c583b71836ec4c284e5b"
 }

@@ -62,6 +62,10 @@ pub struct PropertyOption {
     /// The option this owned copy was made from.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub source_option_id: Option<Uuid>,
+    /// An archived option stays on the values that hold it but is no longer
+    /// offered for new ones.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -88,6 +92,7 @@ impl From<PropertyOption> for crate::api::PropertyOptionResponse {
             group: svc.group,
             owner: svc.owner,
             source_option_id: svc.source_option_id,
+            archived: svc.archived,
         }
     }
 }

@@ -38,6 +38,10 @@ async fn entity_property_columns_hydrate_two_sources_live_and_redact_restricted_
         display_order: 0,
         value: PropertyOptionValue::String("PM".into()),
         color: Some("#2563EB".into()),
+        group: None,
+        owner: None,
+        source_option_id: None,
+        archived: false,
         created_at: Utc::now(),
         updated_at: Utc::now(),
     });
@@ -211,6 +215,10 @@ async fn entity_property_columns_hydrate_two_sources_live_and_redact_restricted_
             display_order: 1,
             value: PropertyOptionValue::String("Eng".into()),
             color: Some("#16A34A".into()),
+            group: None,
+            owner: None,
+            source_option_id: None,
+            archived: false,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         });
@@ -835,6 +843,10 @@ async fn storage_consumers_authorize_and_hydrate_entity_property_columns() {
         display_order: 0,
         value: PropertyOptionValue::String("Enterprise".into()),
         color: Some("#2563EB".into()),
+        group: None,
+        owner: None,
+        source_option_id: None,
+        archived: false,
         created_at: Utc::now(),
         updated_at: Utc::now(),
     });
@@ -844,6 +856,10 @@ async fn storage_consumers_authorize_and_hydrate_entity_property_columns() {
         display_order: 1,
         value: PropertyOptionValue::String("Starter".into()),
         color: Some("#16A34A".into()),
+        group: None,
+        owner: None,
+        source_option_id: None,
+        archived: false,
         created_at: Utc::now(),
         updated_at: Utc::now(),
     });

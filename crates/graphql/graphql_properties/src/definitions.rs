@@ -192,6 +192,9 @@ pub struct GraphqlPropertyOption {
     owner: Option<GraphqlPropertyDefinitionOwner>,
     /// The option this owned copy was made from.
     source_option_id: Option<ID>,
+    /// Archived options stay on the values that hold them but are no longer
+    /// offered for new ones.
+    archived: bool,
     /// Creation time as RFC 3339.
     created_at: String,
     /// Last update time as RFC 3339.
@@ -216,6 +219,7 @@ impl From<PropertyOption> for GraphqlPropertyOption {
             group: option.group,
             owner: option.owner.as_ref().map(Into::into),
             source_option_id: option.source_option_id.map(|id| ID(id.to_string())),
+            archived: option.archived,
             created_at: option.created_at.to_rfc3339(),
             updated_at: option.updated_at.to_rfc3339(),
         }

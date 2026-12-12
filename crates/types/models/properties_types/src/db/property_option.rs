@@ -23,6 +23,8 @@ pub struct PropertyOption {
     pub owner_user_id: Option<String>,
     pub owner_team_id: Option<Uuid>,
     pub source_option_id: Option<Uuid>,
+    /// When the option was archived; see the service model's `archived`.
+    pub archived_at: Option<DateTime<Utc>>,
     pub created_at: DateTime<Utc>,
     pub updated_at: DateTime<Utc>,
 }
@@ -69,6 +71,7 @@ impl std::convert::TryFrom<PropertyOption> for crate::service::property_option::
             group: db.option_group,
             owner: option_owner_from_columns(db.owner_user_id, db.owner_team_id),
             source_option_id: db.source_option_id,
+            archived: db.archived_at.is_some(),
             created_at: db.created_at,
             updated_at: db.updated_at,
         })

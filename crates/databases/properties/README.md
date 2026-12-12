@@ -234,12 +234,17 @@ a Status write that skips `status_facts` stores stale facts. The completion guar
 (`task_status_is_completed`, `task_status_is_closed`) until pods on the release
 before the stored facts are gone.
 
-A Status write that names a system option (`StatusOption` ids or names) is stored as
-the task's own catalog option: `status_facts::task_catalog_status_option` picks the
-copy whose `source_option_id` is that option, else the first in display order with
-its group. The path is deprecated (`system_properties_core::legacy_status_write`);
-its span and `tasks.status.legacy_writes` counter show who still uses it. An option
-from another catalog (a template captured elsewhere) maps the same way, uncounted; a
+A Status write that names a system option (`StatusOption` ids) is stored as
+the task's own catalog option: `status_facts::task_catalog_status_option` picks
+the active copy whose `source_option_id` is that option, else the first active
+option in display order with its group. A write by name (agent tool, imports)
+resolves through `status_facts::task_catalog_status_option_by_name`:
+case-insensitive, spaces and underscores alike, against the catalog's active
+options (built-in copies and custom ones), then the system options mapped as
+above; an unknown name is a validation error. The path is deprecated
+(`system_properties_core::legacy_status_write`); its span and
+`tasks.status.legacy_writes` counter show who still uses it. An option from
+another catalog (a template captured elsewhere) maps the same way, uncounted; a
 catalog without the status falls back to the system catalog's.
 
 Readers get the selected options' group, owner and `source_option_id` with the value
@@ -260,6 +265,15 @@ frecency match `values->'value' ?| ids OR status_source_option_id = ANY(ids)` on
 the row alone. The search index and Soup's `status_option_ids` carry each copy's
 stored source next to its own id, and the index's `status_categories` is the
 stored group.
+
+Status catalogs are edited through `properties_core::status_options`
+(`/properties/status_options`, flag `enable-custom-task-statuses`): personal by
+their owner, team by a team owner or admin. Custom options have no
+`source_option_id`, their group never changes, and a catalog holds at most 50 active
+ones. Archiving sets `archived_at`: the row stays on values that hold it, pickers
+stop offering it, and a catalog keeps one active Unstarted and one Completed status.
+Archived names still occupy the unique name index. Writes per catalog serialize on
+an advisory lock; a create carries its id, so a retry returns the same row.
 
 `PgTaskSettingsRepository::update_in_transaction` persists personal or team policy
 inside a caller-owned transaction for atomic catalog saves. Callers supply

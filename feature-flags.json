@@ -83,6 +83,7 @@
   "enable-crm-selective-email-contribution": {"description": "Authoring requires the matching server gate.", "local": true},
   "enable-crm-thread-exclusions": {"description": "Stay off until all ingestion and Team email reader binaries support exceptions.", "local": true},
   "enable-cursor-agents": {"description": "The built-in @cursor mention, using the mentioning user's own Cursor account.", "local": true, "dev": true},
+  "enable-custom-task-statuses": {"description": "Custom task statuses: Settings > Tasks lets people add, rename, recolor, reorder and archive their own statuses, and team admins their team's.", "local": true},
   "enable-databases": {"description": "Databases.", "local": true},
   "enable-desktop-tabs": {"description": "Browser-style window tabs in the macOS and Linux desktop apps; each tab holds a split layout.", "local": true, "dev": true},
   "enable-devtools": {"description": "The in-app devtools window (Ctrl+`) and local flag overrides, for staff or development builds.", "local": true, "dev": true},

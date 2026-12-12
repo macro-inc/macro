@@ -9,7 +9,6 @@ use uuid::Uuid;
 use crate::map_sqlx_error;
 use macro_uuid::generate_uuid_v7;
 use properties_outbound::status_facts;
-use system_properties_core::model::StatusOption;
 use system_properties_core::{
     model::{PropertyRow, SystemPropertyError, SystemPropertyKey},
     port::SystemPropertiesRepository,
@@ -308,18 +307,19 @@ impl SystemPropertiesRepository for PgSystemPropertiesRepository {
         Ok(())
     }
 
-    #[tracing::instrument(name = "tasks.status.update", skip_all, fields(task_id = %task_id, status = ?status), err)]
+    #[tracing::instrument(name = "tasks.status.update", skip_all, fields(task_id = %task_id), err)]
     async fn update_task_status(
         &self,
         task_id: &str,
-        status: StatusOption,
+        status: &str,
     ) -> Result<(), SystemPropertyError> {
-        // The task's own catalog option replaces the system one (deprecated
-        // legacy write, see `legacy_status_write`).
+        // The option of the task's catalog with that name (deprecated legacy
+        // write, see `legacy_status_write`).
         let mut conn = self.pool.acquire().await.map_err(map_sqlx_error)?;
-        let option = status_facts::task_catalog_status_option(&mut conn, task_id, status.uuid())
+        let option = status_facts::task_catalog_status_option_by_name(&mut conn, task_id, status)
             .await
-            .map_err(map_sqlx_error)?;
+            .map_err(map_sqlx_error)?
+            .ok_or_else(|| SystemPropertyError::Validation(format!("unknown status: {status}")))?;
         let facts = status_facts::StatusFacts::of(&option);
         sqlx::query!(
             r#"

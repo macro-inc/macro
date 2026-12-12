@@ -145,6 +145,7 @@ export function toPropertyOption(
     ...(option.sourceOptionId
       ? { source_option_id: option.sourceOptionId }
       : {}),
+    ...(option.archived ? { archived: true } : {}),
     created_at: option.createdAt,
     updated_at: option.updatedAt,
   };

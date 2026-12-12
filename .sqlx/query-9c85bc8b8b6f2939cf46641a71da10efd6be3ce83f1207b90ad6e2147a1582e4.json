@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE entity_properties\n            SET values = jsonb_build_object('type', 'SelectOption', 'value', jsonb_build_array($2::uuid)),\n                updated_at = NOW()\n            WHERE entity_id = $1\n            AND property_definition_id = $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9c85bc8b8b6f2939cf46641a71da10efd6be3ce83f1207b90ad6e2147a1582e4"
+}

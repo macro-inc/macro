@@ -34,6 +34,7 @@ fn tag_set(
                 group: None,
                 owner: None,
                 source_option_id: None,
+                archived: false,
                 created_at: now,
                 updated_at: now,
             })

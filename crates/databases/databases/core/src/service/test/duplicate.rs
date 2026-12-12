@@ -768,6 +768,7 @@ async fn a_shared_property_the_duplicator_cannot_bind_is_copied_into_one_the_cop
         group: None,
         owner: None,
         source_option_id: None,
+        archived: false,
         created_at: Utc::now(),
         updated_at: Utc::now(),
     }];

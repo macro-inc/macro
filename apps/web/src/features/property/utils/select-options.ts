@@ -73,12 +73,13 @@ export function withDefinitionOptions(
   return changed ? resolved : properties;
 }
 
+/** The options a picker offers: archived ones stay only on values that hold them. */
 export function selectablePropertyOptions(
   property: Property,
   options: PropertyOption[] = property.options ?? []
 ): PropertyOption[] {
   const allowed = property.allowedOptionIds;
-  return allowed
-    ? options.filter((option) => allowed.includes(option.id))
-    : options;
+  return options.filter(
+    (option) => !option.archived && (!allowed || allowed.includes(option.id))
+  );
 }

@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT \n            id,\n            property_definition_id,\n            display_order,\n            number_value,\n            string_value,\n            color,\n            option_group,\n            owner_user_id,\n            owner_team_id,\n            source_option_id,\n            created_at,\n            updated_at\n        FROM property_options \n        WHERE property_definition_id = $1\n        ORDER BY display_order, number_value, LOWER(string_value)\n        ",
+  "query": "\n            UPDATE property_options\n            SET string_value = COALESCE($5, string_value),\n                color = CASE WHEN $6::text IS NULL THEN color ELSE NULLIF($6, '') END,\n                updated_at = NOW()\n            WHERE id = $1\n                AND property_definition_id = $2\n                AND owner_user_id IS NOT DISTINCT FROM $3\n                AND owner_team_id IS NOT DISTINCT FROM $4\n                AND archived_at IS NULL\n            RETURNING id, property_definition_id, display_order, number_value, string_value,\n                color, option_group, owner_user_id, owner_team_id, source_option_id,\n                archived_at, created_at, updated_at\n            ",
   "describe": {
     "columns": [
       {
@@ -55,18 +55,28 @@
       },
       {
         "ordinal": 10,
-        "name": "created_at",
+        "name": "archived_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
         "name": "updated_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text",
+        "Text"
       ]
     },
     "nullable": [
@@ -80,9 +90,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "25ab411c31075d757475acfbce329b74d21e2fcc49f3423396704dab8dad08c4"
+  "hash": "758df97b9a77610553c7b64c5f241fec936cbe386d5560d5cfaa59585c6ebe6f"
 }

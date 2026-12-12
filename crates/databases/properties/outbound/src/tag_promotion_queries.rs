@@ -87,6 +87,7 @@ pub async fn promote_tag_option(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         "#,
@@ -206,6 +207,7 @@ async fn load_option(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         FROM property_options
@@ -241,6 +243,7 @@ async fn find_option_by_name(
             owner_user_id,
             owner_team_id,
             source_option_id,
+            archived_at,
             created_at,
             updated_at
         FROM property_options

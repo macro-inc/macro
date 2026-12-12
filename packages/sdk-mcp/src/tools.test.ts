@@ -87,6 +87,7 @@ describe('buildTools', () => {
       'Task.setStatus',
       'Task.startTimer',
       'tasks.create',
+      'tasks.createStatus',
       'TaskTemplate.update',
       'taskTemplates.create',
       'TimeEntry.edit',

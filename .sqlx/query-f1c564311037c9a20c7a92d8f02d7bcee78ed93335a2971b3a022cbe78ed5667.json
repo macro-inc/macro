@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE property_options option\n            SET display_order = listed.position - 1, updated_at = NOW()\n            FROM unnest($1::uuid[]) WITH ORDINALITY AS listed(id, position)\n            WHERE option.id = listed.id\n                AND option.property_definition_id = $2\n                AND option.owner_user_id IS NOT DISTINCT FROM $3\n                AND option.owner_team_id IS NOT DISTINCT FROM $4\n                AND option.archived_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f1c564311037c9a20c7a92d8f02d7bcee78ed93335a2971b3a022cbe78ed5667"
+}

@@ -815,6 +815,168 @@
         }
       }
     },
+    "/properties/status_options": {
+      "post": {
+        "tags": ["Properties"],
+        "summary": "Add a status to the caller's catalog or their team's.",
+        "operationId": "create_status_option",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateStatusOptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyOption"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name, group or color"
+          },
+          "403": {
+            "description": "Not an owner or admin of the team"
+          },
+          "404": {
+            "description": "Custom statuses are not available"
+          },
+          "409": {
+            "description": "Duplicate name, id in use, or the catalog is full"
+          }
+        }
+      }
+    },
+    "/properties/status_options/order": {
+      "put": {
+        "tags": ["Properties"],
+        "summary": "Set the order of a catalog's statuses.",
+        "operationId": "reorder_status_options",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReorderStatusOptionsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "204": {
+            "description": "Reordered"
+          },
+          "403": {
+            "description": "Not an owner or admin of the team"
+          },
+          "404": {
+            "description": "The ids are not every active status of the catalog, each once"
+          }
+        }
+      }
+    },
+    "/properties/status_options/{option_id}": {
+      "patch": {
+        "tags": ["Properties"],
+        "summary": "Rename or recolor a status.",
+        "operationId": "update_status_option",
+        "parameters": [
+          {
+            "name": "option_id",
+            "in": "path",
+            "description": "Status option ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateStatusOptionRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyOption"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid name or color"
+          },
+          "403": {
+            "description": "Not an owner or admin of the team"
+          },
+          "404": {
+            "description": "No active status the caller can edit"
+          },
+          "409": {
+            "description": "Duplicate name"
+          }
+        }
+      }
+    },
+    "/properties/status_options/{option_id}/archive": {
+      "post": {
+        "tags": ["Properties"],
+        "summary": "Archive a status: tasks keep it, pickers stop offering it.",
+        "operationId": "archive_status_option",
+        "parameters": [
+          {
+            "name": "option_id",
+            "in": "path",
+            "description": "Status option ID",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropertyOption"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Not an owner or admin of the team"
+          },
+          "404": {
+            "description": "No status the caller can edit"
+          },
+          "409": {
+            "description": "The catalog's last unstarted or completed status"
+          }
+        }
+      }
+    },
     "/properties/tags": {
       "get": {
         "tags": ["Properties"],
@@ -1254,6 +1416,34 @@
         "type": "string",
         "description": "Ownership scope a client may request when creating a property definition.\nThe owning user or team is derived server-side from the authenticated caller -\nclients never supply owner ids. System properties are not creatable via the API.",
         "enum": ["user", "team"]
+      },
+      "CreateStatusOptionRequest": {
+        "type": "object",
+        "description": "Add a status to a catalog.",
+        "required": ["id", "name", "group"],
+        "properties": {
+          "color": {
+            "type": ["string", "null"],
+            "description": "`#RRGGBB`; omitted to use the group's color."
+          },
+          "group": {
+            "type": "string",
+            "description": "One of backlog, unstarted, started, completed, canceled. Fixed once\ncreated."
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Chosen by the client, so a retried create returns the status it made."
+          },
+          "name": {
+            "type": "string"
+          },
+          "team_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The team's catalog; omitted for the caller's own."
+          }
+        }
       },
       "DataType": {
         "type": "string",
@@ -1917,6 +2107,10 @@
           "updated_at"
         ],
         "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "An archived option stays on the values that hold it but is no longer\noffered for new ones."
+          },
           "color": {
             "type": ["string", "null"]
           },
@@ -1970,6 +2164,10 @@
         "description": "Property option response (API representation).",
         "required": ["id", "propertyDefinitionId", "displayOrder", "value"],
         "properties": {
+          "archived": {
+            "type": "boolean",
+            "description": "An archived option stays on the values that hold it but is no longer\noffered for new ones."
+          },
           "color": {
             "type": ["string", "null"]
           },
@@ -2283,6 +2481,26 @@
           }
         ],
         "description": "Property value (service representation).\n\nRepresents the actual value stored for an entity property.\nThis is serialized to/from JSONB in the database."
+      },
+      "ReorderStatusOptionsRequest": {
+        "type": "object",
+        "description": "The new order of a catalog's statuses: each listed status takes its\nposition as its display order; statuses not listed keep theirs.",
+        "required": ["option_ids"],
+        "properties": {
+          "option_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Every active status of the catalog, each once, in the new order."
+          },
+          "team_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The team's catalog; omitted for the caller's own."
+          }
+        }
       },
       "SelectNumberOption": {
         "type": "object",
@@ -2631,6 +2849,19 @@
           "value": {
             "type": ["string", "null"],
             "description": "New string value (label text). Only valid for SelectString and Tag properties."
+          }
+        }
+      },
+      "UpdateStatusOptionRequest": {
+        "type": "object",
+        "description": "Rename or recolor a status. Omitted fields keep their value.",
+        "properties": {
+          "color": {
+            "type": ["string", "null"],
+            "description": "`#RRGGBB`, or an empty string to use the group's color again."
+          },
+          "name": {
+            "type": ["string", "null"]
           }
         }
       }

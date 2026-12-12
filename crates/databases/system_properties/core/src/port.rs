@@ -5,7 +5,6 @@
 
 use uuid::Uuid;
 
-use crate::model::StatusOption;
 use crate::model::SystemPropertyError;
 
 /// Repository trait for system property database operations.
@@ -32,11 +31,13 @@ pub trait SystemPropertiesRepository: Clone + Send + Sync + 'static {
         to_task_id: &str,
     ) -> impl Future<Output = Result<(), SystemPropertyError>> + Send;
 
-    /// Updates the task to have the provided status
+    /// Sets the task's Status to the option of its catalog named `status`
+    /// (case-insensitive; see `task_catalog_status_option_by_name`).
+    /// [`SystemPropertyError::Validation`] when nothing has the name.
     fn update_task_status(
         &self,
         task_id: &str,
-        status: StatusOption,
+        status: &str,
     ) -> impl Future<Output = Result<(), SystemPropertyError>> + Send;
 
     /// Tasks whose Project property names `project_id`, in id order: the

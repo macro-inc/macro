@@ -1,6 +1,8 @@
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { startUiOperation } from '@app/observability/ui-operation';
+import { enableCustomTaskStatuses } from '@core/constant/featureFlags';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { queryReadyGate } from '@queries/gate';
 import {
@@ -16,10 +18,12 @@ import {
   SettingsRow,
   SettingsSection,
 } from './primitives';
+import { TaskStatusSettings } from './views/task-status-settings';
 
 export function TasksSettings() {
   const query = useTaskSettingsQuery();
   const save = usePatchTaskSettingsMutation();
+  const customStatuses = useFeatureFlag(enableCustomTaskStatuses);
   usePending('settings.tasks.policy', () => query.isLoading);
   const settings = () => (queryReadyGate(query) ? query.data : undefined);
   const pending = () => save.isPending || query.isFetching;
@@ -89,6 +93,9 @@ export function TasksSettings() {
                     />
                   </SettingsSection>
                 )}
+              </Show>
+              <Show when={customStatuses()}>
+                <TaskStatusSettings team={current().team} />
               </Show>
             </>
           )}

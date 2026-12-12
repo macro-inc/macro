@@ -10,12 +10,16 @@ import type { Result } from 'neverthrow';
 import type { BulkEntityPropertiesRequest } from './generated/schemas/bulkEntityPropertiesRequest';
 import type { BulkUpdateEntityPropertyOptionsRequest } from './generated/schemas/bulkUpdateEntityPropertyOptionsRequest';
 import type { BulkUpdateEntityPropertyOptionsResponse } from './generated/schemas/bulkUpdateEntityPropertyOptionsResponse';
+import type { CreateStatusOptionRequest } from './generated/schemas/createStatusOptionRequest';
 import type { EntityPropertiesResponse } from './generated/schemas/entityPropertiesResponse';
 import type { GetBulkEntityProperties200 } from './generated/schemas/getBulkEntityProperties200';
 import type { GetEntityPropertiesParams } from './generated/schemas/getEntityPropertiesParams';
 import type { PatchTaskSettingsRequest } from './generated/schemas/patchTaskSettingsRequest';
+import type { PropertyOption } from './generated/schemas/propertyOption';
 import type { PropertyTargetEntityType } from './generated/schemas/propertyTargetEntityType';
+import type { ReorderStatusOptionsRequest } from './generated/schemas/reorderStatusOptionsRequest';
 import type { TaskSettings } from './generated/schemas/taskSettings';
+import type { UpdateStatusOptionRequest } from './generated/schemas/updateStatusOptionRequest';
 
 type PropertiesEntityType = PropertyTargetEntityType;
 
@@ -70,6 +74,30 @@ export const propertiesServiceClient = {
       method: 'PATCH',
       body: JSON.stringify(body),
     }),
+
+  createStatusOption: (body: CreateStatusOptionRequest) =>
+    propertiesFetch<PropertyOption>('/properties/status_options', {
+      method: 'POST',
+      body: JSON.stringify(body),
+    }),
+
+  updateStatusOption: (optionId: string, body: UpdateStatusOptionRequest) =>
+    propertiesFetch<PropertyOption>(`/properties/status_options/${optionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    }),
+
+  reorderStatusOptions: (body: ReorderStatusOptionsRequest) =>
+    propertiesFetch('/properties/status_options/order', {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+
+  archiveStatusOption: (optionId: string) =>
+    propertiesFetch<PropertyOption>(
+      `/properties/status_options/${optionId}/archive`,
+      { method: 'POST' }
+    ),
 
   getEntityProperties: async (args: GetEntityPropertiesArgs) => {
     const queryParams = new URLSearchParams();

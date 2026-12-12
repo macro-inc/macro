@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        SELECT \n            id,\n            property_definition_id,\n            display_order,\n            number_value,\n            string_value,\n            color,\n            option_group,\n            owner_user_id,\n            owner_team_id,\n            source_option_id,\n            created_at,\n            updated_at\n        FROM property_options \n        WHERE property_definition_id = ANY($1)\n        ORDER BY property_definition_id, display_order, number_value, LOWER(string_value)\n        ",
+  "query": "\n        SELECT\n            id,\n            property_definition_id,\n            display_order,\n            number_value,\n            string_value,\n            color,\n            option_group,\n            owner_user_id,\n            owner_team_id,\n            source_option_id,\n            archived_at,\n            created_at,\n            updated_at\n        FROM property_options\n        WHERE property_definition_id = ANY($1)\n            AND (\n                id = ANY($2)\n                OR (\n                    COALESCE(owner_user_id, '') = ANY(ARRAY['', $3])\n                    AND COALESCE(owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                        = ANY(ARRAY['00000000-0000-0000-0000-000000000000'::uuid]\n                            || ARRAY(SELECT team_id FROM team_user WHERE user_id = $3))\n                )\n            )\n        ORDER BY property_definition_id, display_order, number_value, LOWER(string_value)\n        ",
   "describe": {
     "columns": [
       {
@@ -55,18 +55,25 @@
       },
       {
         "ordinal": 10,
-        "name": "created_at",
+        "name": "archived_at",
         "type_info": "Timestamptz"
       },
       {
         "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
         "name": "updated_at",
         "type_info": "Timestamptz"
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray"
+        "UuidArray",
+        "UuidArray",
+        "Text"
       ]
     },
     "nullable": [
@@ -80,9 +87,10 @@
       true,
       true,
       true,
+      true,
       false,
       false
     ]
   },
-  "hash": "52f031587071457f49bbf124f6e8301ab75c2c7252df5c275eccf8fea36baf35"
+  "hash": "c07fc31ff577f0153071e08da25988e2c75c0affca4ef3d44ff4466f3d91f851"
 }

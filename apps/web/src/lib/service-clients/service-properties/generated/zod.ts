@@ -224,6 +224,12 @@ export const ListPropertiesResponseItem = zod
         property_options: zod.array(
           zod
             .object({
+              archived: zod
+                .boolean()
+                .optional()
+                .describe(
+                  'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+                ),
               color: zod.string().nullable(),
               created_at: zod.iso.datetime({ offset: true }),
               display_order: zod.int(),
@@ -629,6 +635,12 @@ export const GetPropertyOptionsParams = zod.object({
 
 export const GetPropertyOptionsResponseItem = zod
   .object({
+    archived: zod
+      .boolean()
+      .optional()
+      .describe(
+        'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+      ),
     color: zod.string().nullable(),
     created_at: zod.iso.datetime({ offset: true }),
     display_order: zod.int(),
@@ -754,6 +766,12 @@ export const AddPropertyOptionBody = zod
 
 export const AddPropertyOptionResponse = zod
   .object({
+    archived: zod
+      .boolean()
+      .optional()
+      .describe(
+        'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+      ),
     color: zod.string().nullable(),
     created_at: zod.iso.datetime({ offset: true }),
     display_order: zod.int(),
@@ -874,6 +892,12 @@ export const UpdatePropertyOptionBody = zod
 
 export const UpdatePropertyOptionResponse = zod
   .object({
+    archived: zod
+      .boolean()
+      .optional()
+      .describe(
+        'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+      ),
     color: zod.string().nullable(),
     created_at: zod.iso.datetime({ offset: true }),
     display_order: zod.int(),
@@ -1097,6 +1121,12 @@ export const GetBulkEntityPropertiesResponse = zod.record(
               .array(
                 zod
                   .object({
+                    archived: zod
+                      .boolean()
+                      .optional()
+                      .describe(
+                        'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+                      ),
                     color: zod.string().nullable(),
                     created_at: zod.iso.datetime({ offset: true }),
                     display_order: zod.int(),
@@ -1503,6 +1533,12 @@ export const GetEntityPropertiesResponse = zod
             .array(
               zod
                 .object({
+                  archived: zod
+                    .boolean()
+                    .optional()
+                    .describe(
+                      'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+                    ),
                   color: zod.string().nullable(),
                   created_at: zod.iso.datetime({ offset: true }),
                   display_order: zod.int(),
@@ -2237,6 +2273,347 @@ export const BulkUpdateEntitiesPropertyOptionsResponse = zod
   );
 
 /**
+ * @summary Add a status to the caller's catalog or their team's.
+ */
+export const CreateStatusOptionBody = zod
+  .object({
+    color: zod
+      .string()
+      .nullish()
+      .describe("`#RRGGBB`; omitted to use the group's color."),
+    group: zod
+      .string()
+      .describe(
+        'One of backlog, unstarted, started, completed, canceled. Fixed once\ncreated.'
+      ),
+    id: zod
+      .uuid()
+      .describe(
+        'Chosen by the client, so a retried create returns the status it made.'
+      ),
+    name: zod.string(),
+    team_id: zod
+      .uuid()
+      .nullish()
+      .describe("The team's catalog; omitted for the caller's own."),
+  })
+  .describe('Add a status to a catalog.');
+
+export const CreateStatusOptionResponse = zod
+  .object({
+    archived: zod
+      .boolean()
+      .optional()
+      .describe(
+        'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+      ),
+    color: zod.string().nullable(),
+    created_at: zod.iso.datetime({ offset: true }),
+    display_order: zod.int(),
+    group: zod
+      .string()
+      .nullish()
+      .describe(
+        "The option's group; each property defines its values (Status: its\ncategory)."
+      ),
+    id: zod.uuid(),
+    owner: zod
+      .union([
+        zod.null(),
+        zod
+          .union([
+            zod
+              .object({
+                scope: zod.enum(['user']),
+                user_id: zod.string(),
+              })
+              .describe('User-scoped property.'),
+            zod
+              .object({
+                scope: zod.enum(['team']),
+                team_id: zod.uuid(),
+              })
+              .describe('Team-scoped property.'),
+            zod
+              .object({
+                database_id: zod.uuid(),
+                scope: zod.enum(['database']),
+              })
+              .describe(
+                'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
+              ),
+            zod
+              .object({
+                scope: zod.enum(['system']),
+              })
+              .describe(
+                'System-owned property (no user, team, or database owner).'
+              ),
+          ])
+          .describe(
+            'The user or team the option belongs to; `None` when it belongs to its\ndefinition (for Status, the system catalog).'
+          ),
+      ])
+      .optional(),
+    property_definition_id: zod.uuid(),
+    source_option_id: zod
+      .uuid()
+      .nullish()
+      .describe('The option this owned copy was made from.'),
+    updated_at: zod.iso.datetime({ offset: true }),
+    value: zod
+      .union([
+        zod
+          .object({
+            type: zod.enum(['string']),
+            value: zod
+              .string()
+              .describe('String value for SelectString properties'),
+          })
+          .describe('String value for SelectString properties'),
+        zod
+          .object({
+            type: zod.enum(['number']),
+            value: zod
+              .number()
+              .describe('Number value for SelectNumber properties'),
+          })
+          .describe('Number value for SelectNumber properties'),
+      ])
+      .describe(
+        'The value of a property option - either a string or a number.'
+      ),
+  })
+  .describe(
+    'A selectable option for select-type properties (service representation).'
+  );
+
+/**
+ * @summary Set the order of a catalog's statuses.
+ */
+export const ReorderStatusOptionsBody = zod
+  .object({
+    option_ids: zod
+      .array(zod.uuid())
+      .describe(
+        'Every active status of the catalog, each once, in the new order.'
+      ),
+    team_id: zod
+      .uuid()
+      .nullish()
+      .describe("The team's catalog; omitted for the caller's own."),
+  })
+  .describe(
+    "The new order of a catalog's statuses: each listed status takes its\nposition as its display order; statuses not listed keep theirs."
+  );
+
+export const ReorderStatusOptionsResponse = zod.void();
+
+/**
+ * @summary Rename or recolor a status.
+ */
+export const UpdateStatusOptionParams = zod.object({
+  option_id: zod.uuid().describe('Status option ID'),
+});
+
+export const UpdateStatusOptionBody = zod
+  .object({
+    color: zod
+      .string()
+      .nullish()
+      .describe(
+        "`#RRGGBB`, or an empty string to use the group's color again."
+      ),
+    name: zod.string().nullish(),
+  })
+  .describe('Rename or recolor a status. Omitted fields keep their value.');
+
+export const UpdateStatusOptionResponse = zod
+  .object({
+    archived: zod
+      .boolean()
+      .optional()
+      .describe(
+        'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+      ),
+    color: zod.string().nullable(),
+    created_at: zod.iso.datetime({ offset: true }),
+    display_order: zod.int(),
+    group: zod
+      .string()
+      .nullish()
+      .describe(
+        "The option's group; each property defines its values (Status: its\ncategory)."
+      ),
+    id: zod.uuid(),
+    owner: zod
+      .union([
+        zod.null(),
+        zod
+          .union([
+            zod
+              .object({
+                scope: zod.enum(['user']),
+                user_id: zod.string(),
+              })
+              .describe('User-scoped property.'),
+            zod
+              .object({
+                scope: zod.enum(['team']),
+                team_id: zod.uuid(),
+              })
+              .describe('Team-scoped property.'),
+            zod
+              .object({
+                database_id: zod.uuid(),
+                scope: zod.enum(['database']),
+              })
+              .describe(
+                'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
+              ),
+            zod
+              .object({
+                scope: zod.enum(['system']),
+              })
+              .describe(
+                'System-owned property (no user, team, or database owner).'
+              ),
+          ])
+          .describe(
+            'The user or team the option belongs to; `None` when it belongs to its\ndefinition (for Status, the system catalog).'
+          ),
+      ])
+      .optional(),
+    property_definition_id: zod.uuid(),
+    source_option_id: zod
+      .uuid()
+      .nullish()
+      .describe('The option this owned copy was made from.'),
+    updated_at: zod.iso.datetime({ offset: true }),
+    value: zod
+      .union([
+        zod
+          .object({
+            type: zod.enum(['string']),
+            value: zod
+              .string()
+              .describe('String value for SelectString properties'),
+          })
+          .describe('String value for SelectString properties'),
+        zod
+          .object({
+            type: zod.enum(['number']),
+            value: zod
+              .number()
+              .describe('Number value for SelectNumber properties'),
+          })
+          .describe('Number value for SelectNumber properties'),
+      ])
+      .describe(
+        'The value of a property option - either a string or a number.'
+      ),
+  })
+  .describe(
+    'A selectable option for select-type properties (service representation).'
+  );
+
+/**
+ * @summary Archive a status: tasks keep it, pickers stop offering it.
+ */
+export const ArchiveStatusOptionParams = zod.object({
+  option_id: zod.uuid().describe('Status option ID'),
+});
+
+export const ArchiveStatusOptionResponse = zod
+  .object({
+    archived: zod
+      .boolean()
+      .optional()
+      .describe(
+        'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+      ),
+    color: zod.string().nullable(),
+    created_at: zod.iso.datetime({ offset: true }),
+    display_order: zod.int(),
+    group: zod
+      .string()
+      .nullish()
+      .describe(
+        "The option's group; each property defines its values (Status: its\ncategory)."
+      ),
+    id: zod.uuid(),
+    owner: zod
+      .union([
+        zod.null(),
+        zod
+          .union([
+            zod
+              .object({
+                scope: zod.enum(['user']),
+                user_id: zod.string(),
+              })
+              .describe('User-scoped property.'),
+            zod
+              .object({
+                scope: zod.enum(['team']),
+                team_id: zod.uuid(),
+              })
+              .describe('Team-scoped property.'),
+            zod
+              .object({
+                database_id: zod.uuid(),
+                scope: zod.enum(['database']),
+              })
+              .describe(
+                'Database-scoped property: the definition is a column of one Macro\ndatabase and is invisible to the shared user/team property namespace.'
+              ),
+            zod
+              .object({
+                scope: zod.enum(['system']),
+              })
+              .describe(
+                'System-owned property (no user, team, or database owner).'
+              ),
+          ])
+          .describe(
+            'The user or team the option belongs to; `None` when it belongs to its\ndefinition (for Status, the system catalog).'
+          ),
+      ])
+      .optional(),
+    property_definition_id: zod.uuid(),
+    source_option_id: zod
+      .uuid()
+      .nullish()
+      .describe('The option this owned copy was made from.'),
+    updated_at: zod.iso.datetime({ offset: true }),
+    value: zod
+      .union([
+        zod
+          .object({
+            type: zod.enum(['string']),
+            value: zod
+              .string()
+              .describe('String value for SelectString properties'),
+          })
+          .describe('String value for SelectString properties'),
+        zod
+          .object({
+            type: zod.enum(['number']),
+            value: zod
+              .number()
+              .describe('Number value for SelectNumber properties'),
+          })
+          .describe('Number value for SelectNumber properties'),
+      ])
+      .describe(
+        'The value of a property option - either a string or a number.'
+      ),
+  })
+  .describe(
+    'A selectable option for select-type properties (service representation).'
+  );
+
+/**
  * @summary List the caller's tag sets: their personal set, plus their team's set when on a team.
 Pure read - a scope with no provisioned definition yet returns an empty set.
  */
@@ -2343,6 +2720,12 @@ export const ListTagsResponseItem = zod
     options: zod.array(
       zod
         .object({
+          archived: zod
+            .boolean()
+            .optional()
+            .describe(
+              'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+            ),
           color: zod.string().nullish(),
           displayOrder: zod.int(),
           group: zod
@@ -2546,6 +2929,12 @@ export const EnsureTagSetResponse = zod
     options: zod.array(
       zod
         .object({
+          archived: zod
+            .boolean()
+            .optional()
+            .describe(
+              'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+            ),
           color: zod.string().nullish(),
           displayOrder: zod.int(),
           group: zod
@@ -2651,6 +3040,12 @@ export const MergeTagBody = zod
 
 export const MergeTagResponse = zod
   .object({
+    archived: zod
+      .boolean()
+      .optional()
+      .describe(
+        'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+      ),
     color: zod.string().nullish(),
     displayOrder: zod.int(),
     group: zod
@@ -2748,6 +3143,12 @@ export const PromoteTagBody = zod
 
 export const PromoteTagResponse = zod
   .object({
+    archived: zod
+      .boolean()
+      .optional()
+      .describe(
+        'An archived option stays on the values that hold it but is no longer\noffered for new ones.'
+      ),
     color: zod.string().nullish(),
     displayOrder: zod.int(),
     group: zod

@@ -169,7 +169,6 @@ use soup_realtime_inbound::soup_consumer::SoupTopicConsumer;
 use sqlx::PgPool;
 use std::sync::Arc;
 use sync_service_client::SyncServiceClient;
-use system_properties_core::model::StatusOption;
 use system_properties_core::model::SystemPropertyKey;
 use system_properties_core::service::SystemPropertiesService as _;
 use system_properties_core::service::SystemPropertiesServiceImpl;
@@ -357,6 +356,14 @@ pub(crate) type TaskSettingsHandlerState =
         AuthorizationService,
     >;
 
+/// Standalone status catalog router with its own properties-domain service.
+pub(crate) type StatusOptionsHandlerState =
+    properties_inbound::status_options::StatusOptionsRouterState<
+        properties_outbound::status_options::PgStatusOptionsRepository,
+        feature_flags_outbound::FeatureFlagsClient,
+        AuthorizationService,
+    >;
+
 /// Type alias for the entity access service.
 pub(crate) type EntityAccessService = EntityAccessServiceImpl<PgAccessRepository>;
 
@@ -417,10 +424,9 @@ impl TaskPropertiesPort for TaskPropertiesAdapter {
     ) -> anyhow::Result<()> {
         use properties_core::PropertiesService as _;
 
-        let status_option = StatusOption::try_from(status).map_err(|e| anyhow::anyhow!(e))?;
         let option_id = self
             .properties
-            .catalog_status_option(access, source, status_option.uuid())
+            .catalog_status_option_by_name(access, source, status)
             .await?;
         let current = self
             .properties
@@ -1260,6 +1266,7 @@ pub(crate) struct ApiContext {
         Arc<databases_outbound::pg_entity_property_hydrator::PgEntityPropertyHydrator>,
     /// Authenticated task completion settings, independent of the generic properties service.
     pub task_settings_state: TaskSettingsHandlerState,
+    pub status_options_state: StatusOptionsHandlerState,
     /// Dependency storage shared by request-scoped loaders and realtime fanout.
     pub task_dependency_repository:
         properties_outbound::task_dependency_state::PgTaskDependencyStateRepository,

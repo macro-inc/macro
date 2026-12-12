@@ -8,6 +8,7 @@ import ChevronRightIcon from '@icon/system/regular/caret-right.svg';
 import CircleDashed from '@icon/system/regular/circle-dashed.svg';
 import { SYSTEM_PROPERTY_IDS } from '@property';
 import { PropertyValueIcon } from '@property/component/propertyValue';
+import { useTaskStatus } from '@property/hooks/useTaskStatus';
 import { cn, Layer } from '@ui';
 import { createMemo, Match, Switch } from 'solid-js';
 
@@ -48,7 +49,7 @@ export const TaskGroupHeader = (
     return tryMacroId(props.group.key);
   });
 
-  const statusTint = createMemo(() => {
+  const status = useTaskStatus(() => {
     const field = groupByField();
     if (
       field?.type !== 'property' ||
@@ -58,10 +59,9 @@ export const TaskGroupHeader = (
     }
 
     const optionId = props.group.value ?? props.group.key;
-    if (typeof optionId !== 'string') return;
-
-    return statusGroupHeaderTint(optionId);
+    return typeof optionId === 'string' ? optionId : undefined;
   });
+  const statusTint = createMemo(() => statusGroupHeaderTint(status()));
 
   return (
     <SoupSectionHeader
@@ -101,6 +101,7 @@ export const TaskGroupHeader = (
             <>
               <PropertyValueIcon
                 optionId={value()}
+                status={status()}
                 class="min-h-4 min-w-4 shrink-0"
               />
               <span class="truncate">{props.group.label}</span>

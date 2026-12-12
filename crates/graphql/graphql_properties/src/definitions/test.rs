@@ -30,6 +30,7 @@ fn in_progress(property_definition_id: Uuid) -> PropertyOption {
             team_id: Uuid::from_u128(3),
         }),
         source_option_id: Some(Uuid::from_u128(4)),
+        archived: false,
         created_at: now,
         updated_at: now,
     }

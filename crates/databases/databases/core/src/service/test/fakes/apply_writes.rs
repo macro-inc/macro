@@ -366,6 +366,7 @@ pub(super) fn apply_in_world(
                         group: None,
                         owner: None,
                         source_option_id: None,
+                        archived: false,
                         created_at: Utc::now(),
                         updated_at: Utc::now(),
                     });
@@ -805,6 +806,7 @@ fn store_definition(world: &mut World, database_id: DatabaseId, definition: &New
             group: None,
             owner: None,
             source_option_id: None,
+            archived: false,
             created_at: Utc::now(),
             updated_at: Utc::now(),
         })

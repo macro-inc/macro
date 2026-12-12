@@ -88,6 +88,7 @@ function option(
     group: null,
     owner: null,
     sourceOptionId: null,
+    archived: false,
     createdAt: EPOCH,
     updatedAt: EPOCH,
   };
