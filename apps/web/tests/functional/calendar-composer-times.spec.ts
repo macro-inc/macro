@@ -542,5 +542,21 @@ for (const phone of [false, true]) {
       await page.keyboard.press('Escape');
       await expect(session).toBeFocused();
     });
+
+    test('planned clock fields use the card value typography', async ({
+      page,
+    }) => {
+      if (!phone) await page.setViewportSize({ width: 1600, height: 900 });
+      await cards(page);
+      await page.evaluate(() => {
+        document.documentElement.dataset.themeLight = 'true';
+      });
+      await page.locator('.fc-event.calendar-task-session').first().click();
+      for (const name of ['Planned start time', 'Planned end time']) {
+        const input = page.getByRole(phone ? 'button' : 'combobox', { name });
+        await expect(input).toHaveCSS('font-size', phone ? '15px' : '14px');
+        if (!phone) await expect(input).toHaveCSS('font-weight', '400');
+      }
+    });
   });
 }

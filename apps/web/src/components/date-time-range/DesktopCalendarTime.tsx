@@ -215,7 +215,7 @@ export function DesktopCalendarTime(props: {
             variant="bare"
             size="field"
             class={cn(
-              'h-full w-full rounded-[inherit] text-[inherit]',
+              'h-full w-full rounded-[inherit] text-[length:inherit]',
               display().meridiem && 'pr-9'
             )}
             role="combobox"
