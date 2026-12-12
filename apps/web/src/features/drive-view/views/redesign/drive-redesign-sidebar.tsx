@@ -973,7 +973,7 @@ export function DriveRedesignSidebar(props: {
     <ViewSidebar.Root
       ref={root}
       reorderId="drive"
-      aria-label="Drive navigation"
+      aria-label={t('drive.driveNavigationLabel')}
     >
       <ViewSidebar.Header
         searchLabel={t('drive.searchFolders')}

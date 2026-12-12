@@ -155,14 +155,14 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
   };
 
   return (
-    <ViewSidebar.Root aria-label="Drive navigation">
+    <ViewSidebar.Root aria-label={t('drive.driveNavigationLabel')}>
       <ViewSidebar.Header>
         <ViewSidebar.Title>{t('drive.driveRoot')}</ViewSidebar.Title>
       </ViewSidebar.Header>
 
       <ViewSidebar.Content class="gap-3">
         {/* Primary Drive views */}
-        <ViewSidebar.Nav aria-label="Drive views">
+        <ViewSidebar.Nav aria-label={t('viewMenus.driveViews')}>
           <ViewSidebar.Item
             active={isTabActive('owned')}
             onClick={() => navigateTab('owned')}
@@ -250,7 +250,7 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
               <Button
                 variant="ghost"
                 size="icon-xs"
-                aria-label="Search folders"
+                aria-label={t('drive.searchFolders')}
                 onClick={(event) => {
                   event.stopPropagation();
                   folderSearch.toggle();
@@ -264,8 +264,8 @@ export function DriveRedesignMobileSidebar(props: { onNavigate?: () => void }) {
           <Show when={folderSearch.isOpen()}>
             <div class="px-2 pb-1.5">
               <SearchBar
-                label="Search folders"
-                placeholder="Filter folders"
+                label={t('drive.searchFolders')}
+                placeholder={t('drive.filterFolders')}
                 value={folderSearch.query()}
                 onValueChange={folderSearch.setQuery}
               />

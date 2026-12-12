@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { match } from 'ts-pattern';
 
 /** Shared with me's share-source filter: every share, or one kind. */
@@ -32,11 +33,13 @@ export function driveShareProvenanceLabel(
 ): string | undefined {
   switch (provenance?.kind) {
     case 'channel':
-      return provenance.channelName ? `#${provenance.channelName}` : 'Channel';
+      return provenance.channelName
+        ? `#${provenance.channelName}`
+        : t('drive.shareSourceChannel');
     case 'team':
-      return provenance.teamName ?? 'Team';
+      return provenance.teamName ?? t('drive.sharedBadgeTeamFallback');
     case 'dm':
-      return 'Direct message';
+      return t('drive.shareSourceDirectMessage');
     default:
       return undefined;
   }

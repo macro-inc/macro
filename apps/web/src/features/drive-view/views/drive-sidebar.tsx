@@ -49,7 +49,7 @@ function DriveDatabases(props: { onNavigate?: () => void }) {
           'max-h-[calc(10*var(--sidebar-row-height)+9*var(--sidebar-row-gap))] touch:max-h-[calc(10*2.75rem+9*var(--sidebar-row-gap))]'
       )}
     >
-      <ViewSidebar.Nav aria-label="Databases">
+      <ViewSidebar.Nav aria-label={t('drive.databases')}>
         <For each={sidebar.databases()}>
           {(database) => (
             <ViewSidebar.Item
@@ -71,14 +71,14 @@ function DriveDatabases(props: { onNavigate?: () => void }) {
       </ViewSidebar.Nav>
       <Show when={sidebar.databasesError()}>
         <div class="p-3 text-sm text-ink-muted">
-          Some databases couldn’t be loaded.
+          {t('drive.databasesLoadFailed')}
           <Button
             variant="ghost"
             onClick={() =>
               fireAndForget(sidebar.retryDatabases(), 'drive-view')
             }
           >
-            Try again
+            {t('drive.tryAgain')}
           </Button>
         </div>
       </Show>
@@ -158,18 +158,18 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
       <Show when={sidebar.favorites().length > 0}>
         <CollapsibleSection.Root
           sectionId="favorites"
-          sectionLabel="Favorites"
+          sectionLabel={t('drive.favorites')}
           open={state.value().favoritesOpen}
           onOpenChange={state.setFavoritesOpen}
         >
           <CollapsibleSection.Header>
             <CollapsibleSection.Trigger>
-              <span class="min-w-0 truncate">Favorites</span>
+              <span class="min-w-0 truncate">{t('drive.favorites')}</span>
               <CollapsibleSection.Indicator />
             </CollapsibleSection.Trigger>
           </CollapsibleSection.Header>
           <CollapsibleSection.Content>
-            <ViewSidebar.Nav aria-label="Favorite files and folders">
+            <ViewSidebar.Nav aria-label={t('drive.favoritesNavLabel')}>
               <For each={sidebar.favorites()}>
                 {(favorite) => (
                   <DriveFavorite
@@ -185,13 +185,13 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
       <Show when={sidebar.databases().length > 0 || sidebar.databasesError()}>
         <CollapsibleSection.Root
           sectionId="databases"
-          sectionLabel="Databases"
+          sectionLabel={t('drive.databases')}
           open={state.value().databasesOpen}
           onOpenChange={state.setDatabasesOpen}
         >
           <CollapsibleSection.Header>
             <CollapsibleSection.Trigger>
-              <span class="min-w-0 truncate">Databases</span>
+              <span class="min-w-0 truncate">{t('drive.databases')}</span>
               <CollapsibleSection.Indicator />
             </CollapsibleSection.Trigger>
           </CollapsibleSection.Header>
@@ -202,17 +202,17 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
       </Show>
       <CollapsibleSection.Root
         sectionId="folders"
-        sectionLabel="Folders"
+        sectionLabel={t('drive.folders')}
         open={state.value().rootOpen}
         onOpenChange={state.setRootOpen}
       >
         <CollapsibleSection.Header>
           <CollapsibleSection.Trigger class="flex-1">
-            <span class="min-w-0 truncate">Folders</span>
+            <span class="min-w-0 truncate">{t('drive.folders')}</span>
             <CollapsibleSection.Indicator />
           </CollapsibleSection.Trigger>
           <CollapsibleSection.Action
-            aria-label="Search folders"
+            aria-label={t('drive.searchFolders')}
             onClick={() => {
               const open = !searchingFolders();
 
@@ -228,14 +228,14 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
         <CollapsibleSection.Content>
           <Show when={searchingFolders()}>
             <SearchBar
-              label="Search folders"
-              placeholder="Search folders"
+              label={t('drive.searchFolders')}
+              placeholder={t('drive.searchFolders')}
               value={folderSearch()}
               onValueChange={setFolderSearch}
               class="mb-2"
             />
           </Show>
-          <ViewSidebar.Nav aria-label="Folders">
+          <ViewSidebar.Nav aria-label={t('drive.folders')}>
             <DriveLocationMenu location={{ kind: 'folder', id: null }}>
               <div
                 ref={(element) => rootDropTarget?.ref(element)}
@@ -252,7 +252,7 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
                   <ViewSidebar.Icon>
                     <FolderIcon class="size-4" />
                   </ViewSidebar.Icon>
-                  <span>Drive</span>
+                  <span>{t('drive.driveRoot')}</span>
                 </ViewSidebar.Item>
               </div>
             </DriveLocationMenu>
@@ -271,14 +271,14 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
                   when={!sidebar.foldersError()}
                   fallback={
                     <div class="p-3 text-sm text-ink-muted">
-                      Folders couldn’t be loaded.
+                      {t('drive.foldersLoadFailed')}
                       <Button
                         variant="ghost"
                         onClick={() =>
                           fireAndForget(sidebar.retryFolders(), 'drive-view')
                         }
                       >
-                        Try again
+                        {t('drive.tryAgain')}
                       </Button>
                     </div>
                   }
@@ -296,8 +296,8 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
                   <Show when={filteredTree().length === 0}>
                     <p class="px-3 py-2 text-sm text-ink-extra-muted">
                       {folderSearch()
-                        ? 'No matching folders'
-                        : 'No folders yet'}
+                        ? t('drive.folderSearchEmptyTitle')
+                        : t('drive.folderSearchNoFoldersTitle')}
                     </p>
                   </Show>
                 </Show>
@@ -320,14 +320,22 @@ function DriveImportPromotion() {
       alternatives={[
         {
           icon: UploadIcon,
-          label: 'Upload files',
-          description: 'Choose files from this computer.',
+          get label() {
+            return t('drive.uploadFiles');
+          },
+          get description() {
+            return t('drive.uploadFilesDescription');
+          },
           onSelect: actions.uploadFiles,
         },
         {
           icon: FolderIcon,
-          label: 'Upload a folder',
-          description: 'Bring over a folder and everything in it.',
+          get label() {
+            return t('drive.uploadAFolder');
+          },
+          get description() {
+            return t('drive.uploadFolderDescription');
+          },
           onSelect: actions.uploadFolder,
         },
       ]}
@@ -373,11 +381,14 @@ export function DriveSidebar() {
     });
   }
   return (
-    <ViewSidebar.Root reorderId="drive" aria-label="Drive navigation">
+    <ViewSidebar.Root
+      reorderId="drive"
+      aria-label={t('drive.driveNavigationLabel')}
+    >
       <ViewSidebar.Header>
         <div class="flex min-w-0 items-center gap-1">
           <ViewSidebar.CloseButton />
-          <ViewSidebar.Title>Drive</ViewSidebar.Title>
+          <ViewSidebar.Title>{t('drive.driveRoot')}</ViewSidebar.Title>
         </div>
       </ViewSidebar.Header>
       <ViewSidebar.Primary>

@@ -1,6 +1,10 @@
 import { t } from '@app/lib/i18n';
 import { isMarkdownWide } from '@block-md/wide-mode';
 import type { BlockName } from '@core/block';
+import {
+  type FileDisplayKind,
+  fileLoadingLabel,
+} from '@core/component/file-display-copy';
 import { Skeleton } from '@ui/components/Skeleton';
 import { For, type JSX } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -60,9 +64,9 @@ function FileSummary() {
 /** A file detail's body while its document loads, in the shape of its viewer. */
 export function FileDetailSkeleton(props: {
   entityType: BlockName;
-  label: string;
+  kind: FileDisplayKind;
 }): JSX.Element {
-  const label = () => `Loading ${props.label}`;
+  const label = () => fileLoadingLabel(props.kind);
   return match(props.entityType)
     .with('md', () => (
       <Skeleton.DocPage label={label()} wide={isMarkdownWide()} />

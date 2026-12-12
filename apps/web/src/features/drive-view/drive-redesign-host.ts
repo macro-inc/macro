@@ -55,7 +55,10 @@ import type {
   UndoableEntityType,
 } from './core/drive-undo';
 import { isDescendantFolder } from './core/folder-tree';
-import { driveCreateDestinationLabel } from './core/location-label';
+import {
+  driveCreateDestinationLabel,
+  driveFolderName,
+} from './core/location-label';
 import type { DriveOptimisticFoldersController } from './primitives/drive-optimistic-folders';
 import {
   createDriveUndoManager,
@@ -407,7 +410,7 @@ export function createDriveRedesignHost(options: {
   };
 
   const openCreateFolderWithFiles = (parentId: string | null) => {
-    const destination = driveCreateDestinationLabel(
+    const destination = driveFolderName(
       parentId ?? undefined,
       options.folders()
     );
@@ -803,7 +806,7 @@ export function createDriveRedesignHost(options: {
     runCreateAction(blockName as CreatableName, {
       projectId: activeFolderId,
       source: 'drive',
-      destination,
+      destination: driveFolderName(activeFolderId, options.folders()),
       openCreated: (created) => {
         // Databases and forms start at root on creation; automatically move
         // them into the open folder so "New -> Database/Form" works everywhere.

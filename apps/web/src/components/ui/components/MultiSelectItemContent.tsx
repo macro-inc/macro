@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { JSX } from 'solid-js';
 import { Button } from './Button';
 import { InlineCheckbox } from './Checkbox';
@@ -30,8 +31,8 @@ export function MultiSelectItemContent(props: {
         aria-label={
           props.onlyAriaLabel ??
           (props.onlyLabel === 'All'
-            ? 'Select all'
-            : `Select only ${props.label}`)
+            ? t('common.selectAll')
+            : t('common.selectOnlyNamed', { name: props.label }))
         }
         class="absolute right-1 top-1/2 -translate-y-1/2 opacity-0 pointer-events-none not-touch:group-hover:opacity-100 not-touch:group-hover:pointer-events-auto group-data-highlighted:opacity-100 group-data-highlighted:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto touch:opacity-100 touch:pointer-events-auto"
         onPointerDown={(event) => {

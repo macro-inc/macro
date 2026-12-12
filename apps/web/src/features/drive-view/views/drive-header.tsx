@@ -7,6 +7,7 @@ import {
   ListHeaderSearch,
 } from '@app/components/view-shell/ListHeader';
 import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
+import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -46,7 +47,7 @@ export function DriveHeader() {
     scopeId: panel.splitHotkeyScope,
     enabled: () => panel.isPanelActive() && !isTouchDevice(),
     search: {
-      description: 'Search Drive',
+      description: () => t('drive.searchDrivePlaceholder'),
 
       condition: () => !state.projectId(),
 
@@ -62,12 +63,14 @@ export function DriveHeader() {
     <Show when={!isTouchDevice()}>
       <ListHeader
         actionsRef={setActions}
-        title={<DriveBreadcrumbsOutlet aria-label="Drive location" />}
+        title={
+          <DriveBreadcrumbsOutlet aria-label={t('drive.driveLocationLabel')} />
+        }
       >
         {/* Wrappers the header's row keeps, so hiding a group never adds or removes a child. */}
         <div class={cn('contents', collapsed('filters') && 'hidden')}>
           <Show when={state.value().location.kind === 'tab'}>
-            <HeaderActionGroup label="File filters" size="md">
+            <HeaderActionGroup label={t('drive.fileFiltersLabel')} size="md">
               <Suspense fallback={<ViewSkeleton.Control control={1} />}>
                 <DriveFilterMenu grouped hidden={collapsed('filters')} />
               </Suspense>
@@ -76,11 +79,14 @@ export function DriveHeader() {
         </div>
         <div class={cn('contents', collapsed('viewOptions') && 'hidden')}>
           <Show when={!isRecent()}>
-            <HeaderActionGroup label="File view options" size="md">
+            <HeaderActionGroup
+              label={t('drive.fileViewOptionsLabel')}
+              size="md"
+            >
               <ListSortDropdown
                 grouped
                 size="icon-md"
-                label="Sort files"
+                label={t('drive.sortBy')}
                 value={state.value().sort}
                 onChange={state.setSort}
                 options={DRIVE_SORT_OPTIONS}
@@ -91,8 +97,8 @@ export function DriveHeader() {
         <DriveCreateMenu presentation="toolbar" />
         <Show when={!state.projectId()}>
           <ListHeaderSearch
-            label="Search Drive"
-            placeholder="Search files"
+            label={t('drive.searchDrivePlaceholder')}
+            placeholder={t('drive.searchFilesPlaceholder')}
             value={state.value().search}
             focusResults={() => panel.panelRef()?.focus()}
             onValueChange={state.setSearch}

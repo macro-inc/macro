@@ -5,7 +5,7 @@ import type { ValidHotkey } from '@core/hotkey/types';
 import { onCleanup } from 'solid-js';
 
 export type ViewControlHotkeyAction = {
-  description: string;
+  description: string | (() => string);
   run: () => boolean | void;
   condition?: () => boolean;
 };

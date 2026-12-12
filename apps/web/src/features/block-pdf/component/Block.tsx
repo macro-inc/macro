@@ -49,7 +49,7 @@ export default function BlockPdf() {
 
   return (
     <DocumentBlockContainer
-      fileLabel="PDF"
+      fileKind="pdf"
       offersDownload
       loadingFallback={<PdfSkeleton />}
     >

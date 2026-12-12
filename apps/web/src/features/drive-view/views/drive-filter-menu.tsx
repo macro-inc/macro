@@ -2,6 +2,7 @@ import {
   ListFilterDropdown,
   useViewControlHotkeys,
 } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { createSignal } from 'solid-js';
 import { useDriveFilters } from '../filters/use-drive-filters';
@@ -23,7 +24,7 @@ export function DriveFilterMenu(props: DriveFilterMenuProps = {}) {
     scopeId: panel.splitHotkeyScope,
     enabled: panel.isPanelActive,
     filter: {
-      description: 'Filter files',
+      description: () => t('drive.filterFiles'),
 
       condition: () => !props.hidden,
 
@@ -39,7 +40,7 @@ export function DriveFilterMenu(props: DriveFilterMenuProps = {}) {
     <ListFilterDropdown
       grouped={props.grouped}
       size={filters.activeCount() ? 'md' : 'icon-md'}
-      label="Filter files"
+      label={t('drive.filterFiles')}
       activeCount={filters.activeCount()}
       open={open()}
       onOpenChange={setOpen}

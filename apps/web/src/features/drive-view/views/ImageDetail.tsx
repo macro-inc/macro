@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { ImageContent } from '@block-image/component/ImageContent';
 import { createFileDownload } from '@core/util/createFileDownload';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -46,7 +47,7 @@ export function ImageDetailDocument(props: {
       })}
       <ImageContent
         file={props.data.file}
-        alt={props.data.documentMetadata.documentName || 'Image'}
+        alt={props.data.documentMetadata.documentName || t('drive.kindImage')}
       />
     </FileDetailLayout>
   );
@@ -61,7 +62,7 @@ export function ImageDetail(props: {
       recover={invalidateDocumentLoadBundle}
       documentId={props.documentId}
       entityType="image"
-      label="image"
+      kind="image"
       load={loadImageDocument}
     >
       {(data) => (

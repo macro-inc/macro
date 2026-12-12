@@ -20,7 +20,7 @@ export function TaskDetailBodyState(props: {
   actionLabel?: string;
   onAction?: () => void;
 }) {
-  return <MarkdownDetailBodyState entityLabel="task" {...props} />;
+  return <MarkdownDetailBodyState kind="task" {...props} />;
 }
 
 /** Renders one task document without owning view navigation or breadcrumbs. */

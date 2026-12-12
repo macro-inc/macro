@@ -84,7 +84,7 @@ function Root(props: MobileFilterDrawerProps) {
       <MobileDrawer.Trigger
         ref={setTrigger}
         as={Button}
-        aria-label={props.triggerLabel ?? 'Open filters'}
+        aria-label={props.triggerLabel ?? t('viewMenus.openFilters')}
         variant={props.inline ? 'secondary' : 'ghost'}
         finish={props.inline ? undefined : 'island'}
         size={props.activeCount > 0 ? 'md' : 'icon-md'}
@@ -101,19 +101,19 @@ function Root(props: MobileFilterDrawerProps) {
       <MobileDrawer.Portal>
         <MobileDrawer.Overlay />
         <MobileDrawer.Content
-          aria-label={props.label ?? 'Filters'}
+          aria-label={props.label ?? t('viewMenus.filters')}
           class="h-[80vh]"
         >
           <MobileDrawer.Handle class="pb-1" />
           <div class="flex shrink-0 items-center justify-between gap-3 px-6 pb-3">
             <h2 class="truncate text-lg font-semibold text-ink">
-              {props.label ?? 'Filters'}
+              {props.label ?? t('viewMenus.filters')}
             </h2>
             <MobileDrawer.Close
               as={Button}
               variant="ghost"
               size="icon-sm"
-              aria-label="Close filters"
+              aria-label={t('viewMenus.closeFilters')}
               class="shrink-0 rounded-full bg-ink/6"
             >
               <XIcon class="size-4" />
@@ -183,7 +183,7 @@ function Footer(
               class="min-h-10 px-4 text-failure-ink not-touch:not-disabled:hover:text-failure-ink"
               onClick={() => props.onClear()}
             >
-              {props.clearLabel ?? 'Clear all'}
+              {props.clearLabel ?? t('viewMenus.clearAll')}
             </Button>
           </Show>
           <div class="ml-auto flex flex-wrap items-center justify-end gap-2">

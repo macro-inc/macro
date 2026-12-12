@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { exportAndroidFileWithProgress } from '@core/mobile/exportAndroidFileWithProgress';
 import { exportIosFile, hasIosFileExport } from '@core/mobile/iosFiles';
@@ -158,9 +159,9 @@ export function createFileDownload(
         }
         // A browser shows its own download; the apps show nothing else.
         if (action === 'save' && (isPlatform('android') || nativeIos)) {
-          toast.success('File saved');
+          toast.success(t('common.fileSaved'));
         } else if (action === 'save' && isPlatform('desktop')) {
-          toast.success('Download started');
+          toast.success(t('common.downloadStarted'));
         }
         finishTrace('handed_off');
         cancel();
@@ -181,9 +182,11 @@ export function createFileDownload(
       if (canceled) return;
       Telemetry.error(error, { surface: 'file-download' });
       toast.failure(
-        action === 'share' ? 'Unable to share file' : 'Unable to download file',
+        action === 'share'
+          ? t('common.shareFileFailed')
+          : t('entityActions.downloadFailed'),
         {
-          subtext: 'Please try again.',
+          subtext: t('common.pleaseTryAgain'),
         }
       );
     } finally {
@@ -210,16 +213,20 @@ export function createFileDownload(
       if (!canShare()) {
         setPhase('error');
         finishTrace('unsupported');
-        toast.failure('This device can’t share this file');
+        toast.failure(t('common.cannotShareFile'));
         return;
       }
       if (!navigator.userActivation?.isActive) {
-        const title =
+        const readyTitle = () =>
           nextAction === 'share'
-            ? 'File ready — tap Share'
-            : 'File ready — tap Save file';
+            ? t('common.fileReadyTapShare')
+            : t('common.fileReadyTapSave');
         if (!options?.readyNotice) {
-          toast.custom({ title });
+          toast.custom({
+            get title() {
+              return readyTitle();
+            },
+          });
           return;
         }
         const { onClosed } = options.readyNotice;
@@ -234,10 +241,16 @@ export function createFileDownload(
         };
         const notice = toast.custom(
           {
-            title,
+            get title() {
+              return readyTitle();
+            },
             actions: [
               {
-                label: nextAction === 'share' ? 'Share' : 'Save file',
+                get label() {
+                  return nextAction === 'share'
+                    ? t('entityActions.share')
+                    : t('common.saveFile');
+                },
                 // Start the share call synchronously inside the tap's user
                 // activation, then dismiss the notice without tearing down the
                 // controller while the OS share sheet is open.
@@ -342,8 +355,8 @@ export function createFileDownload(
       if (result.isErr()) {
         setPhase('error');
         finishTrace('failed', result.error);
-        toast.failure('Unable to download file', {
-          subtext: 'Try again. The file may no longer be available.',
+        toast.failure(t('entityActions.downloadFailed'), {
+          subtext: t('entityActions.downloadFailedTryAgain'),
         });
         return;
       }
@@ -362,8 +375,8 @@ export function createFileDownload(
       setPhase('error');
       finishTrace('failed', error);
       Telemetry.error(error, { surface: 'file-download' });
-      toast.failure('Unable to download file', {
-        subtext: 'Try again. The file may no longer be available.',
+      toast.failure(t('entityActions.downloadFailed'), {
+        subtext: t('entityActions.downloadFailedTryAgain'),
       });
     }
   };

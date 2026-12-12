@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { SplitHeaderContextMenu } from '@components/app/split-layout/components/SplitHeaderContextMenu';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
@@ -448,7 +449,11 @@ function TreeItem(props: {
         <span class="absolute right-(--sidebar-action-inset) top-1/2 flex -translate-y-1/2">
           <Control
             class="rounded-md"
-            aria-label={`${props.expanded ? 'Collapse' : 'Expand'} ${props.label}`}
+            aria-label={
+              props.expanded
+                ? t('common.collapseNamed', { name: props.label })
+                : t('common.expandNamed', { name: props.label })
+            }
             aria-expanded={props.expanded}
             onClick={props.onToggle}
           >

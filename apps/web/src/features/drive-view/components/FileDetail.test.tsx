@@ -215,7 +215,7 @@ function mount(
       <FileDetailLoadGate
         documentId={documentId()}
         entityType="md"
-        label="document"
+        kind="document"
         load={load}
         recover={invalidateBundle}
         dispose={(data) => data.source?.cleanup()}
@@ -644,7 +644,7 @@ function mountWithHeader(
         <FileDetailLoadGate
           documentId="private-document"
           entityType="pdf"
-          label="document"
+          kind="document"
           load={load}
           recover={invalidateBundle}
         >
@@ -689,7 +689,7 @@ it('keeps its host’s header from a file view nested in the loaded file', async
       <FileDetailLoadGate
         documentId="nested-document"
         entityType="pdf"
-        label="document"
+        kind="document"
         load={() =>
           Promise.reject(
             new ThrownResultError([
@@ -729,7 +729,7 @@ it('records a render error on telemetry instead of showing it', async () => {
       <FileDetailLoadGate
         documentId="image-document"
         entityType="image"
-        label="image"
+        kind="image"
         recover={invalidateBundle}
         load={async () => ({ userAccessLevel: 'view' })}
       >
@@ -784,7 +784,7 @@ it('holds the view flow while the shared document resource loads', async () => {
           recover={invalidateBundle}
           documentId="document"
           entityType="md"
-          label="document"
+          kind="document"
           load={() => pending.promise}
         >
           {() => {

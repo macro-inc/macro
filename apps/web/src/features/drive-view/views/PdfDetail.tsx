@@ -1,4 +1,5 @@
 import { AskMacroButton } from '@app/features/chat/ChatWithAgentButton';
+import { t } from '@app/lib/i18n';
 import {
   PdfDocument,
   PdfDocumentContent,
@@ -74,12 +75,14 @@ function PdfDetailContent(props: {
       });
     } catch (error) {
       Telemetry.error(error, { surface: 'pdf-file-actions' });
-      toast.failure('Unable to download file');
+      toast.failure(t('entityActions.downloadFailed'));
     }
   };
   const operations: FileOperation[] = [
     {
-      label: 'Print',
+      get label() {
+        return t('entityActions.print');
+      },
       icon: Printer,
       action: () => {
         fireAndForget(
@@ -93,7 +96,9 @@ function PdfDetailContent(props: {
     },
     {
       group: 'file',
-      label: 'Download',
+      get label() {
+        return t('entityActions.download');
+      },
       icon: DownloadIcon,
       action: () => {
         fireAndForget(download(), 'pdf-file-actions');
@@ -103,7 +108,9 @@ function PdfDetailContent(props: {
       ? [
           {
             group: 'file' as const,
-            label: 'Download DOCX',
+            get label() {
+              return t('entityActions.downloadAsDocx');
+            },
             icon: DownloadIcon,
             action: () => {
               fireAndForget(
@@ -168,7 +175,7 @@ export function PdfDetailDocument(props: {
       userAccessLevel={props.data.userAccessLevel}
     >
       <SidePanel.HeaderActions>
-        <HeaderActionGroup label="Actions">
+        <HeaderActionGroup label={t('drive.fileActionsLabel')}>
           <AskMacroButton
             grouped
             entity={{
@@ -217,7 +224,7 @@ export function PdfDetail(props: {
       recover={invalidateDocumentLoadBundle}
       documentId={props.documentId}
       entityType="pdf"
-      label="PDF"
+      kind="pdf"
       offersDownload
       load={loadPdfDocument}
       recordsOpen={props.recordsOpen}

@@ -9,7 +9,7 @@ import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import { Skeleton } from '@ui/components/Skeleton';
-import { onMount, Suspense } from 'solid-js';
+import { createEffect, Suspense } from 'solid-js';
 import type { FolderDraft, FolderSubmission } from './core/folder-composer';
 import { createFolderCommands } from './queries/folder-creation';
 import { CreateFolder } from './views/create-folder';
@@ -74,7 +74,7 @@ export function FolderComposeView(props: FolderComposeProps) {
     parentId: props.parentId,
     source: props.source,
   });
-  onMount(() => panel.handle.setDisplayName('New folder'));
+  createEffect(() => panel.handle.setDisplayName(t('drive.newFolderInline')));
   const close = () => panel.handle.close();
   return (
     <SplitPanel.Root class="bg-transparent">
@@ -85,7 +85,9 @@ export function FolderComposeView(props: FolderComposeProps) {
             showUploads={!isTouchDevice()}
             destination={
               props.destination ??
-              (props.parentId ? 'Selected folder' : 'Drive')
+              (props.parentId
+                ? t('drive.selectedFolder')
+                : t('drive.driveRoot'))
             }
             initialDraft={props.initialDraft}
             onClose={close}
@@ -127,7 +129,7 @@ export function FolderComposeView(props: FolderComposeProps) {
 function FolderComposerSkeleton() {
   return (
     <Skeleton.Root
-      label="Loading new folder"
+      label={t('drive.loadingNewFolder')}
       class="flex h-full min-h-0 flex-col gap-4 p-4"
     >
       <Skeleton.Box radius="full" class="size-8 self-end" />

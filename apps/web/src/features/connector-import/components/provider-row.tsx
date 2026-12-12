@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import CheckCircleIcon from '@icon/system/regular/check-circle.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { Button } from '@ui';
@@ -44,7 +45,7 @@ export function ProviderRow(props: {
             <CheckCircleIcon
               aria-hidden={false}
               class="size-3.5 text-success"
-              aria-label="Connected"
+              aria-label={t('connectorImport.connected')}
             />
           </Show>
         </span>
@@ -64,10 +65,14 @@ export function ProviderRow(props: {
                 props.state === 'unknown' ||
                 props.state === 'connecting'
               }
-              aria-label={`Connect ${props.provider.name}`}
+              aria-label={t('connectorImport.connectNamed', {
+                name: props.provider.name,
+              })}
               onClick={() => props.onConnect()}
             >
-              {props.state === 'connecting' ? 'Connecting…' : 'Connect'}
+              {props.state === 'connecting'
+                ? t('connectorImport.connecting')
+                : t('connectorImport.connect')}
             </Button>
           </Show>
         }
@@ -76,14 +81,16 @@ export function ProviderRow(props: {
           variant="primary"
           size="sm"
           disabled={props.disabled}
-          aria-label={`Import from ${props.provider.name}`}
+          aria-label={t('connectorImport.importFromNamed', {
+            name: props.provider.name,
+          })}
           onClick={() => props.onImport()}
         >
           <SparkleIcon
             class="size-3 touch:size-6 shrink-0 pointer-events-none"
             aria-hidden="true"
           />
-          Import
+          {t('connectorImport.import')}
         </Button>
       </Show>
     </li>

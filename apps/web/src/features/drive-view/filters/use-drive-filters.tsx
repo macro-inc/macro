@@ -35,22 +35,6 @@ export type DriveFilterGroupId =
   | 'tags'
   | 'scope';
 
-const LEGACY_TYPE_FILTER_OPTIONS = [
-  { id: 'database', label: 'Database', type: 'database' },
-  { id: 'form', label: 'Form', type: 'form' },
-  { id: 'doc-markdown', label: 'Markdown', type: 'md' },
-  { id: 'doc-canvas', label: 'Canvas', type: 'canvas' },
-  { id: 'doc-spreadsheet', label: 'Spreadsheet', type: 'spreadsheet' },
-  { id: 'file-code', label: 'Code', type: 'code' },
-  { id: 'file-image', label: 'Images', type: 'image' },
-  { id: 'file-pdf', label: 'PDFs', type: 'pdf' },
-  { id: 'file-docx', label: 'DOCX', type: 'write' },
-  { id: 'file-video', label: 'Videos', type: 'video' },
-  { id: 'doc-snippet', label: 'Snippets', type: 'snippet' },
-  { id: 'doc-skill', label: 'Skills', type: 'skill' },
-  { id: 'file-other', label: 'Other', type: 'files' },
-] as const;
-
 export function driveTypeFilterOptions(includeProjects = false) {
   return [
     ...(includeProjects
@@ -254,12 +238,17 @@ export function useDriveFilters() {
     if (!isRedesign()) {
       if (!isRecent()) {
         const tags = tagGroup();
-        if (tags.options.length > 0) groups.push(tags);
+        if (tags.options.length > 0)
+          groups.push({
+            ...tags,
+            label: t('drive.filterTagsLabel'),
+            searchPlaceholder: t('drive.filterTagsSearchPlaceholder'),
+          });
 
         groups.push({
           id: 'type',
-          label: 'Type',
-          options: LEGACY_TYPE_FILTER_OPTIONS.map((option) => ({
+          label: t('drive.filterTypeLabel'),
+          options: driveTypeFilterOptions().map((option) => ({
             id: option.id,
             label: option.label,
             icon: () => <EntityIcon targetType={option.type} size="xs" />,
@@ -269,8 +258,8 @@ export function useDriveFilters() {
         if (showLegacyCreators()) {
           groups.push({
             id: 'created-by',
-            label: 'Created by',
-            searchPlaceholder: 'Search creators...',
+            label: t('drive.filterCreatedByLabel'),
+            searchPlaceholder: t('drive.filterCreatorsSearchPlaceholder'),
             options: [],
             createSource: useContactFilterOptions,
           });
@@ -279,13 +268,13 @@ export function useDriveFilters() {
 
       groups.push({
         id: 'scope',
-        label: 'Files',
+        label: t('drive.filterFilesLabel'),
         selectionMode: 'single',
         defaultOptionId: 'default',
         options: [
-          { id: 'default', label: 'Default' },
-          { id: 'all', label: 'All files' },
-          { id: 'attachments', label: 'Email attachments' },
+          { id: 'default', label: t('drive.filterScopeDefault') },
+          { id: 'all', label: t('drive.filterScopeAll') },
+          { id: 'attachments', label: t('drive.filterScopeAttachments') },
         ],
       });
 

@@ -12,6 +12,7 @@ import {
   entityDetailTarget,
 } from '@app/components/entity-detail/entity-detail-target';
 import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { useSplitRouter } from '@app/lib/split-router';
 import { MarkdownDetailBreadcrumbItem } from '@block-md/component/MarkdownDetailBreadcrumbItem';
 import { parkedDocumentPages } from '@block-md/leave-deleted-markdown-block';
@@ -111,8 +112,8 @@ function DriveDetailTopBar() {
     <ViewShell.TopBar class="touch:flex">
       <ViewShell.TopBarTitle>
         <DriveBreadcrumbsOutlet
-          aria-label="File location"
-          fallback={<Skeleton.Breadcrumb label="Loading location" />}
+          aria-label={t('drive.fileLocationLabel')}
+          fallback={<Skeleton.Breadcrumb label={t('drive.loadingLocation')} />}
         />
       </ViewShell.TopBarTitle>
       <ViewShell.TopBarActions>
@@ -208,7 +209,7 @@ function StackEntityDetail(props: {
           previewHeaderLeading={
             <Show when={hasBlockHeader(props.entry.data) && props.order > 0}>
               <DriveBreadcrumbsOutlet
-                aria-label="File location"
+                aria-label={t('drive.fileLocationLabel')}
                 class="max-w-[min(40vw,24rem)] overflow-hidden"
               >
                 <ViewBreadcrumbs.Separator />

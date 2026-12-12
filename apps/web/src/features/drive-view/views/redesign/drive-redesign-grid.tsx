@@ -1002,7 +1002,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
       <div
         ref={setContainerRef}
         role="grid"
-        aria-label="Drive files"
+        aria-label={t('drive.driveFilesLabel')}
         aria-multiselectable="true"
         tabIndex={0}
         class="relative flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"

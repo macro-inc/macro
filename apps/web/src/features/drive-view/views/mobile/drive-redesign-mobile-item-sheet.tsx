@@ -367,7 +367,7 @@ export function DriveRedesignMobileItemSheet(props: {
                                 class="size-5 shrink-0 text-ink-muted"
                                 aria-hidden="true"
                               />
-                              <span>Copy link</span>
+                              <span>{t('drive.copyLink')}</span>
                             </MobileDrawer.Item>
                           </MobileDrawer.Section>
 
@@ -440,7 +440,7 @@ export function DriveRedesignMobileItemSheet(props: {
                             disabled={isSaving()}
                             onClick={cancelRename}
                           >
-                            Cancel
+                            {t('common.cancel')}
                           </Button>
                           <Button
                             variant="primary"
@@ -448,7 +448,7 @@ export function DriveRedesignMobileItemSheet(props: {
                             disabled={isSaving() || !draftName().trim()}
                             onClick={commitRename}
                           >
-                            Save
+                            {t('drive.save')}
                           </Button>
                         </div>
                       </div>

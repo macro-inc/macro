@@ -10,6 +10,7 @@ import {
 import { ViewTour } from '@app/features/tours/ViewTour';
 import type { TutorialId } from '@app/features/video-tutorials';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitLayout } from '@components/app/split-layout/layout';
@@ -47,9 +48,9 @@ import {
   createSignal,
   on,
   onCleanup,
-  onMount,
   Show,
   Suspense,
+  untrack,
 } from 'solid-js';
 import { DriveProvider } from './context/drive-context';
 import { DriveRedesignProvider } from './context/drive-redesign-context';
@@ -60,7 +61,7 @@ import {
 } from './core/drive-items';
 import { DRIVE_SHARE_SOURCE_FACET_ID } from './core/drive-share-provenance';
 import { filterBackingFolders } from './core/folder-tree';
-import { driveLocationKey, driveLocationLabel } from './core/location-label';
+import { driveLocationKey } from './core/location-label';
 import {
   DriveDetailNavigationProvider,
   useDriveDetailNavigation,
@@ -333,17 +334,20 @@ function DriveComposition(props: { route: DriveRouteState }) {
           },
           { replace: true }
         );
-        toast.alert('Folder unavailable', {
-          subtext: 'It may have moved, been deleted, or no longer be shared.',
+        toast.alert(t('drive.folderUnavailable'), {
+          subtext: t('drive.folderUnavailableDescription'),
         });
       }
     )
   );
 
   onCleanup(
-    panel.handle.registerEntryStateCaptor('drive.returnLabel', () =>
-      driveLocationLabel(view.value().location, sidebar.folders())
-    )
+    panel.handle.registerEntryStateCaptor('drive.returnFolderName', () => {
+      const location = view.value().location;
+      if (location.kind !== 'folder') return undefined;
+      return sidebar.folders().find((folder) => folder.id === location.id)
+        ?.name;
+    })
   );
   onCleanup(
     panel.handle.registerEntryStateCaptor('drive.listState', list.snapshot)
@@ -368,7 +372,17 @@ function DriveComposition(props: { route: DriveRouteState }) {
       },
     });
   });
-  onMount(() => panel.handle.setDisplayName('Drive'));
+  // A file opened inside Drive names the split; a language change renames it
+  // only while it still shows Drive's own label.
+  let driveName: string | undefined;
+  createEffect(() => {
+    const name = t('nav.drive');
+    const shown = untrack(() => panel.handle.displayName());
+    if (driveName === undefined || shown === driveName) {
+      panel.handle.setDisplayName(name);
+    }
+    driveName = name;
+  });
 
   // If the redesign flag is explicitly off (e.g. rollback or shared bookmark),
   // rewrite dedicated /drive/starred or /drive/trash URLs to My Files while

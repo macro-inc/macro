@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   driveCreateDestinationLabel,
+  driveFolderName,
   driveLocationLabel,
 } from './location-label';
 
@@ -37,5 +38,9 @@ describe('drive location labels', () => {
     );
     expect(driveCreateDestinationLabel(undefined, folders)).toBe('Drive');
     expect(driveCreateDestinationLabel('f1', folders)).toBe('Product');
+    expect(driveCreateDestinationLabel('missing', folders)).toBe('Folder');
+    expect(driveFolderName('f1', folders)).toBe('Product');
+    expect(driveFolderName(undefined, folders)).toBeUndefined();
+    expect(driveFolderName('missing', folders)).toBeUndefined();
   });
 });

@@ -2,6 +2,7 @@ import {
   ChatWithAgentIcon,
   openChatWithAgent,
 } from '@app/features/chat/ChatWithAgentButton';
+import { t } from '@app/lib/i18n';
 import type { BlockTool } from '@components/app/block-tool';
 import { FileDownloadHeader } from '@components/app/FileDownloadHeader';
 import { SidePanel } from '@components/app/side-panel';
@@ -78,7 +79,7 @@ export function FileSplitHeader(props: {
     liveName() ??
     props.documentMetadata.documentName ??
     props.fallbackName ??
-    'Untitled';
+    t('common.untitled');
   const permissions = () => getPermissions(props.userAccessLevel);
   const canEdit = () => hasPermissions(permissions(), Permissions.CAN_EDIT);
   const targetType = () =>
@@ -119,13 +120,13 @@ export function FileSplitHeader(props: {
 
   const tools: BlockTool[] = [
     {
-      label: 'Ask Macro',
+      label: () => t('entityActions.askMacro'),
       icon: ChatWithAgentIcon,
       action: () => fireAndForget(openChatWithAgent(chatEntity()), 'file'),
     },
     {
       group: 'sharing',
-      label: 'Share',
+      label: () => t('entityActions.share'),
       icon: IconShared,
       action: openShare,
       focusTarget: getShareDrawerRecipientInput,
@@ -143,7 +144,7 @@ export function FileSplitHeader(props: {
         ? [
             {
               group: 'file' as const,
-              label: 'Download',
+              label: t('entityActions.download'),
               icon: Download,
               action: () => fireAndForget(download.start(), 'file-download'),
             },
@@ -244,7 +245,7 @@ export function UnloadedFileSplitHeader(props: {
               ? (props.fileType ?? props.blockType)
               : props.blockType
           }
-          name={liveName() ?? props.fallbackName ?? 'Untitled'}
+          name={liveName() ?? props.fallbackName ?? t('common.untitled')}
           lockRename
         />
       </SplitHeaderLeft>

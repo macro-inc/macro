@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { FileDownloadButton } from '@core/component/FileDownload';
 import type { FileDownloadController } from '@core/util/createFileDownload';
 import { HeaderActionGroup } from './HeaderActionGroup';
@@ -9,7 +10,7 @@ export function FileDownloadHeader(props: {
 }) {
   return (
     <SidePanel.HeaderActions>
-      <HeaderActionGroup label="File download">
+      <HeaderActionGroup label={t('common.fileDownload')}>
         <FileDownloadButton grouped download={props.download} />
       </HeaderActionGroup>
     </SidePanel.HeaderActions>

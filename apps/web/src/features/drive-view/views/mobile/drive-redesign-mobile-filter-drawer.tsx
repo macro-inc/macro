@@ -28,8 +28,8 @@ export function DriveRedesignMobileFilterDrawer() {
     <MobileFilterDrawer
       open={open()}
       onOpenChange={setOpen}
-      triggerLabel="Open file filters"
-      label="Sort & Filter"
+      triggerLabel={t('drive.openFileFilters')}
+      label={t('drive.sortAndFilter')}
       activeCount={filters.activeCount()}
       onClear={filters.clear}
     >
@@ -87,7 +87,9 @@ export function DriveRedesignMobileFilterDrawer() {
         </MobileDrawer.Section>
       </Show>
 
-      <MobileDrawer.Label class="pt-4">Filters</MobileDrawer.Label>
+      <MobileDrawer.Label class="pt-4">
+        {t('drive.filtersSection')}
+      </MobileDrawer.Label>
       <Accordion
         multiple
         collapsible

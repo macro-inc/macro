@@ -29,6 +29,7 @@ import commands from './en/commands';
 import common from './en/common';
 import computers from './en/computers';
 import connectorCallback from './en/connector-callback';
+import connectorImport from './en/connector-import';
 import connectorRemoval from './en/connector-removal';
 import create from './en/create';
 import crm from './en/crm';
@@ -114,6 +115,7 @@ export default {
   agentSetup,
   githubConnect,
   connectorCallback,
+  connectorImport,
   connectorRemoval,
   agentWork,
   artifacts,

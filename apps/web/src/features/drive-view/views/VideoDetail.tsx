@@ -83,7 +83,7 @@ export function VideoDetail(props: {
       recover={invalidateDocumentLoadBundle}
       documentId={props.documentId}
       entityType="video"
-      label="video"
+      kind="video"
       load={loadVideoDocument}
     >
       {(data) => (

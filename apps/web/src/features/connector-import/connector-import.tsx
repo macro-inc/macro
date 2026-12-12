@@ -101,7 +101,7 @@ export function ConnectorImportPromotion(props: {
             },
           }}
           secondaryAction={props.secondaryAction}
-          dismissLabel={`Dismiss ${config().action.toLowerCase()}`}
+          dismissLabel={config().dismissLabel}
         />
       </div>
       {/* Beside the card, so the dialog outlives the card's own gates. */}

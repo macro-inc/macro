@@ -7,6 +7,7 @@ import {
   openEntityInNewTab,
   openEntityInSplitFromUnifiedList,
 } from '@app/features/next-soup/utils';
+import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { favoriteBlockName, favoriteSplitContent } from '@app/util/favorites';
 import { useHandleFileUpload } from '@app/util/handleFileUpload';
@@ -179,7 +180,7 @@ export function createDriveHostActions(options: {
         preferNewSplit: event.shiftKey,
       });
       if (result.status === 'reused' && result.owner !== result.sourceOwner) {
-        toast.alert('Content already open');
+        toast.alert(t('commandMenu.contentAlreadyOpen'));
       }
     },
 

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { RemoteFlag } from '@core/constant/featureFlags';
 import type { ImportSource } from '@service-cognition/import';
 import type { Component, JSX } from 'solid-js';
@@ -36,6 +37,10 @@ type ImportCategoryCopy = {
   /** Sidebar card button and dialog title. */
   action: string;
   dialogDescription: string;
+  /** The sidebar card's dismiss button. */
+  dismissLabel: string;
+  /** The dialog's list of apps. */
+  appsLabel: string;
   /** Plural noun for imported items, as used in agent prompts. */
   items: string;
   /** Where imported items land, as used in agent prompts. */
@@ -48,4 +53,6 @@ export type ImportCategoryConfig = ImportCategoryCopy & {
 };
 
 /** Shown on every card and dialog; grounded in Macro's security page. */
-export const IMPORT_SECURITY_NOTE = 'Encrypted in transit and at rest.';
+export function importSecurityNote(): string {
+  return t('connectorImport.securityNote');
+}

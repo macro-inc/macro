@@ -13,6 +13,7 @@ import {
 import type { BlockName } from '@core/block';
 import { toEntityLoadError } from '@core/component/EntityLoadGate';
 import { FileDisplayFailedPanel } from '@core/component/FileDisplayFailedPanel';
+import type { FileDisplayKind } from '@core/component/file-display-copy';
 import { PreviewPendingPanel } from '@core/component/PreviewPendingPanel';
 import {
   getPermissions,
@@ -104,14 +105,14 @@ export function FileDetailLayout(props: FileDetailLayoutProps) {
 }
 
 function FileDetailBodyState(props: {
-  label: string;
+  kind: FileDisplayKind;
   downloadDocumentId?: string;
   error: unknown;
   onRetry?: () => void;
 }) {
   return (
     <FileDisplayFailedPanel
-      label={props.label}
+      kind={props.kind}
       downloadDocumentId={props.downloadDocumentId}
       onRetry={props.onRetry}
     />
@@ -124,7 +125,7 @@ export function FileDetailLoadGate<
   documentId: string;
   /** The block the document opens as, reported on `open_entity`. */
   entityType: BlockName;
-  label: string;
+  kind: FileDisplayKind;
   /** Whether a file that failed to display offers its stored upload. */
   offersDownload?: boolean;
   load: (documentId: string, parentSpan?: Span) => Promise<T>;
@@ -276,7 +277,7 @@ export function FileDetailLoadGate<
   return (
     <Suspense
       fallback={
-        <FileDetailSkeleton entityType={props.entityType} label={props.label} />
+        <FileDetailSkeleton entityType={props.entityType} kind={props.kind} />
       }
     >
       <Switch>
@@ -304,7 +305,7 @@ export function FileDetailLoadGate<
             <>
               {unavailableHeader?.()}
               <FileDetailBodyState
-                label={props.label}
+                kind={props.kind}
                 downloadDocumentId={downloadDocumentId()}
                 error={error()}
                 onRetry={() => fireAndForget(refetch(), 'drive-view')}
@@ -342,7 +343,7 @@ export function FileDetailLoadGate<
                     <>
                       {unavailableHeader?.()}
                       <FileDetailBodyState
-                        label={props.label}
+                        kind={props.kind}
                         downloadDocumentId={downloadDocumentId()}
                         error={error}
                         onRetry={reset}

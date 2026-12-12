@@ -87,7 +87,7 @@ export function UnknownDetail(props: {
       recover={invalidateDocumentLoadBundle}
       documentId={props.documentId}
       entityType="unknown"
-      label="file"
+      kind="file"
       load={loadUnknownDocument}
     >
       {(data) => (

@@ -1,4 +1,5 @@
 import { DocumentAccessDenied } from '@app/features/access-requests/access-requests';
+import { t } from '@app/lib/i18n';
 import {
   NonDocumentBlockTypes,
   useBlockAliasedName,
@@ -24,6 +25,7 @@ import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
 import { LoadErrorPanel } from './EntityLoadGate';
 import { FileDisplayFailedPanel } from './FileDisplayFailedPanel';
+import type { FileDisplayKind } from './file-display-copy';
 import { PreviewPendingPanel } from './PreviewPendingPanel';
 import { PreviewUnavailable } from './PreviewUnavailable';
 
@@ -39,7 +41,7 @@ export function DocumentBlockContainer(
     /** The block's content skeleton, composed to its loaded layout. */
     loadingFallback: JSX.Element;
     /** What a file the viewer couldn't read is called, e.g. "PDF". */
-    fileLabel?: string;
+    fileKind?: FileDisplayKind;
     /** Whether that file offers its stored upload for download. */
     offersDownload?: boolean;
   }>
@@ -56,7 +58,7 @@ export function DocumentBlockContainer(
   const [local, others] = splitProps(props, [
     'usesCenterBar',
     'loadingFallback',
-    'fileLabel',
+    'fileKind',
     'offersDownload',
   ]);
 
@@ -72,7 +74,7 @@ export function DocumentBlockContainer(
           <Switch
             fallback={
               <LoadErrorPanel
-                title="Unable to load this document"
+                title={t('common.documentLoadErrorTitle')}
                 onRetry={retryLoad}
               />
             }
@@ -82,7 +84,7 @@ export function DocumentBlockContainer(
                 returns, so no Retry (a second concurrent load could leak
                 the first one's sync source). */}
             <Match when={isLoading() && nativeNetworkStatus() === 'offline'}>
-              <LoadErrorPanel title="Unable to load this document" />
+              <LoadErrorPanel title={t('common.documentLoadErrorTitle')} />
             </Match>
             <Match when={isLoading()}>{local.loadingFallback}</Match>
             <Match when={blockError() === 'UNAUTHORIZED'}>
@@ -126,7 +128,7 @@ export function DocumentBlockContainer(
                 entityKind={entityKind}
               >
                 <FileDisplayFailedPanel
-                  label={local.fileLabel ?? 'file'}
+                  kind={local.fileKind ?? 'file'}
                   downloadDocumentId={
                     local.offersDownload ? documentId : undefined
                   }

@@ -81,7 +81,7 @@ function DriveProjectInlineHost(props: {
                     description={null}
                     discussion={null}
                   >
-                    <div aria-label="Project description">
+                    <div aria-label={t('drive.projectDescriptionLabel')}>
                       <ProjectDescription
                         projectId={project().id}
                         canEdit={canEditProject(project())}

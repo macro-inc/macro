@@ -1,5 +1,6 @@
 import { AskMacroButton } from '@app/features/chat/ChatWithAgentButton';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
+import { t } from '@app/lib/i18n';
 import { CanvasDocument } from '@block-canvas/component/CanvasDocument';
 import { useDecksOffered } from '@block-canvas/component/use-decks-offered';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
@@ -88,7 +89,7 @@ export function CanvasDetailDocument(props: {
       userAccessLevel={props.data.userAccessLevel}
     >
       <SidePanel.HeaderActions>
-        <HeaderActionGroup label="Actions">
+        <HeaderActionGroup label={t('drive.fileActionsLabel')}>
           <AskMacroButton
             grouped
             entity={{
@@ -131,7 +132,7 @@ export function CanvasDetail(props: {
       recover={invalidateDocumentLoadBundle}
       documentId={props.documentId}
       entityType="canvas"
-      label="canvas"
+      kind="canvas"
       load={loadCanvasDocument}
     >
       {(data) => (

@@ -144,7 +144,7 @@ export function CodeDetail(props: {
       recover={invalidateDocumentLoadBundle}
       documentId={props.documentId}
       entityType="code"
-      label="code document"
+      kind="code"
       load={loadCodeDocument}
     >
       {(data) => (

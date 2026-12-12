@@ -110,13 +110,22 @@ const LABEL_NAMESPACES = [
 ] as const satisfies (keyof typeof en)[];
 const NOT_A_LABEL =
   /toast|description|tagline|placeholder|example|hint|tooltip|aria|error|failed/i;
-// These keys lack a description/error suffix, but render as wrapping
-// paragraphs in project summaries, status banners, empty states, and toasts.
+// These keys lack a description/error suffix, but render outside menus: as
+// wrapping paragraphs in project summaries, status banners, empty states,
+// toasts and dialog titles, or in search fields and picker badges.
 const PARAGRAPH_MESSAGES = new Set([
   'unsupportedCopy',
   'unsupportedProjectView',
   'emptyProjectTasks',
   'downloadStillProcessing',
+  'emptyTaskView',
+  'emptyTaskSearch',
+  'leaveDraftTitle',
+  'movePickerInsideMoving',
+  'movePickerSearch',
+  'noOptionsMatch',
+  'propertyValuesUnavailable',
+  'teamMembersUnavailable',
 ]);
 const LABEL_MENUS: (typeof MENUS)[number][] = LABEL_NAMESPACES.map(
   (namespace) => ({
@@ -131,8 +140,13 @@ const LABEL_MENUS: (typeof MENUS)[number][] = LABEL_NAMESPACES.map(
   })
 );
 
-/** Fills `{{count}}` so plural labels show a real form. */
-const SAMPLE_VALUES = { count: 12 };
+/** Fills placeholders so labels show a real form and width. */
+const SAMPLE_VALUES = {
+  count: 12,
+  query: 'Design',
+  start: 'Dec 1',
+  end: 'Dec 12',
+};
 
 function Menu(props: (typeof MENUS)[number]) {
   return (
