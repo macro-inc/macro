@@ -17,9 +17,8 @@ Grant writes: `entity_access_management`; raw queries: `entity_access_db_utils`.
 - Downstream code takes an `EntityAccessReceipt<R>`, never a raw boolean or level.
 - Event routines check only `generate_relationship_access_receipt`.
 - Batch checks must match single-entity checks per id; change both SQL paths and
-  extend the comparison test (documents
-  `pg_access_repo/test/documents_access.rs`, threads
-  `queries/thread_access/test/batch.rs`, CRM imports `test/import_access.rs`).
+  extend the comparison test beside the batch query (its `test.rs` or `test/`;
+  documents: `pg_access_repo/test/documents_access.rs`).
 - Authorize and lock writes outside read-only `resolve_task_access_scope`.
 - A failed chunk of a batched thread check marks only its own threads failed
   (`Unavailable`/`Internal`); never answer them from the statements that ran.

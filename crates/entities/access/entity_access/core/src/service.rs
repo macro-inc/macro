@@ -169,9 +169,10 @@ where
     }
 
     /// What a lookup for the whole batch settles for each of `entities`: every
-    /// document, the email threads the user owns, and the databases and forms
-    /// a grant reaches. `None` leaves the entity to its own lookup, as does a
-    /// batch lookup that fails.
+    /// document, CRM company, CRM contact and foreign entity, the email
+    /// threads the user owns, and the databases and forms a grant reaches.
+    /// `None` leaves the entity to its own lookup, as does a batch lookup that
+    /// fails.
     async fn batch_settled_permissions(
         &self,
         user_id: &MacroUserId<Lowercase<'_>>,
@@ -197,10 +198,21 @@ where
         };
         let database_ids = uuids_of(EntityType::Database);
         let form_ids = uuids_of(EntityType::Form);
+        let company_ids = uuids_of(EntityType::CrmCompany);
+        let contact_ids = uuids_of(EntityType::CrmContact);
+        let foreign_entity_ids = uuids_of(EntityType::ForeignEntity);
 
         // A batch read that fails settles nothing: each of its entities takes
         // its own lookup instead.
-        let (document_levels, owned_threads, database_levels, form_levels) = futures::join!(
+        let (
+            document_levels,
+            owned_threads,
+            database_levels,
+            form_levels,
+            company_access,
+            contact_access,
+            foreign_access,
+        ) = futures::join!(
             async {
                 if document_ids.is_empty() {
                     return None;
@@ -249,6 +261,42 @@ where
                     })
                     .ok()
             },
+            async {
+                if company_ids.is_empty() {
+                    return None;
+                }
+                self.repo
+                    .get_crm_companies_access(&company_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk CRM company access check failed");
+                    })
+                    .ok()
+            },
+            async {
+                if contact_ids.is_empty() {
+                    return None;
+                }
+                self.repo
+                    .get_crm_contacts_access(&contact_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk CRM contact access check failed");
+                    })
+                    .ok()
+            },
+            async {
+                if foreign_entity_ids.is_empty() {
+                    return None;
+                }
+                self.repo
+                    .foreign_entities_with_access(&foreign_entity_ids, user_id)
+                    .await
+                    .inspect_err(|error| {
+                        tracing::warn!(?error, "bulk foreign entity access check failed");
+                    })
+                    .ok()
+            },
         );
         // A database or form the batch found no grant on may still answer to
         // its own lookup (a public form), so only a grant settles one.
@@ -259,9 +307,37 @@ where
             }))
         };
 
+        // A CRM record or foreign entity the batch found no access to is
+        // refused, as its own lookup would refuse it.
+        let crm = |access: &Option<HashMap<Uuid, CrmEntityAccess>>, id: &str| {
+            let access = access.as_ref()?;
+            let id = Uuid::parse_str(id).ok()?;
+            Some(
+                access
+                    .get(&id)
+                    .map(|access| EntityPermission::AccessLevel {
+                        access_level: access.access_level,
+                    })
+                    .ok_or(AccessError::Unauthorized),
+            )
+        };
+
         entities
             .iter()
             .map(|entity| match entity.entity_type {
+                EntityType::CrmCompany => crm(&company_access, &entity.entity_id),
+                EntityType::CrmContact => crm(&contact_access, &entity.entity_id),
+                EntityType::ForeignEntity => {
+                    let granted = foreign_access.as_ref()?;
+                    let id = Uuid::parse_str(&entity.entity_id).ok()?;
+                    Some(if granted.contains(&id) {
+                        Ok(EntityPermission::AccessLevel {
+                            access_level: AccessLevel::View,
+                        })
+                    } else {
+                        Err(AccessError::Unauthorized)
+                    })
+                }
                 EntityType::Document => document_levels.as_ref().map(|levels| {
                     levels
                         .get(entity.entity_id.as_ref())
@@ -719,6 +795,85 @@ where
                 EntityPermission::AccessLevel { access_level },
             ) {
                 receipts.insert(document_id, receipt);
+            }
+        }
+        Ok(receipts)
+    }
+
+    /// Three lookups for the whole batch (companies, contacts, foreign
+    /// entities) where the single-entity path makes one or two per entity.
+    #[tracing::instrument(err(level = Level::DEBUG), skip_all, fields(entity_count = entities.len()))]
+    async fn generate_record_view_access_receipts(
+        &self,
+        user_id: &MacroUserId<Lowercase<'_>>,
+        entities: &[(EntityType, String)],
+    ) -> Result<HashMap<(EntityType, String), EntityAccessReceipt<ViewAccessLevel>>, AccessError>
+    {
+        // Malformed ids are left out, as the single path refuses them.
+        let ids_of = |kind: EntityType| {
+            entities
+                .iter()
+                .filter(|(entity_type, _)| *entity_type == kind)
+                .filter_map(|(_, id)| Uuid::parse_str(id).ok().map(|uuid| (id, uuid)))
+                .collect::<Vec<_>>()
+        };
+        let companies = ids_of(EntityType::CrmCompany);
+        let contacts = ids_of(EntityType::CrmContact);
+        let foreign_entities = ids_of(EntityType::ForeignEntity);
+        let uuids = |ids: &[(&String, Uuid)]| ids.iter().map(|(_, uuid)| *uuid).collect::<Vec<_>>();
+
+        let company_access = if companies.is_empty() {
+            HashMap::new()
+        } else {
+            self.repo
+                .get_crm_companies_access(&uuids(&companies), user_id)
+                .await?
+        };
+        let contact_access = if contacts.is_empty() {
+            HashMap::new()
+        } else {
+            self.repo
+                .get_crm_contacts_access(&uuids(&contacts), user_id)
+                .await?
+        };
+        let foreign_access = if foreign_entities.is_empty() {
+            HashSet::new()
+        } else {
+            self.repo
+                .foreign_entities_with_access(&uuids(&foreign_entities), user_id)
+                .await?
+        };
+
+        let levels = companies
+            .iter()
+            .filter_map(|(id, uuid)| {
+                company_access
+                    .get(uuid)
+                    .map(|access| (EntityType::CrmCompany, *id, access.access_level))
+            })
+            .chain(contacts.iter().filter_map(|(id, uuid)| {
+                contact_access
+                    .get(uuid)
+                    .map(|access| (EntityType::CrmContact, *id, access.access_level))
+            }))
+            .chain(
+                foreign_entities
+                    .iter()
+                    .filter(|(_, uuid)| foreign_access.contains(uuid))
+                    .map(|(id, _)| (EntityType::ForeignEntity, *id, AccessLevel::View)),
+            );
+        let mut receipts = HashMap::with_capacity(entities.len());
+        for (entity_type, entity_id, access_level) in levels {
+            // The permission check the single-entity path makes.
+            if let Ok(receipt) = EntityAccessReceipt::try_new_authenticated_user(
+                MacroUserIdStr(user_id.clone().into_owned()),
+                Entity {
+                    entity_id: entity_id.clone(),
+                    entity_type,
+                },
+                EntityPermission::AccessLevel { access_level },
+            ) {
+                receipts.insert((entity_type, entity_id.clone()), receipt);
             }
         }
         Ok(receipts)

@@ -243,8 +243,11 @@ impl<P, A: EntityAccessService> PropertiesEntityPropertyReader<P, A> {
     }
 
     /// Mint a view receipt per entity; entities the caller cannot view are
-    /// skipped and keep their empty property list. Database rows and
-    /// documents share access lookups; the rest are checked one at a time.
+    /// skipped and keep their empty property list. Database rows, documents,
+    /// and CRM and foreign records share access lookups; the rest are checked
+    /// one at a time. A page of CRM records checked one at a time made a
+    /// query and four spans per record, which pushed its trace past Tempo's
+    /// per-trace limit.
     async fn view_receipts(
         &self,
         user_id: &MacroUserIdStr<'static>,
@@ -254,10 +257,12 @@ impl<P, A: EntityAccessService> PropertiesEntityPropertyReader<P, A> {
             "graphql_properties.authorize",
             entity_count = keys.len(),
             document_bulk_failed = tracing::field::Empty,
+            record_bulk_failed = tracing::field::Empty,
         );
         async {
             let mut row_ids = Vec::new();
             let mut document_keys = Vec::new();
+            let mut record_keys = Vec::new();
             let mut other_keys = Vec::new();
             for key in keys {
                 match key.entity_type {
@@ -265,6 +270,13 @@ impl<P, A: EntityAccessService> PropertiesEntityPropertyReader<P, A> {
                         row_ids.push(key.entity_id.to_string());
                     }
                     entity_kind::EntityType::Document => document_keys.push(key.clone()),
+                    entity_kind::EntityType::CrmCompany
+                    | entity_kind::EntityType::CrmContact
+                    | entity_kind::EntityType::ForeignEntity
+                        if is_property_target(key.entity_type) =>
+                    {
+                        record_keys.push(key.clone());
+                    }
                     _ => other_keys.push(key.clone()),
                 }
             }
@@ -298,6 +310,33 @@ impl<P, A: EntityAccessService> PropertiesEntityPropertyReader<P, A> {
                         "document access lookup failed, checking documents one at a time"
                     );
                     other_keys.append(&mut document_keys);
+                }
+            }
+            if !record_keys.is_empty() {
+                let records = record_keys
+                    .iter()
+                    .map(|key| (key.entity_type, key.entity_id.to_string()))
+                    .collect::<Vec<_>>();
+                match self
+                    .entity_access_service
+                    .generate_record_view_access_receipts(user_id, &records)
+                    .await
+                {
+                    Ok(record_receipts) => {
+                        tracing::Span::current().record("record_bulk_failed", false);
+                        receipts.extend(record_receipts.into_values());
+                    }
+                    // As for documents: one failed lookup must not cost every
+                    // record its properties.
+                    Err(error) => {
+                        tracing::Span::current().record("record_bulk_failed", true);
+                        tracing::warn!(
+                            record_count = records.len(),
+                            error = ?error,
+                            "record access lookup failed, checking records one at a time"
+                        );
+                        other_keys.append(&mut record_keys);
+                    }
                 }
             }
             receipts.extend(

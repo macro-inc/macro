@@ -6,6 +6,8 @@ use sqlx::PgPool;
 
 const TEAM_ALPHA: Uuid = Uuid::from_u128(0x000000000000000000000000000ea001);
 const TEAM_BETA: Uuid = Uuid::from_u128(0x000000000000000000000000000ea002);
+/// The domain of the user_team fixture's addresses.
+const FIXTURE_DOMAIN: &str = "team.com";
 
 async fn insert_company(
     pool: &PgPool,
@@ -129,6 +131,42 @@ async fn team_crm_contact_access_denies_other_team(pool: PgPool) -> anyhow::Resu
     let access = get_team_crm_contact_access(&pool, &contact_id, &TEAM_BETA).await?;
 
     assert_eq!(access, None);
+    Ok(())
+}
+
+/// The batch answers each contact as the single-contact query does,
+/// including contacts hidden themselves or through their company.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../fixtures", scripts("user_team"))
+)]
+async fn crm_contacts_access_matches_single_contact_access(pool: PgPool) -> anyhow::Result<()> {
+    let company = Uuid::new_v4();
+    let hidden_company = Uuid::new_v4();
+    let other_company = Uuid::new_v4();
+    insert_company(&pool, company, TEAM_ALPHA, false).await?;
+    insert_company(&pool, hidden_company, TEAM_ALPHA, true).await?;
+    insert_company(&pool, other_company, TEAM_BETA, false).await?;
+    let visible = Uuid::new_v4();
+    let hidden = Uuid::new_v4();
+    let under_hidden = Uuid::new_v4();
+    let other_team = Uuid::new_v4();
+    insert_contact(&pool, visible, company, false).await?;
+    insert_contact(&pool, hidden, company, true).await?;
+    insert_contact(&pool, under_hidden, hidden_company, false).await?;
+    insert_contact(&pool, other_team, other_company, false).await?;
+    let ids = [visible, hidden, under_hidden, other_team, Uuid::new_v4()];
+
+    // The user_team fixture's users, by the local part of their address.
+    for name in ["member", "admin", "multi", "noteam"] {
+        let email = format!("{name}@{FIXTURE_DOMAIN}");
+        let user = macro_user_id::user_id::MacroUserIdStr::try_from_email(&email)?;
+        let batch = get_crm_contacts_access(&pool, &ids, &user).await?;
+        for id in ids {
+            let single = get_crm_contact_access(&pool, &id, &user).await?;
+            assert_eq!(batch.get(&id).copied(), single, "{email} on {id}");
+        }
+    }
     Ok(())
 }
 

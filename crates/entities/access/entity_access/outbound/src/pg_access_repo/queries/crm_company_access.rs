@@ -55,6 +55,57 @@ pub async fn get_crm_company_access(
     }))
 }
 
+/// Companies one statement asks about at most, so a large page stays a few
+/// bounded index lookups.
+pub(super) const CRM_ACCESS_BATCH: usize = 500;
+
+/// [`get_crm_company_access`] for many companies, keyed by company; companies
+/// the user can't access are left out. One statement per
+/// [`CRM_ACCESS_BATCH`] companies instead of one per company.
+#[tracing::instrument(err, skip_all, fields(company_count = company_ids.len()))]
+pub async fn get_crm_companies_access(
+    pool: &PgPool,
+    company_ids: &[Uuid],
+    user_id: &MacroUserId<Lowercase<'_>>,
+) -> Result<HashMap<Uuid, CrmEntityAccess>, sqlx::Error> {
+    let mut access = HashMap::with_capacity(company_ids.len());
+    for batch in company_ids.chunks(CRM_ACCESS_BATCH) {
+        let rows = sqlx::query!(
+            r#"
+            SELECT
+                c.id AS "id!",
+                c.hidden AS "hidden!",
+                c.team_id AS "team_id!",
+                tu.team_role AS "role!: TeamRole"
+            FROM crm_companies c
+            JOIN team_user tu
+                ON tu.team_id = c.team_id
+               AND tu.user_id = $1
+               AND (tu.crm_access OR tu.team_role <> 'member')
+            WHERE c.id = ANY($2)
+              AND (c.visibility = 'team' OR c.user_id = $1)
+            "#,
+            user_id.as_ref(),
+            batch,
+        )
+        .fetch_all(pool)
+        .await?;
+        access.extend(rows.into_iter().filter_map(|r| {
+            team_role_to_access_level(r.role.into(), r.hidden).map(|access_level| {
+                (
+                    r.id,
+                    CrmEntityAccess {
+                        access_level,
+                        team_id: r.team_id,
+                        team_role: r.role.into(),
+                    },
+                )
+            })
+        }));
+    }
+    Ok(access)
+}
+
 /// The company each merged company's old id names now, for the ids a merge
 /// retired. Grants nothing: the caller still checks access to them.
 #[tracing::instrument(err, skip_all, fields(id_count = company_ids.len()))]

@@ -982,6 +982,51 @@ impl AccessRepository for PgAccessRepository {
         .map_err(access_error)
     }
 
+    async fn get_crm_companies_access(
+        &self,
+        company_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<HashMap<Uuid, CrmEntityAccess>, AccessError> {
+        queries::crm_company_access::get_crm_companies_access(&self.pool, company_ids, user_id)
+            .await
+            .map_err(access_error)
+    }
+
+    async fn get_crm_contacts_access(
+        &self,
+        contact_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<HashMap<Uuid, CrmEntityAccess>, AccessError> {
+        queries::crm_contact_access::get_crm_contacts_access(&self.pool, contact_ids, user_id)
+            .await
+            .map_err(access_error)
+    }
+
+    /// One team lookup and one statement per batch, where
+    /// [`Self::has_foreign_entity_access`] makes both per entity.
+    #[tracing::instrument(err, skip_all, fields(foreign_entity_count = foreign_entity_ids.len()))]
+    async fn foreign_entities_with_access(
+        &self,
+        foreign_entity_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> Result<std::collections::HashSet<Uuid>, AccessError> {
+        if foreign_entity_ids.is_empty() {
+            return Ok(std::collections::HashSet::new());
+        }
+        let user_team = queries::team_access::get_user_team(&self.pool, user_id)
+            .await
+            .map_err(access_error)?;
+        let (source_ids, source_auth_entities) = foreign_entity_source_pairs(user_id, user_team);
+        queries::foreign_entity_access::foreign_entities_with_access(
+            &self.pool,
+            foreign_entity_ids,
+            &source_ids,
+            &source_auth_entities,
+        )
+        .await
+        .map_err(access_error)
+    }
+
     #[tracing::instrument(skip_all, err)]
     async fn visible_crm_entities(
         &self,

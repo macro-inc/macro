@@ -406,6 +406,73 @@ pub trait AccessRepository: Clone + Send + Sync + 'static {
         user_id: Option<&MacroUserId<Lowercase<'_>>>,
     ) -> impl Future<Output = Result<Option<CrmEntityAccess>, AccessError>> + Send;
 
+    /// [`Self::get_crm_company_access`] for many companies, keyed by company
+    /// id; companies without access are left out. Implementations may answer
+    /// in one lookup; the default checks one company at a time.
+    fn get_crm_companies_access(
+        &self,
+        company_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<HashMap<Uuid, CrmEntityAccess>, AccessError>> + Send {
+        async move {
+            let mut access = HashMap::with_capacity(company_ids.len());
+            for id in company_ids {
+                if let Some(level) = self
+                    .get_crm_company_access(&id.to_string(), Some(user_id))
+                    .await?
+                {
+                    access.insert(*id, level);
+                }
+            }
+            Ok(access)
+        }
+    }
+
+    /// [`Self::get_crm_contact_access`] for many contacts, keyed by contact
+    /// id; contacts without access are left out. Implementations may answer
+    /// in one lookup; the default checks one contact at a time.
+    fn get_crm_contacts_access(
+        &self,
+        contact_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<HashMap<Uuid, CrmEntityAccess>, AccessError>> + Send {
+        async move {
+            let mut access = HashMap::with_capacity(contact_ids.len());
+            for id in contact_ids {
+                if let Some(level) = self
+                    .get_crm_contact_access(&id.to_string(), Some(user_id))
+                    .await?
+                {
+                    access.insert(*id, level);
+                }
+            }
+            Ok(access)
+        }
+    }
+
+    /// The foreign entities among `foreign_entity_ids` the user has access to,
+    /// each decided as [`Self::has_foreign_entity_access`] decides it.
+    /// Implementations may answer in one lookup; the default checks one
+    /// entity at a time.
+    fn foreign_entities_with_access(
+        &self,
+        foreign_entity_ids: &[Uuid],
+        user_id: &MacroUserId<Lowercase<'_>>,
+    ) -> impl Future<Output = Result<HashSet<Uuid>, AccessError>> + Send {
+        async move {
+            let mut granted = HashSet::new();
+            for id in foreign_entity_ids {
+                if self
+                    .has_foreign_entity_access(&id.to_string(), Some(user_id))
+                    .await?
+                {
+                    granted.insert(*id);
+                }
+            }
+            Ok(granted)
+        }
+    }
+
     /// Current visible CRM records among a bounded set of entity keys.
     /// Adapters may share membership and pipeline-source reads across the batch.
     fn visible_crm_entities(
@@ -884,6 +951,57 @@ pub trait EntityAccessService: Clone + Send + Sync + 'static {
                 {
                     Ok(receipt) => {
                         receipts.insert(document_id.clone(), receipt);
+                    }
+                    Err(
+                        AccessError::Unauthorized
+                        | AccessError::UnauthorizedWithMessage(_)
+                        | AccessError::NotFound(_)
+                        | AccessError::BadRequest(_),
+                    ) => {}
+                    Err(error) => return Err(error),
+                }
+            }
+            Ok(receipts)
+        }
+    }
+
+    /// View receipts for the CRM companies, CRM contacts and foreign entities
+    /// a signed-in user can view, keyed by the entity as given. Each is
+    /// decided as [`Self::generate_entity_access_receipt`] decides it:
+    /// refused, missing and malformed ones are left out, as are entities of
+    /// other types, and a failed check fails the call. Implementations may
+    /// share access lookups; the default checks one entity at a time.
+    fn generate_record_view_access_receipts<'a>(
+        &'a self,
+        user_id: &'a MacroUserId<Lowercase<'_>>,
+        entities: &'a [(EntityType, String)],
+    ) -> impl Future<
+        Output = Result<
+            HashMap<(EntityType, String), EntityAccessReceipt<ViewAccessLevel>>,
+            AccessError,
+        >,
+    > + Send
+    + 'a {
+        async move {
+            let mut receipts = HashMap::with_capacity(entities.len());
+            for (entity_type, entity_id) in entities {
+                if !matches!(
+                    entity_type,
+                    EntityType::CrmCompany | EntityType::CrmContact | EntityType::ForeignEntity
+                ) {
+                    continue;
+                }
+                match self
+                    .generate_entity_access_receipt::<ViewAccessLevel>(
+                        user_id,
+                        None,
+                        entity_id,
+                        *entity_type,
+                    )
+                    .await
+                {
+                    Ok(receipt) => {
+                        receipts.insert((*entity_type, entity_id.clone()), receipt);
                     }
                     Err(
                         AccessError::Unauthorized

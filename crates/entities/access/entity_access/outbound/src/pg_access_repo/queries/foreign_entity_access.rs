@@ -1,7 +1,11 @@
 //! Query for foreign entity access.
 
 use sqlx::PgPool;
+use std::collections::HashSet;
 use uuid::Uuid;
+
+#[cfg(test)]
+mod test;
 
 #[cfg(feature = "explain_binary")]
 use entity_access_core::models::AccessGrant;
@@ -46,6 +50,56 @@ pub async fn has_foreign_entity_access(
     )
     .fetch_one(pool)
     .await
+}
+
+/// Foreign entities one statement asks about at most.
+const FOREIGN_ENTITY_ACCESS_BATCH: usize = 500;
+
+/// [`has_foreign_entity_access`] for many foreign entities: the ones any
+/// stored-for source pair grants. One statement per
+/// [`FOREIGN_ENTITY_ACCESS_BATCH`] entities instead of one per entity.
+#[tracing::instrument(err, skip_all, fields(foreign_entity_count = foreign_entity_ids.len()))]
+pub async fn foreign_entities_with_access(
+    pool: &PgPool,
+    foreign_entity_ids: &[Uuid],
+    source_ids: &[String],
+    source_auth_entities: &[String],
+) -> Result<HashSet<Uuid>, sqlx::Error> {
+    let mut granted = HashSet::new();
+    if source_ids.is_empty()
+        || source_auth_entities.is_empty()
+        || source_ids.len() != source_auth_entities.len()
+    {
+        return Ok(granted);
+    }
+
+    for batch in foreign_entity_ids.chunks(FOREIGN_ENTITY_ACCESS_BATCH) {
+        let ids = sqlx::query_scalar!(
+            r#"
+            WITH source_pairs AS (
+                SELECT DISTINCT stored_for_id, stored_for_auth_entity
+                FROM UNNEST($2::text[], $3::text[])
+                    AS source_rows(stored_for_id, stored_for_auth_entity)
+            )
+            SELECT fe.id AS "id!"
+            FROM foreign_entity fe
+            WHERE fe.id = ANY($1)
+              AND EXISTS (
+                SELECT 1
+                FROM source_pairs s
+                WHERE s.stored_for_id = fe.stored_for_id
+                  AND s.stored_for_auth_entity = fe.stored_for_auth_entity
+              )
+            "#,
+            batch,
+            source_ids,
+            source_auth_entities,
+        )
+        .fetch_all(pool)
+        .await?;
+        granted.extend(ids);
+    }
+    Ok(granted)
 }
 
 #[cfg(feature = "explain_binary")]

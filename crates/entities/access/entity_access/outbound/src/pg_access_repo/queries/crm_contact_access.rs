@@ -4,7 +4,9 @@ use crate::sql_types::AccessLevel;
 #[cfg(test)]
 mod test;
 
-use crate::pg_access_repo::queries::crm_company_access::team_role_to_access_level;
+use crate::pg_access_repo::queries::crm_company_access::{
+    CRM_ACCESS_BATCH, team_role_to_access_level,
+};
 use crate::sql_types::TeamRole;
 use entity_access_core::models::CrmEntityAccess;
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
@@ -57,6 +59,56 @@ pub async fn get_crm_contact_access(
             team_role: r.role.into(),
         })
     }))
+}
+
+/// [`get_crm_contact_access`] for many contacts, keyed by contact; contacts
+/// the user can't access are left out. One statement per
+/// [`CRM_ACCESS_BATCH`] contacts instead of one per contact.
+#[tracing::instrument(err, skip_all, fields(contact_count = contact_ids.len()))]
+pub async fn get_crm_contacts_access(
+    pool: &PgPool,
+    contact_ids: &[Uuid],
+    user_id: &MacroUserId<Lowercase<'_>>,
+) -> Result<HashMap<Uuid, CrmEntityAccess>, sqlx::Error> {
+    let mut access = HashMap::with_capacity(contact_ids.len());
+    for batch in contact_ids.chunks(CRM_ACCESS_BATCH) {
+        let rows = sqlx::query!(
+            r#"
+            SELECT
+                ct.id AS "id!",
+                (ct.hidden OR c.hidden IS TRUE) AS "hidden!",
+                ct.team_id AS "team_id!",
+                tu.team_role AS "role!: TeamRole"
+            FROM crm_contacts ct
+            LEFT JOIN crm_companies c
+                ON c.id = ct.company_id
+            JOIN team_user tu
+                ON tu.team_id = ct.team_id
+               AND tu.user_id = $1
+               AND (tu.crm_access OR tu.team_role <> 'member')
+            WHERE ct.id = ANY($2)
+              AND (ct.visibility = 'team' OR ct.user_id = $1)
+              AND (c.id IS NULL OR c.visibility = 'team' OR c.user_id = $1)
+            "#,
+            user_id.as_ref(),
+            batch,
+        )
+        .fetch_all(pool)
+        .await?;
+        access.extend(rows.into_iter().filter_map(|r| {
+            team_role_to_access_level(r.role.into(), r.hidden).map(|access_level| {
+                (
+                    r.id,
+                    CrmEntityAccess {
+                        access_level,
+                        team_id: r.team_id,
+                        team_role: r.role.into(),
+                    },
+                )
+            })
+        }));
+    }
+    Ok(access)
 }
 
 /// The contact each merged contact's old id names now, for the ids a merge
