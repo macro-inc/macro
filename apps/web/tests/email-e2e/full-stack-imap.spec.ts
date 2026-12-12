@@ -22,6 +22,11 @@ test.use({ trace: 'off' });
 // Both layouts submit to the same real relay and share its per-host connection limit.
 test.describe.configure({ mode: 'default', timeout: 180_000 });
 
+/**
+ * Fills the lab's servers and password. `manual` is a new connection, whose
+ * lookup found no servers and opened their fields, and whose address stays
+ * editable; a reconnect keeps its address fixed and its fields closed.
+ */
 async function fillLabCredentials(
   dialog: Locator,
   email: string,
@@ -29,7 +34,8 @@ async function fillLabCredentials(
 ) {
   const address = dialog.getByLabel('Email address');
   await expect(address).toHaveValue(email);
-  await expect(address).not.toBeEditable();
+  if (manual) await expect(address).toBeEditable();
+  else await expect(address).not.toBeEditable();
   const details = dialog.getByRole('button', {
     name: 'Server settings',
     exact: true,
@@ -133,13 +139,15 @@ for (const mobile of [false, true]) {
           await page
             .getByRole('button', { name: 'Connect email', exact: true })
             .click();
-          // Reserved lab domains intentionally have no passive MX suggestion.
-          // Exercise the ordinary manual path instead of changing product DNS policy.
-          await page
-            .getByRole('dialog')
-            .getByRole('button', { name: /^Other/ })
-            .click();
+          // Connect email starts at the sign-in address. Reserved lab domains
+          // intentionally have no passive MX suggestion, so the lookup opens
+          // empty server fields: the ordinary manual path, without changing
+          // product DNS policy.
           const dialog = page.getByRole('dialog');
+          await expect(dialog.getByLabel('Email address')).toHaveValue(email);
+          await dialog
+            .getByRole('button', { name: 'Continue', exact: true })
+            .click();
           await fillLabCredentials(dialog, email, true);
           const response = await submitConnection(page, dialog, mobile);
           const { linkId } = (await response.json()) as { linkId: string };
