@@ -1055,15 +1055,17 @@ dismissible copy in every open tab until the copy changes (localStorage
 `macro:integrations-outage:dismissed`, keyed by the copy).
 
 Connections held through a retired setup (Pipedream) are not listed anywhere.
-Instead Integrations shows one collapsed card, **Reconnect apps from your
-previous setup** (`GET /connectors/previous`), with how many can be reconnected.
-Expanded, each app has **Reconnect** (the normal connect) or, when Macro no
-longer offers it, "No longer available in Macro" (Gmail, Google Calendar and
-Outlook: **Set up in Settings → Email**). An app leaves once it is connected
-again, and its old connection is deleted. The card's **Dismiss** (confirmed)
-deletes every old connection, so the card never returns. The apps that can be
-reconnected are also named in a second notice on Agents, sessions and Home
-("Reconnect apps from your previous setup in Settings → Integrations: …"),
+Instead Integrations shows one collapsed card (`GET /connectors/previous`),
+**You need to reauthenticate N apps**, its chevron on the right. Expanded, each
+app that can be connected again has one **Reauthenticate** button (the normal
+connect, in place); Gmail, Google Calendar and Outlook share one row with
+**Open Settings → Email**, left out when that provider's mail already syncs;
+apps Macro no longer offers follow, muted, as "No longer available in Macro".
+**Dismiss** (expanded only, confirmed) deletes every old connection, so the card
+never returns. An app leaves once it is connected again (its old connection is
+deleted), and the card goes once nothing is left to do. The apps that can be
+reauthenticated are also named in a second notice on Agents, sessions and Home
+("Reauthenticate apps from your previous setup in Settings → Integrations: …"),
 dismissible everywhere until the set of apps changes
 (`macro:connections-reconnect:dismissed`). A listed connection that can't be
 made again (nothing serves its app) is greyed as **Unavailable**, with only

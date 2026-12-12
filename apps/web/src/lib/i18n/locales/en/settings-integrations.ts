@@ -8,22 +8,25 @@ export default {
   // user connected through a setup Macro no longer runs, which they can
   // connect again from the card on Settings → Integrations
   previousAppsNotice:
-    'Reconnect apps from your previous setup in Settings → Integrations: {{apps}}.',
-  // The card on Settings → Integrations listing those apps
-  previousAppsTitle: 'Reconnect apps from your previous setup',
-  // Beside the card's title: how many of its apps can be connected again
-  previousAppsToReconnect: {
-    one: '{{count}} to reconnect',
-    other: '{{count}} to reconnect',
+    'Reauthenticate apps from your previous setup in Settings → Integrations: {{apps}}.',
+  // The card on Settings → Integrations listing those apps (its name)
+  previousAppsTitle: 'Apps from your previous setup',
+  // The card's heading: how many of its apps can be connected again now
+  previousAppsReauthTitle: {
+    one: 'You need to reauthenticate {{count}} app',
+    other: 'You need to reauthenticate {{count}} apps',
   },
-  // Beside the card's title when none of its apps can be connected again
-  previousAppsNothingToReconnect: 'Nothing left to reconnect',
+  // The card's heading when only email and calendar apps are left
+  previousAppsEmailTitle: 'Set up your email and calendar again',
+  // The action on an app of the card: connects it again, in place
+  reauthenticate: 'Reauthenticate',
+  reauthenticateNamed: 'Reauthenticate {{app}}',
   // On an app of the card that Macro no longer offers
   previousAppsUnavailable: 'No longer available in Macro',
   // The action on an email or calendar app of the card, which Macro now
   // syncs itself: opens Settings → Email
-  previousAppsUseEmail: 'Set up in Settings → Email',
-  // The card's close button, and the confirmation it asks for
+  previousAppsUseEmail: 'Open Settings → Email',
+  // The card's dismiss button, and the confirmation it asks for
   previousAppsDismiss: 'Dismiss',
   previousAppsDismissTitle: 'Dismiss this list?',
   previousAppsDismissBody:

@@ -1,32 +1,50 @@
 import type { PreviousApp } from '@queries/connectors';
 
-/**
- * Apps whose replacement in Macro is its own email and calendar sync, not a
- * connection: Settings → Email is where they are set up.
- */
-const SET_UP_IN_EMAIL: ReadonlySet<string> = new Set([
-  'gmail',
-  'google_calendar',
-  'microsoft_outlook',
-  'microsoft_outlook_calendar',
+/** The native mail provider whose sync replaces each email or calendar app. */
+const EMAIL_APPS: ReadonlyMap<string, 'GMAIL' | 'OUTLOOK'> = new Map([
+  ['gmail', 'GMAIL'],
+  ['google_calendar', 'GMAIL'],
+  ['microsoft_outlook', 'OUTLOOK'],
+  ['microsoft_outlook_calendar', 'OUTLOOK'],
 ]);
 
 /** Whether `slug` is set up in Settings → Email rather than connected. */
 export function setUpInEmail(slug: string): boolean {
-  return SET_UP_IN_EMAIL.has(slug);
+  return EMAIL_APPS.has(slug);
 }
 
 /**
- * The previous apps as the card lists them: those that can be connected
- * again first, then those Macro no longer offers, each by name as the
- * server sent them.
+ * The previous apps as the card lists them, each by name as the server sent
+ * them:
+ * - `reauth`: those the user can connect again now (what the card counts);
+ * - `email`: email and calendar apps, which Macro's own sync replaces, left
+ *   out when the user already syncs that provider's mail;
+ * - `unavailable`: those Macro no longer offers.
  */
-export function previousAppGroups(apps: readonly PreviousApp[]): {
-  reconnect: PreviousApp[];
+export function previousAppRows(
+  apps: readonly PreviousApp[],
+  linkedEmail: ReadonlySet<string>
+): {
+  reauth: PreviousApp[];
+  email: PreviousApp[];
   unavailable: PreviousApp[];
 } {
+  const email = apps.filter((app) => {
+    const provider = EMAIL_APPS.get(app.slug);
+    return provider !== undefined && !linkedEmail.has(provider);
+  });
+  const others = apps.filter((app) => !setUpInEmail(app.slug));
   return {
-    reconnect: apps.filter((app) => app.connectable),
-    unavailable: apps.filter((app) => !app.connectable),
+    reauth: others.filter((app) => app.connectable),
+    email,
+    unavailable: others.filter((app) => !app.connectable),
   };
+}
+
+/** Whether the card has anything left for the user to do. */
+export function previousAppsActionable(rows: {
+  reauth: readonly PreviousApp[];
+  email: readonly PreviousApp[];
+}): boolean {
+  return rows.reauth.length > 0 || rows.email.length > 0;
 }

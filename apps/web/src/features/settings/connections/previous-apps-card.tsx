@@ -1,35 +1,49 @@
-import { t } from '@app/lib/i18n';
+import { formatLocale, t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { ConnectorIcon } from '@core/connectors/ConnectorIcon';
 import { createConnectAction } from '@core/connectors/connect-action';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
-import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import XIcon from '@phosphor/x.svg';
 import {
   appConnectorKey,
   type PreviousApp,
+  useConnectorCatalogAppsQuery,
   useForgetPreviousAppsMutation,
   usePreviousApps,
 } from '@queries/connectors';
-import { Button, confirmDialog } from '@ui';
-import { createSignal, For, Show } from 'solid-js';
+import { useEmailLinksQuery } from '@queries/email/link';
+import { Button, cn, confirmDialog } from '@ui';
+import { createSignal, For, type JSX, Show } from 'solid-js';
 import { ConnectAction } from '../integration-ui';
-import { previousAppGroups, setUpInEmail } from './previous-apps';
+import { previousAppRows, previousAppsActionable } from './previous-apps';
 
 /**
  * The apps the user connected through a setup Macro no longer runs, on
- * Settings → Integrations: one collapsed card, each app with a Reconnect
- * that runs the normal connect, or a plain line when Macro no longer offers
- * it. An app leaves once it is connected again. Dismissing the card forgets
- * the old connections for good (nothing is revoked), so it never comes back.
+ * Settings → Integrations: one collapsed card, "You need to reauthenticate N
+ * apps". Expanded, each app the user can connect again has Reauthenticate
+ * (the normal connect, in place); email and calendar apps point to Settings
+ * → Email unless that mail already syncs; apps Macro no longer offers follow,
+ * muted. The card goes once nothing is left to do; Dismiss forgets the old
+ * connections for good (nothing is revoked).
  */
 export function PreviousAppsCard(props: { onOpenEmailSettings: () => void }) {
   const previous = usePreviousApps();
+  const emailLinks = useEmailLinksQuery();
   const forget = useForgetPreviousAppsMutation();
   const [open, setOpen] = createSignal(false);
-  const apps = () => (previous.isSuccess ? previous.data : []);
-  const groups = () => previousAppGroups(apps());
+  const linkedEmail = () =>
+    new Set<string>(
+      emailLinks.isSuccess
+        ? emailLinks.data.links.map((link) => link.provider)
+        : []
+    );
+  // Until the user's mail links load, an email row could show for mail that
+  // already syncs: wait for them.
+  const rows = () =>
+    previous.isSuccess && (emailLinks.isSuccess || emailLinks.isError)
+      ? previousAppRows(previous.data, linkedEmail())
+      : { reauth: [], email: [], unavailable: [] };
+  const count = () => rows().reauth.length;
 
   async function dismiss() {
     const confirmed = await confirmDialog({
@@ -45,122 +59,145 @@ export function PreviousAppsCard(props: { onOpenEmailSettings: () => void }) {
   }
 
   return (
-    <Show when={apps().length > 0}>
+    <Show when={previousAppsActionable(rows())}>
       <section
         aria-label={t('settingsIntegrations.previousAppsTitle')}
         class="rounded-xl border border-ink/10"
       >
-        <div class="flex items-center gap-2 px-3 py-2">
-          <button
-            type="button"
-            class="flex min-w-0 flex-1 items-center gap-2 rounded-md py-1 text-left outline-none focus-visible:bg-ink/6"
-            aria-expanded={open()}
-            onClick={() => setOpen((value) => !value)}
-          >
-            <Show
-              when={open()}
-              fallback={<CaretRightIcon class="size-3.5 shrink-0" />}
-            >
-              <CaretDownIcon class="size-3.5 shrink-0" />
-            </Show>
-            <span class="min-w-0 flex-1 truncate text-sm font-medium text-ink">
-              {t('settingsIntegrations.previousAppsTitle')}
-            </span>
-            <span class="shrink-0 text-xs text-ink-muted">
-              {groups().reconnect.length > 0
-                ? t('settingsIntegrations.previousAppsToReconnect', {
-                    count: groups().reconnect.length,
-                  })
-                : t('settingsIntegrations.previousAppsNothingToReconnect')}
-            </span>
-          </button>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            aria-label={t('settingsIntegrations.previousAppsDismiss')}
-            disabled={forget.isPending}
-            onClick={() => fireAndForget(dismiss(), 'connections-settings')}
-          >
-            <XIcon class="size-4" aria-hidden="true" />
-          </Button>
-        </div>
+        <button
+          type="button"
+          class="flex w-full items-center gap-2 rounded-xl px-4 py-3 text-left outline-none focus-visible:bg-ink/6"
+          aria-expanded={open()}
+          onClick={() => setOpen((value) => !value)}
+        >
+          <span class="min-w-0 flex-1 truncate text-sm font-medium text-ink">
+            {count() > 0
+              ? t('settingsIntegrations.previousAppsReauthTitle', {
+                  count: count(),
+                })
+              : t('settingsIntegrations.previousAppsEmailTitle')}
+          </span>
+          <CaretDownIcon
+            aria-hidden="true"
+            class={cn(
+              'size-4 shrink-0 text-ink-muted transition-transform',
+              !open() && '-rotate-90'
+            )}
+          />
+        </button>
         <Show when={open()}>
-          <ul class="flex flex-col border-t border-ink/5 px-3 py-1">
-            <For each={groups().reconnect}>
-              {(app) => <ReconnectRow app={app} />}
-            </For>
-            <For each={groups().unavailable}>
+          <ul class="flex flex-col border-t border-ink/5 px-4 py-1">
+            <For each={rows().reauth}>{(app) => <ReauthRow app={app} />}</For>
+            <Show when={rows().email.length > 0}>
+              <EmailRow
+                apps={rows().email}
+                onOpenEmailSettings={props.onOpenEmailSettings}
+              />
+            </Show>
+            <For each={rows().unavailable}>
               {(app) => (
-                <UnavailableRow
-                  app={app}
-                  onOpenEmailSettings={props.onOpenEmailSettings}
-                />
+                <AppRow app={app} muted>
+                  <span class="shrink-0 text-xs text-ink-muted">
+                    {t('settingsIntegrations.previousAppsUnavailable')}
+                  </span>
+                </AppRow>
               )}
             </For>
           </ul>
+          <div class="flex justify-end border-t border-ink/5 px-3 py-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              disabled={forget.isPending}
+              onClick={() => fireAndForget(dismiss(), 'connections-settings')}
+            >
+              {t('settingsIntegrations.previousAppsDismiss')}
+            </Button>
+          </div>
         </Show>
       </section>
     </Show>
   );
 }
 
-function AppLabel(props: { app: PreviousApp }) {
+/**
+ * An app's icon as the integrations list shows it: the catalog's, else the
+ * one the server sent with the app, else its bundled logo or a monogram.
+ */
+function PreviousAppIcon(props: { app: PreviousApp }) {
+  const catalog = useConnectorCatalogAppsQuery();
+  const iconUrl = () =>
+    (catalog.isSuccess ? catalog.data.get(props.app.slug)?.iconUrl : null) ??
+    props.app.iconUrl;
   return (
-    <>
-      <ConnectorIcon
-        appSlug={props.app.slug}
-        iconUrl={props.app.iconUrl}
-        name={props.app.name}
-        class="size-5 shrink-0"
-      />
-      <span class="min-w-0 flex-1 truncate text-sm text-ink">
-        {props.app.name}
-      </span>
-    </>
+    <ConnectorIcon
+      appSlug={props.app.slug}
+      iconUrl={iconUrl()}
+      name={props.app.name}
+      class="size-5 shrink-0"
+    />
   );
 }
 
-function ReconnectRow(props: { app: PreviousApp }) {
+function AppRow(props: {
+  app: PreviousApp;
+  name?: string;
+  muted?: boolean;
+  children: JSX.Element;
+}) {
+  return (
+    <li
+      class={cn(
+        'flex min-h-10 items-center gap-3 py-1',
+        props.muted && 'opacity-60'
+      )}
+    >
+      <PreviousAppIcon app={props.app} />
+      <span class="min-w-0 flex-1 truncate text-sm text-ink">
+        {props.name ?? props.app.name}
+      </span>
+      {props.children}
+    </li>
+  );
+}
+
+function ReauthRow(props: { app: PreviousApp }) {
   const { connect, busy } = createConnectAction({
     key: () => appConnectorKey(props.app.slug),
     name: () => props.app.name,
   });
   return (
-    <li class="flex min-h-10 items-center gap-3 py-1">
-      <AppLabel app={props.app} />
+    <AppRow app={props.app}>
       <ConnectAction
-        label={t('settingsIntegrations.reconnect')}
-        ariaLabel={t('settingsIntegrations.reconnectNamed', {
+        label={t('settingsIntegrations.reauthenticate')}
+        ariaLabel={t('settingsIntegrations.reauthenticateNamed', {
           app: props.app.name,
         })}
+        variant="neutral"
         onClick={() => fireAndForget(connect(), 'connections-settings')}
         loading={busy()}
       />
-    </li>
+    </AppRow>
   );
 }
 
-function UnavailableRow(props: {
-  app: PreviousApp;
+/** One row for every email and calendar app: Settings → Email sets them up. */
+function EmailRow(props: {
+  apps: readonly PreviousApp[];
   onOpenEmailSettings: () => void;
 }) {
+  const names = () =>
+    new Intl.ListFormat(formatLocale(), {
+      style: 'long',
+      type: 'conjunction',
+    }).format(props.apps.map((app) => app.name));
   return (
-    <li class="flex min-h-10 items-center gap-3 py-1">
-      <AppLabel app={props.app} />
-      <Show
-        when={setUpInEmail(props.app.slug)}
-        fallback={
-          <span class="shrink-0 text-xs text-ink-muted">
-            {t('settingsIntegrations.previousAppsUnavailable')}
-          </span>
-        }
-      >
-        <ConnectAction
-          label={t('settingsIntegrations.previousAppsUseEmail')}
-          variant="neutral"
-          onClick={props.onOpenEmailSettings}
-        />
-      </Show>
-    </li>
+    <AppRow app={props.apps[0]!} name={names()}>
+      <ConnectAction
+        label={t('settingsIntegrations.previousAppsUseEmail')}
+        variant="neutral"
+        onClick={props.onOpenEmailSettings}
+      />
+    </AppRow>
   );
 }

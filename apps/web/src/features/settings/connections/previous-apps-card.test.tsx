@@ -5,22 +5,40 @@
 import type { PreviousApp } from '@queries/connectors';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { previousAppGroups, setUpInEmail } from './previous-apps';
+import {
+  previousAppRows,
+  previousAppsActionable,
+  setUpInEmail,
+} from './previous-apps';
 import { PreviousAppsCard } from './previous-apps-card';
 
 const mocks = vi.hoisted(() => ({
   apps: [] as PreviousApp[],
+  links: [] as { provider: string }[],
+  catalog: new Map<string, { iconUrl?: string }>(),
   connect: vi.fn(),
   forget: vi.fn(),
   confirm: vi.fn(),
+  icons: [] as (string | null | undefined)[],
 }));
 
 vi.mock('@queries/connectors', () => ({
   appConnectorKey: (slug: string) => `app/${slug}`,
   usePreviousApps: () => ({ isSuccess: true, data: mocks.apps }),
+  useConnectorCatalogAppsQuery: () => ({
+    isSuccess: true,
+    data: mocks.catalog,
+  }),
   useForgetPreviousAppsMutation: () => ({
     mutate: mocks.forget,
     isPending: false,
+  }),
+}));
+vi.mock('@queries/email/link', () => ({
+  useEmailLinksQuery: () => ({
+    isSuccess: true,
+    isError: false,
+    data: { links: mocks.links },
   }),
 }));
 vi.mock('@core/connectors/connect-action', () => ({
@@ -30,7 +48,10 @@ vi.mock('@core/connectors/connect-action', () => ({
   }),
 }));
 vi.mock('@core/connectors/ConnectorIcon', () => ({
-  ConnectorIcon: () => null,
+  ConnectorIcon: (props: { iconUrl?: string | null }) => {
+    mocks.icons.push(props.iconUrl);
+    return null;
+  },
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: vi.fn() },
@@ -41,91 +62,117 @@ vi.mock('@ui', async (importOriginal) => ({
 }));
 
 const APPS: PreviousApp[] = [
+  { slug: 'github', name: 'GitHub', connectable: true },
   { slug: 'gmail', name: 'Gmail', connectable: false },
-  { slug: 'google', name: 'Google', connectable: true },
-  { slug: 'linear', name: 'Linear', connectable: true },
-  { slug: 'zoho', name: 'Zoho', connectable: false },
+  {
+    slug: 'google',
+    name: 'Google',
+    connectable: true,
+    iconUrl: 'https://server/google.png',
+  },
+  { slug: 'google_calendar', name: 'Google Calendar', connectable: false },
+  { slug: 'slack', name: 'Slack', connectable: true },
+  { slug: 'zoho_crm', name: 'Zoho CRM', connectable: false },
 ];
 
 beforeEach(() => {
   mocks.apps = APPS;
+  mocks.links = [];
+  mocks.catalog = new Map([
+    ['google', { iconUrl: 'https://catalog/google.png' }],
+  ]);
+  mocks.icons = [];
   mocks.connect.mockReset();
   mocks.forget.mockReset();
   mocks.confirm.mockReset();
 });
 afterEach(cleanup);
 
-describe('previous apps', () => {
-  it('lists the apps to reconnect before those Macro no longer offers', () => {
-    const groups = previousAppGroups(APPS);
-    expect(groups.reconnect.map((app) => app.slug)).toEqual([
-      'google',
-      'linear',
-    ]);
-    expect(groups.unavailable.map((app) => app.slug)).toEqual([
-      'gmail',
-      'zoho',
-    ]);
+const slugs = (apps: readonly PreviousApp[]) => apps.map((app) => app.slug);
+
+describe('previousAppRows', () => {
+  it('splits apps to reauthenticate, email to set up, and the rest', () => {
+    const rows = previousAppRows(APPS, new Set());
+    expect(slugs(rows.reauth)).toEqual(['github', 'google', 'slack']);
+    expect(slugs(rows.email)).toEqual(['gmail', 'google_calendar']);
+    expect(slugs(rows.unavailable)).toEqual(['zoho_crm']);
+    expect(previousAppsActionable(rows)).toBe(true);
   });
 
-  it('sends email and calendar apps to Settings → Email', () => {
-    expect(setUpInEmail('gmail')).toBe(true);
+  it('leaves out email apps whose mail already syncs in Macro', () => {
+    const rows = previousAppRows(
+      [
+        ...APPS,
+        { slug: 'microsoft_outlook', name: 'Outlook', connectable: false },
+      ],
+      new Set(['GMAIL'])
+    );
+    expect(slugs(rows.email)).toEqual(['microsoft_outlook']);
+  });
+
+  it('has nothing to do once every app is connected again', () => {
+    const rows = previousAppRows(
+      APPS.filter((app) => app.slug === 'zoho_crm'),
+      new Set()
+    );
+    expect(previousAppsActionable(rows)).toBe(false);
     expect(setUpInEmail('google_calendar')).toBe(true);
-    expect(setUpInEmail('zoho')).toBe(false);
   });
 });
 
 describe('PreviousAppsCard', () => {
-  it('shows nothing when there is nothing from a previous setup', () => {
-    mocks.apps = [];
+  it('disappears once nothing is left to reauthenticate or set up', () => {
+    mocks.apps = APPS.filter((app) => !app.connectable);
+    mocks.links = [{ provider: 'GMAIL' }];
     render(() => <PreviousAppsCard onOpenEmailSettings={vi.fn()} />);
     expect(screen.queryByRole('region')).toBeNull();
   });
 
-  it('starts collapsed, and lists each app with what can be done', async () => {
-    const openEmail = vi.fn();
-    render(() => <PreviousAppsCard onOpenEmailSettings={openEmail} />);
+  it('counts the apps to reauthenticate, collapsed with no dismiss', () => {
+    render(() => <PreviousAppsCard onOpenEmailSettings={vi.fn()} />);
 
     const toggle = screen.getByRole('button', {
-      name: /Reconnect apps from your previous setup/,
+      name: 'You need to reauthenticate 3 apps',
     });
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(toggle.textContent).toContain('2 to reconnect');
-    expect(screen.queryByText('Linear')).toBeNull();
+    expect(screen.queryByRole('listitem')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
+  });
 
-    fireEvent.click(toggle);
+  it('lists each app with its one action when expanded', async () => {
+    const openEmail = vi.fn();
+    render(() => <PreviousAppsCard onOpenEmailSettings={openEmail} />);
+    fireEvent.click(
+      screen.getByRole('button', { name: /reauthenticate 3 apps/ })
+    );
 
-    expect(toggle.getAttribute('aria-expanded')).toBe('true');
-    const items = screen
-      .getAllByRole('listitem')
-      .map((item) => item.textContent);
-    expect(items).toEqual([
-      'GoogleReconnect',
-      'LinearReconnect',
-      'GmailSet up in Settings → Email',
-      'ZohoNo longer available in Macro',
+    expect(
+      screen.getAllByRole('listitem').map((item) => item.textContent)
+    ).toEqual([
+      'GitHubReauthenticate',
+      'GoogleReauthenticate',
+      'SlackReauthenticate',
+      'Gmail and Google CalendarOpen Settings → Email',
+      'Zoho CRMNo longer available in Macro',
     ]);
-
-    fireEvent.click(screen.getByRole('button', { name: 'Reconnect Linear' }));
-    await Promise.resolve();
-    expect(mocks.connect).toHaveBeenCalledWith('app/linear');
+    // The catalog's icon wins over the server's.
+    expect(mocks.icons).toContain('https://catalog/google.png');
 
     fireEvent.click(
-      screen.getByRole('button', { name: 'Set up in Settings → Email' })
+      screen.getByRole('button', { name: 'Reauthenticate Slack' })
+    );
+    await Promise.resolve();
+    expect(mocks.connect).toHaveBeenCalledWith('app/slack');
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open Settings → Email' })
     );
     expect(openEmail).toHaveBeenCalled();
   });
 
-  it('says when nothing is left to reconnect', () => {
-    mocks.apps = APPS.filter((app) => !app.connectable);
-    render(() => <PreviousAppsCard onOpenEmailSettings={vi.fn()} />);
-    expect(
-      screen.getByRole('button', { name: /previous setup/ }).textContent
-    ).toContain('Nothing left to reconnect');
-  });
-
   it('forgets the apps only once the dismissal is confirmed', async () => {
     render(() => <PreviousAppsCard onOpenEmailSettings={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /reauthenticate/ }));
 
     mocks.confirm.mockResolvedValueOnce(false);
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));

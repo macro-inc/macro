@@ -85,6 +85,13 @@ vi.mock('@queries/connectors', () => ({
   usePreviousApps: () => ({ isSuccess: true, data: [] }),
   useForgetPreviousAppsMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
+vi.mock('@queries/email/link', () => ({
+  useEmailLinksQuery: () => ({
+    isSuccess: true,
+    isError: false,
+    data: { links: [] },
+  }),
+}));
 vi.mock('./add-custom-mcp-dialog', () => ({ AddCustomMcpDialog: () => null }));
 // Stand-ins for rows whose real sources read account, team and email queries.
 vi.mock('./integration-items', async (importOriginal) => {

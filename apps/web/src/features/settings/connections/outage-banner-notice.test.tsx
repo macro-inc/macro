@@ -62,7 +62,7 @@ const TO_RECONNECT = [
   previousApp('slack', 'Slack'),
 ];
 const RECONNECT =
-  'Reconnect apps from your previous setup in Settings → Integrations: Google, Notion, Slack.';
+  'Reauthenticate apps from your previous setup in Settings → Integrations: Google, Notion, Slack.';
 const DEFAULT_OUTAGE = /upstream issue with third party AI connections/;
 
 beforeEach(() => {
