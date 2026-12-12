@@ -1429,6 +1429,7 @@
 "crm.pipelines.entries hidden",
 "crm.pipelines.entriesFor call promise(list(record{pipeline:object(CrmPipeline),entries:list(object(PipelineEntry))})) request read",
 "crm.pipelines.list call promise(list(object(CrmPipeline))) request read",
+"crm.pipelines.listTrashed call promise(list(object(CrmPipeline))) request read",
 "crm.pipelines.listWithFields call promise(list(record{pipeline:object(CrmPipeline)})) request read",
 "crm.pipelines.searchEntries call promise(list(record{pipeline:object(CrmPipeline),entries:list(object(PipelineEntry))})) request read",
 "receiver crm.sharedMailboxes entity crm_mailbox_removal",

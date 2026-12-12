@@ -562,6 +562,9 @@ function pageQuery(args: { cursor?: string; limit?: number }) {
 export const storageServiceClient = {
   listCrmPipelines: () =>
     dssFetch<PipelineResponse[]>('/crm/pipelines', { method: 'GET' }),
+  /** The caller's own trashed pipelines, most recently trashed first. */
+  listTrashedCrmPipelines: () =>
+    dssFetch<PipelineResponse[]>('/crm/pipelines/trash', { method: 'GET' }),
   getCrmPipeline: (id: string) =>
     dssFetch<PipelineResponse>(`/crm/pipelines/${id}`, { method: 'GET' }),
   getCrmPipelineStageRequirements: (id: string) =>
@@ -631,10 +634,10 @@ export const storageServiceClient = {
       method: 'PATCH',
       body: JSON.stringify(request),
     }),
-  trashCrmPipeline: (id: string) =>
+  trashCrmPipeline: (id: string, trashed: boolean) =>
     dssFetch(`/crm/pipelines/${id}/trash`, {
       method: 'PUT',
-      body: JSON.stringify({ trashed: true }),
+      body: JSON.stringify({ trashed }),
     }),
   /** Macro Databases — see `./databases.ts`. */
   databases: databasesClient,

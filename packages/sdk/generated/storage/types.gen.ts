@@ -37759,6 +37759,19 @@ export type ListCrmRecordPipelineEntriesResponses = {
 
 export type ListCrmRecordPipelineEntriesResponse = ListCrmRecordPipelineEntriesResponses[keyof ListCrmRecordPipelineEntriesResponses];
 
+export type ListTrashedCrmPipelinesData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/crm/pipelines/trash';
+};
+
+export type ListTrashedCrmPipelinesResponses = {
+    200: Array<AccessiblePipeline>;
+};
+
+export type ListTrashedCrmPipelinesResponse = ListTrashedCrmPipelinesResponses[keyof ListTrashedCrmPipelinesResponses];
+
 export type GetCrmPipelineData = {
     body?: never;
     path: {

@@ -35,6 +35,7 @@ import {
   trashContactName,
   unlistedTrashRecords,
 } from '../../core/mailbox-removal';
+import type { Pipeline } from '../../core/pipeline';
 import type {
   RemovalPromptNotices,
   TrashRestore,
@@ -119,7 +120,10 @@ function settled<T>(query: CrmQuery<T>): T | undefined {
   return query.isPending ? undefined : query.data;
 }
 
-function RetryRow(props: { message: string; query: CrmQuery<unknown> }) {
+function RetryRow(props: {
+  message: string;
+  query: Pick<CrmQuery<unknown>, 'refetch'>;
+}) {
   return (
     <SettingsRow
       label={
@@ -308,12 +312,23 @@ function removalSummary(removal: TrashRemoval, removedBy: string) {
     : t('crm.trashSummary', parts);
 }
 
+/** The viewer's own trashed pipelines in the Trash, each with its Restore. */
+export type PipelineTrash = {
+  query: CrmQuery<Pipeline[]>;
+  /** A restore is under way, so no other starts. */
+  busy: () => boolean;
+  /** Resolves to whether the pipeline left the Trash. */
+  restore: (pipeline: Pipeline) => Promise<boolean>;
+};
+
 /**
- * Settings → CRM's Trash: what removals took out of CRM, for 30 days. An
- * admin sees every removal, anyone else their own. Hidden while empty.
+ * Settings → CRM's Trash: what removals took out of CRM, for 30 days, and the
+ * pipelines the viewer trashed. An admin sees every removal, anyone else their
+ * own. Hidden while empty.
  */
 export function TrashSection(props: {
   query: CrmQuery<TrashRemoval[]>;
+  pipelines: PipelineTrash;
   /** A person's display name, empty when it isn't known. */
   nameOf: (userId: string) => string;
   restore: TrashRestore;
@@ -324,6 +339,31 @@ export function TrashSection(props: {
   viewed?: string;
 }) {
   const removals = () => settled(props.query) ?? [];
+  const pipelines = () => settled(props.pipelines.query) ?? [];
+  const failedReads = {
+    refetch: () =>
+      Promise.all(
+        [props.query, props.pipelines.query]
+          .filter((query) => query.isError)
+          .map((query) => query.refetch())
+      ),
+  };
+  const pipelineRestores = new Map<string, HTMLButtonElement>();
+  // Restore turns the buttons off, which drops focus, and takes its row away:
+  // focus goes to the next pipeline's Restore, else the one before, or back to
+  // the same Restore when the pipeline stayed, unless the person moved on.
+  const restorePipeline = async (pipeline: Pipeline) => {
+    const listed = pipelines();
+    const at = listed.findIndex(({ id }) => id === pipeline.id);
+    const neighbour = listed[at + 1] ?? listed[at - 1];
+    const restored = await props.pipelines.restore(pipeline);
+    const target = restored ? neighbour?.id : pipeline.id;
+    const button = target ? pipelineRestores.get(target) : undefined;
+    if (!button?.isConnected) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    button.focus();
+  };
   // Back unmounts what held focus, so its removal's View takes it once shown,
   // unless the person has moved focus elsewhere meanwhile.
   const refocus = (removalId: string, view: HTMLElement) => {
@@ -339,11 +379,18 @@ export function TrashSection(props: {
   const hint = (removal: TrashRemoval) =>
     removal.kind === 'deletion' ? props.deletionHint() : undefined;
   return (
-    <Show when={props.query.isError || removals().length > 0}>
+    <Show
+      when={
+        props.query.isError ||
+        removals().length > 0 ||
+        props.pipelines.query.isError ||
+        pipelines().length > 0
+      }
+    >
       <SettingsSection title={t('crm.trashTitle')}>
         <SettingsCard class="@container">
-          <Show when={props.query.isError}>
-            <RetryRow message={t('crm.trashLoadFailed')} query={props.query} />
+          <Show when={props.query.isError || props.pipelines.query.isError}>
+            <RetryRow message={t('crm.trashLoadFailed')} query={failedReads} />
           </Show>
           <Key each={removals()} by="id">
             {(removal) => (
@@ -394,6 +441,38 @@ export function TrashSection(props: {
                     }
                   >
                     {t('crm.trashRestoreAll')}
+                  </Button>
+                </div>
+              </SettingsRow>
+            )}
+          </Key>
+          <Key each={pipelines()} by="id">
+            {(pipeline) => (
+              <SettingsRow
+                label={<span class="wrap-anywhere">{pipeline().name}</span>}
+                description={t('crm.trashPipelineSummary', {
+                  trashed: trashDate(pipeline().trashedAt ?? ''),
+                })}
+                stackOnNarrow
+              >
+                <div class="flex flex-wrap gap-2 @[460px]:justify-end">
+                  <Button
+                    ref={(button) => {
+                      const id = pipeline().id;
+                      pipelineRestores.set(id, button);
+                      onCleanup(() => pipelineRestores.delete(id));
+                    }}
+                    variant="secondary"
+                    size="sm"
+                    disabled={props.pipelines.busy()}
+                    aria-label={t('crm.trashRestoreLabel', {
+                      name: pipeline().name,
+                    })}
+                    onClick={() =>
+                      fireAndForget(restorePipeline(pipeline()), 'crm')
+                    }
+                  >
+                    {t('crm.trashRestore')}
                   </Button>
                 </div>
               </SettingsRow>

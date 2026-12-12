@@ -1160,7 +1160,19 @@ and confirm focus is on that card's Move button in its new lane.
 navigation without deleting the linked companies or contacts and returns to
 Companies, with keyboard focus on that split on desktop. Closing the
 confirmation or the import dialog any other way returns focus to **Pipeline
-actions**, on desktop and touch.
+actions**, on desktop and touch. A trashed pipeline is never purged: its owner
+finds it in **Settings > CRM**'s **Trash**, after the removals, as its name and
+"Pipeline · Trashed <date>" (`GET /crm/pipelines/trash`, the owner's own in
+the current team, most recently trashed first, at most 100; SDK
+`crm.pipelines.listTrashed()`). **Restore** (`PUT /crm/pipelines/{id}/trash`
+with `trashed: false`, owner only, as trashing is) puts it back in the
+sidebar's list at once, in the server's order, and reads both lists again;
+keyboard focus moves to the next pipeline's **Restore**, or back to the same
+one when the restore failed. A pipeline that has left the Trash or the
+viewer's hands says "This pipeline is no longer in the Trash." and reads the
+Trash again. To verify, trash a throwaway pipeline, restore it from Settings
+with Customers open in another split, and confirm it is back in the sidebar
+without a reload.
 
 **Export CSV** downloads every row: `Company` and `Domain` (or `Contact` and
 `Email`), then each pipeline column by name, with people as emails. **Import
@@ -1454,6 +1466,7 @@ brings them back archived, with **Email sync** off.
 
 Removed records sit in **Trash** in **Settings > CRM** for 30 days (members see
 their own removals, admins every one), then `deleted_item_poller` deletes them.
+The pipelines the viewer trashed are listed after them (see **Trash pipeline**).
 **View** lists a removal's companies (with their people counted on them) and
 people without a company, archived ones only to admins, and says how many
 records it doesn't list; **Restore** brings one back, **Restore all** the rest,

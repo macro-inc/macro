@@ -10,6 +10,7 @@ import type {
   PipelineEntryRecord,
 } from '../core/pipeline-entry';
 import type { StageRequirement } from '../core/stage-requirements';
+import type { CrmQuery } from './crm-sources';
 
 export type PipelinesSource = {
   pipelines: Accessor<Pipeline[]>;
@@ -21,6 +22,17 @@ export type PipelinesSource = {
   create(input: NewPipeline): Promise<Pipeline>;
   rename(id: string, name: string): Promise<void>;
   trash(id: string): Promise<void>;
+};
+
+/** How restoring a trashed pipeline ended; `gone` once it left the Trash or the viewer's hands. */
+export type PipelineRestore = 'restored' | 'gone' | 'failed';
+
+/** The viewer's own trashed pipelines in Settings → CRM's Trash: only an owner restores one. */
+export type PipelineTrashSource = {
+  /** Most recently trashed first. */
+  query: CrmQuery<Pipeline[]>;
+  /** Puts it back in the sidebar at once, as it was. */
+  restore(pipeline: Pipeline): Promise<PipelineRestore>;
 };
 
 /** The pipeline the viewer opened last, remembered across sessions. */

@@ -73,6 +73,7 @@ where
 {
     Router::new()
         .route("/", get(list::<P, E, A>).post(create::<P, E, A>))
+        .route("/trash", get(trashed::<P, E, A>))
         .route("/{id}", get(read::<P, E, A>))
         .route("/{id}/table", get(table::<P, E, A>))
         .route(
@@ -129,6 +130,24 @@ pub async fn list<P: PipelineService, E: EntityAccessService, A: MacroAuthorizat
         state
             .service
             .list(CrmTeamReceipt::from_team_receipt(
+                team.entity_access_receipt,
+            )?)
+            .await?,
+    ))
+}
+
+/// List the caller's own trashed pipelines in their CRM, which only they can
+/// restore, most recently trashed first, at most 100.
+#[utoipa::path(get, path = "/crm/pipelines/trash", operation_id = "list_trashed_crm_pipelines",
+    responses((status = 200, body = Vec<AccessiblePipeline>)))]
+pub async fn trashed<P: PipelineService, E: EntityAccessService, A: MacroAuthorizationService>(
+    team: MacroUserTeamExtractorV2<MemberTeamRole, E, A>,
+    State(state): State<PipelineRouterState<P, E, A>>,
+) -> Result<Json<Vec<AccessiblePipeline>>, PipelineHttpError> {
+    Ok(Json(
+        state
+            .service
+            .trashed(CrmTeamReceipt::from_team_receipt(
                 team.entity_access_receipt,
             )?)
             .await?,

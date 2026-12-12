@@ -14236,6 +14236,28 @@
         }
       }
     },
+    "/crm/pipelines/trash": {
+      "get": {
+        "tags": ["crm::inbound::pipelines"],
+        "summary": "List the caller's own trashed pipelines in their CRM, which only they can\nrestore, most recently trashed first, at most 100.",
+        "operationId": "list_trashed_crm_pipelines",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AccessiblePipeline"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/crm/pipelines/{id}": {
       "get": {
         "tags": ["crm::inbound::pipelines"],

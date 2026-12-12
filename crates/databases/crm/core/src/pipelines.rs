@@ -226,6 +226,9 @@ pub const MAX_REFERENCING_PIPELINE_ROWS: usize = 200;
 /// the [`MAX_REFERENCING_PIPELINE_ROWS`] it can.
 pub const MAX_REFERENCING_PIPELINE_CANDIDATES: u16 = 2_000;
 
+/// How many trashed pipelines the Trash lists, the most recently trashed.
+pub const MAX_TRASHED_PIPELINES: usize = 100;
+
 /// A row of a pipeline the viewer can see, for the company or contact it references.
 #[derive(Debug, Clone)]
 pub struct PipelineEntry {
@@ -773,6 +776,12 @@ pub trait PipelineService: Send + Sync + 'static {
     }
     /// Visible, live pipelines of this CRM.
     fn list(
+        &self,
+        team: CrmTeamReceipt<MemberTeamRole>,
+    ) -> impl Future<Output = Result<Vec<AccessiblePipeline>, PipelineError>> + Send;
+    /// The caller's own trashed pipelines in this CRM, which only their owner
+    /// restores, most recently trashed first, at most [`MAX_TRASHED_PIPELINES`].
+    fn trashed(
         &self,
         team: CrmTeamReceipt<MemberTeamRole>,
     ) -> impl Future<Output = Result<Vec<AccessiblePipeline>, PipelineError>> + Send;
@@ -1900,6 +1909,44 @@ where
             .filter(|p| p.team_id == team.team_id() && p.trashed_at.is_none())
             .map(|pipeline| AccessiblePipeline {
                 grant: grants[&pipeline.id],
+                pipeline,
+            })
+            .collect())
+    }
+
+    #[tracing::instrument(name = "crm.pipeline.trashed", skip_all, fields(team_id = %team.team_id(), owned = tracing::field::Empty, trashed = tracing::field::Empty), err)]
+    async fn trashed(
+        &self,
+        team: CrmTeamReceipt<MemberTeamRole>,
+    ) -> Result<Vec<AccessiblePipeline>, PipelineError> {
+        let user = actor(team.receipt())?;
+        let owned = self
+            .access
+            .accessible_pipelines(&user)
+            .await?
+            .into_iter()
+            .filter(|(_, grant)| *grant == AccessLevel::Owner)
+            .map(|(id, _)| id)
+            .collect::<Vec<_>>();
+        let span = tracing::Span::current();
+        span.record("owned", span_count(owned.len()));
+
+        let mut trashed = self
+            .repo
+            .get_many(&owned)
+            .await
+            .map_err(storage)?
+            .into_iter()
+            .filter(|p| p.team_id == team.team_id() && p.trashed_at.is_some())
+            .collect::<Vec<_>>();
+        trashed.sort_by(|a, b| b.trashed_at.cmp(&a.trashed_at));
+        trashed.truncate(MAX_TRASHED_PIPELINES);
+        span.record("trashed", span_count(trashed.len()));
+
+        Ok(trashed
+            .into_iter()
+            .map(|pipeline| AccessiblePipeline {
+                grant: AccessLevel::Owner,
                 pipeline,
             })
             .collect())

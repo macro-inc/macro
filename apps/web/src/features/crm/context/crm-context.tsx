@@ -74,6 +74,7 @@ import type {
   PipelineSharing,
   PipelinesSource,
   PipelineTransfer,
+  PipelineTrashSource,
 } from './pipelines';
 
 /** The record a Share sends, as its message names it. */
@@ -114,6 +115,8 @@ export type CrmContext = {
     update: CrmMutation<EmailPrivacyChange, EmailPrivacy>;
   };
   createPipelines(teamId: Accessor<string | undefined>): PipelinesSource;
+  /** The current team's pipelines the viewer trashed, for the CRM Trash. */
+  createPipelineTrash(): PipelineTrashSource;
   createLastPipeline(): LastPipeline;
   PipelineEditor: PipelineEditor;
   PipelineEntries: PipelineEntriesView;

@@ -243,7 +243,8 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Require editable fields when entering a stage (not the stage, formula, relation or read-only fields); an empty list removes the rule.
+   * Require editable fields when entering a stage; an empty list removes the rule.
+   * The stage itself and formula, relation or read-only fields can't be required.
    *
    * @write
    * @idempotent

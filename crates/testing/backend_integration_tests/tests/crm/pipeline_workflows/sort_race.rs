@@ -57,6 +57,12 @@ impl PipelineService for BeforeApplyPipelines {
     ) -> Result<Vec<crm_core::pipelines::AccessiblePipeline>, PipelineError> {
         self.inner.list(team).await
     }
+    async fn trashed(
+        &self,
+        team: CrmTeamReceipt<MemberTeamRole>,
+    ) -> Result<Vec<crm_core::pipelines::AccessiblePipeline>, PipelineError> {
+        self.inner.trashed(team).await
+    }
     async fn entries(
         &self,
         viewer: &MacroUserIdStr<'static>,

@@ -1,18 +1,22 @@
+import { t } from '@app/lib/i18n';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
+import { match } from 'ts-pattern';
 import { RemovalConfirmDialog } from './components/mailbox-removal';
 import { type CrmContext, useCrmContext } from './context/crm-context';
 import type {
   CrmCapabilities,
   MailboxRemovalSource,
 } from './context/crm-sources';
+import type { PipelineTrashSource } from './context/pipelines';
 import {
   createRemovalPrompt,
   createTrashRestore,
 } from './primitives/mailbox-removal';
 import {
   deletionRestorePermission,
+  type PipelineTrash,
   removalNotices,
   restoreNotices,
   SharedMailboxesSection,
@@ -36,6 +40,34 @@ function createRestore(
   };
 }
 
+/** Restores the viewer's trashed pipelines one at a time, saying how each went. */
+function createPipelineRestore(
+  source: PipelineTrashSource,
+  feedback: CrmContext['feedback']
+): PipelineTrash {
+  const [busy, setBusy] = createSignal(false);
+  return {
+    query: source.query,
+    busy,
+    restore: async (pipeline) => {
+      if (busy()) return false;
+      setBusy(true);
+      const outcome = await source.restore(pipeline);
+      setBusy(false);
+      match(outcome)
+        .with('restored', () =>
+          feedback.success(
+            t('crm.trashPipelineRestored', { name: pipeline.name })
+          )
+        )
+        .with('gone', () => feedback.failure(t('crm.trashPipelineGone')))
+        .with('failed', () => feedback.failure(t('crm.trashRestoreFailed')))
+        .exhaustive();
+      return outcome === 'restored';
+    },
+  };
+}
+
 /**
  * Settings → CRM's Shared mailboxes, for owners and admins, whose Remove
  * removes what only that mailbox added, and the Trash those removals go to.
@@ -49,6 +81,10 @@ export function MailboxRemovalSettings(props: {
   const isAdmin = context.isTeamAdmin();
   const mailboxes = source.createSharedMailboxes(isAdmin);
   const trash = source.createTrash(() => true);
+  const pipelineTrash = createPipelineRestore(
+    context.createPipelineTrash(),
+    context.feedback
+  );
   const prompt = createRemovalPrompt(
     source,
     removalNotices(context.feedback, 'admin')
@@ -85,6 +121,7 @@ export function MailboxRemovalSettings(props: {
       </Show>
       <TrashSection
         query={trash}
+        pipelines={pipelineTrash}
         nameOf={nameOf}
         restore={restore}
         deletionHint={deletionHint}

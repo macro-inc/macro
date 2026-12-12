@@ -87,6 +87,7 @@ vi.mock('../context/crm-context', () => ({
       remove: vi.fn(),
       restore: state.restore,
     }),
+    createPipelineTrash: () => ({ query: emptyQuery(), restore: vi.fn() }),
   }),
 }));
 vi.mock('./use-crm', () => {

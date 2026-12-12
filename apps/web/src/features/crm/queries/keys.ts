@@ -29,7 +29,12 @@ export const crmKeys = createQueryKeys('crm', {
   ) => [teamId, userId, session],
   // One `/saved_views` read serves CRM lists and personal views.
   savedViews: null,
-  pipelines: (teamId: string | undefined) => [teamId],
+  // The live list; its `trashed` context holds the viewer's own trashed
+  // pipelines, so whatever reads the live list again reads that one too.
+  pipelines: (teamId: string | undefined) => ({
+    queryKey: [teamId],
+    contextQueries: { trashed: null },
+  }),
   pipelineTable: (id: string) => [id],
   // The table rows are mapped through; apart from `pipelineTable`, which view
   // writes patch optimistically.

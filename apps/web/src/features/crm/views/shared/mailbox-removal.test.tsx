@@ -5,6 +5,7 @@ import type {
   TrashRemoval,
   TrashRemovalDetail,
 } from '../../core/mailbox-removal';
+import type { Pipeline } from '../../core/pipeline';
 import type { CrmPermissions, CrmTeamRole } from '../../core/team-config';
 import type { TrashRestore } from '../../primitives/mailbox-removal';
 import {
@@ -43,6 +44,11 @@ const query = <T,>(data: T) => ({
   refetch: vi.fn(async () => undefined),
 });
 
+function pipelineTrash(pipelines: Pipeline[]) {
+  const restore = vi.fn(async (_pipeline: Pipeline) => true);
+  return { query: query(pipelines), busy: () => false, restore };
+}
+
 function trashRestore() {
   const restore = vi.fn<TrashRestore['restore']>(async () => undefined);
   return { busy: () => undefined, restore };
@@ -70,6 +76,7 @@ it('keeps Restore all off on deletions for someone without the delete role, and 
         removal('deletion', 'deleted'),
         removal('mailbox', 'removed'),
       ])}
+      pipelines={pipelineTrash([])}
       nameOf={() => ''}
       restore={trash}
       deletionHint={() => HINT}
@@ -90,6 +97,7 @@ it('lets someone with the delete role restore a deletion', () => {
   render(() => (
     <TrashSection
       query={query([removal('deletion', 'deleted')])}
+      pipelines={pipelineTrash([])}
       nameOf={() => ''}
       restore={trash}
       deletionHint={() => undefined}
@@ -100,6 +108,37 @@ it('lets someone with the delete role restore a deletion', () => {
   expect(screen.getAllByRole('button').filter(off)).toHaveLength(0);
   pressEach();
   expect(trash.restore.mock.calls).toEqual([[{ removalId: 'deleted' }]]);
+});
+
+it('lists a trashed pipeline in a Trash with no removals, and restores it', () => {
+  const pipeline: Pipeline = {
+    id: 'pipeline-1',
+    teamId: 'team-1',
+    name: 'Renewals',
+    userId: 'macro|me@acme.example',
+    recordType: 'company',
+    databaseId: 'database-1',
+    tableId: 'table-1',
+    primaryColumnId: 'column-1',
+    sharing: 'private',
+    grant: 'owner',
+    createdAt: '2026-12-01T09:00:00Z',
+    trashedAt: '2026-12-11T11:15:00Z',
+  };
+  const pipelines = pipelineTrash([pipeline]);
+  render(() => (
+    <TrashSection
+      query={query([])}
+      pipelines={pipelines}
+      nameOf={() => ''}
+      restore={trashRestore()}
+      deletionHint={() => undefined}
+      onView={() => {}}
+    />
+  ));
+
+  pressEach();
+  expect(pipelines.restore.mock.calls).toEqual([[pipeline]]);
 });
 
 it('keeps every Restore on a deletion off for someone without the delete role, and none on a mailbox removal', () => {

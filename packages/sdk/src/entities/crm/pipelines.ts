@@ -30,6 +30,18 @@ export class PipelineNamespace {
   }
 
   /**
+   * List the caller's trashed pipelines, newest first. At most 100; only the
+   * owner restores one, with `setTrashed(false)`.
+   *
+   * @readonly
+   */
+  async listTrashed(): Promise<CrmPipeline[]> {
+    return unwrap(await this.client.storage.listTrashedCrmPipelines()).map(
+      (p) => CrmPipeline.from(this.client, p),
+    );
+  }
+
+  /**
    * List accessible pipelines with their fields and versions. One call gives
    * each one's fields in column order and its version. A select field lists its options, so Stage lists the
    * pipeline's stages from first to last; a tracked pipeline's first field

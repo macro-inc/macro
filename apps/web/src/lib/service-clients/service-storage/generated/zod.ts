@@ -18132,6 +18132,98 @@ export const ListCrmRecordPipelineEntriesResponse = zod.array(
 );
 
 /**
+ * @summary List the caller's own trashed pipelines in their CRM, which only they can
+restore, most recently trashed first, at most 100.
+ */
+export const ListTrashedCrmPipelinesResponseItem = zod
+  .object({
+    commercialFields: zod
+      .object({
+        money: zod
+          .array(
+            zod
+              .object({
+                amount: zod
+                  .uuid()
+                  .describe(
+                    'The numeric column; renaming it preserves this association.'
+                  ),
+                currency: zod
+                  .uuid()
+                  .describe('The select column containing the currency code.'),
+              })
+              .describe(
+                'Stable association between a numeric amount and its per-row denomination.'
+              )
+          )
+          .optional()
+          .describe(
+            'Monetary fields, each with an independent per-row currency.'
+          ),
+        outcome: zod
+          .uuid()
+          .nullish()
+          .describe(
+            'Outcome column, absent only for a pipeline from a pre-migration writer.'
+          ),
+      })
+      .describe('Stable identities for Outcome and amount/currency fields.'),
+    createdAt: zod.iso.datetime({ offset: true }).describe('Creation time.'),
+    databaseId: zod.uuid().describe('Dedicated backing database.'),
+    defaultCurrency: zod
+      .string()
+      .optional()
+      .describe(
+        "Currency code new monetary entries in this pipeline's team start with."
+      ),
+    id: zod
+      .uuid()
+      .describe('Entity identity, used with `CrmPipeline` access receipts.'),
+    name: zod.string().describe('Pipeline display name.'),
+    primaryColumnId: zod
+      .uuid()
+      .describe(
+        "A tracked pipeline's protected record reference. A generic pipeline's\nName, which names no column once someone deletes it."
+      ),
+    recordType: zod.union([
+      zod.null(),
+      zod
+        .enum(['company', 'contact'])
+        .describe(
+          'Kind of the primary reference; `None` for a generic pipeline, whose\nprimary column is plain text.'
+        ),
+    ]),
+    sharing: zod
+      .enum(['private', 'team'])
+      .describe('Whether the pipeline has a team grant.'),
+    tableId: zod.uuid().describe('Table of entries.'),
+    teamId: zod
+      .uuid()
+      .describe(
+        'Team owning the pipeline; references retain their own access controls.'
+      ),
+    trashedAt: zod.iso
+      .datetime({ offset: true })
+      .nullable()
+      .describe('Trashed pipelines are omitted from navigation.'),
+    userId: zod
+      .string()
+      .describe('Owning user; sharing never changes ownership.'),
+  })
+  .describe('Pipeline metadata.')
+  .and(
+    zod.object({
+      grant: zod
+        .enum(['view', 'comment', 'edit', 'owner'])
+        .describe('Highest effective access.'),
+    })
+  )
+  .describe("Metadata together with the caller's effective grant.");
+export const ListTrashedCrmPipelinesResponse = zod.array(
+  ListTrashedCrmPipelinesResponseItem
+);
+
+/**
  * @summary Read one pipeline by its entity identity.
  */
 export const GetCrmPipelineParams = zod.object({

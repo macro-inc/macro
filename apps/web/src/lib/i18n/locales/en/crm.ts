@@ -679,6 +679,9 @@ export default {
   trashSkipped:
     '{{records}} stayed out because CRM has their domain or address again.',
   trashRestoreFailed: 'Couldn’t restore. Try again.',
+  trashPipelineSummary: 'Pipeline · Trashed {{trashed}}',
+  trashPipelineRestored: 'Restored {{name}}.',
+  trashPipelineGone: 'This pipeline is no longer in the Trash.',
   trashRestorePermission:
     'Ask a team admin or owner to restore deleted records.',
   trashRestorePermissionOwner: 'Ask a team owner to restore deleted records.',

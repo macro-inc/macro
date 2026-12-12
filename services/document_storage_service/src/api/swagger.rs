@@ -909,6 +909,7 @@ impl Modify for StableTags {
         // /crm
         crm_inbound::pipelines::create,
         crm_inbound::pipelines::list,
+        crm_inbound::pipelines::trashed,
         crm_inbound::pipelines::read,
         crm_inbound::pipelines::table,
         crm_inbound::pipelines::view_positions,

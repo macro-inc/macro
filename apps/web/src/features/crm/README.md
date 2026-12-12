@@ -104,8 +104,13 @@ Named views still save through pipeline operations for every viewer. Grid column
 creation and deletion refresh that schema before view settings validate column IDs. The
 `tests/functional/pipeline-view-settings.spec.ts` regressions exercise sort
 restoration after leaving a pipeline and reloading, using production preference state.
-Refresh current pipeline queries after a committed create, rename, trash, or
-sharing change even when retirement prevents applying the old response locally.
+Refresh current pipeline queries after a committed create, rename, trash,
+restore, or sharing change even when retirement prevents applying the old
+response locally. The viewer's own trashed pipelines are the live list's
+`trashed` context (`crmKeys.pipelines(team)._ctx.trashed`), so anything that
+reads the live list again reads them too; Settings → CRM's Trash lists them
+after the removals, and Restore moves the pipeline from one list to the other
+before both are read again.
 
 Selective email settings use generated storage-service schemas through the
 storage client. The owner/session/team query scope retires drafts on account
