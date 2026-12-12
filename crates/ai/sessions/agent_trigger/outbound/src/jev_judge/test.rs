@@ -159,3 +159,42 @@ fn an_image_blurb_is_part_of_the_message_being_judged() {
     assert_eq!(input["message"], "see this\n<this is an image of a frog>");
     assert_eq!(input["thread"], "");
 }
+
+#[test]
+fn an_oversized_message_is_cut_to_its_head() {
+    let content = format!("agent, look at this{}", "é".repeat(MESSAGE_CHAR_CAP * 10));
+
+    let input = judge_input("", "someone", &content);
+    let message = input["message"].as_str().expect("message");
+
+    assert!(message.starts_with("agent, look at this"));
+    assert!(message.ends_with(CUT_MARKER));
+    assert_eq!(
+        message.chars().count(),
+        MESSAGE_CHAR_CAP + CUT_MARKER.chars().count()
+    );
+}
+
+#[test]
+fn an_oversized_thread_keeps_its_most_recent_end() {
+    let transcript = format!("{}\n[Ana] latest", "[Bo] old\n".repeat(TRANSCRIPT_CHAR_CAP));
+
+    let input = judge_input(&transcript, "someone", "hi");
+    let thread = input["thread"].as_str().expect("thread");
+
+    assert!(thread.starts_with(CUT_MARKER));
+    assert!(thread.ends_with("[Ana] latest"));
+    assert_eq!(
+        thread.chars().count(),
+        TRANSCRIPT_CHAR_CAP + CUT_MARKER.chars().count()
+    );
+}
+
+#[test]
+fn a_message_within_the_cap_is_sent_whole() {
+    let content = "x".repeat(MESSAGE_CHAR_CAP);
+
+    let input = judge_input("", "someone", &content);
+
+    assert_eq!(input["message"], content);
+}

@@ -4,7 +4,8 @@
 //! Both speak the same contract: every question goes out as a `noul`
 //! (yes/no) question in one request whose `state` is the caller's JSON input.
 //! Cloudflare wraps the answer in its API envelope (`{"result": ...}`).
-//! The adapter never logs the input, the questions, or response bodies.
+//! The adapter never logs the input, the questions, or response bodies; of a
+//! rejection it records only the provider's error code.
 
 use std::{collections::HashMap, time::Duration};
 
@@ -37,6 +38,9 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(5);
 const RETRY_DELAYS: [Duration; 2] = [Duration::from_millis(250), Duration::from_secs(1)];
 /// TypeSafe's "overloaded" status.
 const OVERLOADED: u16 = 529;
+/// Longest provider error code recorded. Codes are identifiers; anything
+/// longer is prose that could quote the request.
+const MAX_ERROR_CODE_CHARS: usize = 64;
 
 /// How a provider wraps its evaluation in the response body.
 #[derive(Debug, Clone, Copy)]
@@ -155,7 +159,19 @@ impl SystemOneJev {
         if !status.is_success() {
             let error = status_error(status);
             span.record("error.type", status.as_str());
-            tracing::warn!(status = status.as_u16(), "System One request failed");
+            let code = response
+                .bytes()
+                .await
+                .ok()
+                .and_then(|body| provider_error_code(&body));
+            if let Some(code) = &code {
+                span.record("jev.provider_error.code", code.as_str());
+            }
+            tracing::warn!(
+                status = status.as_u16(),
+                provider_error.code = code.as_deref(),
+                "System One request failed"
+            );
             return Err(error);
         }
         let body = match self.envelope {
@@ -215,6 +231,8 @@ impl JevProvider for SystemOneJev {
         gen_ai.usage.output_tokens = tracing::field::Empty,
         jev.questions = questions.len(),
         jev.attempts = tracing::field::Empty,
+        jev.request.bytes = tracing::field::Empty,
+        jev.provider_error.code = tracing::field::Empty,
         http.response.status_code = tracing::field::Empty,
         error.type = tracing::field::Empty,
     ))]
@@ -225,6 +243,9 @@ impl JevProvider for SystemOneJev {
     ) -> Result<Evaluation, JevError> {
         let span = tracing::Span::current();
         let request = EvaluateRequest::new(self.model, input, questions);
+        if let Ok(body) = serde_json::to_vec(&request) {
+            span.record("jev.request.bytes", body.len());
+        }
         let mut retries = RETRY_DELAYS.iter();
         let mut attempts = 1_u8;
         let response = loop {
@@ -267,6 +288,35 @@ fn status_error(status: StatusCode) -> JevError {
     } else {
         JevError::Rejected
     }
+}
+
+/// The provider's error code from a rejection body, never its message, which
+/// can quote the request. Reads Cloudflare's `{"errors": [{"code": ...}]}` and
+/// the `{"error": {"code" | "type": ...}}` and top-level `code` / `type`
+/// shapes. A code is a number or a short identifier; anything else is dropped.
+fn provider_error_code(body: &[u8]) -> Option<String> {
+    let body: Value = serde_json::from_slice(body).ok()?;
+    let error = body
+        .get("errors")
+        .and_then(|errors| errors.get(0))
+        .or_else(|| body.get("error"))
+        .unwrap_or(&body);
+    ["code", "type"]
+        .iter()
+        .filter_map(|key| error.get(key))
+        .find_map(|code| match code {
+            Value::Number(number) => Some(number.to_string()),
+            Value::String(code) if is_identifier(code) => Some(code.clone()),
+            _ => None,
+        })
+}
+
+fn is_identifier(code: &str) -> bool {
+    !code.is_empty()
+        && code.len() <= MAX_ERROR_CODE_CHARS
+        && code
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
 fn question_id(index: usize) -> String {

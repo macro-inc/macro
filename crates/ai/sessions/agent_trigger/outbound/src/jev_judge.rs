@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use std::sync::Arc;
+use std::{borrow::Cow, sync::Arc};
 
 use agent_session_core::error::Result;
 use messages_core::events::MessagePostedMetadata;
@@ -26,7 +26,20 @@ is labelled 'agent N (its name)', and other bots 'bot (its name)'. Some messages
 may be hidden. `author` is who posted the new message, and `message` is the new \
 message. Attached images are not shown: each is written into the message as \
 <this is an image of ...>, a description of the picture rather than words the \
-author typed, or <this is an image> when it could not be described.";
+author typed, or <this is an image> when it could not be described. A very long \
+`message` or `thread` is cut, marked with [...].";
+
+/// Most characters of the new message the classifier reads, image blurbs
+/// included. Its head says who it is meant for; a pasted log or document past
+/// this only makes the request too large for the classifier to accept.
+const MESSAGE_CHAR_CAP: usize = 4_000;
+
+/// Most characters of the thread transcript the classifier reads, keeping the
+/// most recent end. The transcript is capped in messages, not their length.
+const TRANSCRIPT_CHAR_CAP: usize = 12_000;
+
+/// Marks where `message` or `thread` was cut.
+const CUT_MARKER: &str = "[...]";
 
 /// Judges implicit triggers with Jev, one yes/no question per live agent,
 /// metering usage against the user the message invokes for.
@@ -80,13 +93,36 @@ impl<C: YesNoClassifier> ImplicitTriggerJudge for JevTriggerJudge<C> {
 }
 
 /// The JSON the classifier reads. Image blurbs are already part of `content`.
+///
+/// The message keeps its head and the transcript its most recent end, each
+/// within its character cap, so one oversized post can't get the whole
+/// request rejected.
 pub(crate) fn judge_input(transcript: &str, author: &str, content: &str) -> Value {
     json!({
         "situation": SITUATION,
-        "thread": transcript,
+        "thread": keep_tail(transcript, TRANSCRIPT_CHAR_CAP),
         "author": author,
-        "message": content,
+        "message": keep_head(content, MESSAGE_CHAR_CAP),
     })
+}
+
+/// `text`'s first `cap` characters, marked as cut when it is longer.
+fn keep_head(text: &str, cap: usize) -> Cow<'_, str> {
+    match text.char_indices().nth(cap) {
+        Some((end, _)) => Cow::Owned(format!("{}{CUT_MARKER}", &text[..end])),
+        None => Cow::Borrowed(text),
+    }
+}
+
+/// `text`'s last `cap` characters, marked as cut when it is longer.
+fn keep_tail(text: &str, cap: usize) -> Cow<'_, str> {
+    match cap
+        .checked_sub(1)
+        .and_then(|last| text.char_indices().rev().nth(last))
+    {
+        Some((start, _)) if start > 0 => Cow::Owned(format!("{CUT_MARKER}{}", &text[start..])),
+        _ => Cow::Borrowed(text),
+    }
 }
 
 /// One question per agent, asking whether `message` is meant for it.

@@ -225,3 +225,56 @@ fn rejects_a_base_url_a_request_could_not_reach() {
     assert!(SystemOneJev::typesafe_at("key", "http://127.0.0.1:9000/").is_ok());
     assert!(SystemOneJev::typesafe("key").is_ok());
 }
+
+#[tokio::test]
+async fn a_bad_request_with_an_error_body_is_a_rejection() {
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(400).set_body_json(json!({
+            "error": { "type": "input_too_long", "message": "state is too long" }
+        })))
+        .mount(&server)
+        .await;
+
+    let result = provider(&server)
+        .evaluate(&json!({}), &questions(&["Yes?"]))
+        .await;
+
+    assert_eq!(result, Err(JevError::Rejected));
+    assert_eq!(server.received_requests().await.unwrap().len(), 1);
+}
+
+#[test]
+fn a_rejection_records_the_providers_error_code_but_never_its_message() {
+    let cases = [
+        (
+            json!({ "error": { "type": "input_too_long", "message": "the input 'hi' is long" } }),
+            Some("input_too_long"),
+        ),
+        (
+            json!({ "errors": [{ "code": 5006, "message": "Invalid input" }], "success": false }),
+            Some("5006"),
+        ),
+        (json!({ "code": "invalid_state" }), Some("invalid_state")),
+        (
+            json!({ "detail": "field state: 'secret words' is not valid" }),
+            None,
+        ),
+        (
+            json!({ "error": "state 'secret words' is not valid" }),
+            None,
+        ),
+        (
+            json!({ "error": { "code": "has spaces: secret words" } }),
+            None,
+        ),
+    ];
+    for (body, code) in cases {
+        assert_eq!(
+            provider_error_code(&serde_json::to_vec(&body).unwrap()).as_deref(),
+            code,
+            "{body}"
+        );
+    }
+    assert_eq!(provider_error_code(b"not json"), None);
+}
