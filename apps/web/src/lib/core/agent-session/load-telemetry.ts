@@ -31,6 +31,13 @@ export type LoadOutcome =
   | 'released'
   /** The fetch or the fold failed. */
   | 'failed'
+  /** The viewer cannot see the session (401/403): an answer, not a fault. */
+  | 'access_denied'
+  /**
+   * The harness has no such session (404) and this tab did not just create
+   * it: deleted, or a stale link. An answer, not a fault.
+   */
+  | 'not_found'
   /** Still unsettled at {@link STALL_THRESHOLD_MS} — reported, not concluded. */
   | 'stalled'
   /** Already loaded when acquired, so nothing was fetched or folded. */
@@ -38,8 +45,6 @@ export type LoadOutcome =
 
 /** Why a load ended `failed`, bounded so failures group. */
 export type LoadFailure =
-  /** The viewer cannot see the session. */
-  | 'access_denied'
   /**
    * The session was refused, but this tab had just created it: a create that
    * had not finished becoming readable, waited out and still refused. Its own
@@ -359,8 +364,9 @@ export class SessionLoadTrace {
         end: performance.now(),
         detail: { sessionId: this.#sessionId, outcome },
       });
-      // A release is the expected end of an abandoned load, not a fault:
-      // recording it as an error would bury the ones worth looking at.
+      // A release, a refusal or a session that is gone is an expected end,
+      // not a fault: recording it as an error would bury the ones worth
+      // looking at.
       if (outcome === 'failed' && error !== undefined) this.#span?.error(error);
       this.#span?.end();
       if (loadDebugEnabled()) {

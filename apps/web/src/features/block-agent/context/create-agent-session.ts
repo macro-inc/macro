@@ -13,6 +13,7 @@ import { createCompanyLogoCompletions } from '../state/company-logo-completions'
 import {
   AgentSession,
   AgentSessionAccessDenied,
+  AgentSessionNotFound,
   type AgentSessionRecord,
   type IssueResult,
 } from '@core/agent-session/AgentSession';
@@ -68,6 +69,8 @@ export type AgentSessionHandle = {
   loadFailed: Accessor<boolean>;
   /** The load failed because the viewer is not a participant (401/403). */
   accessDenied: Accessor<boolean>;
+  /** The load failed because the session no longer exists (404). */
+  notFound: Accessor<boolean>;
   /** Re-runs a failed load. */
   retry: () => void;
   /**
@@ -405,8 +408,8 @@ export function createAgentSession(
 
   /**
    * The row of a session held open since an earlier view, read again. A
-   * refusal ends the reopen as a denied load would have; a newer rename or
-   * update wins over this read.
+   * refusal or a session that is gone ends the reopen as that load would
+   * have; a newer rename or update wins over this read.
    */
   async function revalidateRow(session: AgentSession): Promise<void> {
     const run = ++updateRefresh;
@@ -417,6 +420,10 @@ export function createAgentSession(
       if (row.error === 'denied') {
         forgetRecentlyViewed(session.id);
         setSettleFailure(new AgentSessionAccessDenied(session.id));
+      }
+      if (row.error === 'missing') {
+        forgetRecentlyViewed(session.id);
+        setSettleFailure(new AgentSessionNotFound(session.id));
       }
       return;
     }
@@ -445,6 +452,7 @@ export function createAgentSession(
     messages: () => list,
     loadFailed: () => failure() !== undefined,
     accessDenied: () => failure() instanceof AgentSessionAccessDenied,
+    notFound: () => failure() instanceof AgentSessionNotFound,
     retry: () => fireAndForget(refetch(), 'agent-session'),
     issue: (action) => {
       const current = live();

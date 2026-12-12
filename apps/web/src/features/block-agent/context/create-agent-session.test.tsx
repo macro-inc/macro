@@ -88,6 +88,12 @@ const SESSION = '01a0ced3-b839-75ee-bc9b-7b0a11ce0789';
 const bot = { id: 'bot-id', name: 'Agent', handle: 'agent' };
 const session = { id: SESSION, name: 'A session', canEdit: true };
 
+function failureText(live: AgentSessionHandle): string {
+  if (live.accessDenied()) return 'no access';
+  if (live.notFound()) return 'gone';
+  return 'load failed';
+}
+
 /** Reads the session row the way a pane's title does — outside any error gate. */
 function Pane() {
   const live = createAgentSession(() => SESSION, {
@@ -98,7 +104,7 @@ function Pane() {
     <>
       <h1>{live.session()?.name ?? 'untitled'}</h1>
       <Show when={live.loadFailed()}>
-        <p>{live.accessDenied() ? 'no access' : 'load failed'}</p>
+        <p>{failureText(live)}</p>
       </Show>
     </>
   );
@@ -195,6 +201,13 @@ describe('createAgentSession', () => {
     expect(screen.queryByText('loading')).toBeNull();
   });
 
+  it('tells a session that no longer exists apart from a generic failure', async () => {
+    harness.get.mockResolvedValue(err([{ code: 'NOT_FOUND' }]));
+    mount();
+    expect(await screen.findByText('gone')).toBeTruthy();
+    expect(screen.queryByText('loading')).toBeNull();
+  });
+
   describe('a session viewed before', () => {
     const viewAndLeave = async () => {
       mount();
@@ -221,6 +234,17 @@ describe('createAgentSession', () => {
       expect(screen.getByText('untitled')).toBeTruthy();
       cleanup();
       // No longer held: nothing keeps the refused session open.
+      expect(AgentSession.get(SESSION)).toBeUndefined();
+    });
+
+    it('closes on a reread row that no longer exists', async () => {
+      await viewAndLeave();
+      harness.get.mockResolvedValue(err([{ code: 'NOT_FOUND' }]));
+
+      mount();
+      expect(await screen.findByText('gone')).toBeTruthy();
+      cleanup();
+      // No longer held: nothing keeps the deleted session open.
       expect(AgentSession.get(SESSION)).toBeUndefined();
     });
   });

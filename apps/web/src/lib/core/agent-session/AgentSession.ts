@@ -55,6 +55,7 @@ import { err, ok, type Result } from 'neverthrow';
 import { v7 as uuidv7 } from 'uuid';
 import {
   type LoadFailure,
+  type LoadOutcome,
   SessionLoadTrace,
   traceAcquire,
   transcriptSize,
@@ -104,6 +105,18 @@ export class AgentSessionAccessDenied extends Error {
 }
 
 /**
+ * The harness answered 404 for a session this tab did not just create: it was
+ * deleted, or the link that named it is stale. Retrying gets the same answer,
+ * so the surface should say the session is gone rather than offer a retry.
+ */
+export class AgentSessionNotFound extends Error {
+  constructor(readonly sessionId: string) {
+    super(`agent session not found: ${sessionId}`);
+    this.name = 'AgentSessionNotFound';
+  }
+}
+
+/**
  * The harness refused a session this tab had just created.
  *
  * Its own type because it is not the refusal it looks like: a create is
@@ -145,6 +158,18 @@ const accessDenied = (errors: { code: string }[]) =>
  */
 const missing = (errors: { code: string }[]) =>
   errors.some((error) => error.code === 'NOT_FOUND');
+
+/**
+ * How a load that threw ended, for its span. A release, a refusal and a
+ * session that no longer exists are answers, not faults: only `failed` marks
+ * the span as an error.
+ */
+function loadOutcome(error: unknown): LoadOutcome {
+  if (error instanceof AgentSessionReleased) return 'released';
+  if (error instanceof AgentSessionAccessDenied) return 'access_denied';
+  if (error instanceof AgentSessionNotFound) return 'not_found';
+  return 'failed';
+}
 
 /**
  * Whether this action takes the turn, rather than riding alongside one. ACP
@@ -343,12 +368,20 @@ export class AgentSession {
    * held open since an earlier view: the fold is current, the row may not
    * be. A refusal forgets the cached log, as a load's does.
    */
-  async readRow(): Promise<Result<AgentSessionResponse, 'denied' | 'failed'>> {
+  async readRow(): Promise<
+    Result<AgentSessionResponse, 'denied' | 'missing' | 'failed'>
+  > {
     const row = await agentHarnessServiceClient.get(this.id);
     if (row.isOk()) return ok(row.value);
-    if (!accessDenied(row.error)) return err('failed');
-    this.forgetCached();
-    return err('denied');
+    if (accessDenied(row.error)) {
+      this.forgetCached();
+      return err('denied');
+    }
+    if (missing(row.error)) {
+      this.forgetCached();
+      return err('missing');
+    }
+    return err('failed');
   }
 
   private reissueReads(): void {
@@ -713,10 +746,7 @@ export class AgentSession {
       },
       (error: unknown) => {
         this.loadFailed = true;
-        this.trace.end(
-          error instanceof AgentSessionReleased ? 'released' : 'failed',
-          error
-        );
+        this.trace.end(loadOutcome(error), error);
         throw error;
       }
     );
@@ -767,7 +797,6 @@ export class AgentSession {
       return new AgentSessionNotReady(this.id);
     }
     this.forgetCached();
-    this.trace.failing('access_denied');
     return new AgentSessionAccessDenied(this.id);
   }
 
@@ -790,11 +819,15 @@ export class AgentSession {
       if (accessDenied(session.error)) throw this.refused();
       // The harness knows of no such session. For one this tab just created
       // that is the create still landing, and worth another read; otherwise
-      // it is gone, and the surface should offer a retry rather than claim
-      // the viewer was refused.
-      if (missing(session.error) && createdRecently(this.id)) {
-        this.trace.failing('not_ready');
-        throw new AgentSessionNotReady(this.id);
+      // it is gone (deleted, or a stale link), and another read would get the
+      // same answer.
+      if (missing(session.error)) {
+        if (createdRecently(this.id)) {
+          this.trace.failing('not_ready');
+          throw new AgentSessionNotReady(this.id);
+        }
+        this.forgetCached();
+        throw new AgentSessionNotFound(this.id);
       }
       this.trace.failing('session_fetch');
       throw new Error(`agent session could not be fetched: ${this.id}`);

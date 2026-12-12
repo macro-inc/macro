@@ -10,6 +10,7 @@ import agentPermissions from './en/agent-permissions';
 import agentPermissionsChat from './en/agent-permissions-chat';
 import agentRequests from './en/agent-requests';
 import agentScreen from './en/agent-screen';
+import agentSessionLoad from './en/agent-session-load';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
 import aiToolRows from './en/ai-tool-rows';
@@ -113,6 +114,7 @@ export default {
   agentPermissions,
   agentPermissionsChat,
   agentRequests,
+  agentSessionLoad,
   agentScreen,
   accountManager,
   agentSetup,

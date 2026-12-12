@@ -12,7 +12,6 @@ import { SplitPanelContext } from '@components/app/split-layout/context';
 import { useCanAutofocusSplitContent } from '@components/app/split-layout/layoutUtils';
 import { useNavigatedFromJK } from '@components/app/useNavigatedFromJK';
 import { useBlockId } from '@core/block';
-import { LoadErrorPanel } from '@core/component/EntityLoadGate';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { nativeNetworkStatus } from '@core/mobile/native-network-status';
@@ -23,7 +22,6 @@ import type { NotificationSource } from '@notifications/notification-source';
 import type { AgentSessionResponse } from '@service-agent-harness/generated/schemas';
 import { isSessionArchived } from '@service-agent-harness/session-archive';
 import { useSearchParams } from '@solidjs/router';
-import { EmptyStatePanel } from '@ui';
 import {
   type Accessor,
   createEffect,
@@ -46,6 +44,7 @@ import { AgentPreviewBanner } from './AgentPreviewBanner';
 import { AgentSessionReadMarker } from './AgentSessionReadMarker';
 import { ArchivedSessionFooter } from './ArchivedSessionFooter';
 import { useAgentSessionHeader } from './agent-session-header';
+import { SessionLoadFailure } from './SessionLoadFailure';
 import { StaleRuntimeCredentialNotice } from './StaleRuntimeCredentialNotice';
 import { AgentSidePanelSections } from './sidepanel/AgentSidePanelSections';
 import { Transcript } from './Transcript';
@@ -124,18 +123,8 @@ function AgentBlockContent(props: {
       }
     },
   });
-  const {
-    session,
-    sessionId,
-    metadata,
-    accessDenied,
-    loadFailed,
-    loadRetryable,
-    pending,
-    retryLoad,
-    startupError,
-    retryStartup,
-  } = useAgentSession();
+  const { session, sessionId, metadata, loadFailed, pending } =
+    useAgentSession();
   const canAutofocusSplitContent = useCanAutofocusSplitContent();
   const { navigatedFromJK } = useNavigatedFromJK();
 
@@ -149,44 +138,7 @@ function AgentBlockContent(props: {
     (nativeNetworkStatus() === 'offline' && !session() && !pending());
 
   return (
-    <Show
-      when={!loadUnavailable()}
-      fallback={
-        <Show
-          when={startupError()}
-          fallback={
-            <Show
-              when={accessDenied()}
-              fallback={
-                <LoadErrorPanel
-                  title="Unable to load this agent session"
-                  onRetry={loadRetryable() ? retryLoad : undefined}
-                />
-              }
-            >
-              <EmptyStatePanel
-                centered
-                title="You don't have access to this agent session"
-                description="Ask a participant to share it with you."
-              />
-            </Show>
-          }
-        >
-          {(error) => (
-            <EmptyStatePanel
-              centered
-              title="Unable to start this agent"
-              description={error()}
-              primaryAction={
-                retryStartup()
-                  ? { label: 'Retry', onClick: () => retryStartup()?.() }
-                  : undefined
-              }
-            />
-          )}
-        </Show>
-      }
-    >
+    <Show when={!loadUnavailable()} fallback={<SessionLoadFailure />}>
       {/* One shared static-markdown editor for every text part, rather than
           one per part — the same scoping the channel does around its message
           tree. */}

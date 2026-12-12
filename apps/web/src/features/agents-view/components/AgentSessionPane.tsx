@@ -15,6 +15,7 @@ import {
   useAgentSessionHeader,
 } from '@app/features/block-agent/component/agent-session-header';
 import { useAutoArchiveFileOperations } from '@app/features/block-agent/component/auto-archive-file-operations';
+import { SessionLoadFailure } from '@app/features/block-agent/component/SessionLoadFailure';
 import { StaleRuntimeCredentialNotice } from '@app/features/block-agent/component/StaleRuntimeCredentialNotice';
 import { AgentSidePanelSections } from '@app/features/block-agent/component/sidepanel/AgentSidePanelSections';
 import { Transcript } from '@app/features/block-agent/component/Transcript';
@@ -44,7 +45,6 @@ import {
   ProviderIcon,
 } from '@core/component/AI/component/ProviderIcon';
 import { EntityIcon } from '@core/component/EntityIcon';
-import { LoadErrorPanel } from '@core/component/EntityLoadGate';
 import { Permissions } from '@core/component/SharePermissions';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { useShareModal } from '@core/component/TopBar/shareModal';
@@ -57,7 +57,6 @@ import ShareIcon from '@icon/share.svg';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import type { NotificationSource } from '@notifications/notification-source';
 import { isSessionArchived } from '@service-agent-harness/session-archive';
-import { EmptyStatePanel } from '@ui';
 import { type ParentProps, Show } from 'solid-js';
 import { changeSessionArchiveState } from '../../block-agent/queries/change-session-archive-state';
 import { AgentSessionFrame } from './AgentSessionFrame';
@@ -124,17 +123,7 @@ function SessionContent(props: {
   onDeleted: (sessionId: string) => void;
   notificationSource: NotificationSource;
 }) {
-  const {
-    accessDenied,
-    loadFailed,
-    loadRetryable,
-    metadata,
-    retryLoad,
-    session,
-    sessionId,
-    startupError,
-    retryStartup,
-  } = useAgentSession();
+  const { loadFailed, metadata, session, sessionId } = useAgentSession();
   const searchTarget = createAgentRouteTarget();
   const panel = useSplitPanelOrThrow();
   // A narrow touch pane hands the session to the agent block once measured,
@@ -331,47 +320,7 @@ function SessionContent(props: {
               data-active
               aria-label="Agent session"
             >
-              <Show
-                when={!loadFailed()}
-                fallback={
-                  <Show
-                    when={startupError()}
-                    fallback={
-                      <Show
-                        when={accessDenied()}
-                        fallback={
-                          <LoadErrorPanel
-                            title="Unable to load this session"
-                            onRetry={loadRetryable() ? retryLoad : undefined}
-                          />
-                        }
-                      >
-                        <EmptyStatePanel
-                          centered
-                          title="You don't have access to this session"
-                          description="Ask a participant to share it with you."
-                        />
-                      </Show>
-                    }
-                  >
-                    {(error) => (
-                      <EmptyStatePanel
-                        centered
-                        title="The agent could not be started"
-                        description={error()}
-                        primaryAction={
-                          retryStartup()
-                            ? {
-                                label: 'Retry',
-                                onClick: () => retryStartup()?.(),
-                              }
-                            : undefined
-                        }
-                      />
-                    )}
-                  </Show>
-                }
-              >
+              <Show when={!loadFailed()} fallback={<SessionLoadFailure />}>
                 <AgentPreviewBanner />
                 <ConnectorsOutageBanner
                   dismissible

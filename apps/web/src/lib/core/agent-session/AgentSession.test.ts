@@ -101,6 +101,7 @@ type RecordedSpan = {
   name: string;
   attributes: Record<string, unknown>;
   ends: number;
+  errors: number;
 };
 const telemetry = vi.hoisted(() => ({
   spans: [] as RecordedSpan[],
@@ -110,14 +111,21 @@ const telemetry = vi.hoisted(() => ({
 vi.mock('@macro-inc/observability', () => ({
   Telemetry: {
     span: (name: string) => {
-      const record: RecordedSpan = { name, attributes: {}, ends: 0 };
+      const record: RecordedSpan = {
+        name,
+        attributes: {},
+        ends: 0,
+        errors: 0,
+      };
       telemetry.spans.push(record);
       return {
         setAttr: (key: string, value: unknown) => {
           record.attributes[key] = value;
         },
         event: () => {},
-        error: () => {},
+        error: () => {
+          record.errors += 1;
+        },
         run: <T>(operation: () => T) => {
           const outer = telemetry.active;
           telemetry.active = record;
@@ -174,6 +182,7 @@ vi.mock('@queries/agent-session/log', () => ({
 import {
   AgentSession,
   AgentSessionAccessDenied,
+  AgentSessionNotFound,
   AgentSessionReleased,
 } from './AgentSession';
 import { forgetSessionCreated, markSessionCreated } from './recently-created';
@@ -985,6 +994,21 @@ describe('AgentSession', () => {
     live.release();
   });
 
+  it('names a 404 for a session this tab did not just create as not found', async () => {
+    harness.get.mockResolvedValueOnce(err([{ code: 'NOT_FOUND' }]));
+    const live = AgentSession.acquire(SESSION);
+    await expect(live.load()).rejects.toBeInstanceOf(AgentSessionNotFound);
+    // Its cached transcript is of a session that is gone.
+    expect(logSource.forget).toHaveBeenCalledWith(SESSION);
+
+    // A server error is not that answer, and stays retryable.
+    harness.get.mockResolvedValueOnce(err([{ code: 'HTTP_ERROR' }]));
+    const failed = live.load();
+    await expect(failed).rejects.toThrow('could not be fetched');
+    await expect(failed).rejects.not.toBeInstanceOf(AgentSessionNotFound);
+    live.release();
+  });
+
   describe('a session this tab just created', () => {
     beforeEach(() => {
       markSessionCreated(SESSION);
@@ -1277,6 +1301,9 @@ describe('AgentSession', () => {
       harness.get.mockResolvedValueOnce(err([{ code: 'UNAUTHORIZED' }]));
       await expect(live.load()).rejects.toThrow();
 
+      harness.get.mockResolvedValueOnce(err([{ code: 'NOT_FOUND' }]));
+      await expect(live.load()).rejects.toThrow();
+
       fold.readSession.mockRejectedValueOnce(new Error('worker died'));
       await expect(live.load()).rejects.toThrow('worker died');
 
@@ -1292,13 +1319,16 @@ describe('AgentSession', () => {
         loadSpans().map((span) => [
           span.attributes['agent.session.load.outcome'],
           span.attributes['agent.session.load.failure'],
+          span.errors,
         ])
       ).toEqual([
-        ['failed', 'session_fetch'],
-        ['failed', 'log_fetch'],
-        ['failed', 'access_denied'],
-        ['failed', 'fold'],
-        ['failed', 'worker_unavailable'],
+        ['failed', 'session_fetch', 1],
+        ['failed', 'log_fetch', 1],
+        // A refusal and a session that is gone are answers, not faults.
+        ['access_denied', undefined, 0],
+        ['not_found', undefined, 0],
+        ['failed', 'fold', 1],
+        ['failed', 'worker_unavailable', 1],
       ]);
       live.release();
     });
