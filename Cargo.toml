@@ -447,6 +447,8 @@ members = [
   "crates/notifications/notification_inbox/core",
   "crates/notifications/notification_inbox/outbound",
   "crates/office/conformance",
+  "crates/office/office_assets/core",
+  "crates/office/office_assets/outbound",
   "crates/office/opc_core",
   "crates/office/sheets/core",
   "crates/office/slides/core",
@@ -1469,6 +1471,7 @@ notification_inbox_core = { path = "crates/notifications/notification_inbox/core
 notification_inbox_outbound = { path = "crates/notifications/notification_inbox/outbound", default-features = false }
 notification_outbound = { path = "crates/notifications/notification/outbound", default-features = false }
 notification_state = { path = "crates/types/models/notification_state" }
+office_assets_core = { path = "crates/office/office_assets/core", default-features = false }
 office_conformance = { path = "crates/office/conformance" }
 onboarding_core = { path = "crates/accounts/onboarding/core", default-features = false }
 onboarding_inbound = { path = "crates/accounts/onboarding/inbound", default-features = false }
@@ -1554,6 +1557,7 @@ skills_outbound = { path = "crates/ai/code_mode/skills/outbound", default-featur
 slack_integration_core = { path = "crates/comms/slack_integration/core", default-features = false }
 slack_integration_inbound = { path = "crates/comms/slack_integration/inbound", default-features = false }
 slack_integration_outbound = { path = "crates/comms/slack_integration/outbound", default-features = false }
+slides_core = { path = "crates/office/slides/core" }
 sns_client = { path = "crates/aws/sns_client" }
 soup-filter-cache-adapter = { path = "crates/local_cache/soup_filter_cache_adapter" }
 soup-filter-projection = { path = "crates/local_cache/soup_filter_projection", default-features = false }
@@ -1665,6 +1669,7 @@ whatsapp_store_pg = { path = "crates/comms/whatsapp/whatsapp_store_pg" }
 whatsmeow = { path = "crates/comms/whatsapp/whatsmeow" }
 whatsmeow_proto = { path = "crates/comms/whatsapp/whatsmeow_proto" }
 whatsmeow_signal = { path = "crates/comms/whatsapp/whatsmeow_signal" }
+word_core = { path = "crates/office/word/core" }
 work_feed_core = { path = "crates/search/feeds/work_feed/core", default-features = false }
 worker_rs_otel = { path = "crates/platform/telemetry/worker_rs_otel" }
 xtask_graph = { path = "tooling/xtask/crates/xtask_graph" }

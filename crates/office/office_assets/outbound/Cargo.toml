@@ -1,0 +1,25 @@
+[package]
+edition = "2024"
+name = "office_assets_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+macro_user_id = { workspace = true }
+office_assets_core = { workspace = true }
+opc_core = { workspace = true }
+static_file_service_client = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+axum = { workspace = true }
+loro = { workspace = true }
+office_conformance = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+slides_core = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
+word_core = { workspace = true }

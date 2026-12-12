@@ -21060,6 +21060,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "office_assets_core"
+version = "0.1.0"
+dependencies = [
+ "futures",
+ "loro",
+ "macro_user_id",
+ "opc_core",
+ "serde_json",
+ "thiserror 2.0.18",
+]
+
+[[package]]
+name = "office_assets_outbound"
+version = "0.1.0"
+dependencies = [
+ "axum",
+ "loro",
+ "macro_user_id",
+ "office_assets_core",
+ "office_conformance",
+ "opc_core",
+ "serde",
+ "serde_json",
+ "slides_core",
+ "static_file_service_client",
+ "thiserror 2.0.18",
+ "tokio",
+ "tracing",
+ "word_core",
+ "workspace-hack",
+]
+
+[[package]]
 name = "office_conformance"
 version = "0.1.0"
 dependencies = [

@@ -22424,6 +22424,27 @@
     "notification_state": [
       "crates/types/models/notification_state"
     ],
+    "office_assets_core": [
+      "crates/office/office_assets",
+      "crates/office/office_assets/core",
+      "crates/office/opc_core",
+      "crates/types/ids/macro_user_id",
+      "crates/types/primitives/cowlike"
+    ],
+    "office_assets_outbound": [
+      "crates/aws/macro_aws_config",
+      "crates/clients/services/static_file_service_client",
+      "crates/office/office_assets",
+      "crates/office/office_assets/core",
+      "crates/office/office_assets/outbound",
+      "crates/office/opc_core",
+      "crates/platform/config/macro_env_var",
+      "crates/platform/http/macro_tower_layers",
+      "crates/types/ids/macro_user_id",
+      "crates/types/models/sfs_types",
+      "crates/types/primitives/cowlike",
+      "crates/workspace_hack"
+    ],
     "office_conformance": [
       "crates/office/conformance",
       "crates/office/opc_core"

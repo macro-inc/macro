@@ -1,0 +1,13 @@
+[package]
+edition = "2024"
+name = "office_assets_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+futures = { workspace = true }
+loro = { workspace = true }
+macro_user_id = { workspace = true }
+opc_core = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }

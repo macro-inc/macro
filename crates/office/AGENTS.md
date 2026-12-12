@@ -15,6 +15,7 @@ Shared OOXML/OPC foundation (`opc_core`) and standardized corpus + CRDT-converge
 | --- | --- | --- |
 | `opc_core` | `engines` | Pure-Rust, zero-I/O, wasm-safe OPC container, validated newtypes, `RawGuard`, `AssetStore`, and `OfficeEngine`. |
 | `office_conformance` | `testing` | Dev-only conformance harness: `FakeAssetStore`, OPC invariant/diff checks, round-trip/surgical-edit/CRDT-convergence suites, and corpus/scorecard hooks. |
+| [`office_assets/`](office_assets/AGENTS.md) | `core` / `outbound` | Hexagonal `AssetStore` → `static_file_service` bridge (`office_assets_core`, `office_assets_outbound`). |
 | [`sheets/`](sheets/AGENTS.md) | `core` | Hexagonal SpreadsheetML (`.xlsx`) format engine family (`sheets_core`). |
 | [`slides/`](slides/AGENTS.md) | `core` | Hexagonal PresentationML (`.pptx`) format engine family (`slides_core`). |
 | [`word/`](word/AGENTS.md) | `core` | Hexagonal WordprocessingML (`.docx`) + unified Lexical Markdown engine family (`word_core`). |
