@@ -244,3 +244,55 @@ fn the_web_app_sends_every_lane_query() {
         );
     }
 }
+
+/// A listing that sends its scope lanes back for a record they lack must
+/// list what they hydrate, no more and no less: a record only one side has is
+/// either fetched again every run or deleted after every fetch.
+#[test]
+fn a_refetching_listing_names_exactly_what_its_scope_lanes_hydrate() {
+    let lanes = ["first", "second"]
+        .into_iter()
+        .flat_map(|pass| plan(json!({ "protocol": 1, "pass": pass })).lanes)
+        .collect::<Vec<_>>();
+    let selection = |lane: &LanePlan| {
+        let input = initial(lane);
+        (
+            input["filters"].clone(),
+            input["expand"].clone(),
+            input["emailView"].clone(),
+        )
+    };
+    let mut checked = Vec::new();
+    for listing in &lanes {
+        let LaneKind::Membership {
+            scopes,
+            refetch: true,
+        } = &listing.draft.kind
+        else {
+            continue;
+        };
+        assert_eq!(
+            initial(listing)["sortMethod"],
+            "CREATED_AT",
+            "{}",
+            listing.draft.id
+        );
+        for scope in scopes {
+            let hydrated = lanes
+                .iter()
+                .find(|lane| lane.draft.id == *scope)
+                .unwrap_or_else(|| panic!("{} scopes a lane no pass runs", listing.draft.id));
+            assert_eq!(
+                selection(listing),
+                selection(hydrated),
+                "{} lists other records than {} hydrates",
+                listing.draft.id,
+                hydrated.draft.id,
+            );
+        }
+        checked.push(listing.draft.id.as_str());
+    }
+    for id in ["crm-companies-ids", "crm-contacts-ids", "documents-ids"] {
+        assert!(checked.contains(&id), "{id} is not a refetching listing");
+    }
+}

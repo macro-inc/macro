@@ -5,6 +5,7 @@ use item_filters::ast::crm_contact::CrmContactLiteral;
 use uuid::Uuid;
 
 use super::companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor};
+use super::service::MAX_CONTACT_SEARCH_LIMIT;
 
 pub use super::model::CrmContactForSoup;
 
@@ -23,6 +24,37 @@ pub struct CrmContactListQuery {
     pub ascending: bool,
     /// Maximum records returned, bounded by the domain service.
     pub limit: u16,
+    /// Who reads the listing, which bounds `limit` and decides what is read
+    /// of each record.
+    pub listing: CrmContactListing,
+}
+
+/// Most contacts one read of the cache sync's contact lanes returns.
+pub const MAX_CONTACT_SYNC_CHUNK: u16 = 5_000;
+
+/// Who reads a contact listing.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CrmContactListing {
+    /// A page someone sees: every field, at most [`MAX_CONTACT_SEARCH_LIMIT`]
+    /// records.
+    Page,
+    /// A read of a cache sync lane: every field, at most
+    /// [`MAX_CONTACT_SYNC_CHUNK`] records.
+    SyncChunk,
+    /// A read of a cache sync membership listing, which needs each record's
+    /// id and timestamps only: no company name, emails, phones or company
+    /// domain emails, at most [`MAX_CONTACT_SYNC_CHUNK`] records.
+    SyncMembership,
+}
+
+impl CrmContactListing {
+    /// The most records one read returns.
+    pub fn max_limit(self) -> u16 {
+        match self {
+            Self::Page => MAX_CONTACT_SEARCH_LIMIT,
+            Self::SyncChunk | Self::SyncMembership => MAX_CONTACT_SYNC_CHUNK,
+        }
+    }
 }
 
 /// Authorized scope chosen by the CRM service, never by a query filter.

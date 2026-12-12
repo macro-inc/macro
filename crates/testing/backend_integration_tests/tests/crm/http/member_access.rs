@@ -10,7 +10,7 @@ use crm_core::{
     association::CrmAssociation,
     auth::CrmTeamReceipt,
     companies_repo::{CrmCompanyHiddenFilter, CrmCompanyListSort},
-    contact_listing::CrmContactListQuery,
+    contact_listing::{CrmContactListQuery, CrmContactListing},
     model::CrmError,
     search_service::{CrmSearchService, CrmSearchServiceImpl},
     service::{CrmService, CrmServiceImpl},
@@ -392,6 +392,7 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
                     cursor: None,
                     ascending: false,
                     limit: 50,
+                    listing: CrmContactListing::Page,
                 },
             )
             .await?;

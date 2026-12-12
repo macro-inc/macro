@@ -3,7 +3,9 @@
 //! a stub so only the service's policy layer is under test.
 
 use super::*;
-use crate::contact_listing::{CrmContactListQuery, CrmContactListScope};
+use crate::contact_listing::{
+    CrmContactListQuery, CrmContactListScope, CrmContactListing, MAX_CONTACT_SYNC_CHUNK,
+};
 use crate::email_policy_api::EmailPolicyActor;
 use crate::email_privacy::{
     EmailBlockScope, EmailContributionMailbox, EmailPrivacyChange, EmailPrivacyRepository,
@@ -990,6 +992,7 @@ fn contact_query(limit: u16) -> CrmContactListQuery {
         cursor: None,
         ascending: false,
         limit,
+        listing: CrmContactListing::Page,
     }
 }
 
@@ -1011,6 +1014,40 @@ fn bot_receipt(
         .unwrap(),
     )
     .unwrap()
+}
+
+#[tokio::test]
+async fn only_sync_reads_list_more_contacts_than_a_page() {
+    let service = service();
+    let viewer = "macro|user@example.com";
+    for listing in [
+        CrmContactListing::Page,
+        CrmContactListing::SyncChunk,
+        CrmContactListing::SyncMembership,
+    ] {
+        let mut query = contact_query(u16::MAX);
+        query.listing = listing;
+        service
+            .list_contacts_for_soup(viewer, None, query)
+            .await
+            .unwrap();
+    }
+    let limits = service
+        .companies_repository
+        .contact_calls
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|call| call.limit)
+        .collect::<Vec<_>>();
+    assert_eq!(
+        limits,
+        [
+            MAX_CONTACT_SEARCH_LIMIT,
+            MAX_CONTACT_SYNC_CHUNK,
+            MAX_CONTACT_SYNC_CHUNK
+        ]
+    );
 }
 
 #[tokio::test]

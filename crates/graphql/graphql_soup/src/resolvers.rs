@@ -29,7 +29,7 @@ use {
 
 use crate::{
     inputs::{GroupedSoupInput, SoupChannelReads, SoupInput},
-    lane_list::{ListedFields, SoupLaneLists, selects_ids_only},
+    lane_list::{ListedFields, SoupLaneLists, listed_fields},
     loaders::{AgentSessionEntityLoader, PrimarySoupItemLoader, SoupItemDataLoader},
     objects::{
         GraphqlSoupAgentSession, GraphqlSoupEmailThread, GraphqlSoupEntity, GroupedSoup,
@@ -427,15 +427,12 @@ where
         .exists();
     // A sync stream's lane is served from its list. Frecency scores are not
     // part of a list, so a page that selects them runs like any other.
-    let lane_list = ctx.data_opt::<SoupLaneLists>().and_then(|lists| {
-        if selects_ids_only(ctx) {
-            Some((lists, ListedFields::Ids))
-        } else if include_frecency {
-            None
-        } else {
-            Some((lists, ListedFields::Items))
-        }
-    });
+    let lane_list = ctx
+        .data_opt::<SoupLaneLists>()
+        .and_then(|lists| match listed_fields(ctx) {
+            ListedFields::Items if include_frecency => None,
+            fields => Some((lists, fields)),
+        });
     let continuation = input.continuation_cursor().map(str::to_owned);
     let request = input.into_request(macro_user_id, link_ids)?;
     span.record("limit", request.limit);

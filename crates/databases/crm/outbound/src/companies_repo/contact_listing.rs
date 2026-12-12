@@ -10,8 +10,8 @@ use super::CompaniesRepositoryImpl;
 use crm_core::{
     companies_repo::{CrmCompanyListSort, CrmCompanySoupCursor},
     contact_listing::{
-        CrmContactForSoup, CrmContactListQuery, CrmContactListScope, contact_hidden_requested,
-        contact_ids_only,
+        CrmContactForSoup, CrmContactListQuery, CrmContactListScope, CrmContactListing,
+        contact_hidden_requested, contact_ids_only,
     },
     model::{CrmContact, CrmError},
 };
@@ -48,8 +48,15 @@ impl CompaniesRepositoryImpl {
         // Arbitrary boolean filter trees require dynamic SQL. Every value is
         // bound, and all SQL identifiers/operators come from closed Rust enums.
         let ids_only = contact_ids_only(&query.filter);
-        let mut sql = QueryBuilder::<Postgres>::new(include_str!("contact_listing/candidates.sql"));
-        if ids_only {
+        let membership = query.listing == CrmContactListing::SyncMembership;
+        let mut sql = QueryBuilder::<Postgres>::new(if membership {
+            include_str!("contact_listing/membership_candidates.sql")
+        } else {
+            include_str!("contact_listing/candidates.sql")
+        });
+        if membership {
+            sql.push_bind(viewer_id.to_owned());
+        } else if ids_only {
             // A hydration batch targets a few contact IDs. Keep the directory
             // and history reads as point lookups even with a generic plan.
             sql.push(include_str!("contact_listing/explicit_id_joins.sql"))
@@ -98,7 +105,11 @@ impl CompaniesRepositoryImpl {
         }
         sql.push(" AND ");
         push_filter(&mut sql, &query.filter);
-        sql.push(include_str!("contact_listing/page.sql"));
+        sql.push(if membership {
+            include_str!("contact_listing/membership_page.sql")
+        } else {
+            include_str!("contact_listing/page.sql")
+        });
         sql.push(if ids_only { "TRUE" } else { "email_rank = 1" });
         let sort = match query.sort {
             CrmCompanyListSort::CreatedAt => "first_interaction",

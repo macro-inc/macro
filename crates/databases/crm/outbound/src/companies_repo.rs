@@ -2094,14 +2094,22 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         self.record_now(team_id, kind, record_id, actor).await
     }
 
-    #[tracing::instrument(skip_all, err)]
+    #[tracing::instrument(
+        skip_all,
+        fields(listing = ?query.listing, limit = query.limit, rows = tracing::field::Empty),
+        err
+    )]
     async fn list_contacts_for_soup(
         &self,
         scope: crm_core::contact_listing::CrmContactListScope<'_>,
         viewer_id: &str,
         query: &crm_core::contact_listing::CrmContactListQuery,
     ) -> Result<Vec<crm_core::contact_listing::CrmContactForSoup>, CrmError> {
-        self.query_contacts_for_soup(scope, viewer_id, query).await
+        let contacts = self
+            .query_contacts_for_soup(scope, viewer_id, query)
+            .await?;
+        tracing::Span::current().record("rows", i64::try_from(contacts.len()).unwrap_or(i64::MAX));
+        Ok(contacts)
     }
 
     #[tracing::instrument(skip(self), err)]

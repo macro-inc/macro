@@ -1557,6 +1557,18 @@ pub struct SoupDocumentServerFacts {
     pub status_option_ids: Vec<uuid::Uuid>,
 }
 
+/// What one read of a cache sync lane needs of each item.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SoupLaneRead {
+    /// Its id only, without cache projection facts.
+    Ids,
+    /// Its id and record metadata, with cache projection facts. CRM contacts
+    /// leave out what only a list shows: company name, emails and phones.
+    Metadata,
+    /// The whole item with its cache projection facts.
+    Items,
+}
+
 /// An authorized Soup item and any server-only facts read by the same
 /// hydration operation.
 ///

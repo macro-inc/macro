@@ -2,7 +2,7 @@ use super::helpers::*;
 use crate::companies_repo::CompaniesRepositoryImpl;
 use crate::no_op_resolver::NoOpCompanyMetadataResolver;
 use crm_core::companies_repo::{CompaniesRepository, CrmCompanyListSort};
-use crm_core::contact_listing::{CrmContactListQuery, CrmContactListScope};
+use crm_core::contact_listing::{CrmContactListQuery, CrmContactListScope, CrmContactListing};
 use crm_core::model::{CrmCompanyContactsQuery, CrmError};
 use crm_core::service::{CrmService, CrmServiceImpl};
 use entity_access_core::models::ViewAccessLevel;
@@ -171,6 +171,7 @@ async fn a_role_is_set_listed_searched_and_cleared(pool: PgPool) -> anyhow::Resu
         cursor: None,
         ascending: false,
         limit: 100,
+        listing: CrmContactListing::Page,
     };
     let scope = || CrmContactListScope::Team {
         team_id,

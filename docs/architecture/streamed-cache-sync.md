@@ -182,9 +182,12 @@ Pages run like this:
     not once per page. A lane's first statement fetches one page; each
     statement that took under 2 s lets the next fetch four times as many, up
     to 16,384 items for an ID-only lane (`items` selects only `__typename` and
-    `id`) and 5,000 for any other (500 when the email or CRM-contact leg is
-    active, as those legs cap their pages), so a lane whose statements are
-    slow keeps making progress a page at a time. The ID cap is a trade-off:
+    `id`) and 5,000 for any other (500 when the email leg is active, as it
+    caps its pages; a lane statement reads up to 5,000 CRM contacts where a
+    page reads 500), so a lane whose statements are slow keeps making
+    progress a page at a time. A lane whose items select only `__typename`,
+    `id` and `metadata`, as the membership listings do, reads CRM contacts
+    without their company name, emails and phones. The ID cap is a trade-off:
     against a higher cap it takes about half the DSS memory and keeps each
     statement's sort in memory, but a 250,000-document ID lane needs about
     16 statements instead of 4 (16.3 to 17.3 s against 13.8 to 14.0 s per
@@ -527,11 +530,14 @@ First pass (one stream, no `maxPages`): `channels`, `task-projects`,
 `email-shared`, `email-recent` (60 days, no bodies), `calendar-near-*`
 (2 months each way), `documents-recent` (1,000 most recently viewed or
 updated), `tasks` (every task, minimal rows), then the membership lanes
-`tasks-ids`, `task-projects-ids`, `channels-ids`, `documents-ids` and
-`email-shared-ids`, which list complete scopes.
+`tasks-ids`, `task-projects-ids`, `channels-ids`, `documents-ids`,
+`crm-companies-ids`, `crm-contacts-ids` and `email-shared-ids`, which list
+complete scopes. CRM listings sort by a record's first interaction, which only
+moves earlier, so a newest-first scan misses no record either.
 
 Second pass (repeated streams, each resuming from saved state, 2 s apart):
-`core-rest`, `documents-rest`, `calendar-far-*` (12 months each way),
+`core-rest`, `crm-companies` (the current team's visible companies),
+`documents-rest`, `calendar-far-*` (12 months each way),
 `email-older` (back to 1 year, at most 10,000 threads), `crm-contacts`, then
 full details for tasks and documents and email message pages
 (`email-content`). The first stream asks for 20 pages; each later one for as

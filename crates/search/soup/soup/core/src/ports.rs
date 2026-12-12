@@ -7,8 +7,8 @@ use crate::models::grouping::{GroupByField, GroupLabels};
 use crate::models::{
     AdvancedSortParams, AttentionCandidate, AttentionCandidateRequest, AttentionSoupPage,
     AttentionSoupRequest, CrmPropertyEdge, EnrichedSoupItem, GroupedSortRequest, IntoSoupReqAst,
-    NotifiedEntity, NotifiedSoupRequest, SimpleSortRequest, SoupErr, SoupProjectionHydration,
-    SoupPropertiesField, SoupRequest, TouchedEntity, TouchedSoupRequest,
+    NotifiedEntity, NotifiedSoupRequest, SimpleSortRequest, SoupErr, SoupLaneRead,
+    SoupProjectionHydration, SoupPropertiesField, SoupRequest, TouchedEntity, TouchedSoupRequest,
     grouping::ItemGroupingInfo,
 };
 use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
@@ -325,6 +325,37 @@ pub trait SoupService: Send + Sync + 'static {
         }
     }
 
+    /// One read of a cache sync lane: [`Self::get_user_soup`] for
+    /// [`SoupLaneRead::Ids`], else [`Self::get_user_soup_with_projection`].
+    /// Unlike a page, one read may return up to
+    /// [`MAX_CONTACT_SYNC_CHUNK`](crm_core::contact_listing::MAX_CONTACT_SYNC_CHUNK)
+    /// CRM contacts.
+    fn get_user_soup_lane_read<T>(
+        &self,
+        req: SoupRequest<T>,
+        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
+        read: SoupLaneRead,
+    ) -> impl Future<Output = Result<SoupOutput<T, SoupProjectionHydration>, SoupErr>> + Send
+    where
+        SoupRequest<T>: IntoSoupReqAst,
+        T: Clone + Serialize + Send,
+    {
+        async move {
+            match read {
+                SoupLaneRead::Ids => self.get_user_soup(req, team_receipt).await.map(|output| {
+                    output.map(|item| SoupProjectionHydration {
+                        item,
+                        document_server_facts: None,
+                        sort_key: None,
+                    })
+                }),
+                SoupLaneRead::Metadata | SoupLaneRead::Items => {
+                    self.get_user_soup_with_projection(req, team_receipt).await
+                }
+            }
+        }
+    }
+
     /// Run a Soup query with authoritative document server facts and the
     /// touched and notified stamps of a `touched_by_me` or `notified_at` page,
     /// without frecency.
@@ -532,6 +563,21 @@ where
     {
         (**self)
             .get_user_soup_with_projection(req, team_receipt)
+            .await
+    }
+
+    async fn get_user_soup_lane_read<T>(
+        &self,
+        req: SoupRequest<T>,
+        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
+        read: SoupLaneRead,
+    ) -> Result<SoupOutput<T, SoupProjectionHydration>, SoupErr>
+    where
+        SoupRequest<T>: IntoSoupReqAst,
+        T: Clone + Serialize + Send,
+    {
+        (**self)
+            .get_user_soup_lane_read(req, team_receipt, read)
             .await
     }
 

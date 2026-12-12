@@ -230,6 +230,8 @@ const DOCUMENTS_REST: &str = "documents-rest";
 const TASKS_DETAILS: &str = "tasks-details";
 const DOCUMENTS_DETAILS: &str = "documents-details";
 const EMAIL_SHARED: &str = "email-shared";
+const CRM_COMPANIES: &str = "crm-companies";
+const CRM_CONTACTS: &str = "crm-contacts";
 
 /// The pass's lanes, in load order.
 pub(crate) fn lane_specs(pass: Pass) -> Vec<LaneSpec> {
@@ -350,6 +352,22 @@ fn first_pass() -> Vec<LaneSpec> {
             |_| rows(document_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
             &[DOCUMENTS_RECENT, DOCUMENTS_REST, DOCUMENTS_DETAILS],
         ),
+        // CRM's creation order is a record's first interaction, which only
+        // ever moves earlier, so a newest-first scan cannot miss a record
+        // either. A company or person made private, archived or merged away
+        // leaves a teammate's cache here when its realtime removal was missed.
+        ids_lane(
+            "crm-companies-ids",
+            &IDS_QUERY,
+            |_| rows(crm_company_filters(), Sort::CreatedAt, MEMBERSHIP_PAGE),
+            &[CRM_COMPANIES],
+        ),
+        ids_lane(
+            "crm-contacts-ids",
+            &IDS_QUERY,
+            |_| crm_contacts_input(Sort::CreatedAt, MEMBERSHIP_PAGE),
+            &[CRM_CONTACTS],
+        ),
         // Every shared thread, not only the windows: a delivered thread is
         // deleted only once it is no longer shared with the viewer.
         ids_lane(
@@ -364,9 +382,12 @@ fn first_pass() -> Vec<LaneSpec> {
 fn second_pass() -> Vec<LaneSpec> {
     vec![
         // Core entities except documents and tasks (their own lanes), plus
-        // CRM companies and foreign entities.
+        // foreign entities.
         hydrate_lane("core-rest", &SOUP_BACKFILL_QUERY, |_| {
             rows(core_rest_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
+        }),
+        hydrate_lane(CRM_COMPANIES, &SOUP_BACKFILL_QUERY, |_| {
+            rows(crm_company_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
         }),
         hydrate_lane(DOCUMENTS_REST, &MINIMAL_ROWS_QUERY, |_| {
             rows(document_filters(), Sort::ViewedUpdated, HYDRATE_PAGE)
@@ -381,8 +402,8 @@ fn second_pass() -> Vec<LaneSpec> {
                 mail_rows(EMAIL_OLDER_DAYS, HYDRATE_PAGE, now)
             })
         }),
-        hydrate_lane("crm-contacts", &CRM_CONTACTS_QUERY, |_| {
-            crm_contacts_input()
+        hydrate_lane(CRM_CONTACTS, &CRM_CONTACTS_QUERY, |_| {
+            crm_contacts_input(Sort::UpdatedAt, HYDRATE_PAGE)
         }),
         hydrate_lane(TASKS_DETAILS, &SOUP_BACKFILL_QUERY, |_| {
             rows(task_filters(), Sort::UpdatedAt, HYDRATE_PAGE)
@@ -569,6 +590,14 @@ fn shared_email_filters() -> Filters {
     }
 }
 
+/// Visible CRM companies of the viewer's current team.
+fn crm_company_filters() -> Filters {
+    Filters {
+        crm_company_filter: Some(GraphqlCrmCompanyLiteral::Hidden(false).into()),
+        ..excluded_filters()
+    }
+}
+
 /// Visible CRM contacts.
 fn crm_contact_filters() -> Filters {
     Filters {
@@ -594,7 +623,7 @@ fn core_rest_filters() -> Filters {
         channel_filter: None,
         channel_thread_filter: Some(GraphqlChannelThreadLiteral::ThreadId(excluded_id()).into()),
         call_filter: Some(GraphqlCallLiteral::CallId(excluded_id()).into()),
-        crm_company_filter: None,
+        crm_company_filter: Some(GraphqlCrmCompanyLiteral::Id(excluded_id()).into()),
         crm_contact_filter: None,
         foreign_entity_filter: None,
         github_pull_request_filter: None,
@@ -629,11 +658,11 @@ fn channels_input() -> LaneInput {
     }
 }
 
-fn crm_contacts_input() -> LaneInput {
+fn crm_contacts_input(sort_method: Sort, limit: u32) -> LaneInput {
     LaneInput {
-        limit: HYDRATE_PAGE,
+        limit,
         expand: None,
-        sort_method: Sort::UpdatedAt,
+        sort_method,
         email_view: None,
         filters: crm_contact_filters(),
     }

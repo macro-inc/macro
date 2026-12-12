@@ -2020,7 +2020,7 @@ where
         mut query: super::contact_listing::CrmContactListQuery,
     ) -> Result<Vec<super::contact_listing::CrmContactForSoup>, CrmError> {
         let scope = viewer_scope(user_id, access)?;
-        query.limit = query.limit.clamp(1, MAX_CONTACT_SEARCH_LIMIT);
+        query.limit = query.limit.clamp(1, query.listing.max_limit());
         self.companies_repository
             .list_contacts_for_soup(scope, user_id, &query)
             .await

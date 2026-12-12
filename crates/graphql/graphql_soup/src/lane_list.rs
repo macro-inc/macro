@@ -25,10 +25,9 @@ use pagination_types::{
 use soup_types::item::SoupItem;
 use {entity_access_core::models::EntityAccessReceipt, entity_access_core::models::MemberTeamRole};
 use {
-    soup_core::models::SoupErr, soup_core::models::SoupProjectionHydration,
+    soup_core::models::SoupLaneRead, soup_core::models::SoupProjectionHydration,
     soup_core::models::SoupQuery, soup_core::models::SoupRequest,
-    soup_core::models::SoupSortDirection, soup_core::ports::SoupOutput,
-    soup_core::ports::SoupService,
+    soup_core::models::SoupSortDirection, soup_core::ports::SoupService,
 };
 
 use tokio::time::Instant;
@@ -79,6 +78,9 @@ const NEEDS_TIMESTAMP_SORT: &str = "a Soup lane list needs a timestamp sort";
 pub(crate) enum ListedFields {
     /// Only `__typename` and `id`.
     Ids,
+    /// Only `__typename`, `id` and `metadata`: items as [`Self::Items`],
+    /// except that CRM contacts leave out what only a list shows.
+    Metadata,
     /// Anything else: items come with their cache projection facts.
     Items,
 }
@@ -88,6 +90,7 @@ impl ListedFields {
     fn as_str(self) -> &'static str {
         match self {
             Self::Ids => "ids",
+            Self::Metadata => "metadata",
             Self::Items => "items",
         }
     }
@@ -96,7 +99,16 @@ impl ListedFields {
     fn chunk(self) -> u16 {
         match self {
             Self::Ids => ID_CHUNK,
-            Self::Items => ITEM_CHUNK,
+            Self::Metadata | Self::Items => ITEM_CHUNK,
+        }
+    }
+
+    /// What the Soup service reads of each item.
+    fn read(self) -> SoupLaneRead {
+        match self {
+            Self::Ids => SoupLaneRead::Ids,
+            Self::Metadata => SoupLaneRead::Metadata,
+            Self::Items => SoupLaneRead::Items,
         }
     }
 }
@@ -191,16 +203,23 @@ impl SortOn<SimpleSortMethod> for ListedItem {
     }
 }
 
-/// Whether the `soup` field selects nothing of its items but `__typename`
-/// and `id`.
-pub(crate) fn selects_ids_only(ctx: &Context<'_>) -> bool {
+/// What the `soup` field selects of its items.
+pub(crate) fn listed_fields(ctx: &Context<'_>) -> ListedFields {
     let items = ctx.look_ahead().field("items").selection_fields();
-    !items.is_empty()
-        && items.iter().all(|items| {
-            let mut fields = items.selection_set().peekable();
-            fields.peek().is_some()
-                && fields.all(|field| matches!(field.name(), "__typename" | "id"))
-        })
+    let selects_only = |names: &[&str]| {
+        !items.is_empty()
+            && items.iter().all(|items| {
+                let mut fields = items.selection_set().peekable();
+                fields.peek().is_some() && fields.all(|field| names.contains(&field.name()))
+            })
+    };
+    if selects_only(&["__typename", "id"]) {
+        ListedFields::Ids
+    } else if selects_only(&["__typename", "id", "metadata"]) {
+        ListedFields::Metadata
+    } else {
+        ListedFields::Items
+    }
 }
 
 impl SoupLaneLists {
@@ -283,7 +302,8 @@ impl SoupLaneLists {
                 "sync.fetched" = Empty,
             );
             let started = Instant::now();
-            let output = soup_chunk(service, chunk, fields, team_receipt.clone())
+            let output = service
+                .get_user_soup_lane_read(chunk, team_receipt.clone(), fields.read())
                 .instrument(span.clone())
                 .await?;
             let fetched_at = Instant::now();
@@ -390,28 +410,4 @@ impl LaneList {
 /// state of it is valid.
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
     mutex.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// One Soup service call for the next items of a lane.
-async fn soup_chunk<S: SoupService>(
-    service: &S,
-    request: SoupRequest<EntityFilterAst>,
-    fields: ListedFields,
-    team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
-) -> Result<SoupOutput<EntityFilterAst, SoupProjectionHydration>, SoupErr> {
-    match fields {
-        ListedFields::Ids => Ok(service
-            .get_user_soup(request, team_receipt)
-            .await?
-            .map(|item| SoupProjectionHydration {
-                item,
-                document_server_facts: None,
-                sort_key: None,
-            })),
-        ListedFields::Items => {
-            service
-                .get_user_soup_with_projection(request, team_receipt)
-                .await
-        }
-    }
 }

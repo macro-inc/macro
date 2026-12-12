@@ -1,7 +1,9 @@
 use crate::companies_repo::CompaniesRepositoryImpl;
 use crm_core::{
     companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
-    contact_listing::{CrmContactForSoup, CrmContactListQuery, CrmContactListScope},
+    contact_listing::{
+        CrmContactForSoup, CrmContactListQuery, CrmContactListScope, CrmContactListing,
+    },
 };
 use filter_ast::Expr;
 use item_filters::ast::crm_contact::CrmContactLiteral as Contact;
@@ -20,6 +22,7 @@ fn request(filter: Expr<Contact>) -> CrmContactListQuery {
         cursor: None,
         ascending: false,
         limit: 100,
+        listing: CrmContactListing::Page,
     }
 }
 fn ids(rows: &[CrmContactForSoup]) -> Vec<Uuid> {
@@ -489,4 +492,104 @@ async fn private_contacts_and_private_parents_are_owner_only_and_do_not_shadow_t
         );
     }
     Ok(())
+}
+
+/// A sync membership listing reads the records a page reads, in the same
+/// order and with the same cursor, without what only the list shows.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/contact_listing.sql")
+)]
+async fn a_membership_listing_reads_the_pages_records_without_list_fields(pool: PgPool) {
+    sqlx::query!(
+        "INSERT INTO crm_contact_phones (contact_id, phone, source) VALUES ($1, '+12025550100', 'manual')",
+        id(1011)
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let kept = |row: &CrmContactForSoup| {
+        (
+            row.contact.id,
+            row.contact.company_id,
+            row.team_id,
+            row.contact.hidden,
+            row.private,
+            row.contact.first_interaction,
+            row.contact.last_interaction,
+            row.contact.created_at,
+            row.contact.updated_at,
+            row.viewed_at,
+        )
+    };
+    let mut page_lists_fields = false;
+    for ascending in [false, true] {
+        for sort in [
+            CrmCompanyListSort::CreatedAt,
+            CrmCompanyListSort::UpdatedAt,
+            CrmCompanyListSort::ViewedAt,
+            CrmCompanyListSort::ViewedUpdated,
+        ] {
+            let mut query = request(Expr::val(Contact::Include));
+            query.sort = sort;
+            query.ascending = ascending;
+            let page = repo
+                .list_contacts_for_soup(CrmContactListScope::Viewer(VIEWER), VIEWER, &query)
+                .await
+                .unwrap();
+            query.listing = CrmContactListing::SyncMembership;
+            let membership = repo
+                .list_contacts_for_soup(CrmContactListScope::Viewer(VIEWER), VIEWER, &query)
+                .await
+                .unwrap();
+            assert_eq!(
+                membership.iter().map(kept).collect::<Vec<_>>(),
+                page.iter().map(kept).collect::<Vec<_>>(),
+                "{sort:?} ascending {ascending}"
+            );
+            assert!(membership.iter().all(|row| {
+                row.company_name.is_none()
+                    && row.contact.emails.is_empty()
+                    && row.contact.phones.is_empty()
+                    && row.contact.company_domain_emails.is_empty()
+            }));
+            page_lists_fields |= page.iter().any(|row| {
+                row.company_name.is_some()
+                    && !row.contact.emails.is_empty()
+                    && !row.contact.phones.is_empty()
+            });
+
+            query.limit = 2;
+            let mut walked = Vec::new();
+            for _ in 0..10 {
+                let chunk = repo
+                    .list_contacts_for_soup(CrmContactListScope::Viewer(VIEWER), VIEWER, &query)
+                    .await
+                    .unwrap();
+                let Some(row) = chunk.last() else { break };
+                query.cursor = Some(CrmCompanySoupCursor {
+                    last_id: row.contact.id,
+                    last_name: None,
+                    last_sort_ts: match sort {
+                        CrmCompanyListSort::CreatedAt => row.contact.first_interaction,
+                        CrmCompanyListSort::UpdatedAt => row.contact.last_interaction,
+                        CrmCompanyListSort::ViewedAt => row.viewed_at.unwrap_or_default(),
+                        CrmCompanyListSort::ViewedUpdated => {
+                            row.viewed_at.unwrap_or(row.contact.last_interaction)
+                        }
+                        CrmCompanyListSort::Name { .. } => {
+                            unreachable!("this walk reads timestamp sorts")
+                        }
+                    },
+                });
+                walked.extend(ids(&chunk));
+            }
+            assert_eq!(walked, ids(&page), "{sort:?} ascending {ascending}");
+        }
+    }
+    assert!(
+        page_lists_fields,
+        "the fixture shows no list fields to leave out"
+    );
 }

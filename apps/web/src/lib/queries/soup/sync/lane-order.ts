@@ -28,10 +28,13 @@ export const SYNC_LANE_ORDER: Readonly<
     'task-projects-ids',
     'channels-ids',
     'documents-ids',
+    'crm-companies-ids',
+    'crm-contacts-ids',
     'email-shared-ids',
   ],
   second: [
     'core-rest',
+    'crm-companies',
     'documents-rest',
     { calendar: 'calendar-far' },
     'email-older',

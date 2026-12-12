@@ -1960,6 +1960,406 @@
    "restartOnRun": false
   },
   {
+   "id": "crm-companies-ids",
+   "operationName": "SoupSyncIds",
+   "input": {
+    "expand": true,
+    "emailView": "ALL",
+    "limit": 500,
+    "sortMethod": "CREATED_AT",
+    "filters": {
+     "calendarEventFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "documentFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "projectFilter": {
+      "literal": {
+       "projectIdSelf": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "chatFilter": {
+      "literal": {
+       "chatId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "emailFilter": {
+      "tree": {
+       "literal": {
+        "threadId": "00000000-0000-0000-0000-000000000000"
+       }
+      }
+     },
+     "channelFilter": {
+      "literal": {
+       "channelId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "channelThreadFilter": {
+      "literal": {
+       "threadId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "callFilter": {
+      "literal": {
+       "callId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "crmCompanyFilter": {
+      "literal": {
+       "hidden": false
+      }
+     },
+     "foreignEntityFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     }
+    }
+   },
+   "kind": {
+    "kind": "membership",
+    "scopes": [
+     "crm-companies"
+    ],
+    "refetch": true
+   },
+   "maxItems": null,
+   "restartOnRun": false,
+   "updatedSince": {
+    "expand": true,
+    "emailView": "ALL",
+    "limit": 500,
+    "sortMethod": "CREATED_AT",
+    "filters": {
+     "calendarEventFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "documentFilter": {
+      "and": {
+       "left": {
+        "literal": {
+         "id": "00000000-0000-0000-0000-000000000000"
+        }
+       },
+       "right": {
+        "literal": {
+         "updatedAt": {
+          "gte": "2026-09-30T23:50:00.000Z"
+         }
+        }
+       }
+      }
+     },
+     "projectFilter": {
+      "and": {
+       "left": {
+        "literal": {
+         "projectIdSelf": "00000000-0000-0000-0000-000000000000"
+        }
+       },
+       "right": {
+        "literal": {
+         "updatedAt": {
+          "gte": "2026-09-30T23:50:00.000Z"
+         }
+        }
+       }
+      }
+     },
+     "chatFilter": {
+      "and": {
+       "left": {
+        "literal": {
+         "chatId": "00000000-0000-0000-0000-000000000000"
+        }
+       },
+       "right": {
+        "literal": {
+         "updatedAt": {
+          "gte": "2026-09-30T23:50:00.000Z"
+         }
+        }
+       }
+      }
+     },
+     "emailFilter": {
+      "tree": {
+       "and": {
+        "left": {
+         "literal": {
+          "threadId": "00000000-0000-0000-0000-000000000000"
+         }
+        },
+        "right": {
+         "or": {
+          "left": {
+           "literal": {
+            "updatedAt": {
+             "gte": "2026-09-30T23:50:00.000Z"
+            }
+           }
+          },
+          "right": {
+           "literal": {
+            "viewedAt": {
+             "gte": "2026-09-30T23:50:00.000Z"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "channelFilter": {
+      "literal": {
+       "channelId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "channelThreadFilter": {
+      "literal": {
+       "threadId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "callFilter": {
+      "literal": {
+       "callId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "crmCompanyFilter": {
+      "literal": {
+       "hidden": false
+      }
+     },
+     "foreignEntityFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     }
+    }
+   }
+  },
+  {
+   "id": "crm-contacts-ids",
+   "operationName": "SoupSyncIds",
+   "input": {
+    "limit": 500,
+    "sortMethod": "CREATED_AT",
+    "filters": {
+     "calendarEventFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "documentFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "projectFilter": {
+      "literal": {
+       "projectIdSelf": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "chatFilter": {
+      "literal": {
+       "chatId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "emailFilter": {
+      "tree": {
+       "literal": {
+        "threadId": "00000000-0000-0000-0000-000000000000"
+       }
+      }
+     },
+     "channelFilter": {
+      "literal": {
+       "channelId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "channelThreadFilter": {
+      "literal": {
+       "threadId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "callFilter": {
+      "literal": {
+       "callId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "crmCompanyFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "crmContactFilter": {
+      "and": {
+       "left": {
+        "literal": {
+         "hidden": false
+        }
+       },
+       "right": {
+        "literal": {
+         "include": true
+        }
+       }
+      }
+     },
+     "foreignEntityFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     }
+    }
+   },
+   "kind": {
+    "kind": "membership",
+    "scopes": [
+     "crm-contacts"
+    ],
+    "refetch": true
+   },
+   "maxItems": null,
+   "restartOnRun": false,
+   "updatedSince": {
+    "limit": 500,
+    "sortMethod": "CREATED_AT",
+    "filters": {
+     "calendarEventFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "documentFilter": {
+      "and": {
+       "left": {
+        "literal": {
+         "id": "00000000-0000-0000-0000-000000000000"
+        }
+       },
+       "right": {
+        "literal": {
+         "updatedAt": {
+          "gte": "2026-09-30T23:50:00.000Z"
+         }
+        }
+       }
+      }
+     },
+     "projectFilter": {
+      "and": {
+       "left": {
+        "literal": {
+         "projectIdSelf": "00000000-0000-0000-0000-000000000000"
+        }
+       },
+       "right": {
+        "literal": {
+         "updatedAt": {
+          "gte": "2026-09-30T23:50:00.000Z"
+         }
+        }
+       }
+      }
+     },
+     "chatFilter": {
+      "and": {
+       "left": {
+        "literal": {
+         "chatId": "00000000-0000-0000-0000-000000000000"
+        }
+       },
+       "right": {
+        "literal": {
+         "updatedAt": {
+          "gte": "2026-09-30T23:50:00.000Z"
+         }
+        }
+       }
+      }
+     },
+     "emailFilter": {
+      "tree": {
+       "and": {
+        "left": {
+         "literal": {
+          "threadId": "00000000-0000-0000-0000-000000000000"
+         }
+        },
+        "right": {
+         "or": {
+          "left": {
+           "literal": {
+            "updatedAt": {
+             "gte": "2026-09-30T23:50:00.000Z"
+            }
+           }
+          },
+          "right": {
+           "literal": {
+            "viewedAt": {
+             "gte": "2026-09-30T23:50:00.000Z"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "channelFilter": {
+      "literal": {
+       "channelId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "channelThreadFilter": {
+      "literal": {
+       "threadId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "callFilter": {
+      "literal": {
+       "callId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "crmCompanyFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "crmContactFilter": {
+      "and": {
+       "left": {
+        "literal": {
+         "hidden": false
+        }
+       },
+       "right": {
+        "literal": {
+         "include": true
+        }
+       }
+      }
+     },
+     "foreignEntityFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     }
+    }
+   }
+  },
+  {
    "id": "email-shared-ids",
    "operationName": "SoupSyncIds",
    "input": {
@@ -2153,12 +2553,17 @@
    "id": "core-rest",
    "operationName": "SoupBackfill",
    "input": {
-    "limit": 500,
     "expand": true,
-    "sortMethod": "VIEWED_UPDATED",
     "emailView": "ALL",
+    "limit": 500,
+    "sortMethod": "VIEWED_UPDATED",
     "filters": {
      "calendarEventFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "documentFilter": {
       "literal": {
        "id": "00000000-0000-0000-0000-000000000000"
       }
@@ -2180,7 +2585,7 @@
        "callId": "00000000-0000-0000-0000-000000000000"
       }
      },
-     "documentFilter": {
+     "crmCompanyFilter": {
       "literal": {
        "id": "00000000-0000-0000-0000-000000000000"
       }
@@ -2188,14 +2593,44 @@
     }
    },
    "updatedSince": {
-    "limit": 500,
     "expand": true,
-    "sortMethod": "VIEWED_UPDATED",
     "emailView": "ALL",
+    "limit": 500,
+    "sortMethod": "VIEWED_UPDATED",
     "filters": {
      "calendarEventFilter": {
       "literal": {
        "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "documentFilter": {
+      "and": {
+       "left": {
+        "literal": {
+         "id": "00000000-0000-0000-0000-000000000000"
+        }
+       },
+       "right": {
+        "literal": {
+         "updatedAt": {
+          "gte": "2026-09-30T23:50:00.000Z"
+         }
+        }
+       }
+      }
+     },
+     "projectFilter": {
+      "literal": {
+       "updatedAt": {
+        "gte": "2026-09-30T23:50:00.000Z"
+       }
+      }
+     },
+     "chatFilter": {
+      "literal": {
+       "updatedAt": {
+        "gte": "2026-09-30T23:50:00.000Z"
+       }
       }
      },
      "emailFilter": {
@@ -2237,6 +2672,100 @@
        "callId": "00000000-0000-0000-0000-000000000000"
       }
      },
+     "crmCompanyFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     }
+    }
+   },
+   "kind": {
+    "kind": "hydrate",
+    "members": false
+   },
+   "maxItems": null,
+   "restartOnRun": false
+  },
+  {
+   "id": "crm-companies",
+   "operationName": "SoupBackfill",
+   "input": {
+    "expand": true,
+    "emailView": "ALL",
+    "limit": 500,
+    "sortMethod": "VIEWED_UPDATED",
+    "filters": {
+     "calendarEventFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "documentFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "projectFilter": {
+      "literal": {
+       "projectIdSelf": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "chatFilter": {
+      "literal": {
+       "chatId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "emailFilter": {
+      "tree": {
+       "literal": {
+        "threadId": "00000000-0000-0000-0000-000000000000"
+       }
+      }
+     },
+     "channelFilter": {
+      "literal": {
+       "channelId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "channelThreadFilter": {
+      "literal": {
+       "threadId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "callFilter": {
+      "literal": {
+       "callId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "crmCompanyFilter": {
+      "literal": {
+       "hidden": false
+      }
+     },
+     "foreignEntityFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     }
+    }
+   },
+   "kind": {
+    "kind": "hydrate",
+    "members": true
+   },
+   "maxItems": null,
+   "restartOnRun": false,
+   "updatedSince": {
+    "expand": true,
+    "emailView": "ALL",
+    "limit": 500,
+    "sortMethod": "VIEWED_UPDATED",
+    "filters": {
+     "calendarEventFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
+     },
      "documentFilter": {
       "and": {
        "left": {
@@ -2254,27 +2783,93 @@
       }
      },
      "projectFilter": {
-      "literal": {
-       "updatedAt": {
-        "gte": "2026-09-30T23:50:00.000Z"
+      "and": {
+       "left": {
+        "literal": {
+         "projectIdSelf": "00000000-0000-0000-0000-000000000000"
+        }
+       },
+       "right": {
+        "literal": {
+         "updatedAt": {
+          "gte": "2026-09-30T23:50:00.000Z"
+         }
+        }
        }
       }
      },
      "chatFilter": {
-      "literal": {
-       "updatedAt": {
-        "gte": "2026-09-30T23:50:00.000Z"
+      "and": {
+       "left": {
+        "literal": {
+         "chatId": "00000000-0000-0000-0000-000000000000"
+        }
+       },
+       "right": {
+        "literal": {
+         "updatedAt": {
+          "gte": "2026-09-30T23:50:00.000Z"
+         }
+        }
        }
+      }
+     },
+     "emailFilter": {
+      "tree": {
+       "and": {
+        "left": {
+         "literal": {
+          "threadId": "00000000-0000-0000-0000-000000000000"
+         }
+        },
+        "right": {
+         "or": {
+          "left": {
+           "literal": {
+            "updatedAt": {
+             "gte": "2026-09-30T23:50:00.000Z"
+            }
+           }
+          },
+          "right": {
+           "literal": {
+            "viewedAt": {
+             "gte": "2026-09-30T23:50:00.000Z"
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     },
+     "channelFilter": {
+      "literal": {
+       "channelId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "channelThreadFilter": {
+      "literal": {
+       "threadId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "callFilter": {
+      "literal": {
+       "callId": "00000000-0000-0000-0000-000000000000"
+      }
+     },
+     "crmCompanyFilter": {
+      "literal": {
+       "hidden": false
+      }
+     },
+     "foreignEntityFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
       }
      }
     }
-   },
-   "kind": {
-    "kind": "hydrate",
-    "members": false
-   },
-   "maxItems": null,
-   "restartOnRun": false
+   }
   },
   {
    "id": "documents-rest",
@@ -2712,11 +3307,6 @@
        "id": "00000000-0000-0000-0000-000000000000"
       }
      },
-     "foreignEntityFilter": {
-      "literal": {
-       "id": "00000000-0000-0000-0000-000000000000"
-      }
-     },
      "crmContactFilter": {
       "and": {
        "left": {
@@ -2729,6 +3319,11 @@
          "include": true
         }
        }
+      }
+     },
+     "foreignEntityFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
       }
      }
     }
@@ -2839,11 +3434,6 @@
        "id": "00000000-0000-0000-0000-000000000000"
       }
      },
-     "foreignEntityFilter": {
-      "literal": {
-       "id": "00000000-0000-0000-0000-000000000000"
-      }
-     },
      "crmContactFilter": {
       "and": {
        "left": {
@@ -2857,12 +3447,17 @@
         }
        }
       }
+     },
+     "foreignEntityFilter": {
+      "literal": {
+       "id": "00000000-0000-0000-0000-000000000000"
+      }
      }
     }
    },
    "kind": {
     "kind": "hydrate",
-    "members": false
+    "members": true
    },
    "maxItems": null,
    "restartOnRun": false

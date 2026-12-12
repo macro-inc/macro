@@ -27,6 +27,7 @@ type Chunk = (Vec<SoupItem<()>>, Option<String>);
 struct ChunkedSoup {
     chunks: StdMutex<VecDeque<Chunk>>,
     limits: StdMutex<Vec<u16>>,
+    reads: StdMutex<Vec<SoupLaneRead>>,
     /// Every statement takes this long, on tokio's clock.
     delay: Duration,
 }
@@ -90,6 +91,31 @@ impl SoupService for ChunkedSoup {
                 sort_key: None,
             }),
         )
+    }
+
+    async fn get_user_soup_lane_read<T>(
+        &self,
+        req: SoupRequest<T>,
+        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
+        read: SoupLaneRead,
+    ) -> Result<SoupOutput<T, SoupProjectionHydration>, SoupErr>
+    where
+        SoupRequest<T>: IntoSoupReqAst,
+        T: Clone + serde::Serialize + Send,
+    {
+        self.reads.lock().unwrap().push(read);
+        match read {
+            SoupLaneRead::Ids => Ok(self.get_user_soup(req, team_receipt).await?.map(|item| {
+                SoupProjectionHydration {
+                    item,
+                    document_server_facts: None,
+                    sort_key: None,
+                }
+            })),
+            SoupLaneRead::Metadata | SoupLaneRead::Items => {
+                self.get_user_soup_with_projection(req, team_receipt).await
+            }
+        }
     }
 
     async fn get_user_soup_with_properties<T>(
@@ -322,6 +348,25 @@ async fn the_lane_is_fetched_as_its_pages_need_it() {
     let third = page(&lists, &soup, 2, second.next_cursor.as_deref()).await;
     assert_eq!(soup.limits().len(), 2, "the next one when they are served");
     assert_eq!(ids(&third), vec![Uuid::from_u128(5), Uuid::from_u128(6)]);
+}
+
+#[tokio::test]
+async fn each_statement_tells_soup_what_the_lane_reads() {
+    for (fields, read) in [
+        (ListedFields::Ids, SoupLaneRead::Ids),
+        (ListedFields::Metadata, SoupLaneRead::Metadata),
+        (ListedFields::Items, SoupLaneRead::Items),
+    ] {
+        let soup = ChunkedSoup::default();
+        soup.script(vec![
+            ((1..=2).map(document).collect(), Some(cursor_after(2, 2))),
+            ((3..=3).map(document).collect(), None),
+        ]);
+        let lists = SoupLaneLists::default();
+        let first = page_of(&lists, &soup, fields, 2, None).await;
+        page_of(&lists, &soup, fields, 2, first.next_cursor.as_deref()).await;
+        assert_eq!(*soup.reads.lock().unwrap(), vec![read, read], "{fields:?}");
+    }
 }
 
 #[tokio::test]
@@ -564,4 +609,60 @@ async fn items_a_later_statement_added_are_as_old_as_that_statement() {
         "items 5 and 6 were fetched 20 s ago: they are served, not read again"
     );
     assert_eq!(ids(&third), vec![Uuid::from_u128(5), Uuid::from_u128(6)]);
+}
+
+#[derive(async_graphql::SimpleObject)]
+struct SelectedMetadata {
+    created_at: String,
+}
+
+#[derive(async_graphql::SimpleObject)]
+struct SelectedItem {
+    id: String,
+    name: String,
+    metadata: SelectedMetadata,
+}
+
+#[derive(async_graphql::SimpleObject)]
+struct SelectedPage {
+    fields: String,
+    items: Vec<SelectedItem>,
+}
+
+struct SelectionQuery;
+
+#[async_graphql::Object]
+impl SelectionQuery {
+    async fn soup(&self, ctx: &Context<'_>) -> SelectedPage {
+        SelectedPage {
+            fields: listed_fields(ctx).as_str().to_owned(),
+            items: Vec::new(),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_lane_reads_metadata_only_when_its_items_select_nothing_else() {
+    let schema = async_graphql::Schema::new(
+        SelectionQuery,
+        async_graphql::EmptyMutation,
+        async_graphql::EmptySubscription,
+    );
+    for (items, fields) in [
+        ("__typename id", "ids"),
+        ("__typename id metadata { createdAt }", "metadata"),
+        ("id metadata { createdAt }", "metadata"),
+        ("__typename id metadata { createdAt } name", "items"),
+        ("name", "items"),
+    ] {
+        let response = schema
+            .execute(format!("{{ soup {{ fields items {{ {items} }} }} }}"))
+            .await;
+        assert!(response.errors.is_empty(), "{:?}", response.errors);
+        assert_eq!(
+            response.data.into_json().unwrap()["soup"]["fields"],
+            fields,
+            "{items}"
+        );
+    }
 }

@@ -1,6 +1,9 @@
 //! Translate Soup pagination into the CRM contact listing contract.
 
-use crm_core::{auth::CrmTeamReceipt, contact_listing::CrmContactListQuery};
+use crm_core::{
+    auth::CrmTeamReceipt,
+    contact_listing::{CrmContactListQuery, CrmContactListing},
+};
 use entity_access_core::models::{EntityAccessReceipt, MemberTeamRole};
 use item_filters::ast::EntityFilterAst;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -17,6 +20,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
     pub(crate) fn build_crm_contact_request(
         &self,
         team_receipt: Option<&EntityAccessReceipt<MemberTeamRole>>,
+        listing: CrmContactListing,
     ) -> Result<Option<GetCrmContactsRequest>, SoupErr> {
         if self.properties_filter_blocks_propertyless() {
             return Ok(None);
@@ -43,7 +47,8 @@ impl SoupRequest<Option<EntityFilterAst>> {
                 sort,
                 cursor,
                 ascending: matches!(self.sort_direction, SoupSortDirection::Asc),
-                limit: self.limit.clamp(1, 500),
+                limit: self.limit.clamp(1, listing.max_limit()),
+                listing,
             },
         }))
     }

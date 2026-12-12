@@ -5,7 +5,7 @@ use crate::{
         AttentionSoupPage, AttentionSoupRequest, EnrichedSoupItem, FrecencyQueryInner,
         GetCrmCompaniesRequest, GroupedSortRequest, IntoSoupReqAst, NotifiedHydratableTypes,
         NotifiedPagePosition, NotifiedQueryInner, NotifiedSoupRequest, SimpleQueryInner,
-        SimpleSortQuery, SimpleSortRequest, SoupDocumentServerFacts, SoupErr,
+        SimpleSortQuery, SimpleSortRequest, SoupDocumentServerFacts, SoupErr, SoupLaneRead,
         SoupProjectionHydration, SoupPropertiesField, SoupQuery, SoupRequest, SoupSortDirection,
         SoupType, TouchedPagePosition, TouchedQueryInner, TouchedSoupRequest,
         calendar_filter_supported_by_notified, contact_listing::GetCrmContactsRequest,
@@ -22,8 +22,8 @@ use cowlike::CowLike;
 use crm_core::{
     auth::CrmTeamReceipt,
     companies_repo::CrmCompanyListSort,
-    contact_listing::CrmContactListQuery,
-    service::{CrmService, MAX_CONTACT_SEARCH_LIMIT},
+    contact_listing::{CrmContactListQuery, CrmContactListing},
+    service::CrmService,
 };
 use either::Either;
 use email_core::{
@@ -1267,6 +1267,7 @@ where
                     cursor: None,
                     ascending: false,
                     limit: u16::try_from(crm_contact_ids.len()).unwrap_or(u16::MAX),
+                    listing: CrmContactListing::Page,
                 },
             })
         });
@@ -1868,6 +1869,7 @@ where
         req: SoupRequest<R>,
         team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
         include_projection: bool,
+        contacts: CrmContactListing,
     ) -> Result<SoupOutput<R, SoupCandidate>, SoupErr>
     where
         SoupRequest<R>: IntoSoupReqAst,
@@ -1951,7 +1953,7 @@ where
 
         // The capped legs first: the page is folded to their caps before the
         // other legs are built, so no leg is asked for more than the page.
-        let crm_contact_request = req.build_crm_contact_request(team_receipt.as_ref())?;
+        let crm_contact_request = req.build_crm_contact_request(team_receipt.as_ref(), contacts)?;
         let email_request = req.build_email_request_with_associated(
             team_receipt.clone(),
             associated_email_threads.is_some(),
@@ -1969,8 +1971,8 @@ where
             (email_request.is_some() || associated_email_request.is_some())
                 .then(|| u16::try_from(MAX_PREVIEW_PAGE).unwrap_or(u16::MAX)),
             crm_contact_request
-                .is_some()
-                .then_some(MAX_CONTACT_SEARCH_LIMIT),
+                .as_ref()
+                .map(|request| request.query.listing.max_limit()),
         ]
         .into_iter()
         .flatten()
@@ -2359,7 +2361,7 @@ where
         R: Clone + Serialize + Send,
     {
         let output = self
-            .get_user_soup_internal(req, team_receipt, false)
+            .get_user_soup_internal(req, team_receipt, false, CrmContactListing::Page)
             .await?;
         Ok(Self::into_raw_output(output))
     }
@@ -2374,8 +2376,40 @@ where
         SoupRequest<R>: IntoSoupReqAst,
         R: Clone + Serialize + Send,
     {
-        let output = self.get_user_soup_internal(req, team_receipt, true).await?;
+        let output = self
+            .get_user_soup_internal(req, team_receipt, true, CrmContactListing::Page)
+            .await?;
         Ok(Self::into_projection_output(output))
+    }
+
+    #[tracing::instrument(err, skip(self, req, team_receipt))]
+    async fn get_user_soup_lane_read<R>(
+        &self,
+        req: SoupRequest<R>,
+        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
+        read: SoupLaneRead,
+    ) -> Result<SoupOutput<R, SoupProjectionHydration>, SoupErr>
+    where
+        SoupRequest<R>: IntoSoupReqAst,
+        R: Clone + Serialize + Send,
+    {
+        let contacts = match read {
+            SoupLaneRead::Metadata => CrmContactListing::SyncMembership,
+            SoupLaneRead::Ids | SoupLaneRead::Items => CrmContactListing::SyncChunk,
+        };
+        let projection = read != SoupLaneRead::Ids;
+        let output = self
+            .get_user_soup_internal(req, team_receipt, projection, contacts)
+            .await?;
+        Ok(if projection {
+            Self::into_projection_output(output)
+        } else {
+            Self::into_raw_output(output).map(|item| SoupProjectionHydration {
+                item,
+                document_server_facts: None,
+                sort_key: None,
+            })
+        })
     }
 
     #[tracing::instrument(err, skip(self, req, team_receipt))]
@@ -2388,7 +2422,9 @@ where
         SoupRequest<R>: IntoSoupReqAst,
         R: Clone + Serialize + Send,
     {
-        let output = self.get_user_soup_internal(req, team_receipt, true).await?;
+        let output = self
+            .get_user_soup_internal(req, team_receipt, true, CrmContactListing::Page)
+            .await?;
         Ok(Self::into_enriched_projection_output(output))
     }
 
@@ -2404,7 +2440,7 @@ where
     {
         let user_id = req.user.clone();
         let output = self
-            .get_user_soup_internal(req, team_receipt, false)
+            .get_user_soup_internal(req, team_receipt, false, CrmContactListing::Page)
             .await?;
         let output = self.populate_frecency_output(user_id, output).await?;
         Ok(Self::into_enriched_output(output))
@@ -2421,7 +2457,9 @@ where
         R: Clone + Serialize + Send,
     {
         let user_id = req.user.clone();
-        let output = self.get_user_soup_internal(req, team_receipt, true).await?;
+        let output = self
+            .get_user_soup_internal(req, team_receipt, true, CrmContactListing::Page)
+            .await?;
         let output = self.populate_frecency_output(user_id, output).await?;
         Ok(Self::into_enriched_projection_output(output))
     }
@@ -2438,7 +2476,7 @@ where
     {
         let user_id = req.user.clone();
         let output = self
-            .get_user_soup_internal(req, team_receipt, false)
+            .get_user_soup_internal(req, team_receipt, false, CrmContactListing::Page)
             .await?;
         let output = self.populate_properties_output(user_id, output).await?;
         Ok(Self::clear_frecency(output))
@@ -2456,7 +2494,7 @@ where
     {
         let user_id = req.user.clone();
         let output = self
-            .get_user_soup_internal(req, team_receipt, false)
+            .get_user_soup_internal(req, team_receipt, false, CrmContactListing::Page)
             .await?;
         let output = self
             .populate_frecency_output(user_id.clone(), output)

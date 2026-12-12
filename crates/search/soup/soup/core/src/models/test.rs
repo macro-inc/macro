@@ -1,5 +1,6 @@
 use super::*;
 
+mod contact_listing;
 mod exclusions;
 
 fn id(n: u128) -> Uuid {

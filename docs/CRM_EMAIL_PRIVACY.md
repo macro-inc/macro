@@ -122,9 +122,11 @@ opening it reads the server before showing anything. The cache owner fences
 each deleted record from sync runs as it deletes it, so a page read before the
 deletion can't write it back. A
 client that misses a deletion (offline, asleep or reconnecting when it went
-out, or a failed delivery) keeps the record in its local store:
-no sync lane reconciles CRM membership yet, unlike `documents-ids` for
-documents. Native binaries built before this rule still clear on the advance,
+out, or a failed delivery) drops the record on its next streamed cache sync,
+as documents do through `documents-ids`: `crm-companies-ids` and
+`crm-contacts-ids` list every company and person the viewer can still see, and
+the cache deletes the ones it holds that they leave out. Clients still on the
+paged backfill keep the record, as they keep an unshared document. Native binaries built before this rule still clear on the advance,
 until they update. Initial allowed or team-less proofs, and legacy ready
 snapshots upgrading into a revision, keep their data and generation. Lower revisions from stale proofs are rejected as stale
 authority, and missing revisions during a temporary backend rollback preserve

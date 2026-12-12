@@ -82,10 +82,12 @@ describe('passLaneRows', () => {
       'task-projects-ids',
       'channels-ids',
       'documents-ids',
+      'crm-companies-ids',
+      'crm-contacts-ids',
       'email-shared-ids',
     ]);
     expect(rows.every((row) => row.status === 'not_started')).toBe(true);
-    expect(lanesDone(rows)).toEqual({ done: 0, total: 12 });
+    expect(lanesDone(rows)).toEqual({ done: 0, total: 14 });
   });
 
   it('reads each lane’s status from its saved state and the pass’s start', () => {
@@ -117,7 +119,7 @@ describe('passLaneRows', () => {
       items: 2_000,
       completedAt: 5_000,
     });
-    expect(lanesDone(rows)).toEqual({ done: 2, total: 8 });
+    expect(lanesDone(rows)).toEqual({ done: 2, total: 9 });
   });
 
   it('shows completed lanes as done earlier while no pass start is known', () => {
@@ -206,7 +208,7 @@ describe('passLaneRows', () => {
     // A sync without calendars plans no windows: the group does not count.
     const off = passLaneRows(input([], false));
     expect(off.find((row) => row.id === 'calendar-near-*')?.status).toBe('off');
-    expect(lanesDone(off).total).toBe(11);
+    expect(lanesDone(off).total).toBe(13);
   });
 
   it('counts a calendar group with no windows left as done once the pass completes', () => {
