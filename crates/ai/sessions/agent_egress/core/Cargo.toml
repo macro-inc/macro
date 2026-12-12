@@ -36,5 +36,5 @@ url = { workspace = true }
 [dev-dependencies]
 bot_id = { workspace = true, features = ["test-utils"] }
 futures = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
 tracing-subscriber = { workspace = true }

@@ -2,7 +2,8 @@
 
 use super::*;
 use crate::ports::ActorMcpTransport;
-use crate::service::fanout::{Route, merge};
+use crate::service::actor::{RATE_LIMITED, UNKNOWN_OUTCOME};
+use crate::service::fanout::{ROUTES_TTL, Route, merge};
 use serde_json::{Value, json};
 
 /// What each endpoint of the test integration lists.
@@ -19,11 +20,35 @@ fn listed_by(endpoint: &str) -> Value {
         .collect::<Vec<_>>()})
 }
 
+/// How an endpoint's upstream fails.
+#[derive(Clone, Copy)]
+enum Failure {
+    /// HTTP 429.
+    RateLimited,
+    /// Any other failure (a 502).
+    Fails,
+}
+
+impl Failure {
+    fn error(self) -> EgressError {
+        match self {
+            Self::RateLimited => EgressError::RateLimited {
+                retry_after: Some(std::time::Duration::from_secs(1)),
+            },
+            Self::Fails => EgressError::Upstream(rootcause::report!("HTTP 502 Bad Gateway")),
+        }
+    }
+}
+
 /// Answers each endpoint's listing from [`listed_by`] and a call with the
-/// endpoint and tool it reached, recording each exchange.
+/// endpoint and tool it reached, recording each exchange. A listing by an
+/// endpoint in `failing_listings` fails, and so does every call when
+/// `calls_fail` is set.
 #[derive(Default)]
 struct Endpoints {
     exchanges: Mutex<Vec<(String, Value)>>,
+    failing_listings: Vec<&'static str>,
+    calls_fail: Option<Failure>,
 }
 
 impl Endpoints {
@@ -67,7 +92,13 @@ impl ActorMcpTransport for Endpoints {
             .unwrap()
             .push((endpoint.clone(), request.clone()));
         if request["method"] == "tools/list" {
+            if self.failing_listings.contains(&endpoint.as_str()) {
+                return Err(Failure::Fails.error());
+            }
             return Ok(listed_by(&endpoint));
+        }
+        if let Some(failure) = self.calls_fail {
+            return Err(failure.error());
         }
         let tool = request["params"]["name"].as_str().unwrap_or_default();
         Ok(json!({"content": [{"type": "text", "text": format!("{endpoint}:{tool}")}]}))
@@ -116,7 +147,14 @@ type Fanned = EgressServiceImpl<
 >;
 
 fn fanned(prompter: Option<MacroUserIdStr<'static>>) -> (Fanned, Arc<Endpoints>) {
-    let endpoints = Arc::new(Endpoints::default());
+    fanned_to(prompter, Endpoints::default())
+}
+
+fn fanned_to(
+    prompter: Option<MacroUserIdStr<'static>>,
+    endpoints: Endpoints,
+) -> (Fanned, Arc<Endpoints>) {
+    let endpoints = Arc::new(endpoints);
     let service = EgressServiceImpl::new(
         prompted_by(prompter),
         FannedCredentials,
@@ -417,4 +455,140 @@ async fn an_account_calls_across_its_integrations_endpoints() {
         .unwrap();
     assert_eq!(result["content"][0]["text"], "docs:get_document");
     assert_eq!(endpoints.listings(), 3);
+}
+
+fn list_tools() -> ProxyRequest {
+    json_request(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#)
+}
+
+#[tokio::test]
+async fn an_endpoint_whose_listing_fails_leaves_only_its_tools_out() {
+    let (service, endpoints) = fanned_to(
+        Some(owner()),
+        Endpoints {
+            failing_listings: vec!["drive"],
+            ..Endpoints::default()
+        },
+    );
+    let listed = service
+        .proxy(
+            &SessionToken::new("token"),
+            EgressTarget::McpServer(google()),
+            list_tools(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        listed_names(&body_json(listed).await["result"]),
+        ["search", "get_document", "append_rows"],
+        "Docs' search is the only one left, so it keeps its own name"
+    );
+    assert_eq!(endpoints.listings(), 3);
+}
+
+#[tokio::test]
+async fn a_listing_fails_only_when_every_endpoints_does() {
+    let (service, endpoints) = fanned_to(
+        Some(owner()),
+        Endpoints {
+            failing_listings: vec!["drive", "docs", "sheets"],
+            ..Endpoints::default()
+        },
+    );
+    let listed = service
+        .proxy(
+            &SessionToken::new("token"),
+            EgressTarget::McpServer(google()),
+            list_tools(),
+        )
+        .await;
+    assert!(
+        matches!(listed, Err(EgressError::Upstream(_))),
+        "the endpoints' failure, not an empty listing"
+    );
+    assert_eq!(endpoints.listings(), 3);
+}
+
+/// A sandbox's `tools/call` of Sheets' `append_rows` when every call fails as
+/// `failure`, answered as the JSON-RPC response it reads.
+async fn failed_call(failure: Failure) -> (Value, Arc<Endpoints>) {
+    let (service, endpoints) = fanned_to(
+        Some(owner()),
+        Endpoints {
+            calls_fail: Some(failure),
+            ..Endpoints::default()
+        },
+    );
+    let response = service
+        .proxy(
+            &SessionToken::new("token"),
+            EgressTarget::McpServer(google()),
+            json_request(&tool_call("append_rows")),
+        )
+        .await
+        .unwrap();
+    (body_json(response).await, endpoints)
+}
+
+#[tokio::test]
+async fn a_rate_limited_call_says_so_and_is_not_retried() {
+    let (answered, endpoints) = failed_call(Failure::RateLimited).await;
+    assert_eq!(answered["id"], 7);
+    assert_eq!(answered["result"]["isError"], true);
+    assert_eq!(answered["result"]["content"][0]["text"], RATE_LIMITED);
+    assert_eq!(
+        endpoints.calls(),
+        [("sheets".to_owned(), "append_rows".to_owned())],
+        "sent once"
+    );
+}
+
+#[tokio::test]
+async fn a_failed_call_has_an_unknown_outcome_and_is_logged() {
+    let logged = super::telemetry::closed_exchanges();
+    let (answered, endpoints) = failed_call(Failure::Fails).await;
+    assert_eq!(answered["id"], 7);
+    assert_eq!(answered["result"]["isError"], true);
+    assert_eq!(answered["result"]["content"][0]["text"], UNKNOWN_OUTCOME);
+    assert_eq!(endpoints.calls().len(), 1, "sent once");
+    assert!(
+        logged
+            .warnings
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|message| message == "a fanned integration's call failed"),
+        "the failure is logged"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_call_after_the_routes_expire_lists_again_first() {
+    let (service, endpoints) = fanned(Some(owner()));
+    let call = || async {
+        let answered = service
+            .proxy(
+                &SessionToken::new("token"),
+                EgressTarget::McpServer(google()),
+                json_request(&tool_call("append_rows")),
+            )
+            .await
+            .unwrap();
+        assert_eq!(
+            body_json(answered).await["result"]["content"][0]["text"],
+            "sheets:append_rows"
+        );
+    };
+
+    call().await;
+    assert_eq!(endpoints.listings(), 3, "the first call lists");
+
+    tokio::time::advance(ROUTES_TTL - std::time::Duration::from_secs(1)).await;
+    call().await;
+    assert_eq!(endpoints.listings(), 3, "routes still current");
+
+    tokio::time::advance(std::time::Duration::from_secs(1)).await;
+    call().await;
+    assert_eq!(endpoints.listings(), 6, "expired routes are listed again");
+    assert_eq!(endpoints.calls().len(), 3);
 }

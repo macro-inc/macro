@@ -10,7 +10,9 @@
 //! listed for lists first.
 
 use std::collections::{BTreeMap, HashMap};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use tokio::time::Instant;
 
 use serde_json::{Value, json};
 
@@ -27,7 +29,8 @@ use crate::ports::ActorMcpTransport;
 use macro_user_id::user_id::MacroUserIdStr;
 
 /// How long a listing's routes are trusted before a call lists again.
-const ROUTES_TTL: Duration = Duration::from_secs(10 * 60);
+/// Measured on tokio's clock, so a test with a paused clock can age them.
+pub(crate) const ROUTES_TTL: Duration = Duration::from_secs(10 * 60);
 
 /// How many callers' routes are kept at once.
 const ROUTES_CAPACITY: usize = 4096;

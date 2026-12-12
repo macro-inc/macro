@@ -52,16 +52,19 @@ type Fields = BTreeMap<String, String>;
 /// one can lose that race and see the span disabled. Each test reads only the
 /// spans of its own session.
 #[derive(Clone, Default)]
-struct ClosedSpans {
+pub(super) struct ClosedSpans {
     closed: Arc<Mutex<Vec<Fields>>>,
     /// Closed `actor_exchange` spans, with `error_event` set when an ERROR
     /// event was recorded on the span itself.
     actors: Arc<Mutex<Vec<Fields>>>,
+    /// The message of every WARN event, so a test can see a failure was
+    /// logged.
+    pub(super) warnings: Arc<Mutex<Vec<String>>>,
 }
 
 static CLOSED_EXCHANGES: std::sync::OnceLock<ClosedSpans> = std::sync::OnceLock::new();
 
-fn closed_exchanges() -> &'static ClosedSpans {
+pub(super) fn closed_exchanges() -> &'static ClosedSpans {
     CLOSED_EXCHANGES.get_or_init(|| {
         let closed = ClosedSpans::default();
         tracing::subscriber::set_global_default(
@@ -98,6 +101,13 @@ impl<S: Subscriber + for<'a> LookupSpan<'a>> Layer<S> for ClosedSpans {
     }
 
     fn on_event(&self, event: &tracing::Event<'_>, ctx: LayerContext<'_, S>) {
+        if *event.metadata().level() == tracing::Level::WARN {
+            let mut fields = Fields::new();
+            event.record(&mut FieldText(&mut fields));
+            if let Some(message) = fields.remove("message") {
+                self.warnings.lock().unwrap().push(message);
+            }
+        }
         if *event.metadata().level() == tracing::Level::ERROR
             && let Some(span) = ctx.event_span(event)
             && let Some(fields) = span.extensions_mut().get_mut::<Fields>()
