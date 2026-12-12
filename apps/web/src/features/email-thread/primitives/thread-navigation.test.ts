@@ -36,28 +36,45 @@ it('replies to the latest or selected message, and Enter replies all to the late
   }
 });
 
-it('leaves Enter to a focused button and still activates the thread container', () => {
-  const state = navigationWithList(['last']);
-  const handlers = state.handlers();
-  const container = state.container;
-  const button = document.createElement('button');
-  button.textContent = 'Remove attachment';
-  container.append(button);
-
-  try {
-    button.focus();
-    expect(document.activeElement).toBe(button);
-    expect(handlers?.activate()).toBe(false);
-    expect(state.context.replyRequest.messageId()).toBeUndefined();
-
-    container.focus();
-    expect(handlers?.activate()).toBe(true);
-    expect(state.context.replyRequest.messageId()).toBe('last');
-    expect(state.context.replyRequest.replyType()).toBe('reply-all');
-  } finally {
-    state.dispose();
+/** A button in the thread, or an image an email body opens on Enter. */
+function focusableControl(kind: 'button' | 'body image', parent: HTMLElement) {
+  if (kind === 'button') {
+    const button = document.createElement('button');
+    button.textContent = 'Message details';
+    parent.append(button);
+    return button;
   }
-});
+  const host = document.createElement('div');
+  parent.append(host);
+  const image = document.createElement('img');
+  image.setAttribute('role', 'button');
+  image.tabIndex = 0;
+  host.attachShadow({ mode: 'open' }).append(image);
+  return image;
+}
+
+it.each(['button', 'body image'] as const)(
+  'leaves Enter to a focused %s and still activates the thread container',
+  (kind) => {
+    const state = navigationWithList(['last']);
+    const handlers = state.handlers();
+    const container = state.container;
+    const control = focusableControl(kind, container);
+
+    try {
+      control.focus();
+      expect(handlers?.activate()).toBe(false);
+      expect(state.context.replyRequest.messageId()).toBeUndefined();
+
+      container.focus();
+      expect(handlers?.activate()).toBe(true);
+      expect(state.context.replyRequest.messageId()).toBe('last');
+      expect(state.context.replyRequest.replyType()).toBe('reply-all');
+    } finally {
+      state.dispose();
+    }
+  }
+);
 
 function navigationWithList(
   ids: string[],
@@ -132,18 +149,20 @@ it('delegates keyboard mark done to host list navigation', () => {
   }
 });
 
-it.each(['next', 'previous'] as const)(
-  '%s-message navigation takes focus from the old details button before Enter expands the selected message',
-  (direction) => {
+it.each([
+  ['next', 'button'],
+  ['previous', 'button'],
+  ['next', 'body image'],
+] as const)(
+  '%s-message navigation takes focus from the old %s before Enter expands the selected message',
+  (direction, kind) => {
     const state = navigationWithList(['first', 'middle', 'last']);
-    const button = document.createElement('button');
-    button.textContent = 'Message details';
-    state.container.append(button);
+    const control = focusableControl(kind, state.container);
     try {
       state.context.messages.setFocused(
         direction === 'next' ? 'first' : 'last'
       );
-      button.focus();
+      control.focus();
       const handlers = state.handlers();
       const moved =
         direction === 'next'

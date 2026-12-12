@@ -129,11 +129,12 @@ export function EmailMessageView(props: EmailMessageViewProps) {
     }
     if (!props.onOpenAttachment) return;
     if (isOpening(attachment.db_id)) return;
-    fireAndForget(
-      showOpening(attachment.db_id, props.onOpenAttachment(attachment)),
-      'email-attachment'
-    );
+    return showOpening(attachment.db_id, props.onOpenAttachment(attachment));
   };
+  // The body reads this when it sets up its images, outside this owner.
+  const openInlineImage = createMemo(() =>
+    props.onOpenAttachment ? openAttachment : undefined
+  );
   // A card action that opens the calendar closes the dialog first, so it
   // neither covers the destination nor pulls focus back to the email.
   const closeForNavigation = () => {
@@ -192,6 +193,7 @@ export function EmailMessageView(props: EmailMessageViewProps) {
         showReadReceiptPixel={props.showReadReceiptPixel}
         showFullHTML={showFullHTML}
         setShowFullHTML={setShowFullHTML}
+        onOpenInlineImage={openInlineImage()}
       />
     </div>
   );
@@ -351,7 +353,11 @@ export function EmailMessageView(props: EmailMessageViewProps) {
                       }}
                       onClick={
                         props.onOpenAttachment
-                          ? (chip) => openAttachment(attachment(), chip)
+                          ? (chip) =>
+                              fireAndForget(
+                                openAttachment(attachment(), chip),
+                                'email-attachment'
+                              )
                           : undefined
                       }
                       opening={isOpening(attachment().db_id)}

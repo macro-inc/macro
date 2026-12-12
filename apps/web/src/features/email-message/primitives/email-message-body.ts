@@ -10,6 +10,7 @@ import {
 } from 'solid-js';
 import type { EmailRenderingContextValue } from '../context/email-rendering-context';
 import type { EmailMessage } from '../core/email-message';
+import { type OpenInlineImage, openInlineImages } from './open-inline-images';
 
 export interface EmailMessageBodyProps {
   message: EmailMessage;
@@ -24,6 +25,8 @@ export interface EmailMessageBodyProps {
   /** Quoted history and, for a Macro body, the full HTML it was made from. */
   showFullHTML: Accessor<boolean>;
   setShowFullHTML: (shown: boolean) => void;
+  /** Opens an image the body shows from one of the message's attachments. */
+  onOpenInlineImage?: OpenInlineImage;
 }
 
 /** Solid only translates reactive inputs and owns the renderer's lifetime. */
@@ -100,8 +103,16 @@ export function createEmailMessageBody(
       reflowWideContent: renderingContext.reflowWideContent?.() ?? false,
       expanded: untrack(props.isBodyExpanded),
       prepareLinks: renderingContext.prepareLinks,
-      resolveImages: (root, lifetime) =>
-        renderingContext.resolveImages(root, attachments, lifetime),
+      resolveImages: (root, lifetime) => {
+        if (props.onOpenInlineImage)
+          openInlineImages(
+            root,
+            attachments,
+            (attachment, image) => props.onOpenInlineImage?.(attachment, image),
+            lifetime
+          );
+        return renderingContext.resolveImages(root, attachments, lifetime);
+      },
     });
     onCleanup(() => renderer.dispose());
     return { host, renderer };

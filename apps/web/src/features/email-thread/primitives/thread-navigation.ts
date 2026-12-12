@@ -57,6 +57,19 @@ const KEYBOARD_SCROLL_MS = 250;
 const SPACE_CONTROL_SELECTOR =
   'button, summary, select, input, textarea, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="checkbox"], [role="radio"], [role="switch"], [role="tab"], [role="option"], [role="combobox"], [role="listbox"], [role="slider"], [role^="menuitem"]';
 
+/** Focused controls whose own Enter wins over replying, in an email body too. */
+const ENTER_CONTROL_SELECTOR = 'button, [role="button"]';
+
+/** The focused element, looking into an email body's shadow root. */
+function focusedControl(): HTMLElement | undefined {
+  let active = document.activeElement;
+  while (active?.shadowRoot?.activeElement)
+    active = active.shadowRoot.activeElement;
+  return active instanceof HTMLElement && active.matches(ENTER_CONTROL_SELECTOR)
+    ? active
+    : undefined;
+}
+
 export function createThreadNavigation(
   props: { threadId: Accessor<string> },
   context: EmailThreadState,
@@ -391,9 +404,9 @@ export function createThreadNavigation(
 
     // Arrow navigation owns focus, including when it only scrolls the current
     // card. Enter should act on that selection rather than the previous button.
-    const activeElement = document.activeElement;
-    if (activeElement instanceof HTMLButtonElement) {
-      activeElement.blur();
+    const control = focusedControl();
+    if (control) {
+      control.blur();
       host.focusContainer?.();
     }
     releaseCardFocus();
@@ -599,7 +612,7 @@ export function createThreadNavigation(
 
     // The host captures Enter before a focused button receives it. Let the
     // button activate itself instead of opening a reply on the thread.
-    if (document.activeElement instanceof HTMLButtonElement) return false;
+    if (focusedControl()) return false;
 
     const focusedId = context.messages.focusedId();
     const target = getHotkeyTarget();

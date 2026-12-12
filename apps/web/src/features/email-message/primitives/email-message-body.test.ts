@@ -171,6 +171,60 @@ describe('independent email body', () => {
     expect(revoke).toHaveBeenCalledWith('blob:email');
     expect(disconnect).toHaveBeenCalled();
   });
+  it('opens an image the body shows from an attachment after its source resolves', async () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        disconnect() {}
+      }
+    );
+    const photo = {
+      db_id: 'photo',
+      content_id: '<photo@sender>',
+      filename: 'photo.png',
+      sfs_id: 'file',
+    };
+    // As in production, resolving points each cid: image at its stored copy.
+    const resolveImages = vi.fn(async (root: ShadowRoot) => {
+      for (const image of root.querySelectorAll('img[src^="cid:"]'))
+        image.setAttribute('src', 'https://files.example.com/file');
+    });
+    const onOpenInlineImage = vi.fn(() => undefined);
+    const render = (opens: boolean) =>
+      createRoot((dispose) => {
+        const body = createEmailMessageBody(
+          {
+            message: message('one', {
+              body_html_sanitized:
+                '<p>See below</p><img src="cid:photo@sender">',
+              attachments: [photo],
+            }),
+            ...bodyOptions(),
+            ...(opens ? { onOpenInlineImage } : {}),
+          },
+          { theme: () => theme, resolveImages }
+        );
+        return { dispose, body };
+      });
+    const opening = render(true);
+    const reading = render(false);
+    try {
+      await vi.waitFor(() => expect(resolveImages).toHaveBeenCalledTimes(2));
+      const image = opening.body.host()!.shadowRoot!.querySelector('img')!;
+      expect(image.getAttribute('src')).toBe('https://files.example.com/file');
+      image.click();
+      expect(onOpenInlineImage).toHaveBeenCalledExactlyOnceWith(photo, image);
+
+      const plain = reading.body.host()!.shadowRoot!.querySelector('img')!;
+      expect(plain.hasAttribute('role')).toBe(false);
+      plain.click();
+      expect(onOpenInlineImage).toHaveBeenCalledOnce();
+    } finally {
+      opening.dispose();
+      reading.dispose();
+    }
+  });
   it('loads Macro pixels only when the copy may count an open', async () => {
     vi.stubGlobal(
       'ResizeObserver',
