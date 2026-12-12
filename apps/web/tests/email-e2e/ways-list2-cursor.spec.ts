@@ -1,11 +1,13 @@
 // Other ways to move the list's cursor and to open a row's menus: the keys
-// that jump to the first and the last row, the command menu from the list,
-// the row's context menu and its lightning button. Focus and menus only, so
-// the mailbox's provider decides nothing: Gmail alone.
+// that jump to the first and the last row, the cursor keys after a click left
+// focus on a button, the command menu from the list, the row's context menu
+// and its lightning button. Focus and menus only, so the mailbox's provider
+// decides nothing: Gmail alone.
 
 import { loadAppSteadily } from './harness/drafts';
 import { expect, test } from './harness/fixtures';
-import { focusedRowId, rowIds } from './harness/list';
+import { focusedRowId, focusRow, openThreadId, rowIds } from './harness/list';
+import { filterGroup, filterMenu, openFilterMenu } from './harness/ways-list1';
 import {
   deliverThreads,
   listShows,
@@ -53,6 +55,65 @@ test.describe("other ways to move the list's cursor, in a Gmail inbox", () => {
         .poll(() => focusedRowId(page), { message: keys.join(' ') })
         .toBe(to === 'first' ? rows[0] : rows[rows.length - 1]);
     }
+  });
+
+  // When this fails, j or k leaves the keyboard on the button a click left
+  // focused (the sidebar's Inbox item, or the header's Filter once its menu
+  // closes), so Enter presses that button instead of opening the row the
+  // cursor moved to.
+  test('j and k take the keyboard back from a clicked button, so Enter opens the row', async ({
+    page,
+    mailbox,
+  }) => {
+    const ids = await deliverThreads(mailbox, ['Alpha', 'Bravo', 'Charlie']);
+    const list = page.getByRole('grid', { name: 'Email' });
+    const inboxItem = page
+      .getByRole('navigation', { name: 'Email tabs' })
+      .getByRole('button', { name: 'Inbox' });
+    const filter = filterGroup(page).getByRole('button', {
+      name: 'Filter email',
+    });
+    const menu = filterMenu(page);
+    const anotherRow = async () => {
+      const cursor = await focusedRowId(page);
+      const other = (await rowIds(page)).find((id) => id !== cursor);
+      if (!other) throw new Error('no row besides the cursor');
+      return other;
+    };
+
+    await mailbox.open();
+    await listShows(page, Object.values(ids));
+    await expect.poll(() => focusedRowId(page)).toBeDefined();
+
+    await inboxItem.click();
+    did('AL-001');
+    await expect(inboxItem).toBeFocused();
+    const first = await anotherRow();
+    await focusRow(page, first);
+    await expect(list).toBeFocused();
+    await page.keyboard.press('Enter');
+    did('AL-050');
+    await expect.poll(() => openThreadId(page)).toBe(first);
+    await page.getByText('Reply...').waitFor();
+
+    await page.keyboard.press('Escape');
+    did('AL-123');
+    await expect.poll(() => openThreadId(page)).toBeUndefined();
+    await listShows(page, Object.values(ids));
+    await expect.poll(() => focusedRowId(page)).toBe(first);
+
+    await openFilterMenu(page);
+    did('AL-018');
+    await page.keyboard.press('Escape');
+    await expect(menu).toHaveCount(0);
+    await expect(filter).toBeFocused();
+    const second = await anotherRow();
+    await focusRow(page, second);
+    await expect(list).toBeFocused();
+    await page.keyboard.press('Enter');
+    did('AL-050');
+    await expect.poll(() => openThreadId(page)).toBe(second);
+    await expect(menu).toHaveCount(0);
   });
 
   // When this fails, Cmd+K on the list opens no command menu, a right-click

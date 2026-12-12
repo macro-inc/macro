@@ -385,7 +385,10 @@ switch them again once it closes. `j`/`k`, `e` and `Cmd+K` keep working after
 a click on Saved views' `+` or Create view, and after the Save view or routine
 suggestions dialog closes, which hands focus back to the button that opened
 it, or to Mail's split when the empty list's Create view has gone; `Enter` on
-a focused button presses it.
+a focused button presses it. Moving the highlight (`j`/`k`, the arrows, Home,
+End) from a button a click left focused, such as a sidebar folder or the
+header's Filter after its menu closes, brings the keyboard back to the list, so
+`Enter` then opens the highlighted thread.
 Calendar mail
 remains available through
 the calendar filter and existing Calendar route. Touch shows the same Inbox

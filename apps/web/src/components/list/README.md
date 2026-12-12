@@ -115,7 +115,8 @@ and its own keys, whether its text or one of its buttons has focus. Chat's rail
 focuses its tree in `onNavigate`, so there a key at either end still brings it
 back; only a move held while a page loads leaves it in the conversation.
 A list's own `activation.shouldHandleKeyEvent` takes
-precedence (Mail, Agents, Notifications); a list without either keeps Enter over
+precedence (Mail, Agents, Notifications); Mail passes `element` as well, so a
+move still brings the keyboard back. A list without either keeps Enter over
 every control in its scope.
 
 ## Applying the pattern

@@ -452,6 +452,7 @@ export function EmailList(props: EmailListProps) {
     scopeId: panel.splitHotkeyScope,
     scrollHandle: virtualizer,
     enabled: listHasKeyboard,
+    element: grid,
     navigation: {
       onNavigate: (event) => {
         const row = event.result?.item;
