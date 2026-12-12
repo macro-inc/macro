@@ -123,7 +123,13 @@ function proxyServers(): Servers | undefined {
   if (!proxyOrigin || !wsProxyOrigin) return undefined;
   return {
     'auth-service': `${proxyOrigin}/auth`,
-    'auth-logout': serverHostLocal['auth-logout'],
+    // Only the self-contained local stack has FusionAuth behind this proxy.
+    // `run_dev` sets VITE_LOCAL_SERVERS=ALL and this proxy origin, but not
+    // VITE_LOCAL_STACK, and keeps the localhost:3000 placeholder below.
+    'auth-logout':
+      import.meta.env.VITE_LOCAL_STACK === 'true'
+        ? `${proxyOrigin}/oauth2/logout?client_id=22222222-2222-4222-8222-222222222222&tenantId=11111111-1111-4111-8111-111111111111`
+        : serverHostLocal['auth-logout'],
     'pdf-service': serverHostLocal['pdf-service'], // no local container
     'document-storage-service': `${proxyOrigin}/dss`,
     'websocket-service': `${wsProxyOrigin}/websocket`,

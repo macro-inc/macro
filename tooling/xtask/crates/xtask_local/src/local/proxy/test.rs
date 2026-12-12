@@ -53,6 +53,7 @@ fn vite_routes_cover_every_backend_prefix_and_no_frontend_routes() {
         "/ai-editing",
         "/static-file",
         "/local-storage",
+        "/oauth2/logout",
     ] {
         assert!(prefixes.contains(&prefix));
     }
@@ -466,13 +467,105 @@ fn deleting_a_cookie_deletes_the_prefixed_copy() {
     assert_eq!(apply(&a.set_cookie, "flag; Path=/"), "flag; Path=/");
 }
 
+/// The provider session cookie is forwarded only on `/oauth2/logout`. Every
+/// other route drops the bare name and prefixes a `Set-Cookie` of that name.
+#[test]
+fn fusionauth_session_cookie_is_forwarded_only_on_logout() {
+    let global = cookie_rewrites(&test_instance());
+    assert_eq!(
+        apply(&global.cookie, "fusionauth.sso=session; login=true"),
+        ""
+    );
+    assert_eq!(
+        apply(
+            &global.cookie,
+            "macro-agent-a--local-macro-access-token=mine; fusionauth.sso=session"
+        ),
+        "local-macro-access-token=mine"
+    );
+    assert_eq!(
+        apply(
+            &global.set_cookie,
+            "fusionauth.sso=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+        ),
+        "macro-agent-a--fusionauth.sso=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+    );
+
+    let logout = logout_cookie_rewrites(&test_instance());
+    assert_eq!(
+        apply(&logout.cookie, "fusionauth.sso=session; login=true"),
+        "fusionauth.sso=session"
+    );
+    assert_eq!(
+        apply(
+            &logout.cookie,
+            "macro-agent-a--local-macro-access-token=mine; fusionauth.sso=session"
+        ),
+        "local-macro-access-token=mine; fusionauth.sso=session"
+    );
+    // Session values are opaque and may contain `=`. The name match stops there.
+    assert_eq!(
+        apply(
+            &logout.cookie,
+            "fusionauth.sso=eyJabc=; login=true; macro-agent-a--local-macro-access-token=mine"
+        ),
+        "fusionauth.sso=eyJabc=; local-macro-access-token=mine"
+    );
+    assert_eq!(
+        apply(
+            &logout.set_cookie,
+            "fusionauth.sso=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+        ),
+        "fusionauth.sso=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+    );
+}
+
+/// Local sign-out navigates to `/oauth2/logout` on the proxy origin. That path
+/// has to reach FusionAuth. Dev has no local FusionAuth, so the same path 404s.
+/// The route follows `runs_local_infra`, the flag that also joins `auth`.
+#[test]
+fn local_logout_is_forwarded_to_fusionauth() {
+    assert!(Mode::Local.spec().runs_local_infra);
+    assert!(!Mode::Dev.spec().runs_local_infra);
+    let local = caddyfile(&test_instance(), Mode::Local, false);
+    assert!(local.contains("@oauth2 path /oauth2/logout\n"));
+    assert!(local.contains("@fusionauth_assets path /css /css/* /js /js/* /images /images/*\n"));
+    assert!(!local.contains("/oauth2/*"));
+    assert!(!local.contains("/admin/single-logout"));
+    assert!(local.contains("reverse_proxy fusionauth:9011"));
+    assert!(frontend_path_prefixes().contains(&"/oauth2/logout"));
+    assert!(!frontend_path_prefixes().contains(&"/oauth2"));
+    assert!(!frontend_path_prefixes().contains(&"/css"));
+    assert!(!frontend_path_prefixes().contains(&"/js"));
+    assert!(!frontend_path_prefixes().contains(&"/images"));
+    let dev = caddyfile(&test_instance(), Mode::Dev, false);
+    assert!(
+        !dev.contains("fusionauth:9011"),
+        "dev has no local FusionAuth"
+    );
+    assert!(
+        !dev.contains("@fusionauth_assets"),
+        "dev does not forward the provider's static files"
+    );
+    assert!(
+        dev.contains(
+            "@oauth2 path /oauth2/logout\n    handle @oauth2 {\n        respond 404\n    }"
+        ),
+        "dev must answer /oauth2/logout itself so it does not loop through Vite"
+    );
+}
+
 /// Caddy treats an empty replacement as "set the header to the pattern", which
 /// would overwrite the Cookie header with a regex.
 #[test]
 fn no_cookie_rewrite_has_an_empty_replacement() {
-    let rewrites = cookie_rewrites(&test_instance());
-    for rewrite in rewrites.set_cookie.iter().chain(&rewrites.cookie) {
-        assert!(!rewrite.replace.is_empty(), "{}", rewrite.find);
+    for rewrites in [
+        cookie_rewrites(&test_instance()),
+        logout_cookie_rewrites(&test_instance()),
+    ] {
+        for rewrite in rewrites.set_cookie.iter().chain(&rewrites.cookie) {
+            assert!(!rewrite.replace.is_empty(), "{}", rewrite.find);
+        }
     }
 }
 
@@ -513,7 +606,7 @@ fn real_caddy_applies_the_generated_cookie_rules() {
             .unwrap()
             .port()
     };
-    let (service, proxy) = (free_port(), free_port());
+    let (service, proxy, logout) = (free_port(), free_port(), free_port());
 
     let caddyfile = format!(
         "{{\n    admin off\n    auto_https off\n}}\n\n\
@@ -523,14 +616,69 @@ fn real_caddy_applies_the_generated_cookie_rules() {
          +Set-Cookie \"__Secure-s=1; Path=/; Secure\"\n\
          +Set-Cookie \"_ga=1; Path=/\"\n\
          +Set-Cookie \"local-macro-refresh-token=; Path=/; Max-Age=0\"\n\
+         +Set-Cookie \"fusionauth.sso=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT\"\n\
          }}\n    respond \"{{http.request.header.Cookie}}\" 200\n}}\n\n\
-         http://127.0.0.1:{proxy} {{\n{block}    reverse_proxy 127.0.0.1:{service}\n}}\n",
+         http://127.0.0.1:{proxy} {{\n{block}\
+         {oauth2}\
+         reverse_proxy 127.0.0.1:{service}\n}}\n",
         block = cookie_block(&test_instance()),
+        oauth2 = oauth2_logout_route(&test_instance(), &format!("127.0.0.1:{logout}")),
     );
     let dir = std::env::temp_dir().join(format!("xtask-real-caddy-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let config = dir.join("Caddyfile");
     std::fs::write(&config, caddyfile).unwrap();
+    let stub_log = dir.join("logout-request.txt");
+    let stop = dir.join("stop-stub");
+    let stub_log_for_thread = stub_log.clone();
+    let stop_for_thread = stop.clone();
+    let stub = std::thread::spawn(move || {
+        let listener = std::net::TcpListener::bind(("127.0.0.1", logout)).unwrap();
+        let _ = listener.set_nonblocking(true);
+        let started = std::time::Instant::now();
+        while started.elapsed() < std::time::Duration::from_secs(30) {
+            if stop_for_thread.exists() {
+                break;
+            }
+            match listener.accept() {
+                Ok((mut stream, _)) => {
+                    let _ = stream.set_nonblocking(false);
+                    let _ = stream.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+                    let mut buf = Vec::new();
+                    let mut tmp = [0u8; 2048];
+                    loop {
+                        match stream.read(&mut tmp) {
+                            Ok(0) => break,
+                            Ok(n) => {
+                                buf.extend_from_slice(&tmp[..n]);
+                                if buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                                    break;
+                                }
+                            }
+                            Err(_) => break,
+                        }
+                    }
+                    if let Ok(mut file) = std::fs::OpenOptions::new()
+                        .create(true)
+                        .append(true)
+                        .open(&stub_log_for_thread)
+                    {
+                        let _ = file.write_all(&buf);
+                    }
+                    let body = "ended";
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: {}\r\nSet-Cookie: fusionauth.sso=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes());
+                }
+                Err(err) if err.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                Err(_) => break,
+            }
+        }
+    });
 
     let mut child = Command::new("caddy")
         .args(["run", "--adapter", "caddyfile", "--config"])
@@ -556,11 +704,11 @@ fn real_caddy_applies_the_generated_cookie_rules() {
         .recv_timeout(std::time::Duration::from_secs(20))
         .expect("caddy started");
 
-    let request = |cookie: &str| {
+    let request = |path: &str, cookie: &str| {
         let mut stream = TcpStream::connect(("127.0.0.1", proxy)).unwrap();
         write!(
             stream,
-            "GET / HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
+            "GET {path} HTTP/1.1\r\nHost: 127.0.0.1\r\nCookie: {cookie}\r\nConnection: close\r\n\r\n"
         )
         .unwrap();
         let mut response = String::new();
@@ -573,7 +721,7 @@ fn real_caddy_applies_the_generated_cookie_rules() {
         (set_cookies, body.to_owned())
     };
 
-    let (set_cookies, _) = request("x=1");
+    let (set_cookies, _) = request("/", "x=1");
     assert_eq!(
         set_cookies,
         [
@@ -582,6 +730,7 @@ fn real_caddy_applies_the_generated_cookie_rules() {
             "__Secure-macro-agent-a--s=1; Path=/; Secure",
             "macro-agent-a--_ga=1; Path=/",
             "macro-agent-a--local-macro-refresh-token=; Path=/; Max-Age=0",
+            "macro-agent-a--fusionauth.sso=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT",
         ]
     );
 
@@ -602,8 +751,73 @@ fn real_caddy_applies_the_generated_cookie_rules() {
             "macro-agent-b--local-macro-access-token=theirs; local-macro-access-token=old",
             "",
         ),
+        (
+            "fusionauth.sso=eyJabc=; login=true; macro-agent-a--local-macro-access-token=mine",
+            "local-macro-access-token=mine",
+        ),
     ] {
-        assert_eq!(request(jar).1, reaches_service, "jar: {jar}");
+        assert_eq!(request("/", jar).1, reaches_service, "jar: {jar}");
     }
+
+    let logout_path = "/oauth2/logout?client_id=22222222-2222-4222-8222-222222222222&tenantId=11111111-1111-4111-8111-111111111111";
+    let (cleared, body) = request(logout_path, "fusionauth.sso=eyJabc=; login=true");
+    assert_eq!(body, "ended");
+    assert_eq!(
+        cleared,
+        ["fusionauth.sso=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"]
+    );
+    let seen = std::fs::read_to_string(&stub_log).unwrap();
+    assert!(
+        seen.contains(logout_path),
+        "logout path did not reach the provider: {seen}"
+    );
+    assert!(
+        seen.contains("Cookie: fusionauth.sso=eyJabc="),
+        "provider did not receive the session cookie: {seen}"
+    );
+    assert!(
+        !seen.contains("login="),
+        "provider saw a cookie it does not own: {seen}"
+    );
+
+    for asset in [
+        "/css/entrypoints/fusionauth-hosted.css",
+        "/js/prime-min-1.7.0.js",
+        "/images/footer-logo.svg",
+    ] {
+        let (set_cookies, body) = request(asset, "fusionauth.sso=asset-cookie");
+        assert_eq!(body, "ended", "{asset}");
+        assert_eq!(
+            set_cookies,
+            [
+                "macro-agent-a--fusionauth.sso=; Max-Age=0; Path=/; Expires=Thu, 01 Jan 1970 00:00:00 GMT"
+            ],
+            "{asset} must not keep the provider cookie name"
+        );
+    }
+    let seen = std::fs::read_to_string(&stub_log).unwrap();
+    assert!(seen.contains("/css/entrypoints/fusionauth-hosted.css"));
+    assert!(seen.contains("/js/prime-min-1.7.0.js"));
+    assert!(seen.contains("/images/footer-logo.svg"));
+    assert!(
+        !seen.contains("asset-cookie"),
+        "static files must not receive the provider session cookie: {seen}"
+    );
+    let (single_logout_cookies, single_logout_body) =
+        request("/admin/single-logout", "fusionauth.sso=slo-cookie");
+    assert_ne!(single_logout_body, "ended");
+    assert!(
+        single_logout_cookies
+            .iter()
+            .any(|cookie| cookie.starts_with("macro-agent-a--"))
+    );
+    let seen = std::fs::read_to_string(&stub_log).unwrap();
+    assert!(
+        !seen.contains("/admin/single-logout"),
+        "single-logout must stay off the provider route: {seen}"
+    );
+
+    std::fs::write(&stop, b"").unwrap();
+    stub.join().unwrap();
     let _ = std::fs::remove_dir_all(&dir);
 }

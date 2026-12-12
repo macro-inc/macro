@@ -123,3 +123,44 @@ it.each([
     expect(usesLocalStackProxy()).toBe(expected);
   }
 );
+
+it.each([
+  {
+    name: 'local stack',
+    servers: 'ALL',
+    backend: 'http://127.0.0.1:8090',
+    stack: 'true',
+    page: 'http://127.0.0.1:3000/app/login',
+    expected:
+      'http://127.0.0.1:8090/oauth2/logout?client_id=22222222-2222-4222-8222-222222222222&tenantId=11111111-1111-4111-8111-111111111111',
+  },
+  {
+    name: 'run_dev',
+    servers: 'ALL',
+    backend: 'http://127.0.0.1:8090',
+    stack: undefined,
+    page: 'http://127.0.0.1:3000/app/login',
+    expected: 'http://localhost:3000',
+  },
+  {
+    name: 'hosted development',
+    servers: '',
+    backend: undefined,
+    stack: undefined,
+    page: 'https://localhost:3003/app/login',
+    expected:
+      'https://fusionauth-dev.macro.com/oauth2/logout?client_id=eb75fe7a-0ef1-4186-96d9-cc62cfb1d10c&tenantId=5e13f524-8d32-0454-81f8-061936256aa4',
+  },
+])(
+  'chooses the auth-logout url for $name',
+  async ({ servers, backend, stack, page, expected }) => {
+    vi.stubEnv('MODE', 'development');
+    vi.stubEnv('VITE_LOCAL_SERVERS', servers);
+    vi.stubEnv('VITE_LOCAL_BACKEND_ORIGIN', backend);
+    vi.stubEnv('VITE_LOCAL_STACK', stack);
+    vi.stubGlobal('location', new URL(page));
+    vi.resetModules();
+    const { SERVER_HOSTS } = await import('./servers');
+    expect(SERVER_HOSTS['auth-logout']).toBe(expected);
+  }
+);

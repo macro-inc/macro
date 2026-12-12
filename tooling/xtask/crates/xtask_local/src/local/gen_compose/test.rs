@@ -68,6 +68,28 @@ fn passwords_vault_persists_in_isolated_local_storage_without_dev_credentials() 
 }
 
 #[test]
+fn local_proxy_joins_the_auth_network() {
+    let instance = Instance::derive(None, None).unwrap();
+    for (local_infra, on_auth) in [(true, true), (false, false)] {
+        let mut services = IndexMap::new();
+        add_proxy_service(&mut services, &instance, false, local_infra);
+        let compose = serde_yaml::to_value(dct::Compose {
+            services: dct::Services(services),
+            ..Default::default()
+        })
+        .unwrap();
+        let names: Vec<&str> = compose["services"]["proxy"]["networks"]
+            .as_sequence()
+            .unwrap()
+            .iter()
+            .filter_map(|network| network.as_str())
+            .collect();
+        assert!(names.contains(&"services"), "{names:?}");
+        assert_eq!(names.contains(&"auth"), on_auth, "{names:?}");
+    }
+}
+
+#[test]
 fn remote_dev_mode_does_not_define_local_vault_storage() {
     for name in [None, Some("passwords-isolation")] {
         let instance = Instance::derive(name, None).unwrap();
