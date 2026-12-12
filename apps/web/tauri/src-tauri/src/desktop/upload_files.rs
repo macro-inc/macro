@@ -183,7 +183,8 @@ impl DesktopUploadFiles {
     }
 
     /// Starts an empty copy of a file named `name` with `size` bytes in
-    /// `dir/<uuid>/`, registered under a new token.
+    /// `dir/<uuid>/`, registered under a new token. A zero-byte copy is
+    /// complete at once.
     fn begin_copy(&self, dir: &Path, name: &str, size: u64) -> Result<DesktopUploadFile, String> {
         if name.is_empty() || Path::new(name).file_name().and_then(|n| n.to_str()) != Some(name) {
             return Err("invalid file name".to_string());
@@ -195,14 +196,18 @@ impl DesktopUploadFiles {
         std::fs::File::create(&path)
             .map_err(|error| format!("failed to create the copy: {error}"))?;
         let token = self.register(path.clone());
-        self.copies.lock().unwrap().insert(
-            token.clone(),
-            Arc::new(Mutex::new(FileCopy {
-                path: path.clone(),
-                size,
-                written: 0,
-            })),
-        );
+        // An empty file is complete as created: no chunk will ever arrive
+        // for it, so it never enters `copies`.
+        if size > 0 {
+            self.copies.lock().unwrap().insert(
+                token.clone(),
+                Arc::new(Mutex::new(FileCopy {
+                    path: path.clone(),
+                    size,
+                    written: 0,
+                })),
+            );
+        }
         Ok(DesktopUploadFile {
             mime_type: mime_type(&path),
             token,
@@ -780,6 +785,22 @@ mod tests {
         let path = files.path(&file.token).unwrap();
         assert!(path.starts_with(dir.path()));
         assert_eq!(std::fs::read(path).unwrap(), b"abcdef");
+    }
+
+    #[test]
+    fn completes_a_zero_byte_copy_without_any_chunk() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = DesktopUploadFiles::default();
+        let file = files.begin_copy(dir.path(), "empty.txt", 0).unwrap();
+        assert_eq!(file.size, 0);
+        assert!(!files.copy_incomplete(&file.token));
+
+        let path = files.path(&file.token).unwrap();
+        assert_eq!(std::fs::metadata(&path).unwrap().len(), 0);
+        assert_eq!(
+            files.append_copy(&file.token, 0, b"").unwrap_err(),
+            "desktop file copy not found"
+        );
     }
 
     #[test]
