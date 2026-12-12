@@ -121,9 +121,11 @@ async function muteItem(
   item: 'Mute' | 'Unmute'
 ): Promise<Locator> {
   await row(page, threadId).click({ button: 'right' });
-  return page
-    .getByRole('menu')
-    .getByRole('menuitem', { name: new RegExp(`^${item} notifications`) });
+  // "Mute" and "Unmute" with notification settings on, "Mute notifications"
+  // and "Unmute notifications" without them.
+  return page.getByRole('menu').getByRole('menuitem', {
+    name: new RegExp(`^${item}( notifications)?\\b`),
+  });
 }
 
 /** The ids of what the user muted, as the notification service keeps them. */
