@@ -8,9 +8,36 @@ import { createEffect, onCleanup } from 'solid-js';
 const UNREAD_DOT = '•';
 
 /**
+ * Set once a native build refuses the badge command: desktop builds made
+ * before the window capability allowed it reject every call, so the remotely
+ * loaded web bundle stops asking for the rest of the session.
+ */
+let badgeUnsupported = false;
+
+function isBadgeAclRefusal(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error);
+  return (
+    message.includes('set_badge_label') &&
+    message.includes('not allowed by ACL')
+  );
+}
+
+function setDockBadge(label: string | undefined): void {
+  if (badgeUnsupported) return;
+  const work = getCurrentWindow()
+    .setBadgeLabel(label)
+    .catch((error: unknown) => {
+      if (!isBadgeAclRefusal(error)) throw error;
+      badgeUnsupported = true;
+    });
+  fireAndForget(work, 'dock-badge');
+}
+
+/**
  * Badges the macOS Dock icon with the unread notification count, the number
  * the mobile dock's bell shows. Reading or finishing the notifications lowers
- * it, and it clears at zero and when the app signs out.
+ * it, and it clears at zero and when the app signs out. Native builds that
+ * lack the badge capability get no badge and report nothing.
  */
 export function useDockBadge(): void {
   if (!isMacDesktopPlatform()) return;
@@ -27,10 +54,10 @@ export function useDockBadge(): void {
   };
 
   createEffect(() => {
-    fireAndForget(getCurrentWindow().setBadgeLabel(label()), 'dock-badge');
+    setDockBadge(label());
   });
 
   onCleanup(() => {
-    fireAndForget(getCurrentWindow().setBadgeLabel(undefined), 'dock-badge');
+    setDockBadge(undefined);
   });
 }
