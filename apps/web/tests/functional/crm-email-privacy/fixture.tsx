@@ -41,7 +41,7 @@ import { err, ok } from 'neverthrow';
 import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
-type ModePreset = 'all' | 'rules' | 'off';
+type ModePreset = 'all' | 'rules' | 'off' | 'savedOff';
 
 const params = new URLSearchParams(window.location.search);
 const initialMode = (params.get('mode') as ModePreset | null) ?? 'all';
@@ -176,6 +176,19 @@ function policyFor(preset: ModePreset): EmailPolicyView {
       revision: 3,
       rules: SAMPLE_RULES,
       token: { kind: 'legacy', fingerprint: 'rules-token' },
+    };
+  }
+  if (preset === 'savedOff') {
+    return {
+      authoring_available: true,
+      enabled: false,
+      mode: 'selected',
+      effect: '',
+      link_id: 'link-1',
+      mailbox_email: 'owner@example.com',
+      revision: 3,
+      rules: SAMPLE_RULES,
+      token: { kind: 'legacy', fingerprint: 'saved-off-token' },
     };
   }
   if (preset === 'off') {

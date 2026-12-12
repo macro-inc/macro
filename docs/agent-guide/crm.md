@@ -1333,8 +1333,12 @@ member's own address, colleagues (an address or domain at or under one of the
 read's `internal_domains`, or a domain above one), team and personal blocked
 domains, and a domain the server refuses as a rule are marked inline (entries
 wait for the correspondents read), and **Save and share** stays off while the
-field holds one; a half-typed address is marked on Enter or when focus leaves the
-field. Colleagues never start ticked, saved rules included, and ticking a row
+field holds one. An entry the picker knows it refuses is never offered as
+**Add …** and is marked once typing pauses (at once on Enter), so typing on
+through a refused start doesn't flash it; one that matches a listed row is found,
+not refused, and **Add …** waits while the correspondents read loads. A domain
+the server refuses is marked on Enter; a half-typed address is marked on Enter
+or when focus leaves the field. Colleagues never start ticked, saved rules included, and ticking a row
 that names them, or a blocked domain, shows why without holding **Save**. The
 server refuses an address or domain rule naming colleagues (validate, save and
 preview); the broad warning is left only for the member's own address on a
@@ -1345,9 +1349,13 @@ rule kind as it was, whatever the current mode. A save refused because sharing
 changed elsewhere shows **Reload**, which rereads the policy and starts the
 picker again. **Edit** in **Sharing rules**, and **Set up rules** or **Edit** on a
 mailbox's **Change email sharing** page, open the picker as **Edit what you
-share** on the saved rules; an unticked saved company reads **Stops sharing your
-threads with them. The company stays in CRM.** Saving from Settings returns to
-the overview.
+share** on the saved rules whenever any are saved, also while sharing is off or
+shares all mail. Only while selected sharing is active does an unticked saved
+company read **Stops sharing your threads with them. The company stays in CRM.**,
+does Save stay off until something changes, and is it labelled **Save**;
+otherwise **Save and share** turns sharing on with what is ticked. **Back** from
+the picker returns to step one with focus on the chosen option (desktop).
+Saving from Settings returns to the overview.
 In multi-inbox mode, each manageable row holds **Change** (and **Stop sharing**
 while active), omitting the standalone overview rules card and instead showing
 that mailbox's active rules, **History**, and **Preview counts** on its

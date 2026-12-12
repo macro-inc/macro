@@ -3,6 +3,7 @@ import { formatLocale, t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { enableCrmSelectiveEmailContribution } from '@core/constant/featureFlags';
 import { isMobile } from '@core/mobile/isMobile';
+import { debouncedDependent } from '@core/util/debounce';
 import {
   MAX_ADDRESS_LENGTH,
   parseEmailTarget,
@@ -204,6 +205,21 @@ function EmailShareFlow(props: {
   );
   usePending('crm.email_policy.load', () => policySource.query.isLoading);
   const [step, setStep] = createSignal(untrack(() => props.start));
+  let choices: HTMLDivElement | undefined;
+  // Back replaces the picker, and the Back button that had focus with it; the
+  // chosen option takes focus instead of the page behind the dialog. Phones
+  // leave focus alone, as the picker's field does.
+  const backToChoice = () => {
+    setStep('choice');
+    if (isMobile()) return;
+    queueMicrotask(() => {
+      const active = document.activeElement;
+      if (active && active !== document.body) return;
+      choices
+        ?.querySelector<HTMLInputElement>('input[type="radio"]:checked')
+        ?.focus();
+    });
+  };
   const [picked, setPicked] = createSignal<'all' | 'choose'>();
   const choice = () =>
     picked() ?? (settings.mode() === 'selected' ? 'choose' : 'all');
@@ -276,6 +292,7 @@ function EmailShareFlow(props: {
           </Panel.Header>
           <Panel.Body scroll={!isMobile()} class="space-y-4 p-5">
             <RadioGroup
+              ref={(element: HTMLDivElement) => (choices = element)}
               variant="cards"
               size="md"
               aria-label={t('crm.shareTitle')}
@@ -367,7 +384,7 @@ function EmailShareFlow(props: {
               onBack={() => {
                 if (props.start === 'pick') return props.onCancel();
                 settings.discardEdit();
-                setStep('choice');
+                backToChoice();
               }}
               onReload={() => fireAndForget(reload(), 'crm')}
               onDone={props.onDone}
@@ -397,12 +414,19 @@ function SharePicker(props: {
 }) {
   const context = useCrmContext();
   props.settings.beginEdit();
-  // The rules the picker opened on: what Save compares against, and what an
-  // unticked row says it stops sharing.
-  const saved = untrack((): SavedShareRules | undefined =>
-    props.settings.mode() === 'selected'
-      ? savedShareRules(props.settings.policy()?.rules)
-      : undefined
+  // The saved rules the picker opens on, also while sharing is off or shares
+  // all mail, so an edit never starts from nothing and drops them on Save.
+  const saved = untrack((): SavedShareRules | undefined => {
+    const rules = savedShareRules(props.settings.policy()?.rules);
+    return props.settings.mode() === 'selected' ||
+      rules.domains.length + rules.addresses.length > 0
+      ? rules
+      : undefined;
+  });
+  // The rules shared now: what Save compares against, and what an unticked
+  // row says it stops sharing.
+  const shared = untrack(() =>
+    props.settings.mode() === 'selected' ? saved : undefined
   );
   // Rule kinds the picker doesn't show stay as the policy has them, in any mode.
   const kept = untrack(
@@ -509,10 +533,11 @@ function SharePicker(props: {
   const colleagueRefusal = (target: Target) => {
     const domain =
       target.kind === 'domain' ? target.domain : domainOf(target.address);
-    const colleagues = read.data?.internal_domains
+    const loaded = read.isSuccess ? read.data : undefined;
+    const colleagues = loaded?.internal_domains
       ? colleagueDomain(
           target.kind === 'domain' ? target.domain : target.address,
-          read.data
+          loaded
         )
       : target.kind === 'domain' &&
           ownDomain &&
@@ -584,21 +609,35 @@ function SharePicker(props: {
     }
     return [...byDomain.values()];
   });
-  const addable = createMemo((): Target | undefined => {
+  const typed = createMemo((): Target | undefined => {
     const current = entry();
-    if (current.kind === 'domain') {
-      if (rows().some((company) => company.domain === current.domain))
-        return undefined;
+    if (current.kind === 'domain')
       return { kind: 'domain', domain: current.domain, text: query() };
-    }
-    if (current.kind === 'address') {
-      const known = rows().some((company) =>
-        company.people.some((person) => person.email === current.address)
-      );
-      if (known) return undefined;
+    if (current.kind === 'address')
       return { kind: 'address', address: current.address, text: query() };
-    }
     return undefined;
+  });
+  const listedTarget = (target: Target) =>
+    target.kind === 'domain'
+      ? rows().some((company) => company.domain === target.domain)
+      : rows().some((company) =>
+          company.people.some((person) => person.email === target.address)
+        );
+  /**
+   * Why the typed entry can't be shared, known before the server checks it. A
+   * row already in the list is found, not added, so it isn't refused here.
+   */
+  const typedRefusal = createMemo(() => {
+    const target = typed();
+    return target && !listedTarget(target) ? refusal(target) : undefined;
+  });
+  // The reason shows once the entry has stood a moment, so typing on through a
+  // refused start (a team domain, then a country suffix) doesn't flash it.
+  const settledRefusal = debouncedDependent(typedRefusal);
+  const addable = createMemo((): Target | undefined => {
+    const target = typed();
+    if (!target || typedRefusal() || listedTarget(target)) return undefined;
+    return target;
   });
   const addLabel = () => {
     const target = addable();
@@ -615,9 +654,13 @@ function SharePicker(props: {
     );
   };
   // A half-typed address is marked once the person leaves the field or
-  // presses Enter, not while they type it.
+  // presses Enter, not while they type it; a refused entry as soon as it is
+  // whole, in place of an offer to add it.
   const fieldError = () =>
     store.error ??
+    (typedRefusal() && typedRefusal() === settledRefusal()
+      ? typedRefusal()
+      : undefined) ??
     (store.marked && entry().kind === 'invalid_address'
       ? t('crm.shareInvalidAddress')
       : undefined);
@@ -786,15 +829,16 @@ function SharePicker(props: {
     !read.isLoading &&
     !store.checking &&
     !fieldError() &&
+    !typedRefusal() &&
     rules().include.length > 0 &&
-    !sameShareRules(selection(), saved);
+    !sameShareRules(selection(), shared);
 
   const save = async () => {
     if (!canSave()) return;
     const items = selectedItems(selection());
     props.settings.edit(JSON.stringify(rules(), null, 2));
     if (!(await props.settings.save())) return;
-    if (saved) context.feedback.success(t('crm.shareUpdated'));
+    if (shared) context.feedback.success(t('crm.shareUpdated'));
     else
       context.feedback.success(t('crm.shareStarted'), {
         subtext: items
@@ -813,7 +857,7 @@ function SharePicker(props: {
     <CompanyRow
       company={company}
       selection={selection()}
-      saved={saved}
+      saved={shared}
       open={store.open.includes(company.domain)}
       onToggleOpen={() =>
         setStore('open', (open) =>
@@ -1036,7 +1080,7 @@ function SharePicker(props: {
             <button
               type="button"
               class="flex w-full items-start gap-3 rounded-lg px-2 py-2 text-left hover:bg-hover focus-visible:outline-2 focus-visible:outline-accent disabled:opacity-50"
-              disabled={store.checking}
+              disabled={store.checking || read.isLoading}
               onClick={() => fireAndForget(addEntry(), 'crm')}
             >
               <PlusIcon aria-hidden="true" class="mt-0.5 size-4 shrink-0" />
@@ -1044,9 +1088,9 @@ function SharePicker(props: {
                 <span class="block font-medium [overflow-wrap:anywhere]">
                   {t('crm.shareAdd', { target: addLabel() })}
                 </span>
-                <Show when={store.checking || !inMail()}>
+                <Show when={store.checking || read.isLoading || !inMail()}>
                   <span class="block text-xs text-ink-muted">
-                    {store.checking
+                    {store.checking || read.isLoading
                       ? t('crm.shareAddChecking')
                       : t('crm.shareAddNoMail')}
                   </span>
@@ -1096,7 +1140,7 @@ function SharePicker(props: {
           disabled={!canSave()}
           onClick={() => fireAndForget(save(), 'crm')}
         >
-          {saved ? t('crm.shareSaveEdit') : t('crm.shareSave')}
+          {shared ? t('crm.shareSaveEdit') : t('crm.shareSave')}
         </Button>
       </Dialog.Footer>
     </>

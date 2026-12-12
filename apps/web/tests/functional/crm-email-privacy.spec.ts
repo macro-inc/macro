@@ -1160,6 +1160,90 @@ test.describe('share flow', () => {
     await expect(rows).toHaveCount(45);
   });
 
+  test('a refused entry is not offered to add, and says why as it is typed', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    const field = picker.getByRole('textbox', {
+      name: 'Search or add a company or person',
+    });
+    await field.fill('sam@example.com');
+    await expect(picker.getByRole('alert')).toHaveText(
+      'example.com is your own company. Colleagues stay out of CRM.'
+    );
+    await expect(
+      picker.getByRole('button', { name: /^Add sam@example\.com/ })
+    ).toHaveCount(0);
+    await expect(
+      picker.getByRole('button', { name: 'Save and share', exact: true })
+    ).toBeDisabled();
+
+    await field.fill('sam@acme-new.example');
+    await expect(picker.getByRole('alert')).toHaveCount(0);
+    await expect(
+      picker.getByRole('button', { name: /^Add sam@acme-new\.example/ })
+    ).toBeVisible();
+
+    await field.fill('gmail.com');
+    await expect(
+      picker.getByRole('button', { name: /^Add gmail\.com/ })
+    ).toBeVisible();
+    await expect(picker.getByRole('alert')).toHaveCount(0);
+  });
+
+  test('typing past a refused domain to a longer one does not flash the refusal', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    const field = picker.getByRole('textbox', {
+      name: 'Search or add a company or person',
+    });
+    await page.evaluate(() => {
+      const seen = { alert: false };
+      Object.assign(window, { refusalSeen: seen });
+      new MutationObserver(() => {
+        if (document.querySelector('[role="dialog"] [role="alert"]'))
+          seen.alert = true;
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+    await field.pressSequentially('example.com.au', { delay: 20 });
+    await expect(
+      picker.getByRole('button', { name: /^Add example\.com\.au/ })
+    ).toBeVisible();
+    await page.waitForTimeout(400);
+    expect(
+      await page.evaluate(
+        () =>
+          (window as unknown as { refusalSeen: { alert: boolean } }).refusalSeen
+            .alert
+      )
+    ).toBe(false);
+  });
+
+  test('with sharing off, step one opens the picker on the saved rules too', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?view=banner&mode=savedOff`);
+    await reviewButton(page).click();
+    await chooseCardLabel(page).click();
+    await page.getByRole('button', { name: 'Next', exact: true }).click();
+    const picker = page.getByRole('dialog', { name: 'Edit what you share' });
+    await expect(
+      picker.getByRole('checkbox', { name: /^acme\.example/ })
+    ).toBeChecked();
+  });
+
+  test('Back from the picker keeps focus in the dialog, on the chosen option', async ({
+    page,
+  }) => {
+    const picker = await openPicker(page);
+    await picker.getByRole('button', { name: 'Back', exact: true }).click();
+    await expect(shareTitle(page)).toBeVisible();
+    await expect(
+      page.getByRole('radio', { name: /^Choose what to share/ })
+    ).toBeFocused();
+  });
+
   test('a first share leaves colleagues unticked, and ticking one says why without holding Save', async ({
     page,
   }) => {
@@ -1228,6 +1312,50 @@ test.describe('share flow', () => {
       schema_version: 1,
       include: [{ kind: 'address', address: 'alex@partner.example' }],
     });
+  });
+
+  test('with sharing off, Set up rules starts from the saved rules and Save and share turns them on', async ({
+    page,
+  }) => {
+    await page.goto(`${fixture}?mode=savedOff`);
+    await page.getByRole('button', { name: 'Change', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Set up rules', exact: true })
+      .click();
+
+    const picker = page.getByRole('dialog', { name: 'Edit what you share' });
+    const acme = picker.getByRole('checkbox', { name: /^acme\.example/ });
+    await expect(acme).toBeChecked();
+    await expect(
+      picker.getByRole('checkbox', { name: /^partner\.example/ })
+    ).toHaveJSProperty('indeterminate', true);
+    await expect(
+      picker.getByRole('button', { name: 'Save and share', exact: true })
+    ).toBeEnabled();
+    await picker.getByText('acme.example', { exact: true }).click();
+    await expect(acme).not.toBeChecked();
+    await expect(
+      picker.getByText(
+        'Stops sharing your threads with them. The company stays in CRM.'
+      )
+    ).toHaveCount(0);
+    await picker.getByText('acme.example', { exact: true }).click();
+    await picker
+      .getByRole('button', { name: 'Save and share', exact: true })
+      .click();
+
+    await expect(picker).toHaveCount(0);
+    expect(await savedRules(page)).toEqual({
+      schema_version: 1,
+      include: [
+        { kind: 'domain', domain: 'acme.example' },
+        { kind: 'address', address: 'alex@partner.example' },
+      ],
+    });
+    await expect(fixtureState(page)).toHaveAttribute(
+      'data-feedback-success',
+      'Sharing started / 1 company and 1 person will appear in CRM in a few minutes.'
+    );
   });
 
   test('Settings opens the picker on the saved rules, and unticking one says what stops', async ({
@@ -1362,5 +1490,18 @@ test.describe('share flow on a phone', () => {
     await save.tap();
     await expect(picker).toHaveCount(0);
     await expect(fixtureState(page)).toHaveAttribute('data-mode', 'selected');
+  });
+
+  test('Back leaves focus alone, so no keyboard opens', async ({ page }) => {
+    await page.goto(`${fixture}?view=banner&mode=off&touch=1`);
+    await reviewButton(page).tap();
+    await chooseCardLabel(page).tap();
+    await page.getByRole('button', { name: 'Next', exact: true }).tap();
+    await page.getByRole('button', { name: 'Back', exact: true }).tap();
+    await expect(shareTitle(page)).toBeVisible();
+    await settled(page);
+    await expect(
+      page.getByRole('radio', { name: /^Choose what to share/ })
+    ).not.toBeFocused();
   });
 });
