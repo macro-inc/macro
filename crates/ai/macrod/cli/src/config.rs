@@ -51,6 +51,24 @@ pub struct Config {
     /// Whether a released macrod keeps itself up to date.
     #[serde(default)]
     pub update: UpdateSettings,
+    /// Local MCP server preferences.
+    #[serde(default)]
+    pub mcp: McpSettings,
+}
+
+/// Local MCP server preferences. `MACROD_NO_AUTO_START=1` disables auto-start too.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct McpSettings {
+    /// Automatically start `macrod service --ignore-stdin-eof` in the background
+    /// when a paired config exists but the daemon is stopped. On by default.
+    pub auto_start: bool,
+}
+
+impl Default for McpSettings {
+    fn default() -> Self {
+        Self { auto_start: true }
+    }
 }
 
 /// Self-update preferences. `MACROD_NO_UPDATE=1` turns updating off too.
@@ -160,6 +178,11 @@ impl MacroApi {
     pub fn settings_url(&self) -> String {
         let base = self.web_url.trim_end_matches('/');
         format!("{base}/settings/runtimes")
+    }
+
+    /// The clickable Macro web/mobile URL for an agent session.
+    pub fn session_url(&self, session_id: agent_session_core::model::AgentSessionId) -> String {
+        macrod_core::mcp::build_session_url(&self.web_url, session_id)
     }
 }
 

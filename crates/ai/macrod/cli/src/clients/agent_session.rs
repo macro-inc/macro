@@ -26,6 +26,10 @@ const HARNESS_ACTING_USER_HEADER: &str = "x-macro-harness-for-macro-user-id";
 /// Generous: a control call can wait on the session's runtime handshake.
 const CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(60);
 
+/// How long an adopt-session HTTP call may take before timing out (kept inside
+/// the 15 s local MCP IPC budget so callers never hang).
+const ADOPT_CALL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(12);
+
 /// A failure calling the agent-harness service.
 #[derive(Debug, thiserror::Error)]
 pub enum ApiError {
@@ -129,6 +133,29 @@ impl HarnessApi {
                 .and_then(|conflict| conflict.session_id);
             return Err(ApiError::ThreadSessionExists { session });
         }
+        let response = refuse_errors(response).await?;
+        Ok(response.json().await?)
+    }
+
+    /// Adopt an existing local coding-agent session on this harness via
+    /// `POST /agent-sessions` with `acpSessionId` and optional `name`/`botId`.
+    ///
+    /// Omits `x-macro-harness-for-macro-user-id` so the backend acts as the
+    /// harness's owner and auto-resolves or provisions the default personal
+    /// machine bot when `botId` is omitted.
+    pub async fn adopt_session(
+        &self,
+        request: &CreateAgentSessionRequest,
+    ) -> Result<CreateAgentSessionResponse, ApiError> {
+        let response = self
+            .http
+            .post(format!("{}/agent-sessions", self.base))
+            .headers(crate::telemetry::trace_headers(None))
+            .header(HARNESS_TOKEN_HEADER, &self.token)
+            .json(request)
+            .timeout(ADOPT_CALL_TIMEOUT)
+            .send()
+            .await?;
         let response = refuse_errors(response).await?;
         Ok(response.json().await?)
     }

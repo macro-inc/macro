@@ -57,6 +57,11 @@ impl fmt::Display for ProfileName {
 }
 
 impl ProfileName {
+    /// Underlying validated profile identifier.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+
     /// The profile name closest to free text such as a folder or host name:
     /// lowercased, with each run of other characters turned into one `-`.
     fn from_label(label: &str) -> Self {
@@ -111,6 +116,11 @@ impl MacrodHome {
         Self {
             directory: directory.to_owned(),
         }
+    }
+
+    /// Root `~/.macrod` directory path.
+    pub fn directory(&self) -> &Path {
+        &self.directory
     }
 
     /// `~/.macrod/macrod.toml`.

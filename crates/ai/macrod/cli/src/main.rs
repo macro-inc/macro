@@ -33,6 +33,7 @@ mod harness;
 #[cfg(unix)]
 mod herdr;
 mod log_file;
+mod mcp_server;
 mod native_bridge;
 mod private_file;
 mod profiles;
@@ -185,6 +186,12 @@ enum Command {
     /// List this computer's machines: the default config and every named
     /// profile, whether each is paired, and whether a macrod is running it.
     Profiles,
+    /// Run the local MCP stdio server for coding harnesses (`/macro-rc`).
+    Mcp {
+        /// Named profile, `~/.macrod/profiles/<name>.toml`, to connect to.
+        #[arg(long)]
+        profile: Option<ProfileName>,
+    },
 }
 
 /// Why the control panel has no config to serve. Shown as one line.
@@ -379,6 +386,19 @@ async fn main() -> ExitCode {
                 }
                 Err(error) => {
                     eprintln!("macrod profiles: {error:?}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        Some(Command::Mcp { profile }) => {
+            // stdout is strictly the MCP JSON-RPC 2.0 stream: logs go to stderr.
+            tracing_subscriber::fmt()
+                .with_writer(std::io::stderr)
+                .init();
+            return match mcp_server::run(mcp_server::McpOptions { profile }).await {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("macrod mcp: {error:?}");
                     ExitCode::FAILURE
                 }
             };

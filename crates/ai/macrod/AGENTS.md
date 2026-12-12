@@ -37,8 +37,10 @@ a terminal panel. See `docs/architecture/macro-computers.md`.
   add capabilities to both backends in `cli/src/herdr/cli/`, and find `hc` via
   `HC_BIN`, never `PATH`.
 - `AcpMux` (`cli/src/acp_mux.rs` + `macrod_core::mux`) routes `adopted:<uuid>`
-  sessions to `AdoptedSessionManager`; `NativeSessionId`/`AdoptedSessionId`
-  reject traversal at the type boundary.
+  sessions; `NativeSessionId`/`AdoptedSessionId` reject traversal by type.
+- `macrod mcp` (`cli/src/mcp_server/` + `macrod_core::mcp`) speaks MCP over
+  stdio to owner-only local IPC (`~/.macrod/run/<profile>.sock`, `0700`/`0600`
+  + peer UID; owner-only Named Pipe on Windows); `[mcp] auto_start` defaults on.
 - Spawn bare commands through `launchable` for Windows `.cmd` shims; kill the
   ACP child with its process tree.
 - Musl uses mimalloc (zig libc malloc grew by GBs); panel uses system DNS so

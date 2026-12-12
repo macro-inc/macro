@@ -63,6 +63,7 @@ pub struct Daemon {
     adopted_sessions: Arc<AdoptedSessionManager>,
     harness_api: HarnessApi,
     macro_api: MacroApi,
+    mcp_ipc: Option<crate::mcp_server::ipc::IpcServer>,
 }
 
 /// The agent a previous macrod process image handed over, ready to relay.
@@ -222,6 +223,32 @@ impl Daemon {
             }
         });
 
+        let mcp_ipc = if crate::computer::is_macro_computer() {
+            None
+        } else if let Some((profile_name, socket)) =
+            crate::mcp_server::ipc_endpoint_for_config(config_path)
+        {
+            let ipc_state = crate::mcp_server::ipc::DaemonIpcState::new(
+                profile_name,
+                Arc::clone(&adopted_sessions),
+                harness_api.clone(),
+                macro_api.clone(),
+            );
+            match crate::mcp_server::ipc::IpcServer::bind(socket.clone(), ipc_state) {
+                Ok(server) => Some(server),
+                Err(error) => {
+                    tracing::warn!(
+                        error = ?error,
+                        socket = %socket,
+                        "could not bind local MCP IPC server; `/macro-rc` will be unavailable for this daemon"
+                    );
+                    None
+                }
+            }
+        } else {
+            None
+        };
+
         Ok(Self {
             cancel,
             task,
@@ -234,6 +261,7 @@ impl Daemon {
             adopted_sessions,
             harness_api,
             macro_api,
+            mcp_ipc,
         })
     }
 
@@ -329,11 +357,30 @@ impl Daemon {
         agent
     }
 
+    /// Local MCP IPC socket path when bound.
+    #[cfg_attr(
+        not(test),
+        expect(dead_code, reason = "inspected by integration tests")
+    )]
+    pub(crate) fn mcp_ipc_socket(&self) -> Option<&macrod_core::domain::SocketPath> {
+        self.mcp_ipc
+            .as_ref()
+            .map(crate::mcp_server::ipc::IpcServer::socket_path)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn add_test_mcp_transcript_root(&self, root: std::path::PathBuf) {
+        if let Some(ipc) = &self.mcp_ipc {
+            ipc.add_test_transcript_root(root);
+        }
+    }
+
     /// Stop serving without waiting for an in-flight network request or trigger.
     ///
     /// Dropping the dispatcher also stops its runtime supervisor, WebSocket,
     /// and harness process, including when the daemon is restarted to re-pair.
     pub async fn stop(self) {
+        drop(self.mcp_ipc);
         self.cancel.cancel();
         self.adopted_sessions.shutdown();
         self.task.abort();

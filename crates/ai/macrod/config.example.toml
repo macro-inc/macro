@@ -46,3 +46,9 @@ repo_url = "https://github.com/macro-inc/macro"
 # installs it. Set auto = false (or MACROD_NO_UPDATE=1) to turn that off.
 # [update]
 # auto = true
+
+# Optional: local MCP server (`macrod mcp`) preferences. Set auto_start = false
+# (or MACROD_NO_AUTO_START=1) to prevent `macrod mcp` from starting a stopped
+# paired daemon automatically.
+# [mcp]
+# auto_start = true

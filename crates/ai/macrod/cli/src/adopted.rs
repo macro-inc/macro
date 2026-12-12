@@ -154,17 +154,31 @@ impl AdoptedSessionManager {
         })
     }
 
-    /// Build a manager using the harness's default persistent store under
-    /// `~/.macrod/adopted/<harness_id>`, falling back to a sibling directory
-    /// beside `config_path` if `HOME` / `USERPROFILE` is unavailable.
+    /// Build a manager using the harness's persistent store under
+    /// `<macrod_root>/adopted/<harness_id>` derived from `config_path` when
+    /// absolute (keeping `~/.macrod/macrod.toml` and `~/.macrod/profiles/*.toml`
+    /// under `~/.macrod/adopted/<harness_id>` while isolating custom `--config`
+    /// paths and tests), falling back to `~/.macrod/adopted/<harness_id>` for
+    /// relative paths.
     pub(crate) fn for_daemon(harness_id: harness_id::HarnessId, config_path: &Path) -> Arc<Self> {
-        let store = FsAdoptedStore::default_for_harness(harness_id).unwrap_or_else(|| {
-            let base = config_path
-                .parent()
-                .filter(|parent| !parent.as_os_str().is_empty())
-                .unwrap_or_else(|| Path::new("."));
-            FsAdoptedStore(base.join("adopted").join(harness_id.to_string()))
-        });
+        let store = if config_path.is_absolute()
+            && let Some(parent) = config_path.parent()
+        {
+            let root = if parent.file_name().and_then(|name| name.to_str()) == Some("profiles") {
+                parent.parent().unwrap_or(parent)
+            } else {
+                parent
+            };
+            FsAdoptedStore(root.join("adopted").join(harness_id.to_string()))
+        } else {
+            FsAdoptedStore::default_for_harness(harness_id).unwrap_or_else(|| {
+                let base = config_path
+                    .parent()
+                    .filter(|parent| !parent.as_os_str().is_empty())
+                    .unwrap_or_else(|| Path::new("."));
+                FsAdoptedStore(base.join("adopted").join(harness_id.to_string()))
+            })
+        };
         Self::new(store, user_home_dir())
     }
 
@@ -197,10 +211,6 @@ impl AdoptedSessionManager {
     }
 
     /// Whether an active runtime gateway bridge channel is currently attached.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "queried by Wave 2A local IPC handlers")
-    )]
     pub(crate) fn is_connected_to_gateway(&self) -> bool {
         lock(&self.outbound).is_some()
     }
@@ -258,10 +268,6 @@ impl AdoptedSessionManager {
     ///
     /// Serialized by `register_lock` so concurrent adopt requests for the same
     /// native session or terminal cannot mint duplicate records.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "called by Wave 2A local IPC adopt handlers")
-    )]
     pub(crate) fn register_adopted(
         &self,
         registration: AdoptRegistration,
@@ -341,10 +347,6 @@ impl AdoptedSessionManager {
     }
 
     /// Record the Macro `AgentSessionId` once `POST /agent-sessions` succeeds.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "called by Wave 2A local IPC adopt handlers")
-    )]
     pub(crate) fn set_macro_session_id(
         &self,
         acp_session_id: &AdoptedSessionId,
@@ -514,10 +516,6 @@ impl AdoptedSessionManager {
     /// Detach an adopted session: stop its tailer, emit `_session/closed`,
     /// release any claimed transcript path, and remove it from the active
     /// index and persistent store.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "called by Wave 2A local IPC disconnect handler")
-    )]
     pub(crate) fn detach(&self, acp_session_id: &AdoptedSessionId) -> Result<bool, Error> {
         let removed_mem = lock(&self.sessions).remove(acp_session_id);
         let disk_record = self.store.load(*acp_session_id).ok();
@@ -556,10 +554,6 @@ impl AdoptedSessionManager {
 
     /// Push a text update (and optional `_session/turn_complete`) for harnesses
     /// that do not write a native JSONL transcript.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "called by macro_remote_report in Wave 2")
-    )]
     pub(crate) fn push_update(
         &self,
         acp_session_id: &AdoptedSessionId,

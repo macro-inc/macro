@@ -98,6 +98,7 @@ async fn stop_does_not_wait_for_in_flight_work() {
             },
         ),
         macro_api: MacroApi::default(),
+        mcp_ipc: None,
     };
 
     assert!(!daemon.adopted_sessions().is_connected_to_gateway());

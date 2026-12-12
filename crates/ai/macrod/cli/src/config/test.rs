@@ -265,3 +265,13 @@ fn native_sessions_open_in_the_background_by_default() {
     let config: Config = toml::from_str(EXAMPLE).expect("example config parses");
     assert!(!config.herdr.focus);
 }
+
+#[test]
+fn mcp_auto_start_is_on_unless_opted_out() {
+    let config: Config = toml::from_str(EXAMPLE).expect("example config parses");
+    assert!(config.mcp.auto_start);
+
+    let opted_out: Config = toml::from_str(&format!("{EXAMPLE}\n[mcp]\nauto_start = false\n"))
+        .expect("mcp opt-out parses");
+    assert!(!opted_out.mcp.auto_start);
+}

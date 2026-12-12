@@ -35,13 +35,15 @@ pub struct PairingClient {
 impl PairingClient {
     /// A client for the deployment the config names.
     pub fn new(config: &Config) -> Self {
+        Self::for_macro_api(&config.macro_api)
+    }
+
+    /// A client for a deployment described directly by [`crate::config::MacroApi`],
+    /// usable before a `macrod.toml` file exists on disk.
+    pub fn for_macro_api(macro_api: &crate::config::MacroApi) -> Self {
         Self {
             http: reqwest::Client::new(),
-            base: config
-                .macro_api
-                .storage_url
-                .trim_end_matches('/')
-                .to_owned(),
+            base: macro_api.storage_url.trim_end_matches('/').to_owned(),
             trace_parent: None,
         }
     }
