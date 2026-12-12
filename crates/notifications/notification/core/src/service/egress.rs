@@ -111,7 +111,9 @@ fn android_notification(
     if title.trim().is_empty() && body.trim().is_empty() {
         title = "New notification".to_owned();
     }
-    FCMMessage::notification(title, body, identifier, data, recipient_id)
+    let mut message = FCMMessage::notification(title, body, identifier, data, recipient_id);
+    fit_payload(&mut message, &[|m| m.body.as_mut(), |m| m.title.as_mut()]);
+    message
 }
 
 fn ios_notification(
@@ -122,7 +124,91 @@ fn ios_notification(
     if let Some(data) = notification.push_notification_data.as_object_mut() {
         data.insert("recipientId".into(), recipient_id.as_ref().into());
     }
+    fit_payload(
+        &mut notification,
+        &[
+            |n| match n.aps.alert.as_mut()? {
+                Alert::Simple(body) => Some(body),
+                Alert::Dictionary(alert) => alert.body.as_mut(),
+            },
+            |n| match n.aps.alert.as_mut()? {
+                Alert::Simple(_) => None,
+                Alert::Dictionary(alert) => alert.subtitle.as_mut(),
+            },
+            |n| match n.aps.alert.as_mut()? {
+                Alert::Simple(_) => None,
+                Alert::Dictionary(alert) => alert.title.as_mut(),
+            },
+        ],
+    );
     notification
+}
+
+/// Largest push payload we send, in serialized JSON bytes. APNS refuses
+/// payloads over 4096 bytes and FCM messages over 4096 bytes; the margin
+/// covers what SNS and the outbound adapter add.
+pub(crate) const PUSH_MAX_BYTES: usize = 3_900;
+
+/// A field of a push payload's visible text, which may be shortened to fit.
+type TextField<T> = fn(&mut T) -> Option<&mut String>;
+
+/// Shortens a push payload's visible text, in the order of `fields`, until it
+/// serializes to at most [`PUSH_MAX_BYTES`]. Each cut ends on a char boundary
+/// with "…"; navigation and other data fields are never touched.
+fn fit_payload<T: serde::Serialize>(payload: &mut T, fields: &[TextField<T>]) {
+    let original = serialized_len(payload);
+    if original <= PUSH_MAX_BYTES {
+        return;
+    }
+    for field in fields {
+        loop {
+            let over = serialized_len(payload).saturating_sub(PUSH_MAX_BYTES);
+            if over == 0 {
+                tracing::info!(original, "shortened push payload to fit");
+                return;
+            }
+            let Some(text) = field(payload).filter(|text| !text.is_empty()) else {
+                break;
+            };
+            shorten(text, over);
+        }
+    }
+    tracing::warn!(
+        original,
+        "push payload still too large after shortening its text"
+    );
+}
+
+fn serialized_len<T: serde::Serialize>(payload: &T) -> usize {
+    serde_json::to_vec(payload).map_or(0, |bytes| bytes.len())
+}
+
+/// Shortens `text` so its JSON encoding is at least `over` bytes smaller,
+/// ending it with "…", or empties it.
+fn shorten(text: &mut String, over: usize) {
+    const ELLIPSIS: char = '…';
+    let needed = over + ELLIPSIS.len_utf8();
+    let mut removed = 0;
+    let cut = text.char_indices().rev().find_map(|(index, ch)| {
+        removed += json_len(ch);
+        (removed >= needed).then_some(index)
+    });
+    match cut {
+        Some(keep) if keep > 0 => {
+            text.truncate(keep);
+            text.push(ELLIPSIS);
+        }
+        _ => text.clear(),
+    }
+}
+
+/// Bytes `ch` takes inside a JSON string, as serde_json writes it.
+fn json_len(ch: char) -> usize {
+    match ch {
+        '"' | '\\' | '\n' | '\r' | '\t' | '\u{08}' | '\u{0c}' => 2,
+        ch if ch < ' ' => 6,
+        ch => ch.len_utf8(),
+    }
 }
 
 #[cfg(test)]
