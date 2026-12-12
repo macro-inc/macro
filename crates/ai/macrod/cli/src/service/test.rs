@@ -224,3 +224,132 @@ async fn system_service_mode_exits_cleanly_when_config_missing_or_unpaired() {
     .await
     .expect("unpaired config under ignore_stdin_eof must exit Ok(())");
 }
+
+mod wait_for_claim {
+    use std::time::Duration;
+
+    use pairing_id::PairingId;
+    use wiremock::matchers::{method, path};
+    use wiremock::{Mock, MockServer, ResponseTemplate};
+
+    use super::super::wait_for_claim;
+    use crate::clients::pairing::{ClaimStatus, PairingClient};
+    use crate::config::MacroApi;
+
+    const PAIRING: &str = "00000000-0000-0000-0000-00000000000a";
+    const POLL: Duration = Duration::from_millis(5);
+
+    fn pairing_id() -> PairingId {
+        PAIRING.parse().expect("a valid pairing id")
+    }
+
+    fn client(storage_url: String) -> PairingClient {
+        PairingClient::for_macro_api(&MacroApi {
+            storage_url,
+            ..MacroApi::default()
+        })
+    }
+
+    fn in_a_minute() -> chrono::DateTime<chrono::Utc> {
+        chrono::Utc::now() + chrono::Duration::minutes(1)
+    }
+
+    fn claimed() -> ResponseTemplate {
+        ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "harness": {
+                "id": harness_id::HarnessId::TEST_A.to_string(),
+                "name": "test-machine",
+                "kind": "macrod",
+                "owner": { "type": "user", "user_id": "macro|owner@example.com" },
+                "shared_team_ids": [],
+                "allow_permission_bypass": false,
+                "created_by": "macro|owner@example.com",
+                "created_at": "2026-12-01T00:00:00Z",
+                "updated_at": "2026-12-01T00:00:00Z",
+                "connected": false,
+                "last_connected_at": null
+            },
+            "token": "mhns_claimed_secret_token"
+        }))
+    }
+
+    async fn claim_answers(server: &MockServer, first: ResponseTemplate) {
+        let claim = format!("/harness-pairings/{PAIRING}/claim");
+        Mock::given(method("POST"))
+            .and(path(claim.as_str()))
+            .respond_with(first)
+            .up_to_n_times(1)
+            .expect(1)
+            .mount(server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path(claim.as_str()))
+            .respond_with(claimed())
+            .mount(server)
+            .await;
+    }
+
+    #[tokio::test]
+    async fn a_failed_poll_keeps_waiting_and_the_next_claim_pairs() {
+        let server = MockServer::start().await;
+        claim_answers(&server, ResponseTemplate::new(503)).await;
+
+        let credentials = wait_for_claim(
+            &client(server.uri()),
+            pairing_id(),
+            "mhds_secret",
+            in_a_minute(),
+            POLL,
+        )
+        .await
+        .expect("a 503 does not end the pairing");
+
+        assert_eq!(credentials.harness_id, harness_id::HarnessId::TEST_A);
+        assert_eq!(credentials.token, "mhns_claimed_secret_token");
+        server.verify().await;
+    }
+
+    #[tokio::test]
+    async fn a_refused_poll_ends_the_pairing() {
+        let server = MockServer::start().await;
+        claim_answers(&server, ResponseTemplate::new(403)).await;
+
+        let error = wait_for_claim(
+            &client(server.uri()),
+            pairing_id(),
+            "mhds_secret",
+            in_a_minute(),
+            POLL,
+        )
+        .await
+        .expect_err("a 4xx ends the pairing");
+
+        assert!(error.to_string().contains("refused"), "{error}");
+    }
+
+    #[tokio::test]
+    async fn an_unreachable_service_is_unavailable_not_an_error() {
+        // Nothing listens on the discard port.
+        let status = client("http://127.0.0.1:9".to_owned())
+            .claim(pairing_id(), "mhds_secret")
+            .await
+            .expect("a transport error is not fatal");
+
+        assert!(matches!(status, ClaimStatus::Unavailable(_)), "{status:?}");
+    }
+
+    #[tokio::test]
+    async fn an_unanswered_poll_still_stops_at_expiry() {
+        let error = wait_for_claim(
+            &client("http://127.0.0.1:9".to_owned()),
+            pairing_id(),
+            "mhds_secret",
+            chrono::Utc::now() + chrono::Duration::milliseconds(50),
+            POLL,
+        )
+        .await
+        .expect_err("the code expires");
+
+        assert!(error.to_string().contains("expired"), "{error}");
+    }
+}

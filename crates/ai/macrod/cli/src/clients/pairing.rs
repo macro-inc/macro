@@ -23,6 +23,10 @@ pub enum ClaimStatus {
     Claimed(HarnessCredentials),
     /// The pairing can no longer be claimed (expired or already used).
     Gone(String),
+    /// The service could not answer this poll (unreachable, or a 5xx or 429
+    /// while it deploys or sheds load). The pairing may still be approved:
+    /// poll again, more slowly.
+    Unavailable(String),
 }
 
 /// The pairing protocol against one deployment, print-free.
@@ -86,7 +90,7 @@ impl PairingClient {
         pairing_id: PairingId,
         device_secret: &str,
     ) -> rootcause::Result<ClaimStatus> {
-        let response = self
+        let sent = self
             .http
             .post(format!("{}/harness-pairings/{pairing_id}/claim", self.base))
             .headers(crate::telemetry::trace_headers(
@@ -96,8 +100,15 @@ impl PairingClient {
                 device_secret: device_secret.to_owned(),
             })
             .send()
-            .await
-            .context("could not reach the service to poll the pairing")?;
+            .await;
+        let response = match sent {
+            Ok(response) => response,
+            Err(error) => {
+                return Ok(ClaimStatus::Unavailable(format!(
+                    "could not reach the service to poll the pairing: {error}"
+                )));
+            }
+        };
         match response.status() {
             StatusCode::ACCEPTED => Ok(ClaimStatus::Pending),
             StatusCode::OK => {
@@ -110,6 +121,11 @@ impl PairingClient {
             StatusCode::GONE => Ok(ClaimStatus::Gone(
                 "the pairing is no longer claimable (expired or already used)".to_owned(),
             )),
+            status if status.is_server_error() || status == StatusCode::TOO_MANY_REQUESTS => {
+                Ok(ClaimStatus::Unavailable(format!(
+                    "the service could not answer the pairing poll ({status})"
+                )))
+            }
             status => {
                 let message = response.text().await.unwrap_or_default();
                 rootcause::bail!("the service refused the pairing poll ({status}): {message}");

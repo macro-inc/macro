@@ -822,6 +822,13 @@ pub(crate) async fn claim_pairing_until_done(
         .await;
         match claim_result {
             Ok(Ok(ClaimStatus::Pending)) => {}
+            Ok(Ok(ClaimStatus::Unavailable(reason))) => {
+                tracing::warn!(
+                    pairing_id = %pairing_id,
+                    reason = %reason,
+                    "transient error polling pairing claim"
+                );
+            }
             Ok(Ok(ClaimStatus::Claimed(credentials))) => {
                 if let Err(error) =
                     persist_claimed_credentials(&target.config_path, macro_api, &credentials)

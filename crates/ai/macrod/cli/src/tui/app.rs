@@ -360,6 +360,10 @@ impl App {
         let client = PairingClient::new(&self.config);
         match client.claim(pairing_id, &device_secret).await {
             Ok(ClaimStatus::Pending) => {}
+            // The code stays valid; the next poll tries again.
+            Ok(ClaimStatus::Unavailable(reason)) => {
+                tracing::warn!(%pairing_id, %reason, "pairing poll unanswered; retrying");
+            }
             Ok(ClaimStatus::Claimed(credentials)) => {
                 if let Err(error) = self.form.persist_credentials(&credentials) {
                     self.mode = Mode::Normal;

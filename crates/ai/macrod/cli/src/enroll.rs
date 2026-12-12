@@ -457,6 +457,9 @@ async fn ensure_credentials(path: &Path, enrollment: &Enrollment) -> rootcause::
             // Pre-approved pairings never wait; this only covers a network
             // or service that is still coming up.
             Ok(ClaimStatus::Pending) => tracing::warn!("pairing not approved yet; retrying"),
+            Ok(ClaimStatus::Unavailable(reason)) => {
+                tracing::warn!(%reason, "claim unanswered; retrying");
+            }
             Err(error) if started.elapsed() < CLAIM_DEADLINE => {
                 tracing::warn!(error = %error, "claim failed; retrying");
             }

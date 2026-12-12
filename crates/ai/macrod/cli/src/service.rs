@@ -21,6 +21,7 @@ use crate::clients::pairing::{ClaimStatus, PairingClient, machine_name};
 use crate::config::{self, Config, ConfigLock, HarnessCredentials};
 use crate::daemon::Daemon;
 use crate::profiles::{ConfigSelection, ProfileName};
+use crate::retry_delay::RetryDelays;
 use crate::tui::agent_catalog::{self, DetectedAgent, PathCommands};
 use crate::tui::config_form::{ConfigForm, Setting};
 
@@ -29,6 +30,9 @@ mod test;
 
 /// Why serving stopped when an event could not reach the embedder.
 const STDOUT_LOST: &str = "could not write a service event to stdout";
+
+/// The slowest a pairing poll backs off to while the service is unreachable.
+const UNAVAILABLE_BACKOFF_CAP: Duration = Duration::from_secs(10);
 
 /// How often the serving core's liveness is re-checked once running.
 const DAEMON_WATCH: Duration = Duration::from_secs(5);
@@ -262,29 +266,57 @@ async fn pair(
     })
     .context(STDOUT_LOST)?;
     let interval = Duration::from_secs(created.poll_interval_seconds.max(1));
+    let credentials = wait_for_claim(
+        &client,
+        created.pairing_id,
+        &created.device_secret,
+        created.expires_at,
+        interval,
+    )
+    .await?;
+    ConfigForm::load(&selection.path)?.persist_credentials(&credentials)?;
+    let mcp_config = config.clone();
+    let _ = tokio::task::spawn_blocking(move || {
+        crate::mcp_setup::auto_configure_after_pairing(&mcp_config)
+    })
+    .await;
+    emit(&Event::Paired {
+        harness_id: credentials.harness_id.to_string(),
+    })
+    .context(STDOUT_LOST)?;
+    Ok(credentials)
+}
+
+/// Poll a pairing every `interval` until it is claimed, gone, or expired.
+///
+/// The user may take minutes to approve, while a laptop sleeps or the service
+/// deploys: an unanswered poll backs off up to [`UNAVAILABLE_BACKOFF_CAP`] and
+/// keeps polling until `expires_at`. Only the service refusing the pairing
+/// (gone or a 4xx) ends it early.
+async fn wait_for_claim(
+    client: &PairingClient,
+    pairing_id: pairing_id::PairingId,
+    device_secret: &str,
+    expires_at: chrono::DateTime<chrono::Utc>,
+    interval: Duration,
+) -> rootcause::Result<HarnessCredentials> {
+    let mut backoff = RetryDelays::new(interval, interval.max(UNAVAILABLE_BACKOFF_CAP));
+    let mut delay = interval;
     loop {
-        tokio::time::sleep(interval).await;
-        if created.expires_at <= chrono::Utc::now() {
+        tokio::time::sleep(delay).await;
+        if expires_at <= chrono::Utc::now() {
             rootcause::bail!("the pairing code expired before it was approved");
         }
-        match client
-            .claim(created.pairing_id, &created.device_secret)
-            .await?
-        {
-            ClaimStatus::Pending => {}
-            ClaimStatus::Claimed(credentials) => {
-                ConfigForm::load(&selection.path)?.persist_credentials(&credentials)?;
-                let mcp_config = config.clone();
-                let _ = tokio::task::spawn_blocking(move || {
-                    crate::mcp_setup::auto_configure_after_pairing(&mcp_config)
-                })
-                .await;
-                emit(&Event::Paired {
-                    harness_id: credentials.harness_id.to_string(),
-                })
-                .context(STDOUT_LOST)?;
-                return Ok(credentials);
+        match client.claim(pairing_id, device_secret).await? {
+            ClaimStatus::Pending => {
+                backoff.reset();
+                delay = interval;
             }
+            ClaimStatus::Unavailable(reason) => {
+                delay = backoff.next_delay();
+                tracing::warn!(%pairing_id, %reason, retry_in = ?delay, "pairing poll unanswered; retrying");
+            }
+            ClaimStatus::Claimed(credentials) => return Ok(credentials),
             ClaimStatus::Gone(reason) => rootcause::bail!("{reason}"),
         }
     }
