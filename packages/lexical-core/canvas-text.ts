@@ -73,7 +73,10 @@ export function richTextPlainText(content: string): string {
     if (value.type === 'linebreak') return '\n';
     if (typeof value.text === 'string') return value.text;
     if (Array.isArray(value.children)) {
-      const separator = ['root', 'list'].includes(String(value.type))
+      // Editors save lists as `task-list` (TaskListNode); older text has `list`.
+      const separator = ['root', 'list', 'task-list'].includes(
+        String(value.type)
+      )
         ? '\n'
         : '';
       return value.children.map(read).join(separator);

@@ -12,7 +12,12 @@ import CaretRight from '@icon/system/regular/caret-right.svg';
 import type { CodeNode } from '@lexical/code';
 import { PrismTokenizer } from '@lexical/code';
 import { $isAutoLinkNode, $isLinkNode, type LinkNode } from '@lexical/link';
-import { $getListDepth, type ListItemNode, type ListNode } from '@lexical/list';
+import {
+  $getListDepth,
+  $isListNode,
+  type ListItemNode,
+  type ListNode,
+} from '@lexical/list';
 import type { HeadingNode, QuoteNode } from '@lexical/rich-text';
 import type { TableCellNode, TableNode, TableRowNode } from '@lexical/table';
 import {
@@ -839,8 +844,9 @@ const Heading: TypedRenderableElement<HeadingNode> = {
   },
 };
 
+// Matches ListNode subclasses too: editors save lists as `task-list`.
 const List: TypedRenderableElement<ListNode> = {
-  guard: (node: LexicalNode): node is ListNode => node.__type === 'list',
+  guard: (node: LexicalNode): node is ListNode => $isListNode(node),
   render: (props) => {
     const type = props.node.__listType;
     const depth = $getListDepth(props.node);
@@ -881,7 +887,7 @@ const ListItem: TypedRenderableElement<ListItemNode> = {
 
     // Get the parent list node
     const children = props.node.getChildren();
-    const nested = children.some((child) => child.__type === 'list');
+    const nested = children.some($isListNode);
 
     // Build class names
     const classes = [

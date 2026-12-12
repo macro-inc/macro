@@ -64,6 +64,10 @@ export function validCanvasTextDocument(document: GraphicsDocument): boolean {
 
 type TextNode = { type?: unknown; format?: unknown; children?: unknown };
 
+/** Editors save lists as `task-list` (TaskListNode); older text has `list`. */
+const isList = (node: TextNode) =>
+  node?.type === 'list' || node?.type === 'task-list';
+
 /**
  * The blocks an alignment applies to, in the parsed text: the top ones, and
  * list items, at any depth of nesting. Changing them changes the text.
@@ -80,11 +84,8 @@ function alignedBlocks(content: RichText): {
       if (!node || typeof node !== 'object' || !Array.isArray(node.children))
         continue;
       blocks.push(node);
-      if (node.type === 'list') visit(node.children);
-      else if (node.type === 'listitem')
-        visit(
-          node.children.filter((child: TextNode) => child?.type === 'list')
-        );
+      if (isList(node)) visit(node.children);
+      else if (node.type === 'listitem') visit(node.children.filter(isList));
     }
   };
   visit(state.root.children);
@@ -99,8 +100,6 @@ const ALIGN_OF: Record<string, TextAlign> = {
   right: 'right',
   end: 'right',
 };
-
-const isList = (node: TextNode) => node?.type === 'list';
 
 /**
  * A list, or an item holding only a nested list: it holds lines but none of

@@ -348,6 +348,93 @@ describe('static markdown ordered lists', () => {
   });
 });
 
+describe('saved task lists', () => {
+  // The editor saves every list as `task-list`, TaskListNode's type.
+  const text = (value: string) => ({
+    type: 'text',
+    version: 1,
+    text: value,
+    format: 0,
+    style: '',
+    mode: 'normal',
+    detail: 0,
+  });
+  const item = (value: string, children: unknown[] = []) => ({
+    type: 'listitem',
+    version: 1,
+    value: 1,
+    checked: undefined,
+    direction: null,
+    format: '',
+    indent: 0,
+    children: [text(value), ...children],
+  });
+  const taskList = (
+    listType: 'bullet' | 'number' | 'check',
+    children: unknown[]
+  ) => ({
+    type: 'task-list',
+    version: 1,
+    listType,
+    start: 1,
+    tag: listType === 'number' ? 'ol' : 'ul',
+    direction: null,
+    format: '',
+    indent: 0,
+    children,
+  });
+  const saved = (...children: unknown[]) =>
+    JSON.stringify({
+      root: {
+        type: 'root',
+        version: 1,
+        direction: null,
+        format: '',
+        indent: 0,
+        children,
+      },
+    });
+
+  it.each([
+    ['bullet', 'ul'],
+    ['number', 'ol'],
+    ['check', 'ul'],
+  ] as const)('renders a %s task list as a list', (listType, tag) => {
+    const view = render(() => (
+      <StaticMarkdownContext lazy={false}>
+        <StaticLexical
+          serializedState={saved(
+            taskList(listType, [item('One'), item('Two')])
+          )}
+        />
+      </StaticMarkdownContext>
+    ));
+    const list = view.container.querySelector(tag);
+    expect(
+      [...(list?.querySelectorAll('li') ?? [])].map((li) => li.textContent)
+    ).toEqual(['One', 'Two']);
+    view.unmount();
+  });
+
+  it('renders a task list nested in an item', () => {
+    const view = render(() => (
+      <StaticMarkdownContext lazy={false}>
+        <StaticLexical
+          serializedState={saved(
+            taskList('bullet', [
+              item('Outer', [taskList('number', [item('Inner')])]),
+            ])
+          )}
+        />
+      </StaticMarkdownContext>
+    ));
+    expect(view.container.querySelector('ul li ol li')?.textContent).toBe(
+      'Inner'
+    );
+    view.unmount();
+  });
+});
+
 describe('saved links a link may not open', () => {
   // Saved Lexical JSON reaches the renderer without the Markdown importer.
   const savedLink = (url: string) =>

@@ -161,6 +161,44 @@ it('reads a list Lexical made from aligned lines as aligned like them', () => {
   expect(richTextAlign(JSON.stringify(state))).toBe('center');
 });
 
+it('reads and aligns the task lists the editor saves like any list', () => {
+  const state = JSON.parse(plainRichText('Title'));
+  const item = (children: unknown[]) => ({
+    type: 'listitem',
+    version: 1,
+    format: '',
+    indent: 0,
+    direction: null,
+    value: 1,
+    children,
+  });
+  const taskList = (children: unknown[]) => ({
+    type: 'task-list',
+    version: 1,
+    format: '',
+    indent: 0,
+    direction: null,
+    listType: 'check',
+    start: 1,
+    tag: 'ul',
+    children,
+  });
+  const line = (text: string) => ({ type: 'text', version: 1, text });
+  state.root.children.push(
+    taskList([
+      item([line('One')]),
+      item([taskList([item([line('Two')]), item([line('Three')])])]),
+    ])
+  );
+  const content = JSON.stringify(state);
+
+  expect(richTextPlainText(content)).toBe('Title\nOne\nTwo\nThree');
+  const centered = withRichTextAlign(content, 'center');
+  expect(richTextAlign(centered)).toBe('center');
+  const nested = JSON.parse(centered).root.children[1].children[1].children[0];
+  expect(nested.children[1].format).toBe('center');
+});
+
 it('sets every line of styled text in bold and italic, keeping its words', () => {
   const content = styledRichText('One\nTwo', { bold: true, italic: true });
   expect(validCanvasText(content)).toBe(true);
