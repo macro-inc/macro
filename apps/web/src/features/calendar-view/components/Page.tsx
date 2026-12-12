@@ -24,6 +24,7 @@ import {
   type CalendarOccurrenceData,
   useCalendarOccurrenceData,
 } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
+import type { CalendarTaskSelection } from '@app/features/calendar/hooks/use-calendar-task-flags';
 import { useCalendarTaskFlags } from '@app/features/calendar/hooks/use-calendar-task-flags';
 import { useCalendarTimeGridHoverIndicator } from '@app/features/calendar/hooks/use-calendar-time-grid-hover-indicator';
 import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
@@ -41,6 +42,7 @@ import {
   clipCalendarDisplayRange,
   isCalendarRangeSupported,
 } from '@app/features/calendar/utils/calendar-supported-range';
+import type { CalendarTaskItem } from '@app/features/calendar/utils/calendar-task-entity';
 import { guestEditsRestrictedMessage } from '@app/features/calendar/utils/event-guest-editing';
 import {
   type CalendarEventTimeChange,
@@ -87,12 +89,14 @@ import {
   onCleanup,
   onMount,
   Show,
+  untrack,
 } from 'solid-js';
 import { Portal } from 'solid-js/web';
 import {
   calendarFocusTargetId,
   useCalendarFocus,
 } from '../calendar-focus-target';
+import { TaskDueDetails } from '../task-due-details';
 import {
   CalendarSessions,
   type CalendarSessionsHandle,
@@ -357,9 +361,26 @@ export function Page(props: {
     surface: () => (isPhoneMonth() ? 'month' : 'grid'),
     isActive,
     extraTaskIds: taskMembership?.extraTaskIds,
+    onOpen: () => {
+      calendarView.closeEventDetails();
+      sessions()?.closeDetails();
+    },
   });
   const sessionsEnabled = useCalendarSessionsFlag();
   const [sessions, setSessions] = createSignal<CalendarSessionsHandle>();
+  createEffect(
+    on(
+      () =>
+        [
+          isActive(),
+          calendarView.selectedEventKey(),
+          sessions()?.binding.selectedBlockId,
+        ] as const,
+      ([active, event, session]) => {
+        if (!active || event || session) taskFlags.close();
+      }
+    )
+  );
   const [taskDrops, setTaskDrops] = createSignal<CalendarGridTaskDrops>();
   const sourceEvents = createMemo(() =>
     mergeCalendarOverlays(data.visibleEvents(), teamOoo.events())
@@ -719,6 +740,27 @@ export function Page(props: {
             onHandle={setTaskDrops}
           />
         </Show>
+      </Show>
+      <Show when={isActive() && taskFlags.selected()}>
+        {(initialSelection) => {
+          const selection = createMemo(
+            (last: CalendarTaskSelection) => taskFlags.selected() ?? last,
+            untrack(initialSelection)
+          );
+          const task = createMemo(
+            (last: CalendarTaskItem) => taskFlags.selectedTask() ?? last,
+            selection().task
+          );
+          return (
+            <TaskDueDetails
+              selection={selection()}
+              task={task()}
+              surface={isPhoneMonth() ? 'month' : 'grid'}
+              overdue={taskFlags.isOverdue(task())}
+              onClose={taskFlags.close}
+            />
+          );
+        }}
       </Show>
       <CalendarPageHost
         id={props.id}

@@ -692,6 +692,13 @@ refused plan toasts. Writes trace as `time.session.plan` / `.remove` / `.log`
 with `time.surface` (`calendar.keyboard` for B, `calendar.popover`, `task.time`).
 With the flag off nothing about plans shows and no planned-session query runs.
 
+A calendar due flag opens a **Due date** card (a sheet on touch), with the task
+link, deadline, project and assignee. A task assigned to the viewer with edit
+access offers the existing Start/Due picker, completion and **Plan time**; a task
+assigned only to someone else is view-only. Planned-session cards use labeled
+Day, Start, End and Duration rows, a primary timer action, secondary eligible Log,
+and a separate **Remove planned session** trash button.
+
 The calendar's Tasks section includes your open tasks with a due date or planned
 time, plus ones you add with its **+** (the Tasks header on a phone opens the
 picker sheet). Up to eight cached recent tasks appear before typing, in Quick

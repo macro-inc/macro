@@ -102,6 +102,9 @@ function PhoneMonthFocusFixture() {
           initialDate={MONTH}
           events={events()}
           tasks={{
+            selected: () => undefined,
+            selectedTask: () => undefined,
+            close: () => {},
             tasks: () => [],
             pending: () => false,
             failed: () => false,

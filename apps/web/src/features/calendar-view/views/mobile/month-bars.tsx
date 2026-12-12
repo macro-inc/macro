@@ -146,12 +146,13 @@ export function PhoneMonthBars(props: {
     });
   };
   const openTask = (task: CalendarTaskItem) => {
+    const anchor = dayButton(month.selected());
     handedOver = true;
     batch(() => {
       cancelPendingFocus();
       setOpen(false);
     });
-    props.tasks.open(task);
+    props.tasks.open(task, anchor);
   };
   const openDaySheet = (date: Date) => {
     handedOver = false;

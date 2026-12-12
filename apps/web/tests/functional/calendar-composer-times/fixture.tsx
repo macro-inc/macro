@@ -13,6 +13,7 @@ import { queryClient } from '@queries/client';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { CalendarTaskCardsFixture } from './task-cards';
 
 // The composer around the fields discards itself on an Escape that reaches it.
 window.addEventListener('keydown', (event) => {
@@ -96,7 +97,14 @@ render(
     <AnalyticsContextProvider>
       <PosthogProvider>
         <QueryClientProvider client={queryClient}>
-          <CalendarComposerTimesFixture />
+          <Show
+            when={
+              new URLSearchParams(location.search).get('mode') === 'task-cards'
+            }
+            fallback={<CalendarComposerTimesFixture />}
+          >
+            <CalendarTaskCardsFixture />
+          </Show>
         </QueryClientProvider>
       </PosthogProvider>
     </AnalyticsContextProvider>

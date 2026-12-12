@@ -338,3 +338,176 @@ test.describe('time zone picker', () => {
     await expect(page.getByTestId('time-zone')).toHaveText('Asia/Tokyo');
   });
 });
+
+for (const phone of [false, true]) {
+  test.describe(`task cards on ${phone ? 'phone' : 'desktop'}`, () => {
+    test.use({
+      viewport: { width: phone ? 390 : 1440, height: 900 },
+      hasTouch: phone,
+      isMobile: phone,
+      timezoneId: 'UTC',
+    });
+
+    async function cards(page: Page, query = '') {
+      await page.routeWebSocket('**', (socket) => socket.close());
+      await page.route('https://**', (route) => route.abort());
+      await page.goto(
+        `/tests/functional/calendar-composer-times/index.html?mode=task-cards${query}`
+      );
+    }
+
+    test('a flag below an all-day event opens without completing, and returns keyboard focus', async ({
+      page,
+    }) => {
+      await cards(page);
+      const flag = page.locator('.fc-event.calendar-task-due');
+      await expect(
+        page.getByText('[dev-verify] All-day event', { exact: true })
+      ).toBeVisible();
+      await flag.click();
+      await expect(page.getByTestId('task-completed')).toHaveText('false');
+      await expect(
+        page.getByRole('button', { name: 'Plan time', exact: true })
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(flag).toBeFocused();
+      for (const key of ['Enter', 'Space']) {
+        await page.keyboard.press(key);
+        await expect(
+          page.getByRole('button', { name: 'Change due date' })
+        ).toBeVisible();
+        await page.keyboard.press('Escape');
+        await expect(flag).toBeFocused();
+      }
+    });
+
+    test('moving a deadline out of the grid keeps the card beside its previous position', async ({
+      page,
+    }) => {
+      await cards(page, '&move-due=1');
+      await page.locator('.fc-event.calendar-task-due').click();
+      const card = page.getByRole('dialog', {
+        name: '[dev-verify] Review launch checklist',
+        exact: true,
+      });
+      const before = await card.boundingBox();
+      if (!phone) {
+        // FullCalendar briefly hides connected event nodes before removing them.
+        await page
+          .locator('.fc-event.calendar-task-due')
+          .evaluate((element) => {
+            (element as HTMLElement).style.display = 'none';
+          });
+        await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+        await expect
+          .poll(async () => Math.abs((await card.boundingBox())!.x - before!.x))
+          .toBeLessThan(2);
+      }
+      await page.getByRole('button', { name: 'Change due date' }).click();
+      await page.getByPlaceholder(/Set due date/).fill('Dec 21');
+      await page.keyboard.press('Enter');
+      await expect(page.getByTestId('due-saved')).toHaveText('1');
+      await expect(page.locator('.fc-event.calendar-task-due')).toHaveCount(0);
+      await expect(card).toBeVisible();
+      if (!phone)
+        await expect
+          .poll(async () => Math.abs((await card.boundingBox())!.x - before!.x))
+          .toBeLessThan(2);
+    });
+
+    test('another assignee has a read-only deadline and no planning action', async ({
+      page,
+    }) => {
+      await cards(page, '&owner=other');
+      await page.locator('.fc-event.calendar-task-due').focus();
+      await page.keyboard.press('Enter');
+      await expect(
+        page.getByText('Due date · View only', { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Change due date' })
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: 'Plan time', exact: true })
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole('checkbox', { name: /Complete/ }).last()
+      ).toHaveAttribute('aria-disabled', 'true');
+    });
+
+    test('planning and completing are distinct from opening the task', async ({
+      page,
+    }) => {
+      await cards(page);
+      await page.locator('.fc-event.calendar-task-due').focus();
+      await page.keyboard.press('Enter');
+      await page
+        .getByRole('button', { name: 'Plan time', exact: true })
+        .click();
+      await expect(page.getByTestId('planned')).toHaveText('true');
+      await expect(page.getByTestId('due-opened')).toHaveText('1');
+      await page
+        .getByRole('checkbox', { name: /Complete/ })
+        .last()
+        .click();
+      await expect(page.getByTestId('task-completed')).toHaveText('true');
+      await expect(
+        page.getByRole('button', { name: 'Plan time', exact: true })
+      ).toHaveCount(0);
+    });
+
+    test('running and completed sessions preserve their action states', async ({
+      page,
+    }) => {
+      await cards(page, '&state=running');
+      await page.locator('.fc-event.calendar-task-session').first().click();
+      await expect(
+        page.getByRole('button', { name: /Stop.*24:18/ })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Start timer', exact: true })
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: 'Log 1h', exact: true })
+      ).toHaveCount(0);
+      await page.getByRole('button', { name: /Stop.*24:18/ }).click();
+      await expect(
+        page.getByRole('button', { name: 'Start timer', exact: true })
+      ).toBeVisible();
+      await cards(page, '&state=completed');
+      await page.locator('.fc-event.calendar-task-session').first().click();
+      await expect(
+        page.getByText('Completed · Planned time', { exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Duration', exact: true })
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: 'Start timer', exact: true })
+      ).toHaveCount(0);
+    });
+
+    test('duration edits an overnight session and nested Escape preserves its card', async ({
+      page,
+    }) => {
+      await cards(page);
+      const session = page.locator('.fc-event.calendar-task-session').first();
+      await session.scrollIntoViewIfNeeded();
+      await session.click();
+      await page.getByRole('button', { name: 'Duration', exact: true }).click();
+      await page
+        .getByRole('menuitemradio', { name: '2h', exact: true })
+        .click();
+      await expect(page.getByTestId('session-end')).toHaveText(
+        '2026-12-12T01:30:00.000Z'
+      );
+      await page.getByRole('button', { name: 'Duration', exact: true }).click();
+      await page.keyboard.press('Escape');
+      await expect(
+        page.getByRole('button', { name: 'Start timer', exact: true })
+      ).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(session).toBeFocused();
+    });
+  });
+}

@@ -2,31 +2,21 @@ import { DesktopCalendarTime } from '@app/components/date-time-range/DesktopCale
 import {
   dayOffsetBetween,
   dayTimeOptions,
-  formatDuration,
   selectedTimeOptionId,
 } from '@app/components/date-time-range/time-options';
-import { TimerCount } from '@app/features/time-tracking/components/timer-count';
-import { formatClock } from '@app/features/time-tracking/core/timer-clock';
 import { formatLocale, t } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { toast } from '@core/component/Toast/Toast';
-import PlayIcon from '@icon/system/fill/play-fill.svg';
-import StopIcon from '@icon/system/fill/stop-fill.svg';
-import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
-import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
-import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
-import TrashIcon from '@icon/system/regular/trash.svg';
-import XIcon from '@icon/system/regular/x.svg';
+import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Button, MenuLayer } from '@ui';
-import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
+import { createMemo, createSignal, Show } from 'solid-js';
 import type { CalendarSessionBlock } from '../../core/calendar-session';
 import {
   changeSessionDay,
   changeSessionDuration,
   changeSessionEnd,
   changeSessionStart,
-  SESSION_DURATION_PRESETS,
   type SessionEditField,
   type SessionTimeSpan,
   sameSessionSpan,
@@ -41,7 +31,14 @@ import type { CalendarTimeFormat, CalendarWeekStart } from '../../types';
 import { closeMenuWithoutCreatingEvent } from '../../utils/open-event-outside-press';
 import { WhenMonth } from '../composer/when/WhenMonth';
 import { WhenTimeOptions } from '../composer/when/WhenTimeOptions';
-import { TaskCheck } from '../tasks/TaskCheck';
+import { TaskCardField, TaskCardHeader } from '../tasks/TaskCard';
+import {
+  SessionActions,
+  SessionDuration,
+  SessionEndDay,
+  SessionReadOnlySchedule,
+  sessionHeading,
+} from './session-details-parts';
 
 export interface SessionDetailsProps {
   block: CalendarSessionBlock;
@@ -74,7 +71,6 @@ type ActivePicker = 'day' | 'start' | 'end';
  * Start/Stop timer, Log (if missed), and Remove.
  */
 export function SessionDetails(props: SessionDetailsProps) {
-  const title = () => props.block.task?.title || t('calendar.untitledTask');
   const [activePicker, setActivePicker] = createSignal<ActivePicker>();
   let dayAnchor: HTMLDivElement | undefined;
   let dayTrigger: HTMLButtonElement | undefined;
@@ -125,57 +121,21 @@ export function SessionDetails(props: SessionDetailsProps) {
 
   return (
     <div class="flex min-w-0 flex-col gap-3">
-      <div class="flex min-w-0 items-start gap-2">
-        <Show when={props.block.task}>
-          {(task) => (
-            <TaskCheck
-              title={title()}
-              status={task().status}
-              completed={task().completed}
-              canComplete={props.canComplete ?? false}
-              onComplete={() => props.onComplete?.()}
-              class="mt-1 size-4"
-            />
-          )}
-        </Show>
-        <Button
-          variant="ghost"
-          appearance="bare"
-          class="-ms-1.5 min-w-0 flex-1 justify-start text-left text-ink"
-          disabled={!props.block.task}
-          onClick={() => props.onOpenTask()}
-        >
-          <span class="min-w-0 text-sm font-semibold wrap-anywhere">
-            {title()}
-          </span>
-          <ArrowUpRightIcon
-            aria-hidden="true"
-            class="size-3.5 shrink-0 text-ink-muted"
-          />
-        </Button>
-        <Show when={props.onClose}>
-          {(close) => (
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              class="-me-1 -mt-0.5 shrink-0 text-ink-muted"
-              aria-label={t('common.close')}
-              onClick={() => close()()}
-            >
-              <XIcon class="size-3.5" />
-            </Button>
-          )}
-        </Show>
-      </div>
+      <TaskCardHeader
+        heading={sessionHeading(props)}
+        task={props.block.task}
+        canComplete={props.canComplete}
+        onComplete={props.onComplete}
+        onOpen={props.onOpenTask}
+        onClose={props.onClose}
+      />
 
       <Show
         when={canEditTime()}
-        fallback={
-          <span class="text-xs text-ink-muted tabular-nums">{props.when}</span>
-        }
+        fallback={<SessionReadOnlySchedule {...props} />}
       >
-        <div class="flex flex-col gap-2">
-          <div class="flex flex-wrap items-center gap-1.5">
+        <div class="flex flex-col">
+          <TaskCardField label={t('calendar.sessionDayLabel')}>
             <Popover
               open={activePicker() === 'day'}
               onOpenChange={(open) => {
@@ -189,8 +149,8 @@ export function SessionDetails(props: SessionDetailsProps) {
                 <Button
                   ref={dayTrigger}
                   variant="value"
-                  size="sm"
-                  class="gap-1.5 px-2.5 text-xs tabular-nums"
+                  size="md"
+                  class="gap-1.5 tabular-nums"
                   aria-label={`${t('calendar.sessionEditDay')}: ${dayLabel()}`}
                   aria-expanded={activePicker() === 'day'}
                   aria-haspopup="grid"
@@ -199,11 +159,11 @@ export function SessionDetails(props: SessionDetailsProps) {
                     else openPicker('day');
                   }}
                 >
-                  <CalendarBlankIcon
+                  <span>{dayLabel()}</span>
+                  <CaretDownIcon
                     aria-hidden="true"
                     class="size-3.5 shrink-0 text-ink-muted"
                   />
-                  <span>{dayLabel()}</span>
                 </Button>
               </div>
               <Show when={activePicker() === 'day'}>
@@ -244,7 +204,8 @@ export function SessionDetails(props: SessionDetailsProps) {
                 </ScopedPortal>
               </Show>
             </Popover>
-
+          </TaskCardField>
+          <TaskCardField label={t('calendar.sessionStartLabel')}>
             <DesktopCalendarTime
               label={t('calendar.sessionStartTime')}
               value={startTime()}
@@ -253,7 +214,7 @@ export function SessionDetails(props: SessionDetailsProps) {
               selectedId={selectedTimeOptionId(startTime(), 0)}
               open={activePicker() === 'start'}
               compact
-              class="h-8 w-23 text-xs"
+              class="h-8 w-28.5 text-sm"
               onPointerDownOutside={closeMenuWithoutCreatingEvent}
               onOpen={(reset) => openPicker('start', reset)}
               onClose={() => closePicker('start')}
@@ -271,12 +232,8 @@ export function SessionDetails(props: SessionDetailsProps) {
                 <WhenTimeOptions {...options} date={startDateTime()} />
               )}
             />
-
-            <ArrowRightIcon
-              aria-hidden="true"
-              class="size-3.5 shrink-0 text-ink-muted"
-            />
-
+          </TaskCardField>
+          <TaskCardField label={t('calendar.sessionEndLabel')}>
             <DesktopCalendarTime
               label={t('calendar.sessionEndTime')}
               value={endTime()}
@@ -288,7 +245,7 @@ export function SessionDetails(props: SessionDetailsProps) {
               )}
               open={activePicker() === 'end'}
               compact
-              class="h-8 w-23 text-xs"
+              class="h-8 w-28.5 text-sm"
               onPointerDownOutside={closeMenuWithoutCreatingEvent}
               onOpen={(reset) => openPicker('end', reset)}
               onClose={() => closePicker('end')}
@@ -299,89 +256,23 @@ export function SessionDetails(props: SessionDetailsProps) {
                 <WhenTimeOptions {...options} date={startDateTime()} />
               )}
             />
-          </div>
-
-          <div
-            role="group"
-            aria-label={t('calendar.sessionDurationLabel')}
-            class="flex flex-wrap items-center gap-1"
-          >
-            <For each={SESSION_DURATION_PRESETS}>
-              {(minutes) => {
-                const active = () => durationMinutes() === minutes;
-                return (
-                  <Button
-                    variant={active() ? 'secondary' : 'ghost'}
-                    size="xs"
-                    aria-pressed={active()}
-                    class="tabular-nums"
-                    onClick={() =>
-                      commit(
-                        changeSessionDuration(props.block.start, minutes),
-                        'duration'
-                      )
-                    }
-                  >
-                    {formatDuration(minutes)}
-                  </Button>
-                );
-              }}
-            </For>
-          </div>
+            <SessionEndDay start={props.block.start} end={props.block.end} />
+          </TaskCardField>
+          <TaskCardField label={t('calendar.sessionDurationLabel')}>
+            <SessionDuration
+              minutes={durationMinutes()}
+              onChange={(minutes) =>
+                commit(
+                  changeSessionDuration(props.block.start, minutes),
+                  'duration'
+                )
+              }
+            />
+          </TaskCardField>
         </div>
       </Show>
 
-      <Show when={props.block.kind !== 'logged'}>
-        <div class="flex flex-wrap items-center gap-1.5 border-t border-edge-divider pt-2.5">
-          <Switch>
-            <Match when={props.timerSeconds !== undefined}>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={props.timerDisabled}
-                aria-label={t('timeTracking.stopTimerCount', {
-                  count: formatClock(props.timerSeconds ?? 0),
-                })}
-                onClick={() => props.onStopTimer()}
-              >
-                <StopIcon class="size-3 shrink-0" />
-                <TimerCount compact seconds={props.timerSeconds ?? 0} />
-              </Button>
-            </Match>
-            <Match when={props.timerSeconds === undefined}>
-              <Button
-                variant="secondary"
-                size="sm"
-                disabled={props.startDisabled}
-                onClick={() => props.onStartTimer()}
-              >
-                <PlayIcon class="size-3 shrink-0" />
-                {t('timeTracking.startTimer')}
-              </Button>
-            </Match>
-          </Switch>
-          <Show when={props.logLabel}>
-            {(label) => (
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => props.onLog()}
-              >
-                {label()}
-              </Button>
-            )}
-          </Show>
-          <Button
-            variant="ghost"
-            size="sm"
-            class="ms-auto"
-            onClick={() => props.onRemove()}
-          >
-            <TrashIcon class="size-3.5 shrink-0" />
-            {t('calendar.removeSession')}
-          </Button>
-        </div>
-      </Show>
+      <SessionActions {...props} />
     </div>
   );
 }

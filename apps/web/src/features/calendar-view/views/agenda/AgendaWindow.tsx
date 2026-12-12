@@ -12,6 +12,7 @@ import {
   taskDayItem,
 } from '@app/features/calendar/core/calendar-task';
 import { useCalendarOccurrenceData } from '@app/features/calendar/hooks/use-calendar-occurrence-data';
+import type { CalendarTaskSelection } from '@app/features/calendar/hooks/use-calendar-task-flags';
 import {
   type CalendarTaskFlags,
   useCalendarTaskFlags,
@@ -35,18 +36,22 @@ import { createCalendarOccurrenceQueryRange } from '@queries/calendar/occurrence
 import { Key } from '@solid-primitives/keyed';
 import { addDays, eachDayOfInterval } from 'date-fns';
 import {
+  createEffect,
   createMemo,
   createSignal,
   For,
   Match,
+  on,
   onCleanup,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import type {
   AgendaGrouping,
   AgendaItem,
 } from '../../primitives/create-agenda-grouping';
+import { TaskDueDetails } from '../../task-due-details';
 import {
   CalendarSessions,
   type CalendarSessionsHandle,
@@ -114,11 +119,24 @@ function AgendaWindowBody(props: {
     surface: () => 'agenda',
     isActive: () => true,
     extraTaskIds: taskMembership?.extraTaskIds,
+    onOpen: () => {
+      view.closeEventDetails();
+      sessions()?.closeDetails();
+    },
   });
   const failed = () =>
     data.occurrencesQuery.isError || team.isError() || tasks.failed();
   const sessionsEnabled = useCalendarSessionsFlag();
   const [sessions, setSessions] = createSignal<CalendarSessionsHandle>();
+  createEffect(
+    on(
+      () =>
+        [view.selectedEventKey(), sessions()?.binding.selectedBlockId] as const,
+      ([event, session]) => {
+        if (event || session) tasks.close();
+      }
+    )
+  );
   const visibleEvents = createMemo((): AgendaItem[] => [
     ...mergeCalendarOverlays(data.visibleEvents(), team.events()),
     ...tasks.tasks().flatMap((task) => {
@@ -160,6 +178,27 @@ function AgendaWindowBody(props: {
         date: window().start.toLocaleDateString(formatLocale()),
       })}
     >
+      <Show when={tasks.selected()}>
+        {(initialSelection) => {
+          const selection = createMemo(
+            (last: CalendarTaskSelection) => tasks.selected() ?? last,
+            untrack(initialSelection)
+          );
+          const task = createMemo(
+            (last: CalendarTaskItem) => tasks.selectedTask() ?? last,
+            selection().task
+          );
+          return (
+            <TaskDueDetails
+              selection={selection()}
+              task={task()}
+              surface="agenda"
+              overdue={tasks.isOverdue(task())}
+              onClose={tasks.close}
+            />
+          );
+        }}
+      </Show>
       <Show when={sessionsEnabled()}>
         <TimeTrackingProvider>
           <CalendarSessions

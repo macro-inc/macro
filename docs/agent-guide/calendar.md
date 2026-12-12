@@ -865,8 +865,19 @@ included and canceled ones not, also shows on its local due day with a flag
 (red once overdue) without duplicates; tasks assigned to others that are not in
 the list stay off the grid. Whole-day due dates render as rounded chips in Day, 3-day
 and Week's all-day row, while timed due dates pin to their hour on the time grid
-(`TaskDueTimedMarker`, `calendar-task-due-timed`); non-touch views keep the inline checkbox while touch drops it (`showTimedDueCheck: !isTouchDevice()`) so tapping a timed due pin always opens the task (completed pins swap the flag for a decorative check on touch), and container queries hide the pin's time below `5rem` so narrow phone Week columns don't overflow. Month, phone Month's day
-sheet and Agenda show them as well (Agenda prints the due time when timed). Chips sort after a day's events, so they are the first to fold
+(`TaskDueTimedMarker`, `calendar-task-due-timed`); non-touch views keep the inline checkbox while touch drops it (`showTimedDueCheck: !isTouchDevice()`) so tapping a timed due pin always opens its Due date card (completed pins swap the flag for a decorative check on touch), and container queries hide the pin's time below `5rem` so narrow phone Week columns don't overflow. Month, phone Month's day
+sheet and Agenda show them as well (Agenda prints the due time when timed).
+Clicking a due flag, or pressing Enter/Space on its focused chip, opens **Due date**
+in the same card family as planned time (a bottom sheet on touch). The task title
+opens the task; the card shows Due, Project and Assignee when set. Tasks assigned
+to the viewer with edit access offer completion, the existing Start/Due picker,
+and **Plan time** when calendar sessions are enabled. Completed tasks keep their
+deadline read-only; tasks assigned only to someone else are view-only. All-day
+chips, like timed pins, omit the inline checkbox on touch so its expanded hit
+target cannot swallow a tap intended for the card. Escape closes the active
+picker before the card and returns focus to the due chip. Opening details traces
+as `calendar.task.details`; access is resolved only for the one open card.
+ Chips sort after a day's events, so they are the first to fold
 into the all-day row's `+N more`; while that link hides one it carries the flag
 (`Includes tasks due`, or a red `Includes overdue tasks` if a hidden task is
 overdue), and in a day too narrow for both (phone Week, a narrow Month) it reads
@@ -941,11 +952,13 @@ Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
 block's circle completes its task, and a closed task's sessions that have not
 started are hidden (`blockDropsOnTaskClose`); completing a future block from its editor closes the overlay first, and non-keyed `<Show>`/`<Match>` retainers in `CalendarSessions`, `PlannedTasks`, and `CalendarChipContent` prevent stale reads during reactive teardown. Clicking a block — or clicking a Tasks sidebar row's separate planned-time mark
 (or pressing `B` on a planned row) — opens a popover (a bottom sheet on touch)
-with the task title (opens the task), inline Day (`WhenMonth`), Start/End
-(`DesktopCalendarTime` on desktop, `PhoneClockPill` + `PhoneClockWheels` on touch), and duration preset chips (`15m–2h` desktop, `30m–2h`
-phone) that save immediately via `writes.move` (`time.session.move` trace with `calendar.session.edit.field`)
-with optimistic updates and rollback on failure, plus Start/Stop timer, `Log
-<length>` on a missed block, and Remove. Escape closes nested pickers first,
+headed **Planned time**, with the task title (opens the task), labeled Day
+(`WhenMonth`), Start and End (`DesktopCalendarTime` on desktop, `PhoneClockPill` +
+`PhoneClockWheels` on touch), and a Duration preset menu (`15m–2h`) that save immediately via `writes.move` (`time.session.move` trace with `calendar.session.edit.field`)
+with optimistic updates and rollback on failure. Start/Stop timer is the primary
+action, `Log <length>` is secondary on an eligible block, and the trash button
+**Remove planned session** sits at the far edge of the footer. Overnight spans
+show the end day; running and completed states are named in the heading. Escape closes nested pickers first,
 then closes the popover and restores focus to the block or sidebar mark. A Tasks
 row shows its planned time mark (`[calendar-check] 12pm`/`Thu`) separately from
 its flagged due date (`[flag] Thu`/`Wed 4pm`) while one of its sessions in the

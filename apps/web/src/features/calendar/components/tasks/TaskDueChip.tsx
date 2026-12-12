@@ -69,7 +69,8 @@ export function TaskDuePreviewPin(props: { title: string; timeText?: string }) {
 
 /**
  * A task's flag on its due day: its checkbox, its title and the due date's
- * flag. The chip around it opens the task.
+ * flag. The chip around it opens the deadline card. Touch uses a decorative
+ * status so the checkbox hit target cannot swallow a tap on a narrow chip.
  */
 export function TaskDueChip(props: {
   task: CalendarTask;
@@ -77,6 +78,7 @@ export function TaskDueChip(props: {
   canComplete: boolean;
   onComplete: () => void;
   timeText?: string;
+  showCheck?: boolean;
 }) {
   const title = () => props.task.title || t('calendar.untitledTask');
   return (
@@ -86,14 +88,26 @@ export function TaskDueChip(props: {
       data-completed={props.task.completed || undefined}
       data-overdue={props.overdue || undefined}
     >
-      <TaskCheck
-        title={title()}
-        status={props.task.status}
-        completed={props.task.completed}
-        canComplete={props.canComplete}
-        onComplete={props.onComplete}
-        class="size-3.5"
-      />
+      <Show
+        when={props.showCheck ?? true}
+        fallback={
+          <TaskStatusIcon
+            status={props.task.status}
+            completed={props.task.completed}
+            decorative
+            class="size-3.5 shrink-0"
+          />
+        }
+      >
+        <TaskCheck
+          title={title()}
+          status={props.task.status}
+          completed={props.task.completed}
+          canComplete={props.canComplete}
+          onComplete={props.onComplete}
+          class="size-3.5"
+        />
+      </Show>
       <span class="calendar-event-title min-w-0 flex-1 truncate">
         {title()}
       </span>

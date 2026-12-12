@@ -229,6 +229,7 @@ function CalendarChipContent(props: CalendarChipContentProps) {
                 when={dueDate()}
                 fallback={
                   <TaskDueChip
+                    showCheck={props.showTimedDueCheck}
                     task={due().task}
                     overdue={due().dues.isOverdue(due().id)}
                     canComplete={due().dues.canComplete(due().id)}
@@ -415,7 +416,8 @@ export interface CalendarGridTaskDues {
   isOverdue: (taskId: string) => boolean;
   canComplete: (taskId: string) => boolean;
   complete: (taskId: string) => void;
-  open: (taskId: string) => void;
+  open: (taskId: string, anchor?: HTMLElement) => void;
+  mounted?: (taskId: string, anchor: HTMLElement) => void;
 }
 
 /** A planned block moved or resized; a copy plans a new one beside it. */
@@ -769,7 +771,7 @@ export function CalendarGrid(props: CalendarGridProps) {
     }
     const taskId = taskIdOfDueFlag(event.id);
     if (taskId !== undefined) {
-      props.taskDues?.open(taskId);
+      props.taskDues?.open(taskId, el);
       return;
     }
     const selectedEvent = eventByRenderId(calendarEventRenderId(event));
@@ -918,11 +920,12 @@ export function CalendarGrid(props: CalendarGridProps) {
           if (!isMirror) props.taskSessions?.mounted(event.id, el);
           return;
         }
-        if (
-          taskIdOfDueFlag(event.id) !== undefined ||
-          draggedTaskOf(event.extendedProps) !== undefined
-        )
+        const dueTaskId = taskIdOfDueFlag(event.id);
+        if (dueTaskId !== undefined) {
+          if (!isMirror) props.taskDues?.mounted?.(dueTaskId, el);
           return;
+        }
+        if (draggedTaskOf(event.extendedProps) !== undefined) return;
         const eventId = calendarEventRenderId(event);
         const calendarEvent = eventByRenderId(eventId);
         if (calendarEvent) setCalendarEventColor(el, calendarEvent);

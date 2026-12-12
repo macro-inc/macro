@@ -10,13 +10,22 @@ import {
 } from '@app/components/date-time-range/time-options';
 import { WhenMonth } from '@app/features/calendar/components/composer/when/WhenMonth';
 import type { SessionDetailsProps } from '@app/features/calendar/components/sessions/SessionDetails';
-import { TaskCheck } from '@app/features/calendar/components/tasks/TaskCheck';
+import {
+  SessionActions,
+  SessionDuration,
+  SessionEndDay,
+  SessionReadOnlySchedule,
+  sessionHeading,
+} from '@app/features/calendar/components/sessions/session-details-parts';
+import {
+  TaskCardField,
+  TaskCardHeader,
+} from '@app/features/calendar/components/tasks/TaskCard';
 import {
   changeSessionDay,
   changeSessionDuration,
   changeSessionEnd,
   changeSessionStart,
-  PHONE_SESSION_DURATION_PRESETS,
   type SessionEditField,
   type SessionTimeSpan,
   sameSessionSpan,
@@ -26,30 +35,12 @@ import {
   sessionLocalTime,
 } from '@app/features/calendar/core/session-edit';
 import { whenDateLabel } from '@app/features/calendar/core/when-summary';
-import { TimerCount } from '@app/features/time-tracking/components/timer-count';
-import { formatClock } from '@app/features/time-tracking/core/timer-clock';
 import { formatLocale, t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
-import { SheetGroup } from '@components/app/mobile/SheetGroup';
-import { SheetRow } from '@components/app/mobile/SheetRow';
 import { toast } from '@core/component/Toast/Toast';
-import PlayIcon from '@icon/system/fill/play-fill.svg';
-import StopIcon from '@icon/system/fill/stop-fill.svg';
-import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
-import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
-import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
-import ClockIcon from '@icon/system/regular/clock.svg';
-import TrashIcon from '@icon/system/regular/trash.svg';
+import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import { Button } from '@ui';
-import {
-  type Accessor,
-  createSignal,
-  createUniqueId,
-  For,
-  Match,
-  Show,
-  Switch,
-} from 'solid-js';
+import { type Accessor, createSignal, createUniqueId, Show } from 'solid-js';
 
 type ActivePicker = 'day' | 'start' | 'end';
 
@@ -65,7 +56,6 @@ function MobileSessionDetailsBody(
     ) => void;
   }
 ) {
-  const title = () => props.block.task?.title || t('calendar.untitledTask');
   const startWheelsId = createUniqueId();
   const endWheelsId = createUniqueId();
 
@@ -129,60 +119,35 @@ function MobileSessionDetailsBody(
 
   return (
     <div class="flex min-w-0 flex-col gap-4">
-      <div class="flex min-w-0 items-center gap-2.5">
-        <Show when={props.block.task}>
-          {(task) => (
-            <TaskCheck
-              title={title()}
-              status={task().status}
-              completed={task().completed}
-              canComplete={props.canComplete ?? false}
-              onComplete={() => props.onComplete?.()}
-              class="size-4.5"
-            />
-          )}
-        </Show>
-        <span class="min-w-0 flex-1 text-base font-semibold text-ink wrap-anywhere">
-          {title()}
-        </span>
-        <Show when={props.block.task}>
-          <Button
-            variant="secondary"
-            size="sm"
-            onClick={() => props.onOpenTask()}
-          >
-            {t('calendar.sessionOpenTask')}
-            <ArrowUpRightIcon aria-hidden="true" class="size-3.5 shrink-0" />
-          </Button>
-        </Show>
-      </div>
+      <TaskCardHeader
+        heading={sessionHeading(props)}
+        task={props.block.task}
+        canComplete={props.canComplete}
+        onComplete={props.onComplete}
+        onOpen={props.onOpenTask}
+        onClose={props.onClose}
+      />
 
       <Show
         when={canEditTime()}
-        fallback={
-          <span class="text-sm text-ink-muted tabular-nums">{props.when}</span>
-        }
+        fallback={<SessionReadOnlySchedule {...props} />}
       >
-        <SheetGroup>
-          <SheetRow icon={<CalendarBlankIcon class="size-[18px]" />}>
-            <div class="flex min-h-11 w-full items-center justify-between gap-2">
-              <span class="text-sm text-ink-muted">
-                {t('calendar.sessionDayLabel')}
-              </span>
-              <Button
-                ref={(element) => props.onTriggerRef('day', element)}
-                variant="value"
-                size="md"
-                class="rounded-full px-3 text-base tabular-nums"
-                aria-label={`${t('calendar.sessionEditDay')}: ${dayLabel()}`}
-                aria-expanded={props.activePicker() === 'day'}
-                aria-haspopup="grid"
-                onClick={() => togglePicker('day')}
-              >
-                {dayLabel()}
-              </Button>
-            </div>
-          </SheetRow>
+        <div class="flex flex-col">
+          <TaskCardField label={t('calendar.sessionDayLabel')}>
+            <Button
+              ref={(element) => props.onTriggerRef('day', element)}
+              variant="value"
+              size="md"
+              class="rounded-full px-3 text-base tabular-nums"
+              aria-label={`${t('calendar.sessionEditDay')}: ${dayLabel()}`}
+              aria-expanded={props.activePicker() === 'day'}
+              aria-haspopup="grid"
+              onClick={() => togglePicker('day')}
+            >
+              {dayLabel()}
+              <CaretDownIcon class="size-3.5" aria-hidden="true" />
+            </Button>
+          </TaskCardField>
 
           <Show when={props.activePicker() === 'day'}>
             <div class="px-3 pb-2">
@@ -201,43 +166,35 @@ function MobileSessionDetailsBody(
             </div>
           </Show>
 
-          <SheetRow icon={<ClockIcon class="size-[18px]" />}>
-            <div class="flex min-h-11 w-full flex-wrap items-center justify-between gap-2">
-              <span class="text-sm text-ink-muted">
-                {t('calendar.sessionTimeLabel')}
-              </span>
-              <div class="flex items-center gap-1.5">
-                <PhoneClockPill
-                  label={t('calendar.sessionStartTime')}
-                  value={startTime()}
-                  format={props.timeFormat}
-                  controls={startWheelsId}
-                  endpoint="start"
-                  expanded={props.activePicker() === 'start'}
-                  onClick={(button) => {
-                    props.onTriggerRef('start', button);
-                    togglePicker('start');
-                  }}
-                />
-                <ArrowRightIcon
-                  aria-hidden="true"
-                  class="size-3.5 shrink-0 text-ink-muted"
-                />
-                <PhoneClockPill
-                  label={t('calendar.sessionEndTime')}
-                  value={endTime()}
-                  format={props.timeFormat}
-                  controls={endWheelsId}
-                  endpoint="end"
-                  expanded={props.activePicker() === 'end'}
-                  onClick={(button) => {
-                    props.onTriggerRef('end', button);
-                    togglePicker('end');
-                  }}
-                />
-              </div>
-            </div>
-          </SheetRow>
+          <TaskCardField label={t('calendar.sessionStartLabel')}>
+            <PhoneClockPill
+              label={t('calendar.sessionStartTime')}
+              value={startTime()}
+              format={props.timeFormat}
+              controls={startWheelsId}
+              endpoint="start"
+              expanded={props.activePicker() === 'start'}
+              onClick={(button) => {
+                props.onTriggerRef('start', button);
+                togglePicker('start');
+              }}
+            />
+          </TaskCardField>
+          <TaskCardField label={t('calendar.sessionEndLabel')}>
+            <PhoneClockPill
+              label={t('calendar.sessionEndTime')}
+              value={endTime()}
+              format={props.timeFormat}
+              controls={endWheelsId}
+              endpoint="end"
+              expanded={props.activePicker() === 'end'}
+              onClick={(button) => {
+                props.onTriggerRef('end', button);
+                togglePicker('end');
+              }}
+            />
+            <SessionEndDay start={props.block.start} end={props.block.end} />
+          </TaskCardField>
 
           <Show when={props.activePicker() === 'start'}>
             <div id={startWheelsId} class="px-3 pb-2">
@@ -300,86 +257,21 @@ function MobileSessionDetailsBody(
             </div>
           </Show>
 
-          <div class="px-3 py-2">
-            <div
-              role="group"
-              aria-label={t('calendar.sessionDurationLabel')}
-              class="grid w-full grid-cols-4 gap-1.5"
-            >
-              <For each={PHONE_SESSION_DURATION_PRESETS}>
-                {(minutes) => {
-                  const active = () => durationMinutes() === minutes;
-                  return (
-                    <Button
-                      variant={active() ? 'secondary' : 'ghost'}
-                      size="sm"
-                      aria-pressed={active()}
-                      class="tabular-nums"
-                      onClick={() =>
-                        commit(
-                          changeSessionDuration(props.block.start, minutes),
-                          'duration'
-                        )
-                      }
-                    >
-                      {formatDuration(minutes)}
-                    </Button>
-                  );
-                }}
-              </For>
-            </div>
-          </div>
-        </SheetGroup>
-      </Show>
-
-      <Show when={props.block.kind !== 'logged'}>
-        <div class="flex flex-wrap items-center gap-2">
-          <Switch>
-            <Match when={props.timerSeconds !== undefined}>
-              <Button
-                variant="secondary"
-                size="md"
-                class="flex-1"
-                disabled={props.timerDisabled}
-                aria-label={t('timeTracking.stopTimerCount', {
-                  count: formatClock(props.timerSeconds ?? 0),
-                })}
-                onClick={() => props.onStopTimer()}
-              >
-                <StopIcon class="size-3.5 shrink-0" />
-                <TimerCount compact seconds={props.timerSeconds ?? 0} />
-              </Button>
-            </Match>
-            <Match when={props.timerSeconds === undefined}>
-              <Button
-                variant="secondary"
-                size="md"
-                class="flex-1"
-                disabled={props.startDisabled}
-                onClick={() => props.onStartTimer()}
-              >
-                <PlayIcon class="size-3.5 shrink-0" />
-                {t('timeTracking.startTimer')}
-              </Button>
-            </Match>
-          </Switch>
-          <Show when={props.logLabel}>
-            {(label) => (
-              <Button
-                variant="secondary"
-                size="md"
-                onClick={() => props.onLog()}
-              >
-                {label()}
-              </Button>
-            )}
-          </Show>
-          <Button variant="ghost" size="md" onClick={() => props.onRemove()}>
-            <TrashIcon class="size-4 shrink-0" />
-            {t('calendar.removeSession')}
-          </Button>
+          <TaskCardField label={t('calendar.sessionDurationLabel')}>
+            <SessionDuration
+              minutes={durationMinutes()}
+              onChange={(minutes) =>
+                commit(
+                  changeSessionDuration(props.block.start, minutes),
+                  'duration'
+                )
+              }
+            />
+          </TaskCardField>
         </div>
       </Show>
+
+      <SessionActions {...props} />
     </div>
   );
 }
@@ -388,6 +280,7 @@ function MobileSessionDetailsBody(
 export function SessionDetailsSheet(
   props: SessionDetailsProps & {
     title: string;
+    anchor?: () => HTMLElement | undefined;
     onClose: () => void;
   }
 ) {
@@ -406,6 +299,8 @@ export function SessionDetailsSheet(
   return (
     <MobileDrawer
       side="bottom"
+      restoreFocus
+      finalFocusEl={props.anchor?.()}
       open
       onOpenChange={(open) => {
         if (!open) props.onClose();

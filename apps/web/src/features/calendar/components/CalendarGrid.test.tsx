@@ -460,7 +460,10 @@ describe('CalendarGrid chips', () => {
     expect(desktop.open).not.toHaveBeenCalled();
 
     await user.click(desktopPin!);
-    expect(desktop.open).toHaveBeenCalledWith('task-timed');
+    expect(desktop.open).toHaveBeenCalledWith(
+      'task-timed',
+      desktopPin!.closest('.fc-event')
+    );
     cleanup();
 
     // Touch: no inline checkbox; tapping anywhere on the pin opens the task.
@@ -471,7 +474,10 @@ describe('CalendarGrid chips', () => {
     expect(touchPin!.querySelector('[data-calendar-task-check]')).toBeNull();
 
     await user.click(touchPin!);
-    expect(touch.open).toHaveBeenCalledWith('task-timed');
+    expect(touch.open).toHaveBeenCalledWith(
+      'task-timed',
+      touchPin!.closest('.fc-event')
+    );
     expect(touch.complete).not.toHaveBeenCalled();
   });
 
