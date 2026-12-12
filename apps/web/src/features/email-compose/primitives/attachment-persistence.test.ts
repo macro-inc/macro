@@ -1,6 +1,10 @@
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { UploadEmailAttachments } from '../context/compose-capabilities';
+import type {
+  EmailAttachmentChange,
+  EmailAttachmentStorage,
+  UploadEmailAttachments,
+} from '../context/compose-capabilities';
 import { createAttachmentPersistence } from './attachment-persistence';
 import { createEmailFormState } from './email-form-state';
 
@@ -19,10 +23,18 @@ function setup(
     });
     const services = {
       uploadAttachments: vi.fn(uploadAttachments),
-      addForwardedAttachments: vi.fn(async () => {}),
+      addForwardedAttachments: vi.fn(
+        async (
+          _input: Parameters<
+            EmailAttachmentStorage['addForwardedAttachments']
+          >[0]
+        ) => {}
+      ),
       completeAttachment: async () => {},
       removeAttachment: vi.fn(async () => {}),
-      removeForwardedAttachment: vi.fn(async () => {}),
+      removeForwardedAttachment: vi.fn(
+        async (_input: EmailAttachmentChange) => {}
+      ),
     };
     const [draftId, setDraftId] = createSignal('draft');
     const persistence = createAttachmentPersistence({
@@ -111,13 +123,77 @@ describe('draft attachment persistence', () => {
       attachmentId: 'local',
       inboxId: 'secondary-inbox',
     });
-    expect(state.services.removeForwardedAttachment).toHaveBeenCalledWith({
-      draftGeneration: 0,
-      draftId: 'draft',
-      attachmentId: 'forwarded',
-      inboxId: 'secondary-inbox',
-    });
     await Promise.all(removals);
+    await vi.waitFor(() =>
+      expect(state.services.removeForwardedAttachment).toHaveBeenCalledWith({
+        draftGeneration: 0,
+        draftId: 'draft',
+        attachmentId: 'forwarded',
+        inboxId: 'secondary-inbox',
+      })
+    );
+  });
+
+  const forwardedFile = (attachmentId: string) => ({
+    type: 'forwarded' as const,
+    attachmentId,
+    fileName: `${attachmentId}.txt`,
+    mimeType: 'text/plain',
+    fileSize: 1,
+  });
+
+  it('removes a forwarded file only after the add already under way', async () => {
+    const state = setup(async () => {}, true);
+    const order: string[] = [];
+    const { promise: added, resolve: finishAdd } =
+      Promise.withResolvers<void>();
+    state.services.addForwardedAttachments.mockImplementation(async (input) => {
+      order.push(`add ${input.attachments[0].attachmentId}`);
+      await added;
+    });
+    state.services.removeForwardedAttachment.mockImplementation(
+      async (input) => {
+        order.push(`remove ${input.attachmentId}`);
+      }
+    );
+    const menu = forwardedFile('menu');
+    state.form.attachments.add(menu);
+    const save = state.persistence.upload('draft');
+    await vi.waitFor(() => expect(order).toEqual(['add menu']));
+    const removal = state.persistence.remove(menu);
+    await Promise.resolve();
+    expect(order).toEqual(['add menu']);
+    finishAdd();
+    await Promise.all([save, removal]);
+    expect(order).toEqual(['add menu', 'remove menu']);
+    expect(state.form.attachments.list()).toEqual([]);
+  });
+
+  it('does not add back a forwarded file removed while the save waited its turn', async () => {
+    const state = setup(async () => {}, true);
+    const order: string[] = [];
+    const { promise: removed, resolve: finishRemoval } =
+      Promise.withResolvers<void>();
+    state.services.addForwardedAttachments.mockImplementation(async (input) => {
+      order.push(`add ${input.attachments[0].attachmentId}`);
+    });
+    state.services.removeForwardedAttachment.mockImplementation(
+      async (input) => {
+        order.push(`remove ${input.attachmentId}`);
+        await removed;
+      }
+    );
+    const photo = forwardedFile('photo');
+    const menu = forwardedFile('menu');
+    state.form.attachments.add(photo);
+    state.form.attachments.add(menu);
+    const removal = state.persistence.remove(menu);
+    const save = state.persistence.upload('draft');
+    await vi.waitFor(() => expect(order).toEqual(['remove menu']));
+    finishRemoval();
+    await Promise.all([removal, save]);
+    expect(order).toEqual(['remove menu', 'add photo']);
+    expect(state.form.attachments.list()).toEqual([photo]);
   });
 
   it('re-uploads files after detach and ignores late callbacks from the obsolete upload', async () => {

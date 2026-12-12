@@ -285,17 +285,22 @@ export const useRemoveForwardedAttachmentMutation = (
 ) => {
   return useMutation(() => ({
     mutationFn: async (params: RemoveForwardedAttachmentParams) => {
-      await throwOnErr(
-        async () =>
-          await emailClient.removeForwardedAttachment(
-            {
-              draftID: params.draftID,
-              draftGeneration: params.draftGeneration,
-              attachmentID: params.attachmentID,
-            },
-            params.linkId
-          )
+      const result = await emailClient.removeForwardedAttachment(
+        {
+          draftID: params.draftID,
+          draftGeneration: params.draftGeneration,
+          attachmentID: params.attachmentID,
+        },
+        params.linkId
       );
+      // Not on the draft (removed before any save added it) is what the
+      // removal asked for.
+      if (
+        result.isErr() &&
+        result.error.every((error) => error.code === 'NOT_FOUND')
+      )
+        return;
+      await throwOnErr(async () => result);
     },
     ...withCallbacks<void, Error, RemoveForwardedAttachmentParams>(
       {
