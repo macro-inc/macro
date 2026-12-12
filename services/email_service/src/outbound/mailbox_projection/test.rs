@@ -340,14 +340,7 @@ impl MailboxAttachmentAccess for RefusedFirst {
     }
 }
 
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(
-        path = "../../../../../crates/email/email_db_client/fixtures",
-        scripts("upload_claim_tests")
-    )
-)]
-async fn a_pass_stopped_by_a_refused_download_leaves_its_other_attachments_unclaimed(db: PgPool) {
+async fn media_storage() -> wiremock::MockServer {
     use wiremock::matchers::{method, path};
     use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -366,6 +359,68 @@ async fn a_pass_stopped_by_a_refused_download_leaves_its_other_attachments_uncla
         .respond_with(ResponseTemplate::new(200))
         .mount(&storage)
         .await;
+    storage
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../crates/email/email_db_client/fixtures",
+        scripts("upload_claim_tests")
+    )
+)]
+async fn projection_stores_media_before_retrying_a_failed_document_claim(db: PgPool) {
+    sqlx::query!(
+        "UPDATE email_attachments SET message_id = $1 WHERE id = $2",
+        DOCUMENT_MESSAGE_ID,
+        IMAGE_ID
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::raw_sql(
+        "CREATE FUNCTION refuse_document_claim() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RAISE EXCEPTION 'claim resource limit' USING ERRCODE='53400'; END $$;
+        CREATE TRIGGER refuse_document_claim BEFORE UPDATE OF upload_claimed_at ON email_attachments
+        FOR EACH ROW WHEN (NEW.mime_type='application/pdf' AND NEW.upload_claimed_at IS NOT NULL)
+        EXECUTE FUNCTION refuse_document_claim()",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    let storage = media_storage().await;
+    let count = Arc::new(AtomicUsize::new(0));
+    let effects = effects(
+        db.clone(),
+        Downloads {
+            answer: Ok(b"image".to_vec()),
+            count: count.clone(),
+        },
+        &storage.uri(),
+    );
+    for _ in 0..2 {
+        let error = effects
+            .attachments(MAILBOX, &document_context(), true)
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(error, MailboxError::Database(email_core::mailbox::DatabaseFailure::Sqlstate(ref code)) if code == "53400")
+        );
+    }
+    assert_eq!(count.load(Ordering::SeqCst), 1);
+    assert!(sqlx::query_scalar!(r#"SELECT EXISTS(SELECT 1 FROM email_attachments_sfs WHERE attachment_id = $1) AS "stored!""#, IMAGE_ID)
+        .fetch_one(&db).await.unwrap());
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(
+        path = "../../../../../crates/email/email_db_client/fixtures",
+        scripts("upload_claim_tests")
+    )
+)]
+async fn a_pass_stopped_by_a_refused_download_leaves_its_other_attachments_unclaimed(db: PgPool) {
+    let storage = media_storage().await;
     let effects = effects(db.clone(), RefusedFirst::default(), &storage.uri());
 
     // The message has two attachments; the first download is refused.

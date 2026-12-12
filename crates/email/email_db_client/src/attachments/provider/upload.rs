@@ -382,7 +382,9 @@ pub async fn new_email_document_atts(
         claimed AS (
             UPDATE email_attachments
             SET upload_claimed_at = NOW()
-            WHERE id IN (
+            -- Recheck ownership on the UPDATE target after a concurrent writer commits.
+            WHERE upload_claimed_at IS NULL AND import_deleted_at IS NULL
+                AND id IN (
                 SELECT a.id
                 FROM email_attachments a
                 JOIN email_messages m ON a.message_id = m.id
@@ -465,8 +467,29 @@ pub async fn new_email_document_atts(
         return Ok(attachments);
     }
 
-    // query for condition 5: claim attachments atomically and return metadata
-    let query2 = format!(
+    // Both sides of the membership check can be large for a frequent recipient.
+    let mut tx = db.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '10s'")
+        .execute(&mut *tx)
+        .await?;
+    let rows = sqlx::query(&document_history_claim_sql())
+        .bind(message_provider_id)
+        .bind(link_id)
+        .fetch_all(&mut *tx)
+        .await?;
+    tx.commit().await?;
+
+    let attachments = rows
+        .into_iter()
+        .map(map_row_to_claimed_attachment)
+        .collect();
+
+    Ok(attachments)
+}
+
+/// Build the condition-5 claim with the shared document MIME allowlist.
+fn document_history_claim_sql() -> String {
+    format!(
         r#"
         WITH
         message_info AS (
@@ -500,7 +523,9 @@ pub async fn new_email_document_atts(
         claimed AS (
             UPDATE email_attachments
             SET upload_claimed_at = NOW()
-            WHERE id IN (
+            -- Recheck ownership on the UPDATE target after a concurrent writer commits.
+            WHERE upload_claimed_at IS NULL AND import_deleted_at IS NULL
+                AND id IN (
                 SELECT a.id
                 FROM email_attachments a
                 JOIN email_messages m ON a.message_id = m.id
@@ -516,20 +541,55 @@ pub async fn new_email_document_atts(
                     AND EXISTS (
                         SELECT 1
                         FROM participants p
-                        -- Check self first. The owner can occur on every incoming message.
-                        WHERE CASE WHEN EXISTS (SELECT 1 FROM self_contact WHERE id = p.contact_id)
-                            THEN FALSE ELSE (
-                                -- Scalar subqueries keep the recipient lookup keyed by contact
-                                -- and the sent flag lookup keyed by message under either plan mode.
-                                SELECT TRUE
-                                FROM email_message_recipients history
+                        -- Self can occur on every incoming message. Exclude it before probing.
+                        WHERE CASE WHEN EXISTS (
+                            SELECT 1 FROM self_contact WHERE id = p.contact_id
+                        ) THEN FALSE ELSE (
+                            WITH RECURSIVE
+                            -- Keep the LIMIT/OFFSET probes in the order of the leading index
+                            -- key. A closed range is one contact (or mailbox); rows within it
+                            -- have no message order. With equality alone a bitmap can read
+                            -- every matching entry before returning even a small prefix.
+                            history AS NOT MATERIALIZED (
+                                SELECT message_id FROM email_message_recipients
+                                WHERE contact_id BETWEEN p.contact_id AND p.contact_id
+                                ORDER BY contact_id
+                            ),
+                            sent AS NOT MATERIALIZED (
+                                SELECT id FROM email_messages WHERE is_sent AND link_id BETWEEN $2 AND $2
+                                ORDER BY link_id
+                            ),
+                            -- Find a prefix that contains all of at least one side. Doubling
+                            -- bounds the index entries counted by the smaller side's size.
+                            sizes(n) AS (
+                                VALUES (32::bigint)
+                                UNION ALL
+                                SELECT n * 2 FROM sizes
+                                WHERE EXISTS (SELECT 1 FROM history OFFSET n)
+                                    AND EXISTS (SELECT 1 FROM sent OFFSET n)
+                            ),
+                            prefix AS (SELECT max(n) + 1 AS length FROM sizes)
+                            -- Test an early match before paying to size the two histories.
+                            SELECT CASE WHEN EXISTS (
+                                SELECT 1 FROM (SELECT message_id FROM history LIMIT 32) first_messages
+                                WHERE (SELECT m.is_sent AND m.link_id = $2 FROM email_messages m
+                                       WHERE m.id = first_messages.message_id)
+                            ) THEN TRUE WHEN (
+                                SELECT count(*) FROM (SELECT 1 FROM history LIMIT (SELECT length FROM prefix)) h
+                            ) > (
+                                SELECT count(*) FROM (SELECT 1 FROM sent LIMIT (SELECT length FROM prefix)) s
+                            ) THEN EXISTS (
+                                SELECT 1 FROM email_messages sent
+                                WHERE sent.link_id = $2 AND sent.is_sent
+                                  AND (SELECT TRUE FROM email_message_recipients r
+                                       WHERE r.message_id = sent.id AND r.contact_id = p.contact_id LIMIT 1)
+                            ) ELSE EXISTS (
+                                SELECT 1 FROM email_message_recipients history
                                 WHERE history.contact_id = p.contact_id
-                                    AND (
-                                        SELECT sent.is_sent AND sent.link_id = $2
-                                        FROM email_messages sent WHERE sent.id = history.message_id
-                                    )
-                                LIMIT 1
+                                  AND (SELECT m.is_sent AND m.link_id = $2 FROM email_messages m
+                                       WHERE m.id = history.message_id)
                             ) END
+                        ) END
                     )
             )
             RETURNING id, upload_claimed_at
@@ -555,26 +615,7 @@ pub async fn new_email_document_atts(
         ORDER BY a.id
         "#,
         ATTACHMENT_MIME_TYPE_FILTERS
-    );
-
-    // A frequent non-self recipient can still have a long history.
-    let mut tx = db.begin().await?;
-    sqlx::query!("SET LOCAL statement_timeout = '10s'")
-        .execute(&mut *tx)
-        .await?;
-    let rows = sqlx::query(&query2)
-        .bind(message_provider_id)
-        .bind(link_id)
-        .fetch_all(&mut *tx)
-        .await?;
-    tx.commit().await?;
-
-    let attachments = rows
-        .into_iter()
-        .map(map_row_to_claimed_attachment)
-        .collect();
-
-    Ok(attachments)
+    )
 }
 
 /// Fetch and atomically claim videos and inline images for a new email for insertion into sfs.
@@ -594,7 +635,7 @@ pub async fn new_email_media_atts(
         WITH claimed AS (
             UPDATE email_attachments
             SET upload_claimed_at = NOW()
-            WHERE id IN (
+            WHERE upload_claimed_at IS NULL AND id IN (
                 SELECT a.id
                 FROM email_attachments a
                 JOIN email_messages m ON a.message_id = m.id

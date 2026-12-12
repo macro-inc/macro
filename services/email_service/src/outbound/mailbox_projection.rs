@@ -68,6 +68,10 @@ fn failed<E: std::fmt::Debug>(error: E) -> MailboxError {
 /// than as an effect failure.
 fn database_failed(error: &dyn std::fmt::Debug, cause: Option<&sqlx::Error>) -> MailboxError {
     tracing::warn!(?error, "mailbox projection effect deferred");
+    classify_database_failure(cause)
+}
+
+fn classify_database_failure(cause: Option<&sqlx::Error>) -> MailboxError {
     cause.map_or(MailboxError::Persistence, |cause| {
         MailboxError::database(email_outbound::mailbox_pg::database_failure(cause))
     })
@@ -325,36 +329,31 @@ where
             mailbox.link_id,
             provider_id,
         )
-        .await
-        .map_err(|error| {
-            database_failed(&error, error.chain().find_map(|cause| cause.downcast_ref()))
-        })?;
-        let media = match email_db_client::attachments::provider::upload::new_email_media_atts(
+        .await;
+        let media = email_db_client::attachments::provider::upload::new_email_media_atts(
             &self.db,
             mailbox.link_id,
             provider_id,
         )
-        .await
-        {
-            Ok(media) => media,
-            Err(error) => {
-                let error =
-                    database_failed(&error, error.chain().find_map(|cause| cause.downcast_ref()));
-                let claims = documents
-                    .iter()
-                    .map(|claimed| (claimed.metadata.attachment_db_id, claimed.claimed_at));
-                return Err(self.release_unprocessed(claims, error).await);
+        .await;
+        let mut claim_error = None;
+        let mut claimed = Vec::new();
+        for (destination, result) in [
+            (AttachmentUploadDestination::Dss, documents),
+            (AttachmentUploadDestination::Sfs, media),
+        ] {
+            match result {
+                Ok(rows) => claimed.extend(rows.into_iter().map(|row| (row, destination.clone()))),
+                Err(error) => {
+                    tracing::warn!(claim_kind = ?destination, link_id = %mailbox.link_id,
+                        message_provider_id = %provider_id, %error, "attachment claim failed");
+                    let failure = classify_database_failure(
+                        error.chain().find_map(|cause| cause.downcast_ref()),
+                    );
+                    claim_error.get_or_insert(failure);
+                }
             }
-        };
-        let claimed: Vec<_> = documents
-            .into_iter()
-            .map(|a| (a, AttachmentUploadDestination::Dss))
-            .chain(
-                media
-                    .into_iter()
-                    .map(|a| (a, AttachmentUploadDestination::Sfs)),
-            )
-            .collect();
+        }
         let mut claimed = claimed.into_iter();
         while let Some((claimed_attachment, destination)) = claimed.next() {
             let ClaimedAttachment {
@@ -442,6 +441,10 @@ where
                     .map(|(claimed, _)| (claimed.metadata.attachment_db_id, claimed.claimed_at));
                 return Err(self.release_unprocessed(unprocessed, error).await);
             }
+        }
+        // The outbox retries this event with backoff after its successful siblings finish.
+        if let Some(error) = claim_error {
+            return Err(error);
         }
         let pending = email_db_client::attachments::provider::upload::oldest_pending_upload_claim(
             &self.db,
