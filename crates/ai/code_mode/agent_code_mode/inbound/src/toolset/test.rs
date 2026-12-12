@@ -332,3 +332,105 @@ fn symbols_from_an_index_read_as_their_own_references() {
             .is_err()
     );
 }
+
+/// MCP clients send `code` for ExecuteCode's source, and copy the session
+/// tool's turn_id onto the public one; both used to fail as unknown fields.
+#[test]
+fn execute_code_accepts_code_for_source_and_ignores_turn_id_on_the_public_tool() {
+    let module = "export async function main() { return {data: 1}; }";
+    for arguments in [
+        serde_json::json!({"source": module}),
+        serde_json::json!({"code": module}),
+        serde_json::json!({"code": module, "turn_id": "00000000-0000-0000-0000-000000000001"}),
+    ] {
+        let call: UserExecuteCode = serde_json::from_value(arguments).unwrap();
+        assert_eq!(call.source.as_deref(), Some(module));
+    }
+    let session: ExecuteCode = serde_json::from_value(serde_json::json!({
+        "acting_as": "requester",
+        "turn_id": "00000000-0000-0000-0000-000000000001",
+        "code": module,
+    }))
+    .unwrap();
+    assert_eq!(session.source.as_deref(), Some(module));
+    // Other unknown fields are still refused.
+    assert!(
+        serde_json::from_value::<UserExecuteCode>(
+            serde_json::json!({"source": module, "other": 1})
+        )
+        .is_err()
+    );
+    // The advertised schemas keep their one spelling.
+    let schema = serde_json::to_value(schemars::schema_for!(UserExecuteCode)).unwrap();
+    let properties = schema["properties"].as_object().unwrap();
+    assert!(!properties.contains_key("code") && !properties.contains_key("turn_id"));
+}
+
+/// DescribeCodeTools takes names (or entities), topics (or topic), each as a
+/// list, one value, or for names a comma-separated string.
+#[test]
+fn describe_code_tools_accepts_common_spellings_of_names_and_topics() {
+    let parse = |arguments: serde_json::Value| -> DescribeCodeTools {
+        serde_json::from_value(arguments).unwrap()
+    };
+    for arguments in [
+        serde_json::json!({"names": ["tasks", "email"]}),
+        serde_json::json!({"entities": ["tasks", "email"]}),
+        serde_json::json!({"names": "tasks, email"}),
+        serde_json::json!({"entities": "tasks,email"}),
+    ] {
+        assert_eq!(parse(arguments).names, ["tasks", "email"]);
+    }
+    assert_eq!(
+        parse(serde_json::json!({"names": "tasks"})).names,
+        ["tasks"]
+    );
+    assert!(parse(serde_json::json!({"names": null})).names.is_empty());
+    assert!(parse(serde_json::json!({})).names.is_empty());
+    for arguments in [
+        serde_json::json!({"topics": ["search"]}),
+        serde_json::json!({"topics": "search"}),
+        serde_json::json!({"topic": "search"}),
+        serde_json::json!({"topic": ["search"]}),
+    ] {
+        assert!(matches!(
+            parse(arguments).topics.as_slice(),
+            [CodeGuideTopic::Search]
+        ));
+    }
+    let unknown = serde_json::from_value::<DescribeCodeTools>(serde_json::json!({"topic": "nope"}))
+        .err()
+        .unwrap()
+        .to_string();
+    assert!(unknown.contains("unknown variant"), "{unknown}");
+    assert!(
+        serde_json::from_value::<DescribeCodeTools>(serde_json::json!({"results_id": "x"}))
+            .is_err()
+    );
+    let schema = serde_json::to_value(schemars::schema_for!(DescribeCodeTools)).unwrap();
+    assert_eq!(schema["properties"]["names"]["type"], "array");
+    assert!(schema["properties"].get("entities").is_none());
+    // The description names the field it asks for.
+    let description = schema["description"].as_str().unwrap();
+    assert!(description.contains("names: ["), "{description}");
+    assert!(!description.contains("entities omitted"), "{description}");
+}
+
+/// ReadCodeDocs takes symbols, names or entities, as a list or one
+/// comma-separated string.
+#[test]
+fn read_code_docs_accepts_common_spellings_of_symbols() {
+    for arguments in [
+        serde_json::json!({"symbols": ["TaskNamespace.create", "Task"]}),
+        serde_json::json!({"names": ["TaskNamespace.create", "Task"]}),
+        serde_json::json!({"entities": ["TaskNamespace.create", "Task"]}),
+        serde_json::json!({"symbols": "TaskNamespace.create, Task"}),
+    ] {
+        let call: ReadCodeDocs = serde_json::from_value(arguments).unwrap();
+        assert_eq!(call.symbols, ["TaskNamespace.create", "Task"]);
+    }
+    assert!(serde_json::from_value::<ReadCodeDocs>(serde_json::json!({})).is_err());
+    let schema = serde_json::to_value(schemars::schema_for!(ReadCodeDocs)).unwrap();
+    assert_eq!(schema["properties"]["symbols"]["type"], "array");
+    assert_eq!(schema["required"], serde_json::json!(["symbols"]));
+}

@@ -17,6 +17,7 @@ use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
 
+mod lenient;
 #[cfg(test)]
 mod test;
 
@@ -136,7 +137,8 @@ pub struct ExecuteCode {
     /// Never reuse an ID from another turn or discover a replacement for a stale call.
     pub turn_id: macro_uuid::Uuid,
     /// A TypeScript ES module, with imports and an exported async main function.
-    #[serde(default)]
+    // Clients often call it `code`.
+    #[serde(default, alias = "code")]
     #[schemars(
         description = "TypeScript module, at most 64 KiB, type-checked against the SDK before it runs. Import { Macro } from '@macro-inc/sdk' and Handlebars from 'handlebars'. Export async function main({token, hosts, webAppUrl}: CodeContext) { const macro = new Macro({token, hosts, webAppUrl}); return {data: ...}; }. The optional reviews array defaults to empty. Dependencies are preinstalled; no package downloads. The token, hosts and webAppUrl are supplied by the runner; never return or log the token. Omit it when you send revise."
     )]
@@ -227,7 +229,8 @@ impl AsyncTool<CodeModeToolContext> for ExecuteCode {
 )]
 pub struct UserExecuteCode {
     /// A TypeScript ES module, with imports and an exported async main function.
-    #[serde(default)]
+    // Clients often call it `code`.
+    #[serde(default, alias = "code")]
     #[schemars(
         description = "TypeScript module, at most 64 KiB, type-checked against the SDK before it runs. Export async function main({macro}: CodeContext) { return {data: ...}; }. Optional imports: {Macro} from '@macro-inc/sdk' and Handlebars from 'handlebars'. Dependencies are preinstalled; no package downloads. Never return or log the token main receives. Omit it when you send revise."
     )]
@@ -244,6 +247,11 @@ pub struct UserExecuteCode {
         description = "Total deadline in milliseconds, from 1 to 30000; defaults to 30000."
     )]
     pub timeout_ms: u64,
+    /// The session tool's turn_id, which clients copy onto this one; it
+    /// means nothing here, so it is accepted and dropped.
+    #[serde(default, rename = "turn_id")]
+    #[schemars(skip)]
+    _turn_id: Option<serde::de::IgnoredAny>,
 }
 
 impl ToolAnnotated for UserExecuteCode {
@@ -282,7 +290,7 @@ impl AsyncTool<UserCodeModeToolContext> for UserExecuteCode {
 #[serde(deny_unknown_fields)]
 #[schemars(
     title = "DescribeCodeTools",
-    description = "Find Macro SDK methods for ExecuteCode. Before writing a program, pass task, a short description of what the program must do, to receive the index of every relevant SDK entity in one call; skip it only when the indexes you need are already in context. An index lists each class, method and type by symbol with its signature; read the symbols you need with ReadCodeDocs. Never guess a method, its arguments or its result's fields. Request up to five entity names together for their indexes, e.g. entities omitted for size. Request topics for workflow guides. With no arguments, returns the compact entity catalog."
+    description = "Find Macro SDK methods for ExecuteCode. Before writing a program, pass task, a short description of what the program must do, to receive the index of every relevant SDK entity in one call; skip it only when the indexes you need are already in context. An index lists each class, method and type by symbol with its signature; read the symbols you need with ReadCodeDocs. Never guess a method, its arguments or its result's fields. Request up to five entities together for their indexes with names, e.g. names: [\"tasks\", \"email\"]. Request topics for workflow guides. With no arguments, returns the compact entity catalog."
 )]
 pub struct DescribeCodeTools {
     /// What the next program must do; selects relevant references.
@@ -292,13 +300,17 @@ pub struct DescribeCodeTools {
     )]
     pub task: Option<String>,
     /// Entity names whose indexes to return; empty means list the catalog.
-    #[serde(default)]
+    // Clients often call it `entities` or send one comma-separated string.
+    #[serde(default, alias = "entities", deserialize_with = "lenient::strings")]
     #[schemars(
+        with = "Vec<String>",
         description = "Up to five SDK entity names such as documents, email, ai, or core, for their indexes. Empty names, topics and task list the compact entity catalog."
     )]
     pub names: Vec<String>,
     /// Workflow guides to read directly, without starting a code execution.
-    #[serde(default)]
+    // Clients often call it `topic` or send a single topic.
+    #[serde(default, alias = "topic", deserialize_with = "lenient::one_or_many")]
+    #[schemars(with = "Vec<CodeGuideTopic>")]
     pub topics: Vec<CodeGuideTopic>,
 }
 
@@ -534,7 +546,15 @@ async fn entities(
 )]
 pub struct ReadCodeDocs {
     /// Symbols exactly as an index or reference names them.
+    // Clients often call it `names` or `entities` or send one
+    // comma-separated string.
+    #[serde(
+        alias = "names",
+        alias = "entities",
+        deserialize_with = "lenient::strings"
+    )]
     #[schemars(
+        with = "Vec<String>",
         description = "Up to ten symbols exactly as an index or reference names them, e.g. [\"TaskNamespace.create\", \"Task\"]."
     )]
     pub symbols: Vec<String>,
