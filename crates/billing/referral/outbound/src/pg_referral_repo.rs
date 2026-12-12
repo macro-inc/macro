@@ -37,7 +37,7 @@ impl PgReferralRepo {
 impl ReferralRepo for PgReferralRepo {
     type Err = sqlx::Error;
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn get_referral_code_for_user<'a>(
         &self,
         user_id: &MacroUserId<Lowercase<'a>>,
@@ -59,7 +59,7 @@ impl ReferralRepo for PgReferralRepo {
         ))
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, referred_user_id), err)]
     async fn track_referral<'a>(
         &self,
         referred_user_id: &MacroUserId<Lowercase<'a>>,
@@ -119,7 +119,7 @@ impl ReferralRepo for PgReferralRepo {
         }))
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, referred_user_id), err)]
     async fn complete_referral<'a>(
         &self,
         referred_user_id: &MacroUserId<Lowercase<'a>>,
@@ -162,7 +162,7 @@ impl ReferralRepo for PgReferralRepo {
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn get_sender_info<'a>(
         &self,
         user_id: &MacroUserId<Lowercase<'a>>,

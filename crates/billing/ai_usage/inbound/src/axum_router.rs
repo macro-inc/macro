@@ -377,10 +377,7 @@ pub async fn list_usage_ledger_handler<T: UsageService, Auth: MacroAuthorization
     ),
     tag = "ai_usage"
 )]
-#[tracing::instrument(
-    skip(service, user),
-    fields(actor = %user.acting_entity())
-)]
+#[tracing::instrument(skip(service, user))]
 pub async fn get_usage_handler<T: UsageService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
@@ -433,10 +430,7 @@ pub async fn get_usage_handler<T: UsageService, Auth: MacroAuthorizationService>
     ),
     tag = "ai_usage"
 )]
-#[tracing::instrument(
-    skip(service, user),
-    fields(actor = %user.acting_entity())
-)]
+#[tracing::instrument(skip(service, user))]
 pub async fn set_pricing_handler<T: UsageService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
     user: MacroAuthorizationExtractor<Auth, UserOrInternal>,

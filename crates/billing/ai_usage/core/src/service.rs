@@ -66,7 +66,6 @@ where
     #[tracing::instrument(name = "ai_usage.record", skip_all, err, fields(
         feature = %event.feature,
         model = %event.model,
-        user_id = %event.user,
         usage = ?event.amount,
         usage.cost_usd = tracing::field::Empty,
         usage.priced = tracing::field::Empty,
@@ -153,7 +152,7 @@ impl<Repo> UsageService for UsageServiceImpl<Repo>
 where
     Repo: UsageRepo + Clone + 'static,
 {
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, actor), err)]
     async fn get_usage(
         &self,
         actor: macro_user_id::user_id::MacroUserIdStr<'static>,
@@ -164,7 +163,7 @@ where
         Ok(summarize(rows))
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, actor), err)]
     async fn set_pricing(
         &self,
         actor: macro_user_id::user_id::MacroUserIdStr<'static>,

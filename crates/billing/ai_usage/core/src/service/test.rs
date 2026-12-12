@@ -973,3 +973,70 @@ fn ledger_entry_entity_type_maps_unambiguous_features_and_omits_ambiguous_ones()
         assert_eq!(make(feature, Some(id), None), None, "{feature:?}");
     }
 }
+
+/// Runs `work` with spans exported to memory and returns every exported
+/// span's attributes, as `name: key=value` lines.
+async fn exported_span_attributes(work: impl std::future::Future<Output = ()>) -> Vec<String> {
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing::Instrument as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let exporter = opentelemetry_sdk::trace::InMemorySpanExporter::default();
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    let _guard = tracing::subscriber::set_default(subscriber);
+    work.instrument(tracing::info_span!("test.root")).await;
+    exporter
+        .get_finished_spans()
+        .expect("finished spans")
+        .into_iter()
+        .flat_map(|span| {
+            span.attributes
+                .into_iter()
+                .map(move |kv| format!("{}: {}={}", span.name, kv.key, kv.value))
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn usage_spans_never_carry_the_users_email() {
+    let repo = FakeRepo::default();
+    *repo.pricing.lock().unwrap() = Some(ModelPricing::Audio { per_minute: 0.006 });
+    let service = UsageServiceImpl::new(repo.clone());
+    let person = MacroUserIdStr::try_from("macro|person@example.com".to_owned()).unwrap();
+    let pricing = ModelPricing::Tokens {
+        input: 0.0,
+        output: 0.0,
+        cache_read: None,
+        cache_write: None,
+    };
+    let attributes = exported_span_attributes(async {
+        let event = UsageContext::new(AiFeature::Dictation, person.clone())
+            .into_audio_event("whisper-1".into(), std::time::Duration::from_secs(1));
+        service.record_now(event).await.unwrap();
+        let _ = service
+            .get_usage(person.clone(), UsageApiParams::default())
+            .await;
+        let _ = service
+            .set_pricing(person.clone(), "whisper-1".into(), pricing)
+            .await;
+        service
+            .get_usage(user(), UsageApiParams::default())
+            .await
+            .unwrap();
+    })
+    .await;
+
+    assert_eq!(repo.rows.lock().unwrap().len(), 1);
+    assert!(
+        attributes
+            .iter()
+            .any(|a| a.starts_with("ai_usage.record: ")),
+        "the record span is exported: {attributes:?}"
+    );
+    let leaked: Vec<_> = attributes.iter().filter(|a| a.contains('@')).collect();
+    assert!(leaked.is_empty(), "spans carry an email: {leaked:?}");
+}

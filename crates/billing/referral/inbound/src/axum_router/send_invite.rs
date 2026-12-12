@@ -44,7 +44,7 @@ pub struct SendInviteBody {
         (status = 500, body = model_error_response::ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(state, authorization), err)]
+#[tracing::instrument(skip_all, err)]
 pub async fn post_referral_invite_handler<
     T: ReferralService,
     R,

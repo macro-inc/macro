@@ -38,7 +38,7 @@ impl<
     NI: NotificationIngress,
 > ReferralService for ReferralServiceImpl<R, Rw, N>
 {
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, user_id), err)]
     async fn get_referral_code_for_user<'a>(
         &self,
         user_id: &MacroUserId<Lowercase<'a>>,
@@ -49,7 +49,7 @@ impl<
             .map_err(|e| ReferralError::Internal(e.into()))
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, referred_user_id), err)]
     async fn track_referral<'a>(
         &self,
         referred_user_id: &MacroUserId<Lowercase<'a>>,
@@ -79,7 +79,7 @@ impl<
             )
             .await
         {
-            tracing::error!(error = ?error, referrer = %tracked.referrer, "failed to reward the referrer");
+            tracing::error!(error = ?error, tracking_id = %tracked.tracking_id, "failed to reward the referrer");
             return Ok(());
         }
         if let Err(error) = self
@@ -92,7 +92,7 @@ impl<
         Ok(())
     }
 
-    #[tracing::instrument(skip(self), err)]
+    #[tracing::instrument(skip(self, sending_user, recipient), err)]
     async fn send_referral_invite(
         &self,
         sending_user: MacroUserIdStr<'_>,
