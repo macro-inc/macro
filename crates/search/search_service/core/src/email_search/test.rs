@@ -23,6 +23,8 @@ struct Source {
     own_calendar: Vec<Uuid>,
     own_sent: Vec<Uuid>,
     own_drafts: Vec<Uuid>,
+    /// Sets whose read fails, as a read past its statement timeout does.
+    unreadable_sets: Vec<ThreadSet>,
     /// Threads the folder rule admits, with whether each is the viewer's own
     /// and whether only a thread grant shares it.
     in_projects: Vec<(SharedThread, bool, bool)>,
@@ -105,6 +107,11 @@ impl EmailSearchSource for Source {
         set: ThreadSet,
         limit: usize,
     ) -> Result<Vec<Uuid>, Report> {
+        if self.unreadable_sets.contains(&set) {
+            return Err(rootcause::report!(
+                "canceling statement due to statement timeout"
+            ));
+        }
         let own = match set {
             ThreadSet::Calendar => &self.own_calendar,
             ThreadSet::Sent => &self.own_sent,
@@ -529,6 +536,10 @@ async fn sent_becomes_an_allowlist_of_threads_with_a_sent_message() {
         ]
     );
     assert!(scope.hit_states.is_empty());
+    assert_eq!(
+        scope.set_paths,
+        vec![(ThreadSet::Sent, SetPath::Allowlist(3))]
+    );
 }
 
 #[tokio::test]
@@ -599,6 +610,7 @@ async fn sent_past_the_allowlist_limit_is_checked_hit_by_hit() {
     assert!(!scope.ids_only);
     assert!(scope.thread_ids.is_empty());
     assert!(scope.hit_states.sent);
+    assert_eq!(scope.set_paths, vec![(ThreadSet::Sent, SetPath::OverCap)]);
 }
 
 #[tokio::test]
@@ -1114,6 +1126,142 @@ async fn a_left_out_view_excludes_its_threads_or_checks_each_page() {
             has_draft: true,
             ..ThreadStates::default()
         }]
+    );
+    assert_eq!(
+        scope.set_paths,
+        vec![
+            (ThreadSet::Sent, SetPath::Allowlist(1)),
+            (ThreadSet::Drafts, SetPath::OverCap)
+        ]
+    );
+}
+
+/// The filters that ask for `set`, as `in:` does.
+fn asking_for(set: ThreadSet) -> EmailFilters {
+    let view = match set {
+        ThreadSet::Calendar => EmailSearchView::Calendar,
+        ThreadSet::Sent => EmailSearchView::Sent,
+        ThreadSet::Drafts => EmailSearchView::Drafts,
+    };
+    EmailFilters {
+        view: Some(view),
+        ..EmailFilters::default()
+    }
+}
+
+/// The filters that leave `set` out, as `-in:` does.
+fn leaving_out(set: ThreadSet) -> EmailFilters {
+    let view = match set {
+        ThreadSet::Calendar => EmailSearchView::Calendar,
+        ThreadSet::Sent => EmailSearchView::Sent,
+        ThreadSet::Drafts => EmailSearchView::Drafts,
+    };
+    EmailFilters {
+        exclude_views: vec![view],
+        ..EmailFilters::default()
+    }
+}
+
+/// A source holding one thread of each set, whose read of `set` fails.
+fn failing_to_read(set: ThreadSet) -> EmailSearchService<Source> {
+    EmailSearchService(Source {
+        own_calendar: vec![Uuid::from_u128(60)],
+        own_sent: vec![Uuid::from_u128(61)],
+        own_drafts: vec![Uuid::from_u128(62)],
+        unreadable_sets: vec![set],
+        ..Source::default()
+    })
+}
+
+async fn asked_for_set_that_cannot_be_read_is_checked_hit_by_hit(set: ThreadSet) {
+    let service = failing_to_read(set);
+
+    let scope = threads(
+        service
+            .scope(&viewer(), &asking_for(set), &inboxes())
+            .await
+            .expect("a failed set read falls back instead of failing the search"),
+    );
+
+    assert!(!scope.ids_only);
+    assert_eq!(scope.inbox_link_ids, inboxes().link_ids);
+    assert!(scope.thread_ids.is_empty());
+    assert_eq!(scope.hit_states.required(), ThreadStates::of_set(set));
+    assert_eq!(scope.set_paths, vec![(set, SetPath::ReadFailed)]);
+}
+
+#[tokio::test]
+async fn calendar_that_cannot_be_read_is_checked_hit_by_hit() {
+    asked_for_set_that_cannot_be_read_is_checked_hit_by_hit(ThreadSet::Calendar).await;
+}
+
+#[tokio::test]
+async fn sent_that_cannot_be_read_is_checked_hit_by_hit() {
+    asked_for_set_that_cannot_be_read_is_checked_hit_by_hit(ThreadSet::Sent).await;
+}
+
+#[tokio::test]
+async fn drafts_that_cannot_be_read_are_checked_hit_by_hit() {
+    asked_for_set_that_cannot_be_read_is_checked_hit_by_hit(ThreadSet::Drafts).await;
+}
+
+async fn left_out_set_that_cannot_be_read_is_checked_hit_by_hit(set: ThreadSet) {
+    let service = failing_to_read(set);
+
+    let scope = threads(
+        service
+            .scope(&viewer(), &leaving_out(set), &inboxes())
+            .await
+            .expect("a failed set read falls back instead of failing the search"),
+    );
+
+    assert!(!scope.ids_only);
+    assert_eq!(scope.inbox_link_ids, inboxes().link_ids);
+    assert!(scope.excluded_thread_ids.is_empty());
+    assert!(scope.hit_states.requires_nothing());
+    assert_eq!(scope.hit_states.excluded, vec![ThreadStates::of_set(set)]);
+    assert_eq!(scope.set_paths, vec![(set, SetPath::ReadFailed)]);
+}
+
+#[tokio::test]
+async fn left_out_calendar_that_cannot_be_read_is_checked_hit_by_hit() {
+    left_out_set_that_cannot_be_read_is_checked_hit_by_hit(ThreadSet::Calendar).await;
+}
+
+#[tokio::test]
+async fn left_out_sent_that_cannot_be_read_is_checked_hit_by_hit() {
+    left_out_set_that_cannot_be_read_is_checked_hit_by_hit(ThreadSet::Sent).await;
+}
+
+#[tokio::test]
+async fn left_out_drafts_that_cannot_be_read_are_checked_hit_by_hit() {
+    left_out_set_that_cannot_be_read_is_checked_hit_by_hit(ThreadSet::Drafts).await;
+}
+
+#[tokio::test]
+async fn one_set_that_cannot_be_read_leaves_the_others_as_allowlists() {
+    let service = failing_to_read(ThreadSet::Sent);
+    let filters = EmailFilters {
+        view: Some(EmailSearchView::Sent),
+        exclude_views: vec![EmailSearchView::Drafts],
+        ..EmailFilters::default()
+    };
+
+    let scope = threads(
+        service
+            .scope(&viewer(), &filters, &inboxes())
+            .await
+            .unwrap(),
+    );
+
+    assert!(scope.hit_states.sent);
+    assert_eq!(scope.excluded_thread_ids, vec![Uuid::from_u128(62)]);
+    assert_eq!(
+        scope.set_paths,
+        vec![
+            (ThreadSet::Sent, SetPath::ReadFailed),
+            (ThreadSet::Drafts, SetPath::Allowlist(1))
+        ]
     );
 }
 

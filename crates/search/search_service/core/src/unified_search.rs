@@ -35,7 +35,7 @@ use crate::access::{
 use crate::admission::{AdmissionRefusal, admit};
 use crate::agent_session::{AgentSessionSearchService, AgentSessionSearchSource};
 use crate::content::{ContentIndex, ContentSearchError, search_content};
-use crate::email_search::{EmailSearchService, EmailSearchSource};
+use crate::email_search::{EmailSearchService, EmailSearchSource, record_set_paths};
 use crate::names::{
     CrmSearch, NameIndex, NameMatch, channel_name_page, chat_name_page, crm_company_page,
 };
@@ -447,9 +447,11 @@ where
                 hit_states,
                 shared_capped,
                 project_capped,
+                set_paths,
             }) => {
                 tracing::Span::current().record("search.email_shared_capped", shared_capped);
                 tracing::Span::current().record("search.email_project_capped", project_capped);
+                record_set_paths(&tracing::Span::current(), &set_paths);
                 (args, hit_states)
             }
             None => Default::default(),

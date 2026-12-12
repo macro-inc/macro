@@ -80,6 +80,75 @@ impl ThreadSet {
     const ALL: [ThreadSet; 3] = [ThreadSet::Calendar, ThreadSet::Sent, ThreadSet::Drafts];
 }
 
+/// How a search resolved one [`ThreadSet`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SetPath {
+    /// The set became an allowlist of this many threads.
+    Allowlist(usize),
+    /// The caller's inboxes hold more than [`MAX_THREAD_SET_ALLOWLIST`], so
+    /// each page of hits is checked against the set instead.
+    OverCap,
+    /// Reading the set failed or timed out, so each page of hits is checked
+    /// against it instead.
+    ReadFailed,
+}
+
+impl SetPath {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Allowlist(_) => "allowlist",
+            Self::OverCap => "over_cap",
+            Self::ReadFailed => "read_failed",
+        }
+    }
+}
+
+/// The threads of a [`ThreadSet`] a search reaches, or why each page of hits
+/// is checked against the set instead.
+enum SetAllowlist {
+    Threads(Vec<Uuid>),
+    OverCap,
+    ReadFailed,
+}
+
+impl SetAllowlist {
+    fn path(&self) -> SetPath {
+        match self {
+            Self::Threads(threads) => SetPath::Allowlist(threads.len()),
+            Self::OverCap => SetPath::OverCap,
+            Self::ReadFailed => SetPath::ReadFailed,
+        }
+    }
+}
+
+/// Records on `span` how a search resolved each [`ThreadSet`] it read: the
+/// first resolution of each set, and the allowlist's size.
+pub fn record_set_paths(span: &tracing::Span, paths: &[(ThreadSet, SetPath)]) {
+    for set in ThreadSet::ALL {
+        let Some((_, path)) = paths.iter().find(|(read, _)| *read == set) else {
+            continue;
+        };
+        let (path_field, threads_field) = match set {
+            ThreadSet::Calendar => (
+                "search.email_calendar_path",
+                "search.email_calendar_allowlist_threads",
+            ),
+            ThreadSet::Sent => (
+                "search.email_sent_path",
+                "search.email_sent_allowlist_threads",
+            ),
+            ThreadSet::Drafts => (
+                "search.email_drafts_path",
+                "search.email_drafts_allowlist_threads",
+            ),
+        };
+        span.record(path_field, path.as_str());
+        if let SetPath::Allowlist(threads) = path {
+            span.record(threads_field, threads);
+        }
+    }
+}
+
 /// A thread shared with the caller, and the inbox holding it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct SharedThread {
@@ -235,6 +304,8 @@ pub struct EmailThreads {
     pub shared_capped: bool,
     /// The threads in the requested folders stopped at [`MAX_PROJECT_THREADS`].
     pub project_capped: bool,
+    /// How each [`ThreadSet`] the filters name was resolved, in read order.
+    pub set_paths: Vec<(ThreadSet, SetPath)>,
 }
 
 /// The newest mail one address sent to some inboxes, as
@@ -422,12 +493,15 @@ impl<S: EmailSearchSource> EmailSearchService<S> {
             };
             // The threads reached by id (shares, or an allowlist) are checked
             // against the set; the caller's own mailbox is read from it.
-            match self
+            let in_set = self
                 .set_allowlist(user, set, filters.shared, inboxes, &threads.thread_ids)
-                .await?
-            {
-                Some(in_set) => threads.excluded_thread_ids.extend(in_set),
-                None => threads.hit_states.excluded.push(ThreadStates::of_set(set)),
+                .await?;
+            threads.set_paths.push((set, in_set.path()));
+            match in_set {
+                SetAllowlist::Threads(in_set) => threads.excluded_thread_ids.extend(in_set),
+                SetAllowlist::OverCap | SetAllowlist::ReadFailed => {
+                    threads.hit_states.excluded.push(ThreadStates::of_set(set));
+                }
             }
         }
         Ok(EmailScope::Threads(threads))
@@ -515,14 +589,16 @@ impl<S: EmailSearchSource> EmailSearchService<S> {
 
         let mut hit_states = ThreadStates::from_filters(filters);
         let mut allowlist: Option<Vec<Uuid>> = None;
+        let mut set_paths = Vec::new();
         for set in ThreadSet::ALL {
             if !*hit_states.set_flag(set) {
                 continue;
             }
-            let Some(in_set) = self
+            let in_set = self
                 .set_allowlist(user, set, filters.shared, inboxes, &shared_ids)
-                .await?
-            else {
+                .await?;
+            set_paths.push((set, in_set.path()));
+            let SetAllowlist::Threads(in_set) = in_set else {
                 continue;
             };
             *hit_states.set_flag(set) = false;
@@ -559,6 +635,7 @@ impl<S: EmailSearchSource> EmailSearchService<S> {
         };
         threads.hit_states = hit_states;
         threads.shared_capped = shared_capped;
+        threads.set_paths = set_paths;
 
         if !requested.is_empty() {
             if threads.ids_only {
@@ -613,8 +690,9 @@ impl<S: EmailSearchSource> EmailSearchService<S> {
         })))
     }
 
-    /// The threads of `set` the search reaches, or `None` when the caller's
-    /// inboxes hold more than [`MAX_THREAD_SET_ALLOWLIST`].
+    /// The threads of `set` the search reaches, or why each page of hits is
+    /// checked against it instead: the caller's inboxes hold more than
+    /// [`MAX_THREAD_SET_ALLOWLIST`], or reading them failed.
     async fn set_allowlist(
         &self,
         user: &MacroUserId<Lowercase<'_>>,
@@ -622,16 +700,23 @@ impl<S: EmailSearchSource> EmailSearchService<S> {
         shared: SharedEmailFilter,
         inboxes: &ViewerInboxes,
         shared_ids: &[Uuid],
-    ) -> Result<Option<Vec<Uuid>>, Report> {
+    ) -> Result<SetAllowlist, Report> {
         let mut allowlist = match shared {
             SharedEmailFilter::Only => Vec::new(),
             SharedEmailFilter::Exclude | SharedEmailFilter::Include => {
-                let own = self
+                let own = match self
                     .0
                     .threads_in_set(&inboxes.link_ids, set, MAX_THREAD_SET_ALLOWLIST + 1)
-                    .await?;
+                    .await
+                {
+                    Ok(own) => own,
+                    Err(error) => {
+                        tracing::warn!(set = ?set, error = ?error, "reading a thread set failed");
+                        return Ok(SetAllowlist::ReadFailed);
+                    }
+                };
                 if own.len() > MAX_THREAD_SET_ALLOWLIST {
-                    return Ok(None);
+                    return Ok(SetAllowlist::OverCap);
                 }
                 own
             }
@@ -643,7 +728,7 @@ impl<S: EmailSearchSource> EmailSearchService<S> {
                 .await?;
             allowlist.extend(shared_ids.iter().filter(|id| shared_in_set.contains(id)));
         }
-        Ok(Some(allowlist))
+        Ok(SetAllowlist::Threads(allowlist))
     }
 
     /// Which of `thread_ids` meet `states` and none of its exclusions.

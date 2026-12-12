@@ -191,6 +191,36 @@ fn the_unified_search_span_carries_how_a_sender_search_read_its_mail() {
 }
 
 #[test]
+fn the_unified_search_span_carries_how_each_thread_set_was_read() {
+    use crate::api::search::span_capture::SpanFields;
+    use search_service_core::email_search::{SetPath, ThreadSet, record_set_paths};
+
+    let (fields, _guard) = SpanFields::install();
+    let span = unified_search_span(
+        &agent_of_caller(),
+        &no_paging(),
+        &search_request("in:sent -in:drafts"),
+    );
+    span.in_scope(|| {
+        record_set_paths(
+            &tracing::Span::current(),
+            &[
+                (ThreadSet::Sent, SetPath::ReadFailed),
+                (ThreadSet::Drafts, SetPath::Allowlist(4)),
+                (ThreadSet::Sent, SetPath::Allowlist(9)),
+            ],
+        );
+    });
+
+    let span = fields.of("perform_unified_search");
+    assert_eq!(span["search.email_sent_path"], "read_failed");
+    assert!(!span.contains_key("search.email_sent_allowlist_threads"));
+    assert_eq!(span["search.email_drafts_path"], "allowlist");
+    assert_eq!(span["search.email_drafts_allowlist_threads"], "4");
+    assert!(!span.contains_key("search.email_calendar_path"));
+}
+
+#[test]
 fn the_unified_search_span_defaults_the_page_size() {
     use crate::api::search::span_capture::SpanFields;
 

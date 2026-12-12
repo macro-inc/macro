@@ -439,3 +439,68 @@ async fn sent_threads_come_from_the_given_inboxes_up_to_the_limit(
     assert!(sent_thread_ids(&pool, &[], 100).await?.is_empty());
     Ok(())
 }
+
+/// How long a search's thread set read may wait before it gives up: its 5 s
+/// statement timeout, with room for a loaded test machine. A read without a
+/// timeout would wait on the lock for good.
+const SET_READ_GIVES_UP_WITHIN: std::time::Duration = std::time::Duration::from_secs(8);
+
+const STATEMENT_TIMEOUT_SQLSTATE: &str = "57014";
+
+async fn assert_gives_up_at_its_timeout(read: impl Future<Output = anyhow::Result<Vec<Uuid>>>) {
+    let started = std::time::Instant::now();
+    let result = tokio::time::timeout(SET_READ_GIVES_UP_WITHIN, read)
+        .await
+        .expect("the read still waits on the lock: it has no statement timeout");
+    let error = result.expect_err("the read waits on the lock until its timeout");
+    let code = error
+        .downcast_ref::<sqlx::Error>()
+        .and_then(sqlx::Error::as_database_error)
+        .and_then(|error| error.code())
+        .map(|code| code.into_owned());
+    assert_eq!(code.as_deref(), Some(STATEMENT_TIMEOUT_SQLSTATE));
+    assert!(
+        started.elapsed() < SET_READ_GIVES_UP_WITHIN,
+        "the read gave up after {:?}",
+        started.elapsed()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_calendar_read_gives_up_after_its_timeout(pool: PgPool) -> anyhow::Result<()> {
+    let link = insert_link(&pool).await;
+    let mut lock = pool.begin().await?;
+    sqlx::query!("LOCK TABLE email_threads IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *lock)
+        .await?;
+
+    assert_gives_up_at_its_timeout(calendar_thread_ids(&pool, &[link], 100)).await;
+    lock.rollback().await?;
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_sent_read_gives_up_after_its_timeout(pool: PgPool) -> anyhow::Result<()> {
+    let link = insert_link(&pool).await;
+    let mut lock = pool.begin().await?;
+    sqlx::query!("LOCK TABLE email_threads IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *lock)
+        .await?;
+
+    assert_gives_up_at_its_timeout(sent_thread_ids(&pool, &[link], 100)).await;
+    lock.rollback().await?;
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_drafts_read_gives_up_after_its_timeout(pool: PgPool) -> anyhow::Result<()> {
+    let link = insert_link(&pool).await;
+    let mut lock = pool.begin().await?;
+    sqlx::query!("LOCK TABLE email_messages IN ACCESS EXCLUSIVE MODE")
+        .execute(&mut *lock)
+        .await?;
+
+    assert_gives_up_at_its_timeout(draft_thread_ids(&pool, &[link], 100)).await;
+    lock.rollback().await?;
+    Ok(())
+}
