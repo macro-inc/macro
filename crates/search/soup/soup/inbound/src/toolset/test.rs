@@ -39,8 +39,8 @@ fn test_list_entities_schema_guides_macro_task_queries() {
         "schema should document the Assignees property id"
     );
     assert!(
-        schema_json.contains("00000001-0000-0000-0002-000000000004"),
-        "schema should document the Completed status option id"
+        schema_json.contains(r#"\"og\":\"completed\""#),
+        "schema should document the completed Status group filter"
     );
 }
 
@@ -65,7 +65,7 @@ fn test_macro_task_completed_assigned_to_me_filter_deserializes() {
                     "l": {
                         "pd": "00000001-0000-0000-0000-000000000002",
                         "et": "TASK",
-                        "v": { "so": "00000001-0000-0000-0002-000000000004" }
+                        "v": { "og": "completed" }
                     }
                 },
                 {

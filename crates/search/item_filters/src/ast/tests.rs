@@ -2496,3 +2496,28 @@ fn extract_wanted_thread_ids_preserves_every_id_above_ten_thousand_including_low
     );
     assert!(rest.is_some());
 }
+
+#[test]
+fn option_group_literals_round_trip_and_reject_non_group_names() {
+    use super::properties::{PropertiesLiteral, PropertyMatchValue};
+
+    let literal: PropertiesLiteral = serde_json::from_value(serde_json::json!({
+        "pd": "00000001-0000-0000-0000-000000000002",
+        "et": "TASK",
+        "v": { "og": "completed" }
+    }))
+    .unwrap();
+    let PropertyMatchValue::OptionGroup(group) = &literal.value else {
+        panic!("expected an option group, got {:?}", literal.value);
+    };
+    assert_eq!(group.as_str(), "completed");
+    assert_eq!(
+        serde_json::to_value(&literal.value).unwrap(),
+        serde_json::json!({ "og": "completed" })
+    );
+
+    for bad in ["", "Completed", "done'; --", "in progress"] {
+        let parsed = serde_json::from_value::<PropertyMatchValue>(serde_json::json!({ "og": bad }));
+        assert!(parsed.is_err(), "{bad:?} should be rejected");
+    }
+}

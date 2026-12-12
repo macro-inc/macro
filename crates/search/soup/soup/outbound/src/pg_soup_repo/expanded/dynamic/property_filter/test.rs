@@ -61,7 +61,7 @@ fn status_exists(entity_type: &str, options: &[Uuid]) -> String {
 
 fn probe(entity_type: &str, definition: Uuid, predicate: &str) -> String {
     squash(&format!(
-        "EXISTS ( SELECT 1 FROM ( SELECT ep_prop.values, ep_prop.status_source_option_id FROM entity_properties ep_prop WHERE ep_prop.entity_id = d.id {entity_type} AND ep_prop.property_definition_id = '{definition}' OFFSET 0 ) ep_prop WHERE {predicate} OFFSET 0 )"
+        "EXISTS ( SELECT 1 FROM ( SELECT ep_prop.values, ep_prop.status_source_option_id, ep_prop.status_option_group FROM entity_properties ep_prop WHERE ep_prop.entity_id = d.id {entity_type} AND ep_prop.property_definition_id = '{definition}' OFFSET 0 ) ep_prop WHERE {predicate} OFFSET 0 )"
     ))
 }
 

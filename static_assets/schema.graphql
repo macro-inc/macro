@@ -7357,6 +7357,11 @@ input GraphqlFilterPropertyMatchValue @oneOf {
 	Match a DATE property in a UTC range.
 	"""
 	dateRange: GraphqlPropertyDateRange
+	"""
+	Match a select value whose option is in this group, in any catalog:
+	a Status group such as `completed` or `canceled`.
+	"""
+	optionGroup: String
 }
 
 """

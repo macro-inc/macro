@@ -2099,10 +2099,15 @@ export type GraphqlFilterPropertiesLiteral = {
 /** GraphQL input value used when matching a property. */
 export type GraphqlFilterPropertyMatchValue =
   {   /** Match a DATE property in a UTC range. */
-  dateRange: GraphqlPropertyDateRange; entityRef?: never; selectOption?: never; }
+  dateRange: GraphqlPropertyDateRange; entityRef?: never; optionGroup?: never; selectOption?: never; }
   |  { dateRange?: never;   /** Entity reference id to match. */
-  entityRef: string | number; selectOption?: never; }
-  |  { dateRange?: never; entityRef?: never;   /** Select option id to match. */
+  entityRef: string | number; optionGroup?: never; selectOption?: never; }
+  |  { dateRange?: never; entityRef?: never;   /**
+   * Match a select value whose option is in this group, in any catalog:
+   * a Status group such as `completed` or `canceled`.
+   */
+  optionGroup: string; selectOption?: never; }
+  |  { dateRange?: never; entityRef?: never; optionGroup?: never;   /** Select option id to match. */
   selectOption: string | number; };
 
 /** The two operands of a recursive `ForeignEntityFilterExpr` binary expression. */

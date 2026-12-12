@@ -315,6 +315,13 @@ fn property_literal_predicate(literal: &PropertiesLiteral) -> String {
         PropertyMatchValue::EntityRef(entity_id) => format!(
             "ep_prop.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', '{entity_id}'))"
         ),
+        // Only Status options have a group, stored with each Status value.
+        PropertyMatchValue::OptionGroup(group)
+            if property_definition_id.to_string() == STATUS_PROPERTY_ID =>
+        {
+            format!("ep_prop.status_option_group = '{group}'")
+        }
+        PropertyMatchValue::OptionGroup(_) => return "FALSE".to_owned(),
     };
     let entity_type_clause = match entity_type {
         Some(et) => format!("AND ep_prop.entity_type = '{et}'"),
@@ -326,7 +333,7 @@ fn property_literal_predicate(literal: &PropertiesLiteral) -> String {
     format!(
         r#"EXISTS (
             SELECT 1 FROM (
-                SELECT ep_prop.values, ep_prop.status_source_option_id
+                SELECT ep_prop.values, ep_prop.status_source_option_id, ep_prop.status_option_group
                 FROM entity_properties ep_prop
                 WHERE ep_prop.entity_id = fa.entity_id
                 {entity_type_clause}

@@ -103,7 +103,8 @@ fn formula(expr: &Expr<CallLiteral>, negated: bool) -> Formula {
     match expr {
         Expr::Literal(CallLiteral::Property(literal)) => {
             let condition = match &literal.value {
-                PropertyMatchValue::DateRange(_) => {
+                // Calls carry no date or grouped-option properties.
+                PropertyMatchValue::DateRange(_) | PropertyMatchValue::OptionGroup(_) => {
                     return if negated {
                         Formula::Any
                     } else {

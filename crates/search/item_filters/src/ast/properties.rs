@@ -134,6 +134,60 @@ impl<'de> Deserialize<'de> for EntityRefId {
     }
 }
 
+/// An option group name, such as a Status group (`backlog`, `unstarted`,
+/// `started`, `completed`, `canceled`): lowercase ASCII letters and
+/// underscores, so it is safe for SQL interpolation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OptionGroup(String);
+
+/// Error returned when an option group is not a group name.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("option group must be 1-32 lowercase letters or underscores: {0}")]
+pub struct OptionGroupError(pub String);
+
+impl OptionGroup {
+    /// Create a validated option group.
+    pub fn new(group: String) -> Result<Self, OptionGroupError> {
+        let valid = (1..=32).contains(&group.len())
+            && group.bytes().all(|b| b.is_ascii_lowercase() || b == b'_');
+        if valid {
+            Ok(Self(group))
+        } else {
+            Err(OptionGroupError(group))
+        }
+    }
+
+    /// The group name.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for OptionGroup {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(&self.0)
+    }
+}
+
+impl Serialize for OptionGroup {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: serde::Serializer,
+    {
+        self.0.serialize(serializer)
+    }
+}
+
+impl<'de> Deserialize<'de> for OptionGroup {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: serde::Deserializer<'de>,
+    {
+        let group = String::deserialize(deserializer)?;
+        Self::new(group).map_err(serde::de::Error::custom)
+    }
+}
+
 /// UTC timestamp interval. Lower bounds are inclusive; upper bounds are exclusive.
 #[derive(Debug, Serialize, Deserialize, Clone, PartialEq, Eq)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema, schemars::JsonSchema))]
@@ -226,6 +280,11 @@ pub enum PropertyMatchValue {
     /// Match a DATE property within a UTC interval; open bounds match any present date.
     #[serde(rename = "dr")]
     DateRange(DateRange),
+    /// Match a select value with a selected option in this group, whichever
+    /// catalog the option belongs to (a Status group matches every catalog's
+    /// statuses in it). Server only: the local cache holds no option rows.
+    #[serde(rename = "og")]
+    OptionGroup(OptionGroup),
 }
 
 /// A single property-based filter condition for the AST.

@@ -47,7 +47,9 @@ use item_filters::{
         },
         initiative::InitiativeLiteral,
         project::ProjectLiteral,
-        properties::{EntityRefId, PropertiesLiteral, PropertyEntityType, PropertyMatchValue},
+        properties::{
+            EntityRefId, OptionGroup, PropertiesLiteral, PropertyEntityType, PropertyMatchValue,
+        },
         share_source::ShareSource,
     },
 };
@@ -327,6 +329,9 @@ pub enum GraphqlFilterPropertyMatchValue {
     EntityRef(ID),
     /// Match a DATE property in a UTC range.
     DateRange(GraphqlPropertyDateRange),
+    /// Match a select value whose option is in this group, in any catalog:
+    /// a Status group such as `completed` or `canceled`.
+    OptionGroup(String),
 }
 
 /// Explicit UTC bounds for a DATE property.
@@ -370,6 +375,10 @@ impl GraphqlFilterPropertyMatchValue {
                     whole_days_in: None,
                 })
             }
+            Self::OptionGroup(group) => PropertyMatchValue::OptionGroup(
+                OptionGroup::new(group)
+                    .map_err(|err| InputError::new(format!("invalid optionGroup: {err}")))?,
+            ),
         })
     }
 }

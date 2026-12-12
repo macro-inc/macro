@@ -590,3 +590,26 @@ fn materializes_share_source_for_every_drive_kind() {
         )))
     ));
 }
+
+#[test]
+fn option_groups_materialize_and_reject_non_group_names() {
+    let ast = materialize_graphql_filter(json!({"propertiesFilter": {"literal": {
+        "propertyDefinitionId": "00000001-0000-0000-0000-000000000002",
+        "value": {"optionGroup": "completed"}
+    }}}))
+    .unwrap();
+    assert!(matches!(
+        ast.properties_filter.as_deref(),
+        Some(Expr::Literal(PropertiesLiteral {
+            value: PropertyMatchValue::OptionGroup(group),
+            ..
+        })) if group.as_str() == "completed"
+    ));
+    assert!(
+        materialize_graphql_filter(json!({"propertiesFilter": {"literal": {
+            "propertyDefinitionId": "00000001-0000-0000-0000-000000000002",
+            "value": {"optionGroup": "Completed'; --"}
+        }}}))
+        .is_err()
+    );
+}

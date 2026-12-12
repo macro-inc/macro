@@ -2109,6 +2109,13 @@ fn property_literal_predicate(
                 "ep_prop.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', '{entity_id}'))"
             )
         }
+        // Only Status options have a group, stored with each Status value.
+        PropertyMatchValue::OptionGroup(group)
+            if *property_definition_id == SystemPropertyKey::STATUS_UUID =>
+        {
+            format!("ep_prop.status_option_group = '{group}'")
+        }
+        PropertyMatchValue::OptionGroup(_) => "FALSE".to_owned(),
         PropertyMatchValue::DateRange(range) => {
             let whole_days_in = zone_of(range.whole_days_in.as_ref());
             let date_value = property_date_expression("ep_prop", whole_days_in);
@@ -2143,7 +2150,9 @@ fn property_literal_predicate(
     // read every task in the database with the option, as the `?|` form in
     // `option_membership_predicate` once did. Probe it per candidate, on every arm.
     let probe = match value {
-        PropertyMatchValue::SelectOption(_) => PropertyProbe::PerCandidate,
+        PropertyMatchValue::SelectOption(_) | PropertyMatchValue::OptionGroup(_) => {
+            PropertyProbe::PerCandidate
+        }
         PropertyMatchValue::EntityRef(_) | PropertyMatchValue::DateRange(_) => probe,
     };
     match probe {
@@ -2181,7 +2190,7 @@ fn per_candidate_property_exists(
     format!(
         r#"EXISTS (
             SELECT 1 FROM (
-                SELECT ep_prop.values, ep_prop.status_source_option_id FROM entity_properties ep_prop
+                SELECT ep_prop.values, ep_prop.status_source_option_id, ep_prop.status_option_group FROM entity_properties ep_prop
                 WHERE ep_prop.entity_id = {entity_id_sql}
                 {entity_type_clause}
                 AND ep_prop.property_definition_id = '{property_definition_id}'

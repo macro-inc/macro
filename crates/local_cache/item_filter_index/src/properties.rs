@@ -62,8 +62,8 @@ fn property_predicate(
                 entity_attribute(literal.property_definition_id),
                 id.to_string(),
             )?,
-            PropertyMatchValue::DateRange(_) => {
-                unreachable!("date property literals are ineligible for the local index");
+            PropertyMatchValue::DateRange(_) | PropertyMatchValue::OptionGroup(_) => {
+                unreachable!("date and option-group literals are ineligible for the local index");
             }
         })
     })

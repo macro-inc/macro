@@ -291,6 +291,9 @@ fn property_filter_input(expr: &Expr<PropertiesLiteral>) -> Json {
                 PropertyMatchValue::DateRange(range) => {
                     json!({ "dateRange": { "start": range.start, "end": range.end } })
                 }
+                PropertyMatchValue::OptionGroup(_) => {
+                    unreachable!("SQL pushdown never produces option-group literals")
+                }
             };
             json!({ "literal": { "propertyDefinitionId": literal.property_definition_id, "value": value } })
         }

@@ -109,7 +109,7 @@ impl Disjunction {
                 terms: 1,
                 ..Self::default()
             },
-            PropertyMatchValue::DateRange(_) => {
+            PropertyMatchValue::DateRange(_) | PropertyMatchValue::OptionGroup(_) => {
                 Self::sql(property_literal_predicate(&literal, entity_id_sql, probe))
             }
         }

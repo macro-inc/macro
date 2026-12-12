@@ -918,7 +918,9 @@ fn build_thread_property_predicate(lit: &PropertiesLiteral, thread_alias: &str) 
     ));
     f.extend(SqlFragment::bind_uuid(lit.property_definition_id));
     match &lit.value {
-        PropertyMatchValue::DateRange(_) => return SqlFragment::raw("FALSE"),
+        PropertyMatchValue::DateRange(_) | PropertyMatchValue::OptionGroup(_) => {
+            return SqlFragment::raw("FALSE");
+        }
         PropertyMatchValue::SelectOption(option_id) => {
             f.push_raw(" AND ep_prop.values->'value' ? ");
             f.extend(SqlFragment::bind_string(option_id.to_string()));
