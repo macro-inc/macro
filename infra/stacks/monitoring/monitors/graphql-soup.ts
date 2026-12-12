@@ -217,13 +217,17 @@ rolloutMonitor('graphql-soup-request-volume', {
 
 // Each deploy drains tasks and their clients reconnect at once: 130-340
 // upgrades in a minute, up to 733 in 15 minutes. Clients also reconnect at
-// about minute 27 of every hour (65-120 in that minute).
+// about minute 27 of every hour (65-120 in that minute). In the three days to
+// 2026-12-12 the 15-minute count had a median of 281, p90 358 and a peak of
+// 865. The live monitor still had the rollout's 300/150 from 2026-10-29,
+// because this stack had not been applied since: it fired on ordinary
+// traffic until Deploy Monitoring applied main.
 rolloutMonitor('graphql-soup-websocket-surge', {
   name: '[PROD] GraphQL soup: websocket upgrade surge',
   type: 'query alert',
   query: `sum(last_15m):sum:trace.http.server.request.hits{${GRAPHQL_WS}}.as_count() > 1800`,
   description:
-    'GraphQL websocket upgrades reached {{value}} in 15 minutes (normal 100-460, 7-day peak 733 when a deploy drained tasks). Above that, clients are reconnecting in a loop rather than once.',
+    'GraphQL websocket upgrades reached {{value}} in 15 minutes (normal 200-460, peak 865 when a deploy drained tasks). Above that, clients are reconnecting in a loop rather than once.',
   critical: '1800',
   criticalRecovery: '1400',
   warning: '1200',
