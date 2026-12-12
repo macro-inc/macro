@@ -3,14 +3,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import { createMediaQuery } from '@solid-primitives/media';
-import {
-  Button,
-  Card,
-  ComposerSurface,
-  InputGroup,
-  SendButton,
-  TextField,
-} from '@ui';
+import { Button, Card, ComposerSurface, SendButton, TextField } from '@ui';
 import {
   createEffect,
   createSignal,
@@ -18,7 +11,7 @@ import {
   onCleanup,
   Show,
 } from 'solid-js';
-import { isComposing } from './composing';
+import { isSendKey } from './composing';
 
 const EXAMPLES = [
   'routineDrafts.exampleMeetings',
@@ -50,37 +43,43 @@ function InlineRoutinePrompt(props: {
   return (
     <ComposerSurface
       as="div"
-      class="rounded-full keyboard:has-[:focus-visible]:ring-2 keyboard:has-[:focus-visible]:ring-edge-focus"
+      class="flex items-end gap-2 rounded-3xl pe-1.5 keyboard:has-[:focus-visible]:ring-2 keyboard:has-[:focus-visible]:ring-edge-focus"
     >
-      <InputGroup size="xl" variant="bare">
-        <InputGroup.Input
+      <TextField
+        class="min-w-0 flex-1"
+        value={props.value}
+        onChange={props.onInput}
+        disabled={props.disabled}
+      >
+        {/* Grows with its text to six lines, then scrolls. */}
+        <TextField.TextArea
+          autoResize
+          rows={1}
+          variant="embedded"
           aria-label={t('routineDrafts.describe')}
-          class="ps-4 placeholder:text-composer-placeholder"
-          value={props.value}
+          class="min-h-12 max-h-[10.5rem] overflow-y-auto py-3 ps-4 text-base leading-6 placeholder:text-composer-placeholder"
           placeholder={t('routineDrafts.tryExample', {
             example: t(EXAMPLES[example()] ?? EXAMPLES[0]),
           })}
-          disabled={props.disabled}
-          onInput={(event) => props.onInput(event.currentTarget.value)}
           onFocus={() => setFocused(true)}
           onBlur={() => setFocused(false)}
           onKeyDown={props.onKeyDown}
         />
-        <InputGroup.Addon align="inline-end">
-          <SendButton
-            appearance="composer"
-            aria-label={t(
-              props.pending
-                ? 'routineDrafts.draftingRequest'
-                : 'routineDrafts.draftIt'
-            )}
-            tooltip={t('routineDrafts.draftIt')}
-            pending={props.pending}
-            disabled={props.disabled || !props.value.trim()}
-            onClick={props.onSubmit}
-          />
-        </InputGroup.Addon>
-      </InputGroup>
+      </TextField>
+      <div class="flex h-12 shrink-0 items-center">
+        <SendButton
+          appearance="composer"
+          aria-label={t(
+            props.pending
+              ? 'routineDrafts.draftingRequest'
+              : 'routineDrafts.draftIt'
+          )}
+          tooltip={t('routineDrafts.draftIt')}
+          pending={props.pending}
+          disabled={props.disabled || !props.value.trim()}
+          onClick={props.onSubmit}
+        />
+      </div>
     </ComposerSurface>
   );
 }
@@ -117,18 +116,10 @@ export function RoutineDescribe(props: {
   };
   const handleSubmit = () => fireAndForget(submit(), 'routines');
   const onKeyDown = (event: KeyboardEvent) => {
-    // An Enter that confirms an IME candidate is not a request. Touch
-    // textareas use Enter for a new line.
-    if (
-      event.key === 'Enter' &&
-      !event.shiftKey &&
-      !isComposing(event) &&
-      !isTouchDevice()
-    ) {
-      event.preventDefault();
-      event.stopPropagation();
-      handleSubmit();
-    }
+    if (!isSendKey(event)) return;
+    event.preventDefault();
+    event.stopPropagation();
+    handleSubmit();
   };
   return (
     <section

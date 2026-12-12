@@ -384,4 +384,27 @@ describe('routine steps editor', () => {
       screen.queryByRole('button', { name: 'Write it once instead' })
     ).toBeNull();
   });
+
+  it('adds a step on Enter, and keeps Shift+Enter as a new line', async () => {
+    const add = vi.fn<StepAuthor['add']>().mockResolvedValue({
+      step: agentStep({ kind: 'model', model: 'm' }, 'Post a summary'),
+      reason: 'it needs judgment',
+    });
+    renderSteps({
+      triggers: [email],
+      steps: [codeStep('Label invoices')],
+      author: { code: () => true, add, revise: vi.fn() },
+    });
+    const box = screen.getByRole('textbox', { name: 'Add a step' });
+    expect(box.tagName).toBe('TEXTAREA');
+    fireEvent.input(box, { target: { value: 'post a summary\nto the team' } });
+    expect(fireEvent.keyDown(box, { key: 'Enter', shiftKey: true })).toBe(true);
+    fireEvent.keyDown(box, { key: 'Enter', isComposing: true });
+    expect(add).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    expect(add).toHaveBeenCalledWith('post a summary\nto the team', undefined);
+    expect((await screen.findByRole('status')).textContent).toContain(
+      'Added as Ask AI'
+    );
+  });
 });
