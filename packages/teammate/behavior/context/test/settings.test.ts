@@ -209,3 +209,34 @@ test("the zone this process's start was given serves a prompt while Macro can't 
   });
   expect(await zone.current()).toBe('Europe/Paris');
 });
+
+test("a zone from Macro this runtime can't keep time in counts as none: the owner's day is UTC and the span says unknown", async () => {
+  const written: [string, string][] = [];
+  const outcomes: (string | number | boolean)[] = [];
+  const recording: Trace = (_name, run) =>
+    run({
+      set: (_attribute, value) => {
+        outcomes.push(value);
+      },
+      traceparent: () => undefined,
+    });
+  let clock = 0;
+  const zone = ownerTimeZone({
+    read: async () => 'Mars/Olympus',
+    initial: 'Europe/Paris\n',
+    file: zoneFile,
+    disk: {
+      write: async (file, text) => {
+        written.push([file, text]);
+      },
+    },
+    now: () => clock,
+    trace: recording,
+  });
+  await zone.learn();
+  expect(zone.day()).toBe('UTC');
+  expect(written).toEqual([[zoneFile, '\n']]);
+  clock = ownerTimeZoneFreshMs;
+  expect(await zone.current()).toBeUndefined();
+  expect(outcomes).toEqual(['unknown']);
+});

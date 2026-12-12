@@ -23,7 +23,11 @@ export const ownerTimeZoneFile = (
 /** How long Macro's answer serves `<current_time>` before it is read again. */
 export const ownerTimeZoneFreshMs = 5 * 60_000;
 
-/** The span of each read of Macro's answer for a prompt, and its outcome: `known`, `none` or `unavailable`. */
+/**
+ * The span of each read of Macro's answer for a prompt, and its outcome:
+ * `known`, `none`, `unknown` (a zone this runtime can't keep time in, used as
+ * none) or `unavailable`.
+ */
 export const ownerTimeZoneReadSpan = 'agent.owner_time_zone.read';
 export const ownerTimeZoneOutcome = 'agent.owner_time_zone.outcome';
 
@@ -100,10 +104,21 @@ export const ownerTimeZone = ({
     | { readonly zone: string | undefined; readonly at: number }
     | undefined;
 
-  const answer = async (): Promise<string | undefined> => {
-    const zone = await read();
+  // A zone this runtime can't keep time in counts as none: kept as the
+  // owner's day, it would make every date in it throw.
+  const answer = async (): Promise<{
+    readonly zone: string | undefined;
+    readonly unknown: boolean;
+  }> => {
+    const given = await read();
+    const zone = zoneIn(given);
+    const unknown = given !== undefined && zone === undefined;
+    if (unknown)
+      console.warn(
+        "Macro named an owner's time zone this runtime doesn't know; using UTC"
+      );
     last = { zone, at: now() };
-    return zone;
+    return { zone, unknown };
   };
 
   return {
@@ -117,7 +132,7 @@ export const ownerTimeZone = ({
         );
       });
       try {
-        const zone = await Promise.race([answer(), late]);
+        const { zone } = await Promise.race([answer(), late]);
         day = zone;
         await disk.write(file, `${zone ?? ''}\n`);
       } catch (error) {
@@ -134,8 +149,11 @@ export const ownerTimeZone = ({
         return last.zone;
       return trace(ownerTimeZoneReadSpan, async (span) => {
         try {
-          const zone = await answer();
-          span.set(ownerTimeZoneOutcome, zone === undefined ? 'none' : 'known');
+          const { zone, unknown } = await answer();
+          span.set(
+            ownerTimeZoneOutcome,
+            unknown ? 'unknown' : zone === undefined ? 'none' : 'known'
+          );
           return zone;
         } catch (error) {
           span.set(ownerTimeZoneOutcome, 'unavailable');
