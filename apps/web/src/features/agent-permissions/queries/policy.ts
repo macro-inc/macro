@@ -7,10 +7,13 @@ import type {
   AgentPolicy,
   PermissionState,
   PermissionTarget,
-  PolicyEntry,
 } from '../core/model';
-import { applyUpdate, type EntriesUpdate } from '../core/policy-table';
 import { agentPermissionsKeys } from './keys';
+import {
+  type EditPolicyEntries,
+  editPolicyEntriesCallbacks,
+  writeEntries,
+} from './policy-cache';
 import { agentPolicyClient, type PolicyEntries } from './policy-client';
 
 function agentPolicyQueryOptions(agentId: string, enabled: boolean) {
@@ -45,27 +48,6 @@ export function usePermissionCatalogQuery(enabled: Accessor<boolean>) {
   return useQuery(() => catalogQueryOptions(enabled()));
 }
 
-/** Every cached agent policy on `policyId` (agents share policies). */
-function cachedPoliciesOn(policyId: string) {
-  return queryClient
-    .getQueriesData<AgentPolicy>({
-      queryKey: agentPermissionsKeys.agentPolicy._def,
-    })
-    .filter(([, policy]) => policy?.policyId === policyId);
-}
-
-function writeEntries(policyId: string, entries: PolicyEntry[]) {
-  for (const [key, policy] of cachedPoliciesOn(policyId)) {
-    if (policy) queryClient.setQueryData(key, { ...policy, entries });
-  }
-}
-
-export type EditPolicyEntries = {
-  agentId: string;
-  policyId: string;
-  update: EntriesUpdate;
-};
-
 async function editPolicyEntries(
   variables: EditPolicyEntries
 ): Promise<PolicyEntries> {
@@ -89,50 +71,14 @@ async function editPolicyEntries(
   }
 }
 
-type EditContext = { previous: [readonly unknown[], AgentPolicy][] };
-
-const EDIT_POLICY_ENTRIES_OPTIONS = {
-  mutationFn: editPolicyEntries,
-  // Show the change at once on every agent sharing the policy; the
-  // server's entries replace it, or the snapshot comes back on failure.
-  onMutate: async (variables: EditPolicyEntries): Promise<EditContext> => {
-    await queryClient.cancelQueries({
-      queryKey: agentPermissionsKeys.agentPolicy._def,
-    });
-    const previous = cachedPoliciesOn(variables.policyId).flatMap(
-      ([key, policy]): [readonly unknown[], AgentPolicy][] =>
-        policy ? [[key, policy]] : []
-    );
-    const updatedAt = new Date().toISOString();
-    for (const [key, policy] of previous) {
-      queryClient.setQueryData(key, {
-        ...policy,
-        entries: applyUpdate(policy.entries, variables.update, (entry) => ({
-          ...entry,
-          setBy: 'person' as const,
-          updatedAt,
-        })),
-      });
-    }
-    return { previous };
-  },
-  onError: (
-    _error: unknown,
-    _variables: EditPolicyEntries,
-    context: EditContext | undefined
-  ) => {
-    for (const [key, policy] of context?.previous ?? []) {
-      queryClient.setQueryData(key, policy);
-    }
-  },
-  onSuccess: (result: PolicyEntries) => {
-    writeEntries(result.policyId, result.entries);
-  },
-};
-
 /** The person sets or clears entries of a policy from settings. */
 export function useEditPolicyEntriesMutation() {
-  return useMutation(() => EDIT_POLICY_ENTRIES_OPTIONS);
+  // Built here, not at import: tests swap `queryClient` after modules load.
+  const options = {
+    mutationFn: editPolicyEntries,
+    ...editPolicyEntriesCallbacks(queryClient),
+  };
+  return useMutation(() => options);
 }
 
 export type ApplyPolicyEntries = {
@@ -166,7 +112,7 @@ async function applyPolicyEntries(
 const APPLY_POLICY_ENTRIES_OPTIONS = {
   mutationFn: applyPolicyEntries,
   onSuccess: (result: PolicyEntries) => {
-    writeEntries(result.policyId, result.entries);
+    writeEntries(queryClient, result.policyId, result.entries);
   },
 };
 

@@ -21,7 +21,8 @@ and the new-agent form's Permissions section (`views/new-agent-permissions.tsx`)
   (`core/policy-source.ts`).
 - An agent on a teammate's computer has no policy (`core/policy-holder.ts`).
 - Agents share policies by reference, so an edit updates every cached agent
-  policy with that `policyId` (`queries/policy.ts`), not just the one edited.
+  policy with that `policyId` (`queries/policy-cache.ts`), not just the one
+  edited; a failed edit takes back only its own targets.
 - A new agent has no id until it is created: the form keeps the choice and
   `applyNewAgentPolicy` runs after the create call (a plain function; no
   hooks after an `await`).

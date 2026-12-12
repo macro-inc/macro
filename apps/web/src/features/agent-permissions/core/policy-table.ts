@@ -241,3 +241,19 @@ export function applyUpdate<E extends TableEntry>(
 export function draftEntries(entries: readonly TableEntry[]): TableEntry[] {
   return entries.map(({ target, state }) => ({ target, state }));
 }
+
+/**
+ * Takes back one update that failed: each target it named gets its entry
+ * from `before` again (or none), and every other entry stays as it is now,
+ * so an edit that saved meanwhile keeps showing.
+ */
+export function undoUpdate<E extends TableEntry>(
+  entries: readonly E[],
+  before: readonly E[],
+  update: EntriesUpdate
+): E[] {
+  const targets = [...update.set.map((set) => set.target), ...update.clear];
+  const named = (entry: E) =>
+    targets.some((target) => sameTarget(target, entry.target));
+  return [...entries.filter((entry) => !named(entry)), ...before.filter(named)];
+}
