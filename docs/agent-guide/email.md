@@ -37,14 +37,17 @@ the same list underneath. Cancel the drag to return to the thread, or complete
 it to return to the list.
 Unfolding before going back restores the side-by-side reading pane.
 On desktop, a thread's Back arrow and Escape step back to whatever the split
-showed before it (Search, Home, a document), as the split's Back does; with Mail
-or nothing before it, they open the Mail list (`threadBackStepsThroughHistory`).
+showed before it (Search, Home, a document), as the split's Back does; for a
+thread reached from Mail, they open the Mail list (`threadBackStepsThroughHistory`).
 On a phone, Search opens a mail as the email block (`/app/email/<id>`), whose
 Back returns to Search. A thread is reached from Mail when Mail's list opened it
 (`openedFromList`, kept on the thread's history entry as
 `email.listOpenedThread` because the reading pane's cursor replaces Mail's
-entry), or when Mail or nothing came before it (in the native app, the pane
-behind it). Only such a thread walks Mail's list: <kbd>j</kbd>/<kbd>k</kbd>, the
+entry), when entering Mail (the rail, <kbd>g</kbd> <kbd>e</kbd>, the phone
+dock) brings back the thread Mail was left on (`resumedMailEntryState` marks
+the resumed entry, whatever opened the thread first), or when Mail or nothing
+came before it (in the native app, the pane behind it). Only such a thread
+walks Mail's list: <kbd>j</kbd>/<kbd>k</kbd>, the
 up and down controls, the next thread after Done or a reminder, and the row an
 undone Trash returns to; its Trash, Mark unread and a send queued offline return
 to the Mail list. Any other thread, such as one opened from Search, has none of

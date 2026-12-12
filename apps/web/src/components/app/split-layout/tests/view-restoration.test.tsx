@@ -3,6 +3,8 @@ import {
   createMemoryPaneStore,
   createSplitRouter,
   type Entry,
+  routeParams,
+  type SplitLocation,
   SplitRouter,
   type SplitRouterMiddleware,
   type SplitRoutes,
@@ -57,6 +59,12 @@ const mocks = vi.hoisted(() => ({
   setSelection: undefined as Setter<string[]> | undefined,
   retaining: (): boolean => true,
   mountCauses: [] as string[],
+  resumeState: undefined as
+    | ((
+        state: Record<string, unknown> | undefined,
+        location: SplitLocation
+      ) => Record<string, unknown> | undefined)
+    | undefined,
 }));
 
 vi.mock('../layoutUtils', async () => {
@@ -104,7 +112,7 @@ function EntrySelection() {
 }
 
 function RememberedView() {
-  useViewRestoration();
+  useViewRestoration(undefined, { resumeState: mocks.resumeState });
   const pane = usePane();
   const router = useSplitRouter();
   const key = () => {
@@ -230,6 +238,7 @@ afterEach(() => {
   mocks.manager = undefined;
   mocks.setSelection = undefined;
   mocks.mountCauses = [];
+  mocks.resumeState = undefined;
 });
 
 describe('navigation cause', () => {
@@ -401,6 +410,33 @@ describe('opt-in view restoration', () => {
     });
     expect(mocks.selection()).toEqual(['message-one']);
     expect(manager.activeSplit()?.canGoBack()).toBe(true);
+  });
+
+  it("resumes with the state the view gives a resume, leaving the history entry's own", async () => {
+    mocks.resumeState = (state, location) => ({
+      ...state,
+      'view.selection': [`resumed:${routeParams(location.route).channelId}`],
+    });
+    const { router, manager } = setup();
+    const pane = router.panes()[0]!;
+    mocks.setSelection?.(['message-one']);
+    manager.openWithSplit({ type: 'component', id: 'home' }, { resume: true });
+    await router.settled();
+
+    await router.navigatePane(pane, -1);
+    expect(mocks.selection()).toEqual(['message-one']);
+
+    await router.navigatePane(pane, 1);
+    manager.openWithSplit(
+      { type: 'component', id: 'channels' },
+      { resume: true }
+    );
+    await router.settled();
+    expect(router.entry(pane)?.location.route.matches.at(-1)).toMatchObject({
+      id: 'channels-channel',
+      params: { channelId: 'channel-one' },
+    });
+    expect(mocks.selection()).toEqual(['resumed:channel-one']);
   });
 
   it('does not retain a view without the hook', async () => {

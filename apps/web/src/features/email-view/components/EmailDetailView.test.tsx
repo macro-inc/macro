@@ -18,6 +18,7 @@ type KeyboardHandlers = Parameters<
 type DetailProps = {
   host: EmailThreadHost;
   listNavigation?: object;
+  onBack: () => void;
   onClose: () => void;
   onTrashed: () => void;
   onEmailReminderSaved: () => Promise<void>;
@@ -263,11 +264,27 @@ it('leaves a thread opened from Search back to Search every way out', () => {
   state.previous = { type: 'component', id: 'search' };
   renderThread(false);
   const detail = state.detail!;
+  detail.onBack();
   detail.onTrashed();
   detail.onClose();
   detail.host.returnToList?.();
-  expect(state.goBack).toHaveBeenCalledTimes(3);
+  expect(state.goBack).toHaveBeenCalledTimes(4);
   expect(state.closeThread).not.toHaveBeenCalled();
+});
+
+it('opens the Mail list from the Back of a thread Mail brought back on entry', () => {
+  state.previous = { type: 'component', id: 'notifications' };
+  state.entryState = { 'email.listOpenedThread': 'thread-1' };
+  renderThread(false);
+  const detail = state.detail!;
+  expect(detail.listNavigation).toBeDefined();
+  expect(state.stepKeysEnabled?.()).toBe(true);
+
+  detail.onBack();
+  press('Escape');
+
+  expect(state.closeThread).toHaveBeenCalledTimes(2);
+  expect(state.goBack).not.toHaveBeenCalled();
 });
 
 it("keeps a thread opened from Search out of Mail's list", async () => {
