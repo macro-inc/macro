@@ -1029,15 +1029,17 @@ What to check in Tree:
   picks another place, and its content and line slide sideways when only the
   depth changes. A top-level task that gets its first subtask slides its
   content one step right, to make room for its toggle, as soon as the ghost
-  shows under it. One that loses its last subtask slides back after the drop. The list shows a new place only once the pointer has rested
-  on it for 100ms, so while the pointer crosses rows or columns fast, no row
-  moves. A pointer must be a quarter column past the border between two
-  indent columns before the depth changes. A release does not wait: the drop
-  is where the pointer is, even when the ghost is still elsewhere. After a
-  drop the ghost stays until the list shows the task
+  shows under it. One that loses its last subtask slides back after the drop.
+  The list shows a new place at once. Only while the pointer races down or up
+  the list, at 15 rows a second or more, does it keep the place it shows, so
+  no row moves; it shows the pointer's place when the pointer slows, or 50ms
+  after its last fast move. A pointer must be a quarter column past the border
+  between two indent columns before the depth changes. A release does not
+  wait: the drop is where the pointer is, even when the ghost is still
+  elsewhere. After a drop the ghost stays until the list shows the task
   under its new parent. The task's rows then start where the ghost was and
   glide to where the sort order puts them, and the rows around them glide to
-  their new places. A glide takes 120ms and changes only a transform. A move
+  their new places. A glide takes 80ms and changes only a transform. A move
   during a glide leaves a row alone that is still on its way to the same
   place, and starts a row whose place changed again from where it shows. A gliding
   row has the panel's background, so a row it passes does not show through

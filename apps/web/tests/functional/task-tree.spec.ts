@@ -248,6 +248,20 @@ async function dragTo(page: Page, taskId: string, column: number, steps = 4) {
   });
 }
 
+/**
+ * Drags the held task until its ghost rests right under a task's row. On the
+ * way down the ghost opens above the row and pushes it away, so one move may
+ * stop short of it.
+ */
+async function restUnder(page: Page, taskId: string) {
+  await expect(async () => {
+    await dragTo(page, taskId, 8);
+    const shown = await rowsAndGhosts(page);
+    expect(shown[shown.indexOf(taskId) + 1]).toMatch(/^ghost of /);
+  }).toPass();
+  await glidesEnd(page);
+}
+
 declare global {
   interface Window {
     /** Each glide the page started: the element's FLIP key and its offset. */
@@ -257,14 +271,190 @@ declare global {
     /** What `watchFrames` saw in the frames since the page opened. */
     taskTreeFrames?: { mostGhosts: number; seeThroughGlides: number };
     /** What `watchMoves` counted since it started; `on` until it stops. */
-    taskTreeMoves?: {
-      ghostMoves: number;
-      rowMoves: number;
-      frames: number;
-      on: boolean;
-    };
+    taskTreeMoves?: { ghostMoves: number; frames: number; on: boolean };
+    /** What `recordDragTiming` saw while `on`. */
+    taskTreeTiming?: DragTiming;
   }
 }
+
+/**
+ * Each pointer move, with how long the page took to handle it, and each
+ * frame, with the row the first ghost shows under and how many rows glide.
+ * Times are `performance.now()` milliseconds.
+ */
+type DragTiming = {
+  moves: { at: number; work: number }[];
+  frames: { at: number; ghostUnder: string | null; gliding: number }[];
+  on: boolean;
+};
+
+/**
+ * Times a drag from the page's side: when each pointer move came, how long
+ * the page took to handle it, and what each frame showed. Call it before the
+ * page opens, so its move listener runs before the drag's. Recording starts
+ * when `window.taskTreeTiming.on` is set.
+ */
+async function recordDragTiming(page: Page) {
+  await page.addInitScript(() => {
+    const timing: DragTiming = { moves: [], frames: [], on: false };
+    window.taskTreeTiming = timing;
+    let handlingSince = 0;
+    window.addEventListener(
+      'mousemove',
+      () => {
+        handlingSince = performance.now();
+      },
+      true
+    );
+    // After every other listener: the drag has handled the move.
+    window.addEventListener('mousemove', (event) => {
+      if (!timing.on) return;
+      timing.moves.push({
+        at: event.timeStamp,
+        work: performance.now() - handlingSince,
+      });
+    });
+    const look = () => {
+      if (timing.on) {
+        const shown = [
+          ...document.querySelectorAll<HTMLElement>(
+            '[role="row"][id*="-row:"], [data-task-drop-ghost]'
+          ),
+        ];
+        const ghostAt = shown.findIndex((row) => row.dataset.taskDropGhost);
+        timing.frames.push({
+          // When this frame's callbacks run: after the input of the frame.
+          at: performance.now(),
+          ghostUnder:
+            ghostAt > 0 ? shown[ghostAt - 1].id.split('-row:')[1] : null,
+          gliding: document.querySelectorAll('[data-flip-gliding]').length,
+        });
+      }
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
+}
+
+const median = (values: number[]) => {
+  if (values.length === 0) return Number.NaN;
+  const sorted = values.toSorted((a, b) => a - b);
+  return sorted[Math.floor(sorted.length / 2)];
+};
+
+/**
+ * Moves the held task up onto each of `targets`, one move per row, waiting
+ * `msPerRow` between moves, in indent column 8. Returns, for the moves, how
+ * long the ghost took to show under each target (`ghostMs`, median of the
+ * targets it reached), how many targets it reached before the next move,
+ * how long the rows took to stop gliding after the last move, and the
+ * page's work per move.
+ */
+async function timeDrag(page: Page, targets: string[], msPerRow: number) {
+  const { x, width } = await indentColumn(page);
+  const pointerX = x + width * 8.5;
+  // Moving up, each target is above the ghost, so the ghost never moves it.
+  const centers = await Promise.all(
+    targets.map(async (taskId) => {
+      const box = await taskRow(page, taskId).boundingBox();
+      if (!box) throw new Error(`No row for ${taskId}`);
+      return box.y + box.height / 2;
+    })
+  );
+  await page.evaluate(() => {
+    if (window.taskTreeTiming) window.taskTreeTiming.on = true;
+  });
+  for (const y of centers) {
+    await page.mouse.move(pointerX, y);
+    if (msPerRow > 0) await page.waitForTimeout(msPerRow);
+  }
+  // The pointer rests on the last target: its ghost shows, and rows stop.
+  await expect
+    .poll(async () => {
+      const shown = await rowsAndGhosts(page);
+      return shown[shown.indexOf('ghost of child-one') - 1];
+    })
+    .toBe(targets.at(-1));
+  await glidesEnd(page);
+  await page.waitForTimeout(50);
+  const timing = await page.evaluate(() => {
+    const seen = window.taskTreeTiming;
+    if (!seen) throw new Error('recordDragTiming did not start');
+    seen.on = false;
+    return { moves: seen.moves.splice(0), frames: seen.frames.splice(0) };
+  });
+  if (timing.moves.length !== targets.length) {
+    throw new Error(
+      `${targets.length} moves made, ${timing.moves.length} recorded`
+    );
+  }
+  const ghostMs: number[] = [];
+  timing.moves.forEach((move, index) => {
+    const next = timing.moves[index + 1]?.at ?? Number.POSITIVE_INFINITY;
+    const shown = timing.frames.find(
+      (frame) =>
+        frame.at >= move.at &&
+        frame.at < next &&
+        frame.ghostUnder === targets[index]
+    );
+    if (shown) ghostMs.push(shown.at - move.at);
+  });
+  const last = timing.moves[timing.moves.length - 1];
+  const lastShown = timing.frames.find(
+    (frame) => frame.at >= last.at && frame.ghostUnder === targets.at(-1)
+  );
+  const still = timing.frames.find(
+    (frame) =>
+      lastShown !== undefined && frame.at >= lastShown.at && frame.gliding === 0
+  );
+  return {
+    msPerRow,
+    ghostMs: Math.round(median(ghostMs)),
+    reached: ghostMs.length,
+    lastGhostMs: lastShown ? Math.round(lastShown.at - last.at) : null,
+    stillMs: still ? Math.round(still.at - last.at) : null,
+    workMs: Number(median(timing.moves.map((move) => move.work)).toFixed(2)),
+    mostWorkMs: Number(
+      Math.max(...timing.moves.map((move) => move.work)).toFixed(2)
+    ),
+  };
+}
+
+test('drag timing: the ghost follows a slow or normal drag at once', async ({
+  page,
+}) => {
+  await recordDragTiming(page);
+  await openFixture(page, '?layout=tree&more=8');
+  await expect.poll(() => taskRows(page)).toHaveLength(13);
+  const UP = [
+    'more-7',
+    'more-6',
+    'more-5',
+    'more-4',
+    'more-3',
+    'more-2',
+    'more-1',
+    'orphan',
+  ];
+
+  const results = [];
+  for (const msPerRow of [250, 80, 16]) {
+    await startDrag(page, 'child-one');
+    await restUnder(page, 'more-8');
+    results.push(await timeDrag(page, UP, msPerRow));
+    await page.keyboard.press('Escape');
+    await expect(dropLine(page)).toHaveCount(0);
+    await page.mouse.up();
+  }
+  console.table(results);
+  const [slow, normal] = results;
+  // A ghost that waited for the pointer to rest took 120ms or more, and at
+  // 80ms a row it showed only where the drag stopped.
+  expect(slow.reached).toBe(UP.length);
+  expect(slow.ghostMs).toBeLessThan(80);
+  expect(normal.reached).toBeGreaterThan(UP.length / 2);
+  expect(normal.ghostMs).toBeLessThan(80);
+});
 
 /**
  * Notes each glide the list starts, as `<FLIP key> from <x>,<y>`: how far
@@ -680,23 +870,27 @@ test('fast moves over many rows keep one ghost under the pointer, and gliding ro
   // Short enough to keep up with the pointer.
   expect(
     await page.evaluate(() => window.taskTreeLongestGlide)
-  ).toBeLessThanOrEqual(120);
+  ).toBeLessThanOrEqual(80);
 
   await page.keyboard.press('Escape');
   await expect(dropLine(page)).toHaveCount(0);
 });
 
 /**
- * Notes, in every frame, where the list's rows and ghosts are. Returns a
- * function that stops and gives the number of frames in which the ghosts
- * changed place, and the number in which a row of the list moved.
+ * Notes, in every frame, where the ghosts are in the list and how deep.
+ * Returns a function that stops and gives how many times that changed. The
+ * rows make room for the ghosts, so they move only when it changes.
  */
 async function watchMoves(page: Page) {
   await page.evaluate(() => {
-    const seen = { ghostMoves: 0, rowMoves: 0, frames: 0, on: true };
+    const seen = { ghostMoves: 0, frames: 0, on: true };
     window.taskTreeMoves = seen;
     let ghosts = '';
-    let tops = '';
+    /** Where an element's place starts. A glide does not change it. */
+    const placeLeft = (element: Element | null): number =>
+      element instanceof HTMLElement
+        ? element.offsetLeft + placeLeft(element.offsetParent)
+        : 0;
     const look = () => {
       if (!seen.on) return;
       const shown = [
@@ -707,18 +901,12 @@ async function watchMoves(page: Page) {
       const nowGhosts = shown
         .map((row, index) =>
           row.dataset.taskDropGhost
-            ? `${index}:${row.querySelector('[data-task-drop-line]')?.getBoundingClientRect().left ?? ''}`
+            ? `${index}:${placeLeft(row.querySelector('[data-task-drop-line]'))}`
             : ''
         )
         .join(',');
-      const nowTops = shown
-        .filter((row) => !row.dataset.taskDropGhost)
-        .map((row) => Math.round(row.getBoundingClientRect().top))
-        .join(',');
       if (seen.frames > 0 && nowGhosts !== ghosts) seen.ghostMoves++;
-      if (seen.frames > 0 && nowTops !== tops) seen.rowMoves++;
       ghosts = nowGhosts;
-      tops = nowTops;
       seen.frames++;
       requestAnimationFrame(look);
     };
@@ -733,7 +921,7 @@ async function watchMoves(page: Page) {
     });
 }
 
-test('a fast drag across rows and indent columns moves no row until the pointer rests, then shows the ghost there', async ({
+test('a fast drag across rows and indent columns moves no row until the pointer slows, then shows the ghost there', async ({
   page,
 }) => {
   await recordGlides(page);
@@ -754,7 +942,7 @@ test('a fast drag across rows and indent columns moves no row until the pointer 
   await glides(page);
   const stop = await watchMoves(page);
   // Down and up the list twice, one row per move, each move in another of
-  // the first three indent columns: faster than a drop settles.
+  // the first three indent columns.
   let move = 0;
   for (let pass = 0; pass < 2; pass++) {
     for (const y of [...centers, ...centers.toReversed()]) {
@@ -762,10 +950,10 @@ test('a fast drag across rows and indent columns moves no row until the pointer 
     }
   }
   const moves = await stop();
-  // On the code before this change, the same sweep moved the ghost in more
-  // than 150 frames. A slow frame on a busy machine may let one drop settle.
-  expect(moves.ghostMoves).toBeLessThanOrEqual(2);
-  expect(moves.rowMoves).toBeLessThanOrEqual(2);
+  // The first drop shows at once, and the last when the pointer stops. A slow
+  // frame on a busy machine may end a hold between. Without a hold, the same
+  // sweep moves the ghost 45 times.
+  expect(moves.ghostMoves).toBeLessThanOrEqual(6);
 
   // At rest, the ghost shows under the row the pointer is on.
   await dragTo(page, 'more-3', 8);
@@ -796,8 +984,8 @@ test('a fast drag across rows and indent columns moves no row until the pointer 
 test('a release before the ghost catches up drops the task where the pointer is', async ({
   page,
 }) => {
-  await openFixture(page, '?layout=tree');
-  await expect.poll(() => taskRows(page)).toEqual(TREE_ROWS);
+  await openFixture(page, '?layout=tree&more=8');
+  await expect.poll(() => taskRows(page)).toHaveLength(13);
   const saves: unknown[] = [];
   page.on('request', (request) => {
     const body = request.postDataJSON();
@@ -806,23 +994,19 @@ test('a release before the ghost catches up drops the task where the pointer is'
     }
   });
 
-  // The ghost rests under `orphan`, as its subtask.
+  // The ghost rests under `more-8`, as its subtask.
   await startDrag(page, 'grandchild');
-  await dragTo(page, 'orphan', 8);
-  await expect
-    .poll(() => rowsAndGhosts(page))
-    .toEqual([
-      'parent',
-      'child-two',
-      'child-one',
-      'grandchild',
-      'orphan',
-      'ghost of grandchild',
-    ]);
+  await restUnder(page, 'more-8');
 
-  // A jump to the first column of `child-two`, let go at once: a top-level
-  // task, not a subtask of `orphan` where the ghost still is.
-  await dragTo(page, 'child-two', 0, 1);
+  // A fast sweep up to the first column of `child-two`, let go at once, so
+  // the rows are still held: a top-level task, not a subtask of `more-8`
+  // where the ghost still is.
+  const { x: columnsLeft, width: step } = await indentColumn(page);
+  const to = await taskRow(page, 'child-two').boundingBox();
+  if (!to) throw new Error('The list has no `child-two` row');
+  await page.mouse.move(columnsLeft + step / 2, to.y + to.height / 2, {
+    steps: 8,
+  });
   await page.mouse.up();
   await expect
     .poll(() => saves)
@@ -830,7 +1014,7 @@ test('a release before the ghost catches up drops the task where the pointer is'
       expect.objectContaining({ entityId: 'grandchild', value: null }),
     ]);
   await expect
-    .poll(() => taskRows(page))
+    .poll(async () => (await taskRows(page)).slice(0, 5))
     .toEqual([
       'grandchild 1',
       'parent 1',

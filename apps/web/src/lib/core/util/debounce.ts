@@ -3,14 +3,7 @@ import {
   debounce as solidDebounce,
   throttle as solidThrottle,
 } from '@solid-primitives/scheduled';
-import {
-  createComputed,
-  createEffect,
-  createSignal,
-  on,
-  onCleanup,
-  untrack,
-} from 'solid-js';
+import { createEffect, createSignal, onCleanup, untrack } from 'solid-js';
 
 export function debounce<T extends (...args: any[]) => any>(
   func: T,
@@ -57,52 +50,6 @@ export function flushableDebouncedDependent<T>(
     setDebounced(() => untrack(source));
   };
   return [debounced, flush];
-}
-
-/**
- * A view of a signal that holds back changes while they keep coming: a new
- * value shows once the source has kept it for `delay` ms, so a value that
- * changes many times a second shows only where it comes to rest. A source
- * that goes back to the value on show cancels the wait. Unlike
- * {@link debouncedDependent}, the first value after none shows at once, and
- * so does none.
- *
- * `equals` says when two values are the same, so a source that makes a new
- * but equal value does not restart the wait.
- */
-export function settledDependent<T>(
-  source: () => T | undefined,
-  delay: number,
-  equals: (a: T, b: T) => boolean = Object.is
-): () => T | undefined {
-  const [settled, setSettled] = createSignal<T | undefined>();
-  /** The value that shows once its wait ends. */
-  let waiting: T | undefined;
-  const schedule = solidDebounce(() => {
-    const value = waiting;
-    waiting = undefined;
-    setSettled(() => value);
-  }, delay);
-  const stopWaiting = () => {
-    waiting = undefined;
-    schedule.clear();
-  };
-  createComputed(
-    on(source, (value) => {
-      const shown = untrack(settled);
-      if (value === undefined || shown === undefined) {
-        stopWaiting();
-        setSettled(() => value);
-      } else if (equals(value, shown)) {
-        stopWaiting();
-      } else if (waiting === undefined || !equals(value, waiting)) {
-        waiting = value;
-        schedule();
-      }
-    })
-  );
-  onCleanup(stopWaiting);
-  return settled;
 }
 
 /**

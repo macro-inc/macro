@@ -1,6 +1,9 @@
+import {
+  FAST_POINTER_START,
+  fastPointerHold,
+} from '@app/components/drag-drop/fast-pointer-hold';
 import { removeValue } from '@app/lib/signals/store-array-updaters';
 import { createFlip } from '@app/util/flip';
-import { settledDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   draggedSelectionClearer,
@@ -8,6 +11,7 @@ import {
   isTaskEntity,
   type TaskEntityWithProperties,
 } from '@entity';
+import { createSolidMachine } from '@macro-inc/machine/solid';
 import { createDroppable, useDragDropContext } from '@thisbeyond/solid-dnd';
 import {
   type Accessor,
@@ -21,6 +25,7 @@ import {
   on,
   onCleanup,
   type ParentProps,
+  untrack,
   useContext,
 } from 'solid-js';
 import {
@@ -39,8 +44,16 @@ import { taskContentFlipKey } from './task-grid-template';
 
 type TaskRow = Extract<TasksDataSourceItem, { kind: 'entity' }>;
 
-/** The task row a drag is over, and where its indent columns are on screen. */
-type HoveredRow = { rowId: string; columnsLeft: number; columnWidth: number };
+/**
+ * The task row a drag is over, where its indent columns are on screen, and
+ * its height.
+ */
+type HoveredRow = {
+  rowId: string;
+  columnsLeft: number;
+  columnWidth: number;
+  rowHeight: number;
+};
 
 type TaskParentDrop = {
   /**
@@ -98,11 +111,8 @@ const sameGhosts = (a: readonly Ghost[], b: readonly Ghost[]) =>
     );
   });
 
-/**
- * How long, in milliseconds, the pointer rests on a drop before the list
- * shows it: longer than the pointer takes to cross a row in a fast move.
- */
-const DROP_SETTLE_MS = 100;
+/** Short, so the ghost keeps up with the pointer. */
+const ROW_GLIDE_MS = 80;
 
 const ghostRow = (
   entity: TaskRow['entity'],
@@ -174,8 +184,36 @@ function createTaskParentDrop(): TaskParentDrop | undefined {
       rowId,
       columnsLeft: column?.left ?? 0,
       columnWidth: column?.width ?? 0,
+      rowHeight: droppable.layout.height,
     });
   });
+
+  // How fast the pointer crosses rows. A computation, not an effect, so the
+  // hold sees a move before the drop the move makes.
+  const pointer = createSolidMachine({
+    initial: FAST_POINTER_START,
+    def: fastPointerHold,
+    scopes: {
+      holding: (state, dispatch) => {
+        const timer = setTimeout(
+          () => dispatch({ t: 'hold-ended' }),
+          state.until - performance.now()
+        );
+        return () => clearTimeout(timer);
+      },
+    },
+  });
+  createComputed(() => {
+    const pointerY = dnd.active.sensor?.coordinates.current.y;
+    const rowHeight = untrack(hovered)?.rowHeight;
+    if (pointerY === undefined || !rowHeight) return;
+    pointer.dispatch({
+      t: 'moved',
+      sample: { at: performance.now(), y: pointerY },
+      rowHeight,
+    });
+  });
+  const isHolding = createMemo(() => pointer.state().t === 'holding');
 
   /**
    * The indent column under the pointer: 0 is the top level's. `previous`
@@ -250,19 +288,27 @@ function createTaskParentDrop(): TaskParentDrop | undefined {
     { equals: (a, b) => a === b || (!!a && !!b && sameDrop(a, b)) }
   );
   /**
-   * The pending drop once the pointer has rested on it. While the pointer
-   * crosses rows or columns fast, the ghosts and the rows stay where they
-   * are. A release does not wait: `onDragEnd` drops where the pointer is.
+   * The pending drop, at once, but held while the pointer races across rows
+   * (`fastPointerHold`), so the ghosts and the rows stay where they are. The
+   * first drop of a drag and the end of a drag show at once. A release does
+   * not wait: `onDragEnd` drops where the pointer is.
    */
-  const settledDrop = settledDependent(pendingDrop, DROP_SETTLE_MS, sameDrop);
+  const followedDrop = createMemo<Drop | undefined>(
+    (shown) => {
+      const drop = pendingDrop();
+      return shown && drop && isHolding() ? shown : drop;
+    },
+    undefined,
+    { equals: (a, b) => a === b || (!!a && !!b && sameDrop(a, b)) }
+  );
   /**
-   * The drop the list shows: the settled one, or the one that was just made,
-   * until the list shows its tasks under their new parent. So a ghost stays
-   * until its task takes its place.
+   * The drop the list shows: the followed one, or the one that was just
+   * made, until the list shows its tasks under their new parent. So a ghost
+   * stays until its task takes its place.
    */
   const shownDrop = createMemo(() => {
-    const settled = settledDrop();
-    if (settled) return settled;
+    const followed = followedDrop();
+    if (followed) return followed;
     const drop = landing();
     const hasLanded = drop?.moved.every((task) => {
       const shown = loadedTasks().get(task.id);
@@ -272,6 +318,7 @@ function createTaskParentDrop(): TaskParentDrop | undefined {
   });
 
   onDragEnd(({ draggable }) => {
+    pointer.dispatch({ t: 'reset' });
     // The drag is over, so the drop is worked out again from where it ended.
     const over = hovered();
     const data = draggable.data;
@@ -374,7 +421,7 @@ function createTaskParentDrop(): TaskParentDrop | undefined {
   // The rows glide to their new place when a ghost moves and when a drop
   // lands. Their old places are read before the list changes: a computation
   // runs before the effects that update the DOM.
-  const flip = createFlip(() => listElement);
+  const flip = createFlip(() => listElement, ROW_GLIDE_MS);
   // When a drop lands, its ghosts go and the rows they copy take their
   // place: each of those rows starts where its ghost was.
   let startsAsGhost = new Map<string, string>();

@@ -4,7 +4,7 @@ export type FlipPosition = { x: number; y: number };
 /** An element's position after a change, and the keyed element it sits in. */
 export type FlipLastPosition = FlipPosition & { parentKey?: string };
 
-const MOTION: KeyframeAnimationOptions = { duration: 120, easing: 'ease-out' };
+const GLIDE_MS = 120;
 
 /** Less than half a pixel is no move. */
 const near = (a: FlipPosition, b: FlipPosition) =>
@@ -71,9 +71,13 @@ type Glide = { animation: Animation; destination: FlipPosition };
  * pass over each other, so a stylesheet can give them a background that
  * hides what is under them.
  *
- * Nothing moves for a person who prefers reduced motion.
+ * A glide takes `durationMs`. Nothing moves for a person who prefers
+ * reduced motion.
  */
-export function createFlip(root: () => ParentNode | undefined) {
+export function createFlip(
+  root: () => ParentNode | undefined,
+  durationMs = GLIDE_MS
+) {
   const glides = new Map<HTMLElement, Glide>();
   let first: Map<string, FlipPosition> | undefined;
 
@@ -139,7 +143,7 @@ export function createFlip(root: () => ParentNode | undefined) {
         { transform: `translate(${offset.x}px, ${offset.y}px)` },
         { transform: 'none' },
       ],
-      MOTION
+      { duration: durationMs, easing: 'ease-out' }
     );
     animation.onfinish = () => {
       if (glides.get(element)?.animation === animation) forget(element);
