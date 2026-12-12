@@ -84,6 +84,18 @@ pub enum PreviewError {
     #[error("preview service unavailable")]
     Unavailable,
 }
+impl PreviewError {
+    /// Log this on the current span: a fault at ERROR, a refusal at INFO.
+    fn log(&self) {
+        match self {
+            PreviewError::Unavailable => tracing::error!(error = %self, "preview request failed"),
+            PreviewError::Limited => tracing::warn!(refusal = %self, "preview request refused"),
+            PreviewError::Invalid | PreviewError::Denied | PreviewError::Offline => {
+                tracing::info!(refusal = %self, "preview request refused")
+            }
+        }
+    }
+}
 /// Deployment addresses and pinned SSH identity; validated on startup.
 #[derive(Clone)]
 pub struct Settings {
@@ -483,8 +495,16 @@ impl PreviewService {
         })
     }
     /// Atomically consume SSH credentials and assign ownership to this accepting replica.
-    #[tracing::instrument(skip_all, fields(replica = %self.replica, preview_id = tracing::field::Empty), err)]
+    ///
+    /// A refused credential (unknown, used, expired) or a preview gone offline
+    /// is the client's answer, logged at INFO; only a failure on our side logs
+    /// at ERROR.
+    #[tracing::instrument(skip_all, fields(replica = %self.replica, preview_id = tracing::field::Empty))]
     pub async fn authenticate_ssh(&self, token: &str) -> Result<Arc<Lease>, PreviewError> {
+        self.claim_ssh(token).await.inspect_err(PreviewError::log)
+    }
+    /// [`Self::authenticate_ssh`]'s work, inside its span.
+    async fn claim_ssh(&self, token: &str) -> Result<Arc<Lease>, PreviewError> {
         let lifecycle = self.lifecycle.lock().await;
         let stored = self.repository.claim(digest(token), self.replica).await?;
         tracing::Span::current().record("preview_id", tracing::field::display(&stored.preview.id));

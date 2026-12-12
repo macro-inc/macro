@@ -286,3 +286,53 @@ async fn revoked_agent_claim_retains_failed_cleanup_for_retry() {
         PreviewStatus::Offline
     );
 }
+/// Records the level of every event, through `tracing` alone (no
+/// `tracing-subscriber`, which this crate may not use).
+#[derive(Clone, Default)]
+struct EventLevels(Arc<std::sync::Mutex<Vec<tracing::Level>>>);
+impl EventLevels {
+    fn levels(&self) -> Vec<tracing::Level> {
+        self.0.lock().expect("event levels lock").clone()
+    }
+}
+impl tracing::Subscriber for EventLevels {
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        self.0
+            .lock()
+            .expect("event levels lock")
+            .push(*event.metadata().level());
+    }
+    fn enter(&self, _span: &tracing::span::Id) {}
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+/// An unknown or already used SSH credential is refused at INFO, never
+/// ERROR; a failure on our side still logs at ERROR.
+#[tokio::test(flavor = "current_thread")]
+async fn a_refused_ssh_credential_logs_at_info_and_a_fault_at_error() {
+    let (service, _, _) = fixture(2222);
+    let events = EventLevels::default();
+    let _guard = tracing::subscriber::set_default(events.clone());
+    // Register the callsites, then recompute their interest on this thread:
+    // another test's thread can cache them as never wanted.
+    let _ = service.authenticate_ssh("wrong").await;
+    PreviewError::Unavailable.log();
+    tracing::callsite::rebuild_interest_cache();
+    events.0.lock().expect("event levels lock").clear();
+    assert!(matches!(
+        service.authenticate_ssh("wrong").await,
+        Err(PreviewError::Denied)
+    ));
+    assert_eq!(events.levels(), vec![tracing::Level::INFO]);
+
+    events.0.lock().expect("event levels lock").clear();
+    PreviewError::Unavailable.log();
+    assert_eq!(events.levels(), vec![tracing::Level::ERROR]);
+}

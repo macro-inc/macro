@@ -314,8 +314,14 @@ where
 /// tool's error is its result), and the event lands on the turn's span too,
 /// so inside `genai_telemetry::withhold_content` it says only that the tool
 /// failed.
+///
+/// An access refusal (the model named an id that does not exist or the user
+/// cannot reach) is the tool's answer, not a fault: it logs at INFO with its
+/// kind only. The span still records the failure.
 fn log_tool_error(message: &'static str, error: &anyhow::Error) {
-    if genai_telemetry::content_withheld() {
+    if let Some(refusal) = access_refusal(error) {
+        tracing::info!(refusal = %refusal, "{message}: access refused");
+    } else if genai_telemetry::content_withheld() {
         tracing::error!(
             error = "the tool failed; its text is withheld with the call's content",
             "{message}"
@@ -323,6 +329,15 @@ fn log_tool_error(message: &'static str, error: &anyhow::Error) {
     } else {
         tracing::error!(error = ?error, "{message}");
     }
+}
+
+/// The access refusal a tool's error carries, if that is what it is.
+fn access_refusal(error: &anyhow::Error) -> Option<&entity_access_core::models::AccessError> {
+    error
+        .downcast_ref::<entity_access_core::models::AccessError>()
+        .into_iter()
+        .chain(error.chain().filter_map(|cause| cause.downcast_ref()))
+        .find(|access| access.is_refusal())
 }
 
 /// Deserialization failures are invalid model-supplied arguments.

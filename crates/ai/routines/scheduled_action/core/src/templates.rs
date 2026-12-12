@@ -233,12 +233,18 @@ where
         self.templates.delete_template(&id).await
     }
 
-    #[tracing::instrument(err, skip_all, fields(template_id = %id))]
+    /// A template that was unshared or deleted is the caller's 404, logged at
+    /// INFO; only a failed read logs at ERROR.
+    #[tracing::instrument(skip_all, fields(template_id = %id))]
     async fn get_template(&self, _user: &MacroUserIdStr<'_>, id: Uuid) -> Result<RoutineTemplate> {
-        self.templates
-            .get_template(&id)
-            .await?
-            .ok_or_else(|| ActionPolicyError::NotFound.into())
+        let template =
+            self.templates.get_template(&id).await.inspect_err(
+                |error| tracing::error!(error = ?error, "reading the template failed"),
+            )?;
+        template.ok_or_else(|| {
+            tracing::info!("template not found");
+            ActionPolicyError::NotFound.into()
+        })
     }
 
     #[tracing::instrument(err, skip_all, fields(template_id = %template_id))]

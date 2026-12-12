@@ -917,4 +917,16 @@ impl AccessError {
     pub fn internal(reason: &'static str) -> Self {
         Self::Internal(rootcause::report!(reason).into_dynamic())
     }
+
+    /// Whether this is the caller's answer (no access, no such entity, a bad
+    /// id) rather than a fault on our side, so logs can keep ERROR for faults.
+    pub fn is_refusal(&self) -> bool {
+        match self {
+            Self::Unauthorized
+            | Self::UnauthorizedWithMessage(_)
+            | Self::BadRequest(_)
+            | Self::NotFound(_) => true,
+            Self::Unavailable(_) | Self::Internal(_) => false,
+        }
+    }
 }

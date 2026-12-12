@@ -421,3 +421,71 @@ async fn a_shared_routine_carries_its_sub_routines() {
 
     assert_eq!(shared.task["sub_routines"], sub_routines);
 }
+
+/// A template store whose reads fail.
+struct BrokenTemplates;
+
+impl RoutineTemplateRepo for BrokenTemplates {
+    async fn upsert_template(&self, _snapshot: TemplateSnapshot) -> Result<RoutineTemplate> {
+        anyhow::bail!("the template store is down")
+    }
+
+    async fn delete_template(&self, _id: &Uuid) -> Result<()> {
+        anyhow::bail!("the template store is down")
+    }
+
+    async fn get_template(&self, _id: &Uuid) -> Result<Option<RoutineTemplate>> {
+        anyhow::bail!("the template store is down")
+    }
+}
+
+/// Every event's level.
+#[derive(Clone, Default)]
+struct EventLevels(Arc<Mutex<Vec<tracing::Level>>>);
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for EventLevels {
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        self.0.lock().unwrap().push(*event.metadata().level());
+    }
+}
+
+/// The levels logged while `get()` runs.
+async fn levels_logged<F: std::future::Future>(
+    get: impl Fn() -> F,
+) -> (F::Output, Vec<tracing::Level>) {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let levels = EventLevels::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(levels.clone()));
+    // Register the callsites, then recompute their interest on this thread:
+    // another test's thread can cache them as never wanted.
+    get().await;
+    tracing::callsite::rebuild_interest_cache();
+    levels.0.lock().unwrap().clear();
+    let output = get().await;
+    let levels = levels.0.lock().unwrap().clone();
+    (output, levels)
+}
+
+/// A template its author unshared or deleted is the caller's 404, not a
+/// fault: it logs at INFO. A failed read still logs at ERROR.
+#[tokio::test(flavor = "current_thread")]
+async fn a_missing_template_logs_at_info_and_a_failed_read_at_error() {
+    let actions = service(false);
+    let missing = templates(&actions);
+    let (result, levels) =
+        levels_logged(|| async { missing.get_template(&user(), Uuid::now_v7()).await }).await;
+    let error = result.expect_err("no such template");
+    assert!(matches!(
+        error.downcast_ref::<ActionPolicyError>(),
+        Some(ActionPolicyError::NotFound)
+    ));
+    assert_eq!(levels, vec![tracing::Level::INFO]);
+
+    let broken = RoutineTemplateServiceImpl::new(Arc::clone(&actions), Arc::new(BrokenTemplates));
+    let (result, levels) =
+        levels_logged(|| async { broken.get_template(&user(), Uuid::now_v7()).await }).await;
+    assert!(result.is_err());
+    assert_eq!(levels, vec![tracing::Level::ERROR]);
+}

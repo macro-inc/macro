@@ -1718,6 +1718,7 @@ dependencies = [
  "bytes",
  "chat_message",
  "chrono",
+ "entity_access_core",
  "entity_kind",
  "futures",
  "genai_telemetry",

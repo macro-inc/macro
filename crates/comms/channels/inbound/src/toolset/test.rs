@@ -2087,3 +2087,56 @@ async fn read_channel_messages_reads_without_names_when_the_lookup_fails() {
     assert_eq!(response.messages.len(), 1);
     assert_eq!(response.messages[0].sender_name, None);
 }
+
+/// Every event's level.
+#[derive(Clone, Default)]
+struct EventLevels(Arc<std::sync::Mutex<Vec<tracing::Level>>>);
+
+impl<S: tracing::Subscriber> tracing_subscriber::Layer<S> for EventLevels {
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        self.0
+            .lock()
+            .expect("levels lock")
+            .push(*event.metadata().level());
+    }
+}
+
+/// A model reading a channel that does not exist gets "channel not found" as
+/// its tool result; the read tool logs nothing at ERROR for it (the agent loop
+/// logs the refusal at INFO, and the tool span records the failure).
+#[tokio::test(flavor = "current_thread")]
+async fn reading_a_missing_channel_logs_no_error() {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let levels = EventLevels::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(levels.clone()));
+    let read = || async {
+        let context = ChannelToolContext::new(
+            Arc::new(RecordingMessages::default()),
+            ToolTestChannelService::default(),
+            ToolTestAccessService {
+                receipt_error: Some(ReceiptFail::NotFound),
+                ..ToolTestAccessService::default()
+            },
+        );
+        read_latest(Uuid::now_v7())
+            .call(ServiceContext(context), RequestContext::new(user_id()))
+            .await
+            .expect_err("missing channel")
+    };
+    // Register the callsites, then recompute their interest on this thread:
+    // another test's thread can cache them as never wanted.
+    read().await;
+    tracing::callsite::rebuild_interest_cache();
+    levels.0.lock().expect("levels lock").clear();
+
+    let error = read().await;
+
+    assert_eq!(error.description, "channel not found");
+    let levels = levels.0.lock().expect("levels lock").clone();
+    assert!(
+        !levels.contains(&tracing::Level::ERROR),
+        "logged at error: {levels:?}"
+    );
+}
