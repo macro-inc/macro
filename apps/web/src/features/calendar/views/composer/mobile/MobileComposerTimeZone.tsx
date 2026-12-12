@@ -2,6 +2,10 @@ import {
   timezoneOptions,
   timezoneOptionsWithCurrent,
 } from '@app/components/timezone-select/timezone-options';
+import {
+  prepareTimeZoneSearch,
+  searchTimeZones,
+} from '@app/components/timezone-select/timezone-search';
 import { createDeviceTimeZone } from '@app/features/calendar-time-zone/device-time-zone';
 import { formatLocale, t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
@@ -26,12 +30,9 @@ function TimeZoneChoices() {
     )
   );
   const filtered = createMemo(() =>
-    options().filter((option) =>
-      `${option.label} ${option.value} ${option.shortName ?? ''}`
-        .toLowerCase()
-        .includes(search().trim().toLowerCase())
-    )
+    searchTimeZones(options(), search(), { current: model.timeZone() })
   );
+  prepareTimeZoneSearch();
   return (
     <>
       {/* As the calendar's own time zone sheet: the shared phone search over

@@ -244,6 +244,39 @@ test.describe('time zone picker', () => {
     await expect(trigger(page)).toBeFocused();
   });
 
+  test('abbreviations, common names and accents highlight the main zone', async ({
+    page,
+  }) => {
+    await searchFor(page, 'est');
+    await expect(highlighted(page)).toHaveAttribute(
+      'data-key',
+      'America/New_York'
+    );
+    for (const [query, zone] of [
+      ['PST', 'America/Los_Angeles'],
+      ['ist', /^Asia\/(Calcutta|Kolkata)$/],
+      ['cst', 'America/Chicago'],
+      ['eastern', 'America/New_York'],
+      ['tok', 'Asia/Tokyo'],
+      ['são paulo', 'America/Sao_Paulo'],
+    ] as const) {
+      await page.keyboard.press('Escape');
+      await expect(trigger(page)).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(
+        page.getByRole('combobox', { name: 'Search timezones' })
+      ).toBeFocused();
+      await page.keyboard.type(query);
+      await expect(highlighted(page)).toHaveAttribute('data-key', zone);
+      await expect(page.getByRole('option').first()).toHaveAttribute(
+        'data-key',
+        zone
+      );
+    }
+    await page.keyboard.press('Enter');
+    await expect(page.getByTestId('time-zone')).toHaveText('America/Sao_Paulo');
+  });
+
   test('the arrows move the highlight and Enter picks the moved one', async ({
     page,
   }) => {

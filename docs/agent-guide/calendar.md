@@ -1177,8 +1177,10 @@ With `enable-calendar-time-zone-setting` enabled (on in dev), **Settings →
 Calendar** has a **Time zone** section after the connected calendars: **Your
 time zone** (the shared `TimezoneSelect` on desktop, which opens by click or
 key on the current zone, highlighted and in view; its search highlights the
-first match so Enter picks it, the arrows move the highlight and Escape
-closes without a change; a `PickerSheet` zone list on touch) and the switch
+best match so Enter picks it, the arrows move the highlight and Escape
+closes without a change; a `PickerSheet` zone list on touch; both search
+with `searchTimeZones`, which reads abbreviations such as EST and IST, names
+such as Eastern, and cities without their accents) and the switch
 **Ask when this device is in another time zone**. The
 calendar view's phone Settings page has the same two rows in a **Time zone**
 group after Display. The value is the server's answer (`GET /time-zone` on the

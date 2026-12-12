@@ -18,6 +18,7 @@ import {
 } from 'solid-js';
 import { TimezoneListbox } from './TimezoneListbox';
 import { timezoneOptionsWithCurrent } from './timezone-options';
+import { prepareTimeZoneSearch, searchTimeZones } from './timezone-search';
 import type { TimezoneOption } from './types';
 
 function WithCombobox(props: {
@@ -77,20 +78,35 @@ export function TimezoneSelect(props: {
     optionsWithCurrent().find((option) => option.value === props.value) ?? null;
   const triggerLabel = () =>
     props.selectionLabel ?? selected()?.label ?? props.value.replace(/_/g, ' ');
-  const matches = (option: TimezoneOption, query: string) =>
-    option.label.toLowerCase().includes(query.trim().toLowerCase());
-  const hasMatches = () => {
-    const query = search();
-    if (!query.trim()) return optionsWithCurrent().length > 0;
-    return optionsWithCurrent().some((option) => matches(option, query));
-  };
+  const ranked = createMemo(() =>
+    searchTimeZones(optionsWithCurrent(), search(), { current: props.value })
+  );
+  const rankedValues = createMemo(
+    () => new Set(ranked().map((option) => option.value))
+  );
+  // Kobalte filters in the order it is given, so the best match leads the
+  // list and is the one the search highlights.
+  const orderedOptions = createMemo(() => {
+    if (!search().trim()) return optionsWithCurrent();
+    return [
+      ...ranked(),
+      ...optionsWithCurrent().filter(
+        (option) => !rankedValues().has(option.value)
+      ),
+    ];
+  });
+  const matches = (option: TimezoneOption) =>
+    !search().trim() || rankedValues().has(option.value);
+  createEffect(() => {
+    if (open()) prepareTimeZoneSearch();
+  });
 
   return (
     <Combobox<TimezoneOption>
       open={open() && !props.disabled}
       disabled={props.disabled}
       multiple={false}
-      options={optionsWithCurrent()}
+      options={orderedOptions()}
       value={selected()}
       disallowEmptySelection
       onChange={(option) => {
@@ -125,6 +141,8 @@ export function TimezoneSelect(props: {
               type="button"
               aria-label={props.label ?? t('common.timezone')}
               tabIndex={0}
+              onFocus={() => prepareTimeZoneSearch()}
+              onPointerDown={() => prepareTimeZoneSearch()}
               onKeyDown={(event: KeyboardEvent) => {
                 if (props.disabled) return;
                 if (!['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(event.key))
@@ -198,7 +216,7 @@ export function TimezoneSelect(props: {
               </div>
               <Dropdown.GroupFrame>
                 <Show
-                  when={hasMatches()}
+                  when={ranked().length > 0}
                   fallback={
                     <div class="px-2 py-3 text-center text-xs text-ink-muted">
                       {t('common.noMatchingTimezones', { query: search() })}
