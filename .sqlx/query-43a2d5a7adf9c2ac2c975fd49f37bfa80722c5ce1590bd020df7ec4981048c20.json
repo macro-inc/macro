@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT teammate.user_id AS \"user_id!\"\n            FROM team_user viewer\n            JOIN team_user teammate ON teammate.team_id = viewer.team_id\n            WHERE viewer.user_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "43a2d5a7adf9c2ac2c975fd49f37bfa80722c5ce1590bd020df7ec4981048c20"
+}

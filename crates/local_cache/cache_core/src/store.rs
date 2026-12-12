@@ -205,13 +205,14 @@ pub trait Storage: MaybeSend {
     /// Streams compact text matches from one indexed profile/bucket, without
     /// collecting the bucket or decoding normalized records. May return a
     /// superset of matches; must not omit matches or limit before ranking.
+    /// Answers how many stored rows it read, matching or not.
     fn visit_search_documents(
         &self,
         profile: SearchProfile,
         bucket: &str,
         query: &SearchQuery,
         visit: impl FnMut(SearchDocumentRef<'_>) + MaybeSend,
-    ) -> impl Future<Output = Result<(), Self::Error>> + MaybeSend;
+    ) -> impl Future<Output = Result<usize, Self::Error>> + MaybeSend;
 
     /// Streams normalized contact records after the existing text prefilter.
     /// Extra ranking/exclusion facts are evaluated before any result limit.
@@ -763,17 +764,21 @@ impl Storage for InMemoryStorage {
         bucket: &str,
         query: &SearchQuery,
         mut visit: impl FnMut(SearchDocumentRef<'_>) + MaybeSend,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<usize, Self::Error> {
         self.search_query_count.fetch_add(1, Ordering::Relaxed);
-        for document in self.search_documents.values().filter(|document| {
-            document.profile == profile
-                && document.bucket == bucket
-                && query.matches(&document.search_text)
-        }) {
-            self.search_rows_visited.fetch_add(1, Ordering::Relaxed);
-            visit(document.as_borrowed());
+        let mut read = 0;
+        for document in self
+            .search_documents
+            .values()
+            .filter(|document| document.profile == profile && document.bucket == bucket)
+        {
+            read += 1;
+            if query.matches(&document.search_text) {
+                self.search_rows_visited.fetch_add(1, Ordering::Relaxed);
+                visit(document.as_borrowed());
+            }
         }
-        Ok(())
+        Ok(read)
     }
 
     async fn visit_contact_records(

@@ -60,7 +60,8 @@ fn map_search_error(error: SearchError) -> ErrorResponse {
         }
         SearchError::Busy
         | SearchError::RateLimited { .. }
-        | SearchError::CorrespondentLookupTimedOut => {
+        | SearchError::CorrespondentLookupTimedOut
+        | SearchError::NameSearch(NameSearchError::TimedOut) => {
             ErrorResponse::owned(ErrorCode::SearchBusy, error.to_string())
         }
         SearchError::InternalAccessRequired

@@ -7,7 +7,7 @@ version = "0.1.0"
 [features]
 ai_tools = ["dep:schemars"]
 attachment = []
-list = ["dep:soup_types", "dep:entity_kind", "dep:frecency_core"]
+list = ["dep:soup_types", "dep:entity_kind", "dep:frecency_core", "dep:generic_email_domains"]
 entity_mutation = ["dep:entity_mutation_core", "dep:entity_kind"]
 schema = [
   "channel_sender/schema",
@@ -34,6 +34,7 @@ entity_access_core = {workspace = true}
 entity_kind = { workspace = true, optional = true }
 entity_mutation_core = { workspace = true, optional = true }
 frecency_core = { workspace = true, optional = true }
+generic_email_domains = { workspace = true, optional = true }
 id_newtype = { workspace = true }
 item_filters = { workspace = true }
 macro_event_broker_core = { workspace = true, default-features = false }

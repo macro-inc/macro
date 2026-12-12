@@ -47,21 +47,35 @@ it('reads recent channels and DMs from the cache projection', async () => {
       nextCursor: null,
     })
   );
+  // As the engine reads: a record lacking a selected field is left out, so
+  // the DM, synced before the server listed outside members, has none.
+  const outsideMembers = [
+    { name: 'Ana Customer', email: 'ana@copper.example', domain: null },
+  ];
   const readRecordsByKeys = vi.fn(async (args: ReadRecordsByKeysArgs) =>
-    args.keys.map((recordKey) => ({
-      recordKey,
-      record: {
-        __typename: 'GraphqlSoupChannel',
-        name: recordKey.endsWith('dm-1') ? null : 'General',
-        channelType: recordKey.endsWith('dm-1') ? 'direct_message' : 'public',
-        ownerId: 'owner-1',
-        createdAt: '2025-01-01T00:00:00.000Z',
-        updatedAt: '2025-01-02T00:00:00.000Z',
-        viewedAt: '2025-01-03T00:00:00.000Z',
-        interactedAt: null,
-        participants: [{ userId: 'user-1' }, { userId: 'user-2' }],
-      },
-    }))
+    args.fragmentName === 'GraphqlChannelOutsideMembers'
+      ? args.keys
+          .filter((recordKey) => recordKey.endsWith('channel-1'))
+          .map((recordKey) => ({
+            recordKey,
+            record: { __typename: 'GraphqlSoupChannel', outsideMembers },
+          }))
+      : args.keys.map((recordKey) => ({
+          recordKey,
+          record: {
+            __typename: 'GraphqlSoupChannel',
+            name: recordKey.endsWith('dm-1') ? null : 'General',
+            channelType: recordKey.endsWith('dm-1')
+              ? 'direct_message'
+              : 'public',
+            ownerId: 'owner-1',
+            createdAt: '2025-01-01T00:00:00.000Z',
+            updatedAt: '2025-01-02T00:00:00.000Z',
+            viewedAt: '2025-01-03T00:00:00.000Z',
+            interactedAt: null,
+            participants: [{ userId: 'user-1' }, { userId: 'user-2' }],
+          },
+        }))
   );
 
   const result = await readCachedGraphqlChannels(
@@ -91,6 +105,7 @@ it('reads recent channels and DMs from the cache projection', async () => {
       updatedAt: '2025-01-02T00:00:00.000Z',
       viewedAt: '2025-01-03T00:00:00.000Z',
       interactedAt: undefined,
+      outsideMembers,
     },
     {
       id: 'dm-1',
@@ -102,6 +117,7 @@ it('reads recent channels and DMs from the cache projection', async () => {
       updatedAt: '2025-01-02T00:00:00.000Z',
       viewedAt: '2025-01-03T00:00:00.000Z',
       interactedAt: undefined,
+      outsideMembers: undefined,
     },
   ]);
 });

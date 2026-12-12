@@ -163,6 +163,9 @@ export type SearchCachePage = {
   projectionVersion?: number;
   documents: SearchDocumentWire[];
   nextCursor: SearchCursor | null;
+  /** Stored documents the search read, matching or not: what its time grows
+   * with. Absent on older native binaries. */
+  scannedRows?: number;
 };
 
 /** The live-view row names a host with `liveQueryRows` shapes. */

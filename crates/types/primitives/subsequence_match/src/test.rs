@@ -28,6 +28,7 @@ fn both_matches_agree_with_the_shared_fixtures() {
         let [text, token, holds, subsequence] = line.split('\t').collect::<Vec<_>>()[..] else {
             panic!("bad fixture line {line:?}");
         };
+        let text = &text.replace("{tld}", &TOP_LEVEL_MARK.to_string());
         assert_eq!(holds_run(text, token), holds == "1", "{text:?} {token:?}");
         assert_eq!(
             run_score(text, token).is_some(),
@@ -40,4 +41,27 @@ fn both_matches_agree_with_the_shared_fixtures() {
             "{text:?} {token:?}"
         );
     }
+}
+
+#[test]
+fn a_domain_is_marked_before_its_last_label() {
+    assert_eq!(
+        mark_top_level_label("acme.com"),
+        format!("acme.{TOP_LEVEL_MARK}com")
+    );
+    assert_eq!(
+        mark_top_level_label("mail.acme.co.uk"),
+        format!("mail.acme.co.{TOP_LEVEL_MARK}uk")
+    );
+    assert_eq!(mark_top_level_label("localhost"), "localhost");
+}
+
+#[test]
+fn a_run_never_starts_in_a_marked_last_label() {
+    let text = format!("ana | acme.{TOP_LEVEL_MARK}com");
+    assert_eq!(run_score(&text, "acme"), Some(1.0));
+    assert_eq!(run_score(&text, "acme.com"), Some(1.0));
+    assert_eq!(run_score(&text, "me.com"), Some(0.9));
+    assert_eq!(run_score(&text, "com"), None);
+    assert_eq!(run_score(&text, "m"), Some(0.9));
 }

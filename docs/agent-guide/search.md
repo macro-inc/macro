@@ -480,20 +480,55 @@ applies the same rule to its local rows with `memberAddressMatch`
 `getMemberAddresses`: Quick Access, Cmd+K and phone name search, the Search
 view's and Chat sidebar's local matches (`createSearchState`'s `viewerId`), and
 `in:#ana@`, which offers her channels and writes `in:#<name>`. In the Search
-view a named channel whose name holds none of the typed words shows the address
-beside it (`search.memberAddress`, from `onlyMemberAddressMatch`, drawn by
-`EntityTitle`); a DM or a group named after its people doesn't.
+view and Cmd+K a named channel whose name holds none of the typed words shows
+the address beside it (`search.matchedMember`, from `onlyMemberAddressMatch`,
+through `shownMatchedMember` and drawn by `EntityTitle`; Cmd+K rows carry it as
+`EntityItem.matchedMember`); a DM or a group named after its people doesn't.
 `createSearchState` sets it on both lists it returns, `localFuzzyResults` and
 `serviceSearchResults`, because the Search view builds its rows from those and
 not from the merged `data`. Every wide channel row draws it in its own slot
 after the 10rem name column, with or without a latest message, so the
 addresses line up (`ChannelWideContent`); narrow rows keep it after the name. Phone
-Search lists Cmd+K's items, which leave it out as Cmd+K does. Local rows
+Search lists Cmd+K's items and shows it as Cmd+K does. Local rows
 match a quoted address in part, as they match names loosely, and leave out a
 channel by a minus address (`leavesOutRow`) on the Search view and in Cmd+K's
 search draft. The search field (`SearchbarInput`) passes `keepsAsText`
 to its mentions: `@ana` still opens the people menu, while a dot or a second
 `@` (`@example.com`) turns it back into text that searches.
+
+Every word, `@` or not, also finds a named channel through its outside members:
+at most 20 active members other than the viewer who are not agents, not on the
+viewer's team and not on the viewer's work domain (`channels_core::outside_members`).
+A member's name, their address's local part and their domain match; a generic
+domain (`gmail.com`) is left out and never the whole address. A word never starts
+in the domain's last label, so `com` finds no customer channel while `acme`,
+`acme.com` and a subdomain's `acme` do: the device writes `TOP_LEVEL_MARK`
+(subsequence_match, mirrored in `string.ts`) before that label and its run
+matchers start no word after it, and the SQL matches a word without a dot
+against the domain minus its last label. The server sends
+the list per viewer as `GraphqlSoupChannel.outsideMembers`, synced by the
+channel lane's `SoupBackfillSyncChannelsWithMembers` (an older client's
+`SoupBackfillSyncChannels` still runs instead: exactly one runs per pass), and
+`match_channel_names.sql` applies the same rule, under a 5 s `statement_timeout`.
+When it fires, unified search leaves channel names out of that page (done)
+rather than failing, and records `search.channel_names_outcome = timed_out` on
+`perform_unified_search`; the channel-only gRPC search answers search busy, and
+the agent's name search tool then answers without channels when it searched other
+types too (a search for channels alone still fails, so an empty answer never
+claims no channel has the name). The spans under it (`match_channel_names`, `search_channel_names`,
+`search_names`) record `outcome = timed_out` rather than an error. The device indexes it in the
+Quick Access projection (version 7, `outside_member_text` in cache_core), so
+Cmd+K's and phone's cache search find the channel (each `quick_access.search_page`
+span records `search.scanned_rows`, the rows the engine read, beside its
+duration); the browser reads it with a
+second by-key read (`GraphqlChannelOutsideMembers`), apart from the row's own
+fields, because a record synced before the field lacks it.
+`createFreshSearch`'s `getOutsideMembers` matches it in the in-memory matchers
+(Quick Access, the Search view's local rows), after every name match. The
+member a word found shows beside the name (`outsideMemberMatch`: the name when a
+word found the name, else the address), on rows with the list and, for a
+service row, from the pool's row or from its participants' addresses when no
+row has the list.
 
 For a nonempty query, **Search full text for “…”** appears above name results,
 including when there are no matches. It retains the query and category and stays

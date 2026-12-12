@@ -320,6 +320,9 @@ export function createProjectedList<T extends { id: string }>(options: {
               { signal: request.superseded.signal }
             );
             span.setAttr('search.result_count', result.documents.length);
+            if (result.scannedRows !== undefined) {
+              span.setAttr('search.scanned_rows', result.scannedRows);
+            }
             // A native engine older than `tokenMatch` ignores it and matches
             // the looser way; hold its rows to the list's own rule.
             return options.tokenMatch === 'unbrokenRun' && request.query

@@ -1,4 +1,24 @@
+import {
+  holdsTokenRun,
+  isCharacterSubsequence,
+  markTopLevelLabel,
+  queryTokens,
+} from './string';
+
 const MACRO_USER_PREFIX = 'macro|';
+const AGENT_DOMAIN_SUFFIX = '.invalid';
+
+/**
+ * A member a viewer would not know a channel by, as the server lists a
+ * channel's `outsideMembers` for that viewer: not on their team or their work
+ * domain. `domain` is the address's work domain, null for a free-mail one.
+ */
+export type OutsideMember = {
+  name: string | null;
+  email: string;
+  domain: string | null;
+};
+
 const QUOTES = /^["“”„]+|["“”„]+$/g;
 
 /**
@@ -103,4 +123,77 @@ export function leavesOutMemberAddress(
  */
 export function typesAnAddress(term: string): boolean {
   return term.includes('.') || term.includes('@');
+}
+
+const holdsWord = (text: string, word: string, unbrokenRuns: boolean) =>
+  unbrokenRuns ? holdsTokenRun(text, word) : isCharacterSubsequence(word, text);
+
+/**
+ * What to show for the outside member through which `query` finds a channel
+ * named `name`, as the cache's search and the server's channel name search
+ * match one: every word is in the name or in some member's name, address
+ * local part or work domain, and at least one is in a member's alone. The
+ * member is shown by name when that word is in their name, otherwise by
+ * address. `undefined` when the name holds every word, or the query doesn't
+ * find the channel. Words match as the list matches them: as unbroken runs,
+ * or with their letters in order.
+ */
+export function outsideMemberMatch(
+  name: string,
+  members: readonly OutsideMember[],
+  query: string,
+  { unbrokenRuns }: { unbrokenRuns: boolean }
+): string | undefined {
+  if (members.length === 0) return undefined;
+  const lowerName = name.toLowerCase();
+  let shown: string | undefined;
+  for (const word of queryTokens(query)) {
+    if (holdsWord(lowerName, word, unbrokenRuns)) continue;
+    let found: string | undefined;
+    for (const member of members) {
+      const memberName = member.name?.toLowerCase();
+      if (memberName && holdsWord(memberName, word, unbrokenRuns)) {
+        found = member.name ?? undefined;
+        break;
+      }
+      const email = member.email.toLowerCase();
+      const at = email.indexOf('@');
+      const localPart = at < 0 ? email : email.slice(0, at);
+      if (
+        holdsWord(localPart, word, unbrokenRuns) ||
+        (member.domain != null &&
+          holdsWord(
+            markTopLevelLabel(member.domain.toLowerCase()),
+            word,
+            unbrokenRuns
+          ))
+      ) {
+        found = member.email;
+        break;
+      }
+    }
+    if (found === undefined) return undefined;
+    shown ??= found;
+  }
+  return shown;
+}
+
+/**
+ * Outside members worked out from a channel's participant ids, for a row
+ * whose record predates the server's list: Macro users other than the viewer
+ * and off the viewer's domain, agents left out, without names. Teammates and
+ * free-mail domains aren't known here, so this only shows which member a
+ * found row matched; it never finds a row.
+ */
+export function participantOutsideMembers(
+  participantIds: readonly (string | null)[] | undefined,
+  viewerId: string | undefined
+): OutsideMember[] {
+  const viewerDomain = viewerId?.slice(viewerId.lastIndexOf('@') + 1);
+  return otherMemberAddresses(participantIds, viewerId).flatMap((email) => {
+    const domain = email.slice(email.lastIndexOf('@') + 1);
+    if (domain.endsWith(AGENT_DOMAIN_SUFFIX)) return [];
+    if (viewerDomain && domain === viewerDomain.toLowerCase()) return [];
+    return [{ name: null, email, domain }];
+  });
 }

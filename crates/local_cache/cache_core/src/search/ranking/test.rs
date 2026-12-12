@@ -87,7 +87,7 @@ fn bounded_heap_matches_full_sort_for_text_browse_unicode_ties_and_dm_boost() {
                     ranker.push(document.as_borrowed());
                     assert!(ranker.best.len() <= limit + 1);
                 }
-                let actual = ranker.finish();
+                let actual = ranker.finish(0);
                 assert_eq!(
                     actual.documents, expected,
                     "query={query:?}, limit={limit}, backwards={backwards}"

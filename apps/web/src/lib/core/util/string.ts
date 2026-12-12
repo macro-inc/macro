@@ -118,7 +118,7 @@ export function isCharacterSubsequence(token: string, text: string) {
 
 /** Split as the cache's `SearchQuery` splits: at Unicode white space and
  * commas. */
-const queryTokens = (query: string) =>
+export const queryTokens = (query: string) =>
   query
     .toLowerCase()
     .split(/[\p{White_Space},]+/u)
@@ -214,9 +214,74 @@ function runLetters(token: string) {
   return checkedTokenLetters;
 }
 
+/** Written before a domain's last label in search text: a typed word never
+ * starts in that label, so `com` doesn't match every `.com` address, while
+ * `acme` and `acme.com` still do. `TOP_LEVEL_MARK` in the subsequence_match
+ * crate is the same character. */
+export const TOP_LEVEL_MARK = '\u2060';
+
+/** `domain` with `TOP_LEVEL_MARK` before its last label, unchanged when it has
+ * a single label. Mirrors `mark_top_level_label`. */
+export function markTopLevelLabel(domain: string) {
+  const dot = domain.lastIndexOf('.');
+  if (dot < 0) return domain;
+  return `${domain.slice(0, dot + 1)}${TOP_LEVEL_MARK}${domain.slice(dot + 1)}`;
+}
+
+/** Whether UTF-16 offset `at` falls inside a marked last label: a mark comes
+ * after the word's start and before `at`. */
+function inTopLevelLabel(text: string, at: number) {
+  for (let index = at - 1; index >= 0; index -= 1) {
+    const character = text[index];
+    if (character === TOP_LEVEL_MARK) return true;
+    if (/\s/.test(character)) return false;
+  }
+  return false;
+}
+
+/** Whether `token` runs across a mark: its part through one of its dots ends
+ * just before a mark, and the rest follows the mark. */
+function runsAcrossTopLevelMark(text: string, token: string) {
+  if (!token.includes('.')) return false;
+  for (
+    let mark = text.indexOf(TOP_LEVEL_MARK);
+    mark >= 0;
+    mark = text.indexOf(TOP_LEVEL_MARK, mark + 1)
+  ) {
+    for (
+      let dot = token.indexOf('.');
+      dot >= 0;
+      dot = token.indexOf('.', dot + 1)
+    ) {
+      const head = token.slice(0, dot + 1);
+      const rest = token.slice(dot + 1);
+      if (
+        text.slice(0, mark).endsWith(head) &&
+        text.startsWith(rest, mark + TOP_LEVEL_MARK.length)
+      )
+        return true;
+    }
+  }
+  return false;
+}
+
+/** Whether `token` occurs in `text` where a run may start: anywhere but inside
+ * a marked last label, or across the mark for a token holding a dot. */
+function occursAsRun(text: string, token: string) {
+  for (
+    let start = text.indexOf(token);
+    start >= 0;
+    start = text.indexOf(token, start + 1)
+  ) {
+    if (!inTopLevelLabel(text, start)) return true;
+  }
+  return runsAcrossTopLevelMark(text, token);
+}
+
 /** Whether `token`, letters and digits only, is the start of `text`'s words
  * from some word on, joined without their separators. Only word starts
- * holding the token's first character are walked. */
+ * holding the token's first character are walked; a marked last label starts
+ * none. */
 function runsAcrossWords(text: string, token: string) {
   const letters = runLetters(token);
   if (!letters) return false;
@@ -226,8 +291,10 @@ function runsAcrossWords(text: string, token: string) {
     start >= 0;
     start = text.indexOf(first, start + 1)
   ) {
+    const before = start === 0 ? undefined : codePointBefore(text, start);
     const startsWord =
-      start === 0 || !isAlphanumeric(codePointBefore(text, start));
+      before === undefined ||
+      (!isAlphanumeric(before) && before !== TOP_LEVEL_MARK.codePointAt(0));
     if (startsWord && runsFrom(text, start, letters)) return true;
   }
   return false;
@@ -238,7 +305,7 @@ function runsAcrossWords(text: string, token: string) {
  * separators skipped (`userzero` in "user zero"). Letters spread out
  * otherwise don't count. Mirrors `holds_run` in the subsequence_match crate. */
 export function holdsTokenRun(text: string, token: string) {
-  return text.includes(token) || runsAcrossWords(text, token);
+  return occursAsRun(text, token) || runsAcrossWords(text, token);
 }
 
 /** Whether every query token appears in `text` as an unbroken run

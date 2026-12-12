@@ -91,6 +91,12 @@ pub trait ChannelListUserRepo: Send + Sync + 'static {
         &self,
         names: HashSet<MacroUserIdStr<'_>>,
     ) -> impl Future<Output = Result<Vec<UserName>, rootcause::Report>> + Send;
+
+    /// Everyone on a team `user` belongs to, `user` included.
+    fn get_teammate_ids(
+        &self,
+        user: MacroUserIdStr<'_>,
+    ) -> impl Future<Output = Result<HashSet<MacroUserIdStr<'static>>, rootcause::Report>> + Send;
 }
 
 /// Service for legacy channel list APIs.

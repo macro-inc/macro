@@ -43,7 +43,8 @@ pub enum SoupItem<T = ()> {
     /// Email thread item.
     EmailThread(SoupEnrichedEmailThreadPreview<T>),
     /// Channel item.
-    Channel(SoupChannel),
+    // Boxed: it is the largest variant by far.
+    Channel(Box<SoupChannel>),
     /// Channel thread item.
     ChannelThread(SoupChannelThread),
     /// Call record item.

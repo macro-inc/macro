@@ -23,12 +23,13 @@ fn sample_channel(is_participant: bool) -> SoupChannel {
         latest_message: LatestMessage::default(),
         viewed_at: None,
         interacted_at: None,
+        outside_members: Vec::new(),
     }
 }
 
 #[test]
 fn soup_channel_serializes_is_participant_at_the_item_top_level() {
-    let item = SoupItem::<()>::Channel(sample_channel(false));
+    let item = SoupItem::<()>::Channel(Box::new(sample_channel(false)));
 
     let json = serde_json::to_value(&item).unwrap();
 

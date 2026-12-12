@@ -124,6 +124,44 @@ describe('local Quick Access search', () => {
     expect(loosely).toContain('acme');
   });
 
+  it('finds a channel through an outside member after every name match, and keeps it while the next search loads', () => {
+    const support = channel('support', 'channel', 'Support x north');
+    if (support.data.type !== 'channel') throw new Error('a channel row');
+    const withCustomer: EntityItem = {
+      ...support,
+      data: {
+        ...support.data,
+        outsideMembers: [
+          {
+            name: 'Ana Customer',
+            email: 'ana@copper.example',
+            domain: 'copper.example',
+          },
+        ],
+      },
+    };
+    const named = channel('named', 'channel', 'Copper launch');
+    const items = [withCustomer, named];
+    const strict = { unbrokenTermsOnly: true };
+
+    expect(
+      searchQuickAccessItems(items, 'copper', undefined, strict).map(
+        (item) => item.id
+      )
+    ).toEqual(['named', 'support']);
+    expect(
+      filterQuickAccessItems(items, 'customer', undefined, strict).map(
+        (item) => item.id
+      )
+    ).toEqual(['support']);
+    expect(
+      filterQuickAccessItems(items, 'acr', undefined, strict).map(
+        (item) => item.id
+      )
+    ).toEqual([]);
+    expect(filterQuickAccessItems([support], 'customer')).toEqual([]);
+  });
+
   it('finds channels and DMs by names typed in any order', () => {
     const items = [
       channel('group', 'channel', 'Avery Morgan, Blair Chen'),

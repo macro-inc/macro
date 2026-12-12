@@ -41,6 +41,9 @@ pub mod mention_events;
 pub mod message_delivery;
 /// Domain models for channel messages.
 pub mod models;
+/// The members a viewer would not know a channel by, for search.
+#[cfg(feature = "list")]
+pub mod outside_members;
 /// Port traits for channel messages.
 pub mod ports;
 /// Authorization and grants for entities referenced by channel messages.

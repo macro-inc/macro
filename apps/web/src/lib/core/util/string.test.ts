@@ -5,7 +5,9 @@ import {
   holdsTokenRun,
   isCharacterSubsequence,
   isEmojiOnly,
+  markTopLevelLabel,
   matchesTokenRuns,
+  TOP_LEVEL_MARK,
 } from './string';
 
 describe('formatOrdinal', () => {
@@ -88,7 +90,8 @@ describe('isEmojiOnly', () => {
 describe('token matches', () => {
   it('agree with the native fixtures in both modes', () => {
     for (const line of runFixtures.trimEnd().split('\n').slice(1)) {
-      const [text, token, holds, subsequence] = line.split('\t');
+      const [fixture, token, holds, subsequence] = line.split('\t');
+      const text = fixture.replaceAll('{tld}', TOP_LEVEL_MARK);
       expect(holdsTokenRun(text, token), `${text} / ${token}`).toBe(
         holds === '1'
       );
@@ -113,5 +116,15 @@ describe('matchesTokenRuns', () => {
     ['Weekly plan', 'weekly\uFEFFplan', false],
   ])('%s for %s is %s', (text, query, matches) => {
     expect(matchesTokenRuns(text, query)).toBe(matches);
+  });
+});
+
+describe('markTopLevelLabel', () => {
+  it('marks a domain before its last label, as the cache projection does', () => {
+    expect(markTopLevelLabel('acme.com')).toBe(`acme.${TOP_LEVEL_MARK}com`);
+    expect(markTopLevelLabel('mail.acme.co.uk')).toBe(
+      `mail.acme.co.${TOP_LEVEL_MARK}uk`
+    );
+    expect(markTopLevelLabel('localhost')).toBe('localhost');
   });
 });

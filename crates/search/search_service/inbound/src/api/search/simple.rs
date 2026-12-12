@@ -179,7 +179,8 @@ impl IntoResponse for SearchError {
             | SearchError::NoChannelIds => StatusCode::BAD_REQUEST,
             SearchError::NameSearch(NameSearchError::IncompatibleCursor) => StatusCode::BAD_REQUEST,
             SearchError::Busy | SearchError::RateLimited { .. } => StatusCode::TOO_MANY_REQUESTS,
-            SearchError::CorrespondentLookupTimedOut => StatusCode::GATEWAY_TIMEOUT,
+            SearchError::CorrespondentLookupTimedOut
+            | SearchError::NameSearch(NameSearchError::TimedOut) => StatusCode::GATEWAY_TIMEOUT,
             SearchError::Search(_) | SearchError::NameSearch(_) | SearchError::InternalError(_) => {
                 StatusCode::INTERNAL_SERVER_ERROR
             }

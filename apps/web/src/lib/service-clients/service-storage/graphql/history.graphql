@@ -116,6 +116,17 @@ fragment GraphqlProjectQuickAccessName on GraphqlSoupProject {
 	viewedAt
 }
 
+# Read apart from GraphqlChannelQuickAccessFields: a record synced before the
+# server sent this field lacks it, and a read selecting it would drop the row.
+fragment GraphqlChannelOutsideMembers on GraphqlSoupChannel {
+	__typename
+	outsideMembers {
+		name
+		email
+		domain
+	}
+}
+
 fragment GraphqlChannelQuickAccessFields on GraphqlSoupChannel {
 	__typename
 	name

@@ -1,6 +1,6 @@
 //! Tests for channel name search.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::{Pool, Postgres};
@@ -868,4 +868,161 @@ async fn the_search_span_leaves_out_the_user_id() {
     );
     assert!(!span.contains_key("user_id"), "{span:?}");
     assert!(span.values().all(|value| !value.contains('@')), "{span:?}");
+}
+
+/// The error Postgres answers a statement it cancelled for running past its
+/// `statement_timeout`.
+async fn cancelled_statement(pool: &Pool<Postgres>) -> sqlx::Error {
+    let mut transaction = pool.begin().await.unwrap();
+    sqlx::raw_sql("SET LOCAL statement_timeout = '1ms'")
+        .execute(&mut *transaction)
+        .await
+        .unwrap();
+    sqlx::raw_sql("SELECT pg_sleep(1)")
+        .execute(&mut *transaction)
+        .await
+        .unwrap_err()
+}
+
+/// A database error that is not a timeout.
+async fn division_by_zero(pool: &Pool<Postgres>) -> sqlx::Error {
+    sqlx::raw_sql("SELECT 1 / 0")
+        .execute(pool)
+        .await
+        .unwrap_err()
+}
+
+/// A statement Postgres cancels for running past its timeout is a timed-out
+/// search, which unified search leaves out instead of failing on; any other
+/// database error stays one.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_cancelled_statement_is_a_timed_out_search(pool: Pool<Postgres>) {
+    assert!(matches!(
+        crate::database_error(cancelled_statement(&pool).await),
+        NameSearchError::TimedOut
+    ));
+    assert!(matches!(
+        crate::database_error(division_by_zero(&pool).await),
+        NameSearchError::DatabaseError(_)
+    ));
+}
+
+/// Channel names whose name match answers one given error.
+struct MatchFails(std::sync::Mutex<Option<sqlx::Error>>);
+
+impl ChannelNames for MatchFails {
+    type Err = sqlx::Error;
+
+    fn batch_resolve_channel_names<'a>(
+        &'a self,
+        _: &'a [Uuid],
+        _: MacroUserIdStr<'a>,
+    ) -> channels_core::channel_names::ChannelNamesFuture<'a, HashMap<Uuid, String>, sqlx::Error>
+    {
+        unreachable!("no channel matched, so no name is resolved")
+    }
+
+    fn resolve_channel_name_for_viewers<'a>(
+        &'a self,
+        _: Uuid,
+        _: &'a [MacroUserIdStr<'a>],
+    ) -> channels_core::channel_names::ChannelNamesFuture<
+        'a,
+        HashMap<MacroUserIdStr<'static>, String>,
+        sqlx::Error,
+    > {
+        unreachable!("a name search resolves no single channel")
+    }
+
+    fn match_channel_names<'a>(
+        &'a self,
+        _: channels_core::channel_names::ChannelNameSearch<'a>,
+    ) -> channels_core::channel_names::ChannelNamesFuture<
+        'a,
+        Vec<channels_core::channel_names::ChannelNameMatch>,
+        sqlx::Error,
+    > {
+        let error = self.0.lock().unwrap().take().expect("one name match");
+        Box::pin(async move { Err(error) })
+    }
+}
+
+/// The `outcome` the `search_channel_names` span records, and every error
+/// logged while it runs.
+#[derive(Clone, Default)]
+struct OutcomeAndErrors(std::sync::Arc<std::sync::Mutex<(Option<String>, usize)>>);
+
+impl<S: tracing::Subscriber + for<'l> tracing_subscriber::registry::LookupSpan<'l>>
+    tracing_subscriber::Layer<S> for OutcomeAndErrors
+{
+    fn on_record(
+        &self,
+        id: &tracing::span::Id,
+        values: &tracing::span::Record<'_>,
+        ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        if ctx
+            .span(id)
+            .is_some_and(|span| span.name() == "search_channel_names")
+        {
+            let mut recorded = std::collections::BTreeMap::new();
+            values.record(&mut FieldValues(&mut recorded));
+            if let Some(outcome) = recorded.remove("outcome") {
+                self.0.lock().unwrap().0 = Some(outcome.trim_matches('"').to_string());
+            }
+        }
+    }
+
+    fn on_event(&self, event: &tracing::Event<'_>, _: tracing_subscriber::layer::Context<'_, S>) {
+        if *event.metadata().level() == tracing::Level::ERROR {
+            self.0.lock().unwrap().1 += 1;
+        }
+    }
+}
+
+/// A search that runs out of time is an outcome unified search handles: the
+/// span records it, and nothing is logged as an error, so error rates don't
+/// count it. Any other failure is still logged as one.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_timed_out_search_is_an_outcome_not_an_error(pool: Pool<Postgres>) {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let user_id = user(VIEWER);
+    for (error, expected, outcome, errors) in [
+        (
+            cancelled_statement(&pool).await,
+            "timed out",
+            "timed_out",
+            0,
+        ),
+        (division_by_zero(&pool).await, "failed", "failed", 1),
+    ] {
+        let capture = OutcomeAndErrors::default();
+        let _guard =
+            tracing::subscriber::set_default(tracing_subscriber::registry().with(capture.clone()));
+        // A second live dispatcher keeps another test's thread from caching
+        // this callsite as never enabled.
+        let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+        tracing::callsite::rebuild_interest_cache();
+
+        let result = search_channel_names(
+            &MatchFails(std::sync::Mutex::new(Some(error))),
+            &user_id,
+            ChannelNameSearchScope::default(),
+            "ana".to_string(),
+            false,
+            10,
+            None,
+        )
+        .await;
+
+        assert_eq!(
+            matches!(result, Err(NameSearchError::TimedOut)),
+            expected == "timed out",
+            "{result:?}"
+        );
+        let (recorded, logged) = capture.0.lock().unwrap().clone();
+        assert_eq!(recorded.as_deref(), Some(outcome));
+        assert_eq!(logged, errors, "errors logged when the search {expected}");
+    }
 }

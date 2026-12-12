@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            COALESCE(sum(idx_scan) FILTER (WHERE relid = 'comms_channels'::regclass), 0)::bigint AS \"channels!\",\n            COALESCE(sum(idx_scan) FILTER (WHERE relid = 'comms_channel_participants'::regclass), 0)::bigint AS \"members!\",\n            COALESCE(sum(idx_scan) FILTER (WHERE relid = 'macro_user_info'::regclass), 0)::bigint AS \"names!\"\n        FROM pg_stat_xact_user_tables\n        WHERE relid IN (\n            'comms_channels'::regclass,\n            'comms_channel_participants'::regclass,\n            'macro_user_info'::regclass\n        )\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channels!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "members!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "names!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "45b0100ecfc2d223e7d97055d8390ceb7b03a5045e8c5381e8de1204bf107e21"
+}

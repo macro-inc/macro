@@ -107,7 +107,7 @@ impl Storage for CommittingStorage {
         bucket: &str,
         query: &SearchQuery,
         visit: impl FnMut(SearchDocumentRef<'_>) + Send,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<usize, Self::Error> {
         self.inner
             .visit_search_documents(profile, bucket, query, visit)
             .await

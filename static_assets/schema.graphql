@@ -10916,6 +10916,12 @@ type GraphqlSoupChannel implements GraphqlSoupEntity {
 	"""
 	agentDm: GraphqlSoupChannelAgentDm
 	"""
+	Up to 20 active members outside the viewer's team and work domain, so
+	search finds a channel by the people it was made with. Empty unless
+	the channel has a name and the viewer is a member.
+	"""
+	outsideMembers: [GraphqlSoupChannelOutsideMember!]!
+	"""
 	The created timestamp in RFC 3339 format.
 	"""
 	createdAt: String!
@@ -11169,6 +11175,26 @@ type GraphqlSoupChannelMessagePreview {
 	The mentions.
 	"""
 	mentions: [String!]!
+}
+
+"""
+A person outside the viewer's team and work domain who belongs to the
+channel, as channel name search reads them. Embedded, with no `id`.
+"""
+type GraphqlSoupChannelOutsideMember {
+	"""
+	Display name, when the person has one.
+	"""
+	name: String
+	"""
+	Address, lowercased.
+	"""
+	email: String!
+	"""
+	The address's work domain; null for a free-mail or other generic
+	domain.
+	"""
+	domain: String
 }
 
 """

@@ -6,13 +6,14 @@ mod test;
 use crate::agent_dm::AgentDmProfile;
 use crate::models::{
     ChannelListItem, ChannelMessage, ChannelParticipant, ChannelWithLatest,
-    ChannelWithParticipants, CountedReaction, LatestMessage, MessageAttachment,
+    ChannelWithParticipants, CountedReaction, LatestMessage, MessageAttachment, OutsideMember,
     RecentChannelMessage, ThreadInfo, ThreadReply, ThreadReplyRow, TopLevelMessageRow,
 };
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use soup_types::comms::{
-    self as soup, OrganizationId, SoupAgentDmProfile, SoupChannel, SoupChannelThread,
-    SoupCountedReaction, SoupMessageAttachment, SoupMessageSender, SoupThreadInfo, SoupThreadReply,
+    self as soup, OrganizationId, SoupAgentDmProfile, SoupChannel, SoupChannelOutsideMember,
+    SoupChannelThread, SoupCountedReaction, SoupMessageAttachment, SoupMessageSender,
+    SoupThreadInfo, SoupThreadReply,
 };
 
 impl From<ChannelListItem> for soup::Channel {
@@ -100,6 +101,21 @@ impl From<ChannelWithLatest> for SoupChannel {
             latest_message: channel.latest_message.into(),
             viewed_at: channel.viewed_at,
             interacted_at: channel.interacted_at,
+            outside_members: channel
+                .outside_members
+                .into_iter()
+                .map(Into::into)
+                .collect(),
+        }
+    }
+}
+
+impl From<OutsideMember> for SoupChannelOutsideMember {
+    fn from(member: OutsideMember) -> Self {
+        Self {
+            name: member.name,
+            email: member.email,
+            work_domain: member.work_domain,
         }
     }
 }

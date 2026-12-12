@@ -1,7 +1,9 @@
 import { createFreshSearch } from '@core/util/freshSort';
 import {
   memberAddressMatch,
+  type OutsideMember,
   otherMemberAddresses,
+  outsideMemberMatch,
 } from '@core/util/member-address-match';
 import { matchesTokenRuns, matchesTokenSubsequences } from '@core/util/string';
 import type { EntityItem, QuickAccessItem } from './types';
@@ -16,6 +18,15 @@ export function quickAccessMemberAddresses(
 ): string[] {
   if (item.kind !== 'entity' || item.data.type !== 'channel') return [];
   return otherMemberAddresses(item.data.participantIds, viewerId);
+}
+
+/** A channel row's outside members, on rows read from a cache record that
+ * has them. */
+export function quickAccessOutsideMembers(
+  item: QuickAccessItem
+): readonly OutsideMember[] | undefined {
+  if (item.kind !== 'entity' || item.data.type !== 'channel') return undefined;
+  return item.data.outsideMembers;
 }
 
 export type QuickAccessMatch = {
@@ -37,6 +48,7 @@ const quickAccessSearch = (
     isChannelItem,
     getTimestamp: (item) => item.timestamps,
     getMemberAddresses: (item) => quickAccessMemberAddresses(item, viewerId),
+    getOutsideMembers: quickAccessOutsideMembers,
   });
 
 /** Filter a pending cache search without replacing its established ranking.
@@ -44,7 +56,8 @@ const quickAccessSearch = (
  * an ordered subsequence, or with `unbrokenTermsOnly` as an unbroken run;
  * uFuzzy's stricter matching would drop cached hits only to restore them on
  * completion. A channel row a query word holding `@` finds by another member's
- * address stays too. */
+ * address stays too, and so does one the cache found through an outside
+ * member. */
 export function filterQuickAccessItems(
   items: QuickAccessItem[],
   query: string,
@@ -56,21 +69,31 @@ export function filterQuickAccessItems(
   const matchesName = unbrokenTermsOnly
     ? matchesTokenRuns
     : matchesTokenSubsequences;
-  return items.filter(
-    (item) =>
-      matchesName(item.searchText, query) ||
-      (namesAnAddress &&
-        isChannelItem(item) &&
-        memberAddressMatch(
-          item.searchText,
-          quickAccessMemberAddresses(item, viewerId),
-          query
-        ) !== undefined)
-  );
+  return items.filter((item) => {
+    if (matchesName(item.searchText, query)) return true;
+    if (!isChannelItem(item)) return false;
+    if (
+      namesAnAddress &&
+      memberAddressMatch(
+        item.searchText,
+        quickAccessMemberAddresses(item, viewerId),
+        query
+      ) !== undefined
+    )
+      return true;
+    const members = quickAccessOutsideMembers(item);
+    return (
+      !!members &&
+      outsideMemberMatch(item.searchText, members, query, {
+        unbrokenRuns: unbrokenTermsOnly,
+      }) !== undefined
+    );
+  });
 }
 
 /** Fuzzy-ranks entity candidates using the existing mentions semantics, and
- * finds channels by another member's address for a word holding `@`. */
+ * finds channels by another member's address for a word holding `@`, and
+ * through an outside member after every name match. */
 export function searchQuickAccessItems(
   items: QuickAccessItem[],
   query: string,

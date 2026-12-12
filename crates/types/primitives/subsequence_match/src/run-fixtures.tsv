@@ -26,3 +26,15 @@ acme renewal	acme	1	1
 محمّد علي	محمدعلي	1	1
 שָׁלוֹם עֲלֵיכֶם	שלום	1	1
 مكتب حمد	محمد	0	1
+ana | acme.{tld}com	acme	1	1
+ana | acme.{tld}com	acme.com	1	1
+ana | acme.{tld}com	me.com	1	1
+ana | acme.{tld}com	acmecom	1	1
+ana | acme.{tld}com	com	0	1
+ana | acme.{tld}com	co	0	1
+ana | mail.acme.{tld}com	acme	1	1
+ana | mail.acme.{tld}com	mail.acme.com	1	1
+welcome | acme.{tld}com	com	1	1
+acme.{tld}com | comet	com	1	1
+acme.{tld}com | north.{tld}net	net	0	1
+acme.{tld}com | north.{tld}net	north.net	1	1

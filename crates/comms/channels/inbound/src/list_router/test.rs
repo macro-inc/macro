@@ -245,6 +245,7 @@ fn list_channel(id: Uuid, updated_at_seconds: i64) -> ChannelWithLatest {
         viewed_at: None,
         interacted_at: None,
         frecency_score: None,
+        outside_members: Vec::new(),
     }
 }
 

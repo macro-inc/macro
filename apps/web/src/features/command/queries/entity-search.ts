@@ -1,4 +1,5 @@
 import { SERVICE_SEARCH_DEBOUNCE_MS } from '@app/features/soup/search/service-debounce';
+import { shownMatchedMember } from '@app/features/soup/search/utils';
 import {
   type Bucket,
   type QuickAccessItem,
@@ -26,7 +27,11 @@ import {
   rankCommandSearchItems,
 } from '../rank-command-search-items';
 import type { CategoryFilter } from '../types';
-import type { CommandContactSource, CommandMenuItem } from '../useCommandItems';
+import {
+  type CommandContactSource,
+  type CommandMenuItem,
+  isEntityItem,
+} from '../useCommandItems';
 
 /**
  * How long a typed search waits for the local cache before the search service
@@ -128,6 +133,46 @@ export function pendingServiceItems(
     : filterQuickAccessItems(rows, text, undefined, {
         unbrokenTermsOnly: true,
       });
+}
+
+/** The rows `withMatchedMembers` annotated, by the row they came from. */
+export type ShownMembers = WeakMap<
+  EntityItem,
+  { member: string; item: EntityItem }
+>;
+
+/** Cmd+K's rows, each channel row a typed search found through another
+ * member carrying that member (`matchedMember`) to show beside its name. A
+ * row keeps its object in `shown` while its member stays, so it isn't
+ * redrawn on every keystroke. */
+export function withMatchedMembers<T extends CommandMenuItem>(
+  items: T[],
+  query: string,
+  viewerId: string | undefined,
+  shown: ShownMembers
+): T[] {
+  if (!query.trim()) return items;
+  let annotatedAny = false;
+  const annotated = items.map((item): T => {
+    if (!isEntityItem(item) || item.data.type !== 'channel') return item;
+    const member = shownMatchedMember(
+      item.data,
+      {
+        participantIds: item.data.participantIds,
+        outsideMembers: item.data.outsideMembers,
+      },
+      viewerId,
+      query
+    );
+    if (!member) return item;
+    annotatedAny = true;
+    const kept = shown.get(item);
+    if (kept?.member === member) return kept.item as T;
+    const next: T = { ...item, matchedMember: member };
+    shown.set(item, { member, item: next as EntityItem });
+    return next;
+  });
+  return annotatedAny ? annotated : items;
 }
 
 /** The buckets a category's name search lists, with `alsoList` beyond them. */
@@ -349,6 +394,7 @@ export function useEntitySearch(
       : discovered;
   };
 
+  const shownMembers: ShownMembers = new WeakMap();
   const team = useTeamMembers(searchActive);
   const teammateIds = createMemo(
     () => new Set(team.users().map((user) => user.id)),
@@ -364,13 +410,19 @@ export function useEntitySearch(
         teammateIds: teammateIds(),
         viewerId: people.viewerId(),
       });
-    return rankCommandSearchItems(items, queryText, {
-      preserveAdditionalEntityMatches:
-        quickAccess.usesRecordSelection() || quickAccess.usesSearchProjection(),
-      preservedIds: contactItemIds(),
-      teammateIds: teammateIds(),
-      viewerId: people.viewerId(),
-    });
+    return withMatchedMembers(
+      rankCommandSearchItems(items, queryText, {
+        preserveAdditionalEntityMatches:
+          quickAccess.usesRecordSelection() ||
+          quickAccess.usesSearchProjection(),
+        preservedIds: contactItemIds(),
+        teammateIds: teammateIds(),
+        viewerId: people.viewerId(),
+      }),
+      queryText,
+      people.viewerId(),
+      shownMembers
+    );
   };
 
   return {

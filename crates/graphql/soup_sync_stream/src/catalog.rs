@@ -82,6 +82,9 @@ pub(crate) enum LaneSpec {
 pub(crate) struct SoupLaneSpec {
     pub(crate) id: &'static str,
     pub(crate) query: &'static LaneQuery,
+    /// What the lane runs for a client that sends no document for `query`:
+    /// the operation builds before `query` existed send instead.
+    pub(crate) older_query: Option<&'static LaneQuery>,
     /// The first page's `initial` input of a pass started at the given time.
     pub(crate) input: fn(DateTime<Utc>) -> LaneInput,
     pub(crate) kind: SoupLaneKind,
@@ -197,6 +200,10 @@ impl LaneQuery {
 }
 
 const CHANNELS_QUERY: LaneQuery = LaneQuery::new("SoupBackfillSyncChannels").complete_rows();
+/// The channel list with each channel's outside members, which channel name
+/// search reads.
+const CHANNELS_WITH_MEMBERS_QUERY: LaneQuery =
+    LaneQuery::new("SoupBackfillSyncChannelsWithMembers").complete_rows();
 /// Task and document rows with only what lists render, filter, sort and
 /// group by ("Minimal fields").
 const MINIMAL_ROWS_QUERY: LaneQuery = LaneQuery::new("SoupBackfillSyncMinimalRows").complete_rows();
@@ -214,6 +221,7 @@ pub(crate) const CALENDAR_QUERY: LaneQuery = LaneQuery::new("CalendarOccurrences
 /// Every query a lane runs.
 pub const LANE_QUERIES: &[&LaneQuery] = &[
     &CHANNELS_QUERY,
+    &CHANNELS_WITH_MEMBERS_QUERY,
     &MINIMAL_ROWS_QUERY,
     &SOUP_BACKFILL_QUERY,
     &SOUP_MAIL_BACKFILL_QUERY,
@@ -250,6 +258,7 @@ fn soup_hydrate(
         id,
         query,
         input,
+        older_query: None,
         kind: SoupLaneKind::Hydrate,
         max_items: None,
         budget: PageBudget::Operation,
@@ -284,7 +293,8 @@ fn first_pass() -> Vec<LaneSpec> {
         // are not a lane: the app's contact directory backfill keeps them.
         LaneSpec::Soup(SoupLaneSpec {
             kind: SoupLaneKind::HydrateWhole,
-            ..soup_hydrate(CHANNELS, &CHANNELS_QUERY, |_| channels_input())
+            older_query: Some(&CHANNELS_QUERY),
+            ..soup_hydrate(CHANNELS, &CHANNELS_WITH_MEMBERS_QUERY, |_| channels_input())
         }),
         // Project chips answer from these records once the lane completed.
         hydrate_lane(TASK_PROJECTS, &SOUP_BACKFILL_QUERY, |_| {

@@ -537,7 +537,7 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
     seed_plan_data(&pool).await?;
     let mut connection = pool.acquire().await?;
     sqlx::raw_sql(&format!(
-        "PREPARE match_channel_names(text, uuid[], text[], timestamptz, uuid, text[], bool, uuid[], text[], bigint, text[], text[], text[]) AS {MATCH_CHANNEL_NAMES_SQL}"
+        "PREPARE match_channel_names(text, uuid[], text[], timestamptz, uuid, text[], bool, uuid[], text[], bigint, text[], text[], text[], text, text[]) AS {MATCH_CHANNEL_NAMES_SQL}"
     ))
     .execute(&mut *connection)
     .await?;
@@ -551,6 +551,7 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
         .map(|bot| format!(r#""{}""#, bot.name))
         .collect::<Vec<_>>()
         .join(",");
+    let generic_domains = generic_email_domains::GENERIC_EMAIL_DOMAINS.join(",");
     let viewer_channels = 600.0;
     let seeded_tables = [
         "comms_channels",
@@ -615,7 +616,7 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
             ("", true, vec!["^zzz@x$"], vec![], vec!["^zzz@x$"], vec![]),
         ] {
             let row = sqlx::raw_sql(&format!(
-                "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF, FORMAT JSON) EXECUTE match_channel_names('{VIEWER}', '{{}}', '{{{channel_types}}}', NULL, NULL, '{{{}}}', {regex}, '{{{system_bot_ids}}}', '{{{system_bot_names}}}', 51, '{{{}}}', '{{{}}}', '{{{}}}')",
+                "EXPLAIN (ANALYZE, COSTS OFF, TIMING OFF, SUMMARY OFF, FORMAT JSON) EXECUTE match_channel_names('{VIEWER}', '{{}}', '{{{channel_types}}}', NULL, NULL, '{{{}}}', {regex}, '{{{system_bot_ids}}}', '{{{system_bot_names}}}', 51, '{{{}}}', '{{{}}}', '{{{}}}', 'example.com', '{{{generic_domains}}}')",
                 patterns.join(","),
                 excluded.join(","),
                 addresses.join(","),
@@ -674,6 +675,17 @@ async fn every_table_is_read_by_key_and_work_stays_within_the_viewers_channels(
             assert!(
                 member_probes <= viewer_channels * address_terms as f64,
                 "members were read {member_probes} times for {address_terms} address terms, {context}"
+            );
+            // Outside members are read once per channel and term at most.
+            let outsider_probes: f64 = nodes
+                .iter()
+                .filter(|node| node["Alias"] == "outsider")
+                .map(|node| node["Actual Loops"].as_f64().unwrap_or_default())
+                .sum();
+            let terms = (patterns.len() + excluded.len()) as f64;
+            assert!(
+                outsider_probes <= viewer_channels * terms,
+                "outside members were read {outsider_probes} times for {terms} terms, {context}"
             );
         }
     }
@@ -740,4 +752,216 @@ async fn the_batch_resolve_span_counts_channels_and_leaves_out_the_viewer() {
     let span = fields.0.lock().expect("span fields lock poisoned").clone();
     assert_eq!(span.keys().copied().collect::<Vec<_>>(), ["channel_count"]);
     assert_eq!(span["channel_count"], "0");
+}
+
+fn outside_channel(suffix: u8) -> Uuid {
+    Uuid::parse_str(&format!("d1000000-0000-0000-0000-{suffix:012x}")).unwrap()
+}
+
+/// A named channel is found through a member from outside the viewer's team
+/// and work domain: by their name, their address's local part or their work
+/// domain, though never by its last label alone. A teammate, a colleague on the viewer's domain, an agent, a member
+/// who left and a free-mail domain never find it.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_outside_members"))
+)]
+async fn a_named_channel_is_found_by_its_outside_members(pool: PgPool) -> anyhow::Result<()> {
+    let support = outside_channel(0x01);
+    let free_mail = outside_channel(0x02);
+    let group = outside_channel(0x03);
+    let direct = outside_channel(0x04);
+    for (term, expected) in [
+        ("north", vec![support]),
+        ("customer", vec![support, group, direct]),
+        ("ana", vec![support, group, direct]),
+        ("copper", vec![support]),
+        ("ana copper", vec![support]),
+        // A word never starts in the domain's last label; one holding a dot
+        // runs on into it.
+        ("com", vec![]),
+        ("copper.example", vec![support]),
+        ("per.exa", vec![support]),
+        ("fay", vec![free_mail]),
+        ("freemail", vec![free_mail]),
+        ("tess", vec![]),
+        ("partner", vec![]),
+        ("colin", vec![]),
+        ("robot", vec![]),
+        ("helpers", vec![]),
+        ("vera", vec![]),
+    ] {
+        let patterns = substring_patterns(term);
+        let matches = match_channel_names(&pool, search(&patterns, 100)).await?;
+        assert_eq!(
+            ids(&matches),
+            expected.into_iter().collect::<BTreeSet<_>>(),
+            "{term}"
+        );
+    }
+
+    let support_word = substring_patterns("support");
+    let excluded = substring_patterns("copper");
+    let matches = match_channel_names(
+        &pool,
+        ChannelNameSearch {
+            excluded_patterns: &excluded,
+            ..search(&support_word, 100)
+        },
+    )
+    .await?;
+    assert_eq!(
+        ids(&matches),
+        BTreeSet::from([free_mail, outside_channel(0x05)]),
+        "an excluded word leaves out the channel its customer's domain holds"
+    );
+    Ok(())
+}
+
+/// A free-mail domain never finds a channel: the statement leaves out a
+/// domain in the list it is given ($15), which the adapter fills from
+/// `generic_email_domains`.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_outside_members"))
+)]
+async fn a_generic_domain_never_finds_a_channel(pool: PgPool) -> anyhow::Result<()> {
+    use sqlx::Row;
+
+    let mut connection = pool.acquire().await?;
+    sqlx::raw_sql(&format!(
+        "PREPARE match_channel_names(text, uuid[], text[], timestamptz, uuid, text[], bool, uuid[], text[], bigint, text[], text[], text[], text, text[]) AS {MATCH_CHANNEL_NAMES_SQL}"
+    ))
+    .execute(&mut *connection)
+    .await?;
+    let mut matches = Vec::new();
+    for generic in ["{}", "{free.example}"] {
+        let rows = sqlx::raw_sql(&format!(
+            "EXECUTE match_channel_names('{VIEWER}', '{{}}', '{{}}', NULL, NULL, '{{%free.example%}}', false, '{{}}', '{{}}', 51, '{{}}', '{{NULL}}', '{{}}', 'example.com', '{generic}')"
+        ))
+        .fetch_all(&mut *connection)
+        .await?;
+        matches.push(
+            rows.iter()
+                .map(|row| row.try_get::<Uuid, _>(0))
+                .collect::<Result<Vec<_>, _>>()?,
+        );
+    }
+    assert_eq!(matches, [vec![outside_channel(0x02)], vec![]]);
+    Ok(())
+}
+
+/// Every field of the `match_channel_names` span, as opened and as recorded.
+#[derive(Clone, Default)]
+struct SearchSpanFields(
+    std::sync::Arc<std::sync::Mutex<std::collections::BTreeMap<&'static str, String>>>,
+);
+
+impl<S> tracing_subscriber::Layer<S> for SearchSpanFields
+where
+    S: tracing::Subscriber + for<'a> tracing_subscriber::registry::LookupSpan<'a>,
+{
+    fn on_new_span(
+        &self,
+        attrs: &tracing::span::Attributes<'_>,
+        id: &tracing::span::Id,
+        ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        if attrs.metadata().name() == "match_channel_names" {
+            if let Some(span) = ctx.span(id) {
+                span.extensions_mut().insert(SearchSpanMarker);
+            }
+            attrs.record(&mut SpanFieldValues(
+                &mut self.0.lock().expect("span fields lock poisoned"),
+            ));
+        }
+    }
+
+    fn on_record(
+        &self,
+        id: &tracing::span::Id,
+        values: &tracing::span::Record<'_>,
+        ctx: tracing_subscriber::layer::Context<'_, S>,
+    ) {
+        let ours = ctx
+            .span(id)
+            .is_some_and(|span| span.extensions().get::<SearchSpanMarker>().is_some());
+        if ours {
+            values.record(&mut SpanFieldValues(
+                &mut self.0.lock().expect("span fields lock poisoned"),
+            ));
+        }
+    }
+}
+
+struct SearchSpanMarker;
+
+/// The search records the work it did, which grows with the viewer's channels
+/// rather than with its result: the channels it looked up, the member
+/// listings it read and the profile names it read. A word matching nothing
+/// reads every one: here the viewer's six channels, and the names of the
+/// unnamed group's and the DM's member and of the three named channels'
+/// outside members.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_outside_members"))
+)]
+async fn the_search_span_records_the_channels_and_names_it_read(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let fields = SearchSpanFields::default();
+    let _guard =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(fields.clone()));
+    // A second live dispatcher keeps another test's thread from caching this
+    // callsite as never enabled.
+    let _second = tracing::Dispatch::new(tracing_subscriber::registry());
+    tracing::callsite::rebuild_interest_cache();
+
+    // Tables this small are read whole; production reads them by key, as
+    // the plan test above holds, and the counts are index reads.
+    let options = (*pool.connect_options())
+        .clone()
+        .options([("enable_seqscan", "off")]);
+    let keyed = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(options)
+        .await?;
+    let patterns = substring_patterns("zzz");
+    let matches = match_channel_names(&keyed, search(&patterns, 100)).await?;
+
+    assert!(matches.is_empty());
+    let span = fields.0.lock().expect("span fields lock poisoned").clone();
+    assert_eq!(span["result_count"], "0");
+    assert_eq!(span["channels_probed"], "6");
+    assert_eq!(span["member_names_read"], "5");
+    assert!(span["member_scans"].parse::<i64>()? >= 6, "{span:?}");
+    Ok(())
+}
+
+/// Member ids are compared as stored, not lowercased: lowercasing every
+/// member's address cost a quarter of the statement, and production holds 47
+/// active participant rows in mixed case. So a colleague whose id was stored
+/// as `Cara@Example.com` counts as outside a viewer on `example.com` here and
+/// finds the channel by name, though the device's list
+/// (`channels_core::outside_members`) compares domains without case and
+/// leaves them out.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("channel_outside_members"))
+)]
+async fn a_mixed_case_id_on_the_viewers_domain_counts_as_outside(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    for term in ["cara", "casing"] {
+        let patterns = substring_patterns(term);
+        let matches = match_channel_names(&pool, search(&patterns, 100)).await?;
+        assert_eq!(
+            ids(&matches),
+            BTreeSet::from([outside_channel(0x06)]),
+            "{term}"
+        );
+    }
+    Ok(())
 }

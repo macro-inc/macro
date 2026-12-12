@@ -177,12 +177,12 @@ impl Storage for ClaimFailingStorage {
         bucket: &str,
         query: &cache_core::search::SearchQuery,
         visit: impl FnMut(cache_core::search::SearchDocumentRef<'_>) + maybe_send::MaybeSend,
-    ) -> Result<(), Self::Error> {
-        self.inner
+    ) -> Result<usize, Self::Error> {
+        Ok(self
+            .inner
             .visit_search_documents(profile, bucket, query, visit)
             .await
-            .unwrap();
-        Ok(())
+            .unwrap())
     }
 
     async fn get_batch(&self, keys: &[EntityKey<'_>]) -> Result<Vec<Option<Record>>, Self::Error> {

@@ -25,7 +25,7 @@ impl NameIndex for Unread {
         _: bool,
         _: u32,
         _: Option<SearchMethodCursor>,
-    ) -> Result<SourcePage, ()> {
+    ) -> Result<ChannelNamesRead, ()> {
         unreachable!("channel names are not read")
     }
 }

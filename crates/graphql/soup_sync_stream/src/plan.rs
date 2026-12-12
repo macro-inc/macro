@@ -7,8 +7,8 @@ mod test;
 
 use crate::calendar::{CalendarWindow, MaterializedRange, calendar_windows, iso_instant};
 use crate::catalog::{
-    CALENDAR_PAGE, CALENDAR_QUERY, LaneSpec, SoupLaneKind, SoupLaneSpec, lane_has_members,
-    lane_specs, listing_refetches, with_updated_since,
+    CALENDAR_PAGE, CALENDAR_QUERY, LaneQuery, LaneSpec, SoupLaneKind, SoupLaneSpec,
+    lane_has_members, lane_specs, listing_refetches, with_updated_since,
 };
 use crate::lane::{
     INPUT_VARIABLE, LaneDraft, LaneError, LaneId, LaneKind, LanePaging, LanePlan, PageBudget,
@@ -73,8 +73,19 @@ pub(crate) fn plan_lanes(
         .iter()
         .map(|(operation, query)| (operation.as_str(), Arc::<str>::from(query.as_str())))
         .collect::<HashMap<_, _>>();
+    // The lane's own operation, or the one older clients send for it.
+    let lane_query = |spec: &SoupLaneSpec| {
+        [Some(spec.query), spec.older_query]
+            .into_iter()
+            .flatten()
+            .find_map(|lane| {
+                queries
+                    .get(lane.operation)
+                    .map(|query| (lane, query.clone()))
+            })
+    };
     let runs = |spec: &SoupLaneSpec| {
-        queries.contains_key(spec.query.operation)
+        lane_query(spec).is_some()
             && !skipped.contains(spec.id)
             && !completed_during_run(saved.get(spec.id).copied(), request.completed_since)
     };
@@ -90,11 +101,11 @@ pub(crate) fn plan_lanes(
     for spec in specs {
         match spec {
             LaneSpec::Soup(spec) => {
-                let Some(query) = queries.get(spec.query.operation).filter(|_| runs(&spec)) else {
+                let Some((operation, query)) = lane_query(&spec).filter(|_| runs(&spec)) else {
                     continue;
                 };
                 let state = saved.get(spec.id).copied();
-                drafts.push(soup_lane(&spec, query.clone(), state, now, pass_start)?);
+                drafts.push(soup_lane(&spec, operation, query, state, now, pass_start)?);
             }
             LaneSpec::Calendar { id_prefix, months } => {
                 let (Some(calendar), Some(query)) =
@@ -152,6 +163,7 @@ fn completed_during_run(state: Option<&SavedLane>, since: Option<DateTime<Utc>>)
 /// resume or catch up; the others start fresh every run.
 fn soup_lane(
     spec: &SoupLaneSpec,
+    operation: &LaneQuery,
     query: Arc<str>,
     state: Option<&SavedLane>,
     now: DateTime<Utc>,
@@ -192,7 +204,7 @@ fn soup_lane(
     Ok(LaneDraft {
         id: catalog_id(spec.id)?,
         query,
-        operation_name: spec.query.operation,
+        operation_name: operation.operation,
         variables: Map::from_iter([(INPUT_VARIABLE.to_owned(), input)]),
         paging: LanePaging::Soup { carried },
         kind: match spec.kind {

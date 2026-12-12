@@ -2303,6 +2303,33 @@ impl ChannelListUserRepo for PgChannelsRepo {
         .fetch_all(&self.pool)
         .await?)
     }
+
+    async fn get_teammate_ids(
+        &self,
+        user: MacroUserIdStr<'_>,
+    ) -> Result<HashSet<MacroUserIdStr<'static>>, rootcause::Report> {
+        // Both legs probe `team_user` by key: the viewer's rows by
+        // `team_user_user_id_idx`, each team's members by `team_user_team_id_idx`.
+        let ids = sqlx::query_scalar!(
+            r#"
+            SELECT DISTINCT teammate.user_id AS "user_id!"
+            FROM team_user viewer
+            JOIN team_user teammate ON teammate.team_id = viewer.team_id
+            WHERE viewer.user_id = $1
+            "#,
+            user.as_ref(),
+        )
+        .fetch_all(&self.pool)
+        .await?;
+        Ok(ids
+            .into_iter()
+            .filter_map(|id| {
+                MacroUserIdStr::parse_from_str(&id)
+                    .ok()
+                    .map(|id| id.into_owned())
+            })
+            .collect())
+    }
 }
 
 #[cfg(feature = "attachment")]

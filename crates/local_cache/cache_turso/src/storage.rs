@@ -1539,14 +1539,16 @@ impl Storage for TursoStorage {
         bucket: &str,
         query: &SearchQuery,
         mut visit: impl FnMut(SearchDocumentRef<'_>) + maybe_send::MaybeSend,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<usize, Self::Error> {
         self.require_healthy()?;
         let (sql, values) = search::statement(profile, bucket);
         let mut key = String::new();
+        let mut read = 0;
         let result = driver::query_each(&self.connection(), sql, values, |row| {
+            read += 1;
             search::visit_row(row, profile, query, &mut key, &mut visit)
         });
-        self.latch_result(result)
+        self.latch_result(result).map(|()| read)
     }
 
     async fn visit_name_search(

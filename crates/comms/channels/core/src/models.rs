@@ -1253,6 +1253,20 @@ pub struct LatestMessage {
     pub latest_non_thread_message: Option<RecentChannelMessage>,
 }
 
+/// A member a viewer would not know a channel by: an active person outside
+/// the viewer's team and work domain ([`crate::outside_members`]).
+#[cfg(feature = "list")]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutsideMember {
+    /// Display name, when the person has one.
+    pub name: Option<String>,
+    /// Address, lowercased.
+    pub email: String,
+    /// The address's domain when it is a work domain; `None` for a free-mail
+    /// or other generic domain.
+    pub work_domain: Option<String>,
+}
+
 /// Channel list result enriched with latest messages, activity, and frecency.
 #[cfg(feature = "list")]
 #[derive(Debug, Clone)]
@@ -1261,6 +1275,8 @@ pub struct ChannelWithLatest {
     pub agent_dm: Option<super::agent_dm::AgentDmProfile>,
     /// Channel plus participants.
     pub channel: ChannelWithParticipants,
+    /// Members the viewer would not know the channel by, for search.
+    pub outside_members: Vec<OutsideMember>,
     /// Latest message data.
     pub latest_message: LatestMessage,
     /// Last viewed timestamp for requesting user.

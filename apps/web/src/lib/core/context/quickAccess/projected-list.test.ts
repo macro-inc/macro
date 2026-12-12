@@ -603,6 +603,33 @@ describe('Quick Access local projection', () => {
     ).toEqual([[1, 3, undefined]]);
   });
 
+  it('records how many cached rows each search page read, when the engine says', async () => {
+    const [term, setTerm] = createSignal('sea');
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce({ ...page(['a']), scannedRows: 23_000 })
+      .mockResolvedValue(page(['a']));
+    const list = root(() =>
+      createProjectedList({
+        host: { search },
+        buckets: ['channel'],
+        revision: () => 0,
+        searchTerm: term,
+        materialize,
+      })
+    );
+    await vi.waitFor(() => expect(list.isLoading()).toBe(false));
+    setTerm('sean');
+    await vi.waitFor(() => expect(search).toHaveBeenCalledTimes(2));
+    await vi.waitFor(() => expect(list.isLoading()).toBe(false));
+    expect(
+      exporter
+        .getFinishedSpans()
+        .filter((span) => span.name === 'quick_access.search_page')
+        .map(({ attributes }) => attributes['search.scanned_rows'])
+    ).toEqual([23_000, undefined]);
+  });
+
   it('keeps a shown row its pending late read may list again through a replay and a new query, until that read answers', async () => {
     const [revision, setRevision] = createSignal(0);
     const [term, setTerm] = createSignal('sea');

@@ -32,6 +32,7 @@ fn channel_list_conversion_keeps_the_agent_dm_persona_and_auto_join() {
         viewed_at: None,
         interacted_at: None,
         frecency_score: None,
+        outside_members: Vec::new(),
     };
 
     let channel = SoupChannel::from(list_item);

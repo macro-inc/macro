@@ -2,7 +2,7 @@
  "first": [
   {
    "id": "channels",
-   "operationName": "SoupBackfillSyncChannels",
+   "operationName": "SoupBackfillSyncChannelsWithMembers",
    "input": {
     "limit": 500,
     "expand": true,

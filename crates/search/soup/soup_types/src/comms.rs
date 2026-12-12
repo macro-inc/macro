@@ -138,6 +138,19 @@ pub struct SoupAgentDmProfile {
     pub avatar_url: Option<String>,
 }
 
+/// A member a viewer would not know a channel by: an active person outside
+/// the viewer's team and work domain. Search finds the channel through them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SoupChannelOutsideMember {
+    /// Display name, when the person has one.
+    pub name: Option<String>,
+    /// Address, lowercased.
+    pub email: String,
+    /// The address's domain when it is a work domain; `None` for a free-mail
+    /// or other generic domain.
+    pub work_domain: Option<String>,
+}
+
 /// A channel as displayed in Soup.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[cfg_attr(feature = "schema", derive(utoipa::ToSchema))]
@@ -155,6 +168,10 @@ pub struct SoupChannel {
     pub viewed_at: Option<chrono::DateTime<chrono::Utc>>,
     /// Timestamp when the requesting user last interacted with this channel.
     pub interacted_at: Option<chrono::DateTime<chrono::Utc>>,
+    /// Members the viewer would not know the channel by, read by GraphQL for
+    /// search. Left off the REST and realtime payloads.
+    #[serde(skip)]
+    pub outside_members: Vec<SoupChannelOutsideMember>,
 }
 
 /// A top-level channel message thread for soup payloads.

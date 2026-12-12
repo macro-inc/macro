@@ -1,3 +1,4 @@
+import { deepEqual } from '@core/util/compareUtils';
 import {
   BOT_PRINCIPAL_PREFIX,
   type DirectoryChannel,
@@ -54,7 +55,9 @@ export function showsQuickAccessChannel(
     row.channelType !== channel.channelType ||
     row.createdAt !== channel.createdAt ||
     row.updatedAt !== channel.updatedAt ||
-    row.interactedAt !== channel.interactedAt
+    row.interactedAt !== channel.interactedAt ||
+    (row.outsideMembers !== channel.outsideMembers &&
+      !deepEqual(row.outsideMembers, channel.outsideMembers))
   )
     return false;
   if (row.participantIds === channel.participantIds) return true;

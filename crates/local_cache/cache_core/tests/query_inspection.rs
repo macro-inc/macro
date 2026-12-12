@@ -135,7 +135,7 @@ impl Storage for OwnerOnlyStorage {
         bucket: &str,
         query: &cache_core::search::SearchQuery,
         visit: impl FnMut(cache_core::search::SearchDocumentRef<'_>) + maybe_send::MaybeSend,
-    ) -> Result<(), Self::Error> {
+    ) -> Result<usize, Self::Error> {
         self.0
             .visit_search_documents(profile, bucket, query, visit)
             .await

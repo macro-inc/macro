@@ -157,6 +157,19 @@ pub trait Search: Send + Sync + 'static {
 /// Error returned by [`DynSearch`] trait objects.
 pub type BoxSearchError = Box<dyn std::error::Error + Send + Sync + 'static>;
 
+/// Whether DSS answered a search with [`ErrorCode::SearchBusy`]: its lanes are
+/// saturated, or a channel name search ran out of time. Over gRPC or in
+/// process, so a caller that can answer without one search's results drops
+/// them instead of failing.
+pub fn is_search_busy(error: &BoxSearchError) -> bool {
+    error
+        .downcast_ref::<DssRpcError>()
+        .is_some_and(|error| error.code() == Some(ErrorCode::SearchBusy))
+        || error
+            .downcast_ref::<ErrorResponse>()
+            .is_some_and(|error| error.code == ErrorCode::SearchBusy)
+}
+
 /// Object-safe wrapper around [`Search`] so tool contexts and adapters can hold
 /// either an mTLS gRPC client (`agent_harness_service`) or an in-process DSS
 /// implementation (`document_storage_service`).

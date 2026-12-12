@@ -336,6 +336,7 @@ fn unified_search_span(
         search.lane = tracing::field::Empty,
         search.lane_wait_ms = tracing::field::Empty,
         search.lane_outcome = tracing::field::Empty,
+        search.channel_names_outcome = tracing::field::Empty,
         search.rate_limit = tracing::field::Empty,
         search.rate_limit_remaining = tracing::field::Empty,
         search.rate_limit_wait_ms = tracing::field::Empty,

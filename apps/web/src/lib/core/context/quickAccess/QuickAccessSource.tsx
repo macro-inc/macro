@@ -193,6 +193,7 @@ function channelToEntity(channel: CachedGraphqlChannel): ChannelEntity {
     ownerId: channel.ownerId,
     channelType: channel.channelType,
     participantIds: channel.participantIds,
+    outsideMembers: channel.outsideMembers,
     createdAt: channel.createdAt,
     updatedAt: channel.updatedAt,
     viewedAt: channel.viewedAt,

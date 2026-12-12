@@ -72,8 +72,8 @@ use uuid::Uuid;
 use crate::client::DocumentStorageRpcClient;
 use crate::generated as proto;
 use crate::{
-    ChannelNameSearchQuery, Cleanup, ErrorCode, ErrorResponse, OwnedEntityKind, OwnedEntityPurge,
-    Search, StarterGuide, UnifiedSearchQuery,
+    ChannelNameSearchQuery, Cleanup, DssRpcError, ErrorCode, ErrorResponse, OwnedEntityKind,
+    OwnedEntityPurge, Search, StarterGuide, UnifiedSearchQuery, is_search_busy,
 };
 
 const AUTH_PEER: &str = "spiffe://macro.com/dev/authentication-service";
@@ -1270,4 +1270,28 @@ async fn unauthorized_spiffe_peers_are_denied_before_handlers_run() {
         assert_eq!(backend.cleanup_calls.load(Ordering::SeqCst), 0);
         assert_eq!(backend.search_calls.load(Ordering::SeqCst), 0);
     }
+}
+
+#[test]
+fn search_busy_is_read_from_either_transport() {
+    let boxed = |error: Box<dyn std::error::Error + Send + Sync + 'static>| error;
+    assert!(is_search_busy(&boxed(Box::new(ErrorResponse::new(
+        ErrorCode::SearchBusy,
+        "name search ran out of time",
+    )))));
+    assert!(is_search_busy(&boxed(Box::new(DssRpcError::Service {
+        code: ErrorCode::SearchBusy,
+        message: "name search ran out of time".into(),
+    }))));
+
+    assert!(!is_search_busy(&boxed(Box::new(ErrorResponse::new(
+        ErrorCode::Internal,
+        "internal search failed",
+    )))));
+    assert!(!is_search_busy(&boxed(Box::new(
+        DssRpcError::DeadlineExceeded
+    ))));
+    assert!(!is_search_busy(&boxed(Box::new(std::io::Error::other(
+        "not a search error"
+    )))));
 }

@@ -6,15 +6,18 @@ use super::types::{
 use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolResult};
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
-use document_storage_rpc::{ChannelNameSearchQuery, UnifiedSearchQuery};
+use document_storage_rpc::{ChannelNameSearchQuery, DynSearch, UnifiedSearchQuery, is_search_busy};
 use email_core::ports::EmailService;
 use item_filters::{EmailFilters, EntityFilters};
 use macro_user_id::user_id::MacroUserIdStr;
 use properties_types::service::tag_sets::{TagFilter, TagMatch};
 use schemars::JsonSchema;
-use search_types::channel::ChannelNameSearchRequest;
+use search_types::channel::{ChannelNameSearchRequest, ChannelNameSearchResponse};
 use search_types::unified::{UnifiedSearchRequest, UnifiedSearchResponseItem};
 use serde::Deserialize;
+
+#[cfg(test)]
+mod test;
 
 #[derive(Debug, JsonSchema, Deserialize, Clone)]
 #[serde(rename_all = "camelCase")]
@@ -167,6 +170,7 @@ impl AsyncTool<SearchToolContext> for NameSearch {
             collapse: None,
             time_zone: None,
         });
+        let channels_only = search_request.is_none();
         let channel_request = include_channels.then(|| ChannelNameSearchRequest {
             query: self.name.to_owned(),
             match_type: self.match_type.into(),
@@ -197,20 +201,17 @@ impl AsyncTool<SearchToolContext> for NameSearch {
                 let Some(channel_request) = channel_request else {
                     return Ok(None);
                 };
-                search_context
-                    .search_client
-                    .search_channel_names(ChannelNameSearchQuery {
+                channel_names(
+                    &*search_context.search_client,
+                    channels_only,
+                    ChannelNameSearchQuery {
                         acting_user: acting_user.clone(),
                         request: channel_request,
                         cursor: None,
                         page_size: PAGE_SIZE,
-                    })
-                    .await
-                    .map(Some)
-                    .map_err(|e| ToolCallError {
-                        description: format!("failed to search channel names: {e}"),
-                        internal_error: anyhow::Error::from_boxed(e),
-                    })
+                    },
+                )
+                .await
             },
         )?;
 
@@ -244,5 +245,27 @@ impl AsyncTool<SearchToolContext> for NameSearch {
         .await?;
 
         Ok(SearchToolResponse { results })
+    }
+}
+
+/// The channels a name search finds. When DSS answers search busy (a channel
+/// name search that ran out of time), a search for other types too answers
+/// without channels rather than failing; a search for channels alone fails,
+/// so an empty answer never claims no channel has the name.
+async fn channel_names(
+    search_client: &dyn DynSearch,
+    channels_only: bool,
+    query: ChannelNameSearchQuery,
+) -> Result<Option<ChannelNameSearchResponse>, ToolCallError> {
+    match search_client.search_channel_names(query).await {
+        Ok(response) => Ok(Some(response)),
+        Err(error) if !channels_only && is_search_busy(&error) => {
+            tracing::warn!(error = %error, "channel name search busy; answering without channels");
+            Ok(None)
+        }
+        Err(error) => Err(ToolCallError {
+            description: format!("failed to search channel names: {error}"),
+            internal_error: anyhow::Error::from_boxed(error),
+        }),
     }
 }

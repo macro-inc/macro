@@ -364,3 +364,35 @@ fn an_unknown_replay_position_stamps_the_servers_clock() {
     let lanes = first_pass(json!([]));
     assert_eq!(lane(&lanes, "tasks").draft.pass_started_at, NOW);
 }
+
+#[test]
+fn the_channel_list_runs_once_with_the_newest_document_the_client_sends() {
+    let every = crate::test_support::client_queries();
+    let without = |operation: &str| {
+        let mut queries = every.clone();
+        queries.as_object_mut().unwrap().remove(operation);
+        queries
+    };
+    let channel_lanes = |queries: Value| {
+        plan(json!({ "protocol": 1, "pass": "first", "queries": queries }))
+            .into_iter()
+            .filter(|lane| lane.draft.id.as_str() == "channels")
+            .map(|lane| lane.draft.operation_name)
+            .collect::<Vec<_>>()
+    };
+
+    assert_eq!(
+        channel_lanes(every.clone()),
+        ["SoupBackfillSyncChannelsWithMembers"]
+    );
+    assert_eq!(
+        channel_lanes(without("SoupBackfillSyncChannelsWithMembers")),
+        ["SoupBackfillSyncChannels"]
+    );
+    let mut neither = without("SoupBackfillSyncChannelsWithMembers");
+    neither
+        .as_object_mut()
+        .unwrap()
+        .remove("SoupBackfillSyncChannels");
+    assert!(channel_lanes(neither).is_empty());
+}

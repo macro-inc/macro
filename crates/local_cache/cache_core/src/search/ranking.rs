@@ -84,7 +84,7 @@ impl<'a> SearchRanker<'a> {
         }
     }
 
-    pub(crate) fn finish(self) -> SearchPage {
+    pub(crate) fn finish(self, scanned_rows: usize) -> SearchPage {
         let has_more = self.best.len() > self.request.limit;
         let documents: Vec<_> = self
             .best
@@ -104,6 +104,7 @@ impl<'a> SearchRanker<'a> {
             projection_version: super::QUICK_ACCESS_PROJECTION_VERSION,
             documents,
             next_cursor,
+            scanned_rows,
         }
     }
 }

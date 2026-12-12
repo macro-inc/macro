@@ -2,8 +2,11 @@ import { describe, expect, it } from 'vitest';
 import {
   leavesOutMemberAddress,
   memberAddressMatch,
+  type OutsideMember,
   onlyMemberAddressMatch,
   otherMemberAddresses,
+  outsideMemberMatch,
+  participantOutsideMembers,
   typesAnAddress,
 } from './member-address-match';
 
@@ -120,5 +123,74 @@ describe('typesAnAddress', () => {
     expect(typesAnAddress('ana@example')).toBe(true);
     expect(typesAnAddress('ana')).toBe(false);
     expect(typesAnAddress('Ana Lima')).toBe(false);
+  });
+});
+
+describe('outsideMemberMatch', () => {
+  const MEMBERS: OutsideMember[] = [
+    {
+      name: 'Ana Customer',
+      email: 'ana@copper.example',
+      domain: 'copper.example',
+    },
+    { name: 'Fay Fernsby', email: 'fay@free.example', domain: null },
+    { name: null, email: 'ivo@north.example', domain: 'north.example' },
+  ];
+  const strict = { unbrokenRuns: true };
+
+  // [query, what shows beside "Support x north"]
+  it.each([
+    ['ana', 'Ana Customer'],
+    ['customer', 'Ana Customer'],
+    ['copper', 'ana@copper.example'],
+    ['ivo', 'ivo@north.example'],
+    ['support fay', 'Fay Fernsby'],
+    ['copper.example', 'ana@copper.example'],
+    ['example', undefined],
+    ['ana ivo', 'Ana Customer'],
+    ['north', undefined],
+    ['support north', undefined],
+    ['free', undefined],
+    ['ana zzz', undefined],
+    ['acr', undefined],
+  ])('%s shows %s', (query, shown) => {
+    expect(outsideMemberMatch('Support x north', MEMBERS, query, strict)).toBe(
+      shown
+    );
+  });
+
+  it('matches scattered letters only for a list that matches them', () => {
+    expect(
+      outsideMemberMatch('Support x north', MEMBERS, 'acr', {
+        unbrokenRuns: false,
+      })
+    ).toBe('Ana Customer');
+  });
+
+  it('finds nothing without members', () => {
+    expect(outsideMemberMatch('Support x north', [], 'ana', strict)).toBe(
+      undefined
+    );
+  });
+});
+
+describe('participantOutsideMembers', () => {
+  it('lists other Macro members off the viewer domain, without names or agents', () => {
+    expect(
+      participantOutsideMembers(
+        [
+          ...PARTICIPANTS,
+          'macro|colleague@example.com',
+          'macro|agent@helpers.invalid',
+        ],
+        VIEWER
+      )
+    ).toEqual([{ name: null, email: 'bo@example.org', domain: 'example.org' }]);
+  });
+
+  it('lists nothing for a channel the viewer is not in', () => {
+    expect(participantOutsideMembers(['macro|bo@example.org'], VIEWER)).toEqual(
+      []
+    );
   });
 });

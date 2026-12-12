@@ -318,7 +318,7 @@ it("lists channels a member's address finds, naming it beside a name that doesn'
         .data()
         .map((entity) => [
           entity.id,
-          isSearchEntity(entity) ? entity.search.memberAddress : 'none',
+          isSearchEntity(entity) ? entity.search.matchedMember : 'none',
         ])
     );
   };
@@ -379,7 +379,7 @@ it("names a member's address on the name and service rows Search lists, not only
     new Map(
       entities.map((entity) => [
         entity.id,
-        isSearchEntity(entity) ? entity.search.memberAddress : 'none',
+        isSearchEntity(entity) ? entity.search.matchedMember : 'none',
       ])
     );
 
@@ -523,4 +523,88 @@ it('matches typed words in the local pool as unbroken runs only where asked', ()
   expect(channelMatches('copper', true)).toEqual([]);
   expect(channelMatches('acme', false)).toEqual(['campus', 'acme']);
   expect(channelMatches('copper', false)).toEqual(['paper']);
+});
+
+it('lists a channel its customer finds, naming the customer by name, or by address on a row without the list', () => {
+  const viewer = 'macro|viewer@example.com';
+  const support: ChannelEntity = {
+    type: 'channel',
+    id: 'support',
+    name: 'Support x north',
+    ownerId: viewer,
+    channelType: 'private',
+    participantIds: [viewer, 'macro|ana@copper.example'],
+    outsideMembers: [
+      {
+        name: 'Ana Customer',
+        email: 'ana@copper.example',
+        domain: 'copper.example',
+      },
+    ],
+  };
+  // Synced before the server listed outside members.
+  const older: ChannelEntity = {
+    type: 'channel',
+    id: 'older',
+    name: 'Old support',
+    ownerId: viewer,
+    channelType: 'private',
+    participantIds: [viewer, 'macro|ivo@north.example'],
+  };
+  const fromService = (entity: ChannelEntity) => {
+    const { participantIds: _, outsideMembers: __, ...found } = entity;
+    return {
+      ...found,
+      search: {
+        nameHighlight: null,
+        senderHighlightTerms: null,
+        contentHitData: null,
+        source: 'service' as const,
+      },
+    };
+  };
+  const [text, setText] = createSignal('');
+  const { state, dispose } = createRoot((dispose) => ({
+    state: createSearchState({
+      surface: () => 'search',
+      text,
+      localPool: () => [{ data: support }, { data: older }],
+      viewerId: () => viewer,
+      unbrokenTermsOnly: () => true,
+      buildRequest: ({ query, matchType }) => ({
+        params: {},
+        body: { query, match_type: matchType },
+      }),
+    }),
+    dispose,
+  }));
+  const members = (entities: EntityData[]) =>
+    new Map(
+      entities.map((entity) => [
+        entity.id,
+        isSearchEntity(entity) ? entity.search.matchedMember : 'none',
+      ])
+    );
+
+  setText('customer');
+  vi.advanceTimersByTime(300);
+  setQuery({
+    isSuccess: true,
+    isFetching: false,
+    data: [fromService(support)],
+  });
+  const local = members(state.localFuzzyResults());
+  const service = members(state.serviceSearchResults());
+  setText('ivo');
+  vi.advanceTimersByTime(300);
+  setQuery({ isSuccess: true, isFetching: false, data: [fromService(older)] });
+  const fallback = members(state.serviceSearchResults());
+  const olderLocally = members(state.localFuzzyResults());
+  dispose();
+
+  expect(local).toEqual(new Map([['support', 'Ana Customer']]));
+  expect(service).toEqual(new Map([['support', 'Ana Customer']]));
+  expect(fallback).toEqual(new Map([['older', 'ivo@north.example']]));
+  // Only the server's list finds a channel on the device.
+  expect(olderLocally.has('older')).toBe(false);
 });

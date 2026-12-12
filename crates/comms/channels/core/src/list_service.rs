@@ -31,6 +31,7 @@ use crate::{
         GetThreadReplyRowsRequest, NameLookup, ReferenceSource, ReferenceTarget, UserName,
         fallback_user_name,
     },
+    outside_members::outside_members,
     ports::{ChannelListRepo, ChannelListService, ChannelListUserRepo},
 };
 
@@ -122,8 +123,9 @@ where
 
         // Each listed channel's own activity: the page was sorted and filtered
         // on it in SQL, and the cursor built from these rows must match.
-        let (names, latest_messages, activities, frecency) = tokio::join!(
+        let (names, teammates, latest_messages, activities, frecency) = tokio::join!(
             self.users.get_names_for_ids(participant_ids),
+            self.users.get_teammate_ids(user.clone()),
             self.channels
                 .get_latest_channel_messages_batch(&channel_ids),
             self.channels
@@ -160,11 +162,13 @@ where
         })?;
 
         let mut latest_messages = latest_messages?;
+        let teammates = teammates?;
 
         Ok(channels
             .into_iter()
             .map(|mut channel| {
                 let agent_dm = agent_profiles.remove(&channel.channel.id);
+                let outside_members = outside_members(&channel, &user, &teammates, &name_lookup);
                 let resolved_name = resolve_channel_name(
                     channel.channel.channel_type,
                     channel.channel.name.as_deref(),
@@ -186,6 +190,7 @@ where
                 ChannelWithLatest {
                     agent_dm,
                     channel,
+                    outside_members,
                     latest_message: latest_messages.remove(&channel_id).unwrap_or_default(),
                     viewed_at,
                     interacted_at,

@@ -112,6 +112,9 @@ export type EntityItem<T extends QuickAccessEntity = QuickAccessEntity> =
     kind: 'entity';
     bucket: EntityBucket;
     data: T;
+    /** The member a typed search found this channel through, shown beside
+     * its name. */
+    matchedMember?: string;
   };
 
 export type UserItem = QuickAccessBase & {

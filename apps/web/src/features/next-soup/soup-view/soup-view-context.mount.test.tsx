@@ -718,7 +718,7 @@ describe("Search for a member's address", () => {
         .rows()
         .map(({ original }) => [
           original.id,
-          isSearchEntity(original) ? original.search.memberAddress : 'none',
+          isSearchEntity(original) ? original.search.matchedMember : 'none',
         ])
     );
 

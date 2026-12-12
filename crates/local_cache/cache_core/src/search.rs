@@ -8,10 +8,12 @@ use crate::codec::encode_record;
 use crate::value::{CacheNumber, CacheValue, EntityKey, Record};
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
+use std::borrow::Cow;
 use std::cmp::Ordering;
 use std::collections::BTreeSet;
 use subsequence_match::{
-    holds_run, normalize_text as normalize_search_text, run_score, subsequence_score,
+    holds_run, mark_top_level_label, normalize_text as normalize_search_text, run_score,
+    subsequence_score,
 };
 use thiserror::Error;
 
@@ -170,6 +172,10 @@ pub struct SearchPage {
     pub documents: Vec<SearchDocument>,
     /// Empty-query continuation cursor when more cached documents exist.
     pub next_cursor: Option<SearchCursor>,
+    /// Stored documents the search read, matching or not: what its time
+    /// grows with. Older native engines omit it.
+    #[serde(default)]
+    pub scanned_rows: usize,
 }
 
 /// Search request validation errors.
@@ -188,7 +194,7 @@ pub enum SearchError {
 
 /// Revision of the derived Quick Access rows. Storage adapters rebuild existing
 /// rows when this changes; normalized records and pending writes remain valid.
-pub const QUICK_ACCESS_PROJECTION_VERSION: u32 = 6;
+pub const QUICK_ACCESS_PROJECTION_VERSION: u32 = 7;
 
 /// Normalized entity types used by the Quick Access projection. Storage rebuilds
 /// restrict decoding to this set so unrelated payloads do not delay readiness.
@@ -203,6 +209,9 @@ pub const QUICK_ACCESS_TYPENAMES: &[&str] = &[
     "GraphqlSoupInitiative",
     "GraphqlContact",
 ];
+
+/// The channel field listing its outside members.
+const OUTSIDE_MEMBERS_FIELD: &str = "outsideMembers";
 
 /// Timestamps the Quick Access projection orders most types by.
 const RECENT_FIELDS: [&str; 3] = ["viewedAt", "updatedAt", "createdAt"];
@@ -285,6 +294,7 @@ pub const QUICK_ACCESS_INPUTS: &[(&str, &[&str])] = &[
             "channelType",
             "channelName",
             "name",
+            OUTSIDE_MEMBERS_FIELD,
             RECENT_FIELDS[0],
             RECENT_FIELDS[1],
             RECENT_FIELDS[2],
@@ -409,7 +419,10 @@ fn quick_access_fields<'a>(
             "email",
             &["emailName", "name", "senderName", "senderEmail", "senders"],
         ),
-        "GraphqlSoupChannel" => (channel_bucket(record), &["channelName", "name"]),
+        "GraphqlSoupChannel" => (
+            channel_bucket(record),
+            &["channelName", "name", OUTSIDE_MEMBERS_FIELD],
+        ),
         "GraphqlSoupCrmCompany" => ("crm_company", &["crmCompanyName", "name", "domains"]),
         "GraphqlSoupCrmContact" => ("crm_contact", &["crmContactName", "name", "email"]),
         "GraphqlSoupInitiative" => ("initiative", &["displayName"]),
@@ -440,8 +453,17 @@ fn project_quick_access(
         normalize_search_text(
             text_fields
                 .iter()
-                .filter_map(|field| record.fields.get(*field))
-                .flat_map(search_value_text)
+                .filter_map(|field| record.fields.get(*field).map(|value| (*field, value)))
+                .flat_map(|(field, value)| {
+                    if field == OUTSIDE_MEMBERS_FIELD {
+                        outside_member_text(value)
+                    } else {
+                        search_value_text(value)
+                            .into_iter()
+                            .map(Cow::Borrowed)
+                            .collect()
+                    }
+                })
                 .collect::<Vec<_>>()
                 .join(" | ")
                 .as_str(),
@@ -503,6 +525,41 @@ fn string_field<'a>(record: &'a Record, field: &str) -> Option<&'a str> {
         Some(CacheValue::String(value)) => Some(value),
         _ => None,
     }
+}
+
+/// What a channel's outside members (the server's `outsideMembers`, the
+/// people a viewer would know the channel by) add to its search text: each
+/// one's name, the local part of their address and their work domain, which
+/// the server leaves out for a free-mail domain. Never the whole address, or
+/// `gmail` would find every channel with a free-mail customer.
+/// Each outside member's name, address local part and domain, the domain
+/// marked before its last label so a typed `com` doesn't find every channel
+/// with a `.com` customer; never the whole address.
+fn outside_member_text(value: &CacheValue) -> Vec<Cow<'_, str>> {
+    let CacheValue::List(members) = value else {
+        return Vec::new();
+    };
+    members
+        .iter()
+        .flat_map(|member| {
+            let CacheValue::Object(fields) = member else {
+                return Vec::new();
+            };
+            let text = |key: &str| match fields.get(key) {
+                Some(CacheValue::String(value)) => Some(value.as_str()),
+                _ => None,
+            };
+            let local_part = text("email").and_then(|email| email.split('@').next());
+            [
+                text("name").map(Cow::Borrowed),
+                local_part.map(Cow::Borrowed),
+            ]
+            .into_iter()
+            .flatten()
+            .chain(text("domain").map(|domain| Cow::Owned(mark_top_level_label(domain))))
+            .collect()
+        })
+        .collect()
 }
 
 fn search_value_text(value: &CacheValue) -> Vec<&str> {

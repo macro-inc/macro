@@ -19,6 +19,7 @@ The domain: models, ports and services. No I/O. Family guide: [`channels`](../AG
 - `list_service`: Legacy channel list service implementation.
 - `media_upload`: Reserved uploads for images and videos attached to channel messages.
 - `mention_events`: Kafka event models for the `macro.mentions` topic.
+- `outside_members`: The members a viewer wouldn't know a named channel by, which search matches.
 - also: `message_delivery`, `models`, `ports`, `reference_sharing`, `service`, `side_effects`, `teammate_dms`, `soup`
 
 ## Boundaries

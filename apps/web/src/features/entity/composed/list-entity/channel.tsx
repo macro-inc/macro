@@ -15,7 +15,7 @@ import { Entity } from '../../entity';
 import { SearchContent } from '../../extractors-search/search-content';
 import { SearchSender } from '../../extractors-search/search-sender';
 import type { ChannelEntity, ChannelMessageEntity } from '../../types/entity';
-import { searchMemberAddress } from '../../types/search';
+import { searchMatchedMember } from '../../types/search';
 import { firstContentHit } from './shared';
 
 /**
@@ -231,10 +231,10 @@ export function ChannelWideContent(props: {
 }) {
   const latestMessage = () =>
     props.showLatestMessage ? props.entity.latestMessage : undefined;
-  const memberAddress = () => searchMemberAddress(props.entity);
+  const matchedMember = () => searchMatchedMember(props.entity);
   return (
     <Show
-      when={latestMessage() || memberAddress()}
+      when={latestMessage() || matchedMember()}
       fallback={
         <span class="truncate flex gap-2">
           <Entity.Title entity={props.entity} />
@@ -242,14 +242,14 @@ export function ChannelWideContent(props: {
       }
     >
       <span class="w-(--title-width) shrink-0 truncate flex gap-2">
-        <Entity.Title entity={props.entity} hideMemberAddress />
+        <Entity.Title entity={props.entity} hideMatchedMember />
       </span>
-      {/* The name column is too narrow for the address beside the name, and
+      {/* The name column is too narrow for the member beside the name, and
           every channel row in the list puts it in the same place. */}
-      <Show when={memberAddress()}>
-        {(address) => (
+      <Show when={matchedMember()}>
+        {(member) => (
           <span class="ph-no-capture text-ink-extra-muted truncate max-w-1/3 shrink-0">
-            {address()}
+            {member()}
           </span>
         )}
       </Show>

@@ -17,6 +17,7 @@ contacts_core = { workspace = true }
 entity_access_core = { workspace = true  }
 entity_access_db_utils = { workspace = true }
 filter_ast = { workspace = true }
+generic_email_domains = { workspace = true }
 indexmap = { workspace = true }
 item_filters = { workspace = true, features = ["native"] }
 macro_uuid = { workspace = true }

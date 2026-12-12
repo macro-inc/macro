@@ -28,6 +28,38 @@ query SoupBackfillSyncChannels($input: SoupInput!) {
   }
 }
 
+# The channel list with each channel's outside members, which channel name
+# search matches. The server runs this when the app sends it and the older
+# document above otherwise, so a server without the field still lists channels.
+query SoupBackfillSyncChannelsWithMembers($input: SoupInput!) {
+  user {
+    id
+    soup(input: $input) {
+      items {
+        __typename
+        id
+        cacheProjection
+        notifications {
+          __typename
+          id
+          entityId
+          entityType
+          state
+        }
+        ... on GraphqlSoupChannel {
+          ...ChannelDirectoryFields
+          outsideMembers {
+            name
+            email
+            domain
+          }
+        }
+      }
+      nextCursor
+    }
+  }
+}
+
 # Task and document rows for the first pass: what a row renders plus every
 # field the local filter index needs to filter, sort or group it
 # (soup_filter_cache_adapter's sync_minimal_fields test pins the selection).

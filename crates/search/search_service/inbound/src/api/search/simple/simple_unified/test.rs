@@ -190,6 +190,75 @@ fn the_unified_search_span_carries_how_a_sender_search_read_its_mail() {
     }
 }
 
+/// A channel names read that runs out of time leaves channel names out of the
+/// page, done, rather than failing the whole search, and the unified search
+/// span records it.
+#[tokio::test]
+async fn a_timed_out_channel_names_read_drops_channel_names_and_says_so() {
+    use crate::api::search::span_capture::SpanFields;
+    use opensearch_client::search::unified::UnifiedChatSearchArgs;
+    use search_service_core::names::{ChannelNamesRead, NameIndex, NameMatch, channel_name_page};
+    use search_service_core::unified_page::SourcePage;
+    use tracing::Instrument;
+
+    struct TimesOut;
+
+    impl NameIndex for TimesOut {
+        type Error = ();
+
+        async fn chat_names(
+            &self,
+            _: &MacroUserId<Lowercase<'_>>,
+            _: &UnifiedChatSearchArgs,
+            _: NameMatch<'_>,
+            _: u32,
+            _: Option<SearchMethodCursor>,
+        ) -> Result<SourcePage, ()> {
+            unreachable!("chat names are not read")
+        }
+
+        async fn channel_names(
+            &self,
+            _: &MacroUserId<Lowercase<'_>>,
+            _: &item_filters::ChannelFilters,
+            _: NameMatch<'_>,
+            _: bool,
+            _: u32,
+            _: Option<SearchMethodCursor>,
+        ) -> Result<ChannelNamesRead, ()> {
+            Ok(ChannelNamesRead::TimedOut)
+        }
+    }
+
+    let (fields, _guard) = SpanFields::install();
+    let viewer = MacroUserId::parse_from_str("macro|viewer@example.com")
+        .unwrap()
+        .lowercase();
+    let span = unified_search_span(&agent_of_caller(), &no_paging(), &search_request("ana"));
+    let page = channel_name_page(
+        &TimesOut,
+        &viewer,
+        Some(&item_filters::ChannelFilters::default()),
+        NameMatch {
+            term: "ana",
+            excluded_terms: &[],
+        },
+        false,
+        10,
+        SearchCursorOption::default(),
+    )
+    .instrument(span)
+    .await
+    .expect("a timed-out read is not an error");
+
+    assert!(page.hits.is_empty());
+    assert!(page.next.is_done());
+    assert_eq!(
+        fields.of("perform_unified_search")["search.channel_names_outcome"],
+        "timed_out"
+    );
+}
+
 #[test]
 fn the_unified_search_span_carries_how_each_thread_set_was_read() {
     use crate::api::search::span_capture::SpanFields;

@@ -344,6 +344,62 @@ fn crm_contact_projection_indexes_name_email_and_removes_hidden_records() {
 }
 
 #[test]
+fn a_channel_is_found_by_its_outside_members_but_never_by_their_whole_address() {
+    let key = EntityKey::entity("GraphqlSoupChannel", &["support"]);
+    let mut record = string_record(&[
+        ("__typename", "GraphqlSoupChannel"),
+        ("name", "Support x north"),
+        ("channelType", "private"),
+    ]);
+    let member = |fields: &[(&str, &str)]| CacheValue::Object(string_record(fields).fields);
+    let mut free_mail = string_record(&[("name", "Fay Fernsby"), ("email", "fay@free.example")]);
+    free_mail.fields.insert("domain".into(), CacheValue::Null);
+    let mut unnamed = string_record(&[("email", "ivo@north.example")]);
+    unnamed.fields.insert("name".into(), CacheValue::Null);
+    record.fields.insert(
+        "outsideMembers".into(),
+        CacheValue::List(vec![
+            member(&[
+                ("name", "Ana Customer"),
+                ("email", "ana@copper.example"),
+                ("domain", "copper.example"),
+            ]),
+            CacheValue::Object(free_mail.fields),
+            CacheValue::Object(unnamed.fields),
+        ]),
+    );
+    let documents = project_search_documents(&key, &record);
+    assert_eq!(documents.len(), 1);
+    let text = &documents[0].search_text;
+    for found in [
+        "copper",
+        "ana",
+        "customer",
+        "fay",
+        "ivo",
+        "north",
+        "copper.example",
+    ] {
+        assert!(
+            SearchQuery::with_match(found, TokenMatch::UnbrokenRun).matches(text),
+            "{found} in {text}"
+        );
+    }
+    for missed in ["free", "fay@free", "ana@copper.example", "example", "exa"] {
+        assert!(
+            !SearchQuery::with_match(missed, TokenMatch::UnbrokenRun).matches(text),
+            "{missed} in {text}"
+        );
+    }
+
+    record.fields.remove("outsideMembers");
+    assert_eq!(
+        project_search_documents(&key, &record)[0].search_text,
+        normalize_search_text("Support x north")
+    );
+}
+
+#[test]
 fn email_projection_matches_subject_and_all_senders_but_never_bodies() {
     let key = EntityKey::entity("GraphqlSoupEmailThread", &["thread"]);
     let mut record = string_record(&[
@@ -386,7 +442,7 @@ fn email_projection_matches_subject_and_all_senders_but_never_bodies() {
         for document in &documents {
             ranker.push(document.as_borrowed());
         }
-        let page = ranker.finish();
+        let page = ranker.finish(0);
         assert_eq!(page.documents.len(), 1, "{query}");
     }
     record.fields.insert("name".into(), CacheValue::Null);

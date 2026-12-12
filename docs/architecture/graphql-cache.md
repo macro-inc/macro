@@ -518,7 +518,12 @@ Projection version 6 indexes viewer-scoped `GraphqlContact` names/emails (includ
 the visible local-part fallback) into
 `person`, not public profiles. Search responses expose `projectionVersion` so
 contact consumers can detect older native engines. The derived-index rebuild
-preserves normalized data, mutations, and storage generation.
+preserves normalized data, mutations, and storage generation. Version 7 adds a
+`GraphqlSoupChannel`'s `outsideMembers` to its channel text (each member's
+name, address local part and domain, never the whole address), so a channel is
+found by its customers. The domain carries `TOP_LEVEL_MARK` before its last
+label, where no typed word starts. A search page's `scannedRows` counts the
+stored rows the search read, matching or not.
 
 Hydration omits contact page and exact-lookup wrappers from the viewer while
 retaining normalized contacts. Foreground contact variants share Soup's bounded

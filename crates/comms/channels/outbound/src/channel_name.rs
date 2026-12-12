@@ -11,7 +11,7 @@
 use std::collections::{HashMap, HashSet};
 
 use bot_id::BotId;
-use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+use macro_user_id::{cowlike::CowLike, email::ReadEmailParts, user_id::MacroUserIdStr};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -97,10 +97,12 @@ pub async fn resolve_channel_name_for_viewers<'a>(
 /// pattern must match the stored name, the display name of some participant
 /// other than the viewer, or the address of some other member, so a two-term
 /// search finds an unnamed group by two of its members, and one excluded
-/// pattern matching any of them leaves the channel out. Only the viewer's
-/// active participations are considered, which also scopes the search to
-/// channels the viewer may see: a member's address never reaches a channel
-/// the viewer is not in.
+/// pattern matching any of them leaves the channel out. A named channel also
+/// matches through its outside members, as `channels_core::outside_members`
+/// lists them: their name, their address's local part, or their work domain.
+/// Only the viewer's active participations are considered, which also scopes
+/// the search to channels the viewer may see: a member's address never
+/// reaches a channel the viewer is not in.
 #[tracing::instrument(
     skip_all,
     fields(
@@ -115,10 +117,48 @@ pub async fn resolve_channel_name_for_viewers<'a>(
         channel_id_count = search.channel_ids.len(),
         limit = search.limit,
         result_count = tracing::field::Empty,
-    ),
-    err
+        channels_probed = tracing::field::Empty,
+        member_scans = tracing::field::Empty,
+        member_names_read = tracing::field::Empty,
+        outcome = tracing::field::Empty,
+    )
 )]
 pub async fn match_channel_names(
+    pool: &PgPool,
+    search: ChannelNameSearch<'_>,
+) -> Result<Vec<ChannelNameMatch>, sqlx::Error> {
+    let matches = find_channel_name_matches(pool, search).await;
+    record_search_outcome(&matches);
+    matches
+}
+
+/// Postgres cancelled the statement: it ran past its `statement_timeout`.
+const QUERY_CANCELED: &str = "57014";
+
+/// Whether Postgres cancelled the statement for running past its time limit.
+fn timed_out(error: &sqlx::Error) -> bool {
+    matches!(
+        error,
+        sqlx::Error::Database(database) if database.code().as_deref() == Some(QUERY_CANCELED)
+    )
+}
+
+/// Records how a channel name search ended on the current span. Running out
+/// of time is an outcome its callers handle, so only another failure is
+/// logged as an error.
+fn record_search_outcome<T>(result: &Result<T, sqlx::Error>) {
+    let outcome = match result {
+        Ok(_) => "matched",
+        Err(error) if timed_out(error) => "timed_out",
+        Err(error) => {
+            tracing::error!(error = %error, "channel name search failed");
+            "failed"
+        }
+    };
+    tracing::Span::current().record("outcome", outcome);
+}
+
+async fn find_channel_name_matches(
     pool: &PgPool,
     search: ChannelNameSearch<'_>,
 ) -> Result<Vec<ChannelNameMatch>, sqlx::Error> {
@@ -152,10 +192,13 @@ pub async fn match_channel_names(
             .map(|pattern| (pattern.name.as_str(), pattern.member_address.as_deref()))
             .unzip();
 
-    let probes_members = member_address_patterns
-        .iter()
-        .chain(&excluded_member_address_patterns)
-        .any(Option::is_some);
+    let viewer_domain = search
+        .viewer_user_id
+        .email_part()
+        .domain_part()
+        .to_ascii_lowercase();
+    let viewer_work_domain =
+        (!generic_email_domains::is_generic_email_domain(&viewer_domain)).then_some(viewer_domain);
     let query = sqlx::query_file!(
         "src/channel_name/match_channel_names.sql",
         search.viewer_user_id.as_ref(),
@@ -171,22 +214,25 @@ pub async fn match_channel_names(
         &excluded_patterns as &[&str],
         &member_address_patterns as &[Option<&str>],
         &excluded_member_address_patterns as &[Option<&str>],
+        viewer_work_domain.as_deref(),
+        generic_email_domains::GENERIC_EMAIL_DOMAINS as &[&str],
     );
-    let rows = if probes_members {
-        // A term naming an address reads every member of each of the viewer's
-        // channels, whose number has no bound: a viewer in a great many
-        // channels must not hold a replica connection long.
-        let mut transaction = pool.begin().await?;
-        sqlx::query!("SET LOCAL statement_timeout = '5s'")
-            .execute(&mut *transaction)
-            .await?;
-        let rows = query.fetch_all(&mut *transaction).await?;
-        transaction.commit().await?;
-        rows
-    } else {
-        query.fetch_all(pool).await?
-    };
-    tracing::Span::current().record("result_count", rows.len());
+    // Every search reads the members of each of the viewer's named channels,
+    // whose number has no bound: a viewer in a great many channels must not
+    // hold a replica connection long.
+    let mut transaction = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '5s'")
+        .execute(&mut *transaction)
+        .await?;
+    let before = probe_counts(&mut transaction).await?;
+    let rows = query.fetch_all(&mut *transaction).await?;
+    let after = probe_counts(&mut transaction).await?;
+    transaction.commit().await?;
+    let span = tracing::Span::current();
+    span.record("result_count", rows.len());
+    span.record("channels_probed", after.channels - before.channels);
+    span.record("member_scans", after.members - before.members);
+    span.record("member_names_read", after.names - before.names);
 
     Ok(rows
         .into_iter()
@@ -195,6 +241,45 @@ pub async fn match_channel_names(
             updated_at: row.updated_at,
         })
         .collect())
+}
+
+/// Index reads of the tables a channel name search walks, as this session
+/// has counted them so far: the work grows with them, not with the result.
+struct ProbeCounts {
+    /// The viewer's channels looked up.
+    channels: i64,
+    /// Member listings read, one per probed channel and kind of probe.
+    members: i64,
+    /// Profile names read, for unnamed channels and outside members.
+    names: i64,
+}
+
+/// [`ProbeCounts`] from the session's not yet reported table statistics. They
+/// carry earlier transactions' reads until reported, so a search records the
+/// difference across its statement. One catalog lookup by key, well under a
+/// millisecond.
+async fn probe_counts(connection: &mut sqlx::PgConnection) -> Result<ProbeCounts, sqlx::Error> {
+    let row = sqlx::query!(
+        r#"
+        SELECT
+            COALESCE(sum(idx_scan) FILTER (WHERE relid = 'comms_channels'::regclass), 0)::bigint AS "channels!",
+            COALESCE(sum(idx_scan) FILTER (WHERE relid = 'comms_channel_participants'::regclass), 0)::bigint AS "members!",
+            COALESCE(sum(idx_scan) FILTER (WHERE relid = 'macro_user_info'::regclass), 0)::bigint AS "names!"
+        FROM pg_stat_xact_user_tables
+        WHERE relid IN (
+            'comms_channels'::regclass,
+            'comms_channel_participants'::regclass,
+            'macro_user_info'::regclass
+        )
+        "#
+    )
+    .fetch_one(connection)
+    .await?;
+    Ok(ProbeCounts {
+        channels: row.channels,
+        members: row.members,
+        names: row.names,
+    })
 }
 
 type LoadedChannels = HashMap<Uuid, (Option<String>, ChannelType)>;

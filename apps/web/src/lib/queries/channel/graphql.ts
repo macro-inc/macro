@@ -1,3 +1,4 @@
+import type { OutsideMember } from '@core/util/member-address-match';
 import {
   type CacheHost,
   readRecordsByKeys,
@@ -6,6 +7,8 @@ import {
 } from '@graphql-cache/index';
 import { normalizeChannelType } from '@queries/soup/graphql/record-fields';
 import {
+  type GraphqlChannelOutsideMembersFragment,
+  GraphqlChannelOutsideMembersFragmentDoc,
   type GraphqlChannelQuickAccessFieldsFragment,
   GraphqlChannelQuickAccessFieldsFragmentDoc,
 } from '@service-storage/graphql/generated/graphql';
@@ -21,7 +24,36 @@ export type CachedGraphqlChannel = {
   updatedAt: string;
   viewedAt?: string;
   interactedAt?: string;
+  /** Absent when the record predates the server's list. */
+  outsideMembers?: OutsideMember[];
 };
+
+/** Each channel's outside members, by record key, for the records that have
+ * them: one read of the same keys apart from the channel's other fields,
+ * since a record synced before the server sent the list lacks it, and a read
+ * selecting it would leave that channel out. */
+async function readOutsideMembers(
+  cacheHost: Pick<CacheHost, 'readRecordsByKeys'>,
+  recordKeys: string[]
+): Promise<Map<string, OutsideMember[]>> {
+  const records = await readRecordsByKeys(
+    cacheHost,
+    selectRecords(GraphqlChannelOutsideMembersFragmentDoc),
+    recordKeys
+  );
+  return new Map(
+    records.records.map(({ recordKey, record }) => [
+      recordKey,
+      (record as GraphqlChannelOutsideMembersFragment).outsideMembers.map(
+        ({ name, email, domain }) => ({
+          name: name ?? null,
+          email,
+          domain: domain ?? null,
+        })
+      ),
+    ])
+  );
+}
 
 /** Materializes supplied cached GraphQL channel search hits. */
 export async function materializeCachedGraphqlChannels(
@@ -33,11 +65,15 @@ export async function materializeCachedGraphqlChannels(
   );
   if (channelDocuments.length === 0) return [];
 
-  const records = await readRecordsByKeys(
-    cacheHost,
-    selectRecords(GraphqlChannelQuickAccessFieldsFragmentDoc),
-    channelDocuments.map((document) => document.recordKey)
-  );
+  const recordKeys = channelDocuments.map((document) => document.recordKey);
+  const [records, outsideMembers] = await Promise.all([
+    readRecordsByKeys(
+      cacheHost,
+      selectRecords(GraphqlChannelQuickAccessFieldsFragmentDoc),
+      recordKeys
+    ),
+    readOutsideMembers(cacheHost, recordKeys),
+  ]);
 
   return records.records.flatMap(({ recordKey, record }) => {
     const channel = record as GraphqlChannelQuickAccessFieldsFragment;
@@ -56,6 +92,7 @@ export async function materializeCachedGraphqlChannels(
         updatedAt: channel.updatedAt,
         viewedAt: channel.viewedAt ?? undefined,
         interactedAt: channel.interactedAt ?? undefined,
+        outsideMembers: outsideMembers.get(recordKey),
       },
     ];
   });

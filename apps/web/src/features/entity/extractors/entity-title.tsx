@@ -7,7 +7,7 @@ import { formatDocumentName } from '@service-storage/util/filename';
 import { type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { type EntityData, isGithubPrEntity } from '../types/entity';
-import { isSearchEntity, searchMemberAddress } from '../types/search';
+import { isSearchEntity, searchMatchedMember } from '../types/search';
 
 function extractRawTitle(entity: EntityData): JSX.Element {
   return match<EntityData, JSX.Element>(entity)
@@ -69,11 +69,16 @@ function extractSearchHighlight(entity: EntityData): string | undefined {
  * part. */
 export function EntityTitle(props: {
   entity: EntityData;
-  /** For a row that draws the address in a column of its own. */
-  hideMemberAddress?: boolean;
+  /** For a row that draws the member in a column of its own. */
+  hideMatchedMember?: boolean;
+  /** The member a row that isn't a search result was found through, such
+   * as a Cmd+K row; a search result carries its own. */
+  matchedMember?: string;
 }) {
-  const memberAddress = () =>
-    props.hideMemberAddress ? undefined : searchMemberAddress(props.entity);
+  const matchedMember = () =>
+    props.hideMatchedMember
+      ? undefined
+      : (props.matchedMember ?? searchMatchedMember(props.entity));
   const titleData = () => {
     const searchHighlight = extractSearchHighlight(props.entity);
     if (searchHighlight) {
@@ -91,7 +96,7 @@ export function EntityTitle(props: {
 
   return (
     <Show
-      when={memberAddress()}
+      when={matchedMember()}
       fallback={
         <Show
           when={titleData().isMarkdown}
@@ -106,11 +111,11 @@ export function EntityTitle(props: {
         </Show>
       }
     >
-      {(address) => (
+      {(member) => (
         <span class="truncate">
           {extractRawTitle(props.entity)}{' '}
           <span class="ph-no-capture text-ink-extra-muted font-normal">
-            {address()}
+            {member()}
           </span>
         </span>
       )}

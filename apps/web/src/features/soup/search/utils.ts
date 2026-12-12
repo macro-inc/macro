@@ -2,8 +2,11 @@ import { isNamedForPeople } from '@channel/group-chat-name';
 import { createFreshSearch } from '@core/util/freshSort';
 import { fuzzyMatch } from '@core/util/fuzzy';
 import {
+  type OutsideMember,
   onlyMemberAddressMatch,
   otherMemberAddresses,
+  outsideMemberMatch,
+  participantOutsideMembers,
 } from '@core/util/member-address-match';
 import { mergeAdjacentMacroEmTags } from '@core/util/searchHighlight';
 import type { EntityData, WithSearch } from '@entity';
@@ -146,7 +149,8 @@ export function orderByNameMatch<T>(
 }
 
 /** Ranks the local pool for a search; a word holding `@` also finds a
- * channel by the address of a member other than `viewerId`. With
+ * channel by the address of a member other than `viewerId`, and any word
+ * finds one through an outside member on rows that list them. With
  * `unbrokenTermsOnly`, a typed word matches a name only whole or run on
  * across words from a word's start, as the Search page asks. */
 export const createSoupFreshSearch = (
@@ -175,17 +179,29 @@ export const createSoupFreshSearch = (
       item.data.type === 'channel'
         ? otherMemberAddresses(item.data.participantIds, viewerId)
         : [],
+    getOutsideMembers: (item) =>
+      item.data.type === 'channel' ? item.data.outsideMembers : undefined,
   });
 
+/** A channel's members as a row knows them: its participants, and the
+ * server's list of outside members when its record has one. */
+export type ChannelMembers = {
+  participantIds?: readonly string[];
+  outsideMembers?: readonly OutsideMember[];
+};
+
 /**
- * The member address to show beside a channel result's name: the one a word
- * holding `@` found it by, for a named channel whose name holds none of the
- * typed words. A DM, or a group chat called after its people, already shows
- * the person.
+ * The member to show beside a channel result's name. For a word holding `@`,
+ * the address it found the channel by, when the name holds none of the typed
+ * words. Otherwise the outside member a word found it through, by name or by
+ * address, when the name doesn't hold every word; a row without the server's
+ * list works them out from its participants, without names. A DM, or a group
+ * chat called after its people, already shows the person. Words match as
+ * unbroken runs, as Cmd+K and the Search page match them.
  */
-export function shownMemberAddress(
+export function shownMatchedMember(
   entity: EntityData,
-  participantIds: readonly string[] | undefined,
+  members: ChannelMembers,
   viewerId: string | undefined,
   query: string
 ): string | undefined {
@@ -193,9 +209,17 @@ export function shownMemberAddress(
   if (entity.channelType === 'direct_message') return undefined;
   if (entity.channelType === 'private' && isNamedForPeople(entity.name))
     return undefined;
-  return onlyMemberAddressMatch(
+  if (query.includes('@'))
+    return onlyMemberAddressMatch(
+      entity.name,
+      otherMemberAddresses(members.participantIds, viewerId),
+      query
+    );
+  return outsideMemberMatch(
     entity.name,
-    otherMemberAddresses(participantIds, viewerId),
-    query
+    members.outsideMembers ??
+      participantOutsideMembers(members.participantIds, viewerId),
+    query,
+    { unbrokenRuns: true }
   );
 }

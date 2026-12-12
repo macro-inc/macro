@@ -10,7 +10,7 @@ fn soup_channel(
     auto_join_team: bool,
     agent_dm: Option<SoupAgentDmProfile>,
 ) -> SoupItem<()> {
-    SoupItem::Channel(SoupChannel {
+    SoupItem::Channel(Box::new(SoupChannel {
         agent_dm,
         channel: ChannelWithParticipants {
             channel: Channel {
@@ -31,7 +31,8 @@ fn soup_channel(
         latest_message: LatestMessage::default(),
         viewed_at: None,
         interacted_at: None,
-    })
+        outside_members: Vec::new(),
+    }))
 }
 
 #[tokio::test]

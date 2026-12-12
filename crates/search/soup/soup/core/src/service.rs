@@ -1422,7 +1422,7 @@ where
                         let frecency_score = c.frecency_score.take();
                         let soup_channel = SoupChannel::from(c);
                         SoupCandidate {
-                            item: SoupItem::Channel(soup_channel),
+                            item: SoupItem::Channel(Box::new(soup_channel)),
                             document_server_facts: None,
                             frecency_score,
                             touched_at: None,

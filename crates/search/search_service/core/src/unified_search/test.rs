@@ -10,6 +10,7 @@ use search_cursor_types::SearchMethodCursor;
 
 use crate::access::{CalendarScope, CallScope, ItemAllowlist, SearchInbox};
 use crate::email_search::{SharedThread, TagOption, ThreadSet, ThreadStates};
+use crate::names::ChannelNamesRead;
 use crate::search_lanes::{LanePolicy, SearchActor};
 use crate::unified_page::SourcePage;
 
@@ -78,7 +79,7 @@ impl NameIndex for Unread {
         _: bool,
         _: u32,
         _: Option<SearchMethodCursor>,
-    ) -> Result<SourcePage, ()> {
+    ) -> Result<ChannelNamesRead, ()> {
         unreachable!("channel names are not read")
     }
 }

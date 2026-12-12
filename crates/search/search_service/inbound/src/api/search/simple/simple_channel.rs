@@ -4,7 +4,7 @@ use channels_core::channel_search::ChannelSearchReads as _;
 use channels_core::models::ChannelType;
 use item_filters::ChannelFilters;
 use macro_user_id::user_id::MacroUserId;
-use name_search::ChannelNameSearchScope;
+use name_search::{ChannelNameSearchScope, NameSearchError};
 use opensearch_client::search::model::{Highlight, SearchHit};
 use search_service_core::adapters::SearchAdapters;
 use sqlx::types::Uuid;
@@ -31,10 +31,50 @@ pub(in crate::api::search) struct FilterChannelResponse {
 )]
 #[tracing::instrument(
     skip(channel_names, user_id, filters, term, excluded_terms),
-    fields(term_len = term.len(), excluded_terms = excluded_terms.len()),
-    err
+    fields(
+        term_len = term.len(),
+        excluded_terms = excluded_terms.len(),
+        outcome = tracing::field::Empty,
+    )
 )]
 pub(in crate::api::search) async fn search_names<'a>(
+    channel_names: &dyn ChannelNames<Err = sqlx::Error>,
+    user_id: &MacroUserId<macro_user_id::lowercased::Lowercase<'a>>,
+    filters: &ChannelFilters,
+    term: String,
+    excluded_terms: &[String],
+    exact_match: bool,
+    limit: u32,
+    cursor: search_cursor_types::SearchCursorOption,
+) -> Result<(Vec<SearchHit>, search_cursor_types::SearchCursorOption), SearchError> {
+    let found = find_names(
+        channel_names,
+        user_id,
+        filters,
+        term,
+        excluded_terms,
+        exact_match,
+        limit,
+        cursor,
+    )
+    .await;
+    let outcome = match &found {
+        Ok(_) => "found",
+        Err(SearchError::NameSearch(NameSearchError::TimedOut)) => "timed_out",
+        Err(error) => {
+            tracing::error!(error = %error, "channel name search failed");
+            "failed"
+        }
+    };
+    tracing::Span::current().record("outcome", outcome);
+    found
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "each argument narrows the one name search it runs"
+)]
+async fn find_names<'a>(
     channel_names: &dyn ChannelNames<Err = sqlx::Error>,
     user_id: &MacroUserId<macro_user_id::lowercased::Lowercase<'a>>,
     filters: &ChannelFilters,

@@ -1,6 +1,11 @@
 import type { EntityItem } from '@core/context/quickAccess/types';
 import { describe, expect, it } from 'vitest';
-import { entitySearchBuckets, pendingServiceItems } from './entity-search';
+import {
+  entitySearchBuckets,
+  pendingServiceItems,
+  type ShownMembers,
+  withMatchedMembers,
+} from './entity-search';
 
 describe('entitySearchBuckets', () => {
   it('lists the buckets asked for beyond the category, once each', () => {
@@ -58,5 +63,65 @@ describe('pendingServiceItems', () => {
 
     expect(pendingServiceItems(answered, 'ac', 'ac')).toEqual(answered);
     expect(pendingServiceItems(answered, 'acme', 'ac')).toEqual([whole]);
+  });
+});
+
+describe('withMatchedMembers', () => {
+  const viewer = 'macro|viewer@example.com';
+  const support: EntityItem = {
+    id: 'support',
+    kind: 'entity',
+    bucket: 'channel',
+    searchText: 'Support x north',
+    sortTimestamp: 0,
+    timestamps: {},
+    data: {
+      id: 'support',
+      type: 'channel',
+      name: 'Support x north',
+      ownerId: viewer,
+      channelType: 'private',
+      participantIds: [viewer, 'macro|ana@copper.example'],
+      outsideMembers: [
+        {
+          name: 'Ana Customer',
+          email: 'ana@copper.example',
+          domain: 'copper.example',
+        },
+      ],
+    },
+  };
+  const dm: EntityItem = {
+    ...support,
+    id: 'dm',
+    bucket: 'dm',
+    data: {
+      ...support.data,
+      id: 'dm',
+      name: 'Ana Customer',
+      channelType: 'direct_message',
+    } as EntityItem['data'],
+  };
+
+  it('names the member a word found a channel through, and keeps the row while it stays', () => {
+    const shown: ShownMembers = new WeakMap();
+    const first = withMatchedMembers([support, dm], 'ana', viewer, shown);
+    const again = withMatchedMembers([support, dm], 'anac', viewer, shown);
+
+    expect(first.map((item) => item.matchedMember)).toEqual([
+      'Ana Customer',
+      undefined,
+    ]);
+    expect(again[0]).toBe(first[0]);
+    expect(
+      withMatchedMembers([support], 'copper', viewer, shown)[0].matchedMember
+    ).toBe('ana@copper.example');
+  });
+
+  it('leaves the rows alone when the name holds every word', () => {
+    const fresh = (): ShownMembers => new WeakMap();
+    const items = [support, dm];
+    expect(withMatchedMembers(items, 'support', viewer, fresh())).toBe(items);
+    expect(withMatchedMembers(items, '', viewer, fresh())).toBe(items);
   });
 });

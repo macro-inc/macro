@@ -1,4 +1,5 @@
 import type { DateValue } from '@core/util/date';
+import type { OutsideMember } from '@core/util/member-address-match';
 import type { SelectedOption } from '@property/utils/task-status';
 import type { ArchiveCause } from '@service-agent-harness/generated/schemas';
 import type { ApiLabel } from '@service-email/generated/schemas';
@@ -184,6 +185,10 @@ export type ChannelEntity = EntityBase & {
   teamId?: string;
   interactedAt?: DateValue | null;
   participantIds?: string[];
+  /** The members the viewer would not know a named channel by (its
+   * customers), on rows read from a cache record that has them; undefined
+   * on other rows. */
+  outsideMembers?: readonly OutsideMember[];
   /**
    * Whether the viewer is an active participant of the channel. `false` only
    * for team channels of the viewer's teams they haven't joined (surfaced in

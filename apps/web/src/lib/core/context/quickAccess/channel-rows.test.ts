@@ -145,6 +145,9 @@ describe('showsQuickAccessChannel', () => {
       updatedAt: '2026-08-02T00:00:00.000Z',
       viewedAt: '2026-08-03T00:00:00.000Z',
       interactedAt: '2026-08-04T00:00:00.000Z',
+      outsideMembers: [
+        { name: 'Ana', email: 'ana@example.com', domain: 'example.com' },
+      ],
     };
     expect(showsQuickAccessChannel(row, { ...row }, row.viewedAt)).toBe(true);
     expect(showsQuickAccessChannel(row, row, undefined)).toBe(false);

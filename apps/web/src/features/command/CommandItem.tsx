@@ -133,7 +133,7 @@ function CommandDisplay(props: { item: CommandMenuItem }) {
   );
 }
 
-function EntityDisplay(props: { entity: EntityData }) {
+function EntityDisplay(props: { entity: EntityData; matchedMember?: string }) {
   createEffect(() => {
     if (!isWakeableDocument(props.entity)) return;
 
@@ -145,7 +145,7 @@ function EntityDisplay(props: { entity: EntityData }) {
       <div class="size-5 mobile:scale-150 p-0.5 flex items-center justify-center text-ink-muted shrink-0">
         <Entity.Icon entity={props.entity} />
       </div>
-      <Entity.Title entity={props.entity} />
+      <Entity.Title entity={props.entity} matchedMember={props.matchedMember} />
     </div>
   );
 }
@@ -269,7 +269,12 @@ export function ItemDisplay(props: { item: CommandMenuItem }) {
         {(contact) => <ContactDisplay contact={contact()} />}
       </Match>
       <Match when={isEntityItem(props.item) && props.item}>
-        {(item) => <EntityDisplay entity={item().data} />}
+        {(item) => (
+          <EntityDisplay
+            entity={item().data}
+            matchedMember={item().matchedMember}
+          />
+        )}
       </Match>
       <Match when={isUserItem(props.item) && props.item}>
         {(item) => <UserDisplay item={item()} />}

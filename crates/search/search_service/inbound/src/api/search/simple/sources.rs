@@ -4,10 +4,11 @@ use crm_core::auth::CrmTeamReceipt;
 use entity_access_core::models::MemberTeamRole;
 use item_filters::{ChannelFilters, CrmCompanyFilters};
 use macro_user_id::{lowercased::Lowercase, user_id::MacroUserId};
+use name_search::NameSearchError;
 use opensearch_client::search::unified::UnifiedChatSearchArgs;
 use search_cursor_types::{SearchCursorOption, SearchMethodCursor};
 use search_service_core::adapters::SearchAdapters;
-use search_service_core::names::{CrmSearch, NameIndex, NameMatch};
+use search_service_core::names::{ChannelNamesRead, CrmSearch, NameIndex, NameMatch};
 use search_service_core::unified_page::SourcePage;
 use shared_types::user::UserContext;
 
@@ -71,8 +72,8 @@ impl<Adapters: SearchAdapters> NameIndex for StoreNameSources<'_, Adapters> {
         exact_match: bool,
         limit: u32,
         cursor: Option<SearchMethodCursor>,
-    ) -> Result<SourcePage, SearchError> {
-        simple_channel::search_names(
+    ) -> Result<ChannelNamesRead, SearchError> {
+        let read = simple_channel::search_names(
             &*self.0.channel_names,
             user,
             filters,
@@ -82,8 +83,14 @@ impl<Adapters: SearchAdapters> NameIndex for StoreNameSources<'_, Adapters> {
             limit,
             SearchCursorOption::NotDone(cursor),
         )
-        .await
-        .map(page)
+        .await;
+        match read {
+            Ok(hits) => Ok(ChannelNamesRead::Page(page(hits))),
+            Err(SearchError::NameSearch(NameSearchError::TimedOut)) => {
+                Ok(ChannelNamesRead::TimedOut)
+            }
+            Err(error) => Err(error),
+        }
     }
 }
 

@@ -1484,6 +1484,7 @@ impl<S: Storage> Engine<S> {
         let overlay = self.optimistic_search_overlay(request.profile).await?;
         let query = SearchQuery::with_match(&request.query, request.token_match);
         let mut ranker = SearchRanker::new(request, &query);
+        let mut scanned_rows = 0;
         for bucket in &buckets {
             if !request.profile.buckets().contains(&bucket.as_str()) {
                 continue;
@@ -1512,11 +1513,13 @@ impl<S: Storage> Engine<S> {
                     )
                     .await
                     .map_err(EngineError::Storage)?;
+                scanned_rows += rows.len();
                 for document in rows {
                     visit(document.as_borrowed());
                 }
             } else {
-                self.storage
+                scanned_rows += self
+                    .storage
                     .visit_search_documents(request.profile, bucket, &query, visit)
                     .await
                     .map_err(EngineError::Storage)?;
@@ -1529,7 +1532,7 @@ impl<S: Storage> Engine<S> {
                 ranker.push(document.as_borrowed());
             }
         }
-        Ok(ranker.finish())
+        Ok(ranker.finish(scanned_rows))
     }
 
     async fn optimistic_search_overlay(

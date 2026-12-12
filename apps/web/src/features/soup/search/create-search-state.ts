@@ -4,6 +4,7 @@ import { debouncedDependent } from '@core/util/debounce';
 import {
   memberAddressMatch,
   otherMemberAddresses,
+  outsideMemberMatch,
 } from '@core/util/member-address-match';
 import { type EntityData, isChannelEntity } from '@entity/types/entity';
 import { isSearchEntity, type WithSearch } from '@entity/types/search';
@@ -23,10 +24,11 @@ import {
 import type { SoupSearchPoolEntry } from './context';
 import { SERVICE_SEARCH_DEBOUNCE_MS } from './service-debounce';
 import {
+  type ChannelMembers,
   createSoupFreshSearch,
   nameFuzzySearchFilter,
   orderByNameMatch,
-  shownMemberAddress,
+  shownMatchedMember,
 } from './utils';
 
 const LOCAL_SEARCH_DEBOUNCE_MS = 20;
@@ -225,60 +227,85 @@ export function createSearchState(options: CreateSearchStateOptions) {
         entity,
       ])
     );
-    // A channel a member's address found holds none of the typed letters the
-    // name matcher looks for.
+    const unbrokenRuns = options.unbrokenTermsOnly?.() ?? false;
+    // A channel a member's address or an outside member found holds none of
+    // the typed letters the name matcher looks for.
     return ranked.flatMap(({ item }): WithSearch<EntityData>[] => {
       const entity = named.get(item.data.id);
       if (entity) return [entity as WithSearch<EntityData>];
       const { data } = item;
-      const byAddress =
+      const byMember =
         data.type === 'channel' &&
-        memberAddressMatch(
+        (memberAddressMatch(
           data.name,
           otherMemberAddresses(data.participantIds, viewerId),
           query
-        ) !== undefined;
-      return byAddress ? nameFuzzySearchFilter([data], '') : [];
+        ) !== undefined ||
+          (!!data.outsideMembers &&
+            outsideMemberMatch(data.name, data.outsideMembers, query, {
+              unbrokenRuns,
+            }) !== undefined));
+      return byMember ? nameFuzzySearchFilter([data], '') : [];
     });
   });
 
-  // A service result keeps its object while the address shown beside it
+  // A service result has no members of its own beyond its participants: the
+  // pool's row for the same channel may list its outside members. Built once
+  // per pool, not per keystroke.
+  const poolMembers = createMemo(
+    () =>
+      new Map(
+        localPool().flatMap(({ data }) =>
+          data.type === 'channel'
+            ? [
+                [
+                  data.id,
+                  {
+                    participantIds: data.participantIds,
+                    outsideMembers: data.outsideMembers,
+                  } satisfies ChannelMembers,
+                ] as const,
+              ]
+            : []
+        )
+      )
+  );
+  // A service result keeps its object while the member shown beside it
   // stays, so its row isn't redrawn on every keystroke. Local rows are new
   // objects on every keystroke anyway.
-  const shownAddresses = new WeakMap<
+  const shownMembers = new WeakMap<
     EntityData,
-    { address: string; entity: EntityData }
+    { member: string; entity: EntityData }
   >();
-  const withMemberAddresses = <T extends EntityData>(entities: T[]): T[] => {
+  const withMatchedMembers = <T extends EntityData>(entities: T[]): T[] => {
     const query = localText();
-    if (!query.includes('@')) return entities;
+    if (!query) return entities;
     const viewerId = options.viewerId?.();
-    const poolIds = new Map(
-      localPool().flatMap(({ data }) =>
-        data.type === 'channel' ? [[data.id, data.participantIds] as const] : []
-      )
-    );
     let annotatedAny = false;
     const annotatedRows = entities.map((entity) => {
       if (entity.type !== 'channel') return entity;
-      const address = shownMemberAddress(
+      const pooled = poolMembers().get(entity.id);
+      const member = shownMatchedMember(
         entity,
-        entity.participantIds ?? poolIds.get(entity.id),
+        {
+          participantIds: entity.participantIds ?? pooled?.participantIds,
+          outsideMembers: entity.outsideMembers ?? pooled?.outsideMembers,
+        },
         viewerId,
         query
       );
-      if (!address) return entity;
+      if (!member) return entity;
       annotatedAny = true;
-      const shown = shownAddresses.get(entity);
-      if (shown?.address === address) return shown.entity as T;
+      const shown = shownMembers.get(entity);
+      if (shown?.member === member) return shown.entity as T;
       const search = isSearchEntity(entity)
         ? entity.search
         : nameFuzzySearchFilter([entity], '')[0].search;
       const annotated = {
         ...entity,
-        search: { ...search, memberAddress: address },
+        search: { ...search, matchedMember: member },
       };
-      shownAddresses.set(entity, { address, entity: annotated });
+      shownMembers.set(entity, { member, entity: annotated });
       return annotated;
     });
     return annotatedAny ? annotatedRows : entities;
@@ -294,7 +321,7 @@ export function createSearchState(options: CreateSearchStateOptions) {
       .filter((entity) => !isChannelEntity(entity))
       .slice(0, FEATURED_RESULT_COUNT);
 
-    return withMemberAddresses([...channels, ...nonChannels]);
+    return withMatchedMembers([...channels, ...nonChannels]);
   });
 
   const serviceRows = createMemo<EntityData[]>((previous) => {
@@ -324,7 +351,7 @@ export function createSearchState(options: CreateSearchStateOptions) {
     return searchQuery.data ?? [];
   }, []);
   const serviceSearchResults = createMemo(() =>
-    withMemberAddresses(serviceRows())
+    withMatchedMembers(serviceRows())
   );
 
   trackSettledSearches(options.surface, queryEnabled, () => {

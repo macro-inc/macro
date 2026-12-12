@@ -13,7 +13,11 @@ import {
   ANY_SCRIPT_FUZZY_OPTIONS,
   fuzzyScoreCommaSpaceSeparated,
 } from './fuzzy';
-import { memberAddressMatch } from './member-address-match';
+import {
+  memberAddressMatch,
+  type OutsideMember,
+  outsideMemberMatch,
+} from './member-address-match';
 import {
   type NameQuery,
   nameMatchQuality,
@@ -318,6 +322,29 @@ function memberAddressMatches<T>(
   });
 }
 
+/** Channel rows no other matcher found that the query finds through an
+ * outside member's name, address local part or work domain, matched as
+ * `unbrokenRuns` says. They rank after every name match. */
+function outsideMemberMatches<T>(
+  items: T[],
+  matched: ReadonlySet<T>,
+  query: string,
+  getDisplayName: NameFn<T>,
+  isChannelItem: BooleanFn<T>,
+  getOutsideMembers: (item: T) => readonly OutsideMember[] | undefined,
+  unbrokenRuns: boolean
+): FuzzyFilterResult<T>[] {
+  return items.flatMap((item) => {
+    if (!isChannelItem(item) || matched.has(item)) return [];
+    const members = getOutsideMembers(item);
+    if (!members?.length) return [];
+    const name = getDisplayName(item);
+    return outsideMemberMatch(name, members, query, { unbrokenRuns })
+      ? [{ original: item, string: name, score: 100 }]
+      : [];
+  });
+}
+
 function freshSort<T>(
   filterResults: FuzzyFilterResult<T>[],
   getNameMatchRank: (item: T) => number,
@@ -412,6 +439,10 @@ interface CreateFreshSearchArgs<T> {
    * word holding `@` also finds the channel by one of them, as the server's
    * channel name search does. Default: none */
   getMemberAddresses?: (item: T) => readonly string[];
+  /** A channel row's outside members, as the server lists them for the
+   * viewer: the query also finds the channel through one of them, listed
+   * after every name match. Default: none */
+  getOutsideMembers?: (item: T) => readonly OutsideMember[] | undefined;
 }
 
 export function createFreshSearch<T>({
@@ -423,6 +454,7 @@ export function createFreshSearch<T>({
   isPersonItem = () => false,
   getTimestamp,
   getMemberAddresses,
+  getOutsideMembers,
 }: CreateFreshSearchArgs<T>) {
   return (items: T[], query: string): FreshSortResult<T>[] => {
     const finalConfig = { ...DEFAULT_CONFIG, ...config };
@@ -533,7 +565,20 @@ export function createFreshSearch<T>({
         )
       : [];
     for (const result of addressResults) foundByAddress.add(result.original);
-    const results = [...nameResults, ...addressResults];
+    const memberResults = getOutsideMembers
+      ? outsideMemberMatches(
+          items,
+          new Set(
+            [...nameResults, ...addressResults].map((result) => result.original)
+          ),
+          trimmedQuery,
+          getDisplayName,
+          isChannelItem,
+          getOutsideMembers,
+          finalConfig.unbrokenTermsOnly
+        )
+      : [];
+    const results = [...nameResults, ...addressResults, ...memberResults];
     return freshSort(
       results,
       getNameMatchRank,

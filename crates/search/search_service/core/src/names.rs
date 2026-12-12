@@ -25,6 +25,33 @@ pub struct NameMatch<'a> {
     pub excluded_terms: &'a [String],
 }
 
+/// A channel names read: a page, or the read running out of time.
+pub enum ChannelNamesRead {
+    /// The channels found, and where the next page starts.
+    Page(SourcePage),
+    /// The read ran past its time limit. The search goes on without channel
+    /// names rather than failing: Cmd+K finds channels on the device.
+    TimedOut,
+}
+
+/// How a unified search's channel names read ended, as its span records it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+pub enum ChannelNamesOutcome {
+    /// It answered a page.
+    Read,
+    /// It ran out of time, and the page left channel names out.
+    TimedOut,
+}
+
+/// Records on `span` how the channel names read ended.
+pub fn record_channel_names_outcome(span: &tracing::Span, outcome: ChannelNamesOutcome) {
+    span.record(
+        "search.channel_names_outcome",
+        <&'static str>::from(outcome),
+    );
+}
+
 /// Chat and channel names the caller can see.
 pub trait NameIndex: Send + Sync {
     /// Why a read failed, or why the filters are malformed.
@@ -42,7 +69,8 @@ pub trait NameIndex: Send + Sync {
     ) -> impl Future<Output = Result<SourcePage, Self::Error>> + Send;
 
     /// A page of the caller's channels, narrowed by `filters`, whose name as
-    /// the caller sees it meets `matching`, after `cursor`.
+    /// the caller sees it meets `matching`, after `cursor`;
+    /// [`ChannelNamesRead::TimedOut`] when the read runs past its time limit.
     fn channel_names(
         &self,
         user: &MacroUserId<Lowercase<'_>>,
@@ -51,7 +79,7 @@ pub trait NameIndex: Send + Sync {
         exact_match: bool,
         limit: u32,
         cursor: Option<SearchMethodCursor>,
-    ) -> impl Future<Output = Result<SourcePage, Self::Error>> + Send;
+    ) -> impl Future<Output = Result<ChannelNamesRead, Self::Error>> + Send;
 }
 
 /// The CRM companies of the caller's team.
@@ -105,7 +133,8 @@ pub async fn chat_name_page<Index: NameIndex>(
 /// The channel names page: only for a search that matches names and reaches
 /// channels. Channel names depend on the viewer (a DM is named after the
 /// other participant), so they are matched where channels are stored rather
-/// than in the message index.
+/// than in the message index. A read that runs out of time leaves channel
+/// names out of the search, done, and says so on the current span.
 pub async fn channel_name_page<Index: NameIndex>(
     index: &Index,
     user: &MacroUserId<Lowercase<'_>>,
@@ -118,9 +147,15 @@ pub async fn channel_name_page<Index: NameIndex>(
     let (Some(filters), Some(cursor)) = (channels, resume_from(cursor)) else {
         return Ok(SourcePage::done());
     };
-    index
+    let read = index
         .channel_names(user, filters, matching, exact_match, limit, cursor)
-        .await
+        .await?;
+    let (page, outcome) = match read {
+        ChannelNamesRead::Page(page) => (page, ChannelNamesOutcome::Read),
+        ChannelNamesRead::TimedOut => (SourcePage::done(), ChannelNamesOutcome::TimedOut),
+    };
+    record_channel_names_outcome(&tracing::Span::current(), outcome);
+    Ok(page)
 }
 
 /// The CRM companies page: only for a search that matches names and runs

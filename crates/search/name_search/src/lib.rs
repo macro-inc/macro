@@ -52,6 +52,38 @@ pub enum NameSearchError {
     /// Cursor variant doesn't match this search method.
     #[error("incompatible cursor variant for name search")]
     IncompatibleCursor,
+    /// The statement ran past its time limit and was cancelled.
+    #[error("name search ran out of time")]
+    TimedOut,
+}
+
+/// Postgres cancelled the statement: it ran past its `statement_timeout`.
+const QUERY_CANCELED: &str = "57014";
+
+/// Records how a name search ended on the current span. Running out of time
+/// is an outcome unified search handles, so only another failure is logged
+/// as an error.
+fn record_search_outcome<T>(result: &Result<T, NameSearchError>) {
+    let outcome = match result {
+        Ok(_) => "found",
+        Err(NameSearchError::TimedOut) => "timed_out",
+        Err(error) => {
+            tracing::error!(error = %error, "name search failed");
+            "failed"
+        }
+    };
+    tracing::Span::current().record("outcome", outcome);
+}
+
+/// [`NameSearchError::TimedOut`] for a statement Postgres cancelled, else the
+/// database error.
+fn database_error(error: sqlx::Error) -> NameSearchError {
+    match &error {
+        sqlx::Error::Database(database) if database.code().as_deref() == Some(QUERY_CANCELED) => {
+            NameSearchError::TimedOut
+        }
+        _ => NameSearchError::DatabaseError(error),
+    }
 }
 
 /// Name search result match
