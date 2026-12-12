@@ -212,7 +212,7 @@ function TemplateChoices(
   const [search, setSearch] = createSignal('');
   const [searchInput, setSearchInput] = createSignal<HTMLInputElement>();
   let choices: HTMLDivElement | undefined;
-  // The menu takes focus as it mounts; the touch sheet is a dialog with its own focus.
+  // The menu takes focus as it mounts; the touch sheet leaves search to a tap.
   useSearchInputFocus(searchInput, () => props.menu);
   const filtered = () => {
     const query = search().trim().toLocaleLowerCase();
@@ -531,6 +531,11 @@ export function TemplatePicker(
       onOpenChange={props.onOpenChange}
       position="center"
       class="w-120 max-w-[calc(100vw-2rem)]"
+      // Hold focus on the sheet; the keyboard rises only when search is tapped.
+      onOpenAutoFocus={(event) => {
+        event.preventDefault();
+        if (event.target instanceof HTMLElement) event.target.focus();
+      }}
     >
       <div class="flex min-h-0 flex-col gap-3 p-3">
         <div class="flex flex-col gap-1 px-2 pt-2">

@@ -14,6 +14,7 @@
 - Suppress programmatic jumps before scrolling and clear suppression only on fresh user input; reveal the dock at top, ownership loss, overlays, keyboard or dock focus. Preserve the reserved inset and reduced motion.
 - Register controlled/uncontrolled MobileDrawer open accessors with the float-region registry, never document-wide mutation observers.
 - Use PickerSheet.Search for phone picker bodies; preserve desktop popover search styling.
+- Phone sheets leave search focus to a tap (`focusSearch={false}`); desktop menus: `useSearchInputFocus`.
 - Keep phone fields composed from existing sheet/row/wheel parts; selection, permissions and active-field state belong to the consuming view.
 - Use SheetFooter's sheetActionClasses and SheetRow's sheetRowButtonClasses over generic Button sizes; keep sheet geometry out of Button.
 - Auto-close touch sheets/dialogs on navigation with createCloseOnNavigation.

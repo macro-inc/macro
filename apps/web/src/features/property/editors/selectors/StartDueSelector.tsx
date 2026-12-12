@@ -43,6 +43,8 @@ type StartDueSelectorProps = {
   onChange: (dates: StartDue, changed: DateField[]) => void;
   onClose?: () => void;
   fillHeight?: boolean;
+  /** Focus the search once the hosting menu settles; sheets leave it to a tap. */
+  focusSearch?: boolean;
 };
 
 const keepSearchFocus = (event: Event) => event.preventDefault();
@@ -101,6 +103,7 @@ export function StartDueSelector(props: StartDueSelectorProps) {
           }}
           onClose={props.onClose}
           fillHeight={props.fillHeight}
+          focusSearch={props.focusSearch}
         />
       }
     >
@@ -185,6 +188,7 @@ function DateMenu(props: {
   onClear: () => void;
   onClose?: () => void;
   fillHeight?: boolean;
+  focusSearch?: boolean;
 }) {
   const [query, setQuery] = createSignal('');
   const [selected, setSelected] = createSignal(0);
@@ -269,7 +273,10 @@ function DateMenu(props: {
     }
   };
 
-  useSearchInputFocus(() => input);
+  useSearchInputFocus(
+    () => input,
+    () => props.focusSearch ?? true
+  );
 
   return (
     <div

@@ -19,6 +19,8 @@ type DateSelectorProps = {
   onClose?: () => void;
   /** Fill a sized container, such as a sheet, rather than a popover's height. */
   fillHeight?: boolean;
+  /** Focus the search once the hosting menu settles; sheets leave it to a tap. */
+  focusSearch?: boolean;
 };
 
 export const PropertyDateSelector = (props: DateSelectorProps) => {
@@ -33,7 +35,7 @@ export const PropertyDateSelector = (props: DateSelectorProps) => {
       secondaryText: option.secondaryText,
     }))
   );
-  useSearchInputFocus(input, () => true);
+  useSearchInputFocus(input, () => props.focusSearch ?? true);
   return (
     <DateSelector<Date>
       options={options()}

@@ -96,6 +96,8 @@ read their code, and follow that pattern rather than inventing a new one.
   and cancel `pointerdown` and `mousedown` on the rows so the search field
   keeps the keyboard. It hands focus back to the field that had it when it
   opened, so its opener cancels `pointerdown` and `mousedown` too.
+  It moves the keyboard into its search as it opens; date sheets pass
+  `focusSearch={false}` to hold focus on the sheet until the search is tapped.
   `Property.SheetEditor` (entity and date properties) and `InlineTagsSheetPill`
   use it. Calendar's People picker instead opens a page inside its existing
   composer sheet. Short lists (status, priority) stay dropdowns: on touch,

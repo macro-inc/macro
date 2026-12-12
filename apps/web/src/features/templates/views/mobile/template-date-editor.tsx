@@ -32,6 +32,7 @@ function TemplateDateSession(props: TemplateDatePillProps) {
     <PickerSheet.Root
       open={context.editorOpen()}
       onCancel={context.closeEditor}
+      focusSearch={false}
     >
       <PickerSheet.Header
         title={props.property.displayName}

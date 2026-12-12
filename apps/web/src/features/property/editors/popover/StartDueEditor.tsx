@@ -74,13 +74,17 @@ export function StartDueSheetEditor(props: StartDueEditorProps) {
   const ctx = useProperty();
   return (
     <Show when={isDateProperty(ctx.property())}>
-      <PickerSheet.Root open={ctx.editorOpen()} onCancel={ctx.closeEditor}>
+      <PickerSheet.Root
+        open={ctx.editorOpen()}
+        onCancel={ctx.closeEditor}
+        focusSearch={false}
+      >
         <PickerSheet.Header
           title={propertyDisplayName(ctx.property())}
           onDone={ctx.closeEditor}
         />
         <PickerSheet.Body>
-          <StartDueEditorBody {...props} fillHeight />
+          <StartDueEditorBody {...props} fillHeight focusSearch={false} />
         </PickerSheet.Body>
       </PickerSheet.Root>
     </Show>
@@ -100,7 +104,7 @@ export function StartDueDateEditor(props: StartDueEditorProps) {
 }
 
 function StartDueEditorBody(
-  props: StartDueEditorProps & { fillHeight?: boolean }
+  props: StartDueEditorProps & { fillHeight?: boolean; focusSearch?: boolean }
 ) {
   const ctx = useProperty();
   const own = ctx.property() as DateProperty;
@@ -199,6 +203,7 @@ function StartDueEditorBody(
       }}
       onClose={() => ctx.closeEditor()}
       fillHeight={props.fillHeight}
+      focusSearch={props.focusSearch}
     />
   );
 }

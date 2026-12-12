@@ -75,7 +75,11 @@ export function DateSheetEditor() {
   const ctx = useProperty();
   return (
     <Show when={isDateProperty(ctx.property())}>
-      <PickerSheet.Root open={ctx.editorOpen()} onCancel={ctx.closeEditor}>
+      <PickerSheet.Root
+        open={ctx.editorOpen()}
+        onCancel={ctx.closeEditor}
+        focusSearch={false}
+      >
         <DateSheetBody />
       </PickerSheet.Root>
     </Show>
@@ -98,6 +102,7 @@ function DateSheetBody() {
           onSelectDate={state.select}
           onClose={ctx.closeEditor}
           fillHeight
+          focusSearch={false}
         />
       </PickerSheet.Body>
     </>
