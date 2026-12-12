@@ -216,7 +216,9 @@ impl AgentVaultService {
             item: Some(item),
             answered_by: actor.user_id.clone(),
         };
-        let manages = record.user_id.as_ref() == actor.user_id.as_ref() || admin;
+        let manages = admin
+            || record.user_id.as_ref() == actor.user_id.as_ref()
+            || self.vault.owns_creator_agent(actor, team, &record).await?;
         let responsible = directory.owner_user_id.as_ref() == actor.user_id.as_ref();
         if !manages && !responsible {
             tracing::Span::current().record("outcome", "forbidden");
@@ -279,7 +281,10 @@ impl AgentVaultService {
             {
                 Some(record.user_id.clone())
             } else {
-                None
+                self.vault
+                    .repository
+                    .agent_owner(team, &record.user_id)
+                    .await?
             };
             let outcome = self
                 .agents

@@ -268,7 +268,11 @@ export function pickerQuery(
   };
 }
 
-/** A new vault item for the request: its kind, named and pointed at the site. */
+/**
+ * A new vault item for the request: its kind, named and pointed at the site.
+ * Private by default so entering a credential for an agent does not share it
+ * with the whole team.
+ */
 export function newItemDraft(
   need: CredentialNeed,
   host: string | null,
@@ -282,7 +286,7 @@ export function newItemDraft(
     url: site && needsSite(need) ? `https://${site}` : '',
     folderId: null,
     favorite: false,
-    private: false,
+    private: true,
     values: emptyValues(kind, labelOf),
   };
 }

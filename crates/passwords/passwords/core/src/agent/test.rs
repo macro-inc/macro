@@ -1153,8 +1153,32 @@ async fn item_review_lists_a_creator_grant_without_a_request() {
     assert_eq!(state.revision, 0);
     assert_eq!(state.access.use_basis, Some(UseBasis::CreatorGrant));
     assert_eq!(state.access.permission_revision, 0);
-    let teammate = Actor {
+    // The agent's owner also manages items their agent created.
+    let owner = Actor {
         user_id: user(HUMAN),
+    };
+    let owner_page = vault
+        .service
+        .pending_requests(
+            &owner,
+            TEAM,
+            service::review::ReviewQuery::parse(Some(item.0.to_string()), None, None, None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(owner_page.requests.len(), 1);
+    assert_eq!(owner_page.requests[0].agent_account_id.as_ref(), AGENT);
+
+    // Another non-admin teammate who does not own the agent cannot review it.
+    let teammate_id = "macro|teammate@example.test";
+    vault
+        .items
+        .memberships
+        .lock()
+        .unwrap()
+        .insert(teammate_id.into(), vec![TEAM]);
+    let teammate = Actor {
+        user_id: user(teammate_id),
     };
     let denied = vault
         .service
@@ -1243,11 +1267,34 @@ async fn agent_review_lists_one_agents_requests_and_access_on_managed_items() {
     assert_eq!(second.requests[0].status, RequestStatus::Pending);
     assert_eq!(second.next_cursor, None);
 
-    // A member manages only the items they created.
-    let teammate = Actor {
+    // The agent's owner manages items they created and items their agent created.
+    let owner = Actor {
         user_id: user(HUMAN),
     };
     let own = vault
+        .service
+        .pending_requests(
+            &owner,
+            TEAM,
+            service::review::ReviewQuery::parse(None, Some(AGENT.into()), None, None),
+        )
+        .await
+        .unwrap();
+    let own_ids: Vec<_> = own.requests.iter().map(|state| state.item_id).collect();
+    assert_eq!(own_ids, vec![granted, requested]);
+
+    // Another non-admin member manages neither the owner's nor the agent's items.
+    let teammate_id = "macro|teammate@example.test";
+    vault
+        .items
+        .memberships
+        .lock()
+        .unwrap()
+        .insert(teammate_id.into(), vec![TEAM]);
+    let teammate = Actor {
+        user_id: user(teammate_id),
+    };
+    let none = vault
         .service
         .pending_requests(
             &teammate,
@@ -1256,8 +1303,7 @@ async fn agent_review_lists_one_agents_requests_and_access_on_managed_items() {
         )
         .await
         .unwrap();
-    assert_eq!(own.requests.len(), 1);
-    assert_eq!(own.requests[0].item_id, requested);
+    assert!(none.requests.is_empty());
 
     let both = vault
         .service
@@ -1931,5 +1977,344 @@ async fn a_reviewer_may_grant_an_admitted_agent_only_the_items_they_manage() {
     assert!(matches!(
         vault.service.grant_target(&admin, TEAM, &user(AGENT)).await,
         Err(AgentError::NotFound)
+    ));
+}
+
+#[tokio::test]
+async fn agent_created_item_defaults_to_owner_and_agent_only_and_owner_can_manage() {
+    let vault = vault();
+    let teammate_id = "macro|teammate@example.test";
+    vault
+        .items
+        .memberships
+        .lock()
+        .unwrap()
+        .insert(teammate_id.into(), vec![TEAM]);
+    let owner = Actor {
+        user_id: user(HUMAN),
+    };
+    let teammate = Actor {
+        user_id: user(teammate_id),
+    };
+    let admin = Actor {
+        user_id: user(ADMIN),
+    };
+
+    let operation = Uuid::now_v7();
+    let create_body = || {
+        serde_json::from_value(serde_json::json!({
+            "operationId": operation,
+            "name": "Agent Service Login",
+            "secret": {"kind": "login", "username": "bot", "password": "secret"},
+        }))
+        .map_err(|_| AgentError::Invalid)
+    };
+    let Written::Created(created) = vault.service.create(call(), create_body()).await.unwrap()
+    else {
+        panic!("expected a new item");
+    };
+    let item = created.item.id;
+    assert_eq!(created.item.access.use_basis, Some(UseBasis::CreatorGrant));
+    assert!(created.item.access.can_update);
+    assert!(created.item.access.can_set_totp);
+
+    // Replay idempotency still returns Replayed cleanly.
+    let Written::Replayed(replayed) = vault.service.create(call(), create_body()).await.unwrap()
+    else {
+        panic!("expected replay");
+    };
+    assert_eq!(replayed.item.id, item);
+
+    // Grants contain only owner User Edit + creator Agent Edit (no Team grant).
+    let stored = vault.items.records.lock().unwrap()[&item.0].clone();
+    assert_eq!(stored.user_id.as_ref(), AGENT);
+    assert!(
+        !stored
+            .grants
+            .iter()
+            .any(|g| matches!(g.kind, GranteeKind::Team))
+    );
+    assert!(stored.grants.iter().any(|g| {
+        matches!(g.kind, GranteeKind::User) && g.id == HUMAN && g.permission == Permission::Edit
+    }));
+    assert!(stored.grants.iter().any(|g| {
+        matches!(g.kind, GranteeKind::Agent) && g.id == AGENT && g.permission == Permission::Edit
+    }));
+
+    // Owner (non-admin) sees the item as private (not team-shared) and can manage/edit/view.
+    let owner_view = vault.service.vault.get(&owner, TEAM, item).await.unwrap();
+    assert!(!owner_view.shared_with_team);
+    assert!(owner_view.can_manage);
+    assert!(owner_view.can_edit);
+    assert_eq!(owner_view.share_count, 1);
+    assert!(owner_view.shared);
+    assert_eq!(
+        vault
+            .service
+            .vault
+            .list(&owner, TEAM, "")
+            .await
+            .unwrap()
+            .len(),
+        1
+    );
+    let managed_page = vault
+        .service
+        .vault
+        .list_page(
+            &owner,
+            TEAM,
+            ItemQuery {
+                managed_only: true,
+                limit: 50,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(managed_page.items.len(), 1);
+    assert_eq!(managed_page.items[0].view.id, item);
+    assert!(managed_page.items[0].view.can_manage);
+    let owner_grants = vault
+        .service
+        .vault
+        .grants(&owner, TEAM, item)
+        .await
+        .unwrap();
+    assert_eq!(owner_grants.len(), 1);
+    assert!(matches!(owner_grants[0].kind, GranteeKind::User));
+    assert_eq!(owner_grants[0].id, HUMAN);
+
+    // Another non-admin teammate cannot view, list, edit, share, or delete by default.
+    assert!(matches!(
+        vault.service.vault.get(&teammate, TEAM, item).await,
+        Err(Error::NotFound)
+    ));
+    assert!(
+        vault
+            .service
+            .vault
+            .list(&teammate, TEAM, "")
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(
+        vault
+            .service
+            .vault
+            .list_page(
+                &teammate,
+                TEAM,
+                ItemQuery {
+                    limit: 50,
+                    ..Default::default()
+                }
+            )
+            .await
+            .unwrap()
+            .items
+            .is_empty()
+    );
+    assert!(matches!(
+        vault
+            .service
+            .vault
+            .reveal(&teammate, TEAM, item, None, false)
+            .await,
+        Err(Error::NotFound)
+    ));
+    assert!(matches!(
+        vault.service.vault.grants(&teammate, TEAM, item).await,
+        Err(Error::NotFound)
+    ));
+    assert!(matches!(
+        vault
+            .service
+            .vault
+            .share(&teammate, TEAM, item, vec![])
+            .await,
+        Err(Error::NotFound)
+    ));
+    assert!(matches!(
+        vault.service.vault.delete(&teammate, TEAM, item).await,
+        Err(Error::Forbidden)
+    ));
+
+    // Another agent cannot discover or request the private agent-created item.
+    let other_agent = "macro|other-agent@example.test";
+    assert!(!requestable(&stored, &user(other_agent)));
+
+    // Owner can explicitly share with a teammate or the whole team later; teammate still cannot manage.
+    vault
+        .service
+        .vault
+        .share(
+            &owner,
+            TEAM,
+            item,
+            vec![Grant {
+                kind: GranteeKind::User,
+                id: teammate_id.into(),
+                permission: Permission::Edit,
+            }],
+        )
+        .await
+        .unwrap();
+    // Even after replacing grants without themselves, the owner still manages and accesses the item.
+    let owner_after = vault.service.vault.get(&owner, TEAM, item).await.unwrap();
+    assert!(owner_after.can_manage);
+    assert!(owner_after.can_edit);
+    assert!(!owner_after.shared_with_team);
+    let teammate_view = vault
+        .service
+        .vault
+        .get(&teammate, TEAM, item)
+        .await
+        .unwrap();
+    assert!(!teammate_view.can_manage);
+    assert!(teammate_view.can_edit);
+    assert!(matches!(
+        vault
+            .service
+            .vault
+            .share(&teammate, TEAM, item, vec![])
+            .await,
+        Err(Error::Forbidden)
+    ));
+    assert!(matches!(
+        vault.service.vault.delete(&teammate, TEAM, item).await,
+        Err(Error::Forbidden)
+    ));
+
+    // Owner can clear all human grants (shared=false, share_count=0) and still manage/view/edit.
+    vault
+        .service
+        .vault
+        .share(&owner, TEAM, item, vec![])
+        .await
+        .unwrap();
+    let private_view = vault.service.vault.get(&owner, TEAM, item).await.unwrap();
+    assert!(!private_view.shared);
+    assert_eq!(private_view.share_count, 0);
+    assert!(!private_view.shared_with_team);
+    assert!(private_view.can_manage);
+    assert!(private_view.can_edit);
+    // Agent grant is preserved through human sharing.
+    assert_eq!(
+        vault
+            .service
+            .disclose(call(), item, disclose_password())
+            .await
+            .unwrap()
+            .value
+            .0,
+        "secret"
+    );
+
+    // Owner can revoke their agent and receives reviewer notifications if the agent re-requests.
+    vault
+        .service
+        .revoke(
+            &owner,
+            TEAM,
+            item,
+            Ok(user(AGENT)),
+            Ok(RevokeBody {
+                expected_permission_revision: 0,
+                scope: RevokeScope::GrantAndApproval,
+            }),
+        )
+        .await
+        .unwrap();
+    let Requested::Pending(pending) = vault
+        .service
+        .request_access(
+            call(),
+            item,
+            Ok(AccessRequestBody {
+                permission: Permission::View,
+            }),
+        )
+        .await
+        .unwrap()
+    else {
+        panic!("expected pending request");
+    };
+    let reviewers = vault
+        .agents
+        .events
+        .lock()
+        .unwrap()
+        .last()
+        .unwrap()
+        .reviewers
+        .clone();
+    assert!(reviewers.iter().any(|r| r.as_ref() == HUMAN));
+    assert!(reviewers.iter().any(|r| r.as_ref() == ADMIN));
+    let owner_pending = vault
+        .service
+        .pending_requests(
+            &owner,
+            TEAM,
+            service::review::ReviewQuery::parse(None, None, None, None),
+        )
+        .await
+        .unwrap();
+    assert_eq!(owner_pending.requests.len(), 1);
+    assert_eq!(owner_pending.requests[0].item_id, item);
+    vault
+        .service
+        .resolve(
+            &owner,
+            TEAM,
+            item,
+            pending.request_id.unwrap(),
+            Ok(ResolveRequest::Approve {
+                revision: pending.revision,
+                permission: Permission::Edit,
+            }),
+        )
+        .await
+        .unwrap();
+
+    // Team admin can recover and manage even after the owner leaves the team.
+    vault.items.memberships.lock().unwrap().remove(HUMAN);
+    assert!(matches!(
+        vault.service.vault.get(&owner, TEAM, item).await,
+        Err(Error::NotFound)
+    ));
+    let admin_view = vault.service.vault.get(&admin, TEAM, item).await.unwrap();
+    assert!(admin_view.can_manage);
+    assert!(admin_view.can_edit);
+    assert_eq!(
+        vault
+            .service
+            .vault
+            .reveal(&admin, TEAM, item, None, false)
+            .await
+            .unwrap()
+            .values
+            .password
+            .0,
+        "secret"
+    );
+
+    // Re-add owner and confirm owner can delete an item their agent created.
+    vault
+        .items
+        .memberships
+        .lock()
+        .unwrap()
+        .insert(HUMAN.into(), vec![TEAM]);
+    vault
+        .service
+        .vault
+        .delete(&owner, TEAM, item)
+        .await
+        .unwrap();
+    assert!(matches!(
+        vault.service.vault.get(&owner, TEAM, item).await,
+        Err(Error::NotFound)
     ));
 }

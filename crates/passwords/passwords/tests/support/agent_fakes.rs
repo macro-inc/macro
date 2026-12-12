@@ -332,7 +332,7 @@ impl AgentRepository for FakeAgents {
         &self,
         team: TeamId,
         agent: &MacroUserIdStr<'_>,
-        creator: Option<&MacroUserIdStr<'_>>,
+        creators: Option<&[MacroUserIdStr<'static>]>,
         after: Option<ItemId>,
         limit: u8,
     ) -> Result<Vec<(Record, Option<AgentAccessRow>)>, Error> {
@@ -344,7 +344,11 @@ impl AgentRepository for FakeAgents {
             .filter(|(id, record)| {
                 record.metadata.team_id == team
                     && !record.deleting
-                    && creator.is_none_or(|creator| record.user_id.as_ref() == creator.as_ref())
+                    && creators.is_none_or(|creators| {
+                        creators
+                            .iter()
+                            .any(|creator| record.user_id.as_ref() == creator.as_ref())
+                    })
                     && after.is_none_or(|after| **id > after.0)
             })
             .filter_map(|(id, record)| {
@@ -573,7 +577,7 @@ impl AgentRepository for FakeAgents {
     async fn pending(
         &self,
         team: TeamId,
-        creator: Option<&MacroUserIdStr<'_>>,
+        creators: Option<&[MacroUserIdStr<'static>]>,
         _: Option<Uuid>,
         limit: u8,
     ) -> Result<Vec<PendingRequest>, Error> {
@@ -589,8 +593,11 @@ impl AgentRepository for FakeAgents {
             })
             .filter_map(|((item, agent), row)| {
                 let record = records.get(item)?.clone();
-                let manageable =
-                    creator.is_none_or(|creator| record.user_id.as_ref() == creator.as_ref());
+                let manageable = creators.is_none_or(|creators| {
+                    creators
+                        .iter()
+                        .any(|creator| record.user_id.as_ref() == creator.as_ref())
+                });
                 (record.metadata.team_id == team && manageable).then(|| PendingRequest {
                     record,
                     agent: MacroUserIdStr::parse_from_str(agent)

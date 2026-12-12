@@ -1,6 +1,7 @@
 //! Human review of agent access: list pending requests, resolve, revoke.
-//! Reviewers are the item's current human creator or current team
-//! administrators; the agent's responsible human gains no authority here.
+//! Reviewers are the item's current human creator, the current owner of the
+//! team agent that created it, or current team administrators; a requesting
+//! agent's responsible human gains no authority over items someone else created.
 use super::{AgentVaultService, SEARCH_MAX_LIMIT};
 use crate::{
     agent::{
@@ -167,12 +168,7 @@ impl AgentVaultService {
         item: ItemId,
     ) -> Result<Record, AgentError> {
         let record = self.vault.access(actor, team, item, false).await?;
-        let admin = self
-            .vault
-            .repository
-            .is_team_admin(&actor.user_id, team)
-            .await?;
-        if record.user_id != actor.user_id && !admin {
+        if !self.vault.manages(actor, team, &record).await? {
             return Err(AgentError::Forbidden);
         }
         Ok(record)
@@ -204,10 +200,14 @@ impl AgentVaultService {
                     .await;
             }
         };
-        let creator = (!admin).then_some(&actor.user_id);
+        let creators = if admin {
+            None
+        } else {
+            Some(self.vault.managed_creators(actor, team).await?)
+        };
         let mut pending = self
             .agents
-            .pending(team, creator, after, limit.saturating_add(1))
+            .pending(team, creators.as_deref(), after, limit.saturating_add(1))
             .await?;
         let query_limit = limit;
         let next_cursor = if pending.len() > usize::from(query_limit) {
@@ -239,7 +239,7 @@ impl AgentVaultService {
 
     /// One agent's pending requests and current access (an Agent grant) on
     /// the items this human may manage: an administrator's whole team, or
-    /// the items a member created.
+    /// the items a member or their owned agents created.
     async fn agent_states(
         &self,
         actor: &Actor,
@@ -249,10 +249,20 @@ impl AgentVaultService {
         limit: u8,
         after: Option<ItemId>,
     ) -> Result<AgentAccessRequestPage, AgentError> {
-        let creator = (!admin).then_some(&actor.user_id);
+        let creators = if admin {
+            None
+        } else {
+            Some(self.vault.managed_creators(actor, team).await?)
+        };
         let mut rows = self
             .agents
-            .agent_access(team, agent, creator, after, limit.saturating_add(1))
+            .agent_access(
+                team,
+                agent,
+                creators.as_deref(),
+                after,
+                limit.saturating_add(1),
+            )
             .await?;
         let next_cursor = if rows.len() > usize::from(limit) {
             rows.truncate(usize::from(limit));

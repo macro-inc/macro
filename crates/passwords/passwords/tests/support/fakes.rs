@@ -37,6 +37,8 @@ pub struct FakeRepository {
     pub closed_teams: Mutex<HashSet<Uuid>>,
     pub purged_teams: Mutex<HashSet<Uuid>>,
     pub agents: Mutex<HashSet<String>>,
+    /// Human owner of each team agent: `(team, agent_user_id) -> owner_user_id`.
+    pub agent_owners: Mutex<HashMap<(TeamId, String), String>>,
     pub admins: Mutex<HashSet<(String, TeamId)>>,
     pub cleanup_calls: AtomicUsize,
     pub erased_items: Mutex<HashSet<Uuid>>,
@@ -81,6 +83,7 @@ impl FakeRepository {
             closed_teams: Mutex::new(HashSet::new()),
             purged_teams: Mutex::new(HashSet::new()),
             agents: Mutex::new(HashSet::new()),
+            agent_owners: Mutex::new(HashMap::new()),
             admins: Mutex::new(HashSet::new()),
             cleanup_calls: AtomicUsize::new(0),
             erased_items: Mutex::new(HashSet::new()),
@@ -136,6 +139,51 @@ impl Repository for FakeRepository {
             .lock()
             .unwrap()
             .contains(&(user.to_string(), team)))
+    }
+    async fn agent_owner(
+        &self,
+        team: TeamId,
+        creator: &macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> Result<Option<macro_user_id::user_id::MacroUserIdStr<'static>>, Error> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let agents = self.agents.lock().unwrap();
+        let owner = self
+            .agent_owners
+            .lock()
+            .unwrap()
+            .get(&(team, creator.as_ref().to_owned()))
+            .filter(|owner| !agents.contains(owner.as_str()))
+            .cloned();
+        owner
+            .map(|owner| {
+                macro_user_id::user_id::MacroUserIdStr::parse_from_str(&owner)
+                    .map(macro_user_id::cowlike::CowLike::into_owned)
+                    .map_err(|_| Error::Unavailable)
+            })
+            .transpose()
+    }
+    async fn owned_agents(
+        &self,
+        user: &macro_user_id::user_id::MacroUserIdStr<'_>,
+        team: TeamId,
+    ) -> Result<Vec<macro_user_id::user_id::MacroUserIdStr<'static>>, Error> {
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        if self.agents.lock().unwrap().contains(user.as_ref()) {
+            return Ok(vec![]);
+        }
+        self.agent_owners
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|((stored_team, _), owner)| {
+                *stored_team == team && owner.as_str() == user.as_ref()
+            })
+            .map(|((_, agent), _)| {
+                macro_user_id::user_id::MacroUserIdStr::parse_from_str(agent)
+                    .map(macro_user_id::cowlike::CowLike::into_owned)
+                    .map_err(|_| Error::Unavailable)
+            })
+            .collect()
     }
     async fn has_team_data(&self, team: TeamId) -> Result<bool, Error> {
         self.calls.fetch_add(1, Ordering::SeqCst);
@@ -598,6 +646,16 @@ impl Repository for FakeRepository {
             .lock()
             .expect("fixture lock")
             .contains(&(actor.user_id.to_string(), team));
+        let owned_agents: HashSet<String> = self
+            .agent_owners
+            .lock()
+            .expect("fixture lock")
+            .iter()
+            .filter(|((stored_team, _), owner)| {
+                *stored_team == team && owner.as_str() == actor.user_id.as_ref()
+            })
+            .map(|((_, agent), _)| agent.clone())
+            .collect();
         let mut rows: Vec<RankedRecord> = self
             .records
             .lock()
@@ -605,7 +663,11 @@ impl Repository for FakeRepository {
             .values()
             .filter(|record| record.metadata.team_id == team && !record.deleting)
             // The repository's visibility, before any limit.
-            .filter(|record| admin || PasswordService::permission(actor, team, record, false))
+            .filter(|record| {
+                admin
+                    || owned_agents.contains(record.user_id.as_ref())
+                    || PasswordService::permission(actor, team, record, false)
+            })
             .filter(|record| {
                 query.kinds.is_empty()
                     || query.kinds.iter().any(|kind| {
@@ -613,7 +675,12 @@ impl Repository for FakeRepository {
                             == std::mem::discriminant(&record.metadata.kind)
                     })
             })
-            .filter(|record| !query.managed_only || admin || record.user_id == actor.user_id)
+            .filter(|record| {
+                !query.managed_only
+                    || admin
+                    || record.user_id == actor.user_id
+                    || owned_agents.contains(record.user_id.as_ref())
+            })
             .filter(|record| {
                 query.folders.as_ref().is_none_or(|folders| {
                     record

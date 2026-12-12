@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT owner.id FROM team_agents agent JOIN \"User\" owner ON owner.id=agent.created_by WHERE agent.user_id=$1 AND agent.team_id=$2 AND NOT owner.\"isAgent\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "28e34a342973d195f55bbff29687411eff9433ae2c52adf5c7bc9e9edb28d966"
+}

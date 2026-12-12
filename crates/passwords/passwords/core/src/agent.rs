@@ -27,7 +27,8 @@ pub struct DirectoryAgent {
     pub agent_user_id: MacroUserIdStr<'static>,
     /// Team the agent account belongs to.
     pub team_id: TeamId,
-    /// Human responsible for the agent; never an implied item manager.
+    /// Human responsible for the agent: owns and manages items this agent
+    /// creates, never items created by someone else.
     pub owner_user_id: MacroUserIdStr<'static>,
     /// Whether the agent account is currently enabled.
     pub enabled: bool,

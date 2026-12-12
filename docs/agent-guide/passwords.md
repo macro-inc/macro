@@ -51,7 +51,10 @@ and are shared with it by default; the form's Shared with team / Private
 control leaves out the team grant (team admins and people it is shared with
 still have access). The list labels each item Team or Private. Share changes sharing afterwards. Share,
 Delete item and dragging into folders appear only for items the viewer can
-manage (their creator or a team admin). Edit and Add verification code
+manage (their creator, the owner of an agent creator, or a team admin). Items
+created by an agent teammate are private to its owner and the agent by default
+(not shared with the team), and new items created from an agent credential
+request card also default to Private. Edit and Add verification code
 appear only for items the viewer can edit; a view-only share can still reveal
 and copy. Drafts and in-place edits stay
 in memory while you select other items, start other kinds, lock, switch apps or
@@ -95,8 +98,8 @@ reveals an explicitly selected version. The generator
 picks a length (12–128) and character classes; every selected class is always
 present, and characters are drawn uniformly with rejection sampling.
 
-When an agent asks to use an item, the item's human creator and the team's
-admins get an inbox row, "<agent> requested access to <item>", grouped under
+When an agent asks to use an item, the item's human creator (or the creating
+agent's owner) and the team's admins get an inbox row, "<agent> requested access to <item>", grouped under
 the current team while Passwords is enabled. Opening the row or a notification
 in its stack selects the requested item in Passwords; teams have no separate
 inbox page, and requests for another team are hidden. In the detail pane,

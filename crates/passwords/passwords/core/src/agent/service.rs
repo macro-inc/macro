@@ -502,7 +502,8 @@ impl AgentVaultService {
     }
 
     /// Create a login or API item owned by the team, attributed to this agent,
-    /// with the default team Edit grant and a revocable creator Agent Edit grant.
+    /// with an Edit grant for the agent's owner and a revocable creator Agent
+    /// Edit grant.
     #[tracing::instrument(skip_all, err, name = "passwords.agent.create", fields(team_id = %call.team.0, item_id = tracing::field::Empty, replayed = tracing::field::Empty))]
     pub async fn create(
         &self,
@@ -510,7 +511,7 @@ impl AgentVaultService {
         body: Result<AgentCreateItem, AgentError>,
     ) -> Result<Written, AgentError> {
         Self::bounded(async {
-            let agent = self.admit(&call).await?;
+            let (agent, directory) = self.admit_agent(&call).await?;
             let body = body?;
             if body.operation_id.get_version_num() != 7 {
                 return Err(AgentError::Invalid);
@@ -552,8 +553,8 @@ impl AgentVaultService {
                 user_id: agent.agent_user_id.clone(),
                 grants: vec![
                     Grant {
-                        kind: GranteeKind::Team,
-                        id: team.0.to_string(),
+                        kind: GranteeKind::User,
+                        id: directory.owner_user_id.to_string(),
                         permission: Permission::Edit,
                     },
                     Grant {
@@ -576,7 +577,7 @@ impl AgentVaultService {
                     favorite: false,
                     version: 1,
                     has_totp: false,
-                    shared: true,
+                    shared: false,
                     share_count: 0,
                     created_at: now,
                     updated_at: now,
@@ -899,7 +900,10 @@ impl AgentVaultService {
             {
                 Some(record.user_id.clone())
             } else {
-                None
+                self.vault
+                    .repository
+                    .agent_owner(agent.team, &record.user_id)
+                    .await?
             };
             let outcome = self
                 .agents

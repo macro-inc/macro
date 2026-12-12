@@ -750,11 +750,16 @@ impl AgentRepository for PgRepository {
     async fn pending(
         &self,
         team: TeamId,
-        creator: Option<&MacroUserIdStr<'_>>,
+        creators: Option<&[MacroUserIdStr<'static>]>,
         after: Option<Uuid>,
         limit: u8,
     ) -> Result<Vec<PendingRequest>, Error> {
         let mut transaction = self.bounded_transaction().await?;
+        let creators: Option<Vec<String>> = creators.map(|list| {
+            list.iter()
+                .map(|creator| creator.as_ref().to_owned())
+                .collect()
+        });
         let rows = sqlx::query!(
             r#"SELECT access.agent_user_id,access.approved_by IS NOT NULL AS "approved!",access.permission_revision,access.request_id,access.request_permission,access.request_status,access.request_revision,access.request_updated_at,
                 item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,item.credential_use
@@ -766,10 +771,10 @@ impl AgentRepository for PgRepository {
                 OFFSET 0
             ) item
             WHERE access.team_id=$1 AND access.request_status='pending' AND item.deleted_at IS NULL AND NOT item.deleting
-                AND ($2::text IS NULL OR item.user_id=$2) AND ($3::uuid IS NULL OR access.request_id>$3)
+                AND ($2::text[] IS NULL OR item.user_id=ANY($2)) AND ($3::uuid IS NULL OR access.request_id>$3)
             ORDER BY access.request_id LIMIT $4"#,
             team.0,
-            creator.map(|creator| creator.as_ref()),
+            creators.as_deref(),
             after,
             i64::from(limit)
         )
@@ -972,11 +977,16 @@ impl AgentRepository for PgRepository {
         &self,
         team: TeamId,
         agent: &MacroUserIdStr<'_>,
-        creator: Option<&MacroUserIdStr<'_>>,
+        creators: Option<&[MacroUserIdStr<'static>]>,
         after: Option<ItemId>,
         limit: u8,
     ) -> Result<Vec<(Record, Option<AgentAccessRow>)>, Error> {
         let agent_grant = serde_json::json!([{"kind":"agent","id":agent.as_ref()}]);
+        let creators: Option<Vec<String>> = creators.map(|list| {
+            list.iter()
+                .map(|creator| creator.as_ref().to_owned())
+                .collect()
+        });
         let mut transaction = self.bounded_transaction().await?;
         // Two bounded sources, each over one agent: items holding its grant
         // (the grants GIN index) and its pending requests (the team's pending
@@ -985,14 +995,14 @@ impl AgentRepository for PgRepository {
             r#"WITH matched AS (
                 (SELECT item.id FROM password_item_entities item
                 WHERE item.team_id=$1 AND item.deleted_at IS NULL AND NOT item.deleting AND item.grants @> $2
-                    AND ($4::text IS NULL OR item.user_id=$4) AND ($5::uuid IS NULL OR item.id>$5)
+                    AND ($4::text[] IS NULL OR item.user_id=ANY($4)) AND ($5::uuid IS NULL OR item.id>$5)
                 ORDER BY item.id LIMIT $6)
                 UNION
                 (SELECT item.id FROM password_agent_access access
                 JOIN password_item_entities item ON item.team_id=access.team_id AND item.id=access.item_id
                 WHERE access.team_id=$1 AND access.request_status='pending' AND access.agent_user_id=$3
                     AND item.deleted_at IS NULL AND NOT item.deleting
-                    AND ($4::text IS NULL OR item.user_id=$4) AND ($5::uuid IS NULL OR item.id>$5)
+                    AND ($4::text[] IS NULL OR item.user_id=ANY($4)) AND ($5::uuid IS NULL OR item.id>$5)
                 ORDER BY item.id LIMIT $6)
             )
             SELECT item.metadata,item.user_id,item.grants,item.deleting,item.revision,item.totp_key_id,item.credential_use,
@@ -1007,7 +1017,7 @@ impl AgentRepository for PgRepository {
             team.0,
             agent_grant,
             agent.as_ref(),
-            creator.map(|creator| creator.as_ref()),
+            creators.as_deref(),
             after.map(|item| item.0),
             i64::from(limit)
         )

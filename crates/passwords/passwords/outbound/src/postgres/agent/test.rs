@@ -165,7 +165,13 @@ async fn one_agents_access_lists_its_grants_and_pending_requests_by_item(pool: P
         .await
         .expect("next page");
     let not_theirs = repository
-        .agent_access(team, &agent, Some(&other_agent), None, 10)
+        .agent_access(
+            team,
+            &agent,
+            Some(std::slice::from_ref(&other_agent)),
+            None,
+            10,
+        )
         .await
         .expect("creator filter");
 
@@ -197,7 +203,13 @@ async fn one_agents_access_lists_its_grants_and_pending_requests_by_item(pool: P
     assert!(not_theirs.is_empty());
     assert_eq!(
         repository
-            .agent_access(team, &agent, Some(&owner.user_id), None, 10)
+            .agent_access(
+                team,
+                &agent,
+                Some(std::slice::from_ref(&owner.user_id)),
+                None,
+                10,
+            )
             .await
             .expect("owner's items")
             .len(),

@@ -300,12 +300,12 @@ pub trait AgentRepository: Send + Sync {
     async fn request(&self, request: NewRequest) -> Result<RequestOutcome, Error>;
     /// Apply a grant/approval transition within one transaction.
     async fn transition(&self, transition: AccessTransition) -> Result<AgentAccessRow, Error>;
-    /// Pending requests on the team, optionally only items created by `creator`,
-    /// ordered by request id after `after`.
+    /// Pending requests on the team, optionally only items created by one of
+    /// `creators`, ordered by request id after `after`.
     async fn pending(
         &self,
         team: TeamId,
-        creator: Option<&MacroUserIdStr<'_>>,
+        creators: Option<&[MacroUserIdStr<'static>]>,
         after: Option<Uuid>,
         limit: u8,
     ) -> Result<Vec<PendingRequest>, Error>;
@@ -325,13 +325,14 @@ pub trait AgentRepository: Send + Sync {
         limit: u8,
     ) -> Result<Vec<(MacroUserIdStr<'static>, AgentAccessRow)>, Error>;
     /// One agent's access across the team: live items holding its Agent grant
-    /// or its pending request, optionally only items created by `creator`,
-    /// with its access row when it has one, ordered by item id after `after`.
+    /// or its pending request, optionally only items created by one of
+    /// `creators`, with its access row when it has one, ordered by item id
+    /// after `after`.
     async fn agent_access(
         &self,
         team: TeamId,
         agent: &MacroUserIdStr<'_>,
-        creator: Option<&MacroUserIdStr<'_>>,
+        creators: Option<&[MacroUserIdStr<'static>]>,
         after: Option<ItemId>,
         limit: u8,
     ) -> Result<Vec<(Record, Option<AgentAccessRow>)>, Error>;

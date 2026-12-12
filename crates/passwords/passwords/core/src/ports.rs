@@ -18,6 +18,18 @@ pub trait Repository: Send + Sync {
         user: &macro_user_id::user_id::MacroUserIdStr<'_>,
         team: TeamId,
     ) -> Result<bool, Error>;
+    /// Current human owner of `creator` when `creator` is a team agent in `team`.
+    async fn agent_owner(
+        &self,
+        team: TeamId,
+        creator: &macro_user_id::user_id::MacroUserIdStr<'_>,
+    ) -> Result<Option<macro_user_id::user_id::MacroUserIdStr<'static>>, Error>;
+    /// Team agent accounts in `team` currently owned by `user`.
+    async fn owned_agents(
+        &self,
+        user: &macro_user_id::user_id::MacroUserIdStr<'_>,
+        team: TeamId,
+    ) -> Result<Vec<macro_user_id::user_id::MacroUserIdStr<'static>>, Error>;
     /// Any retained item, intent, enrollment or namespace closure identity, including tombstones.
     async fn has_team_data(&self, team: TeamId) -> Result<bool, Error>;
 

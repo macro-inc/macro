@@ -217,16 +217,18 @@ describe('pickerQuery', () => {
 });
 
 describe('newItemDraft', () => {
-  it('prefills a login with the site and an API key with its endpoint', () => {
+  it('prefills a login with the site and an API key with its endpoint, private by default', () => {
     const labelOf = (field: string) => field;
     expect(newItemDraft('login', 'www.github.com', labelOf)).toMatchObject({
       name: 'github.com',
       kind: 'login',
       url: 'https://github.com',
+      private: true,
     });
     expect(newItemDraft('api_key', 'api.github.com', labelOf)).toMatchObject({
       kind: 'api',
       url: 'https://api.github.com',
+      private: true,
     });
   });
 
@@ -237,6 +239,7 @@ describe('newItemDraft', () => {
       name: 'shop.example.com',
       kind: 'card',
       url: '',
+      private: true,
       values: {
         fields: [
           { label: 'expires', value: '' },

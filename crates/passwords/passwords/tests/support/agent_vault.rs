@@ -45,6 +45,11 @@ pub(crate) fn vault() -> Vault {
     let items = Arc::new(FakeRepository::new());
     items.agents.lock().unwrap().insert(AGENT.into());
     items
+        .agent_owners
+        .lock()
+        .unwrap()
+        .insert((TEAM, AGENT.into()), HUMAN.into());
+    items
         .memberships
         .lock()
         .unwrap()

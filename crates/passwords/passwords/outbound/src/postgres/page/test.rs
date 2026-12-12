@@ -241,4 +241,166 @@ async fn filters_keep_kinds_folders_favorites_and_managed_items(pool: PgPool) {
         names(&owner_managed),
         ["Card", "Filed", "literal %_\\ Login"]
     );
+
+    // An agent owned by the non-admin member creates a private item (owner User Edit + Agent Edit).
+    // The member owns that agent so they see and manage it (including managed_only, list, matching),
+    // even if their explicit User grant is later removed; another non-admin teammate never sees it.
+    let agent_id = MacroUserIdStr::parse_from_str("macro|member-agent@example.test")
+        .expect("fixture")
+        .into_owned();
+    let agent_account = Uuid::now_v7();
+    sqlx::query!("INSERT INTO macro_user(id,username,email,stripe_customer_id) VALUES($1,'member-agent@example.test','member-agent@example.test',$2)", agent_account, format!("fixture-{agent_account}"))
+        .execute(&pool).await.expect("agent account");
+    sqlx::query!(
+        r#"INSERT INTO "User"(id,email,macro_user_id,"isAgent") VALUES($1,'member-agent@example.test',$2,true)"#,
+        agent_id.as_ref(),
+        agent_account
+    )
+    .execute(&pool)
+    .await
+    .expect("agent user");
+    sqlx::query!(
+        "INSERT INTO team_agents(user_id,team_id,created_by,persona_seed) VALUES($1,$2,$3,'{}'::jsonb)",
+        agent_id.as_ref(),
+        team.0,
+        member.user_id.as_ref()
+    )
+    .execute(&pool)
+    .await
+    .expect("team agent");
+
+    let other_member = Actor {
+        user_id: MacroUserIdStr::parse_from_str("macro|other-member@example.test")
+            .expect("fixture")
+            .into_owned(),
+    };
+    let other_account = Uuid::now_v7();
+    sqlx::query!("INSERT INTO macro_user(id,username,email,stripe_customer_id) VALUES($1,'other-member@example.test','other-member@example.test',$2)", other_account, format!("fixture-{other_account}"))
+        .execute(&pool).await.expect("other account");
+    sqlx::query!(
+        r#"INSERT INTO "User"(id,email,macro_user_id) VALUES($1,'other-member@example.test',$2)"#,
+        other_member.user_id.as_ref(),
+        other_account
+    )
+    .execute(&pool)
+    .await
+    .expect("other user");
+    sqlx::query!(
+        "INSERT INTO team_user(user_id,team_id,team_role) VALUES($1,$2,'member')",
+        other_member.user_id.as_ref(),
+        team.0
+    )
+    .execute(&pool)
+    .await
+    .expect("other membership");
+
+    let mut agent_item = card.clone();
+    agent_item.metadata.id = ItemId(Uuid::now_v7());
+    agent_item.metadata.name = "Agent Secret".into();
+    agent_item.metadata.kind = ItemKind::Login;
+    agent_item.metadata.folder_id = None;
+    agent_item.user_id = agent_id.clone();
+    agent_item.revision = 0;
+    agent_item.grants = vec![
+        Grant {
+            kind: GranteeKind::User,
+            id: member.user_id.to_string(),
+            permission: Permission::Edit,
+        },
+        Grant {
+            kind: GranteeKind::Agent,
+            id: agent_id.to_string(),
+            permission: Permission::Edit,
+        },
+    ];
+    repository
+        .save(&agent_item, None)
+        .await
+        .expect("agent item");
+
+    assert_eq!(
+        repository
+            .agent_owner(team, &agent_id)
+            .await
+            .expect("agent_owner"),
+        Some(member.user_id.clone())
+    );
+    assert_eq!(
+        repository
+            .owned_agents(&member.user_id, team)
+            .await
+            .expect("owned_agents"),
+        vec![agent_id.clone()]
+    );
+    assert!(
+        repository
+            .owned_agents(&other_member.user_id, team)
+            .await
+            .expect("other owned_agents")
+            .is_empty()
+    );
+
+    // Member sees and manages the agent's item; other_member does not.
+    let member_managed = repository
+        .page(
+            &member,
+            team,
+            &PageQuery {
+                managed_only: true,
+                ..query("", 50, None)
+            },
+        )
+        .await
+        .expect("member managed");
+    assert_eq!(names(&member_managed), ["Agent Secret"]);
+    let member_search_managed = repository
+        .page(
+            &member,
+            team,
+            &PageQuery {
+                managed_only: true,
+                ..query("agent", 50, None)
+            },
+        )
+        .await
+        .expect("member search managed");
+    assert_eq!(names(&member_search_managed), ["Agent Secret"]);
+    let other_visible = repository
+        .page(&other_member, team, &query("", 50, None))
+        .await
+        .expect("other visible");
+    assert_eq!(names(&other_visible), ["Card"]);
+
+    // Even if the member removes their explicit User grant, they still see it via owned agent.
+    let mut no_user_grant = repository
+        .get(team, agent_item.metadata.id)
+        .await
+        .expect("reload");
+    no_user_grant.grants = vec![Grant {
+        kind: GranteeKind::Agent,
+        id: agent_id.to_string(),
+        permission: Permission::Edit,
+    }];
+    repository
+        .save(&no_user_grant, Some(no_user_grant.metadata.version))
+        .await
+        .expect("remove user grant");
+    let member_list = repository.list(&member, team, "").await.expect("list");
+    assert!(
+        member_list
+            .iter()
+            .any(|item| item.metadata.id == agent_item.metadata.id)
+    );
+    let member_matched = repository
+        .matching(&member, team, &["agent secret".into()])
+        .await
+        .expect("matching");
+    assert_eq!(member_matched.len(), 1);
+    assert!(
+        repository
+            .matching(&other_member, team, &["agent secret".into()])
+            .await
+            .expect("other matching")
+            .is_empty()
+    );
 }

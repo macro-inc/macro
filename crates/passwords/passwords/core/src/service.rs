@@ -21,7 +21,7 @@ pub struct PasswordService {
     pub changes: Arc<dyn VaultChangeSink>,
 }
 impl PasswordService {
-    fn view(mut record: Record, actor: &Actor, admin: bool, favorite: bool) -> ItemView {
+    fn view(mut record: Record, actor: &Actor, manages: bool, favorite: bool) -> ItemView {
         record.metadata.favorite = favorite;
         record.metadata.share_count = record
             .grants
@@ -32,8 +32,8 @@ impl PasswordService {
             .len();
         record.metadata.shared = record.metadata.share_count > 0;
         ItemView {
-            can_manage: record.user_id == actor.user_id || admin,
-            can_edit: admin || Self::permission(actor, record.metadata.team_id, &record, true),
+            can_manage: manages,
+            can_edit: manages || Self::permission(actor, record.metadata.team_id, &record, true),
             shared_with_team: record.grants.iter().any(|grant| {
                 matches!(grant.kind, GranteeKind::Team)
                     && grant.id == record.metadata.team_id.0.to_string()
@@ -42,17 +42,57 @@ impl PasswordService {
             metadata: record.metadata,
         }
     }
-    async fn metadata(&self, actor: &Actor, record: Record) -> Result<ItemView, Error> {
-        let admin = self
+    /// Whether `actor` owns the team agent that created `record`.
+    pub(crate) async fn owns_creator_agent(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        record: &Record,
+    ) -> Result<bool, Error> {
+        Ok(self
             .repository
-            .is_team_admin(&actor.user_id, record.metadata.team_id)
+            .agent_owner(team, &record.user_id)
+            .await?
+            .is_some_and(|owner| owner == actor.user_id))
+    }
+    /// Whether `actor` may manage `record` (share, delete, or review agent
+    /// access): its creator, the current owner of the team agent that created
+    /// it, or a current team administrator.
+    pub(crate) async fn manages(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+        record: &Record,
+    ) -> Result<bool, Error> {
+        if record.user_id == actor.user_id {
+            return Ok(true);
+        }
+        if self.repository.is_team_admin(&actor.user_id, team).await? {
+            return Ok(true);
+        }
+        self.owns_creator_agent(actor, team, record).await
+    }
+    /// Creator identities whose items `actor` manages in `team`: `actor` and
+    /// every team agent `actor` currently owns in `team`.
+    pub(crate) async fn managed_creators(
+        &self,
+        actor: &Actor,
+        team: TeamId,
+    ) -> Result<Vec<macro_user_id::user_id::MacroUserIdStr<'static>>, Error> {
+        let mut creators = self.repository.owned_agents(&actor.user_id, team).await?;
+        creators.push(actor.user_id.clone());
+        Ok(creators)
+    }
+    async fn metadata(&self, actor: &Actor, record: Record) -> Result<ItemView, Error> {
+        let manages = self
+            .manages(actor, record.metadata.team_id, &record)
             .await?;
         let favorite = !self
             .repository
             .favorites(actor, record.metadata.team_id, &[record.metadata.id])
             .await?
             .is_empty();
-        Ok(Self::view(record, actor, admin, favorite))
+        Ok(Self::view(record, actor, manages, favorite))
     }
     async fn views(
         &self,
@@ -61,9 +101,23 @@ impl PasswordService {
         records: Vec<Record>,
         admin: bool,
     ) -> Result<Vec<ItemView>, Error> {
+        let owned_agents: std::collections::HashSet<_> =
+            if !admin && records.iter().any(|record| record.user_id != actor.user_id) {
+                self.repository
+                    .owned_agents(&actor.user_id, team)
+                    .await?
+                    .into_iter()
+                    .collect()
+            } else {
+                std::collections::HashSet::new()
+            };
         let records: Vec<_> = records
             .into_iter()
-            .filter(|record| admin || Self::permission(actor, team, record, false))
+            .filter(|record| {
+                admin
+                    || owned_agents.contains(&record.user_id)
+                    || Self::permission(actor, team, record, false)
+            })
             .collect();
         let ids: Vec<_> = records.iter().map(|record| record.metadata.id).collect();
         let favorites: std::collections::HashSet<_> = self
@@ -76,7 +130,10 @@ impl PasswordService {
             .into_iter()
             .map(|record| {
                 let favorite = favorites.contains(&record.metadata.id);
-                Self::view(record, actor, admin, favorite)
+                let manages = admin
+                    || record.user_id == actor.user_id
+                    || owned_agents.contains(&record.user_id);
+                Self::view(record, actor, manages, favorite)
             })
             .collect())
     }
@@ -257,7 +314,7 @@ impl PasswordService {
         if record.deleting
             || record.metadata.team_id != team
             || !(Self::permission(actor, team, &record, edit)
-                || self.repository.is_team_admin(&actor.user_id, team).await?)
+                || self.manages(actor, team, &record).await?)
         {
             return Err(Error::NotFound);
         }
@@ -701,9 +758,7 @@ impl PasswordService {
             Ok(record) => record,
             Err(Error::NotFound) => match self.repository.staged(team, item, item.0).await {
                 Ok(record) => {
-                    if record.user_id != actor.user_id
-                        && !self.repository.is_team_admin(&actor.user_id, team).await?
-                    {
+                    if !self.manages(actor, team, &record).await? {
                         return Err(Error::Forbidden);
                     }
                     self.repository.save(&record, None).await?;
@@ -715,9 +770,7 @@ impl PasswordService {
             },
             Err(error) => return Err(error),
         };
-        if record.user_id != actor.user_id
-            && !self.repository.is_team_admin(&actor.user_id, team).await?
-        {
+        if !self.manages(actor, team, &record).await? {
             return Err(Error::Forbidden);
         }
         if !record.deleting {
@@ -802,7 +855,8 @@ impl PasswordService {
         self.repository.activity(team, item).await
     }
     #[tracing::instrument(skip_all,err,name="passwords.share",fields(team_id=%team.0,item_id=%item.0))]
-    /// Replace explicit grants; the creator and current team administrators may share.
+    /// Replace explicit grants; the creator, the owner of an agent creator,
+    /// and current team administrators may share.
     pub async fn share(
         &self,
         actor: &Actor,
@@ -812,9 +866,7 @@ impl PasswordService {
     ) -> Result<(), Error> {
         let _lock = self.admit(actor, team, item).await?;
         let mut record = self.access(actor, team, item, true).await?;
-        if record.user_id != actor.user_id
-            && !self.repository.is_team_admin(&actor.user_id, team).await?
-        {
+        if !self.manages(actor, team, &record).await? {
             return Err(Error::Forbidden);
         }
         if grants.len() > 100 {
@@ -883,7 +935,8 @@ impl PasswordService {
             .audit(team, item, actor, Action::Update, Uuid::now_v7())
             .await
     }
-    /// List grants for the creator and current team administrators to manage sharing.
+    /// List grants for the creator, the owner of an agent creator, and current
+    /// team administrators to manage sharing.
     pub async fn grants(
         &self,
         actor: &Actor,
@@ -891,9 +944,7 @@ impl PasswordService {
         item: ItemId,
     ) -> Result<Vec<Grant>, Error> {
         let record = self.access(actor, team, item, false).await?;
-        if record.user_id != actor.user_id
-            && !self.repository.is_team_admin(&actor.user_id, team).await?
-        {
+        if !self.manages(actor, team, &record).await? {
             return Err(Error::Forbidden);
         }
         Ok(record

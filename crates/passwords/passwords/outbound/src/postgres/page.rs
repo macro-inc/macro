@@ -37,6 +37,7 @@ impl PgRepository {
             .map(|folders| folders.iter().map(Uuid::to_string).collect::<Vec<_>>());
         let limit = i64::from(query.limit);
         let mut transaction = self.bounded_transaction().await?;
+        let creators = super::managed_creators(&mut transaction, actor, team).await?;
         let rows: Vec<(Row, ItemCursor)> = if query.search.is_empty() {
             let (after_name, after_id) = match &query.cursor {
                 None => (None, None),
@@ -51,7 +52,7 @@ impl PgRepository {
                    FROM password_item_entities item
                    WHERE item.team_id=$1 AND item.deleted_at IS NULL AND NOT item.deleting
                      AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$2 AND NOT profile."isAgent")
-                     AND (item.user_id=$2 OR (NOT $5 AND (item.grants @> $3 OR item.grants @> $4)) OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2 AND team_role IN ('owner','admin')))
+                     AND (item.user_id=ANY($12) OR (NOT $5 AND (item.grants @> $3 OR item.grants @> $4)) OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2 AND team_role IN ('owner','admin')))
                      AND (cardinality($6::text[])=0 OR item.metadata->>'kind'=ANY($6))
                      AND ($7::text[] IS NULL OR item.metadata->>'folderId'=ANY($7))
                      AND (NOT $8 OR EXISTS(SELECT 1 FROM password_item_favorites favorite WHERE favorite.team_id=$1 AND favorite.user_id=$2 AND favorite.item_id=item.id))
@@ -68,7 +69,8 @@ impl PgRepository {
                 query.favorites_only,
                 after_name,
                 after_id,
-                limit
+                limit,
+                &creators
             )
             .fetch_all(&mut *transaction)
             .await
@@ -120,7 +122,7 @@ impl PgRepository {
                      FROM password_item_entities item
                      WHERE item.team_id=$1 AND item.deleted_at IS NULL AND NOT item.deleting
                        AND EXISTS(SELECT 1 FROM team_user membership JOIN "User" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$2 AND NOT profile."isAgent")
-                       AND (item.user_id=$2 OR (NOT $5 AND (item.grants @> $3 OR item.grants @> $4)) OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2 AND team_role IN ('owner','admin')))
+                       AND (item.user_id=ANY($16) OR (NOT $5 AND (item.grants @> $3 OR item.grants @> $4)) OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2 AND team_role IN ('owner','admin')))
                        AND (cardinality($6::text[])=0 OR item.metadata->>'kind'=ANY($6))
                        AND ($7::text[] IS NULL OR item.metadata->>'folderId'=ANY($7))
                        AND (NOT $8 OR EXISTS(SELECT 1 FROM password_item_favorites favorite WHERE favorite.team_id=$1 AND favorite.user_id=$2 AND favorite.item_id=item.id))
@@ -146,7 +148,8 @@ impl PgRepository {
                 after_likeness,
                 after_closeness,
                 after_id,
-                limit
+                limit,
+                &creators
             )
             .fetch_all(&mut *transaction)
             .await

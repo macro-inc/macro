@@ -80,12 +80,15 @@ must enforce that bound and synchronized clocks with JWT leeway disabled.
 
 ## Team ownership and deletion
 
-Items belong to the team; `Record.user_id` records the immutable creator. New items
-include a team Edit grant unless `private=true`. Updates preserve grants; sharing
-replaces grants explicitly. Current human team administrators can view, edit,
+Items belong to the team; `Record.user_id` records the immutable creator. New human items
+include a team Edit grant unless `private=true`. Items created by an agent teammate receive
+only an Edit grant for the agent's owner (`GranteeKind::User`) and the revocable creator
+Agent Edit grant — never a default team grant — and the agent's owner may manage them
+(share, delete, and review agent access) alongside team administrators. Updates preserve
+grants; sharing replaces grants explicitly. Current human team administrators can view, edit,
 delete and change access to private items after their creator leaves. `canManage`,
 `canEdit` and `sharedWithTeam` are actor-specific response fields, never stored
-authority. `canEdit` reflects current edit grants or administrator access; a view-only
+authority. `canEdit` reflects current edit grants, management rights, or administrator access; a view-only
 recipient can reveal/copy but cannot edit fields or verification-code enrollment.
 Edit recipients can edit without creator/administrator grant-management privileges.
 Private means no team grant; direct recipients and administrators may retain access.
