@@ -417,6 +417,9 @@ function CrmRecordUnavailableFixture() {
   const readRefusal = queryParams.get(
     'read'
   ) as CrmRecordVisibilityErrorCode | null;
+  // Holds the privacy read until the test calls window.finishPrivacyRead();
+  // a later read replaces the one waiting.
+  const holdPrivacyRead = queryParams.get('privacyRead') === 'held';
   const companyPrivate = queryParams.get('companyPrivate') === '1';
   const ownPrivate = queryParams.get('ownPrivate') === '1';
   const privacyCompanyFields = companyPrivate
@@ -537,6 +540,10 @@ function CrmRecordUnavailableFixture() {
         }),
       getCrmRecordVisibility: async ({ kind, id }) => {
         setPrivacyReads((count) => count + 1);
+        if (holdPrivacyRead)
+          await new Promise<void>((resolve) => {
+            Object.assign(window, { finishPrivacyRead: resolve });
+          });
         if (readRefusal)
           return err([{ code: readRefusal, message: readRefusal }]);
         if (kind === 'company' && id === OTHER_COMPANY_ID)

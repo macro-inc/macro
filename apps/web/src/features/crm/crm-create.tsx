@@ -23,6 +23,7 @@ export function CreateCompanyModal() {
       <CompanyDialog
         open={companyCreation.open()}
         onClose={companyCreation.close}
+        onCloseAutoFocus={companyCreation.returnFocus}
         onCreated={(id) => {
           if (crmAccessAllowed()) replaceOrInsertSplit({ type: 'company', id });
         }}
@@ -42,6 +43,7 @@ export function CreateContactModal() {
       <ContactDialog
         target={contactCreation.target()}
         onClose={contactCreation.close}
+        onCloseAutoFocus={contactCreation.returnFocus}
         onCreated={(id) => {
           if (crmAccessAllowed()) replaceOrInsertSplit({ type: 'contact', id });
         }}

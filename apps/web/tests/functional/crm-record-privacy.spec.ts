@@ -86,6 +86,28 @@ for (const record of ['company', 'contact'] as const) {
   });
 }
 
+test('keyboard: the first arrow key moves through the choices even when they arrive after the menu opened', async ({
+  page,
+}) => {
+  await openRecord(page, { extra: { privacyRead: 'held' } });
+  await control(page).focus();
+  await page.keyboard.press('Enter');
+  const menu = page.getByRole('menu', { name: 'Who can see this' });
+  await expect(menu.getByLabel('Loading who can see this')).toBeVisible();
+
+  await page.evaluate(() => Reflect.get(window, 'finishPrivacyRead')());
+  const team = menu.getByRole('menuitemradio', { name: 'Team' });
+  const justMe = menu.getByRole('menuitemradio', { name: 'Just me' });
+  await expect(team).toBeFocused();
+
+  await page.keyboard.press('ArrowDown');
+  await expect(justMe).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(menu).toBeHidden();
+  await expect(badge(page, 'Just me')).toBeVisible();
+  await expect(control(page)).toBeFocused();
+});
+
 test('keyboard: focus stays on who can see this while the change saves', async ({
   page,
 }) => {

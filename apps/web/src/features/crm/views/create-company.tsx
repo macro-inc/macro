@@ -52,6 +52,7 @@ export function CreateCompanyModal(props: {
   open: boolean;
   onClose(): void;
   onCreated(id: string): void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const createCompanyMutation = useCreateCompanyMutation();
   const [name, setName] = createSignal('');
@@ -119,7 +120,11 @@ export function CreateCompanyModal(props: {
   }
 
   return (
-    <Dialog open={props.open} onOpenChange={(open) => !open && close()}>
+    <Dialog
+      open={props.open}
+      onOpenChange={(open) => !open && close()}
+      onCloseAutoFocus={props.onCloseAutoFocus}
+    >
       <Panel hideBorder class="bg-transparent rounded-[inherit] *:max-h-[75vh]">
         <Panel.Body>
           <form

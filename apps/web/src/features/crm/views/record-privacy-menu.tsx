@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { isModality } from '@core/mobile/inputModality';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -6,7 +7,16 @@ import LockIcon from '@icon/system/regular/lock.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
 import { Dropdown, Spinner } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
-import { type JSX, Match, Show, Switch } from 'solid-js';
+import { highlightFirstMenuItemOnOpen } from '@ui/utils/menuKeyboardNavigation';
+import {
+  createEffect,
+  createMemo,
+  type JSX,
+  Match,
+  on,
+  Show,
+  Switch,
+} from 'solid-js';
 import { useCrmContext } from '../context/crm-context';
 import type {
   RecordPrivacy,
@@ -70,6 +80,20 @@ function RecordPrivacyMenu(props: {
   private: boolean;
 }) {
   const label = () => t('crmRecord.privacyMenu');
+  let content: HTMLElement | undefined;
+  // The menu opens on its loading row, with no item to highlight; once its
+  // items arrive the first is highlighted, as when it opens with them.
+  const kind = createMemo(() => props.controller.state().kind);
+  createEffect(
+    on(
+      kind,
+      (current) => {
+        if (current !== 'loading' && content && !isModality('touch'))
+          highlightFirstMenuItemOnOpen(content);
+      },
+      { defer: true }
+    )
+  );
   return (
     <Dropdown
       open={props.controller.open()}
@@ -103,6 +127,9 @@ function RecordPrivacyMenu(props: {
         </Switch>
       </Dropdown.Trigger>
       <Dropdown.Content
+        ref={(element: HTMLElement) => {
+          content = element;
+        }}
         class="min-w-56 max-w-80 touch:max-w-[calc(100vw-32px)]"
         aria-label={label()}
       >

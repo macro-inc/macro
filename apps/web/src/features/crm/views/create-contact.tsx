@@ -58,6 +58,7 @@ export function CreateContactModal(props: {
   target?: { company?: { companyId: string } };
   onClose(): void;
   onCreated(id: string): void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const createContactMutation = useCreateContactMutation();
   const isTeamAdmin = useIsTeamAdmin();
@@ -129,6 +130,7 @@ export function CreateContactModal(props: {
     <Dialog
       open={props.target !== undefined}
       onOpenChange={(open) => !open && close()}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       contentRef={(element) => setDialog(element)}
     >
       <Panel hideBorder class="bg-transparent rounded-[inherit] *:max-h-[75vh]">

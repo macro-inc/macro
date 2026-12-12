@@ -80,6 +80,7 @@ export default defineConfig(async (environment) => {
             directory,
             'crm-shared-mailboxes/index.html'
           ),
+          crmCreateFocus: resolve(directory, 'crm-create-focus/index.html'),
           crmDefaultCurrency: resolve(
             directory,
             'crm-default-currency/index.html'

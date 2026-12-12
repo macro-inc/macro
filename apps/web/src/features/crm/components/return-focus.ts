@@ -18,3 +18,18 @@ export function returnFocusTo(
     });
   };
 }
+
+/**
+ * What a dialog should give focus back to, from what had focus as it opened:
+ * a menu item leaves with its menu, so its menu's trigger stands in for it.
+ */
+export function dialogOpener(
+  active: Element | null | undefined
+): HTMLElement | undefined {
+  if (!(active instanceof HTMLElement) || active === document.body) return;
+  const trigger = active
+    .closest('[role="menu"]')
+    ?.getAttribute('aria-labelledby');
+  if (!trigger) return active;
+  return document.getElementById(trigger) ?? undefined;
+}
