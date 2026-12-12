@@ -94,6 +94,11 @@
       # the Rust source hash.
       routineCatalogFilter =
         path: _type: builtins.match ".*/crates/ai/routines/routine_program/src/catalog/[^/]*\\.ts$" (toString path) != null;
+      # `services/code_execution_service` embeds its startup self-test's escape
+      # probe with `include_str!`. Only that directory, for the same reason.
+      selfTestProbeFilter =
+        path: _type:
+        builtins.match ".*/services/code_execution_service/src/self_test/[^/]*\\.ts$" (toString path) != null;
       # `crates/documents/artifacts/core` embeds its versioned static page scripts
       # with `include_str!`. Only that assets dir: matching every `.js` would pull
       # the web app into the Rust source hash.
@@ -128,6 +133,7 @@
         || (pdfiumFilter path type)
         || (assetFilter path type)
         || (routineCatalogFilter path type)
+        || (selfTestProbeFilter path type)
         || (artifactsAssetsFilter path type)
         || (templateCssFilter path type)
         || (binFilter path type)
