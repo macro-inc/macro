@@ -63,4 +63,78 @@ describe('stayOnline', () => {
       { online: true },
     ]);
   });
+
+  let clock = 0;
+
+  /**
+   * A server that closes each connection as soon as it is open, or (with
+   * `closeOnPing`) on its first ping; returns the waits presence asked for.
+   */
+  const flapping = async ({
+    drops,
+    closeOnPing = false,
+    onPing = () => {},
+  }: {
+    readonly drops: number;
+    readonly closeOnPing?: boolean;
+    readonly onPing?: () => void;
+  }) => {
+    const server = Bun.serve({
+      port: 0,
+      fetch: (request, server) =>
+        server.upgrade(request, { data: undefined })
+          ? undefined
+          : new Response('no', { status: 400 }),
+      websocket: {
+        open: (socket) => {
+          if (!closeOnPing) socket.close(1008, 'refused');
+        },
+        message: (socket) => {
+          onPing();
+          socket.close(1012, 'restart');
+        },
+      },
+    });
+    const waits: number[] = [];
+    const done = Promise.withResolvers<void>();
+    let offline = 0;
+    const online = stayOnline({
+      apiKey: async () => 'k3y',
+      url: `ws://127.0.0.1:${server.port}`,
+      schedule: (run, after) => {
+        waits.push(after);
+        const timer = setTimeout(run, 0);
+        return () => clearTimeout(timer);
+      },
+      now: () => clock,
+      onChange: (change) => {
+        if (!change.online && ++offline === drops) done.resolve();
+      },
+    });
+    await done.promise;
+    online.stop();
+    server.stop(true);
+    return waits;
+  };
+
+  test('keeps doubling the wait when each connection drops at once', async () => {
+    clock = 0;
+    expect(await flapping({ drops: 5 })).toEqual([
+      1_000, 2_000, 4_000, 8_000, 16_000,
+    ]);
+  });
+
+  test('starts the wait over after a connection that lasted a minute', async () => {
+    clock = 0;
+    let pings = 0;
+    const waits = await flapping({
+      drops: 4,
+      closeOnPing: true,
+      // The third connection lasts a minute; the others drop at once.
+      onPing: () => {
+        if (++pings === 3) clock += 60_000;
+      },
+    });
+    expect(waits).toEqual([1_000, 2_000, 1_000, 2_000]);
+  });
 });

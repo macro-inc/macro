@@ -38,6 +38,12 @@ export type Presence = {
 const firstWait = 1_000;
 const longestWait = 60_000;
 const pingEvery = 25_000;
+/**
+ * How long a connection must last before a drop starts the wait over: one
+ * the gateway accepts and then closes at once (auth refused after the upgrade,
+ * a deploy) keeps doubling the wait instead of reconnecting every second.
+ */
+const healthyAfter = 60_000;
 
 /** The wait after a drop: double, capped at a minute. */
 export const nextWait = (wait: number): number =>
@@ -46,13 +52,19 @@ export const nextWait = (wait: number): number =>
 /**
  * Keeps the account "online" in Macro. Presence is a live socket to the
  * connection gateway, kept by a text "ping": the gateway drops a connection
- * after 60s without one. Reconnects until stopped, with a doubling wait.
+ * after 60s without one. Reconnects until stopped, with a doubling wait that
+ * starts over only after a connection that lasted a minute.
  */
 export const stayOnline = ({
   apiKey,
   url = gateway,
   ping = pingEvery,
   onChange = () => {},
+  schedule = (run, after) => {
+    const timer = setTimeout(run, after);
+    return () => clearTimeout(timer);
+  },
+  now = Date.now,
 }: {
   readonly apiKey: () => Promise<string>;
   readonly url?: string;
@@ -67,16 +79,22 @@ export const stayOnline = ({
           readonly reason: string;
         }
   ) => void;
+  /** Runs `run` after `after` ms; returns its cancel. Tests pass their own. */
+  readonly schedule?: (run: () => void, after: number) => () => void;
+  /** The time in ms, to tell how long a connection lasted. */
+  readonly now?: () => number;
 }): Presence => {
   let wait = firstWait;
   let stopped = false;
   let current: WebSocket | undefined;
-  let retry: ReturnType<typeof setTimeout> | undefined;
+  let cancelRetry = () => {};
 
-  const again = (code: number, reason: string) => {
+  const again = (code: number, reason: string, openedAt?: number) => {
     onChange({ online: false, code, reason });
     if (stopped) return;
-    retry = setTimeout(connect, wait);
+    if (openedAt !== undefined && now() - openedAt >= healthyAfter)
+      wait = firstWait;
+    cancelRetry = schedule(connect, wait);
     wait = nextWait(wait);
   };
 
@@ -89,8 +107,9 @@ export const stayOnline = ({
         });
         current = socket;
         let pinging: ReturnType<typeof setInterval> | undefined;
+        let openedAt: number | undefined;
         socket.addEventListener('open', () => {
-          wait = firstWait;
+          openedAt = now();
           onChange({ online: true });
           socket.send('ping');
           pinging = setInterval(() => {
@@ -99,7 +118,7 @@ export const stayOnline = ({
         });
         socket.addEventListener('close', ({ code, reason }) => {
           clearInterval(pinging);
-          again(code, reason);
+          again(code, reason, openedAt);
         });
       },
       (error: unknown) =>
@@ -111,7 +130,7 @@ export const stayOnline = ({
   return {
     stop: () => {
       stopped = true;
-      clearTimeout(retry);
+      cancelRetry();
       current?.close();
     },
   };
