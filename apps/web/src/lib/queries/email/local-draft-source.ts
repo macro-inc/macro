@@ -37,6 +37,25 @@ function storageIdentity(): string {
   return `${user.id}:${state.dataUpdatedAt >= performance.timeOrigin}`;
 }
 
+/**
+ * A bounded name for why listing local drafts failed, for its span:
+ * `signed_out` before the session query names an account (the identity change
+ * that follows lists again), `fenced` when another sign-in or sign-out ended
+ * this document's draft session (it stays empty until a reload), `timeout`,
+ * `storage` for an IndexedDB refusal (its DOMException name goes on the span
+ * too), else `unknown`. The error's message never leaves.
+ */
+export function draftListFailureKind(
+  error: unknown
+): 'signed_out' | 'fenced' | 'timeout' | 'storage' | 'unknown' {
+  const message = error instanceof Error ? error.message : String(error);
+  if (message.includes('Sign in to save drafts')) return 'signed_out';
+  if (message.includes('no longer active')) return 'fenced';
+  if (/timed? ?out/i.test(message)) return 'timeout';
+  if (error instanceof DOMException) return 'storage';
+  return 'unknown';
+}
+
 /** Account-scoped local data source; notifications are invalidations, never the truth. */
 export function createLocalDraftSource(
   enabled: Accessor<boolean>,
@@ -58,12 +77,22 @@ export function createLocalDraftSource(
     try {
       const entries = await listLocalDrafts(options);
       span.setAttr('email.draft_count', entries.length);
+      span.setAttr('email.drafts.outcome', 'listed');
       if (!disposed && request === generation) {
         failed = false;
         setDrafts(entries.sort((a, b) => b.updatedAt - a.updatedAt));
       }
-    } catch {
-      span.error('Unable to read local email drafts');
+    } catch (error) {
+      const kind = draftListFailureKind(error);
+      span.setAttr('email.drafts.outcome', kind);
+      span.setAttr('error.type', kind);
+      if (error instanceof Error || error instanceof DOMException)
+        span.setAttr('error.name', error.name);
+      // Both are expected states, not storage failures: a tab lists before
+      // its session query answers, and a fenced session lists nothing until
+      // the reload it asks for.
+      if (kind !== 'signed_out' && kind !== 'fenced')
+        span.error(`Unable to read local email drafts: ${kind}`);
       if (!disposed && request === generation) {
         failed = true;
         setDrafts([]);

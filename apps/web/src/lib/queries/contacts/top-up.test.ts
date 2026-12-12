@@ -2,13 +2,21 @@ import type { CacheHost } from '@graphql-cache/host/types';
 import { createPeopleCache } from '@graphql-cache/people/host';
 import { unsupportedPeopleTransport } from '@graphql-cache/people/test-support';
 import { INITIAL_CACHE_REVISION } from '@graphql-cache/protocol';
+import { Telemetry } from '@macro-inc/observability';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
 import {
   fetchContactDirectoryByIds,
   type hydrateGraphqlContacts,
 } from '@service-storage/graphql-contacts';
 import { render } from '@solidjs/testing-library';
+import { CombinedError } from '@urql/core';
 import * as Effect from 'effect/Effect';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, expect, it, vi } from 'vitest';
 import { runContactBackfill } from './backfill';
 import { contactRecordKey } from './contact-key';
 import type { ContactLookupHost } from './lookup';
@@ -68,7 +76,28 @@ function host() {
   } satisfies ContactLookupHost;
 }
 
+const exporter = new InMemorySpanExporter();
+trace.setGlobalTracerProvider(
+  new BasicTracerProvider({
+    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  })
+);
+beforeAll(() =>
+  Telemetry.init({
+    serviceName: 'test',
+    environment: 'test',
+    enabled: async () => true,
+  })
+);
+
+function topUpSpans() {
+  return exporter
+    .getFinishedSpans()
+    .filter((span) => span.name === 'contacts.top_up');
+}
+
 beforeEach(() => {
+  exporter.reset();
   localStorage.clear();
   vi.mocked(fetchContactDirectoryByIds).mockReset();
 });
@@ -240,4 +269,54 @@ it('makes no lookup on a host that cannot store contacts', async () => {
 
   expect(fetchIds).not.toHaveBeenCalled();
   expect(cache.hydrateQuery).not.toHaveBeenCalled();
+});
+
+it('records why a top-up failed on its span, without what the server said', async () => {
+  const refused = vi.fn<typeof fetchContactDirectoryByIds>().mockRejectedValue(
+    new CombinedError({
+      networkError: new Error('person@example.com is not allowed'),
+      response: new Response(null, { status: 503 }),
+    })
+  );
+  // A response for another account means the cache's scope moved.
+  const otherAccount = vi
+    .fn<typeof fetchContactDirectoryByIds>()
+    .mockResolvedValue({ user: { id: PERSON, contactsByUserIds: [] } });
+
+  for (const fetchIds of [refused, otherAccount])
+    await topUpContacts(
+      VIEWER,
+      host(),
+      [PERSON],
+      new AbortController().signal,
+      fetchIds
+    );
+
+  const spans = topUpSpans();
+  expect(spans.map((span) => span.attributes['error.type'])).toEqual([
+    'http-503',
+    'fenced',
+  ]);
+  for (const span of spans) {
+    expect(span.status.code).toBe(SpanStatusCode.ERROR);
+    expect(JSON.stringify([span.status, span.attributes])).not.toContain(
+      'person@example.com'
+    );
+  }
+});
+
+it('records no failure for a top-up its tab cancelled', async () => {
+  const controller = new AbortController();
+  const fetchIds = vi
+    .fn<typeof fetchContactDirectoryByIds>()
+    .mockImplementation(async () => {
+      controller.abort();
+      throw new DOMException('aborted', 'AbortError');
+    });
+
+  await topUpContacts(VIEWER, host(), [PERSON], controller.signal, fetchIds);
+
+  const [span] = topUpSpans();
+  expect(span.status.code).not.toBe(SpanStatusCode.ERROR);
+  expect(span.attributes['error.type']).toBeUndefined();
 });

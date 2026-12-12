@@ -1,12 +1,42 @@
 import { fireAndForget } from '@core/util/fireAndForget';
+import { CacheWriteSupersededError } from '@graphql-cache/host/errors';
 import { captureContactWriteScope } from '@graphql-cache/people/sync';
+import { isStaleHydrationScopeError } from '@graphql-cache/protocol';
+import { classifyCacheError } from '@graphql-cache/telemetry';
 import { Telemetry } from '@macro-inc/observability';
 import { fetchContactDirectoryByIds } from '@service-storage/graphql-contacts';
+import { CombinedError } from '@urql/core';
 import { type Accessor, createEffect, onCleanup } from 'solid-js';
 import { useQueryAccount } from '../auth/use-query-account';
+import { ContactDirectoryScopeError } from './cache-scope';
 import { type ContactLookupHost, resolveContactDirectory } from './lookup';
 import { subscribeContactTopUp } from './refresh';
 import { acquireContactWriteTurn } from './write-turn';
+
+/**
+ * A bounded name for why a top-up failed, for its span: `fenced` when the
+ * cache's contact scope moved under it, the HTTP status, `graphql` or
+ * `network` for the server read, the cache host's code, else the cache's
+ * failure kind. What the server or cache said never leaves.
+ */
+export function topUpFailureKind(error: unknown): string {
+  if (
+    error instanceof ContactDirectoryScopeError ||
+    error instanceof CacheWriteSupersededError ||
+    isStaleHydrationScopeError(error)
+  )
+    return 'fenced';
+  if (error instanceof CombinedError) {
+    const status = error.response?.status;
+    if (status != null && status >= 400) return `http-${status}`;
+    return error.graphQLErrors.length > 0 ? 'graphql' : 'network';
+  }
+  if (error instanceof Error && 'errorCode' in error) {
+    const code: unknown = error.errorCode;
+    if (typeof code === 'string') return code;
+  }
+  return classifyCacheError(error);
+}
 
 /** Re-read the contacts an invalidation named and store them in the local
  * cache, so pickers show a new contact without waiting for the next scan. The
@@ -49,9 +79,16 @@ export async function topUpContacts(
       );
       span.setAttr('contacts.resolved_count', resolution.users.length);
       span.setAttr('contacts.source', resolution.source);
-    } catch {
+    } catch (error) {
       // The periodic scan the same invalidation scheduled covers a failure.
-      if (!signal.aborted) span.error('Contact top-up failed');
+      if (!signal.aborted) {
+        const kind = topUpFailureKind(error);
+        span.setAttr('error.type', kind);
+        // Error names are class or DOMException names, never what it said.
+        if (error instanceof Error || error instanceof DOMException)
+          span.setAttr('error.name', error.name);
+        span.error(`Contact top-up failed: ${kind}`);
+      }
     } finally {
       release();
     }

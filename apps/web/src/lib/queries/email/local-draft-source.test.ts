@@ -1,6 +1,13 @@
 import type { LocalDraft } from '@app/features/email-compose/core/local-draft';
+import { Telemetry } from '@macro-inc/observability';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
 import { createRoot, createSignal } from 'solid-js';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const runtime = vi.hoisted(() => ({
   list: vi.fn<() => Promise<LocalDraft[]>>(),
@@ -57,7 +64,27 @@ async function settle() {
   await Promise.resolve();
 }
 
+const exporter = new InMemorySpanExporter();
+trace.setGlobalTracerProvider(
+  new BasicTracerProvider({
+    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  })
+);
+beforeAll(() =>
+  Telemetry.init({
+    serviceName: 'test',
+    environment: 'test',
+    enabled: async () => true,
+  })
+);
+
+const discoverSpans = () =>
+  exporter
+    .getFinishedSpans()
+    .filter((span) => span.name === 'email.drafts.discover');
+
 beforeEach(() => {
+  exporter.reset();
   runtime.list.mockReset();
   runtime.listeners.clear();
   queryClient.clear();
@@ -167,6 +194,53 @@ describe('local draft discovery', () => {
       observe();
       await settle();
       expect(runtime.list).toHaveBeenCalledTimes(2);
+    } finally {
+      state.dispose();
+    }
+  });
+
+  it('records why a listing failed, and fails the span only when storage did', async () => {
+    runtime.list
+      .mockRejectedValueOnce(new Error('Sign in to save drafts on this device'))
+      .mockRejectedValueOnce(
+        new Error('This draft session is no longer active')
+      )
+      .mockRejectedValueOnce(
+        new DOMException('owner@example.com cannot open', 'InvalidStateError')
+      )
+      .mockResolvedValueOnce([draft()]);
+    const state = createRoot((dispose) => ({
+      source: createLocalDraftSource(() => true),
+      dispose,
+    }));
+    try {
+      await settle();
+      for (let attempt = 0; attempt < 3; attempt++) {
+        for (const listener of runtime.listeners) listener();
+        await settle();
+      }
+
+      const [signedOut, fenced, storage, listed] = discoverSpans();
+      for (const [span, kind] of [
+        [signedOut, 'signed_out'],
+        [fenced, 'fenced'],
+      ] as const) {
+        expect(span.attributes['error.type']).toBe(kind);
+        expect(span.status.code).not.toBe(SpanStatusCode.ERROR);
+      }
+      expect(storage.attributes).toMatchObject({
+        'error.type': 'storage',
+        'error.name': 'InvalidStateError',
+      });
+      expect(storage.status.code).toBe(SpanStatusCode.ERROR);
+      expect(JSON.stringify([storage.status, storage.events])).not.toContain(
+        'owner@example.com'
+      );
+      expect(listed.attributes).toMatchObject({
+        'email.drafts.outcome': 'listed',
+        'email.draft_count': 1,
+      });
+      expect(state.source.drafts()).toHaveLength(1);
     } finally {
       state.dispose();
     }
