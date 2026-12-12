@@ -23,6 +23,7 @@ import {
 import { createGithubConnection } from './queries/github-link';
 import { createGithubRepositoryOptions } from './queries/github-repositories';
 import {
+  createLabelInboxPruner,
   RoutineEmailLabels,
   RoutineEmailLabelsLabel,
 } from './routine-email-labels';
@@ -77,6 +78,10 @@ export function RoutineTriggers(props: {
     ...(taskDates().enabled ? [] : TASK_DATES),
     ...(taskDates().enabled && !startDates() ? TASK_STARTING : []),
   ]);
+  // A label in an inbox the trigger stopped watching never fires.
+  const pruneLabels = createLabelInboxPruner(() => props.triggers);
+  const change = (triggers: RoutineTriggerDraft[]) =>
+    props.onChange(pruneLabels(triggers));
   const github = createGithubConnection();
   const repositories = createGithubRepositoryOptions(
     () =>
@@ -109,7 +114,7 @@ export function RoutineTriggers(props: {
       </Show>
       <TriggerList
         triggers={props.triggers}
-        onChange={props.onChange}
+        onChange={change}
         layout={props.layout === 'add' ? 'add' : 'rows'}
         missing={props.missing}
         offerEvents={eventRoutines().enabled}
@@ -138,6 +143,7 @@ export function RoutineTriggers(props: {
             <Show when={trigger().events.includes('email.labeled')}>
               <RoutineEmailLabels
                 labels={trigger().labels ?? []}
+                inboxes={trigger().inboxes}
                 onChange={(labels) =>
                   onChange({ labels: labels.length ? labels : undefined })
                 }

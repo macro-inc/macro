@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
+  labelsInInboxes,
   RoutineEmailLabels,
   RoutineEmailLabelsLabel,
 } from './routine-email-labels';
@@ -49,11 +50,15 @@ vi.mock('@queries/email/mail-accounts', () => ({
   }),
 }));
 
-function mount(initial: string[] = []) {
+function mount(initial: string[] = [], inboxes?: string[]) {
   const [labels, setLabels] = createSignal(initial);
   render(() => (
     <>
-      <RoutineEmailLabels labels={labels()} onChange={setLabels} />
+      <RoutineEmailLabels
+        labels={labels()}
+        inboxes={inboxes}
+        onChange={setLabels}
+      />
       <output role="status">
         <RoutineEmailLabelsLabel labels={labels()} />
       </output>
@@ -124,5 +129,42 @@ describe('RoutineEmailLabels', () => {
       screen.getByRole('button', { name: 'Remove unknown label' })
     ).toBeTruthy();
     expect(screen.getByRole('status').textContent).toBe('1 label');
+  });
+
+  it('offers only labels from the inboxes the trigger watches', () => {
+    mount([], ['outlook']);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose labels' }));
+    expect(screen.getAllByRole('checkbox', { name: 'Board' })).toHaveLength(1);
+    expect(screen.getByRole('checkbox', { name: 'Q4/Planning' })).toBeTruthy();
+    expect(screen.queryByRole('checkbox', { name: 'Finance' })).toBeNull();
+    // One inbox left, so no address headings.
+    expect(screen.queryByText('rivera@northwind.example')).toBeNull();
+  });
+});
+
+describe('labelsInInboxes', () => {
+  const links: Record<string, string> = {
+    'board-gmail': 'gmail',
+    'board-outlook': 'outlook',
+  };
+  const linkOf = (id: string) => links[id];
+
+  it('drops labels in inboxes the trigger no longer watches', () => {
+    expect(
+      labelsInInboxes(['board-gmail', 'board-outlook'], ['outlook'], linkOf)
+    ).toEqual(['board-outlook']);
+  });
+
+  it('keeps every label when the trigger watches every inbox', () => {
+    expect(labelsInInboxes(['board-gmail'], undefined, linkOf)).toEqual([
+      'board-gmail',
+    ]);
+    expect(labelsInInboxes(['board-gmail'], [], linkOf)).toEqual([
+      'board-gmail',
+    ]);
+  });
+
+  it('keeps a label it can’t find, so an unread list drops nothing', () => {
+    expect(labelsInInboxes(['gone'], ['outlook'], linkOf)).toEqual(['gone']);
   });
 });

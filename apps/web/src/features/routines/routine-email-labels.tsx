@@ -12,18 +12,72 @@ import { queryReadyGate } from '@queries/gate';
 import type { ApiLabel } from '@service-email/generated/schemas/apiLabel';
 import { ApiLabelType } from '@service-email/generated/schemas/apiLabelType';
 import { Button, Checkbox, cn, Input } from '@ui';
-import { createMemo, createSignal, For, Show } from 'solid-js';
+import { type Accessor, createMemo, createSignal, For, Show } from 'solid-js';
+import type { RoutineTriggerDraft } from './core/routine-triggers';
 
 type LabelGroup = {
   account: string;
   labels: NestedLabel<ApiLabel>[];
 };
 
+/** Whether a trigger watching `inboxes` (none: every inbox) sees `linkId`. */
+function watches(inboxes: readonly string[] | undefined, linkId: string) {
+  return !inboxes?.length || inboxes.includes(linkId);
+}
+
 /**
- * The labels of every inbox the viewer owns or manages, as each inbox's tree
- * under its address. Never suspends.
+ * The chosen labels a trigger watching `inboxes` can still see: a label in an
+ * inbox it no longer watches never fires, so it goes. A label not found
+ * (`linkOf` gives nothing) stays, so a slow or failed read drops nothing.
  */
-function createLabelGroups() {
+export function labelsInInboxes(
+  labels: readonly string[],
+  inboxes: readonly string[] | undefined,
+  linkOf: (label: string) => string | undefined
+): string[] {
+  return labels.filter((label) => {
+    const linkId = linkOf(label);
+    return linkId === undefined || watches(inboxes, linkId);
+  });
+}
+
+/**
+ * Drops, from email-labeled triggers, chosen labels in inboxes the trigger
+ * doesn't watch. Reads labels only while such a trigger has labels.
+ */
+export function createLabelInboxPruner(
+  triggers: Accessor<readonly RoutineTriggerDraft[]>
+) {
+  const labels = useEmailUserLabelsQuery(() =>
+    triggers().some(
+      (trigger) => trigger.kind === 'event' && !!trigger.labels?.length
+    )
+  );
+  const links = createMemo(
+    () =>
+      new Map(
+        queryReadyGate(labels)
+          ? labels.data.labels.map((label) => [label.id, label.linkId] as const)
+          : []
+      )
+  );
+  return (next: RoutineTriggerDraft[]): RoutineTriggerDraft[] =>
+    next.map((trigger) => {
+      if (trigger.kind !== 'event' || !trigger.labels?.length) return trigger;
+      const kept = labelsInInboxes(trigger.labels, trigger.inboxes, (id) =>
+        links().get(id)
+      );
+      if (kept.length === trigger.labels.length) return trigger;
+      return { ...trigger, labels: kept.length ? kept : undefined };
+    });
+}
+
+/**
+ * The labels of the inboxes a trigger watches (every inbox the viewer owns
+ * or manages when it names none), as each inbox's tree under its address.
+ * Never suspends.
+ */
+function createLabelGroups(inboxes?: Accessor<string[] | undefined>) {
   const labels = useEmailUserLabelsQuery(() => true);
   const accounts = useMailAccountsQuery();
   const groups = createMemo((): LabelGroup[] => {
@@ -31,6 +85,7 @@ function createLabelGroups() {
       ? labels.data.labels.filter((label) => label.type === ApiLabelType.User)
       : [];
     return (accounts.data?.links ?? [])
+      .filter((link) => watches(inboxes?.(), link.id))
       .map((link) => ({
         account: link.email_address,
         labels: nestLabels(
@@ -68,9 +123,11 @@ function removeLabel(name: string | undefined) {
 /** Which labels a thread must gain one of; none chosen is any label. */
 export function RoutineEmailLabels(props: {
   labels: string[];
+  /** The inboxes (email link ids) the trigger watches; none is every inbox. */
+  inboxes?: string[];
   onChange: (labels: string[]) => void;
 }) {
-  const groups = createLabelGroups();
+  const groups = createLabelGroups(() => props.inboxes);
   const [choosing, setChoosing] = createSignal(false);
   const [search, setSearch] = createSignal('');
   const chosen = (id: string) => props.labels.includes(id);

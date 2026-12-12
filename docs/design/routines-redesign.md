@@ -51,7 +51,7 @@ channel, bug tasks, and production run records. Grouped by the cause in
 | "Creating routine failing"; "failure creating the sub-routine during a live run" | none | C6 split validation |
 | A NUL character in a routine is a 500 | [macro#12583](https://github.com/macro-inc/macro/pull/12583) | C6 split validation |
 | A test sets a one-off trigger at a fixed time; the client checks it against the real clock, so every branch failed after that time | open task | C6 split validation |
-| The Email labeled trigger offers labels from inboxes it doesn't watch | open task | C6 split validation |
+| The Email labeled trigger offers labels from inboxes it doesn't watch | [macro-internal#1188](https://github.com/macro-inc/macro-internal/pull/1188) (open) | C6 split validation |
 | A shared template's picked value doesn't reach the open instructions editor | [macro#13894](https://github.com/macro-inc/macro/pull/13894) | C7 client-side templates |
 | The template page passed review but failed end to end on dev | [macro#13436](https://github.com/macro-inc/macro/pull/13436) follow-ups | C7 client-side templates |
 | A refused run doesn't say which app it needs | [macro#12463](https://github.com/macro-inc/macro/pull/12463) | C3 no health |
