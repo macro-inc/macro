@@ -10,7 +10,10 @@ import {
   type PreviewPanelSelection,
   previewBlockTarget,
 } from './previewTarget';
-import type { ContentIdentity } from './split-layout/contentInstanceRegistry';
+import type {
+  ContentIdentity,
+  ContentInstance,
+} from './split-layout/contentInstanceRegistry';
 import { SplitLayoutContext } from './split-layout/context';
 import { useSplitPanelOrThrow } from './split-layout/layoutUtils';
 
@@ -71,13 +74,25 @@ function targetLocation(target: PreviewBlockTarget) {
   return 'discussionId' in params && params.discussionId ? params : undefined;
 }
 
+type TargetIdentity = { type: PreviewBlockTarget['blockType']; id: string };
+
 /** Call after changing selection. Use canSelect before cancellable navigation. */
 export function createPreviewSelectionGuard(): PreviewSelectionGuard {
   const layout = useContext(SplitLayoutContext);
   if (!layout) throw new Error('Preview selection requires a split layout');
   const manager = layout.manager;
   const panel = useSplitPanelOrThrow();
+  const splitId = panel.handle.id;
   const owner = Symbol('inline-preview');
+  // The split this view sits in is not another view showing the item: its
+  // content can still name it while the router turns that address into this
+  // view. Another view in this split still blocks.
+  const isThisSplit = (view: ContentInstance) =>
+    splitId !== undefined && view.owner === splitId;
+  const heldElsewhere = (next: TargetIdentity) => {
+    const existing = manager.findOpenView(next, { skip: isThisSplit });
+    return existing && existing.owner !== owner ? existing : undefined;
+  };
   const [current, setCurrent] = createSignal<ContentIdentity>();
   const activate = () => panel.handle.activate();
   const unregister = manager.registerOpenViews(() => {
@@ -175,8 +190,8 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
     untrack(() => {
       const target = targetFor(selection);
       const next = identity(target);
-      const existing = next && manager.findOpenView(next);
-      if (existing && existing.owner !== owner) {
+      const existing = next && heldElsewhere(next);
+      if (existing) {
         if (reason === 'navigate') {
           if (existing.activate) bringForward(existing.activate, options);
           if (!locateElsewhere(target)) toast.alert('Content already open');
@@ -203,8 +218,7 @@ export function createPreviewSelectionGuard(): PreviewSelectionGuard {
 
   const shownElsewhere = (selection: PreviewSelectionInput) => {
     const next = identity(targetFor(selection));
-    const existing = next && manager.findOpenView(next);
-    return !!existing && existing.owner !== owner;
+    return !!next && heldElsewhere(next) !== undefined;
   };
 
   return Object.assign(select, {

@@ -31,11 +31,17 @@ export function createContentInstanceRegistry(
   const [sources, setSources] = createSignal(
     new Set<() => readonly ContentInstance[]>()
   );
-  function find(content: ContentIdentity, excludeOwner?: ContentOwner) {
+  function find(
+    content: ContentIdentity,
+    excludeOwner?: ContentOwner,
+    /** Instances to pass over, such as those inside the asking split. */
+    skip?: (entry: ContentInstance) => boolean
+  ) {
     for (const source of sources()) {
       const entry = source().find(
         (entry) =>
           entry.owner !== excludeOwner &&
+          !skip?.(entry) &&
           sameContentIdentity(entry.content, content) &&
           holdsContent(entry)
       );

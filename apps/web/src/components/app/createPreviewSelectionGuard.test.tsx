@@ -11,7 +11,7 @@ import {
   createSignal,
   type ParentProps,
 } from 'solid-js';
-import { beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createPreviewSelectionGuard } from './createPreviewSelectionGuard';
 import type { PreviewPanelSelection } from './previewTarget';
 import { createContentInstanceRegistry } from './split-layout/contentInstanceRegistry';
@@ -29,8 +29,12 @@ const hasBlockHandle = vi.fn(() => true);
 const activate = vi.hoisted(() => vi.fn());
 vi.mock('@app/signal/splitLayout', () => ({ globalSplitManager: vi.fn() }));
 vi.mock('@core/component/Toast/Toast', () => ({ toast: { alert: vi.fn() } }));
+// Each guard sits in a split of its own: split-1, split-2, ...
+const splits = vi.hoisted(() => ({ opened: 0 }));
 vi.mock('./split-layout/layoutUtils', () => ({
-  useSplitPanelOrThrow: () => ({ handle: { id: 'split-1', activate } }),
+  useSplitPanelOrThrow: () => ({
+    handle: { id: `split-${++splits.opened}`, activate },
+  }),
 }));
 vi.mock('@core/constant/allBlocks', () => ({
   resolveBlockAlias: (type: string) => (type === 'task' ? 'md' : type),
@@ -49,8 +53,10 @@ vi.mock('./previewTarget', () => ({
 
 beforeEach(() => {
   const registry = createContentInstanceRegistry();
+  splits.opened = 0;
   manager = {
-    findOpenView: registry.find,
+    findOpenView: (content, options) =>
+      registry.find(content, undefined, options?.skip),
     registerOpenViews: registry.register,
     getOrchestrator: () =>
       ({ getBlockHandle, hasBlockHandle }) as unknown as ReturnType<
@@ -65,6 +71,43 @@ beforeEach(() => {
   goToLocationFromParams.mockClear();
   hasBlockHandle.mockReset();
   hasBlockHandle.mockReturnValue(true);
+});
+
+describe('what its own split shows', () => {
+  const channel = { type: 'channel', id: 'channel' } as const;
+
+  it('opens what only its own split shows', () => {
+    manager.registerOpenViews(() => [{ owner: 'split-1', content: channel }]);
+    const { selectionGuard } = setup();
+
+    expect(selectionGuard.canSelect(channel, 'restore')).toBe(true);
+    expect(selectionGuard.shownElsewhere(channel)).toBe(false);
+  });
+
+  it('still yields to another view in its own split', () => {
+    manager.registerOpenViews(() => [
+      { owner: Symbol('other view'), content: channel, split: 'split-1' },
+    ]);
+    const { selectionGuard } = setup();
+
+    expect(selectionGuard.canSelect(channel, 'restore')).toBe(false);
+  });
+
+  it('still yields to another split showing it', () => {
+    manager.registerOpenViews(() => [{ owner: 'split-2', content: channel }]);
+    const { selectionGuard } = setup();
+
+    expect(selectionGuard.canSelect(channel, 'restore')).toBe(false);
+  });
+
+  it('still yields to a preview in another split', () => {
+    manager.registerOpenViews(() => [
+      { owner: Symbol('preview'), content: channel, split: 'split-2' },
+    ]);
+    const { selectionGuard } = setup();
+
+    expect(selectionGuard.canSelect(channel, 'restore')).toBe(false);
+  });
 });
 
 it('activates the split owning a preview and stops exposing it after close', () => {

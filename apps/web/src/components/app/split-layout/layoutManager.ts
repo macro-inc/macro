@@ -368,7 +368,13 @@ export type SplitManager = {
   /** Changes when route-owned navigation becomes available. */
   readonly contentNavigationVersion: Accessor<number>;
   /** Find the view owning this content without activating it. */
-  findOpenView: (content: SplitContent) => OpenView | undefined;
+  findOpenView: (
+    content: SplitContent,
+    options?: {
+      /** Instances to pass over, such as those inside the asking split. */
+      skip?: (view: ContentInstance) => boolean;
+    }
+  ) => OpenView | undefined;
   /**
    * The split that already shows this content, by its claim, outside
    * `exclude`: a hosted detail too, which `findOpenView` can't tell from its
@@ -778,9 +784,12 @@ export function createSplitLayout(
   }
 
   /** Resolve an entity to its owning view, regardless of how that view renders it. */
-  function findOpenView(content: SplitContent): OpenView | undefined {
+  function findOpenView(
+    content: SplitContent,
+    options: { skip?: (view: ContentInstance) => boolean } = {}
+  ): OpenView | undefined {
     const identity = contentIdentity(content);
-    const instance = contentInstances.find(identity);
+    const instance = contentInstances.find(identity, undefined, options.skip);
     if (instance) {
       const split = state.splits.find((split) => split.id === instance.owner);
       return {
@@ -792,7 +801,7 @@ export function createSplitLayout(
     // Shells have no entity identity; find them by their route instead.
     if (identity.type !== 'component') return;
     const split = getSplitByContent(content.type, content.id);
-    if (split)
+    if (split && !options.skip?.({ owner: split.id, content: identity }))
       return {
         owner: split.id,
         content: identity,
