@@ -10,7 +10,7 @@ use crate::service::redis::MessageWithConnection;
 use anyhow::Result;
 use entity_kind::{Entity, EntityType};
 use futures::future::join_all;
-use redis::aio::MultiplexedConnection;
+use redis::aio::ConnectionManager;
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -53,7 +53,7 @@ pub async fn send_message_to_entity<Ctx>(
     ctx: Ctx,
     entity: &Entity<'_>,
     message: Message,
-    redis_connection: MultiplexedConnection,
+    redis_connection: ConnectionManager,
 ) -> Result<Vec<MessageReceipt>>
 where
     Ctx: AsRef<ApiContext> + AsRef<Config> + Copy,
@@ -116,7 +116,7 @@ async fn send_messages_to_connections(
     local_connections: Vec<&StoredConnectionEntity>,
     remote_connections: Vec<&StoredConnectionEntity>,
     message: Message,
-    redis_connection: MultiplexedConnection,
+    redis_connection: ConnectionManager,
 ) -> Vec<MessageReceipt> {
     let local_send_futures = local_connections.into_iter().map(|connection| {
         let message = message.clone();

@@ -110,7 +110,7 @@ async fn main() -> Result<()> {
     let connection_manager = create_dynamo_db_connection_manager(dynamodb_client.clone()).await?;
 
     let redis_connection = redis_client
-        .get_multiplexed_async_connection()
+        .get_connection_manager()
         .await
         .context("failed to create shared redis connection")?;
     let last_online_worker = Arc::new(LastOnlineWorker::new(LastOnlineService::new(

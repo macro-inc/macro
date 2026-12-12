@@ -2,7 +2,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context, Result};
 use futures::StreamExt;
-use redis::{AsyncCommands, FromRedisValue, ParsingError, Value, aio::MultiplexedConnection};
+use redis::{AsyncCommands, FromRedisValue, ParsingError, Value, aio::ConnectionManager};
 use tracing::Instrument as _;
 use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 
@@ -10,6 +10,9 @@ use crate::{
     context::ApiContext,
     model::message::{Message, record_span_error},
 };
+
+#[cfg(test)]
+mod test;
 
 pub const REDIS_CHANNEL: &str = "connection_gateway.messages";
 /// Carries messages for every connection on every instance.
@@ -27,7 +30,7 @@ pub struct MessageWithConnection {
 /// The instance of the connection gateway that holds a handle to the connection
 /// will handle sending the message to the client correctly.
 pub async fn post_message(
-    mut connection: MultiplexedConnection,
+    mut connection: ConnectionManager,
     mut message: MessageWithConnection,
 ) -> Result<()> {
     let span = tracing::info_span!(
@@ -58,7 +61,7 @@ pub async fn post_message(
 /// Publishes a message for every connection on every instance of the
 /// connection gateway, including this one: each instance forwards it to the
 /// connections it holds.
-pub async fn post_broadcast(mut connection: MultiplexedConnection, message: Message) -> Result<()> {
+pub async fn post_broadcast(mut connection: ConnectionManager, message: Message) -> Result<()> {
     let span = tracing::info_span!(
         "connection_gateway.redis_broadcast_publish",
         otel.kind = "producer",
@@ -95,11 +98,11 @@ impl FromRedisValue for MessageWithConnection {
 
 /// How long to wait before the first resubscribe attempt, doubling up to
 /// [`MAX_RESUBSCRIBE_DELAY`] while attempts keep failing.
-const INITIAL_RESUBSCRIBE_DELAY: Duration = Duration::from_secs(1);
-const MAX_RESUBSCRIBE_DELAY: Duration = Duration::from_secs(30);
+pub(crate) const INITIAL_RESUBSCRIBE_DELAY: Duration = Duration::from_secs(1);
+pub(crate) const MAX_RESUBSCRIBE_DELAY: Duration = Duration::from_secs(30);
 /// A subscription that lived at least this long counts as healthy, so the
 /// next failure starts the backoff over rather than continuing it.
-const HEALTHY_SUBSCRIPTION_AGE: Duration = Duration::from_secs(60);
+pub(crate) const HEALTHY_SUBSCRIPTION_AGE: Duration = Duration::from_secs(60);
 
 /// Keeps this instance subscribed to the relay channel for as long as the
 /// process lives.
