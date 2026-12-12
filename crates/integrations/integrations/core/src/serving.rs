@@ -665,6 +665,20 @@ impl CatalogTable {
             .map_or(ServingStatus::Healthy, |state| state.status)
     }
 
+    /// Whether `source` is retired: deprecated as a whole. Its connections
+    /// are not listed, counted or offered; the apps a user held there are
+    /// listed apart, as apps to connect again
+    /// ([`ConnectionManagementService::previous`](crate::service::ConnectionManagementService::previous)).
+    pub fn retired(&self, source: SourceId) -> bool {
+        self.source_status(source) == ServingStatus::Deprecated
+    }
+
+    /// The integration a user connects to reach `integration`: the one it is
+    /// an endpoint of, else itself.
+    pub fn connected_through<'a>(&'a self, integration: &'a ConnectorId) -> &'a ConnectorId {
+        self.part_of(integration).unwrap_or(integration)
+    }
+
     /// The source's copy for users, if any.
     pub fn source_copy(&self, source: SourceId) -> Option<&str> {
         self.sources

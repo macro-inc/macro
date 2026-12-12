@@ -101,6 +101,28 @@ async fn it_lists_the_users_rows_from_macros_table(pool: PgPool) {
     assert!(!slack.enabled);
 }
 
+/// A row under a slug Pipedream also listed its app under Macro's id is
+/// listed only as that app, and is removed under its own slug.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../integrations/outbound/fixtures", scripts("users"))
+)]
+async fn a_folded_slug_is_listed_as_the_app_it_folds_onto(pool: PgPool) {
+    insert(&pool, "linear_app", "apn_linear", true, "pipedream").await;
+    let source = source(&pool);
+
+    let connections = source.connections(&user()).await.unwrap();
+    assert_eq!(connections.len(), 1);
+    assert_eq!(connections[0].key, key("linear_app"));
+    assert_eq!(connections[0].apps, [source_app("linear")]);
+
+    source
+        .remove(&user(), &key("linear_app"), RemoveMode::BestEffort)
+        .await
+        .unwrap();
+    assert!(source.connections(&user()).await.unwrap().is_empty());
+}
+
 /// Nothing a connection does reaches Pipedream: dialing, addressing and
 /// calling fail as unavailable, with who would have served the call.
 #[sqlx::test(

@@ -30,3 +30,9 @@ export {
   useRemoveConnectorMutation,
   useUpdateConnectorMutation,
 } from './mutations';
+export {
+  type PreviousApp,
+  previousAppsByIntegration,
+  useForgetPreviousAppsMutation,
+  usePreviousApps,
+} from './previous';

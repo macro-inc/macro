@@ -22,6 +22,8 @@ const META_ADS: &str = "migration:catalog_composio_serves_meta_ads";
 const SLACKBOT: &str = "migration:catalog_composio_slack_is_slackbot";
 /// Then Macro Connect's Microsoft stops serving.
 const MICROSOFT_OFF: &str = "migration:catalog_macro_connect_microsoft_not_offered";
+/// Then Pipedream is retired, its old spellings folded onto today's ids.
+const RETIRE_PIPEDREAM: &str = "migration:catalog_retire_pipedream";
 
 // The ids the seed's sources declare (each source crate's `ID`).
 const NATIVE: SourceId = SourceId::new("native");
@@ -66,12 +68,14 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
             (MACRO_CONNECT, ServingStatus::Healthy),
             (NANGO, ServingStatus::Deprecating),
             (COMPOSIO, ServingStatus::Healthy),
-            (PIPEDREAM, ServingStatus::Degraded),
+            (PIPEDREAM, ServingStatus::Deprecated),
         ])
     );
-    assert!(table.source_copy(PIPEDREAM).is_some());
+    assert!(table.retired(PIPEDREAM));
+    assert!(table.source_copy(PIPEDREAM).is_none());
     assert!(table.sources().all(|source| match source.source {
         COMPOSIO => source.status_set_by == SERVE_ONLY,
+        PIPEDREAM => source.status_set_by == RETIRE_PIPEDREAM,
         _ => source.status_set_by == SEED,
     }));
 
@@ -85,7 +89,8 @@ async fn the_migrated_catalog_is_the_target_state(pool: PgPool) {
                 SLACK_ONLY,
                 META_ADS,
                 SLACKBOT,
-                MICROSOFT_OFF
+                MICROSOFT_OFF,
+                RETIRE_PIPEDREAM
             ]
             .contains(&row.status_set_by.as_str()),
             "{}",
@@ -197,6 +202,16 @@ async fn every_app_the_repository_knows_has_its_row(pool: PgPool) {
     // `slack_v2` is Slack, at the slug Pipedream lists.
     let slack = table.row(&app("slack"), PIPEDREAM).unwrap();
     assert_eq!(slack.source_app.as_str(), "slack_v2");
+    // An old spelling of an app served today is that app.
+    for (slug, integration) in [
+        ("confluence", "confluence-mcp"),
+        ("microsoft_entra_id", "microsoft_entra-id"),
+    ] {
+        let row = table
+            .row_of_source_app(PIPEDREAM, &source_app(slug))
+            .unwrap();
+        assert_eq!(row.integration.as_str(), integration);
+    }
 
     let nango: BTreeMap<String, serde_json::Value> =
         serde_json::from_str(include_str!("../../../sources/source_nango/src/tools.json")).unwrap();

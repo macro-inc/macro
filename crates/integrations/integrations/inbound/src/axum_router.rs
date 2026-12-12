@@ -8,7 +8,7 @@
 use crate::dto::{
     AddServerRequest, CatalogPageResponse, CatalogParams, ConnectErrorCode, ConnectErrorResponse,
     ConnectStepResponse, ConnectorPath, ConnectorResponse, FinishConnectRequest, Importable,
-    InvalidKey, RemovedResponse, UnknownProvider, UpdateConnectorRequest,
+    InvalidKey, PreviousAppResponse, RemovedResponse, UnknownProvider, UpdateConnectorRequest,
 };
 use crate::managed::ManagedAccounts;
 use crate::outage::{AppOperation, app_outage_response};
@@ -197,6 +197,10 @@ where
             get(list_connectors::<S, C, Auth>).post(add_server::<S, C, Auth>),
         )
         .route("/connectors/catalog", get(browse_catalog::<S, C, Auth>))
+        .route(
+            "/connectors/previous",
+            get(list_previous_apps::<S, C, Auth>).delete(forget_previous_apps::<S, C, Auth>),
+        )
         .route(
             "/connectors/{kind}/{id}",
             axum::routing::patch(update_connector::<S, C, Auth>)
@@ -446,6 +450,65 @@ where
             .map(|connector| ConnectorResponse::new(connector, &importable))
             .collect::<Result<_, _>>()?,
     ))
+}
+
+#[utoipa::path(
+    get,
+    path = "/connectors/previous",
+    tag = "connectors",
+    operation_id = "list_previous_apps",
+    responses(
+        (status = 200, body = Vec<PreviousAppResponse>),
+        (status = 401, body = String),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+/// The apps the user connected through a setup Macro no longer runs and
+/// has not connected again, by name. Those connections are listed nowhere
+/// else; one the user has connected again is deleted here.
+#[tracing::instrument(skip_all, err)]
+pub async fn list_previous_apps<S, C, Auth>(
+    State(state): State<ConnectorsRouterState<S, C, Auth>>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
+) -> Result<Json<Vec<PreviousAppResponse>>, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+    C: ConnectorCatalogService,
+    Auth: MacroAuthorizationService,
+{
+    let user = &authorization.authorization.user.macro_user_id;
+    let apps = state.connectors.previous(user).await?;
+    Ok(Json(
+        apps.into_iter().map(PreviousAppResponse::from).collect(),
+    ))
+}
+
+#[utoipa::path(
+    delete,
+    path = "/connectors/previous",
+    tag = "connectors",
+    operation_id = "forget_previous_apps",
+    responses(
+        (status = 204),
+        (status = 401, body = String),
+        (status = 500, body = ErrorResponse),
+    )
+)]
+/// Stop listing the user's previous apps: their old connections are
+/// deleted, revoking nothing.
+#[tracing::instrument(skip_all, err)]
+pub async fn forget_previous_apps<S, C, Auth>(
+    State(state): State<ConnectorsRouterState<S, C, Auth>>,
+    authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
+) -> Result<StatusCode, ConnectorsHttpError>
+where
+    S: ConnectionManagementService,
+    C: ConnectorCatalogService,
+    Auth: MacroAuthorizationService,
+{
+    let user = &authorization.authorization.user.macro_user_id;
+    state.connectors.forget_previous(user).await?;
+    Ok(StatusCode::NO_CONTENT)
 }
 
 #[utoipa::path(

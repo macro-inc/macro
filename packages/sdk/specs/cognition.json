@@ -1533,6 +1533,78 @@
         }
       }
     },
+    "/connectors/previous": {
+      "get": {
+        "tags": ["connectors"],
+        "summary": "The apps the user connected through a setup Macro no longer runs and\nhas not connected again, by name. Those connections are listed nowhere\nelse; one the user has connected again is deleted here.",
+        "operationId": "list_previous_apps",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/PreviousApp"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": ["connectors"],
+        "summary": "Stop listing the user's previous apps: their old connections are\ndeleted, revoking nothing.",
+        "operationId": "forget_previous_apps",
+        "responses": {
+          "204": {
+            "description": ""
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/connectors/{kind}/{id}": {
       "delete": {
         "tags": ["connectors"],
@@ -8449,6 +8521,29 @@
                 "description": "Share permission updates."
               }
             ]
+          }
+        }
+      },
+      "PreviousApp": {
+        "type": "object",
+        "description": "An app the user connected through a setup Macro no longer runs, to\nconnect again; it never says which source held it.",
+        "required": ["slug", "name", "connectable"],
+        "properties": {
+          "connectable": {
+            "type": "boolean",
+            "description": "Whether connecting it goes anywhere now; false when Macro no longer\noffers the app."
+          },
+          "iconUrl": {
+            "type": ["string", "null"],
+            "description": "Its icon, if any."
+          },
+          "name": {
+            "type": "string",
+            "description": "What users call it."
+          },
+          "slug": {
+            "type": "string",
+            "description": "The integration to connect (`google` for Google Drive), keyed\n`app/{slug}` as a connector."
           }
         }
       },

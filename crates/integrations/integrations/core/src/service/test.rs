@@ -6,7 +6,7 @@ use super::*;
 use crate::models::Status;
 use crate::serving::fixture::CatalogFixture;
 use crate::serving::{NoticeKind, ServingStatus};
-use crate::source::SourceSet;
+use crate::source::{SourceConnection, SourceSet};
 use crate::test_support::*;
 
 type TestConnectors = Connectors<CountingRuntime>;
@@ -587,4 +587,152 @@ async fn changes_reach_every_holder() {
         connectors.remove(&user(), &app_key("one")).await,
         Err(ConnectorsError::NotFound(_))
     ));
+}
+
+/// Beta retired: `one` serves on alpha, `suite` on gamma with its `files`
+/// endpoint, `gone` nowhere; beta keeps a deprecated row of each.
+fn retired_catalog() -> CatalogTable {
+    CatalogFixture::default()
+        .source(BETA, ServingStatus::Deprecated, None)
+        .serving("one", ALPHA, "one-a")
+        .deprecated("one", BETA, "one-b")
+        .serving("suite", GAMMA, "suite")
+        .serving("files", GAMMA, "suite/files")
+        .part_of("suite")
+        .deprecated("files", BETA, "files-b")
+        .deprecated("gone", BETA, "gone-b")
+        .named("gone", "Gone App", None)
+        .build()
+}
+
+fn retired_world() -> World {
+    let world = World::new();
+    world.alpha.listing(&["one-a"]);
+    world.beta.listing(&["one-b", "files-b", "gone-b"]);
+    world.gamma.listing(&["suite", "suite/files"]);
+    for (slug, source_app) in [("one", "one-b"), ("files", "files-b"), ("gone", "gone-b")] {
+        world
+            .beta
+            .holding(user(), connection(slug, app_key(slug), &[source_app]));
+    }
+    world
+}
+
+/// A retired source's connections are never listed, counted, offered in
+/// browsing or named as a provider.
+#[tokio::test]
+async fn a_retired_sources_connections_are_invisible() {
+    let world = retired_world();
+    let connectors = world.connectors(retired_catalog());
+
+    assert!(connectors.list(&user()).await.unwrap().is_empty());
+    let connections = connectors.connections(&user(), Actor::User).await.unwrap();
+    assert_eq!(connections.status(&app_key("one")), Status::NotConnected);
+
+    let page = connectors.search(&user(), None, None, None).await.unwrap();
+    let ids: Vec<&str> = page.apps.iter().map(|entry| entry.id.as_str()).collect();
+    assert_eq!(ids, vec!["one", "suite"]);
+    assert!(
+        connectors
+            .inspect(&user(), &app("gone"))
+            .await
+            .unwrap()
+            .is_none()
+    );
+
+    let providers = connectors
+        .providers(&user(), &[app("one"), app("gone")])
+        .await
+        .unwrap();
+    assert_eq!(providers.get(&app("one")).map(|p| p.name), Some("alpha"));
+    assert!(!providers.contains_key(&app("gone")));
+}
+
+/// The apps held at a retired source are listed by the integration to
+/// connect (an endpoint as its parent), connectable where something serves
+/// them, by name.
+#[tokio::test]
+async fn previous_apps_are_listed_by_the_integration_to_connect() {
+    let world = retired_world();
+    let connectors = world.connectors(retired_catalog());
+
+    let previous = connectors.previous(&user()).await.unwrap();
+    let shown: Vec<(&str, &str, bool)> = previous
+        .iter()
+        .map(|app| (app.app.as_str(), app.name.as_str(), app.connectable))
+        .collect();
+    assert_eq!(
+        shown,
+        vec![
+            ("gone", "Gone App", false),
+            ("one", "one-a app", true),
+            ("suite", "suite app", true),
+        ]
+    );
+    assert_eq!(
+        previous[0].icon_url.as_deref(),
+        Some("https://icons.example.com/gone-b.png")
+    );
+    assert_eq!(
+        previous[2].icon_url.as_deref(),
+        Some("https://icons.example.com/suite.png")
+    );
+    assert!(world.beta.calls().is_empty());
+    assert!(connectors.previous(&other_user()).await.unwrap().is_empty());
+}
+
+/// An app the user holds a working connection to again leaves the list,
+/// and its old connections are deleted without revoking; one disabled or
+/// needing reauth stays.
+#[tokio::test]
+async fn a_reconnected_previous_app_leaves_and_its_old_connection_goes() {
+    let world = retired_world();
+    world
+        .alpha
+        .holding(user(), connection("one", app_key("one"), &["one-a"]));
+    world.gamma.holding(
+        user(),
+        SourceConnection {
+            enabled: false,
+            ..connection("suite", app_key("suite"), &["suite"])
+        },
+    );
+    let connectors = world.connectors(retired_catalog());
+
+    let previous = connectors.previous(&user()).await.unwrap();
+    let ids: Vec<&str> = previous.iter().map(|app| app.app.as_str()).collect();
+    assert_eq!(ids, vec!["gone", "suite"]);
+    assert_eq!(world.beta.calls(), vec!["remove one BestEffort"]);
+    assert!(world.alpha.calls().is_empty());
+
+    // Listed connections are untouched.
+    let listing = connectors.list(&user()).await.unwrap();
+    let keys: Vec<&ConnectorKey> = listing.iter().map(Connector::key).collect();
+    assert_eq!(keys, vec![&app_key("one"), &app_key("suite")]);
+}
+
+/// Forgetting deletes every connection at a retired source, and nothing
+/// anywhere else.
+#[tokio::test]
+async fn forgetting_previous_apps_deletes_only_retired_connections() {
+    let world = retired_world();
+    world
+        .alpha
+        .holding(user(), connection("one", app_key("one"), &["one-a"]));
+    let connectors = world.connectors(retired_catalog());
+
+    connectors.forget_previous(&user()).await.unwrap();
+    let mut removed = world.beta.calls();
+    removed.sort();
+    assert_eq!(
+        removed,
+        vec![
+            "remove files BestEffort",
+            "remove gone BestEffort",
+            "remove one BestEffort"
+        ]
+    );
+    assert!(world.alpha.calls().is_empty());
+    assert!(connectors.previous(&user()).await.unwrap().is_empty());
+    assert_eq!(connectors.list(&user()).await.unwrap().len(), 1);
 }

@@ -1054,12 +1054,20 @@ and Home's new-chat pane, each with a **Dismiss** button. Dismissing hides every
 dismissible copy in every open tab until the copy changes (localStorage
 `macro:integrations-outage:dismissed`, keyed by the copy).
 
-Connections with a `mustReconnect` notice that the server says can be made
-again (`connectable`) are named in a second notice on the same surfaces
-("Reconnect these apps to keep using them: …"), dismissible everywhere until
-the set of apps changes (`macro:connections-reconnect:dismissed`). One that
-can't be made again (nothing serves its app) is listed greyed as
-**Unavailable**, with only **Disconnect**.
+Connections held through a retired setup (Pipedream) are not listed anywhere.
+Instead Integrations shows one collapsed card, **Reconnect apps from your
+previous setup** (`GET /connectors/previous`), with how many can be reconnected.
+Expanded, each app has **Reconnect** (the normal connect) or, when Macro no
+longer offers it, "No longer available in Macro" (Gmail, Google Calendar and
+Outlook: **Set up in Settings → Email**). An app leaves once it is connected
+again, and its old connection is deleted. The card's **Dismiss** (confirmed)
+deletes every old connection, so the card never returns. The apps that can be
+reconnected are also named in a second notice on Agents, sessions and Home
+("Reconnect apps from your previous setup in Settings → Integrations: …"),
+dismissible everywhere until the set of apps changes
+(`macro:connections-reconnect:dismissed`). A listed connection that can't be
+made again (nothing serves its app) is greyed as **Unavailable**, with only
+**Disconnect**.
 
 - **Gmail** and **Outlook**: one row each; connected accounts appear as the
   description. **Connect** (or **Add account** with multi-inbox) starts that

@@ -30,6 +30,7 @@ import type { GetBatchPreviewResponse } from './generated/schemas/getBatchPrevie
 import type { GetChatPermissionsResponse } from './generated/schemas/getChatPermissionsResponse';
 import type { GetChatResponse } from './generated/schemas/getChatResponse';
 import type { GetChatsForAttachmentResponse } from './generated/schemas/getChatsForAttachmentResponse';
+import type { PreviousApp } from './generated/schemas/previousApp';
 import type { RemovedConnector } from './generated/schemas/removedConnector';
 import type { StopChatStreamRequest } from './generated/schemas/stopChatStreamRequest';
 import type { StopChatStreamResponse } from './generated/schemas/stopChatStreamResponse';
@@ -166,6 +167,21 @@ export const cognitionApiServiceClient = {
         method: 'GET',
       })
     ).map((result) => result);
+  },
+
+  /**
+   * The apps the user connected through a setup Macro no longer runs and
+   * has not connected again. Those connections are listed nowhere else.
+   */
+  async listPreviousApps() {
+    return (
+      await dcsFetch<PreviousApp[]>('/connectors/previous', { method: 'GET' })
+    ).map((result) => result);
+  },
+
+  /** Stop listing the user's previous apps; nothing is revoked. */
+  async forgetPreviousApps() {
+    return await dcsFetch('/connectors/previous', { method: 'DELETE' });
   },
 
   /** Add a server by URL; one at an app's address comes back as that app. */

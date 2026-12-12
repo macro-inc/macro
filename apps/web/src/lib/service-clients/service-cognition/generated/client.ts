@@ -62,6 +62,7 @@ import type {
   OnboardingRow,
   OnboardingState,
   PatchChatRequest,
+  PreviousApp,
   ReadActivityResponse,
   ReadMyActivityParams,
   RejectToolCallRequest,
@@ -1836,6 +1837,130 @@ export const browseConnectorCatalog = async (
     status: res.status,
     headers: res.headers,
   } as browseConnectorCatalogResponse;
+};
+
+export type listPreviousAppsResponse200 = {
+  data: PreviousApp[];
+  status: 200;
+};
+
+export type listPreviousAppsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type listPreviousAppsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listPreviousAppsResponseSuccess = listPreviousAppsResponse200 & {
+  headers: Headers;
+};
+export type listPreviousAppsResponseError = (
+  | listPreviousAppsResponse401
+  | listPreviousAppsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listPreviousAppsResponse =
+  | listPreviousAppsResponseSuccess
+  | listPreviousAppsResponseError;
+
+export const getListPreviousAppsUrl = () => {
+  return `/connectors/previous`;
+};
+
+/**
+ * @summary The apps the user connected through a setup Macro no longer runs and
+has not connected again, by name. Those connections are listed nowhere
+else; one the user has connected again is deleted here.
+ */
+export const listPreviousApps = async (
+  options?: RequestInit
+): Promise<listPreviousAppsResponse> => {
+  const res = await fetch(getListPreviousAppsUrl(), {
+    ...options,
+    method: 'GET',
+  });
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listPreviousAppsResponse['data'] = body
+    ? contentType.includes('json')
+      ? JSON.parse(body)
+      : body
+    : body !== null && contentType && !contentType.includes('json')
+      ? body
+      : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listPreviousAppsResponse;
+};
+
+export type forgetPreviousAppsResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type forgetPreviousAppsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type forgetPreviousAppsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type forgetPreviousAppsResponseSuccess =
+  forgetPreviousAppsResponse204 & {
+    headers: Headers;
+  };
+export type forgetPreviousAppsResponseError = (
+  | forgetPreviousAppsResponse401
+  | forgetPreviousAppsResponse500
+) & {
+  headers: Headers;
+};
+
+export type forgetPreviousAppsResponse =
+  | forgetPreviousAppsResponseSuccess
+  | forgetPreviousAppsResponseError;
+
+export const getForgetPreviousAppsUrl = () => {
+  return `/connectors/previous`;
+};
+
+/**
+ * @summary Stop listing the user's previous apps: their old connections are
+deleted, revoking nothing.
+ */
+export const forgetPreviousApps = async (
+  options?: RequestInit
+): Promise<forgetPreviousAppsResponse> => {
+  const res = await fetch(getForgetPreviousAppsUrl(), {
+    ...options,
+    method: 'DELETE',
+  });
+
+  const contentType = (res.headers.get('content-type') ?? '').toLowerCase();
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: forgetPreviousAppsResponse['data'] = body
+    ? contentType.includes('json')
+      ? JSON.parse(body)
+      : body
+    : undefined;
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as forgetPreviousAppsResponse;
 };
 
 export type removeConnectorResponse200 = {

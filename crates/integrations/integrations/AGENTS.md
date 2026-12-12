@@ -37,9 +37,9 @@ catalog only, never re-exported (CS-75).
 - Revalidate a REST credential after an async fetch with
   `ApiHandle::uses_same_credential`; callers that must revalidate refuse a
   source that names no account up front.
-- `pipedream_mcp_connections` rows are read only (Pipedream is deprecated:
-  listed, never called). Old Macro Connect rows (`provider = 'connect'`)
-  stay, unread.
+- A retired source (`deprecated` whole) is read only by `previous`
+  and `forget_previous`, never to list or count. Pipedream is retired.
+  Old Macro Connect rows (`provider = 'connect'`) stay, unread.
 - GitHub's `mcp_servers` row holds only the link toggle and name.
 - `mcp_overlays` lists the built-in vendor servers, served by
   `source_native`; a server a user adds by URL is `source_custom`'s.

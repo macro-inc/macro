@@ -106,7 +106,10 @@ rules; in short:
 - Sources: `native`, `custom`, `macro_connect` healthy; `nango`, `composio`
   deprecating (they serve nothing until turned on); `pipedream` degraded with
   outage copy, and every Pipedream row `deprecated` (its connections list as
-  must-reconnect; nothing calls Pipedream).
+  must-reconnect; nothing calls Pipedream). `catalog_retire_pipedream` then
+  retires `pipedream` (source `deprecated`, no copy) and folds its old
+  spellings of apps served today onto their integration (`confluence` is
+  `confluence-mcp`).
 - Rows: GitHub and every vendor MCP server (`mcp_overlays`) on `native`;
   none on `custom`; every Connect provider at the pinned registry revision,
   folded onto Macro's ids (`coda-mcp` is `coda`, Connect's API-only `notion` is
@@ -226,10 +229,12 @@ Each is a write-path change (curl examples below), never a flag or SQL.
   through the same routes: it moves `fake-mcp` onto `macro_connect` when the
   local connector runs, and turns Nango and Composio on when their keys are
   present.
-- **Pipedream recovering or leaving.** Recovering: `PUT .../sources/pipedream`
-  `healthy` and put the rows you want back `deprecating` or `healthy`.
-  Leaving for good: the rows stay `deprecated` until the code that reads
-  Pipedream's connections is gone; then delete the source with its code.
+- **Retiring a source.** A source `deprecated` as a whole is retired: its
+  connections are listed, counted and offered nowhere, and
+  `GET /connectors/previous` lists the apps users held there (an endpoint as
+  its parent integration), for the Integrations card to reconnect. Pipedream
+  is retired; its rows stay `deprecated` until the code that reads its
+  connections is gone; then delete the source with its code.
 
 ## What the write path refuses
 

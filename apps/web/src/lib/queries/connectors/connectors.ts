@@ -11,7 +11,7 @@ import type {
 import { queryOptions, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import { unwrap } from 'solid-js/store';
-import { connectorListKey } from './keys';
+import { connectorKeys, connectorListKey } from './keys';
 
 export type {
   CatalogApp,
@@ -212,9 +212,18 @@ export function restoreConnectors(
 
 /** Read the list again for every reader. */
 export function invalidateConnectors(account?: string) {
-  return queryClient.invalidateQueries({
-    queryKey: connectorListKey(account),
-  });
+  return Promise.all([
+    queryClient.invalidateQueries({ queryKey: connectorListKey(account) }),
+    // A new connection of the viewer's can resolve one of their previous
+    // apps.
+    ...(account === undefined
+      ? [
+          queryClient.invalidateQueries({
+            queryKey: connectorKeys.previous.queryKey,
+          }),
+        ]
+      : []),
+  ]);
 }
 
 /** The viewer's connectors, read fresh, for a decision made on a click. */

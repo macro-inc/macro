@@ -82,6 +82,8 @@ vi.mock('@queries/connectors', () => ({
     mutate: mocks.remove,
     isPending: false,
   }),
+  usePreviousApps: () => ({ isSuccess: true, data: [] }),
+  useForgetPreviousAppsMutation: () => ({ mutate: vi.fn(), isPending: false }),
 }));
 vi.mock('./add-custom-mcp-dialog', () => ({ AddCustomMcpDialog: () => null }));
 // Stand-ins for rows whose real sources read account, team and email queries.

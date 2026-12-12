@@ -4,9 +4,32 @@ export default {
   // outage and the server sent no text of its own
   connectionsOutage:
     'We are currently experiencing an upstream issue with third party AI connections (MCPs).',
-  // Shown on the same surfaces, listing the apps (comma-separated names)
-  // whose connections no longer work and must be connected again
-  replacedConnections: 'Reconnect these apps to keep using them: {{apps}}.',
+  // Shown on the same surfaces, listing the apps (comma-separated names) the
+  // user connected through a setup Macro no longer runs, which they can
+  // connect again from the card on Settings → Integrations
+  previousAppsNotice:
+    'Reconnect apps from your previous setup in Settings → Integrations: {{apps}}.',
+  // The card on Settings → Integrations listing those apps
+  previousAppsTitle: 'Reconnect apps from your previous setup',
+  // Beside the card's title: how many of its apps can be connected again
+  previousAppsToReconnect: {
+    one: '{{count}} to reconnect',
+    other: '{{count}} to reconnect',
+  },
+  // Beside the card's title when none of its apps can be connected again
+  previousAppsNothingToReconnect: 'Nothing left to reconnect',
+  // On an app of the card that Macro no longer offers
+  previousAppsUnavailable: 'No longer available in Macro',
+  // The action on an email or calendar app of the card, which Macro now
+  // syncs itself: opens Settings → Email
+  previousAppsUseEmail: 'Set up in Settings → Email',
+  // The card's close button, and the confirmation it asks for
+  previousAppsDismiss: 'Dismiss',
+  previousAppsDismissTitle: 'Dismiss this list?',
+  previousAppsDismissBody:
+    "It won't come back. You can still connect any app from Integrations.",
+  previousAppsDismissConfirm: 'Dismiss',
+  previousAppsDismissFailed: "Couldn't dismiss the list",
   // The failure toast for connecting an app when the server reports that the
   // provider it goes through is down or throttling
   connectUnavailable:

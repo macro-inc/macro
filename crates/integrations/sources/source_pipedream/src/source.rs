@@ -46,9 +46,21 @@ const UPSTREAM_SERVICE: &str = "The app connection service";
 /// connection stored under either is to the same app.
 const ALIASES: &[(&str, &str)] = &[("slack_v2", "slack")];
 
+/// Pipedream slugs of an app it also listed under the slug Macro calls the
+/// app, each with that slug. Both have a catalog row, so a connection under
+/// the old slug is listed only as the app it is to.
+const FOLDED: &[(&str, &str)] = &[
+    ("apollo_io_oauth", "apollo_io"),
+    ("linear_app", "linear"),
+    ("monday_oauth", "monday"),
+];
+
 /// Every spelling of the app `slug` is stored under: itself, then the slug
-/// it is an alias of.
+/// it is an alias of; only the slug it folds onto when it is folded.
 fn spellings(slug: &str) -> Vec<&str> {
+    if let Some((_, app)) = FOLDED.iter().find(|(folded, _)| *folded == slug) {
+        return vec![app];
+    }
     let mut spellings = vec![slug];
     spellings.extend(
         ALIASES

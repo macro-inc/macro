@@ -2296,6 +2296,31 @@ export type PatchChatRequest = {
 };
 
 /**
+ * An app the user connected through a setup Macro no longer runs, to
+ * connect again; it never says which source held it.
+ */
+export type PreviousApp = {
+    /**
+     * Whether connecting it goes anywhere now; false when Macro no longer
+     * offers the app.
+     */
+    connectable: boolean;
+    /**
+     * Its icon, if any.
+     */
+    iconUrl?: string | null;
+    /**
+     * What users call it.
+     */
+    name: string;
+    /**
+     * The integration to connect (`google` for Google Drive), keyed
+     * `app/{slug}` as a connector.
+     */
+    slug: string;
+};
+
+/**
  * Rates applied to an invocation and its resolved dollar cost.
  */
 export type Price = {
@@ -4250,6 +4275,46 @@ export type BrowseConnectorCatalogResponses = {
 };
 
 export type BrowseConnectorCatalogResponse = BrowseConnectorCatalogResponses[keyof BrowseConnectorCatalogResponses];
+
+export type ForgetPreviousAppsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/connectors/previous';
+};
+
+export type ForgetPreviousAppsErrors = {
+    401: string;
+    500: ErrorResponse;
+};
+
+export type ForgetPreviousAppsError = ForgetPreviousAppsErrors[keyof ForgetPreviousAppsErrors];
+
+export type ForgetPreviousAppsResponses = {
+    204: void;
+};
+
+export type ForgetPreviousAppsResponse = ForgetPreviousAppsResponses[keyof ForgetPreviousAppsResponses];
+
+export type ListPreviousAppsData = {
+    body?: never;
+    path?: never;
+    query?: never;
+    url: '/connectors/previous';
+};
+
+export type ListPreviousAppsErrors = {
+    401: string;
+    500: ErrorResponse;
+};
+
+export type ListPreviousAppsError = ListPreviousAppsErrors[keyof ListPreviousAppsErrors];
+
+export type ListPreviousAppsResponses = {
+    200: Array<PreviousApp>;
+};
+
+export type ListPreviousAppsResponse = ListPreviousAppsResponses[keyof ListPreviousAppsResponses];
 
 export type RemoveConnectorData = {
     body?: never;

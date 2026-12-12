@@ -1466,6 +1466,23 @@ impl AgentAccount {
     }
 }
 
+/// An app the user held a connection to at a retired source and does not
+/// hold a working connection to now: what they had before, to connect
+/// again. Never says which source held it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PreviousApp {
+    /// The integration to connect: an endpoint of another integration is
+    /// that integration (Drive is Google).
+    pub app: ConnectorId,
+    /// What users call it.
+    pub name: String,
+    /// Its icon, if any.
+    pub icon_url: Option<String>,
+    /// Whether connecting it goes anywhere now; false when Macro no longer
+    /// offers it.
+    pub connectable: bool,
+}
+
 /// What removing every connection of an agent account did. Both halves can
 /// be set: the connections that went are reported even when another stayed.
 #[derive(Debug)]

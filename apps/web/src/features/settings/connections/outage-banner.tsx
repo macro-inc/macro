@@ -1,7 +1,12 @@
 import { formatLocale, t } from '@app/lib/i18n';
 import WarningIcon from '@icon/system/regular/warning-circle.svg';
 import XIcon from '@phosphor/x.svg';
-import { type Connector, useConnectors } from '@queries/connectors';
+import {
+  type Connector,
+  type PreviousApp,
+  useConnectors,
+  usePreviousApps,
+} from '@queries/connectors';
 import { Button } from '@ui/components/Button';
 import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
@@ -31,20 +36,14 @@ export function connectionsOutage(
 }
 
 /**
- * The connections the user must connect again and can: a `mustReconnect`
- * notice on a connector the server says is connectable. Sorted by name.
+ * The previous apps the user can connect again (from a setup Macro no longer
+ * runs), by name.
  */
-export function connectionsToReconnect<
-  C extends Pick<Connector, 'notices' | 'connectable' | 'name'>,
->(connectors: readonly C[]): C[] {
-  return connectors
-    .filter(
-      (connector) =>
-        connector.connectable &&
-        (connector.notices ?? []).some(
-          (notice) => notice.kind === 'mustReconnect'
-        )
-    )
+export function previousAppsToReconnect<
+  A extends Pick<PreviousApp, 'connectable' | 'name'>,
+>(apps: readonly A[]): A[] {
+  return apps
+    .filter((app) => app.connectable)
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
@@ -56,19 +55,26 @@ export function connectionsToReconnect<
  * server's copy while it lasts; with `dismissible` it has a close button, and
  * dismissing any dismissible notice hides all of them until the copy changes.
  *
- * Connections that no longer work and can be made again are named in a
- * reconnect notice until the user dismisses it (anywhere, which hides it
- * everywhere, until the list changes). Nothing shows until the list loads.
+ * Apps from the user's previous setup that can be connected again are named
+ * in a notice pointing to the card on Settings → Integrations, until the user
+ * dismisses it (anywhere, which hides it everywhere, until the apps change).
+ * Integrations itself shows the card instead (`previousApps={false}`).
+ * Nothing shows until the list loads.
  */
 export function ConnectorsOutageBanner(props: {
   class?: string;
   dismissible?: boolean;
+  /** Point to the previous apps card; false where the card itself shows. */
+  previousApps?: boolean;
 }) {
   const connectors = useConnectors({ background: true });
+  const previous = usePreviousApps({ background: true });
   const outage = () =>
     connectors.ready() ? connectionsOutage(connectors.list()) : undefined;
   const reconnect = () =>
-    connectors.ready() ? connectionsToReconnect(connectors.list()) : [];
+    props.previousApps !== false && previous.isSuccess
+      ? previousAppsToReconnect(previous.data)
+      : [];
   return (
     <>
       <OutageBanner
@@ -79,7 +85,7 @@ export function ConnectorsOutageBanner(props: {
       />
       <ReplacedNotice
         class={props.class}
-        loading={!connectors.ready()}
+        loading={!previous.isSuccess}
         apps={reconnect()}
       />
     </>
@@ -116,13 +122,13 @@ function OutageBanner(props: {
 function ReplacedNotice(props: {
   class?: string;
   loading: boolean;
-  apps: readonly Pick<Connector, 'name' | 'key'>[];
+  apps: readonly Pick<PreviousApp, 'name' | 'slug'>[];
 }) {
   const dismissal = useOutageDismissal(
     () => ({
       enabled: props.apps.length > 0,
       loading: props.loading,
-      payload: `${REPLACED_NOTICE_ID}:${props.apps.map((app) => app.key).join(',')}`,
+      payload: `${REPLACED_NOTICE_ID}:${props.apps.map((app) => app.slug).join(',')}`,
     }),
     REPLACED_NOTICE_ID,
     REPLACED_DISMISSAL_KEY
@@ -160,9 +166,9 @@ export function ConnectorsOutageNotice(props: {
   );
 }
 
-/** The reconnect notice itself, ungated, naming `apps`. */
+/** The previous apps notice itself, ungated, naming `apps`. */
 export function ReplacedConnectionsNotice(props: {
-  apps: readonly Pick<Connector, 'name'>[];
+  apps: readonly Pick<PreviousApp, 'name'>[];
   class?: string;
   onDismiss?: () => void;
 }) {
@@ -173,7 +179,7 @@ export function ReplacedConnectionsNotice(props: {
     }).format(props.apps.map((app) => app.name));
   return (
     <ConnectorsNotice class={props.class} onDismiss={props.onDismiss}>
-      {t('settingsIntegrations.replacedConnections', { apps: names() })}
+      {t('settingsIntegrations.previousAppsNotice', { apps: names() })}
     </ConnectorsNotice>
   );
 }

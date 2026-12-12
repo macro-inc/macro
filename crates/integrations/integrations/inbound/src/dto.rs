@@ -801,6 +801,35 @@ impl From<integrations_core::models::VendorRevocation> for VendorRevokeResponse 
     }
 }
 
+/// An app the user connected through a setup Macro no longer runs, to
+/// connect again; it never says which source held it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
+#[serde(rename_all = "camelCase")]
+#[schema(as = PreviousApp)]
+pub struct PreviousAppResponse {
+    /// The integration to connect (`google` for Google Drive), keyed
+    /// `app/{slug}` as a connector.
+    pub slug: String,
+    /// What users call it.
+    pub name: String,
+    /// Its icon, if any.
+    pub icon_url: Option<String>,
+    /// Whether connecting it goes anywhere now; false when Macro no longer
+    /// offers the app.
+    pub connectable: bool,
+}
+
+impl From<integrations_core::models::PreviousApp> for PreviousAppResponse {
+    fn from(app: integrations_core::models::PreviousApp) -> Self {
+        Self {
+            slug: app.app.as_str().to_owned(),
+            name: app.name,
+            icon_url: app.icon_url,
+            connectable: app.connectable,
+        }
+    }
+}
+
 /// A removed connection.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(rename_all = "camelCase")]

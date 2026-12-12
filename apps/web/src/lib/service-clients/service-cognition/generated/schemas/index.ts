@@ -156,6 +156,7 @@ export * from './onboardingRow.ts';
 export * from './onboardingState.ts';
 export * from './onboardingStatus.ts';
 export * from './patchChatRequest.ts';
+export * from './previousApp.ts';
 export * from './price.ts';
 export * from './readActivityResponse.ts';
 export * from './readMyActivityParams.ts';

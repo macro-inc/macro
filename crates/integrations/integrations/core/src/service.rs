@@ -18,7 +18,8 @@ use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
     ConnectRedirect, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
     ConnectorsError, FinishedConnect, InvalidServerAuth, McpConnections, McpHandle, Permitted,
-    Result, ServerUrl, Sought, StaticServerAuth, Status, Surfaces, Upstream, VendorRevocation,
+    PreviousApp, Result, ServerUrl, Sought, StaticServerAuth, Status, Surfaces, Upstream,
+    VendorRevocation,
 };
 use crate::ports::{CatalogStore, DialedServer, McpRuntime, SourceRefusal};
 use crate::resolve::{self, Held, Resolution};
@@ -228,6 +229,24 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         key: &ConnectorKey,
     ) -> impl Future<Output = Result<Option<VendorRevocation>>> + Send;
 
+    /// The apps `user` held a connection to at a retired source and holds
+    /// no working connection to now, by name. Every connection held at a
+    /// retired source is otherwise invisible: never listed, counted or
+    /// offered. Once the user holds a working connection to one of these
+    /// apps, its old connections are deleted (nothing is revoked) and it
+    /// leaves the answer.
+    fn previous(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<Vec<PreviousApp>>> + Send;
+
+    /// Delete every connection `user` holds at a retired source, revoking
+    /// nothing: they stop being listed as apps to connect again.
+    fn forget_previous(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<()>> + Send;
+
     /// Remove every connection an agent account holds in every source,
     /// revoking each where its source can, and answer what was removed.
     /// Holding none is not a failure. One that fails to go does not stop the
@@ -396,13 +415,14 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
 
     /// The sources whose connections can count for `sought`: those with a
     /// row of the app (an endpoint's parent has a row on the same source),
-    /// or the server directory for servers; every source for `None`.
+    /// or the server directory for servers; every source for `None`. A
+    /// retired source's connections never count, so it is never read.
     fn reads(
         &self,
         table: &CatalogTable,
         sought: Option<Sought<'_>>,
     ) -> Vec<&Registered<Runtime::Server>> {
-        match sought {
+        let sources: Vec<&Registered<Runtime::Server>> = match sought {
             None => self.inner.sources.iter().collect(),
             Some(Sought::App(app)) => {
                 let sources: BTreeSet<SourceId> =
@@ -413,6 +433,71 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     .collect()
             }
             Some(Sought::Servers) => self.inner.sources.server_directory().into_iter().collect(),
+        };
+        sources
+            .into_iter()
+            .filter(|registered| !table.retired(registered.source().info().id))
+            .collect()
+    }
+
+    /// Every connection `user` holds at a retired source, with its source.
+    async fn retired_held(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        table: &CatalogTable,
+    ) -> Result<Vec<Held<Runtime::Server>>> {
+        let retired = self
+            .inner
+            .sources
+            .iter()
+            .filter(|registered| table.retired(registered.source().info().id));
+        let listings = futures::future::join_all(retired.map(|registered| async move {
+            let source = registered.source().info().id;
+            (source, registered.source().connections(user).await)
+        }))
+        .await;
+        let mut connections = Vec::new();
+        for (source, listing) in listings {
+            connections.extend(
+                listing?
+                    .into_iter()
+                    .map(|connection| Held { source, connection }),
+            );
+        }
+        Ok(connections)
+    }
+
+    /// Delete `handles` (each a source's own handle for a connection there)
+    /// without revoking anything, and answer how many went. One that fails
+    /// is logged and left; the first failure is the error once the rest
+    /// went.
+    async fn delete_held(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        handles: BTreeSet<(SourceId, ConnectorKey)>,
+    ) -> Result<usize> {
+        let mut removed = 0;
+        let mut failure = None;
+        for (source, handle) in handles {
+            let Some(registered) = self.inner.sources.get(source) else {
+                continue;
+            };
+            match registered
+                .source()
+                .remove(user, &handle, RemoveMode::BestEffort)
+                .await
+                .map_err(refusal_error)
+            {
+                Ok(_) | Err(ConnectorsError::NotFound(_)) => removed += 1,
+                Err(error) => {
+                    tracing::warn!(source = %source, key = %handle, error = ?error, "could not delete a connection at a retired source");
+                    failure.get_or_insert(error);
+                }
+            }
+        }
+        match failure {
+            None => Ok(removed),
+            Some(error) => Err(error),
         }
     }
 
@@ -1419,6 +1504,125 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         }
 
         Ok(outcome)
+    }
+
+    #[tracing::instrument(name = "connectors.previous", skip_all, err, fields(apps = tracing::field::Empty, resolved = tracing::field::Empty))]
+    async fn previous(&self, user: &MacroUserIdStr<'static>) -> Result<Vec<PreviousApp>> {
+        let table = self.table().await?;
+        let held = self.retired_held(user, &table).await?;
+
+        // Each app a retired connection was to, as the integration a user
+        // connects to reach it, with every handle holding it and the row it
+        // was held through (its icon when nothing serves it now).
+        let mut lost: BTreeMap<ConnectorId, (BTreeSet<(SourceId, ConnectorKey)>, IntegrationRow)> =
+            BTreeMap::new();
+        for held in &held {
+            for (key, row) in resolve::identify(&table, held.source, &held.connection) {
+                let (ConnectorKey::App(app), Some(row)) = (key, row) else {
+                    continue;
+                };
+                let app = table.connected_through(&app).clone();
+                lost.entry(app)
+                    .or_insert_with(|| (BTreeSet::new(), row.clone()))
+                    .0
+                    .insert((held.source, held.connection.key.clone()));
+            }
+        }
+        if lost.is_empty() {
+            tracing::Span::current()
+                .record("apps", 0)
+                .record("resolved", 0);
+            return Ok(Vec::new());
+        }
+
+        // An app the user holds a working connection to now is resolved:
+        // its old connections go.
+        let snapshot = self.snapshot(user, None, SourceOutage::Fail).await?;
+        let connections = snapshot.resolve(user, &Actor::User).mcp;
+        let (resolved, lost): (BTreeMap<_, _>, BTreeMap<_, _>) =
+            lost.into_iter().partition(|(app, _)| {
+                connections.status(&ConnectorKey::App(app.clone())) == Status::Connected
+            });
+        let resolved_count = resolved.len();
+        let handles: BTreeSet<(SourceId, ConnectorKey)> = resolved
+            .into_values()
+            .flat_map(|(handles, _)| handles)
+            .collect();
+        if !handles.is_empty()
+            && let Err(error) = self.delete_held(user, handles).await
+        {
+            tracing::warn!(error = ?error, "could not delete every resolved connection at a retired source; trying again on the next read");
+        }
+
+        let mut sources: BTreeSet<SourceId> = BTreeSet::new();
+        for (app, (_, held_row)) in &lost {
+            sources.insert(held_row.source);
+            if let Some(serving) = table.serving(app) {
+                sources.insert(serving.source);
+            }
+        }
+        let listed = self.listed(sources).await;
+        let lookup = |row: &IntegrationRow| -> Option<&SourceApp> {
+            listed
+                .get(&row.source)
+                .and_then(Option::as_ref)
+                .and_then(|apps| apps.get(&row.source_app))
+        };
+
+        let mut apps: Vec<PreviousApp> = lost
+            .into_iter()
+            .map(|(app, (_, held_row))| {
+                let serving = table.serving(&app);
+                // A serving row its source does not list is not connectable;
+                // one whose source's catalog can't be read is taken as listed.
+                let connectable = serving.is_some_and(|row| {
+                    match listed.get(&row.source).and_then(Option::as_ref) {
+                        Some(apps) => apps.contains_key(&row.source_app),
+                        None => true,
+                    }
+                });
+                let named = table.app(&app);
+                let shown = serving.and_then(lookup).or_else(|| {
+                    // The held row names the app itself, not an endpoint.
+                    (held_row.integration == app)
+                        .then(|| lookup(&held_row))
+                        .flatten()
+                });
+                PreviousApp {
+                    name: named
+                        .map(|named| named.name.clone())
+                        .or_else(|| shown.and_then(|listed| listed.name.clone()))
+                        .unwrap_or_else(|| app.display_name()),
+                    icon_url: named
+                        .and_then(|named| named.icon.as_ref())
+                        .map(|icon| icon.as_str().to_owned())
+                        .or_else(|| shown.map(SourceApp::shown_icon)),
+                    connectable,
+                    app,
+                }
+            })
+            .collect();
+        apps.sort_by(|left, right| {
+            (left.name.to_lowercase(), &left.app).cmp(&(right.name.to_lowercase(), &right.app))
+        });
+        tracing::Span::current()
+            .record("apps", apps.len())
+            .record("resolved", resolved_count);
+        Ok(apps)
+    }
+
+    #[tracing::instrument(name = "connectors.forget_previous", skip_all, err, fields(removed = tracing::field::Empty))]
+    async fn forget_previous(&self, user: &MacroUserIdStr<'static>) -> Result<()> {
+        let table = self.table().await?;
+        let handles = self
+            .retired_held(user, &table)
+            .await?
+            .into_iter()
+            .map(|held| (held.source, held.connection.key))
+            .collect();
+        let removed = self.delete_held(user, handles).await?;
+        tracing::Span::current().record("removed", removed);
+        Ok(())
     }
 
     #[tracing::instrument(

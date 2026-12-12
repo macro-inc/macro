@@ -2,22 +2,31 @@
  * @vitest-environment jsdom
  */
 
-import type { Connector } from '@queries/connectors';
+import type { Connector, PreviousApp } from '@queries/connectors';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   ConnectorsOutageBanner,
   connectionsOutage,
-  connectionsToReconnect,
+  previousAppsToReconnect,
   REPLACED_DISMISSAL_KEY,
 } from './outage-banner';
 
 const [list, setList] = createSignal<readonly Connector[]>([]);
 const [ready, setReady] = createSignal(true);
+const [previous, setPrevious] = createSignal<PreviousApp[] | undefined>([]);
 
 vi.mock('@queries/connectors', () => ({
   useConnectors: () => ({ list, ready }),
+  usePreviousApps: () => ({
+    get isSuccess() {
+      return previous() !== undefined;
+    },
+    get data() {
+      return previous();
+    },
+  }),
 }));
 
 function connector(
@@ -39,20 +48,28 @@ function connector(
   };
 }
 
-const MUST = [{ kind: 'mustReconnect' }] as const;
+function previousApp(
+  slug: string,
+  name: string,
+  connectable = true
+): PreviousApp {
+  return { slug, name, connectable };
+}
+
 const TO_RECONNECT = [
-  connector('notion', 'Notion', { notices: [...MUST] }),
-  connector('google_drive', 'Google Drive', { notices: [...MUST] }),
-  connector('slack', 'Slack', { notices: [...MUST] }),
+  previousApp('notion', 'Notion'),
+  previousApp('google', 'Google'),
+  previousApp('slack', 'Slack'),
 ];
 const RECONNECT =
-  'Reconnect these apps to keep using them: Google Drive, Notion, Slack.';
+  'Reconnect apps from your previous setup in Settings → Integrations: Google, Notion, Slack.';
 const DEFAULT_OUTAGE = /upstream issue with third party AI connections/;
 
 beforeEach(() => {
   localStorage.clear();
   setList([]);
   setReady(true);
+  setPrevious([]);
 });
 afterEach(cleanup);
 
@@ -72,33 +89,45 @@ describe('what the banners read off the list', () => {
     });
   });
 
-  it('lists only connections that must and can be made again, by name', () => {
-    const cannot = connector('asana', 'Asana', {
-      notices: [...MUST],
-      connectable: false,
-    });
-    const nudged = connector('figma', 'Figma', {
-      notices: [{ kind: 'upgradeAvailable' }],
-    });
+  it('names only the previous apps that can be connected again, by name', () => {
     expect(
-      connectionsToReconnect([...TO_RECONNECT, cannot, nudged]).map(
-        (entry) => entry.name
-      )
-    ).toEqual(['Google Drive', 'Notion', 'Slack']);
+      previousAppsToReconnect([
+        ...TO_RECONNECT,
+        previousApp('gmail', 'Gmail', false),
+      ]).map((entry) => entry.name)
+    ).toEqual(['Google', 'Notion', 'Slack']);
   });
 });
 
 describe('ConnectorsOutageBanner', () => {
-  it('names the apps to reconnect', () => {
-    setList(TO_RECONNECT);
+  it('points to the previous apps to reconnect', () => {
+    setPrevious(TO_RECONNECT);
 
     render(() => <ConnectorsOutageBanner dismissible />);
 
     expect(screen.getByRole('status').textContent).toBe(RECONNECT);
   });
 
+  it('leaves the previous apps to the card on Integrations', () => {
+    setPrevious(TO_RECONNECT);
+
+    render(() => <ConnectorsOutageBanner previousApps={false} />);
+
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('says nothing of connections the server still lists as needing reconnect', () => {
+    setList([
+      connector('notion', 'Notion', { notices: [{ kind: 'mustReconnect' }] }),
+    ]);
+
+    render(() => <ConnectorsOutageBanner dismissible />);
+
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
   it('keeps the reconnect notice dismissed everywhere and after a reload', () => {
-    setList(TO_RECONNECT);
+    setPrevious(TO_RECONNECT);
 
     render(() => (
       <>
@@ -118,12 +147,12 @@ describe('ConnectorsOutageBanner', () => {
   });
 
   it('shows the reconnect notice again when another app needs it', () => {
-    setList(TO_RECONNECT.slice(0, 1));
+    setPrevious(TO_RECONNECT.slice(0, 1));
     render(() => <ConnectorsOutageBanner dismissible />);
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
     expect(screen.queryByRole('status')).toBeNull();
 
-    setList(TO_RECONNECT);
+    setPrevious(TO_RECONNECT);
 
     expect(screen.getByRole('status').textContent).toBe(RECONNECT);
   });
@@ -158,7 +187,8 @@ describe('ConnectorsOutageBanner', () => {
     cleanup();
 
     setReady(false);
-    setList(TO_RECONNECT);
+    setPrevious(undefined);
+    setList([connector('jira', 'Jira', { notices: [{ kind: 'outage' }] })]);
     render(() => <ConnectorsOutageBanner dismissible />);
     expect(screen.queryByRole('status')).toBeNull();
   });

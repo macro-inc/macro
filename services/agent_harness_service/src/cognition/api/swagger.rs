@@ -33,7 +33,8 @@ use {
     integrations_inbound::dto::ConnectorNoticeResponse,
     integrations_inbound::dto::ConnectorResponse, integrations_inbound::dto::ConnectorSource,
     integrations_inbound::dto::ConnectorStatus, integrations_inbound::dto::ConnectorTarget,
-    integrations_inbound::dto::FinishConnectRequest, integrations_inbound::dto::RemovedResponse,
+    integrations_inbound::dto::FinishConnectRequest,
+    integrations_inbound::dto::PreviousAppResponse, integrations_inbound::dto::RemovedResponse,
     integrations_inbound::dto::ServerAuthInput, integrations_inbound::dto::ServerAuthResponse,
     integrations_inbound::dto::UpdateConnectorRequest,
     integrations_inbound::dto::VendorRevokeResponse,
@@ -150,6 +151,8 @@ use utoipa::OpenApi;
             connectors_api::list_connectors,
             connectors_api::add_server,
             connectors_api::browse_catalog,
+            connectors_api::list_previous_apps,
+            connectors_api::forget_previous_apps,
             connectors_api::start_connect,
             connectors_api::complete_connect,
             connectors_api::finish_connector_callback,
@@ -333,6 +336,7 @@ use utoipa::OpenApi;
 
                 // Connectors
                 ConnectorResponse,
+                PreviousAppResponse,
                 ConnectorNoticeResponse,
                 ConnectorNoticeKind,
                 ConnectorTarget,

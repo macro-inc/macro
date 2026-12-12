@@ -953,3 +953,42 @@ fn oauth_not_supported_maps_to_400_with_actionable_code() {
     let response = ConnectorsHttpError::Service(ConnectorsError::OAuthNotSupported).into_response();
     assert_eq!(response.status(), StatusCode::BAD_REQUEST);
 }
+
+/// Apps held through a retired source are listed only as previous apps,
+/// and forgetting them deletes those connections.
+#[tokio::test]
+async fn previous_apps_are_listed_apart_and_can_be_forgotten() {
+    let owner = user("owner");
+    let fake = FakeConnectors::new()
+        .with_connection(&owner, FakeConnection::app("linear").named("Linear"))
+        .with_source_status(
+            integration_catalog::fake::HOSTED,
+            integrations_core::serving::ServingStatus::Deprecated,
+            None,
+        );
+    let harness = harness(&fake);
+
+    assert!(harness.list("owner").await.is_empty());
+    let (status, body) = harness
+        .send("GET", "/connectors/previous", "owner", None)
+        .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(
+        body,
+        json!([{
+            "slug": "linear",
+            "name": "Linear",
+            "iconUrl": body[0]["iconUrl"].clone(),
+            "connectable": false,
+        }])
+    );
+
+    let (status, _) = harness
+        .send("DELETE", "/connectors/previous", "owner", None)
+        .await;
+    assert_eq!(status, StatusCode::NO_CONTENT);
+    let (_, body) = harness
+        .send("GET", "/connectors/previous", "owner", None)
+        .await;
+    assert_eq!(body, json!([]));
+}
