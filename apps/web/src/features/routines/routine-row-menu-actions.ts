@@ -1,3 +1,4 @@
+import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
 import { openOwnedBulkEditModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
 import {
   makeCopyEntityIdAction,
@@ -101,12 +102,19 @@ export function useRoutineRowMenuActions(
     const count = await operations.createdCount(id);
     if (count !== undefined) setCount(count);
   };
+  const askMacro = (row: RoutineRow) =>
+    fireAndForget(
+      openChatWithAgent({ type: 'routine', id: row.id, name: row.name }),
+      'routines'
+    );
   const openInNewSplit = host.openInNewSplit;
   const openInNewTab = host.openInNewTab;
   return {
     onOpenInNewSplit: openInNewSplit && ((row) => openInNewSplit(row.id)),
     canOpenInNewSplit: () => globalSplitManager()?.canAppendSplit() ?? false,
     onOpenInNewTab: openInNewTab && ((row) => openInNewTab(row.id)),
+    // The conversation opens in a split beside the list.
+    onAskMacro: openInNewSplit && askMacro,
     onRun: (row) => operations.run(row.id),
     runPending: (row) => operations.runPending(row.id),
     onStop: (row) => operations.stop(row.id),

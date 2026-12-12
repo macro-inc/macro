@@ -1,5 +1,8 @@
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
-import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
+import {
+  openChatWithAgent,
+  openChatWithInput,
+} from '@app/features/chat/ChatWithAgentButton';
 import { openBulkEditModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
 import { EntityAppearanceMenu } from '@app/features/entity-appearance/appearance-menu';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
@@ -147,6 +150,19 @@ export function RoutineDetail(props: {
     ].filter(Boolean);
     fireAndForget(openChatWithInput(`${mentions.join(' ')} `), 'routines');
   };
+  /** Ask Macro, as on other blocks: a new conversation with the routine attached. */
+  const askMacro = () => {
+    const routine = source.routine();
+    if (!routine) return;
+    fireAndForget(
+      openChatWithAgent({
+        type: 'routine',
+        id: routine.id,
+        name: routine.name,
+      }),
+      'routines'
+    );
+  };
   // Routines run as their owner, so everyone else gets the shared template
   // as a new routine of their own to review and create.
   // The server reads a routine only to its owner, so for anyone else the
@@ -223,6 +239,7 @@ export function RoutineDetail(props: {
         }}
         onShare={share}
         onCompose={compose}
+        onAskMacro={askMacro}
         onOpenTemplate={open}
         onOpenRoutine={open}
         slots={{

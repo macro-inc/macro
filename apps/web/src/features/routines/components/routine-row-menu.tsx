@@ -45,6 +45,8 @@ export type RoutineRowMenuActions = {
   canOpenInNewSplit(): boolean;
   /** Omit where the host can't open a routine in a new desktop tab. */
   onOpenInNewTab?(row: RoutineRow): void;
+  /** Omit where the host can't open an agent conversation beside the list. */
+  onAskMacro?(row: RoutineRow): void;
   onRun(row: RoutineRow): void;
   /** "Run now" was chosen and the server hasn't answered yet. */
   runPending(row: RoutineRow): boolean;
@@ -117,6 +119,9 @@ function routineMenuEntry(
         actions.onOpenInNewTab?.(row)
       )
     )
+    .with('ask-macro', () =>
+      entry(t('entityActions.askMacro'), (row) => actions.onAskMacro?.(row))
+    )
     .with('run-now', () =>
       entry(
         t('routineMenu.runNow'),
@@ -176,6 +181,7 @@ function createRoutineMenuEntries(
         nested: Boolean(props.nested),
         splits: desktop && Boolean(actions().onOpenInNewSplit),
         tabs: desktop && Boolean(actions().onOpenInNewTab) && canOpenInNewTab(),
+        askMacro: Boolean(actions().onAskMacro),
         share: Boolean(actions().onShare),
       });
     },

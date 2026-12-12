@@ -46,6 +46,7 @@ const mocks = vi.hoisted(() => ({
   /** The error code the routine's own read fails with. */
   readErrorCode: (): string => 'SERVER_ERROR',
   openChat: vi.fn(async (_input: string) => {}),
+  openChatWithAgent: vi.fn(async (_entity: unknown) => true),
   status: (): string => 'success',
   history: (): HistoryRecord[] => [],
   codeUpgrades: (): CodeUpgrade[] => [],
@@ -199,6 +200,7 @@ vi.mock('@queries/storage/system-skills', () => ({
 }));
 vi.mock('@app/features/chat/ChatWithAgentButton', () => ({
   openChatWithInput: mocks.openChat,
+  openChatWithAgent: mocks.openChatWithAgent,
 }));
 vi.mock('./routine-step-pickers', () => ({
   routineToolSlots: {
@@ -1026,6 +1028,19 @@ describe('routine editor triggers', () => {
     const input = mocks.openChat.mock.calls[0]?.[0] ?? '';
     expect(input).toContain('compose-skill-id');
     expect(input).toContain('routine-id');
+  });
+
+  it('asks Macro about the routine from its actions menu', () => {
+    render(() => <Routine />);
+    openActions();
+    fireEvent.keyDown(screen.getByRole('menuitem', { name: 'Ask Macro' }), {
+      key: 'Enter',
+    });
+    expect(mocks.openChatWithAgent).toHaveBeenCalledExactlyOnceWith({
+      type: 'routine',
+      id: 'routine-id',
+      name: cron.name,
+    });
   });
 
   it('cancels pending saves when the editor unmounts', async () => {

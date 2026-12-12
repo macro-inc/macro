@@ -4,6 +4,7 @@ import type { RoutineRow } from './types';
 export type RoutineMenuItem =
   | 'open-in-split'
   | 'open-in-tab'
+  | 'ask-macro'
   | 'run-now'
   | 'turn-off'
   | 'turn-on'
@@ -20,6 +21,8 @@ export type RoutineMenuSurface = {
   nested: boolean;
   splits: boolean;
   tabs: boolean;
+  /** The host can open an agent conversation beside the list. */
+  askMacro: boolean;
   share: boolean;
 };
 
@@ -37,6 +40,8 @@ export function routineMenuGroups(
     [
       ...(surface.splits ? (['open-in-split'] as const) : []),
       ...(surface.tabs ? (['open-in-tab'] as const) : []),
+      // The agent reads the routine with its owner's access.
+      ...(owned && surface.askMacro ? (['ask-macro'] as const) : []),
     ],
     owned ? ['run-now', row.enabled ? 'turn-off' : 'turn-on'] : [],
     owned ? ['duplicate', ...(surface.nested ? (['keep'] as const) : [])] : [],

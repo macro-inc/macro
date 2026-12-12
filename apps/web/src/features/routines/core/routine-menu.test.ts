@@ -10,15 +10,16 @@ const DESKTOP: RoutineMenuSurface = {
   nested: false,
   splits: true,
   tabs: true,
+  askMacro: true,
   share: true,
 };
 
 describe('routine menu groups', () => {
-  it('offers its owner opening, running, copying, links and delete', () => {
+  it('offers its owner opening, asking, running, copying, links and delete', () => {
     expect(
       routineMenuGroups({ editable: true, enabled: true }, DESKTOP)
     ).toEqual([
-      ['open-in-split', 'open-in-tab'],
+      ['open-in-split', 'open-in-tab', 'ask-macro'],
       ['run-now', 'turn-off'],
       ['duplicate'],
       ['copy-link', 'copy-id', 'share'],
@@ -45,7 +46,13 @@ describe('routine menu groups', () => {
     expect(
       routineMenuGroups(
         { editable: true, enabled: true },
-        { nested: false, splits: false, tabs: false, share: false }
+        {
+          nested: false,
+          splits: false,
+          tabs: false,
+          askMacro: false,
+          share: false,
+        }
       )
     ).toEqual([
       ['run-now', 'turn-off'],

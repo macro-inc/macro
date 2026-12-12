@@ -3,6 +3,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
   within,
 } from '@solidjs/testing-library';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -379,6 +380,21 @@ describe('routines list', () => {
         screen.getByRole('button', { name: 'Stop the run of Morning briefing' })
       );
       expect(onStop).toHaveBeenCalledWith(running);
+    });
+
+    it('asks Macro about a routine from its card’s menu', async () => {
+      const onAskMacro = vi.fn();
+      setup({ rows: [rows[0]!], menu: menuActions({ onAskMacro }) });
+      const trigger = screen.getByRole('button', {
+        name: 'More for Morning briefing',
+      });
+      trigger.focus();
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      const item = await waitFor(() =>
+        screen.getByRole('menuitem', { name: 'Ask Macro' })
+      );
+      fireEvent.keyDown(item, { key: 'Enter' });
+      expect(onAskMacro).toHaveBeenCalledExactlyOnceWith(rows[0]);
     });
 
     it('offers Stop only to the routine’s owner', () => {

@@ -10,12 +10,16 @@ import { useRoutineRowMenuActions } from './routine-row-menu-actions';
 
 const mocks = vi.hoisted(() => ({
   openDelete: vi.fn(),
+  openChatWithAgent: vi.fn(async (_entity: unknown) => true),
   /** Answers the routine's own read of what its runs created. */
   answerCount: (_count: number | undefined): void => {},
 }));
 
 vi.mock('@app/features/entity/bulk-edit/BulkEditEntityModal', () => ({
   openOwnedBulkEditModal: mocks.openDelete,
+}));
+vi.mock('@app/features/chat/ChatWithAgentButton', () => ({
+  openChatWithAgent: mocks.openChatWithAgent,
 }));
 vi.mock('@app/features/next-soup/actions', () => ({
   makeCopyLinkAction: () => ({ executeByBlock: vi.fn() }),
@@ -117,7 +121,10 @@ const opened = () => {
   return { session, owner };
 };
 
-afterEach(() => mocks.openDelete.mockReset());
+afterEach(() => {
+  mocks.openDelete.mockReset();
+  mocks.openChatWithAgent.mockClear();
+});
 
 describe('routine row Delete', () => {
   it('asks at once under the list, then counts what the routine created', async () => {
@@ -147,5 +154,32 @@ describe('routine row Delete', () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(session.note).toBe('The 1 routine it created will be deleted too.');
     list.dispose();
+  });
+});
+
+describe('routine row Ask Macro', () => {
+  it('opens an agent conversation with the routine attached', () => {
+    createRoot((dispose) => {
+      const actions = useRoutineRowMenuActions(source, {
+        open: vi.fn(),
+        openInNewSplit: vi.fn(),
+      });
+      actions.onAskMacro?.(triage);
+      dispose();
+    });
+    expect(mocks.openChatWithAgent).toHaveBeenCalledExactlyOnceWith({
+      type: 'routine',
+      id: 'triage',
+      name: 'Inbox triage',
+    });
+  });
+
+  it('is left out where the host has no splits to open it in', () => {
+    createRoot((dispose) => {
+      expect(
+        useRoutineRowMenuActions(source, { open: vi.fn() }).onAskMacro
+      ).toBeUndefined();
+      dispose();
+    });
   });
 });
