@@ -1010,10 +1010,50 @@ async fn revocation_requires_a_client_id() {
         .expect("the grant must survive the refused revocation");
 }
 
-#[tokio::test]
+/// Records the level of every event, through `tracing` alone (no
+/// `tracing-subscriber`, which this crate may not use).
+#[derive(Clone, Default)]
+struct EventLevels(std::sync::Arc<std::sync::Mutex<Vec<tracing::Level>>>);
+
+impl EventLevels {
+    fn levels(&self) -> Vec<tracing::Level> {
+        self.0.lock().expect("event levels lock").clone()
+    }
+}
+
+impl tracing::Subscriber for EventLevels {
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        self.0
+            .lock()
+            .expect("event levels lock")
+            .push(*event.metadata().level());
+    }
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+
+/// RFC 7009 lets a client try to revoke an access token; refusing it is the
+/// expected answer, so it logs at INFO, never ERROR.
+#[tokio::test(flavor = "current_thread")]
 async fn revoking_an_access_token_is_reported_as_unsupported() {
     let harness = Harness::new();
     let client_id = harness.register(&[TRUSTED_REDIRECT_URI]).await;
+    let events = EventLevels::default();
+    let _guard = tracing::subscriber::set_default(events.clone());
 
     let error = harness
         .service
@@ -1024,6 +1064,15 @@ async fn revoking_an_access_token_is_reported_as_unsupported() {
         .await
         .expect_err("the broker cannot revoke a JWT access token");
     assert!(matches!(error, RevokeTokenError::UnsupportedTokenType));
+    assert!(
+        events
+            .levels()
+            .iter()
+            .all(|level| *level >= tracing::Level::INFO),
+        "logged above info: {:?}",
+        events.levels()
+    );
+    assert!(events.levels().contains(&tracing::Level::INFO));
 }
 
 /// A refresh that races a revocation can leave a binding behind for a token

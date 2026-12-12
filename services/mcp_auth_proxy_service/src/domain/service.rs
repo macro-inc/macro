@@ -1021,10 +1021,20 @@ where
     /// that gets an error can retry and finish the revocation. A token the
     /// broker does not know (never issued, expired, or already revoked) is not
     /// an error, as RFC 7009 section 2.2 requires.
-    #[tracing::instrument(skip_all, err, fields(client_id = params.client_id.as_deref(), grant_id))]
+    ///
+    /// A refused request is the client's answer, logged at INFO (WARN for a
+    /// client revoking another's grant); the router logs store and upstream
+    /// faults at ERROR.
+    #[tracing::instrument(skip_all, fields(client_id = params.client_id.as_deref(), grant_id))]
     async fn revoke_token(&self, params: RevocationRequest) -> Result<(), RevokeTokenError> {
-        let client_id = params.client_id.ok_or(RevokeTokenError::ClientIdRequired)?;
-        let token = params.token.ok_or(RevokeTokenError::TokenRequired)?;
+        let Some(client_id) = params.client_id else {
+            tracing::info!("revocation without a client_id refused");
+            return Err(RevokeTokenError::ClientIdRequired);
+        };
+        let Some(token) = params.token else {
+            tracing::info!("revocation without a token refused");
+            return Err(RevokeTokenError::TokenRequired);
+        };
 
         let digest = refresh_token_digest(&token);
         let Some(binding) = self
@@ -1037,6 +1047,7 @@ where
             // revoke; say so rather than reporting a revocation that did not
             // happen. Refresh tokens are opaque, so a JWT is never one.
             if token.as_str().split('.').count() == 3 {
+                tracing::info!("revocation of an access token refused as unsupported");
                 return Err(RevokeTokenError::UnsupportedTokenType);
             }
             tracing::info!("revocation of a token the broker does not hold");

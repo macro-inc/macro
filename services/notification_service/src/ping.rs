@@ -199,6 +199,27 @@ pub(crate) enum PingError {
     Internal(rootcause::Report),
 }
 
+impl PingError {
+    /// Log this on the send span: a fault at ERROR, a refusal at INFO.
+    fn log(&self) {
+        match self {
+            PingError::FlagsUnavailable(_) | PingError::Internal(_) => {
+                tracing::error!(error = ?self, "ping failed");
+            }
+            PingError::NotEnabled
+            | PingError::EmptyBody
+            | PingError::BodyTooLong
+            | PingError::TooManyRecipients
+            | PingError::UnlinkableEntity(_)
+            | PingError::NotShownInInbox(_)
+            | PingError::LinkNotFound
+            | PingError::AllowanceExceeded(_) => {
+                tracing::info!(refusal = %self, "ping refused");
+            }
+        }
+    }
+}
+
 /// Whether a user can at least view an entity.
 pub(crate) trait LinkAccess: Send + Sync + 'static {
     fn can_view(
@@ -327,9 +348,12 @@ where
     /// its link. Recipients who cannot see it, whose inbox would not list it,
     /// or who are at their hourly cap are skipped and reported, never given
     /// access. Refused outright while the sender's flag is off.
+    ///
+    /// A refusal (flag off, a bad draft, a link the sender cannot use, an
+    /// exhausted allowance) is the caller's answer, logged at INFO; only a
+    /// fault on our side logs at ERROR.
     #[tracing::instrument(
         name = "notification.send_ping",
-        err,
         skip_all,
         fields(
             sender_id = %sender.opaque_id,
@@ -346,6 +370,18 @@ where
         )
     )]
     pub(crate) async fn send(
+        &self,
+        sender: PingSender,
+        draft: PingDraft,
+        now: DateTime<Utc>,
+    ) -> Result<PingOutcome, PingError> {
+        self.deliver(sender, draft, now)
+            .await
+            .inspect_err(PingError::log)
+    }
+
+    /// [`Self::send`]'s work, inside its span.
+    async fn deliver(
         &self,
         sender: PingSender,
         draft: PingDraft,

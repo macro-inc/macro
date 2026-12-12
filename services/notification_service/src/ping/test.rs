@@ -32,6 +32,39 @@ use super::{
 
 mod delivered;
 
+/// Records the level of every event, through `tracing` alone (no
+/// `tracing-subscriber`, which this crate may not use).
+#[derive(Clone, Default)]
+struct EventLevels(std::sync::Arc<Mutex<Vec<tracing::Level>>>);
+
+impl EventLevels {
+    fn levels(&self) -> Vec<tracing::Level> {
+        self.0.lock().unwrap().clone()
+    }
+}
+
+impl tracing::Subscriber for EventLevels {
+    fn enabled(&self, _metadata: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+
+    fn new_span(&self, _span: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        tracing::span::Id::from_u64(1)
+    }
+
+    fn record(&self, _span: &tracing::span::Id, _values: &tracing::span::Record<'_>) {}
+
+    fn record_follows_from(&self, _span: &tracing::span::Id, _follows: &tracing::span::Id) {}
+
+    fn event(&self, event: &tracing::Event<'_>) {
+        self.0.lock().unwrap().push(*event.metadata().level());
+    }
+
+    fn enter(&self, _span: &tracing::span::Id) {}
+
+    fn exit(&self, _span: &tracing::span::Id) {}
+}
+
 const CHANNEL: Uuid = Uuid::from_u128(0xC0);
 const MESSAGE: Uuid = Uuid::from_u128(0x101);
 const ROOT: Uuid = Uuid::from_u128(0x7A);
@@ -793,6 +826,8 @@ async fn refuses_a_sender_whose_flag_is_off_before_anything_else() {
         ("macro|teammate@macro.com", "doc-1"),
     ]);
     notifications.flags = SenderFlag::Off;
+    let events = EventLevels::default();
+    let _guard = tracing::subscriber::set_default(events.clone());
 
     // Even a draft that would be refused for its text is refused for the flag.
     let error = notifications
@@ -814,6 +849,8 @@ async fn refuses_a_sender_whose_flag_is_off_before_anything_else() {
     );
     assert!(notifications.allowance.taken.lock().unwrap().is_empty());
     assert!(notifications.ingress.sent.lock().unwrap().is_empty());
+    // A refusal, not a fault: logged at INFO, never ERROR.
+    assert_eq!(events.levels(), vec![tracing::Level::INFO]);
 }
 
 #[tokio::test]
@@ -823,6 +860,8 @@ async fn sends_nothing_when_the_senders_flag_cannot_be_read() {
         ("macro|teammate@macro.com", "doc-1"),
     ]);
     notifications.flags = SenderFlag::Unreadable;
+    let events = EventLevels::default();
+    let _guard = tracing::subscriber::set_default(events.clone());
 
     let error = notifications
         .send(
@@ -835,6 +874,8 @@ async fn sends_nothing_when_the_senders_flag_cannot_be_read() {
 
     assert!(matches!(error, PingError::FlagsUnavailable(_)));
     assert!(notifications.ingress.sent.lock().unwrap().is_empty());
+    // A fault still logs at ERROR.
+    assert_eq!(events.levels(), vec![tracing::Level::ERROR]);
 }
 
 #[tokio::test]
