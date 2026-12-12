@@ -1118,6 +1118,11 @@ export function ShareModal(props: ShareModalProps) {
     props.itemType !== 'initiative' &&
     props.itemType !== 'crm_pipeline' &&
     props.itemType !== 'external_chat';
+  // The block resource resolves only under its block's owner, so take it here:
+  // handlers and code after an await read it with no owner.
+  const [blockPermissions, blockPermissionActions] = enclosingBlockId
+    ? permissionsBlockResource
+    : [undefined, undefined];
   // Outside a block the dialog reads a cached query, which the Share trigger
   // warms on hover, so it opens with the roster already in hand.
   const queryClient = useQueryClient();
@@ -1136,7 +1141,7 @@ export function ShareModal(props: ShareModalProps) {
     )
       return undefined;
     if (isBlockContext()) {
-      const result = permissionsBlockResource[0].latest;
+      const result = blockPermissions?.latest;
       return result && !result.isErr() ? result.value : undefined;
     }
     return fallbackPermissionsQuery.isPending
@@ -1145,15 +1150,14 @@ export function ShareModal(props: ShareModalProps) {
   };
   const permissionsLoading = () =>
     isBlockContext()
-      ? permissionsBlockResource[0].loading &&
-        !permissionsBlockResource[0].latest
+      ? !!blockPermissions?.loading && !blockPermissions.latest
       : fallbackPermissionsQuery.isLoading;
   const permissionsError = () =>
     props.itemType === 'call' && fallbackPermissionsQuery.isError;
   const permissionsUnavailable = () => permissionsError() && !sharePermission();
   const refetch = async () => {
     if (isBlockContext()) {
-      await permissionsBlockResource[1].refetch();
+      await blockPermissionActions?.refetch();
       return;
     }
     // A change made while the first read is in flight must not settle on
@@ -2037,6 +2041,8 @@ export function ShareTrigger(props: {
 }) {
   const isAuthenticated = useIsAuthenticated();
   const inBlock = isInBlock();
+  // Taken during setup: the hover and focus handlers below run with no owner.
+  const [blockPermissions] = inBlock ? permissionsBlockResource : [undefined];
   const contextualBlockType =
     props.blockType === undefined
       ? inBlock
@@ -2079,7 +2085,7 @@ export function ShareTrigger(props: {
     )
       return;
     if (inBlock) {
-      const result = permissionsBlockResource[0].latest;
+      const result = blockPermissions?.latest;
       fireAndForget(
         prefetchShareChannelNames(
           sharedChannelIds(result && !result.isErr() ? result.value : undefined)
@@ -2152,7 +2158,7 @@ export function ShareTrigger(props: {
 
   const shareStatus = createMemo(() => {
     if (blockType() === 'agent' || !inBlock) return;
-    const result = permissionsBlockResource[0].latest;
+    const result = blockPermissions?.latest;
     if (!result || result.isErr()) return;
 
     const sharePermission = result.value;
