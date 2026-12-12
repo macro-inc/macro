@@ -228,16 +228,18 @@ impl SyncRepository for PgSyncRepository {
             },
         }))
     }
-    async fn finish(
-        &self,
-        job: &Job,
-        success: bool,
-        retry_after: Option<std::time::Duration>,
-    ) -> Result<()> {
+    async fn finish(&self, job: &Job, outcome: EventOutcome) -> Result<()> {
         let mut tx = self.pool.begin().await?;
         let retry_seconds = 5_i32
             .saturating_mul(2_i32.saturating_pow(job.attempts.min(10) as u32))
             .min(3600);
+        let (done, wait_seconds, keep_attempt) = match outcome {
+            // A given-up event is completed too: it is never claimed again
+            // and is deleted with the other deduplication records.
+            EventOutcome::Synced | EventOutcome::GaveUp => (true, 0.0, false),
+            EventOutcome::Retry => (false, f64::from(retry_seconds), false),
+            EventOutcome::Throttled(wait) => (false, wait.as_secs_f64(), true),
+        };
         let changed = sqlx::query!(
             r#"UPDATE granola_sync_events SET completed_at = CASE WHEN $4 THEN now() ELSE NULL END,
                 available_at = now() + make_interval(secs => $5::double precision), lease_id = NULL,
@@ -246,9 +248,9 @@ impl SyncRepository for PgSyncRepository {
             job.connection.id,
             job.event.event_id,
             job.lease_id,
-            success,
-            retry_after.map_or(f64::from(retry_seconds), |wait| wait.as_secs_f64()),
-            retry_after.is_some(),
+            done,
+            wait_seconds,
+            keep_attempt,
         )
         .execute(tx.as_mut())
         .await?
@@ -260,7 +262,7 @@ impl SyncRepository for PgSyncRepository {
                     last_error = CASE WHEN $2 THEN NULL ELSE $3 END
                 WHERE id = $1 AND enabled"#,
                 job.connection.id,
-                success,
+                outcome == EventOutcome::Synced,
                 SyncIssue::MeetingSyncFailed.as_ref()
             )
             .execute(tx.as_mut())

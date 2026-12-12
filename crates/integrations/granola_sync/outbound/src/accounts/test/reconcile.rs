@@ -2,7 +2,9 @@ use async_trait::async_trait;
 use granola_sync_core::{
     models::*,
     ports::*,
-    service::{BACKFILL_PAGE_ATTEMPTS, BACKFILL_PAGE_BUDGET, Service, SyncService},
+    service::{
+        BACKFILL_PAGE_ATTEMPTS, BACKFILL_PAGE_BUDGET, MAX_EVENT_ATTEMPTS, Service, SyncService,
+    },
 };
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use std::collections::BTreeMap;
@@ -33,7 +35,9 @@ struct FakeRepo {
     stopped: Mutex<Vec<Uuid>>,
     /// Queued webhook deliveries, claimed in order.
     events: Mutex<Vec<Event>>,
-    webhook_outcomes: Mutex<Vec<(bool, Option<std::time::Duration>)>>,
+    /// The attempt number the next claimed delivery reports; 0 means 1.
+    event_attempts: Mutex<i32>,
+    webhook_outcomes: Mutex<Vec<EventOutcome>>,
     backfill: Mutex<BackfillState>,
     /// Every way a backfill page ended, in order.
     steps: Mutex<Vec<BackfillStep>>,
@@ -145,19 +149,11 @@ impl SyncRepository for FakeRepo {
             connection,
             event: events.remove(0),
             lease_id: macro_uuid::generate_uuid_v7(),
-            attempts: 1,
+            attempts: (*self.event_attempts.lock().unwrap()).max(1),
         }))
     }
-    async fn finish(
-        &self,
-        _job: &Job,
-        success: bool,
-        retry_after: Option<std::time::Duration>,
-    ) -> Result<()> {
-        self.webhook_outcomes
-            .lock()
-            .unwrap()
-            .push((success, retry_after));
+    async fn finish(&self, _job: &Job, outcome: EventOutcome) -> Result<()> {
+        self.webhook_outcomes.lock().unwrap().push(outcome);
         Ok(())
     }
     async fn claim_backfill(&self) -> Result<Option<BackfillJob>> {

@@ -20,12 +20,8 @@ pub trait SyncRepository: Send + Sync {
     async fn failed_setup(&self, id: Uuid) -> Result<()>;
     async fn enqueue(&self, id: Uuid, event: Event) -> Result<()>;
     async fn claim(&self) -> Result<Option<Job>>;
-    async fn finish(
-        &self,
-        job: &Job,
-        success: bool,
-        retry_after: Option<std::time::Duration>,
-    ) -> Result<()>;
+    /// Record how the job's attempt ended. A stale lease changes nothing.
+    async fn finish(&self, job: &Job, outcome: EventOutcome) -> Result<()>;
     /// Lease the next page of an enabled connection's unfinished backfill.
     async fn claim_backfill(&self) -> Result<Option<BackfillJob>>;
     /// Check enabled connection generation and lease immediately before ingest.

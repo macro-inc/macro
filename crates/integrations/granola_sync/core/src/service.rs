@@ -16,6 +16,9 @@ const SETUP_RETRY: chrono::Duration = chrono::Duration::hours(1);
 const SETUP_LEASE: chrono::Duration = chrono::Duration::minutes(2);
 /// Consecutive failures before giving up a listing or an individual note.
 pub const BACKFILL_PAGE_ATTEMPTS: i32 = 5;
+/// Attempts at one webhook event before it is given up. With the backoff
+/// (doubling from 10 s, capped at an hour) this spans about 16 hours.
+pub const MAX_EVENT_ATTEMPTS: i32 = 24;
 /// Keep cursor history bounded even if the provider always returns new tokens.
 const BACKFILL_TRAVERSAL_LIMIT: usize = 4096;
 /// Each note normally makes at least two provider requests.
@@ -43,6 +46,18 @@ fn listing_failure_step(job: &BackfillJob, invalid_cursor: bool) -> BackfillStep
         BackfillStep::GaveUp(GiveUpReason::ListingFailed)
     } else {
         BackfillStep::RetryListing
+    }
+}
+
+/// A throttled attempt never counts toward giving up.
+fn event_outcome(job: &Job, result: &Result<()>) -> EventOutcome {
+    match result {
+        Ok(()) => EventOutcome::Synced,
+        Err(error) => match throttle_wait(error) {
+            Some(wait) => EventOutcome::Throttled(wait),
+            None if job.attempts >= MAX_EVENT_ATTEMPTS => EventOutcome::GaveUp,
+            None => EventOutcome::Retry,
+        },
     }
 }
 
@@ -494,10 +509,14 @@ impl<R: SyncRepository, G: Granola, A: Accounts, V: DeliveryVerifier> SyncServic
         }
         .instrument(span)
         .await;
-        let retry_after = result.as_ref().err().and_then(throttle_wait);
-        self.repo.finish(&job, result.is_ok(), retry_after).await?;
+        let outcome = event_outcome(&job, &result);
+        self.repo.finish(&job, outcome).await?;
         if let Err(error) = result {
-            tracing::warn!(error = ?error, event_id = %job.event.event_id, "Granola meeting sync will retry");
+            if outcome == EventOutcome::GaveUp {
+                tracing::error!(error = ?error, event_id = %job.event.event_id, attempts = job.attempts, "Granola meeting sync gave up on the event");
+            } else {
+                tracing::warn!(error = ?error, event_id = %job.event.event_id, "Granola meeting sync will retry");
+            }
         }
         Ok(true)
     }

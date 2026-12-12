@@ -215,6 +215,20 @@ pub enum BackfillStep {
     Deferred,
 }
 
+/// How one attempt at a queued webhook event ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EventOutcome {
+    /// The event is handled; it is kept only for deduplication.
+    Synced,
+    /// The attempt failed; retry after a backoff.
+    Retry,
+    /// Granola rate-limited the attempt; retry after this wait without
+    /// spending an attempt.
+    Throttled(std::time::Duration),
+    /// The last allowed attempt failed; stop retrying the event.
+    GaveUp,
+}
+
 /// Provider failures carry safe classifications without upstream content.
 #[derive(Debug, thiserror::Error)]
 pub enum ProviderError {
@@ -249,7 +263,8 @@ pub enum SyncIssue {
     /// Webhook registration failed; retried after a delay.
     #[strum(serialize = "Could not register Granola webhook")]
     SetupFailed,
-    /// A delivery failed; it is retried with backoff while sync stays enabled.
+    /// A delivery failed; it is retried with backoff while sync stays
+    /// enabled, until its attempts run out.
     #[strum(serialize = "Meeting sync failed; retrying automatically")]
     MeetingSyncFailed,
 }

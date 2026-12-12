@@ -201,6 +201,31 @@ async fn a_throttled_webhook_keeps_the_provider_delay() {
     assert!(service.tick().await.unwrap());
     assert_eq!(
         *service.repo.webhook_outcomes.lock().unwrap(),
-        [(false, Some(std::time::Duration::from_secs(7200)))]
+        [EventOutcome::Throttled(std::time::Duration::from_secs(
+            7200
+        ))]
+    );
+}
+
+#[tokio::test]
+async fn a_failing_webhook_event_is_given_up_after_its_last_attempt() {
+    let failing = || response(500, Value::Null);
+    let (_, _, service) = scripted_with(vec![failing(), failing()], true, |api| api);
+    let queue = |attempts: i32| {
+        *service.repo.event_attempts.lock().unwrap() = attempts;
+        service.repo.events.lock().unwrap().push(Event {
+            event_id: macro_uuid::generate_uuid_v7(),
+            event_type: EventType::Generated,
+            note_id: NoteId("not_aaaaaaaaaaaaaa".into()),
+            occurred_at: chrono::Utc::now(),
+        });
+    };
+    queue(MAX_EVENT_ATTEMPTS - 1);
+    assert!(service.tick().await.unwrap());
+    queue(MAX_EVENT_ATTEMPTS);
+    assert!(service.tick().await.unwrap());
+    assert_eq!(
+        *service.repo.webhook_outcomes.lock().unwrap(),
+        [EventOutcome::Retry, EventOutcome::GaveUp]
     );
 }
