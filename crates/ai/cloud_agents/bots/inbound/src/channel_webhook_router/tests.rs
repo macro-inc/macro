@@ -1837,3 +1837,149 @@ async fn an_account_managers_key_cannot_create_or_edit_bots_and_agents() {
         }
     }
 }
+
+/// Captures formatted events and closed spans (with their fields) while alive.
+struct CapturedTelemetry {
+    output: Arc<Mutex<Vec<u8>>>,
+    _guard: tracing::subscriber::DefaultGuard,
+}
+
+impl CapturedTelemetry {
+    fn start() -> Self {
+        let output = Arc::new(Mutex::new(Vec::new()));
+        let writer = output.clone();
+        let subscriber = tracing_subscriber::fmt()
+            .with_ansi(false)
+            .with_max_level(tracing::Level::TRACE)
+            .with_span_events(tracing_subscriber::fmt::format::FmtSpan::CLOSE)
+            .with_writer(move || CaptureWriter(writer.clone()))
+            .finish();
+        // Callsites cache their interest globally, from whichever thread
+        // reaches them first: a parallel test with no subscriber would turn
+        // them off for good. A global subscriber that wants everything keeps
+        // them on; each test still captures only its own thread.
+        static GLOBAL: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+        GLOBAL.get_or_init(|| {
+            let _ = tracing::subscriber::set_global_default(tracing_subscriber::registry());
+        });
+        let guard = tracing::subscriber::set_default(subscriber);
+        Self {
+            output,
+            _guard: guard,
+        }
+    }
+
+    fn text(&self) -> String {
+        String::from_utf8(self.output.lock().expect("capture mutex poisoned").clone())
+            .expect("captured telemetry is UTF-8")
+    }
+}
+
+struct CaptureWriter(Arc<Mutex<Vec<u8>>>);
+
+impl std::io::Write for CaptureWriter {
+    fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+        self.0
+            .lock()
+            .expect("capture mutex poisoned")
+            .extend_from_slice(buf);
+        Ok(buf.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+#[tokio::test]
+async fn channel_webhook_router_invalid_token_is_an_outcome_not_an_error_log() {
+    let channel_id = Uuid::new_v4();
+    let bot_id = BotId::new_from_uuid(Uuid::new_v4());
+    let service = TestBotService::for_webhook(channel_id, "mbot_test_valid", bot_id);
+    let request = webhook_request(channel_id)
+        .header(CHANNEL_BOT_TOKEN_HEADER, "mbot_test_invalid")
+        .body(Body::from(
+            serde_json::json!({ "content": "hello" }).to_string(),
+        ))
+        .unwrap();
+    let telemetry = CapturedTelemetry::start();
+
+    let response = webhook_router(service, TestChannelPoster::new())
+        .oneshot(request)
+        .await
+        .unwrap();
+
+    assert_eq!(response.status(), StatusCode::UNAUTHORIZED);
+    let text = telemetry.text();
+    assert!(
+        !text.contains("ERROR"),
+        "a refused caller logged an error: {text}"
+    );
+    assert!(text.contains("outcome=\"unauthorized\""), "{text}");
+}
+
+#[tokio::test]
+async fn channel_webhook_router_span_never_records_the_acting_users_email() {
+    let channel_id = Uuid::new_v4();
+    let bot_id = BotId::new_from_uuid(Uuid::new_v4());
+    let token = "mbot_test_acting_user";
+    let claims = AuthorizationBotActingUserClaims {
+        user_id: Some("macro|acting-bot@example.com".to_string()),
+        fusion_user_id: Some("fusion-acting-bot".to_string()),
+        organization_id: Some(42),
+    };
+    let authorizer = TestBotAuthorizer::authorized(
+        token,
+        Some(claims.clone()),
+        bot_authentication_with_acting_user(bot_id),
+    );
+    let request = webhook_request(channel_id)
+        .header(BOT_TOKEN_HEADER, token)
+        .header(BOT_SCOPE_HEADER, BotScope::User.as_str())
+        .header(
+            BOT_FOR_MACRO_USER_ID_HEADER,
+            claims.user_id.as_deref().unwrap(),
+        )
+        .header(
+            BOT_FOR_FUSIONAUTH_USER_ID_HEADER,
+            claims.fusion_user_id.as_deref().unwrap(),
+        )
+        .header(
+            BOT_FOR_ORGANIZATION_ID_HEADER,
+            claims.organization_id.unwrap(),
+        )
+        .body(Body::from(
+            serde_json::json!({ "content": "verified user" }).to_string(),
+        ))
+        .unwrap();
+    let telemetry = CapturedTelemetry::start();
+
+    let response = webhook_router_with_authorizer(
+        TestBotService::for_preferred_webhook(channel_id, bot_id),
+        TestChannelPoster::new(),
+        authorizer,
+    )
+    .oneshot(request)
+    .await
+    .unwrap();
+
+    assert_eq!(response.status(), StatusCode::OK);
+    let text = telemetry.text();
+    // Only this handler's span: the authorization service's spans are its own.
+    let handler_span = text
+        .lines()
+        .find(|line| line.contains("post_channel_webhook_handler{"))
+        .unwrap_or_else(|| panic!("no webhook handler span: {text}"));
+    assert!(
+        handler_span.contains("outcome=\"posted\""),
+        "{handler_span}"
+    );
+    assert!(
+        handler_span.contains(&format!("bot_id={bot_id}")),
+        "{handler_span}"
+    );
+    assert!(
+        !handler_span.contains("acting-bot@example.com"),
+        "{handler_span}"
+    );
+}
