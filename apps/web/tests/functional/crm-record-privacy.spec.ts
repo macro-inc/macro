@@ -218,6 +218,78 @@ test('keyboard: Escape on a refused choice closes the menu and returns focus', a
   await expect(output(page, 'privacy-writes')).toHaveText('0');
 });
 
+test('Just me refused on one open is offered on the next once the server allows it', async ({
+  page,
+}) => {
+  await openRecord(page, {
+    extra: { eligibility: 'sharedWithOthers', privacyRead: 'held' },
+  });
+  const menu = page.getByRole('menu', { name: 'Who can see this' });
+  const justMe = menu.getByRole('menuitemradio', { name: 'Just me' });
+  await control(page).click();
+  await page.evaluate(() => Reflect.get(window, 'finishPrivacyRead')());
+  await expect(justMe).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  await page.evaluate(() =>
+    Reflect.get(window, 'answerPrivacyReads')({ eligibility: 'eligible' })
+  );
+  await control(page).click();
+  await expect(menu.getByLabel('Loading who can see this')).toBeVisible();
+  await expect(justMe).toHaveCount(0);
+  await page.evaluate(() => Reflect.get(window, 'finishPrivacyRead')());
+  await expect(justMe).not.toHaveAttribute('aria-disabled', 'true');
+  await expect(output(page, 'privacy-reads')).toHaveText('2');
+});
+
+test('a read that fails on a later open asks to try again instead of showing the last answer', async ({
+  page,
+}) => {
+  await openRecord(page, {
+    extra: { eligibility: 'sharedWithOthers', privacyRead: 'held' },
+  });
+  const menu = page.getByRole('menu', { name: 'Who can see this' });
+  const justMe = menu.getByRole('menuitemradio', { name: 'Just me' });
+  const loading = menu.getByLabel('Loading who can see this');
+  const retry = menu.getByRole('menuitem', {
+    name: 'Couldn’t load. Try again',
+  });
+  const finishRead = () =>
+    page.evaluate(() => Reflect.get(window, 'finishPrivacyRead')());
+  await control(page).click();
+  await finishRead();
+  await expect(justMe).toHaveAttribute('aria-disabled', 'true');
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  await page.evaluate(() =>
+    Reflect.get(window, 'answerPrivacyReads')({ fail: true })
+  );
+  await control(page).click();
+  await expect(loading).toBeVisible();
+  await finishRead();
+  await expect(retry).toBeVisible();
+  await expect(justMe).toHaveCount(0);
+  await page.keyboard.press('Escape');
+  await expect(menu).toBeHidden();
+
+  await control(page).click();
+  await expect(loading).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await finishRead();
+  await expect(retry).toBeVisible();
+
+  await page.evaluate(() =>
+    Reflect.get(window, 'answerPrivacyReads')({ eligibility: 'eligible' })
+  );
+  await retry.click();
+  await expect(loading).toBeVisible();
+  await expect(retry).toHaveCount(0);
+  await finishRead();
+  await expect(justMe).not.toHaveAttribute('aria-disabled', 'true');
+});
+
 test('a person under a private company says Just me, and their company decides', async ({
   page,
 }) => {

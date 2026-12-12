@@ -41,7 +41,6 @@ export type CrmQuery<T> = {
 };
 /** Who sees a record, read only while its control is open. */
 export type RecordPrivacySource = {
-  loading(): boolean;
   failed(): boolean;
   answer(): RecordPrivacyAnswer | undefined;
   retry(): void;

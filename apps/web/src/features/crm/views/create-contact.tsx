@@ -181,7 +181,6 @@ export function CreateContactModal(props: {
                   variant="ghost"
                   tabIndex={-1}
                   aria-label="Close"
-                  tooltip="Close"
                   size="icon-md"
                   disabled={createContactMutation.isPending}
                   onClick={close}

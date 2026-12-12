@@ -15,7 +15,7 @@ import {
   useMutation,
   useQuery,
 } from '@tanstack/solid-query';
-import type { Accessor } from 'solid-js';
+import { type Accessor, createMemo } from 'solid-js';
 import type {
   RecordPrivacyCommands,
   RecordPrivacySource,
@@ -172,12 +172,27 @@ export function createRecordPrivacySource(
     }),
     () => deps.client
   );
+  // Only an answer read since the control opened counts: an older one may
+  // refuse a choice that is open now, and stays up when this open's read fails.
+  const openedAt = createMemo<number>(
+    (last) => (enabled() ? Date.now() : last),
+    0
+  );
+  const current = () => query.dataUpdatedAt >= openedAt();
+  // A read in flight (a reopen's, or Try again's) shows as loading even while
+  // an older failure is still on the query.
+  const failed = () =>
+    query.isError &&
+    !query.isFetching &&
+    query.errorUpdatedAt >= openedAt() &&
+    !current();
   return {
-    loading: () => query.isPending,
-    failed: () => query.isError && !query.data,
+    failed,
     // A pending query's data would suspend the header around the control.
     answer: () =>
-      !query.isPending && query.data ? privacyAnswer(query.data) : undefined,
+      !query.isPending && current() && query.data
+        ? privacyAnswer(query.data)
+        : undefined,
     retry: () => {
       fireAndForget(query.refetch(), 'crm');
     },

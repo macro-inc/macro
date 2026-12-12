@@ -407,9 +407,21 @@ function CrmRecordUnavailableFixture() {
     visibility:
       queryParams.get('visibility') === 'private' ? 'private' : 'team',
   };
-  const eligibility = queryParams.get('eligibility') as
+  let eligibility = queryParams.get('eligibility') as
     | CrmRecordVisibilityResponse['eligibility']
     | null;
+  // window.answerPrivacyReads({ eligibility } | { fail: true }) changes what
+  // later privacy reads answer, as a teammate's change or an outage would.
+  let failPrivacyReads = false;
+  Object.assign(window, {
+    answerPrivacyReads: (next: {
+      eligibility?: CrmRecordVisibilityResponse['eligibility'];
+      fail?: boolean;
+    }) => {
+      if (next.eligibility) eligibility = next.eligibility;
+      failPrivacyReads = next.fail ?? false;
+    },
+  });
   const authoring = queryParams.get('authoring') !== '0';
   const putRefusal = queryParams.get(
     'put'
@@ -546,6 +558,8 @@ function CrmRecordUnavailableFixture() {
           });
         if (readRefusal)
           return err([{ code: readRefusal, message: readRefusal }]);
+        if (failPrivacyReads)
+          return err([{ code: 'record_busy', message: 'record_busy' }]);
         if (kind === 'company' && id === OTHER_COMPANY_ID)
           return ok<CrmRecordVisibilityResponse>({
             visibility: 'team',

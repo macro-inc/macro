@@ -45,4 +45,22 @@ for (const item of ['Company', 'Contact'] as const) {
     await expect(dialog).toBeHidden();
     await expect(createMenu(page)).toBeFocused();
   });
+
+  test(`mouse: one Escape closes a new ${item.toLowerCase()} while the pointer rests on its close button`, async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await openFixture(page);
+    await createMenu(page).click();
+    await page.getByRole('menuitem', { name: new RegExp(`^${item}`) }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'Close' }).hover();
+    // Past the 400 ms a hover takes to show a tooltip, as when the dialog
+    // opens under the pointer that pressed its opener.
+    await page.clock.runFor(1000);
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(createMenu(page)).toBeFocused();
+  });
 }

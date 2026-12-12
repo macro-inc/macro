@@ -171,7 +171,6 @@ export function CreateCompanyModal(props: {
                   variant="ghost"
                   tabIndex={-1}
                   aria-label="Close"
-                  tooltip="Close"
                   size="icon-md"
                   disabled={createCompanyMutation.isPending}
                   onClick={close}

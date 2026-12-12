@@ -31,7 +31,6 @@ function harness(
     createRecordPrivacyControl(
       {
         createSource: (_record, enabled) => ({
-          loading: () => !answer(),
           failed: () => false,
           answer: () => (enabled() ? answer() : undefined),
           retry: () => undefined,
