@@ -243,6 +243,13 @@ export async function initializeBrowserObservability({
     });
   });
   window.addEventListener('unhandledrejection', (event) => {
+    const reason: unknown = event.reason;
+    if (
+      reason instanceof Error &&
+      isIgnorableError({ message: reason.message, stack: reason.stack })
+    ) {
+      return;
+    }
     Telemetry.error(event.reason, {
       'error.source': 'unhandledrejection',
     });
