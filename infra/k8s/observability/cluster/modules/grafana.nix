@@ -304,9 +304,30 @@ let
       (lossRule {
         uid = "cluster-mimir-discarding";
         title = "Mimir discarding samples (observability cluster)";
-        expr = lossesBy "reason" [ ''cortex_discarded_samples_total{job="observability/mimir"}'' ];
+        # new-value-for-timestamp is the next rule's.
+        expr = lossesBy "reason" [
+          ''cortex_discarded_samples_total{job="observability/mimir",reason!="new-value-for-timestamp"}''
+        ];
         summary = "Mimir discarded samples ({{ $labels.reason }}): ${lost}.";
         description = "per_user_series_limit and per_metric_series_limit: the tenant or one metric reached max_global_series_per_user or max_global_series_per_metric, and new series are refused (a label with free text, or rollout churn on top of prod). rate_limited: ingestion_rate or its burst. Limits are in modules/backends/mimir.nix. Who: the linked panel (Telemetry limits, \"Samples Mimir refused, by job and reason\") names the job whose samples were refused; \"Jobs by active series\" shows which job grew, and picking it in `job` lists its largest metrics. Other reasons are a sender's samples (out of order, too old, invalid labels).";
+        panel = "mimirRefusedByJob";
+      })
+      (lossRule {
+        uid = "cluster-mimir-duplicate-samples";
+        title = "Mimir refusing many duplicate samples (observability cluster)";
+        # A sender wrote one series twice for the same millisecond with two
+        # values; Mimir keeps the first. Concurrent mj runs (tooling/mj) send
+        # the host's "running" gauge with the same labels, so two that report
+        # in the same millisecond collide: at most 13 in ten minutes, 18 in
+        # the seven days to 2026-12-12, each one dashboard point. Above 100
+        # is a sender duplicating series wholesale (two replicas of one
+        # exporter, or a lost instance label).
+        expr = lossesBy "reason" [
+          ''cortex_discarded_samples_total{job="observability/mimir",reason="new-value-for-timestamp"}''
+        ];
+        threshold = 100;
+        summary = "Mimir refused duplicate samples ({{ $labels.reason }}): ${lost}.";
+        description = "A sender wrote the same series twice for one timestamp with different values and Mimir kept the first. Mimir's refusal names the series in the writer's log (alloy-ingest's prometheus.remote_write.local for OTLP metrics): find the sender whose series lack a label that tells its copies apart.";
         panel = "mimirRefusedByJob";
       })
       (lossRule {
@@ -371,12 +392,14 @@ let
       (lossRule {
         uid = "cluster-alloy-export-failing";
         title = "Alloy failing to deliver telemetry (observability cluster)";
-        # Two kinds of batch are left out, because a 400 for one bad item
+        # Three kinds of batch are left out, because a 400 for one bad item
         # fails the whole batch in Alloy's counts though the rest lands: the
         # samplers' remote write of span metrics (prometheus.remote_write
-        # .mimir; Mimir refuses out-of-order exemplars) and ingest's sends to
-        # Loki (Loki refuses a line too old). The next two rules watch them
-        # by the share of batches failed.
+        # .mimir; Mimir refuses out-of-order exemplars), ingest's remote
+        # write of OTLP metrics (prometheus.remote_write.local; Mimir refuses
+        # one duplicate sample and counts its batch of hundreds failed) and
+        # ingest's sends to Loki (Loki refuses a line too old). The rules
+        # after this one watch them by the share of batches failed.
         expr = lossesBy "pod, component_id" (
           selectors ''job="observability/alloy"'' [
             "otelcol_exporter_send_failed_spans_total"
@@ -389,10 +412,6 @@ let
             "otelcol_exporter_enqueue_failed_spans_total"
             "otelcol_exporter_enqueue_failed_log_records_total"
             "otelcol_exporter_enqueue_failed_metric_points_total"
-          ]
-          ++ selectors ''job="observability/alloy",component_id="prometheus.remote_write.local"'' [
-            "prometheus_remote_storage_samples_failed_total"
-            "prometheus_remote_storage_histograms_failed_total"
           ]
         );
         summary = "{{ $labels.pod }} failed to deliver through {{ $labels.component_id }}: ${lost}.";
@@ -416,6 +435,26 @@ let
           for = "15m";
           summary = "${share} of {{ $labels.pod }}'s span metrics were in failed writes to Mimir in the last 10 minutes.";
           description = "Mimir answered the sampler's remote write (prometheus.remote_write.mimir) with errors it won't retry, for more of it than out-of-order exemplars explain: a limit (see the Mimir discarding alert), labels it refuses, or a broken write path. The sampler drops those batches, so span-metric dashboards and SLOs have gaps. Why: the linked panel (Telemetry limits, \"Mimir's refusals, by writer and error ID\") gives Mimir's error ID per sampler pod (err-mimir-max-series-per-user: the series limit; then \"Samples Mimir refused, by job and reason\" names the job), and the log under it Mimir's full answer.";
+          panel = "remoteWriteErrors";
+        }
+      )
+      (
+        let
+          rw = ''job="observability/alloy",component_id="prometheus.remote_write.local"'';
+          sum = kind: "sum by (pod) (increase(prometheus_remote_storage_${kind}_total{${rw}}[10m]))";
+        in
+        lossRule {
+          uid = "cluster-ingest-remote-write-rejected";
+          title = "Ingest's metric writes to Mimir failing (observability cluster)";
+          # The share of ingest's OTLP metric samples and histograms in
+          # batches Mimir failed. One duplicate sample (see the duplicate
+          # samples rule) fails its batch whole though the rest lands: up to
+          # 2% of a pod's samples in ten minutes in the week to 2026-12-12.
+          # A series limit refused about 75% (2026-12-11).
+          expr = "(${sum "samples_failed"} + ${sum "histograms_failed"}) / (${sum "samples"} + ${sum "histograms"})";
+          threshold = 0.1;
+          summary = "${share} of {{ $labels.pod }}'s metric samples were in failed writes to Mimir in the last 10 minutes.";
+          description = "Mimir answered ingest's remote write (prometheus.remote_write.local, the OTLP metrics senders push) with errors it won't retry, for more than a stray duplicate sample explains: a limit (see the Mimir discarding alert), labels it refuses, or a broken write path; those batches are dropped. Why: the linked panel (Telemetry limits, \"Mimir's refusals, by writer and error ID\") gives Mimir's error ID per pod, and the log under it Mimir's full answer.";
           panel = "remoteWriteErrors";
         }
       )
