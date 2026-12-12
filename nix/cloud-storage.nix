@@ -58,6 +58,10 @@
         ]
         ++ pkgs.lib.optionals isDarwin [
           libiconv
+        ]
+        # code_execution_sandbox compiles its seccomp filter with libseccomp.
+        ++ pkgs.lib.optionals isLinux [
+          libseccomp
         ];
 
       # Do not add glibc.dev directly to buildInputs/libraries on Linux. The
@@ -563,6 +567,15 @@
           binaries = [ "calendar_service" ];
         }
         {
+          serviceName = "code-execution-service";
+          packageName = "code_execution_service";
+          binaries = [
+            "code_execution_service"
+            "code_sandbox_init"
+            "code_sandbox_spawner"
+          ];
+        }
+        {
           serviceName = "connection-gateway";
           packageName = "connection_gateway";
           binaries = [ "connection_gateway_service" ];
@@ -906,6 +919,7 @@
       localStackDeployServiceNames = [
         "agent-harness-service"
         "calendar-service"
+        "code-execution-service"
         "connection-gateway"
         "contacts-service"
         "document-storage-service"

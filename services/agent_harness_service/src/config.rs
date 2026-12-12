@@ -146,7 +146,11 @@ pub struct Config {
     /// Seconds between re-reads of polled and cached flags
     /// (`FEATURE_FLAGS_REFRESH_SECS`); unset keeps each reader's own interval.
     pub feature_flags_refresh_secs: Option<std::num::NonZeroU64>,
-    /// Pinned Deno executable. Unset hosts do not advertise code execution.
+    /// Where code-mode programs run (`CODE_EXECUTION_RUNNER`): `remote`, the
+    /// code-execution service (the default when unset), or `in_process`,
+    /// Deno in this process, which only a local stack may choose.
+    pub code_execution_runner: Option<CodeExecutionRunnerKind>,
+    /// Pinned Deno executable, read only for `CODE_EXECUTION_RUNNER=in_process`.
     pub deno_binary: Option<String>,
     /// Default-off quota admission and prospective usage counting.
     #[macro_config_default(ai_usage_core::AiUsageEnforcement::Disabled)]
@@ -452,6 +456,28 @@ macro_env_var::maybe_env_vars! {
     pub struct McpAllowedRedirectHosts;
 }
 
+/// `CODE_EXECUTION_RUNNER`: where code-mode programs run.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CodeExecutionRunnerKind {
+    /// The code-execution service, each program in its own sandbox.
+    Remote,
+    /// Deno in this process; local stacks only.
+    InProcess,
+}
+
+/// Where code-mode programs run, resolved from the configuration.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Runner {
+    /// The code-execution service. Never falls back to running here.
+    Remote,
+    /// Deno in this process, at this pinned binary.
+    InProcess {
+        /// The pinned Deno executable.
+        deno: std::path::PathBuf,
+    },
+}
+
 /// Explicit selection shared by startup and Doppler validation.
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -524,6 +550,31 @@ impl Config {
             }
         }
         Ok(())
+    }
+
+    /// Where code-mode programs run. Unset is `remote`, so a missing or
+    /// forgotten setting never runs attacker code in this process;
+    /// `in_process` needs `DENO_BINARY` and is refused outside a local stack.
+    pub fn code_execution_runner(&self) -> macro_config::MacroConfigResult<Runner> {
+        match self.code_execution_runner {
+            None | Some(CodeExecutionRunnerKind::Remote) => Ok(Runner::Remote),
+            Some(CodeExecutionRunnerKind::InProcess) => {
+                if !matches!(self.environment, Environment::Local) {
+                    return Err(macro_config::MacroConfigError::Deserialize(
+                        "CODE_EXECUTION_RUNNER=in_process is only available in local environments"
+                            .to_owned(),
+                    ));
+                }
+                let deno = self
+                    .deno_binary
+                    .as_deref()
+                    .filter(|binary| !binary.trim().is_empty())
+                    .ok_or(macro_config::MacroConfigError::MissingRequiredValue(
+                        "DENO_BINARY",
+                    ))?;
+                Ok(Runner::InProcess { deno: deno.into() })
+            }
+        }
     }
 
     /// Docker fleets are local infrastructure, never a deployed fallback.

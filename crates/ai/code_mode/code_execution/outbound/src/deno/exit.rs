@@ -1,9 +1,10 @@
-//! How a Deno child ended and what it used, for its process span.
+//! How a Deno child ended and what it used, for its run's last frame.
 //!
 //! A child that dies without a terminal frame (V8 aborting on its heap limit,
 //! the kernel killing it, a crash) otherwise leaves only "Deno exited without
 //! a result". Its exit code or signal, CPU time and peak memory tell those
-//! apart.
+//! apart. The direct launcher samples procfs; the caller records the usage
+//! on its process span.
 
 use nom::Parser as _;
 use nom::bytes::complete::tag;
@@ -12,6 +13,8 @@ use std::os::unix::process::ExitStatusExt as _;
 use std::path::PathBuf;
 use std::process::ExitStatus;
 use std::time::Duration;
+
+use code_execution_environment_core::ProcessUsage;
 
 #[cfg(test)]
 mod test;
@@ -27,14 +30,14 @@ const CLOCK_TICKS_PER_SECOND: u64 = 100;
 /// the child's memory before its pipes close, so it is sampled while the
 /// child runs; CPU time stays readable until the child is reaped.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(super) struct ProcessUsage {
+pub(super) struct Sampled {
     /// User plus system CPU time.
     pub(super) cpu: Option<Duration>,
     /// Peak resident set size (`VmHWM`), in KiB.
     pub(super) peak_rss_kib: Option<u64>,
 }
 
-impl ProcessUsage {
+impl Sampled {
     /// Read the child's procfs entries, keeping the last value of each that
     /// is still there.
     pub(super) fn sample(&mut self, pid: u32) {
@@ -99,67 +102,48 @@ fn proc_dir(pid: u32) -> PathBuf {
     PathBuf::from(format!("/proc/{pid}"))
 }
 
-/// Whole milliseconds as the signed number span fields export.
-fn millis(duration: Duration) -> i64 {
-    i64::try_from(duration.as_millis()).unwrap_or(i64::MAX)
+/// Whole milliseconds, saturating.
+fn millis(duration: Duration) -> u64 {
+    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }
 
-/// Whether a child that ended on its own reached its heap limit: V8 aborts
-/// with SIGTRAP there, before the program can write a terminal frame.
-pub(super) fn ran_out_of_memory(status: ExitStatus, answered: bool) -> bool {
-    !answered && status.signal() == Some(rustix::process::Signal::TRAP.as_raw())
+/// How a child ended and what it used: `wall` from spawn to exit, `killed`
+/// when its launcher killed it (deadline, cancellation, a protocol error),
+/// when its status says nothing about the program.
+pub(super) fn usage(
+    status: ExitStatus,
+    wall: Duration,
+    sampled: Sampled,
+    killed: bool,
+) -> ProcessUsage {
+    ProcessUsage {
+        exit_code: status.code(),
+        signal: status.signal(),
+        wall_ms: millis(wall),
+        cpu_ms: sampled.cpu.map(millis),
+        peak_memory_bytes: sampled.peak_rss_kib.map(|kib| kib.saturating_mul(1024)),
+        killed,
+        warm: None,
+    }
 }
 
-/// How a child ended, once it has.
-#[derive(Debug)]
-pub(super) struct ProcessExit {
-    pub(super) status: ExitStatus,
-    /// From spawn to exit.
-    pub(super) wall: Duration,
-    pub(super) usage: ProcessUsage,
-    /// Whether the child wrote a terminal frame before it exited.
-    pub(super) answered: bool,
-    /// Whether the runner killed it (deadline, cancellation, a protocol
-    /// error); its status then says nothing about the program.
-    pub(super) killed: bool,
-}
-
-impl ProcessExit {
-    /// Record the exit on `span` and warn when the child, on its own, did not
-    /// end the way a finished program does: exit code 0 after its terminal
-    /// frame. Reaching the heap limit is the program's own doing, and its
-    /// outcome already says so: the span records it, with no warning.
-    pub(super) fn record(&self, span: &tracing::Span) {
-        let exit_code = self.status.code().map(i64::from);
-        let signal = self.status.signal().map(i64::from);
-        let wall_ms = millis(self.wall);
-        let cpu_ms = self.usage.cpu.map(millis);
-        let peak_rss_kib = self
-            .usage
-            .peak_rss_kib
-            .map(|kib| i64::try_from(kib).unwrap_or(i64::MAX));
-        span.record("process.exit_code", exit_code);
-        span.record("process.signal", signal);
-        span.record("process.wall_ms", wall_ms);
-        span.record("process.cpu_ms", cpu_ms);
-        span.record("process.peak_rss_kib", peak_rss_kib);
-        span.record("process.killed", self.killed);
-        let out_of_memory = !self.killed && ran_out_of_memory(self.status, self.answered);
-        span.record("process.out_of_memory", out_of_memory);
-        if !self.killed
-            && !out_of_memory
-            && (signal.is_some() || exit_code != Some(0) || !self.answered)
-        {
-            tracing::warn!(
-                parent: span,
-                process.exit_code = exit_code,
-                process.signal = signal,
-                process.wall_ms = wall_ms,
-                process.cpu_ms = cpu_ms,
-                process.peak_rss_kib = peak_rss_kib,
-                answered = self.answered,
-                "Deno child ended abnormally"
-            );
-        }
+/// Warn when a child, on its own, did not end the way a finished program
+/// does: exit code 0 after its terminal frame (`answered`). A killed one's
+/// outcome already says why, and so does one that ran out of memory: that
+/// is the program's own doing, recorded on its span, not a fault.
+pub(super) fn warn_if_abnormal(usage: &ProcessUsage, answered: bool, out_of_memory: bool) {
+    if !usage.killed
+        && !out_of_memory
+        && (usage.signal.is_some() || usage.exit_code != Some(0) || !answered)
+    {
+        tracing::warn!(
+            process.exit_code = usage.exit_code,
+            process.signal = usage.signal,
+            process.wall_ms = usage.wall_ms,
+            process.cpu_ms = usage.cpu_ms,
+            process.peak_rss_kib = usage.peak_memory_bytes.map(|bytes| bytes / 1024),
+            answered,
+            "Deno child ended abnormally"
+        );
     }
 }

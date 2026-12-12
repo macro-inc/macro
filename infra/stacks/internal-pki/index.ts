@@ -14,12 +14,20 @@ if (stack !== 'dev' && stack !== 'prod') {
 }
 const environment = stack === 'prod' ? 'prd' : 'dev';
 const region = new pulumi.Config('aws').require('region');
-// Read the signing principal from stack config as in openbao/account.ts.
-const signingPrincipalArn = new pulumi.Config().require('signingPrincipalArn');
+// Read the signing principals from stack config as in openbao/account.ts:
+// the operators who may run this stack by hand, and the deploy's own
+// principal, which applies it before every service deploy
+// (deploy_all_services.yml, "Apply platform stacks").
+const signingPrincipalArns = new pulumi.Config().requireObject<string[]>(
+  'signingPrincipalArns'
+);
 if (
-  !/^arn:aws:iam::\d{12}:(role|user)\/[\w+=,.@/-]+$/.test(signingPrincipalArn)
+  signingPrincipalArns.length === 0 ||
+  !signingPrincipalArns.every((arn) =>
+    /^arn:aws:iam::\d{12}:(role|user)\/[\w+=,.@/-]+$/.test(arn)
+  )
 ) {
-  throw new Error('signingPrincipalArn must name an IAM role or user');
+  throw new Error('signingPrincipalArns must name IAM roles or users');
 }
 const accountId = aws.getCallerIdentityOutput().accountId;
 const accountRootArn = pulumi.interpolate`arn:aws:iam::${accountId}:root`;
@@ -51,14 +59,14 @@ const keyPolicy = aws.iam.getPolicyDocumentOutput({
     {
       sid: 'AllowDeploymentReadPublicKey',
       effect: 'Allow',
-      principals: [{ type: 'AWS', identifiers: [signingPrincipalArn] }],
+      principals: [{ type: 'AWS', identifiers: signingPrincipalArns }],
       actions: ['kms:GetPublicKey'],
       resources: ['*'],
     },
     {
       sid: 'AllowDeploymentSignCertificates',
       effect: 'Allow',
-      principals: [{ type: 'AWS', identifiers: [signingPrincipalArn] }],
+      principals: [{ type: 'AWS', identifiers: signingPrincipalArns }],
       actions: ['kms:Sign'],
       resources: ['*'],
       conditions: [

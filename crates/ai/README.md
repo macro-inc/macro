@@ -51,6 +51,9 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`code_mode/code_execution`](code_mode/code_execution/AGENTS.md) | Bounded JavaScript execution contracts and Deno runner for agent code mode. |
 | [`code_mode/code_execution/core`](code_mode/code_execution/core/AGENTS.md) (package `code_execution_core`) | Part of agent code mode: the domain half of bounded JavaScript execution. |
 | [`code_mode/code_execution/outbound`](code_mode/code_execution/outbound/AGENTS.md) (package `code_execution_outbound`) |  |
+| [`code_mode/code_execution_environment`](code_mode/code_execution_environment/AGENTS.md) (packages `code_execution_environment_core`, `code_execution_environment_outbound`) | Where code-mode programs run: the `ExecutionEnvironment` port and its types, and the remote (sandbox service) and in-process adapters composition roots pick. |
+| [`code_mode/code_execution_rpc`](code_mode/code_execution_rpc/AGENTS.md) (package `code_execution_rpc`) | The code execution service's gRPC API: proto, the server adapter over an `ExecutionEnvironment`, and `RemoteEnvironment`, the harness's client. |
+| [`code_mode/code_execution_sandbox`](code_mode/code_execution_sandbox/AGENTS.md) (package `code_execution_sandbox`) | The code execution service's launcher: single-use bubblewrap sandboxes with a warm pool, cgroup v2 limits, seccomp and Landlock. |
 | [`code_mode/code_mode_assets`](code_mode/code_mode_assets/AGENTS.md) | Agent code mode's generated assets: the public SDK and Handlebars bundled for Deno, the agent SDK documentation catalog, the SDK operation catalog (label, method, path … |
 | [`code_mode/skills`](code_mode/skills/AGENTS.md) | Part of the agent sessions feature. |
 | [`code_mode/skills/core`](code_mode/skills/core/AGENTS.md) (package `skills_core`) | Part of `skills`: the domain: models, ports and services. No I/O. |

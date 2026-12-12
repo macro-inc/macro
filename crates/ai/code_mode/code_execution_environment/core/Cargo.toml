@@ -1,0 +1,28 @@
+[package]
+name = "code_execution_environment_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "The contract between running a code-mode program and the place it runs: the ExecutionEnvironment trait and its wire-friendly types."
+
+[features]
+# `testing::ScriptedEnvironment`, a fake that records requests and plays
+# scripted frames and check reports.
+test-support = []
+
+[dependencies]
+async-trait = { workspace = true }
+futures = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio-util = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+code_execution_environment_core = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["macros", "rt"] }
+
+[package.metadata.cargo-shear]
+ignored = ["code_execution_environment_core"]

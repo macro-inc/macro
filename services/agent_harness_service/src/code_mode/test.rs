@@ -1,6 +1,7 @@
 use super::*;
 use agent_session_core::model::AgentSessionId;
 use agent_session_core::testing::test_agent_session;
+use code_execution_core::SdkHost;
 use std::{
     future::Future,
     pin::Pin,
@@ -975,7 +976,6 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
         (None, None),
     ] {
         let credentials = RunCredentials {
-            egress: EgressRollout::new(None),
             signer: MacroApiTokenSigner::new(pool.clone(), "fixture", PRIVATE),
             correlations: agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
             gate: Arc::new(Gate {
@@ -998,7 +998,6 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
         // A run the permission gate let through says so in its credential.
         assert!(gated, "session run {scope:?}");
         let run = UserRunCredentials {
-            egress: EgressRollout::new(None),
             signer: MacroApiTokenSigner::new(pool.clone(), "fixture", PRIVATE),
             correlations: agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
             endpoints: SdkEndpoints::default(),
@@ -1016,38 +1015,6 @@ async fn a_run_signs_its_sessions_scope_into_its_credential(pool: sqlx::PgPool) 
         assert_eq!(signed_scope.as_deref(), name, "MCP run {scope:?}");
         assert!(!gated, "MCP run {scope:?}");
     }
-}
-
-/// Runs go through the forwarder only where the egress flag is on for the
-/// user they act as; with no flag client, the flag off, or the flags
-/// unreadable, they go directly.
-#[tokio::test]
-async fn the_egress_flag_fails_closed_to_direct() {
-    use code_execution_core::Egress;
-    use {
-        feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
-        feature_flags_core::fake::FakeFeatureFlags,
-    };
-    let user = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
-    let flags = |result: Result<FlagSnapshot, String>| {
-        let mut flags = FakeFeatureFlags::default();
-        flags.set(user.clone(), result);
-        EgressRollout::new(Some(flags))
-    };
-    let flag =
-        |on: bool| FlagSnapshot::new([(EGRESS_PROXY_FLAG.to_string(), FlagValue::Boolean(on))]);
-    assert_eq!(flags(Ok(flag(true))).egress(&user).await, Egress::Proxied);
-    assert_eq!(flags(Ok(flag(false))).egress(&user).await, Egress::Direct);
-    assert_eq!(
-        flags(Err("PostHog is down".into())).egress(&user).await,
-        Egress::Direct
-    );
-    assert_eq!(
-        EgressRollout::<FakeFeatureFlags>::new(None)
-            .egress(&user)
-            .await,
-        Egress::Direct
-    );
 }
 
 /// The scope can't be read.
@@ -1101,81 +1068,6 @@ async fn a_scoped_session_calls_no_connected_apps_tool_directly() {
     );
 }
 
-/// A user's egress is read once and reused: runs inside the cache's life
-/// don't ask PostHog again, and a failed read sends runs direct for a
-/// shorter while before asking again.
-#[tokio::test(start_paused = true)]
-async fn the_egress_flag_is_read_once_per_user_for_a_while() {
-    use code_execution_core::Egress;
-    use std::sync::atomic::{AtomicUsize, Ordering};
-    use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
-
-    /// Counts its loads; fails while `failing`.
-    struct Counted {
-        loads: Arc<AtomicUsize>,
-        failing: Arc<std::sync::atomic::AtomicBool>,
-    }
-
-    impl feature_flags_core::FeatureFlags for Counted {
-        async fn load(&self, _: &MacroUserIdStr<'_>) -> Result<FlagSnapshot, rootcause::Report> {
-            self.loads.fetch_add(1, Ordering::SeqCst);
-            if self.failing.load(Ordering::SeqCst) {
-                return Err(rootcause::report!("PostHog is down"));
-            }
-            Ok(FlagSnapshot::new([(
-                EGRESS_PROXY_FLAG.to_string(),
-                FlagValue::Boolean(true),
-            )]))
-        }
-    }
-
-    let loads = Arc::new(AtomicUsize::new(0));
-    let failing = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    let rollout = EgressRollout::new(Some(Counted {
-        loads: Arc::clone(&loads),
-        failing: Arc::clone(&failing),
-    }));
-    let user = MacroUserIdStr::parse_from_str("macro|owner@example.com").unwrap();
-    let other = MacroUserIdStr::parse_from_str("macro|other@example.com").unwrap();
-
-    assert_eq!(rollout.egress(&user).await, Egress::Proxied);
-    assert_eq!(rollout.egress(&user).await, Egress::Proxied);
-    assert_eq!(loads.load(Ordering::SeqCst), 1);
-    // Another user is read on their own.
-    assert_eq!(rollout.egress(&other).await, Egress::Proxied);
-    assert_eq!(loads.load(Ordering::SeqCst), 2);
-    // Past the cache's life, the flags are read again.
-    tokio::time::advance(std::time::Duration::from_secs(61)).await;
-    failing.store(true, Ordering::SeqCst);
-    assert_eq!(rollout.egress(&user).await, Egress::Direct);
-    assert_eq!(loads.load(Ordering::SeqCst), 3);
-    // A failed read holds for a shorter while.
-    assert_eq!(rollout.egress(&user).await, Egress::Direct);
-    assert_eq!(loads.load(Ordering::SeqCst), 3);
-    tokio::time::advance(std::time::Duration::from_secs(11)).await;
-    failing.store(false, Ordering::SeqCst);
-    assert_eq!(rollout.egress(&user).await, Egress::Proxied);
-    assert_eq!(loads.load(Ordering::SeqCst), 4);
-}
-
-/// Answers every run with success, so a check is all that stands between a
-/// program and success.
-struct Accepts;
-
-#[async_trait::async_trait]
-impl code_execution_core::CodeRunner for Accepts {
-    async fn run(
-        &self,
-        _job: code_execution_core::ExecutionJob,
-        _events: &mut code_execution_core::EventSink,
-        _cancellation: tokio_util::sync::CancellationToken,
-    ) -> code_execution_core::Outcome {
-        code_execution_core::Outcome::Succeeded {
-            value: serde_json::Value::Null,
-        }
-    }
-}
-
 /// The suggestions session runs the brief's programs as written: each one,
 /// put in the brief's program shape, type-checks against the current SDK.
 #[tokio::test]
@@ -1193,21 +1085,15 @@ async fn suggestions_brief_programs_type_check() {
         .await
         .unwrap();
     assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
-    let checker = code_execution_outbound::deno::check::DenoChecker::new(
+    // Real checks; runs answer success without starting a process.
+    let environment = code_execution_environment_outbound::testing::ChecksOnly::new(
         String::from_utf8(binary.stdout).unwrap().trim().into(),
         root.path().to_owned(),
-        2,
-        8,
-        64 * 1024,
     )
     .await
     .unwrap();
-    let service = ExecutionService::new(
-        std::sync::Arc::new(Accepts),
-        std::sync::Arc::new(checker),
-        Limits::default(),
-    )
-    .unwrap();
+    let service =
+        ExecutionService::new(std::sync::Arc::new(environment), Limits::default()).unwrap();
 
     let text = brief(
         GenerationTrigger::Nightly,

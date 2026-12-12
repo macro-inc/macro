@@ -340,3 +340,13 @@ other_adapter = { package = "other_inbound", version = "1" }
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RustFeatures(unittest.TestCase):
+    def test_a_string_continued_across_lines_hides_no_later_cfg(self) -> None:
+        source = (
+            'let text = "first line \\\n second line";\n'
+            '#[cfg(feature = "test-suite")]\n'
+            'pub mod suite;\n'
+        )
+        self.assertEqual(crate_hex_split.rust_features(source), {"test-suite"})

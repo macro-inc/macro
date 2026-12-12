@@ -12,6 +12,9 @@ const PROD_GRAFANA_PROJECTS: Record<string, boolean> = {
   'agent-harness-service': true,
   'authentication-service': true,
   'calendar-service': true,
+  // Not ECS: its hosts run Alloy themselves with this token, and send
+  // nowhere else (no Datadog key on a host that runs untrusted code).
+  'code-execution-service': true,
   'cloud-storage-service': true,
   'connection-gateway': true,
   'contacts-service': true,

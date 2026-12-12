@@ -15,6 +15,8 @@ const VERSION: &str = "0.3.0+current+ctx.0000";
 pub struct Checker {
     pub checked: Mutex<Vec<Vec<String>>>,
     pub unavailable: bool,
+    /// The version checks report running against, when not [`VERSION`].
+    pub checked_against: Option<&'static str>,
 }
 
 impl RoutineCode for Checker {
@@ -68,6 +70,21 @@ impl RoutineCode for Checker {
                 ],
             })
             .collect())
+    }
+
+    async fn check_program_versioned(
+        &self,
+        program: &RoutineProgram,
+    ) -> Result<crate::ports::ProgramCheck, CodeUnavailable> {
+        Ok(crate::ports::ProgramCheck {
+            sdk: self
+                .checked_against
+                .unwrap_or(VERSION)
+                .to_owned()
+                .try_into()
+                .unwrap(),
+            failing: self.check_program(program).await?,
+        })
     }
 
     async fn owner_time_zone(&self, _: &MacroUserIdStr<'static>) -> Option<String> {
@@ -138,6 +155,20 @@ async fn saved_code_is_checked_together_and_records_the_version_and_ids() {
     assert_eq!(checked["steps"][0]["id"], "label_invoices");
     assert_eq!(checked["steps"][1]["id"], "label_invoices_2");
     assert_eq!(*checker.checked.lock().unwrap(), [["one", "two"]]);
+}
+
+/// A saved routine is stamped with the version its check ran against, not
+/// the one `sdk()` named before it.
+#[tokio::test]
+async fn saved_code_records_the_version_it_was_checked_against() {
+    let checker = Checker {
+        checked_against: Some("0.2.5+service+ctx.0000"),
+        ..Checker::default()
+    };
+    let checked = checked_task(&checker, &task(&["one"], None), None)
+        .await
+        .unwrap();
+    assert_eq!(checked["sdk"], "0.2.5+service+ctx.0000");
 }
 
 #[tokio::test]

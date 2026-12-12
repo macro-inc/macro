@@ -1,6 +1,9 @@
 #![deny(missing_docs)]
-//! Fresh restricted Deno processes supervised by the application host.
+//! The Deno runtime for code-mode programs, over a launcher that decides
+//! where its process runs.
 //!
-//! Implements the `code_execution_core` runner and checker ports.
+//! [`deno::DenoEnvironment`] implements `code_execution_environment_core`'s
+//! `ExecutionEnvironment`; [`deno::DirectLauncher`] runs Deno in this process
+//! (local development and tests), the sandbox crate in bubblewrap.
 
 pub mod deno;

@@ -10,8 +10,10 @@ export function checkDeploymentResults(needs: Record<string, Need>): void {
 		["warm-lambdas", "lambdas"],
 		["build-service-binaries", "binaries"],
 		["build-lambda-artifacts", "lambdas"],
+		["apply-platform-stacks", "matrix"],
 		["migrate-db", "matrix"],
-		["deploy-services", "matrix"],
+		["deploy-early-services", "early"],
+		["deploy-services", "later"],
 	]) {
 		const members: unknown = JSON.parse(outputs[partition] ?? "null");
 		if (!Array.isArray(members))

@@ -1,0 +1,92 @@
+// The code execution host's collector: the service's only OTLP endpoint
+// (127.0.0.1:4317), forwarding to Grafana with the ingest-only token.
+// Adapted from infra/packages/resources/src/resources/ecs-telemetry.alloy,
+// without the ECS-only receivers.
+logging { level = "warn" }
+
+otelcol.receiver.otlp "applications" {
+  grpc { endpoint = "127.0.0.1:4317" }
+  http { endpoint = "127.0.0.1:4318" }
+  output {
+    traces = [otelcol.processor.batch.grafana.input]
+    metrics = [otelcol.processor.batch.grafana.input]
+    logs = [otelcol.processor.batch.grafana.input]
+  }
+}
+
+otelcol.processor.memory_limiter "grafana" {
+  check_interval = "1s"
+  limit = "384MiB"
+  spike_limit = "64MiB"
+  output {
+    logs = [otelcol.processor.transform.grafana.input]
+    traces = [otelcol.processor.transform.grafana.input]
+    metrics = [otelcol.processor.transform.grafana.input]
+  }
+}
+
+otelcol.processor.transform "grafana" {
+  error_mode = "ignore"
+  log_statements {
+    context = "log"
+    statements = [
+      `set(resource.attributes["service.name"], "` + sys.env("TELEMETRY_SERVICE") + `") where resource.attributes["service.name"] == nil`,
+      `set(resource.attributes["deployment.environment.name"], "` + sys.env("TELEMETRY_ENVIRONMENT") + `")`,
+      `set(resource.attributes["deployment.environment"], "` + sys.env("TELEMETRY_ENVIRONMENT") + `")`,
+    ]
+  }
+  trace_statements {
+    context = "resource"
+    statements = [
+      `set(attributes["deployment.environment.name"], "` + sys.env("TELEMETRY_ENVIRONMENT") + `")`,
+      `set(attributes["deployment.environment"], "` + sys.env("TELEMETRY_ENVIRONMENT") + `")`,
+    ]
+  }
+  metric_statements {
+    context = "resource"
+    statements = [
+      `set(attributes["service.name"], "` + sys.env("TELEMETRY_SERVICE") + `") where attributes["service.name"] == nil`,
+      `set(attributes["deployment.environment.name"], "` + sys.env("TELEMETRY_ENVIRONMENT") + `")`,
+      `set(attributes["deployment.environment"], "` + sys.env("TELEMETRY_ENVIRONMENT") + `")`,
+    ]
+  }
+  // Preserve series identity when the destination converts OTLP to Prometheus.
+  metric_statements {
+    context = "datapoint"
+    statements = [
+      `set(attributes["deployment.environment"], "` + sys.env("TELEMETRY_ENVIRONMENT") + `")`,
+      `set(attributes["container.id"], resource.attributes["container.id"]) where resource.attributes["container.id"] != nil`,
+      `set(attributes["container.name"], resource.attributes["container.name"]) where resource.attributes["container.name"] != nil`,
+    ]
+  }
+  output {
+    logs = [otelcol.exporter.otlphttp.grafana.input]
+    traces = [otelcol.exporter.otlphttp.grafana.input]
+    metrics = [otelcol.exporter.otlphttp.grafana.input]
+  }
+}
+
+otelcol.processor.batch "grafana" {
+  timeout = "5s"
+  send_batch_size = 256
+  send_batch_max_size = 512
+  output {
+    logs = [otelcol.processor.memory_limiter.grafana.input]
+    traces = [otelcol.processor.memory_limiter.grafana.input]
+    metrics = [otelcol.processor.memory_limiter.grafana.input]
+  }
+}
+
+otelcol.auth.bearer "grafana" {
+  token = sys.env("GRAFANA_OTLP_TOKEN")
+}
+
+otelcol.exporter.otlphttp "grafana" {
+  client {
+    endpoint = "https://otlp.macro-internal.com"
+    auth = otelcol.auth.bearer.grafana.handler
+    timeout = "5s"
+  }
+  sending_queue { queue_size = 128 }
+  retry_on_failure { max_elapsed_time = "60s" }
+}

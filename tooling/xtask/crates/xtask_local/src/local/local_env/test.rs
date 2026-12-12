@@ -350,6 +350,10 @@ fn emits_in_network_service_url_overrides() {
             "https://email-service:8448",
         ),
         (
+            "OVERRIDE_CODE_EXECUTION_SERVICE_RPC_URL",
+            "https://code-execution-service:8449",
+        ),
+        (
             "OVERRIDE_SCHEDULED_ACTION_SERVICE_URL",
             "http://agent-harness-service:8080/scheduled-action",
         ),
@@ -683,6 +687,10 @@ fn named_instance_separates_browser_and_container_aws_endpoints() {
         format!("{}/local-storage/doc-storage", env["FRONTEND_ORIGIN"])
     );
     assert_eq!(
+        env["OVERRIDE_DOCUMENT_CONTENT_PUBLIC_URL"],
+        env["DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_DISTRIBUTION_URL"]
+    );
+    assert_eq!(
         env["EMAIL_SERVICE_CLOUDFRONT_DISTRIBUTION_URL"],
         format!(
             "{}/local-storage/macro-email-attachments",
@@ -770,5 +778,70 @@ fn a_static_stack_presigns_files_for_this_machines_name() {
             "{}/local-storage",
             super::super::frontend::https_origin(&instance).unwrap()
         )
+    );
+}
+
+/// The code execution service refuses a run whose SDK hosts differ from the
+/// ones it computes (`code_execution_core::sdk_endpoints`, in its
+/// `EndpointGuard`), and the harness computes them the same way. In the
+/// local stack both read the shared env file, then their compose block's
+/// `environment`: every variable `SdkHost::url` reads must come out the same
+/// for both containers, or every local run is refused.
+#[test]
+fn the_code_execution_service_sees_the_harness_sdk_hosts() {
+    // What `code_execution_core::SdkHost::url` and `sdk_endpoints` read.
+    const SDK_HOST_VARIABLES: &[&str] = &[
+        "ENVIRONMENT",
+        "OVERRIDE_DOCUMENT_CONTENT_PUBLIC_URL",
+        "OVERRIDE_STATIC_FILE_PUBLIC_URL",
+        "OVERRIDE_AI_EDITING_WORKER_URL",
+        "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL",
+        "OVERRIDE_AUTH_SERVICE_URL",
+        "OVERRIDE_AGENT_HARNESS_SERVICE_URL",
+        "OVERRIDE_EMAIL_SERVICE_URL",
+        "OVERRIDE_CALENDAR_SERVICE_URL",
+        "OVERRIDE_DOCUMENT_COGNITION_SERVICE_URL",
+        "OVERRIDE_NOTIFICATION_SERVICE_URL",
+        "OVERRIDE_SCHEDULED_ACTION_SERVICE_URL",
+        "OVERRIDE_STATIC_FILE_SERVICE_URL",
+        "OVERRIDE_CONNECTION_GATEWAY_URL",
+        "OVERRIDE_CONTACTS_SERVICE_URL",
+        "OVERRIDE_UNFURL_SERVICE_URL",
+        "OVERRIDE_APP_SERVICE_URL",
+    ];
+    let compose: serde_yaml::Value = serde_yaml::from_str(
+        &std::fs::read_to_string(crate::local::repo_root().join("docker/docker-compose.yml"))
+            .expect("compose file"),
+    )
+    .expect("compose yaml");
+    let block = |name: &str| -> BTreeMap<String, String> {
+        compose["services"][name]["environment"]
+            .as_sequence()
+            .map(|entries| {
+                entries
+                    .iter()
+                    .filter_map(|entry| entry.as_str())
+                    .filter_map(|entry| entry.split_once('='))
+                    .map(|(key, value)| (key.to_owned(), value.to_owned()))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let shared = local_env();
+    let seen = |name: &str| {
+        let mut env = shared.clone();
+        env.extend(block(name));
+        SDK_HOST_VARIABLES
+            .iter()
+            .map(|key| (*key, env.get(*key).cloned()))
+            .collect::<Vec<_>>()
+    };
+    assert!(
+        compose["services"]["code-execution-service"].is_mapping(),
+        "the compose file has the code execution service"
+    );
+    assert_eq!(
+        seen("code-execution-service"),
+        seen("agent_harness_service")
     );
 }

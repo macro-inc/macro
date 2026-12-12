@@ -1,0 +1,8 @@
+config:
+  aws-native:region: us-east-1
+  aws:region: us-east-1
+  # Amazon Linux 2023 (al2023-ami-2023.12.20261209.0-kernel-6.12-x86_64),
+  # pinned: bump by hand (README "Updating the AMI"); each bump rolls the hosts.
+  code-execution-service:amiId: ami-076d87b8404abe468
+  code-execution-service:instanceType: c7i.2xlarge
+  code-execution-service:desired: "2"

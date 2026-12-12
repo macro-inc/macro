@@ -120,16 +120,19 @@ pub async fn checked_task(
         .is_some_and(|stored| {
             stored.sdk.as_ref() == Some(&version) && stored.check_files() == program.check_files()
         });
+    let mut version = version;
     if !unchanged {
-        let failing = code
-            .check_program(&program)
+        let checked = code
+            .check_program_versioned(&program)
             .await
             .map_err(|unavailable| CodeCheckError::Unavailable(unavailable.0))?;
-        if !failing.is_empty() {
+        if !checked.failing.is_empty() {
             return Err(CodeCheckError::DoesNotCheck {
-                steps: failing.into_iter().map(bounded_step).collect(),
+                steps: checked.failing.into_iter().map(bounded_step).collect(),
             });
         }
+        // Stamped with what the check ran against.
+        version = checked.sdk;
     }
     fields.insert("sdk".into(), Value::String(version.into()));
     Ok(checked)

@@ -92,10 +92,10 @@ fn email_and_document_storage_deploy_in_the_shared_matrix() {
         .keys()
         .filter(|job| job.starts_with("deploy-"))
         .collect();
-    assert_eq!(deploy_jobs, ["deploy-services"]);
+    assert_eq!(deploy_jobs, ["deploy-early-services", "deploy-services"]);
     assert_eq!(
         jobs["deploy-services"]["strategy"]["matrix"]["service"],
-        "${{ fromJSON(needs.setup.outputs.matrix) }}"
+        "${{ fromJSON(needs.setup.outputs.later) }}"
     );
     assert!(
         jobs["deploy-services"]["needs"]
@@ -106,6 +106,7 @@ fn email_and_document_storage_deploy_in_the_shared_matrix() {
     let condition = jobs["deploy-services"]["if"].as_str().unwrap();
     for clause in [
         "needs.migrate-db.result == 'success'",
+        "needs.apply-platform-stacks.result == 'success'",
         "!cancelled()",
         "!contains(needs.*.result, 'failure')",
         "!contains(needs.*.result, 'cancelled')",
@@ -200,4 +201,109 @@ fn the_watchdog_cancels_only_a_migration_no_runner_takes() {
         String::from_utf8_lossy(&output.stdout),
         String::from_utf8_lossy(&output.stderr)
     );
+}
+
+/// Runs the matrix step on `services` and returns its outputs by name.
+fn matrices(services: serde_json::Value) -> Result<BTreeMap<String, Vec<String>>, String> {
+    let dir = tempfile::tempdir().unwrap();
+    std::fs::create_dir(dir.path().join(".github")).unwrap();
+    std::fs::write(
+        dir.path().join(".github/services-config.json"),
+        serde_json::json!({ "services": services }).to_string(),
+    )
+    .unwrap();
+    let output_path = dir.path().join("output");
+    std::fs::write(&output_path, "").unwrap();
+    let output = std::process::Command::new("bash")
+        .args(["-euo", "pipefail", "-c", &set_matrix().value.run.unwrap()])
+        .current_dir(dir.path())
+        .env("GITHUB_OUTPUT", &output_path)
+        .output()
+        .unwrap();
+    if !output.status.success() {
+        return Err(String::from_utf8_lossy(&output.stdout).into_owned());
+    }
+    Ok(std::fs::read_to_string(output_path)
+        .unwrap()
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(name, value)| {
+            let mut services: Vec<String> = serde_json::from_str(value).unwrap();
+            services.sort();
+            (name.to_owned(), services)
+        })
+        .collect())
+}
+
+use std::collections::BTreeMap;
+
+#[test]
+fn a_service_others_deploy_after_deploys_in_the_stage_before_them() {
+    let outputs = matrices(serde_json::json!({
+        "harness": {"deploy_after": ["sandbox"]},
+        "sandbox": {},
+        "unrelated": {}
+    }))
+    .unwrap();
+    assert_eq!(outputs["early"], ["sandbox"]);
+    assert_eq!(outputs["later"], ["harness", "unrelated"]);
+    assert_eq!(outputs["matrix"], ["harness", "sandbox", "unrelated"]);
+
+    let workflow = serde_json::to_value(deploy_all_services()).unwrap();
+    let jobs = workflow["jobs"].as_object().unwrap();
+    assert_eq!(
+        jobs["deploy-early-services"]["strategy"]["matrix"]["service"],
+        "${{ fromJSON(needs.setup.outputs.early) }}"
+    );
+    let later_needs = jobs["deploy-services"]["needs"].as_array().unwrap();
+    for job in [
+        "deploy-early-services",
+        "apply-platform-stacks",
+        "migrate-db",
+    ] {
+        assert!(
+            later_needs.contains(&serde_json::json!(job)),
+            "{later_needs:?}"
+        );
+    }
+    // A failed early stage fails the condition of the later one.
+    let condition = jobs["deploy-services"]["if"].as_str().unwrap();
+    assert!(
+        condition.contains("!contains(needs.*.result, 'failure')"),
+        "{condition}"
+    );
+    let early_needs = jobs["deploy-early-services"]["needs"].as_array().unwrap();
+    assert!(early_needs.contains(&serde_json::json!("apply-platform-stacks")));
+}
+
+#[test]
+fn deploying_after_a_service_that_is_not_deployed_is_refused() {
+    let refused = matrices(serde_json::json!({
+        "harness": {"deploy_after": ["sandbox"]},
+        "sandbox": {"deploy_enabled": false}
+    }))
+    .unwrap_err();
+    assert!(
+        refused.contains("harness deploys after sandbox"),
+        "{refused}"
+    );
+    let nested = matrices(serde_json::json!({
+        "harness": {"deploy_after": ["sandbox"]},
+        "sandbox": {"deploy_after": ["base"]},
+        "base": {}
+    }))
+    .unwrap_err();
+    assert!(nested.contains("sandbox deploys first"), "{nested}");
+}
+
+#[test]
+fn the_repository_deploys_the_code_execution_service_before_the_harness() {
+    let config: serde_json::Value = serde_json::from_str(
+        &std::fs::read_to_string(xtask_paths::repo_root().join(".github/services-config.json"))
+            .unwrap(),
+    )
+    .unwrap();
+    let outputs = matrices(config["services"].clone()).unwrap();
+    assert_eq!(outputs["early"], ["code-execution-service"]);
+    assert!(outputs["later"].contains(&"agent-harness-service".to_owned()));
 }

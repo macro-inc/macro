@@ -83,6 +83,7 @@ fn the_email_workers_run_as_the_email_service_and_other_containers_as_none() {
             Some(RpcService::SearchProcessing),
         ),
         ("slack_import_worker", Some(RpcService::SlackImportWorker)),
+        ("code-execution-service", Some(RpcService::CodeExecution)),
         ("contacts_service", None),
     ] {
         assert_eq!(RpcService::of_container(container), service, "{container}");

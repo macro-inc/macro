@@ -1,0 +1,58 @@
+[package]
+name = "code_execution_service"
+version = "0.1.0"
+edition = "2024"
+publish = false
+default-run = "code_execution_service"
+description = "Runs code-mode programs for the agent harness, each in a single-use bubblewrap sandbox."
+
+[lib]
+doctest = false
+
+[[bin]]
+name = "code_execution_service"
+path = "src/main.rs"
+test = false
+
+[[bin]]
+name = "code_sandbox_init"
+path = "src/bin/code_sandbox_init.rs"
+test = false
+
+[[bin]]
+name = "code_sandbox_spawner"
+path = "src/bin/code_sandbox_spawner.rs"
+test = false
+
+[[bin]]
+name = "code_execution_service_doppler_config"
+path = "src/doppler_config.rs"
+test = false
+
+[dependencies]
+async-trait = { workspace = true }
+axum = { workspace = true }
+code_execution_core = { workspace = true }
+code_execution_environment_core = { workspace = true }
+code_execution_outbound = { workspace = true }
+code_execution_rpc = { workspace = true }
+code_execution_sandbox = { workspace = true }
+doppler-config = { workspace = true }
+futures = { workspace = true }
+macro_config = { workspace = true }
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
+macro_rpc = { workspace = true }
+uuid = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread", "signal", "time"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
+
+[dev-dependencies]
+libc = { workspace = true }
+code_execution_outbound = { workspace = true, features = ["test-suite"] }
+code_execution_environment_core = { workspace = true, features = ["test-support"] }

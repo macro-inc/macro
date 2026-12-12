@@ -1,0 +1,3 @@
+name: code-execution-service
+runtime: nodejs
+description: Hosts that run code-mode programs in bubblewrap sandboxes, for the agent harness

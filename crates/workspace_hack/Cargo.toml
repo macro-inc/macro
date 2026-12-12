@@ -159,7 +159,6 @@ sha2 = { version = "0.10.9", features = ["oid"] }
 simd-adler32 = { version = "0.3.9" }
 slab = { version = "0.4.12" }
 smallvec = { version = "1.15.1", default-features = false, features = ["const_new", "serde", "write"] }
-socket2 = { version = "0.6.3", default-features = false, features = ["all"] }
 specta = { version = "2.0.0-rc.25", features = ["chrono", "derive", "uuid"] }
 spin = { version = "0.9.9", default-features = false, features = ["once", "spin_mutex"] }
 sqlx-core = { version = "0.8.6", features = ["_rt-tokio", "_tls-rustls-ring-webpki", "any", "chrono", "json", "migrate", "offline", "uuid"] }
@@ -347,7 +346,6 @@ sha2 = { version = "0.10.9", features = ["oid"] }
 simd-adler32 = { version = "0.3.9" }
 slab = { version = "0.4.12" }
 smallvec = { version = "1.15.1", default-features = false, features = ["const_new", "serde", "write"] }
-socket2 = { version = "0.6.3", default-features = false, features = ["all"] }
 specta = { version = "2.0.0-rc.25", features = ["chrono", "derive", "uuid"] }
 specta-macros = { version = "2.0.0-rc.25", features = ["serde"] }
 spin = { version = "0.9.9", default-features = false, features = ["once", "spin_mutex"] }
@@ -398,7 +396,7 @@ mio = { version = "1.2.0", features = ["net", "os-ext"] }
 nix = { version = "0.31.3", features = ["feature", "ioctl", "mman", "socket"] }
 openssl-sys = { version = "0.9.118", default-features = false, features = ["vendored"] }
 petgraph = { version = "0.8.3", default-features = false, features = ["std"] }
-rustix = { version = "1.1.6", features = ["net", "pipe", "stdio", "system", "time"] }
+rustix = { version = "1.1.6", features = ["net", "pipe", "stdio", "system", "thread", "time"] }
 signal-hook-mio = { version = "0.2.5", default-features = false, features = ["support-v0_8", "support-v1_0"] }
 smallvec = { version = "1.15.1", default-features = false, features = ["union"] }
 spin = { version = "0.9.9" }
@@ -416,7 +414,7 @@ mio = { version = "1.2.0", features = ["net", "os-ext"] }
 nix = { version = "0.31.3", features = ["feature", "ioctl", "mman", "socket"] }
 openssl-sys = { version = "0.9.118", default-features = false, features = ["vendored"] }
 petgraph = { version = "0.8.3", default-features = false, features = ["std"] }
-rustix = { version = "1.1.6", features = ["net", "pipe", "stdio", "system", "time"] }
+rustix = { version = "1.1.6", features = ["net", "pipe", "stdio", "system", "thread", "time"] }
 signal-hook-mio = { version = "0.2.5", default-features = false, features = ["support-v0_8", "support-v1_0"] }
 smallvec = { version = "1.15.1", default-features = false, features = ["union"] }
 spin = { version = "0.9.9" }

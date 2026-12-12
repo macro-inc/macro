@@ -1,23 +1,3 @@
-use tokio_util::sync::CancellationToken;
-
-/// Answers every run with what it would have run, so a check is all that
-/// stands between an example and success.
-struct Accepts;
-
-#[async_trait::async_trait]
-impl code_execution_core::CodeRunner for Accepts {
-    async fn run(
-        &self,
-        _job: code_execution_core::ExecutionJob,
-        _events: &mut code_execution_core::EventSink,
-        _cancellation: CancellationToken,
-    ) -> code_execution_core::Outcome {
-        code_execution_core::Outcome::Succeeded {
-            value: serde_json::Value::Null,
-        }
-    }
-}
-
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
 async fn every_documented_example_type_checks() {
@@ -32,21 +12,16 @@ async fn every_documented_example_type_checks() {
         .await
         .unwrap();
     assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
-    let checker = code_execution_outbound::deno::check::DenoChecker::new(
+    // Real checks; every run succeeds without starting a process, so a
+    // check is all that stands between an example and success.
+    let environment = code_execution_outbound::deno::testing::ChecksOnly::new(
         String::from_utf8(binary.stdout).unwrap().trim().into(),
         root.path().to_owned(),
-        2,
-        8,
-        64 * 1024,
     )
     .await
     .unwrap();
-    let service = ExecutionService::new(
-        std::sync::Arc::new(Accepts),
-        std::sync::Arc::new(checker),
-        Limits::default(),
-    )
-    .unwrap();
+    let service =
+        ExecutionService::new(std::sync::Arc::new(environment), Limits::default()).unwrap();
     // The guide topics, the compose-routines skill and the SDK's own entity
     // guides, as models read them.
     let guides: Vec<String> = [

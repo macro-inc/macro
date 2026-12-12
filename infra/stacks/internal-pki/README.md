@@ -9,38 +9,40 @@ key, and CA bundle via the existing Doppler sync.
 
 ## Rollout
 
-0. Use the repository’s Pulumi backend. Initialize each stack with
-   `pulumi stack init <stack>` on its first rollout. Install the dependencies
-   with Bun and use Node.js for Pulumi. Set `signingPrincipalArn` to the
-   authorized IAM role or user that will run this stack with
-   `pulumi config set signingPrincipalArn <iam-arn> --stack <stack>`. Commit
-   the resulting `Pulumi.<stack>.yaml` before the first apply. The stack
-   requires this value per environment. Use the same AWS credentials
-   for Pulumi and the Node SDK. The principal needs permission to manage
-   the key and its policy and write the Doppler values. The key policy grants
-   it `kms:GetPublicKey` and signing with `ECDSA_SHA_256`.
-   [OpenBao deployment principal](../openbao/account.ts).
-   [Pulumi TypeScript runtime guide](https://www.pulumi.com/docs/iac/languages-sdks/javascript/).
-1. Run `pulumi up --stack dev` or `pulumi up --stack prod` from this
-   directory, then wait for Doppler to sync the values to AWS Secrets
-   Manager. This manual apply must reach an environment before the
-   automatic deploy of any image that reads `INTERNAL_RPC_*` does: in dev,
-   before that change merges (Deploy on Push applies it); in prod, before
-   the release that carries it. Such a service fails startup without them.
-2. The authentication stack applies automatically in dev on merge through
-   Deploy on Push and in prod at the next release. It provisions the
-   internal NLB, its TCP target group and listener on 8445, the NLB security
-   group and its rules, ingress on the auth task security group, and the
-   private Route53 zone and alias record, and registers the authentication
-   service tasks directly in the RPC target group.
-3. From `infra/stacks/monitoring`, manually apply `pulumi up --stack prod`
-   once for the organization-wide monitoring stack.
+Every deploy applies this stack for its environment before any service
+(`deploy_all_services.yml`, "Apply platform stacks", after
+`doppler-projects`), so a new service identity in `doppler-projects.ts` gets
+its leaf, written to its Doppler config, on the first deploy that carries it:
+dev on merge, prod at the next release. The step refuses a plan that would
+delete or replace a resource.
+
+- `signingPrincipalArns` (per stack, in `Pulumi.<stack>.yaml`) lists who
+  may sign with the CA key: the operators who run the stack by hand and the
+  deploy's principal. The key policy grants them `kms:GetPublicKey` and
+  signing with `ECDSA_SHA_256`. Signing retries for a few minutes while a
+  policy change that just granted it propagates. CI's Pulumi token can
+  already read every leaf key from this stack's state, so CI signing adds no
+  access it lacked.
+- `doppler:dopplerToken` (secret, per stack) writes the Doppler values; it is
+  the `doppler-projects` stack's token.
+- By hand: `pulumi up --stack <stack>` from this directory, with Node.js for
+  Pulumi and the same AWS credentials for Pulumi and the Node SDK, as one of
+  the signing principals.
+  [Pulumi TypeScript runtime guide](https://www.pulumi.com/docs/iac/languages-sdks/javascript/).
+- The authentication stack applies automatically in dev on merge through
+  Deploy on Push and in prod at the next release. It provisions the
+  internal NLB, its TCP target group and listener on 8445, the NLB security
+  group and its rules, ingress on the auth task security group, and the
+  private Route53 zone and alias record, and registers the authentication
+  service tasks directly in the RPC target group.
+- From `infra/stacks/monitoring`, apply `pulumi up --stack prod` once for the
+  organization-wide monitoring stack.
 
 ## Renewal
 
-Run `pulumi up --stack <stack>` here during the last 60 days of a leaf's
-validity. Wait for secret sync, then roll the affected workloads so their
-tasks read the new credentials. Check that the reported time to expiry
+A deploy renews a leaf in the last 60 days of its validity (or run
+`pulumi up --stack <stack>` here). Wait for secret sync, then roll the
+affected workloads so their tasks read the new credentials. Check that the reported time to expiry
 increases and that newly started tasks can connect. Run this maintenance
 before the 30-day paging threshold. CI also checks credentials for callers
 that have yet to emit the expiry gauge.

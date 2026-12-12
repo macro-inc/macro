@@ -14,6 +14,18 @@ type InternalRpcLoadBalancerArgs = {
    * for services whose ECS `stopTimeout` exceeds `INTERNAL_RPC_STOP_TIMEOUT_SECONDS`.
    */
   deregistrationDelaySeconds?: number;
+  /**
+   * How targets register: `'ip'` (the default) for Fargate tasks, `'instance'`
+   * for an EC2 Auto Scaling group attached through `targetGroupArns`.
+   */
+  targetType?: 'ip' | 'instance';
+  /**
+   * The target group's health check. Defaults to a TCP connect on the traffic
+   * port; a service with an HTTP health endpoint on another port passes it
+   * here, and must also admit the load balancer's security group on that port
+   * (`securityGroupId`).
+   */
+  healthCheck?: aws.types.input.lb.TargetGroupHealthCheck;
   tags: Record<string, string>;
 };
 
@@ -31,6 +43,10 @@ const DEREGISTRATION_DELAY_SECONDS = INTERNAL_RPC_STOP_TIMEOUT_SECONDS + 10;
 export class InternalRpcLoadBalancer extends pulumi.ComponentResource {
   readonly targetGroup: aws.lb.TargetGroup;
   readonly listener: aws.lb.Listener;
+  /** The load balancer's own security group, for extra target ingress rules. */
+  readonly securityGroupId: pulumi.Output<string>;
+  /** For CloudWatch dimensions (`AWS/NetworkELB`). */
+  readonly loadBalancerArnSuffix: pulumi.Output<string>;
 
   constructor(
     name: string,
@@ -47,6 +63,7 @@ export class InternalRpcLoadBalancer extends pulumi.ComponentResource {
       { vpcId, description: 'Internal RPC load balancer', tags },
       parent
     );
+    this.securityGroupId = securityGroup.id;
     for (const [caller, callerSgId] of Object.entries(
       args.callerSecurityGroups
     )) {
@@ -94,14 +111,18 @@ export class InternalRpcLoadBalancer extends pulumi.ComponentResource {
       },
       parent
     );
+    this.loadBalancerArnSuffix = loadBalancer.arnSuffix;
     this.targetGroup = new aws.lb.TargetGroup(
       `${name}-targets`,
       {
         vpcId,
-        targetType: 'ip',
+        targetType: args.targetType ?? 'ip',
         port,
         protocol: 'TCP',
-        healthCheck: { protocol: 'TCP', port: 'traffic-port' },
+        healthCheck: args.healthCheck ?? {
+          protocol: 'TCP',
+          port: 'traffic-port',
+        },
         deregistrationDelay:
           args.deregistrationDelaySeconds ?? DEREGISTRATION_DELAY_SECONDS,
         tags,

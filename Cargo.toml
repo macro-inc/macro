@@ -70,6 +70,10 @@ members = [
   "crates/ai/code_mode/agent_permissions/outbound",
   "crates/ai/code_mode/code_execution/core",
   "crates/ai/code_mode/code_execution/outbound",
+  "crates/ai/code_mode/code_execution_environment/core",
+  "crates/ai/code_mode/code_execution_environment/outbound",
+  "crates/ai/code_mode/code_execution_rpc",
+  "crates/ai/code_mode/code_execution_sandbox",
   "crates/ai/code_mode/code_mode_assets",
   "crates/ai/code_mode/sdk_catalog",
   "crates/ai/code_mode/skills/core",
@@ -601,6 +605,7 @@ members = [
   "services/authentication_service",
   "services/calendar_service",
   "services/call_recording_preview_service",
+  "services/code_execution_service",
   "services/connection_gateway_service",
   "services/contacts_service",
   "services/convert_service",
@@ -785,9 +790,12 @@ jsonwebtoken = { git = "https://github.com/whutchinson98/jsonwebtoken", features
   "rust_crypto",
 ] }
 lambda_runtime = "0.13.0"
+landlock = "0.4"
 lazy-regex = "3.6.1"
 lazy_static = "1.5.0"
 libc = "0.2"
+# Linux only: compiles the code-execution sandbox's seccomp filter (links the system libseccomp).
+libseccomp = "0.4"
 memchr = "2"
 # Signal's curve25519 keys and XEdDSA; see crates/comms/whatsapp/whatsmeow_signal/AGENTS.md.
 libsignal-core = { git = "https://github.com/signalapp/libsignal", tag = "v0.105.2" }
@@ -1178,7 +1186,11 @@ chat_id = { path = "crates/types/ids/chat_id" }
 chat_message = { path = "crates/types/models/chat_message" }
 claude_fold = { path = "crates/ai/folds/claude_fold" }
 code_execution_core = { path = "crates/ai/code_mode/code_execution/core" }
+code_execution_environment_core = { path = "crates/ai/code_mode/code_execution_environment/core" }
+code_execution_environment_outbound = { path = "crates/ai/code_mode/code_execution_environment/outbound" }
 code_execution_outbound = { path = "crates/ai/code_mode/code_execution/outbound" }
+code_execution_rpc = { path = "crates/ai/code_mode/code_execution_rpc" }
+code_execution_sandbox = { path = "crates/ai/code_mode/code_execution_sandbox" }
 code_mode_assets = { path = "crates/ai/code_mode/code_mode_assets" }
 codex_cloud_agents_core = { path = "crates/ai/cloud_agents/codex_cloud_agents/core", default-features = false }
 codex_cloud_agents_inbound = { path = "crates/ai/cloud_agents/codex_cloud_agents/inbound", default-features = false }

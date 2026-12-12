@@ -11,19 +11,11 @@ async fn setup_with(
     policy: Option<ModuleEgressPolicy>,
 ) -> (tempfile::TempDir, ExecutionService) {
     let root = tempfile::tempdir().unwrap();
-    let binary = Command::new("which").arg("deno").output().await.unwrap();
-    assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
-    let binary = PathBuf::from(String::from_utf8(binary.stdout).unwrap().trim());
-    let mut runner = DenoRunner::new(binary, root.path().to_owned(), 128)
-        .await
-        .unwrap();
+    let mut environment = environment(root.path()).await;
     if let Some(policy) = policy {
-        runner = runner.with_module_egress(policy);
+        environment = environment.with_module_egress(policy);
     }
-    (
-        root,
-        ExecutionService::new(Arc::new(runner), Arc::new(Unchecked), limits).unwrap(),
-    )
+    (root, unchecked_service(environment, limits))
 }
 
 async fn run_with_module(
@@ -410,10 +402,12 @@ export async function main({{ module }}) {{
     let value = succeeded(outcome);
     let results = value["data"].as_array().unwrap();
     for (index, result) in results.iter().enumerate() {
-        let expected = if index < 2 {
-            "reaches only the public internet"
-        } else {
-            "must name the host"
+        // The private name's stand-in listens on a port of its own, which
+        // public-only egress refuses before it resolves the name.
+        let expected = match index {
+            0 => "only on ports 80 and 443",
+            1 => "reaches only the public internet",
+            _ => "must name the host",
         };
         assert!(result.as_str().unwrap().contains(expected), "{result}");
     }
@@ -547,11 +541,16 @@ async fn a_module_stops_with_the_run() {
     let (_, outcome) =
         run_with_module(&service, source, spinning, RunEnvironment::default(), 1500).await;
     assert!(matches!(outcome, Outcome::TimedOut), "{outcome:?}");
-    let left: Vec<_> = std::fs::read_dir(root.path())
+    let mut left: Vec<_> = std::fs::read_dir(root.path())
         .unwrap()
         .map(|entry| entry.unwrap().file_name())
         .collect();
-    assert_eq!(left, ["npm"], "only the shared npm cache stays");
+    left.sort();
+    assert_eq!(
+        left,
+        ["npm", "types"],
+        "only the shared npm cache and the check declarations stay"
+    );
 
     let broken = "export function f( {";
     let source = r#"
@@ -620,12 +619,12 @@ export async function main({ module }) {
 }
 
 /// Starting the module takes nothing from the program: it still reaches its
-/// SDK host, directly or through a proxied run's forwarder, with the mark.
+/// SDK host through the run's forwarder, with the mark.
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
 async fn a_program_with_a_module_still_reaches_its_sdk_host() {
     let (_root, service) = setup_with(Limits::default(), None).await;
-    for egress in [Egress::Direct, Egress::Proxied] {
+    {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let host = format!("http://{}", listener.local_addr().unwrap());
         let server = tokio::spawn(async move {
@@ -648,14 +647,12 @@ export async function main({ hosts, module }) {
                 hosts: BTreeMap::from([("cognition".into(), host.clone())]),
                 ..SdkEndpoints::default()
             },
-            egress,
             ..RunEnvironment::default()
         };
         let (_, outcome) = run_with_module(&service, source, module, environment, 20_000).await;
         assert_eq!(
             succeeded(outcome)["data"],
             serde_json::json!({"shout": "HI", "body": {"from": "sdk host"}}),
-            "{egress:?}"
         );
         let request = server.await.unwrap().to_ascii_lowercase();
         assert!(request.starts_with("get /reached "), "{request}");
@@ -766,15 +763,9 @@ async fn a_modules_memory_is_limited() {
 #[ignore = "requires pinned Deno runtime"]
 async fn without_a_module_egress_policy_only_module_runs_are_refused() {
     let root = tempfile::tempdir().unwrap();
-    let binary = Command::new("which").arg("deno").output().await.unwrap();
-    assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
-    let binary = PathBuf::from(String::from_utf8(binary.stdout).unwrap().trim());
-    let mut runner = DenoRunner::new(binary, root.path().to_owned(), 128)
-        .await
-        .unwrap();
-    runner.module_egress = None;
-    let service =
-        ExecutionService::new(Arc::new(runner), Arc::new(Unchecked), Limits::default()).unwrap();
+    let mut environment = environment(root.path()).await;
+    environment.module_egress = None;
+    let service = unchecked_service(environment, Limits::default());
     let source = "export async function main({ module }) { return { data: await module.one() }; }";
     let (_, outcome) = run_with_module(
         &service,

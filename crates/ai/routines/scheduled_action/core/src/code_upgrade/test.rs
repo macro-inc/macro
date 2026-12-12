@@ -27,6 +27,9 @@ struct Code {
     dry_run_error_holds_nul: bool,
     dry_runs: Mutex<Vec<(Value, bool, Option<RoutineUsage>)>>,
     rewrites: Mutex<Vec<Rewrite>>,
+    /// The version checks report running against, when not [`CURRENT`]:
+    /// a checker elsewhere, on another SDK than `sdk()` said.
+    checked_against: Option<&'static str>,
 }
 
 impl RoutineCode for Code {
@@ -64,6 +67,21 @@ impl RoutineCode for Code {
                 ],
             })
             .collect())
+    }
+
+    async fn check_program_versioned(
+        &self,
+        program: &RoutineProgram,
+    ) -> std::result::Result<crate::ports::ProgramCheck, CodeUnavailable> {
+        Ok(crate::ports::ProgramCheck {
+            sdk: self
+                .checked_against
+                .unwrap_or(CURRENT)
+                .to_owned()
+                .try_into()
+                .unwrap(),
+            failing: self.check_program(program).await?,
+        })
     }
 
     async fn owner_time_zone(&self, _: &MacroUserIdStr<'static>) -> Option<String> {
@@ -274,6 +292,27 @@ async fn code_that_still_checks_only_records_the_new_sdk() {
         [Recorded::Checked(CURRENT.into())]
     );
     assert!(code.rewrites.lock().unwrap().is_empty());
+}
+
+/// Checks may run elsewhere, against another SDK than `sdk()` read before
+/// them (a separate service mid-deploy): the code is stamped with the
+/// version it was really checked against, so it is checked again once that
+/// version is gone.
+#[tokio::test]
+async fn code_that_checks_is_stamped_with_the_version_the_check_ran_against() {
+    let code = Code {
+        checked_against: Some("0.2.5+service"),
+        ..Code::default()
+    };
+    let upgrades = Upgrades::default();
+    let program = upgrade(&code, &upgrades, &routine("tasks.add", Some("0.2.0+old")))
+        .await
+        .unwrap();
+    assert_eq!(program.sdk.unwrap().as_str(), "0.2.5+service");
+    assert_eq!(
+        *upgrades.recorded.lock().unwrap(),
+        [Recorded::Checked("0.2.5+service".into())]
+    );
 }
 
 #[tokio::test]

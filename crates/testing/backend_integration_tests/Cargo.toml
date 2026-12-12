@@ -47,7 +47,7 @@ channels_core = { workspace = true }
 channels_outbound = { workspace = true }
 chrono = { workspace = true, features = ["serde"] }
 code_execution_core = { workspace = true }
-code_execution_outbound = { workspace = true }
+code_execution_outbound = { workspace = true, features = ["test-support"] }
 cognition_core = { workspace = true }
 crm_core = { workspace = true }
 crm_inbound = { workspace = true, features = ["call_link"] }

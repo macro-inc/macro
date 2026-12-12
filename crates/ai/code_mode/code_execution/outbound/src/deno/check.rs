@@ -1,13 +1,16 @@
 //! Type-check TypeScript programs with `deno check` against the SDK's
-//! generated declarations, without running them.
+//! generated declarations, without running them, in a process a
+//! [`Launcher`](super::launch::Launcher) starts for [`Profile::Check`].
 
-use async_trait::async_trait;
-use code_execution_core::*;
+use super::launch::{CHECK_CONFIG, IMPORT_MAP, Launcher, Layout, Profile, RunFile};
+use super::{DenoEnvironment, read_bounded};
+use code_execution_environment_core::{
+    CheckError, CheckReport, CheckRequest, Diagnostic, Priority, SourceFile,
+};
 use serde::Deserialize;
-use std::{collections::BTreeMap, path::PathBuf, process::Stdio, sync::Arc, time::Duration};
-use tokio::{process::Command, sync::Semaphore};
+use std::{collections::BTreeMap, path::Path, time::Duration};
 
-/// Longest a check may take, including waiting for a slot.
+/// Longest a check may take, its launch included.
 const CHECK_TIMEOUT: Duration = Duration::from_secs(30);
 /// Where Handlebars' declarations go under the declarations root: its own
 /// (a global script) and a module importing `handlebars` resolves to.
@@ -15,8 +18,14 @@ const HANDLEBARS_TYPES: &str = "handlebars/types.d.ts";
 const HANDLEBARS_MODULE: &str = "handlebars/index.d.ts";
 const HANDLEBARS_MODULE_SOURCE: &str =
     "/// <reference path=\"./types.d.ts\" />\nexport default Handlebars;\n";
+/// The SDK's root declaration, under the declarations root.
+const SDK_MODULE: &str = "src/macro.d.ts";
 /// Modules one check takes.
 const MAX_FILES: usize = 40;
+/// Largest file a check takes: the largest program an executor admits.
+const MAX_SOURCE_BYTES: usize = 1024 * 1024;
+/// Output a check may write before it is cut short.
+const MAX_OUTPUT_BYTES: usize = 4 * 1024 * 1024;
 /// The checker's configuration. It skips checking declaration files: the
 /// SDK's are generated from code that is checked where it is built, and
 /// checking them again took about 40% of every check. Whether they still
@@ -25,72 +34,6 @@ const CONFIG: &str = r#"{"compilerOptions":{"skipLibCheck":true}}"#;
 /// The host's declarations, written as a module rather than a `.d.ts` so
 /// they are still checked. Not a name a program's file can take.
 const DECLARATIONS: &str = "context.global.ts";
-/// Nothing a check reads comes from outside the files it is given.
-const OFFLINE: [&str; 4] = [
-    "--no-lock",
-    "--no-remote",
-    "--no-npm",
-    "--unstable-sloppy-imports",
-];
-
-/// Checks with the pinned Deno against declarations written once at startup.
-pub struct DenoChecker {
-    binary: PathBuf,
-    root: PathBuf,
-    types: PathBuf,
-    config: PathBuf,
-    fingerprint: String,
-    /// Checks running or waiting for a slot; one more is refused as busy.
-    admitted: Arc<Semaphore>,
-    slots: Arc<Semaphore>,
-    /// Fixed per-slot check directories (`slot-0`, `slot-1`, ...) reused across
-    /// checks so Deno's `DENO_DIR` type-check cache stays hot across the SDK's
-    /// `.d.ts` files instead of busting on a random tempdir per call. Every
-    /// slot is wiped clean before and after each check so zero user source ever
-    /// persists across runs.
-    slot_dirs: Arc<std::sync::Mutex<Vec<PathBuf>>>,
-    max_source_bytes: usize,
-}
-
-/// Exclusive lease on one fixed slot directory; wipes all files on drop and
-/// returns the slot to the pool.
-struct SlotDirGuard {
-    path: PathBuf,
-    pool: Arc<std::sync::Mutex<Vec<PathBuf>>>,
-}
-
-impl SlotDirGuard {
-    fn path(&self) -> &std::path::Path {
-        &self.path
-    }
-}
-
-impl Drop for SlotDirGuard {
-    fn drop(&mut self) {
-        let path = std::mem::take(&mut self.path);
-        if !path.as_os_str().is_empty() {
-            let _ = clean_slot_dir(&path);
-            let mut pool = self
-                .pool
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            pool.push(path);
-        }
-    }
-}
-
-fn clean_slot_dir(dir: &std::path::Path) -> std::io::Result<()> {
-    for entry in std::fs::read_dir(dir)? {
-        let entry = entry?;
-        let path = entry.path();
-        if entry.file_type()?.is_dir() {
-            std::fs::remove_dir_all(&path)?;
-        } else {
-            std::fs::remove_file(&path)?;
-        }
-    }
-    Ok(())
-}
 
 #[derive(Deserialize)]
 struct SdkTypes {
@@ -101,252 +44,148 @@ struct SdkTypes {
     handlebars: String,
 }
 
-impl DenoChecker {
-    /// Validate the runtime and write the SDK declarations under `scratch`.
-    /// `concurrency` checks run at once; each is a type checker in its own
-    /// process. Up to `max_queued` more wait for a slot; past that a check
-    /// fails as busy at once.
-    #[tracing::instrument(skip_all, err)]
-    pub async fn new(
-        binary: PathBuf,
-        scratch: PathBuf,
-        concurrency: usize,
-        max_queued: usize,
-        max_source_bytes: usize,
-    ) -> Result<Self, rootcause::Report> {
-        let binary = super::pinned_deno(binary).await?;
-        tokio::fs::create_dir_all(&scratch).await?;
-        let root = tokio::fs::canonicalize(scratch).await?;
-        let sdk: SdkTypes = serde_json::from_str(code_mode_assets::SDK_TYPES)?;
-        let types = root.join("types");
-        if sdk
-            .files
-            .keys()
-            .any(|path| path == HANDLEBARS_TYPES || path == HANDLEBARS_MODULE)
-        {
-            return Err(rootcause::report!("SDK declarations overlap Handlebars'"));
-        }
-        let files = sdk
-            .files
-            .iter()
-            .map(|(path, text)| (path.as_str(), text.as_str()))
-            .chain([
-                (HANDLEBARS_TYPES, sdk.handlebars.as_str()),
-                (HANDLEBARS_MODULE, HANDLEBARS_MODULE_SOURCE),
-            ]);
-        for (path, text) in files {
-            let relative = std::path::Path::new(path);
-            if relative.is_absolute()
-                || relative
-                    .components()
-                    .any(|part| !matches!(part, std::path::Component::Normal(_)))
-            {
-                return Err(rootcause::report!("invalid SDK declaration path"));
-            }
-            let file = types.join(relative);
-            if let Some(parent) = file.parent() {
-                tokio::fs::create_dir_all(parent).await?;
-            }
-            tokio::fs::write(file, text).await?;
-        }
-        tokio::fs::create_dir_all(root.join("cache")).await?;
-        let slot_count = concurrency.max(1);
-        let mut slot_dirs = Vec::with_capacity(slot_count);
-        for index in 0..slot_count {
-            let dir = root.join(format!("slot-{index}"));
-            tokio::fs::create_dir_all(&dir).await?;
-            clean_slot_dir(&dir)?;
-            slot_dirs.push(dir);
-        }
-        let config = root.join("check.json");
-        tokio::fs::write(&config, CONFIG).await?;
-        Ok(Self {
-            binary,
-            root,
-            types,
-            config,
-            fingerprint: sdk.fingerprint,
-            admitted: Arc::new(Semaphore::new(slot_count + max_queued)),
-            slots: Arc::new(Semaphore::new(slot_count)),
-            slot_dirs: Arc::new(std::sync::Mutex::new(slot_dirs)),
-            max_source_bytes,
-        })
+/// Write the SDK and Handlebars declarations and the checker's
+/// configuration under `dir`; the SDK's fingerprint.
+pub(super) fn write_types(dir: &Path) -> Result<String, rootcause::Report> {
+    let sdk: SdkTypes = serde_json::from_str(code_mode_assets::SDK_TYPES)?;
+    if sdk
+        .files
+        .keys()
+        .any(|path| path == HANDLEBARS_TYPES || path == HANDLEBARS_MODULE)
+    {
+        return Err(rootcause::report!("SDK declarations overlap Handlebars'"));
     }
-
-    /// Pre-warm Deno's `DENO_DIR` type-check cache against the SDK declarations
-    /// so the very first `ExecuteCode` call hits the warm cache.
-    pub async fn warm_cache(&self) {
-        let warmup = [SourceFile {
-            name: "main.ts".to_owned(),
-            source: "import { Macro } from '@macro-inc/sdk';\nexport async function main({ macro }: { macro: Macro }) { return { data: Boolean(macro) }; }\n".to_owned(),
-        }];
-        match self.check_files(&warmup, "", ProgramImports::Sdk).await {
-            Ok(diagnostics) if diagnostics.is_empty() => {}
-            Ok(diagnostics) => {
-                tracing::warn!(
-                    diagnostics = diagnostics.len(),
-                    "Deno type-checker cache warmup produced diagnostics"
-                );
-            }
-            Err(error) => {
-                tracing::warn!(?error, "Deno type-checker cache warmup failed");
-            }
-        }
-    }
-
-    async fn run(
-        &self,
-        check: &std::path::Path,
-        files: &[SourceFile],
-        declarations: &str,
-        imports: ProgramImports,
-    ) -> Result<Vec<Diagnostic>, CheckError> {
-        clean_slot_dir(check).map_err(internal)?;
-        for file in files {
-            tokio::fs::write(check.join(&file.name), &file.source)
-                .await
-                .map_err(internal)?;
-        }
-        tokio::fs::write(check.join(DECLARATIONS), declarations)
-            .await
-            .map_err(internal)?;
-        let check_url = directory_url(check)?;
-        let types_url = directory_url(&self.types)?;
-        // Every file URL outside the check and the declarations resolves to
-        // a root that doesn't exist, so the checker can't read (and quote in
-        // a diagnostic) any other file, whatever the source imports or
-        // references.
-        let mut map = BTreeMap::from([
-            (
-                "@macro-inc/sdk".to_owned(),
-                format!("{types_url}src/macro.d.ts"),
-            ),
-            ("file:///".to_owned(), "file:///unavailable/".to_owned()),
-            (check_url.clone(), check_url.clone()),
-            (types_url.clone(), types_url.clone()),
+    let files = sdk
+        .files
+        .iter()
+        .map(|(path, text)| (path.as_str(), text.as_str()))
+        .chain([
+            (HANDLEBARS_TYPES, sdk.handlebars.as_str()),
+            (HANDLEBARS_MODULE, HANDLEBARS_MODULE_SOURCE),
+            (CHECK_CONFIG, CONFIG),
         ]);
-        match imports {
-            ProgramImports::Sdk => {}
-            ProgramImports::SdkAndHandlebars => {
-                map.insert(
-                    "handlebars".to_owned(),
-                    format!("{types_url}{HANDLEBARS_MODULE}"),
-                );
-            }
+    for (path, text) in files {
+        let relative = Path::new(path);
+        if relative.is_absolute()
+            || relative
+                .components()
+                .any(|part| !matches!(part, std::path::Component::Normal(_)))
+        {
+            return Err(rootcause::report!("invalid SDK declaration path"));
         }
-        let map = serde_json::json!({ "imports": map });
-        tokio::fs::write(check.join("imports.json"), map.to_string())
-            .await
-            .map_err(internal)?;
-        let mut config = std::ffi::OsString::from("--config=");
-        config.push(&self.config);
-        let output = Command::new(&self.binary)
-            .env_clear()
-            .env("DENO_DIR", self.root.join("cache"))
-            .env("HOME", check)
-            .env("TMPDIR", check)
-            .env("DENO_NO_UPDATE_CHECK", "1")
-            .env("NO_COLOR", "1")
-            .current_dir(check)
-            .args(["check", "--quiet"])
-            .arg(config)
-            .args(OFFLINE)
-            .arg("--import-map=imports.json")
-            .args(files.iter().map(|file| file.name.as_str()))
-            .arg(DECLARATIONS)
-            .stdin(Stdio::null())
-            .kill_on_drop(true)
-            .output()
-            .await
-            .map_err(internal)?;
-        if output.status.success() {
-            return Ok(Vec::new());
+        let file = dir.join(relative);
+        if let Some(parent) = file.parent() {
+            std::fs::create_dir_all(parent)?;
         }
-        let text = String::from_utf8_lossy(&output.stderr);
-        let diagnostics = diagnostics(&text, &check_url, &types_url);
-        if diagnostics.is_empty() {
-            tracing::warn!("type checker failed without diagnostics");
-            return Err(CheckError::Internal);
-        }
-        Ok(diagnostics)
+        std::fs::write(file, text)?;
     }
+    Ok(sdk.fingerprint)
 }
 
-#[async_trait]
-impl ProgramChecker for DenoChecker {
-    fn sdk_fingerprint(&self) -> &str {
-        &self.fingerprint
-    }
+/// A program file's name: lowercase letters, digits and `_`, ending in `.ts`.
+fn valid_name(name: &str) -> bool {
+    name.strip_suffix(".ts").is_some_and(|stem| {
+        !stem.is_empty()
+            && stem
+                .chars()
+                .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
+    })
+}
 
+fn validate(files: &[SourceFile]) -> Result<(), CheckError> {
+    if files.is_empty()
+        || files.len() > MAX_FILES
+        || files.iter().any(|file| {
+            !valid_name(&file.name)
+                || file.source.trim().is_empty()
+                || file.source.len() > MAX_SOURCE_BYTES
+        })
+    {
+        return Err(CheckError::InvalidSource);
+    }
+    Ok(())
+}
+
+/// The check's import map: `imports` resolved to the declarations, and every
+/// file URL outside the check and the declarations to a root that doesn't
+/// exist, so the checker can't read (and quote in a diagnostic) any other
+/// file, whatever the source imports or references.
+fn import_map(
+    imports: &std::collections::BTreeSet<String>,
+    check_url: &str,
+    types_url: &str,
+) -> Result<String, CheckError> {
+    let mut map = BTreeMap::from([
+        ("file:///".to_owned(), "file:///unavailable/".to_owned()),
+        (check_url.to_owned(), check_url.to_owned()),
+        (types_url.to_owned(), types_url.to_owned()),
+    ]);
+    for import in imports {
+        let target = match import.as_str() {
+            "@macro-inc/sdk" => SDK_MODULE,
+            "handlebars" => HANDLEBARS_MODULE,
+            _ => return Err(CheckError::InvalidSource),
+        };
+        map.insert(import.clone(), format!("{types_url}{target}"));
+    }
+    Ok(serde_json::json!({ "imports": map }).to_string())
+}
+
+impl<L: Launcher> DenoEnvironment<L> {
+    /// Type-check `request`'s files in a fresh check process.
     #[tracing::instrument(
         name = "code_execution.check",
         skip_all,
         fields(
-            files = files.len() as i64,
-            source_bytes = files.iter().map(|file| file.source.len()).sum::<usize>() as i64,
-            imports = ?imports,
+            files = request.files.len() as i64,
+            source_bytes = request.files.iter().map(|file| file.source.len()).sum::<usize>() as i64,
+            imports = ?request.imports,
             waited_ms = tracing::field::Empty,
-            check_ms = tracing::field::Empty,
             diagnostics = tracing::field::Empty,
             outcome = tracing::field::Empty,
         ),
         err
     )]
-    async fn check_files(
+    pub(super) async fn check_files(
         &self,
-        files: &[SourceFile],
-        declarations: &str,
-        imports: ProgramImports,
-    ) -> Result<Vec<Diagnostic>, CheckError> {
+        request: CheckRequest,
+    ) -> Result<CheckReport, CheckError> {
         let span = tracing::Span::current();
-        let valid_name = |name: &str| {
-            name.strip_suffix(".ts").is_some_and(|stem| {
-                !stem.is_empty()
-                    && stem
-                        .chars()
-                        .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_')
-            })
-        };
-        if files.is_empty()
-            || files.len() > MAX_FILES
-            || files.iter().any(|file| {
-                !valid_name(&file.name)
-                    || file.source.trim().is_empty()
-                    || file.source.len() > self.max_source_bytes
-            })
-        {
+        if let Err(error) = validate(&request.files) {
             span.record("outcome", "invalid");
-            return Err(CheckError::InvalidSource);
+            return Err(error);
         }
-        let Ok(_admitted) = self.admitted.try_acquire() else {
-            span.record("outcome", "busy");
-            return Err(CheckError::Busy);
-        };
         let queued = tokio::time::Instant::now();
         let checked = tokio::time::timeout(CHECK_TIMEOUT, async {
-            let _slot = self
-                .slots
-                .acquire()
+            let mut launched = self
+                .launcher
+                .launch(Profile::Check, Priority::Attended, None)
                 .await
-                .map_err(|_| CheckError::Internal)?;
+                .map_err(|error| match error {
+                    super::launch::LaunchError::Busy => CheckError::Busy,
+                    super::launch::LaunchError::Unavailable => CheckError::Unavailable,
+                    super::launch::LaunchError::Internal(report) => {
+                        tracing::error!(error = ?report, "could not launch a type check");
+                        CheckError::Internal
+                    }
+                })?;
             span.record("waited_ms", queued.elapsed().as_millis() as i64);
-            let slot_path = self
-                .slot_dirs
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .pop()
-                .ok_or(CheckError::Internal)?;
-            // Declared after `_slot` so `guard` drops first, wiping the slot
-            // and returning it to `slot_dirs` before the semaphore permit is
-            // released to the next waiter.
-            let guard = SlotDirGuard {
-                path: slot_path,
-                pool: Arc::clone(&self.slot_dirs),
-            };
-            let check_started = tokio::time::Instant::now();
-            let result = self.run(guard.path(), files, declarations, imports).await;
-            span.record("check_ms", check_started.elapsed().as_millis() as i64);
-            result
+            let checked = self.check_in(launched.as_mut(), request).await;
+            let report = launched.finish().await;
+            let (output, check_url, types_url) = checked?;
+            if report.usage.exit_code == Some(0) {
+                return Ok(Vec::new());
+            }
+            let diagnostics = diagnostics(&output, &check_url, &types_url);
+            if diagnostics.is_empty() {
+                tracing::warn!(
+                    process.exit_code = report.usage.exit_code,
+                    process.signal = report.usage.signal,
+                    "type checker failed without diagnostics"
+                );
+                return Err(CheckError::Internal);
+            }
+            Ok(diagnostics)
         })
         .await;
         let checked = match checked {
@@ -369,7 +208,58 @@ impl ProgramChecker for DenoChecker {
                 "rejected"
             },
         );
-        Ok(checked)
+        Ok(CheckReport {
+            diagnostics: checked,
+            fingerprint: self.fingerprint.clone(),
+        })
+    }
+
+    /// Start the check in `launched` and read what it wrote: its output and
+    /// the URLs of its files and declarations, which diagnostics drop.
+    async fn check_in(
+        &self,
+        launched: &mut dyn super::launch::Launched,
+        request: CheckRequest,
+    ) -> Result<(String, String, String), CheckError> {
+        let layout: Layout = launched.layout().clone();
+        let types = layout.types_dir.as_deref().ok_or(CheckError::Internal)?;
+        let check_url = directory_url(&layout.run_dir)?;
+        let types_url = directory_url(types)?;
+        let map = import_map(&request.imports, &check_url, &types_url)?;
+        let mut names: Vec<String> = request.files.iter().map(|file| file.name.clone()).collect();
+        names.push(DECLARATIONS.to_owned());
+        let mut files: Vec<RunFile> = request
+            .files
+            .into_iter()
+            .map(|file| RunFile {
+                name: file.name,
+                contents: file.source,
+            })
+            .collect();
+        files.push(RunFile {
+            name: DECLARATIONS.to_owned(),
+            contents: request.declarations,
+        });
+        files.push(RunFile {
+            name: IMPORT_MAP.to_owned(),
+            contents: map,
+        });
+        let io = launched
+            .start(files, Vec::new(), Some(names))
+            .await
+            .map_err(|error| {
+                tracing::error!(error = %error, "could not start a type check");
+                CheckError::Internal
+            })?;
+        let (stdout, stderr) = tokio::join!(
+            read_bounded(io.stdout, MAX_OUTPUT_BYTES),
+            read_bounded(io.stderr, MAX_OUTPUT_BYTES)
+        );
+        let mut output = stderr.map_err(|_| CheckError::Internal)?;
+        // Problems are on stderr; anything on stdout is kept for parsing too.
+        output.push_str("\n\n");
+        output.push_str(&stdout.map_err(|_| CheckError::Internal)?);
+        Ok((output, check_url, types_url))
     }
 }
 
@@ -408,14 +298,9 @@ fn located_in(message: &str) -> Option<String> {
     (file.ends_with(".ts") && !file.contains('/')).then(|| file.to_owned())
 }
 
-fn directory_url(path: &std::path::Path) -> Result<String, CheckError> {
+fn directory_url(path: &Path) -> Result<String, CheckError> {
     let url = url::Url::from_directory_path(path).map_err(|()| CheckError::Internal)?;
     Ok(url.to_string())
-}
-
-fn internal(_error: impl std::fmt::Display) -> CheckError {
-    // Host paths and source stay out of infrastructure diagnostics.
-    CheckError::Internal
 }
 
 #[cfg(test)]

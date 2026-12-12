@@ -1,8 +1,11 @@
 //! `Deploy All Services` — the shared cloud-storage deploy pipeline: warm the
 //! two shared dep closures onto sticky disks, fan a build matrix out per
 //! service (binaries via crane, lambdas via crane + cargo-zigbuild), hand the
-//! artifacts off through Namespace artifact storage, run DB migrations, then
-//! deploy every service via Pulumi. Called by `deploy_on_push`
+//! artifacts off through Namespace artifact storage, apply the platform
+//! stacks every service reads from (Doppler projects, internal RPC
+//! certificates), run DB migrations, then deploy every service via Pulumi:
+//! first the services others deploy after (`deploy_after` in
+//! `.github/services-config.json`), then the rest. Called by `deploy_on_push`
 //! (dev) and `release-production` (prod), and manually dispatchable.
 //! Generated into `deploy_all_services.yml` (replaces the hand-written
 //! `deploy-all-services.yml`).
@@ -17,7 +20,8 @@ use gh_workflow::{
 };
 
 use crate::workflows::actions::{
-    LocalDeployCloudStoragePulumi, LocalGetProjectName, LocalMigrateCloudStorageDb,
+    AwsActionsConfigureAwsCredentials, LocalDeployCloudStoragePulumi, LocalGetProjectName,
+    LocalMigrateCloudStorageDb, PulumiActions,
 };
 use crate::workflows::{runners, steps, vars};
 
@@ -27,6 +31,10 @@ mod test;
 pub(crate) struct SetupOutputs {
     /// Every enabled service, as a JSON array.
     pub services: JobOutput<Str>,
+    /// The enabled services another one deploys after, as a JSON array.
+    pub early_services: JobOutput<Str>,
+    /// The other enabled services, as a JSON array.
+    pub later_services: JobOutput<Str>,
     /// The enabled services that build binaries, as a JSON array.
     pub binary_services: JobOutput<Str>,
     /// The enabled services that build lambdas, as a JSON array.
@@ -38,6 +46,8 @@ pub(crate) const SETUP: JobHandle<SetupOutputs> = JobHandle::new(
     "setup",
     SetupOutputs {
         services: JobOutput::new("setup", "matrix"),
+        early_services: JobOutput::new("setup", "early"),
+        later_services: JobOutput::new("setup", "later"),
         binary_services: JobOutput::new("setup", "binaries"),
         lambda_services: JobOutput::new("setup", "lambdas"),
     },
@@ -46,6 +56,10 @@ pub(crate) const SETUP: JobHandle<SetupOutputs> = JobHandle::new(
 pub(crate) struct SetMatrixOutputs {
     /// Every enabled service, as a JSON array.
     pub services: StepOutput<Str>,
+    /// The enabled services another one deploys after, as a JSON array.
+    pub early_services: StepOutput<Str>,
+    /// The other enabled services, as a JSON array.
+    pub later_services: StepOutput<Str>,
     /// The enabled services that build binaries, as a JSON array.
     pub binary_services: StepOutput<Str>,
     /// The enabled services that build lambdas, as a JSON array.
@@ -57,6 +71,8 @@ pub(crate) const SET_MATRIX: StepHandle<SetMatrixOutputs> = StepHandle::new(
     "set-matrix",
     SetMatrixOutputs {
         services: StepOutput::new("set-matrix", "matrix"),
+        early_services: StepOutput::new("set-matrix", "early"),
+        later_services: StepOutput::new("set-matrix", "later"),
         binary_services: StepOutput::new("set-matrix", "binaries"),
         lambda_services: StepOutput::new("set-matrix", "lambdas"),
     },
@@ -71,6 +87,8 @@ pub(crate) const BUILD_LAMBDA_ARTIFACTS: JobHandle<()> =
 pub(crate) const MIGRATE_DB: JobHandle<()> = JobHandle::new("migrate-db", ());
 pub(crate) const MIGRATION_RUNNER_WATCHDOG: JobHandle<()> =
     JobHandle::new("migration-runner-watchdog", ());
+pub(crate) const APPLY_PLATFORM_STACKS: JobHandle<()> = JobHandle::new("apply-platform-stacks", ());
+pub(crate) const DEPLOY_EARLY_SERVICES: JobHandle<()> = JobHandle::new("deploy-early-services", ());
 pub(crate) const DEPLOY_SERVICES: JobHandle<()> = JobHandle::new("deploy-services", ());
 
 pub(crate) struct CheckArtifactsOutputs {
@@ -178,9 +196,26 @@ pub fn deploy_all_services() -> Workflow {
         )
         .add_job(BUILD_SERVICE_BINARIES, build_service_binaries())
         .add_job(BUILD_LAMBDA_ARTIFACTS, build_lambda_artifacts())
+        .add_job(APPLY_PLATFORM_STACKS, apply_platform_stacks())
         .add_job(MIGRATE_DB, migrate_db())
         .add_job(MIGRATION_RUNNER_WATCHDOG, migration_runner_watchdog())
-        .add_job(DEPLOY_SERVICES, deploy_services())
+        .add_job(
+            DEPLOY_EARLY_SERVICES,
+            deploy_services_job(
+                &SETUP.outputs.early_services,
+                vec![APPLY_PLATFORM_STACKS.to_string()],
+            ),
+        )
+        .add_job(
+            DEPLOY_SERVICES,
+            deploy_services_job(
+                &SETUP.outputs.later_services,
+                vec![
+                    APPLY_PLATFORM_STACKS.to_string(),
+                    DEPLOY_EARLY_SERVICES.to_string(),
+                ],
+            ),
+        )
         .add_job("deployment-summary", deployment_summary())
 }
 
@@ -191,6 +226,14 @@ fn setup() -> Job {
         .add_output(
             SETUP.outputs.services.name(),
             SET_MATRIX.outputs.services.read(),
+        )
+        .add_output(
+            SETUP.outputs.early_services.name(),
+            SET_MATRIX.outputs.early_services.read(),
+        )
+        .add_output(
+            SETUP.outputs.later_services.name(),
+            SET_MATRIX.outputs.later_services.read(),
         )
         .add_output(
             SETUP.outputs.binary_services.name(),
@@ -215,10 +258,31 @@ fn set_matrix() -> Step<Run> {
             services=$(jq -c '[.services | to_entries[] | select(.value.deploy_enabled != false and .value.bootstrap_pending == null) | .key]' "$cfg")
             binaries=$(jq -c '[.services | to_entries[] | select(.value.deploy_enabled != false and .value.bootstrap_pending == null) | select((.value.deploy_binaries // []) | length > 0) | .key]' "$cfg")
             lambdas=$(jq -c '[.services | to_entries[] | select(.value.deploy_enabled != false and .value.bootstrap_pending == null) | select((.value.deploy_lambdas // []) | length > 0) | .key]' "$cfg")
+            # A service listed in another's `deploy_after` deploys first, in its own
+            # stage; the rest deploy only once that stage succeeded. A dependency
+            # that isn't deployed, or that itself waits for another, is refused.
+            refused=$(jq -r --argjson on "$services" '
+              .services as $all
+              | $all | to_entries[]
+              | select(.key as $k | $on | index($k))
+              | .key as $k | (.value.deploy_after // [])[] as $d
+              | if ($on | index($d)) == null then "\($k) deploys after \($d), which is not deployed"
+                elif (($all[$d].deploy_after // []) | length) > 0 then "\($d) deploys first, so it cannot itself deploy after another service"
+                else empty end' "$cfg")
+            if [[ -n "$refused" ]]; then
+              while IFS= read -r line; do echo "::error::$line"; done <<< "$refused"
+              exit 1
+            fi
+            early=$(jq -c --argjson on "$services" '[.services | to_entries[] | select(.key as $k | $on | index($k)) | .value.deploy_after // [] | .[]] | unique' "$cfg")
+            later=$(jq -cn --argjson on "$services" --argjson early "$early" '$on - $early')
             echo "matrix=${services}" >> "$GITHUB_OUTPUT"
+            echo "early=${early}" >> "$GITHUB_OUTPUT"
+            echo "later=${later}" >> "$GITHUB_OUTPUT"
             echo "binaries=${binaries}" >> "$GITHUB_OUTPUT"
             echo "lambdas=${lambdas}" >> "$GITHUB_OUTPUT"
             echo "All services: ${services}"
+            echo "Deployed first: ${early}"
+            echo "Deployed after them: ${later}"
             echo "With binaries: ${binaries}"
             echo "With lambdas: ${lambdas}"
         "#})
@@ -447,26 +511,70 @@ fn run_migrations() -> Step<Use> {
     LocalMigrateCloudStorageDb::new("Run migrations", input::<Str>("environment")).step()
 }
 
+/// The stacks every service reads from, applied before any service deploys:
+/// `doppler-projects` (its one stack, `prod`, holds every service's Doppler
+/// project, `dev` and `prd` configs and their Secrets Manager syncs) and
+/// `internal-pki` for this environment (each internal RPC service's
+/// certificate, written to its Doppler config). Both are idempotent: they
+/// create a new service's project and certificate on the first deploy that
+/// carries it and change nothing after, until a certificate nears renewal.
+fn apply_platform_stacks() -> Job {
+    Job::default()
+        .name("Apply platform stacks")
+        .needs(vec![SETUP.to_string()])
+        .cond((!cancelled()).and(SETUP.outputs.services.read().ne("[]")))
+        .runs_on(runners::Runner::Small.with_environment_priority(input("environment")))
+        .add_env(("PULUMI_HOME", "/pulumi"))
+        .add_step(steps::checkout_v4())
+        .add_step(steps::setup_bun_pinned())
+        .add_step(
+            Step::new("Install infra dependencies")
+                .run("bun install --frozen-lockfile")
+                .working_directory(xtask_paths::repo_dir!("infra")),
+        )
+        .add_step(
+            AwsActionsConfigureAwsCredentials::new("Configure AWS credentials", "us-east-1")
+                .aws_access_key_id(vars::AWS_ACCESS_KEY)
+                .aws_secret_access_key(vars::AWS_SECRET_ACCESS_KEY)
+                .step(),
+        )
+        .add_step(steps::cache_pulumi_plugins())
+        .add_step(steps::ensure_pulumi_home_writable())
+        .add_step(PulumiActions::new("Install Pulumi").step())
+        .add_step(
+            Step::new("Apply doppler-projects and internal-pki")
+                .run(include_str!("scripts/apply_platform_stacks.sh"))
+                .add_env(("ENVIRONMENT", input::<Str>("environment")))
+                .add_env(("PULUMI_ACCESS_TOKEN", vars::PULUMI_ACCESS_TOKEN)),
+        )
+}
+
 /// Deploys via Pulumi + Docker; AWS auth is via explicit static keys
 /// (configure-aws-credentials). PULUMI_HOME is pinned to a fixed path (outside
 /// the workspace, which the deploy action's checkout cleans) so the plugins
 /// subdir can be backed by a sticky disk; it propagates into the composite
-/// action's pulumi step via the job env.
-fn deploy_services() -> Job {
+/// action's pulumi step via the job env. One job per stage: `services` is the
+/// stage's matrix, and `stage_needs` the jobs it waits for besides the
+/// builds and the migration; it runs only when they all succeeded or had
+/// nothing to do.
+fn deploy_services_job(services: &JobOutput<Str>, stage_needs: Vec<String>) -> Job {
+    let mut needs = vec![
+        SETUP.to_string(),
+        WARM_BINARIES.to_string(),
+        WARM_LAMBDAS.to_string(),
+        BUILD_SERVICE_BINARIES.to_string(),
+        BUILD_LAMBDA_ARTIFACTS.to_string(),
+        MIGRATE_DB.to_string(),
+    ];
+    needs.extend(stage_needs);
     Job::default()
         .name(format!("Deploy {}", matrix::<Str>("service")))
-        .needs(vec![
-            SETUP.to_string(),
-            WARM_BINARIES.to_string(),
-            WARM_LAMBDAS.to_string(),
-            BUILD_SERVICE_BINARIES.to_string(),
-            BUILD_LAMBDA_ARTIFACTS.to_string(),
-            MIGRATE_DB.to_string(),
-        ])
+        .needs(needs)
         .cond(
             (!cancelled())
-                .and(SETUP.outputs.services.read().ne("[]"))
+                .and(services.read().ne("[]"))
                 .and(MIGRATE_DB.result().eq("success"))
+                .and(APPLY_PLATFORM_STACKS.result().eq("success"))
                 .and(!all_needs_results().contains("failure"))
                 .and(!all_needs_results().contains("cancelled")),
         )
@@ -475,7 +583,7 @@ fn deploy_services() -> Job {
         .strategy(Strategy {
             fail_fast: Some(false),
             matrix: Some(serde_json::json!({
-                "service": serde_json::Value::from(from_json::<Json>(SETUP.outputs.services.read())),
+                "service": serde_json::Value::from(from_json::<Json>(services.read())),
             })),
             max_parallel: None,
         })
@@ -554,7 +662,9 @@ fn deployment_summary() -> Job {
             WARM_LAMBDAS.to_string(),
             BUILD_SERVICE_BINARIES.to_string(),
             BUILD_LAMBDA_ARTIFACTS.to_string(),
+            APPLY_PLATFORM_STACKS.to_string(),
             MIGRATE_DB.to_string(),
+            DEPLOY_EARLY_SERVICES.to_string(),
             DEPLOY_SERVICES.to_string(),
         ])
         .cond(always())

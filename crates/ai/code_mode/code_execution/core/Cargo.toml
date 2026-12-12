@@ -6,7 +6,12 @@ publish = false
 
 [dependencies]
 async-trait = { workspace = true }
+code_execution_environment_core = { workspace = true }
 code_mode_assets = { workspace = true }
+futures = { workspace = true }
+rootcause = { workspace = true }
+service_urls = { workspace = true }
+strum = { workspace = true }
 sdk_catalog = { workspace = true, features = ["embedded"] }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -18,3 +23,7 @@ tokio-util = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+code_execution_environment_core = { workspace = true, features = ["test-support"] }
+tokio = { workspace = true, features = ["macros", "rt", "test-util"] }

@@ -1,8 +1,5 @@
-use super::{
-    ContextShape, EventSink, ExecuteRequest, Limits, MethodAudit, Outcome, RunEnvironment,
-};
+use super::{ContextShape, ExecuteRequest, MethodAudit, Outcome, RunEnvironment};
 use async_trait::async_trait;
-use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 
 /// Executes a TypeScript module with run-scoped credentials and cancellation.
@@ -58,65 +55,4 @@ pub trait ProgramExecutor: Send + Sync + 'static {
         environment: RunEnvironment,
         cancellation: CancellationToken,
     ) -> Outcome;
-}
-
-/// Validated execution context supplied by the domain service.
-pub struct ExecutionJob {
-    /// Source and requested timeout.
-    pub request: ExecuteRequest,
-    /// Credentials never included in the public execution request.
-    pub environment: RunEnvironment,
-    /// Server-owned resource policy.
-    pub limits: Limits,
-    /// Absolute deadline, including queue time.
-    pub deadline: Instant,
-}
-
-/// The process adapter must kill and reap its child on every exit path.
-#[async_trait]
-pub trait CodeRunner: Send + Sync + 'static {
-    /// Execute with bounded output, observing cancellation.
-    async fn run(
-        &self,
-        job: ExecutionJob,
-        events: &mut EventSink,
-        cancellation: CancellationToken,
-    ) -> Outcome;
-}
-
-/// Type-checks a TypeScript program against the SDK's declarations, without
-/// running it.
-#[async_trait]
-pub trait ProgramChecker: Send + Sync + 'static {
-    /// The fingerprint of the declarations programs are checked against.
-    fn sdk_fingerprint(&self) -> &str;
-
-    /// The problems the type checker found; empty when the program checks.
-    /// `declarations` is a module whose `declare global` types the program
-    /// can use without importing them, such as the type of `main`'s argument.
-    async fn check(
-        &self,
-        source: &str,
-        declarations: &str,
-        imports: super::ProgramImports,
-    ) -> Result<Vec<super::Diagnostic>, super::CheckError> {
-        self.check_files(
-            &[super::SourceFile {
-                name: "main.ts".to_owned(),
-                source: source.to_owned(),
-            }],
-            declarations,
-            imports,
-        )
-        .await
-    }
-
-    /// Type-check several modules together, so one can use the types
-    /// another exports (`import('./step_0.ts')`). Each problem names its file.
-    async fn check_files(
-        &self,
-        files: &[super::SourceFile],
-        declarations: &str,
-        imports: super::ProgramImports,
-    ) -> Result<Vec<super::Diagnostic>, super::CheckError>;
 }

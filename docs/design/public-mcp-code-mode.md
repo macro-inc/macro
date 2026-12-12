@@ -102,7 +102,7 @@ pub trait UserCodeMode: Send + Sync + 'static {
   (the bootstrap already handles absent ids).
 - **Cancellation:** the rmcp request token (`context.ct`); no turn watcher.
 - **Admission:** a separate `ExecutionService` with its own limits, sharing the
-  `DenoRunner`, so MCP traffic cannot starve agent sessions.
+  execution environment, so MCP traffic cannot starve agent sessions.
 - **Tool schema:** a separate `ExecuteCode` struct and description for MCP
   (`source`, `timeout_ms`), sharing the runtime contract text.
 

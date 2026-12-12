@@ -254,14 +254,11 @@ const FANOUT_SWEEP_INTERVAL: std::time::Duration = std::time::Duration::from_sec
 /// Routine code programs the harness runs at once. Steps beyond it wait for a
 /// slot before their credential is minted, so they never queue in the executor.
 const ROUTINE_CODE_SLOTS: usize = 4;
-/// Type checks the harness runs at once. A check takes about a second of one
-/// core and 250 MB; every attended program is checked before it runs, and
-/// routines are checked when saved.
-const CODE_CHECK_SLOTS: usize = 4;
-/// Checks waiting for a slot, beyond which one fails as busy: every program
-/// the session (8 running + 16 queued) and public (4 + 8) executors admit at
-/// once, plus routine saves.
-const CODE_CHECK_QUEUE: usize = 48;
+/// V8 heap of an in-process program, in MiB.
+const CODE_HEAP_MB: u32 = 128;
+/// HTTP/2 channels to the code-execution service; runs are spread across
+/// them so one connection's stream limit never queues another run.
+const CODE_EXECUTION_RPC_CHANNELS: usize = 4;
 /// Calls of one SDK operation a routine code step may make; sessions get 200.
 const ROUTINE_CALLS_PER_OPERATION: u32 = 1000;
 
@@ -916,79 +913,73 @@ pub async fn run() -> anyhow::Result<()> {
         service: Some(Arc::clone(&cognition_runtime.cognition)),
     };
     let cognition_router = cognition_runtime.router.clone();
-    let code_scratch = tempfile::tempdir()?;
-    let code_runner = match &config.deno_binary {
-        Some(binary) => {
-            let runner = code_execution_outbound::deno::DenoRunner::new(
-                binary.into(),
-                code_scratch.path().to_owned(),
-                128,
+    let code_runner = config.code_execution_runner()?;
+    // Runs' files, only for programs run in this process; kept for its life.
+    let code_scratch = matches!(code_runner, config::Runner::InProcess { .. })
+        .then(tempfile::tempdir)
+        .transpose()?;
+    // The SDK hosts programs reach, as the code-execution service computes
+    // them too.
+    let code_endpoints = code_mode::sdk_endpoints()
+        .map_err(|error| anyhow::anyhow!("could not read the SDK hosts: {error}"))?;
+    // Where code-mode programs run and are type-checked. Every executor and
+    // the routine checker share it.
+    let code_environment = code_execution_environment_outbound::connect(match code_runner {
+        // The code-execution service, over internal mTLS. When it is
+        // unreachable runs fail; there is never a fallback to running
+        // programs in this process.
+        config::Runner::Remote => code_execution_environment_outbound::Placement::Remote(
+            code_execution_environment_outbound::RemoteSettings {
+                credentials: internal_rpc_credentials.clone(),
+                channels: CODE_EXECUTION_RPC_CHANNELS,
+            },
+        ),
+        // Local stacks only (the config refuses it elsewhere): Deno in this
+        // process, confined by its permission flags alone.
+        config::Runner::InProcess { deno } => {
+            code_execution_environment_outbound::Placement::InProcess(
+                code_execution_environment_outbound::InProcessSettings {
+                    deno,
+                    scratch: code_scratch
+                        .as_ref()
+                        .map(|scratch| scratch.path().to_owned())
+                        .context("the in-process runner has no scratch directory")?,
+                    heap_mb: CODE_HEAP_MB,
+                },
             )
-            .await
-            .map_err(|error| anyhow::anyhow!("invalid Deno runtime: {error}"))?;
-            let runner: Arc<dyn code_execution_core::CodeRunner> = Arc::new(runner);
-            // One checker for every executor: each attended program is
-            // type-checked before it runs. Warm Deno's check cache in the
-            // background so the first ExecuteCode call hits the hot SDK graph.
-            let deno_checker = Arc::new(
-                code_execution_outbound::deno::check::DenoChecker::new(
-                    binary.into(),
-                    code_scratch.path().join("checks"),
-                    CODE_CHECK_SLOTS,
-                    CODE_CHECK_QUEUE,
-                    code_execution_core::Limits::default().max_source_bytes,
-                )
-                .await
-                .map_err(|error| anyhow::anyhow!("invalid Deno type checker: {error}"))?,
-            );
-            {
-                let warmer = Arc::clone(&deno_checker);
-                tokio::spawn(async move {
-                    warmer.warm_cache().await;
-                });
-            }
-            let checker: Arc<dyn code_execution_core::ProgramChecker> = deno_checker;
-            // Public MCP runs get their own admission budget so external
-            // clients cannot exhaust the slots agent sessions rely on.
-            let public = code_execution_core::ExecutionService::new(
-                Arc::clone(&runner),
-                Arc::clone(&checker),
-                code_execution_core::Limits {
-                    max_running: 4,
-                    max_queued: 8,
-                    ..Default::default()
-                },
-            )?;
-            // Routines get their own budget too, below the host's priority and
-            // with a CPU limit, so unattended code can't crowd out sessions.
-            let routines = code_execution_core::ExecutionService::new(
-                Arc::clone(&runner),
-                Arc::clone(&checker),
-                code_execution_core::Limits {
-                    max_running: ROUTINE_CODE_SLOTS,
-                    max_queued: 16,
-                    max_cpu: Some(std::time::Duration::from_secs(10)),
-                    background: true,
-                    // A routine step is reviewed code that may update every
-                    // row it was given, one call each; only a runaway loop
-                    // gets this far.
-                    max_calls_per_operation: ROUTINE_CALLS_PER_OPERATION,
-                    ..Default::default()
-                },
-            )?;
-            Some((
-                code_execution_core::ExecutionService::new(
-                    runner,
-                    Arc::clone(&checker),
-                    code_execution_core::Limits::default(),
-                )?,
-                public,
-                routines,
-                checker,
-            ))
         }
-        None => None,
-    };
+    })
+    .await
+    .map_err(|error| anyhow::anyhow!("could not set up code execution: {error}"))?;
+    // Public MCP runs get their own admission budget so external clients
+    // cannot exhaust the slots agent sessions rely on.
+    let public_code_runner = code_execution_core::ExecutionService::new(
+        Arc::clone(&code_environment),
+        code_execution_core::Limits {
+            max_running: 4,
+            max_queued: 8,
+            ..Default::default()
+        },
+    )?;
+    // Routines get their own budget too, below the host's priority and with a
+    // CPU limit, so unattended code can't crowd out sessions.
+    let routine_code_runner = code_execution_core::ExecutionService::new(
+        Arc::clone(&code_environment),
+        code_execution_core::Limits {
+            max_running: ROUTINE_CODE_SLOTS,
+            max_queued: 16,
+            max_cpu: Some(std::time::Duration::from_secs(10)),
+            background: true,
+            // A routine step is reviewed code that may update every row it
+            // was given, one call each; only a runaway loop gets this far.
+            max_calls_per_operation: ROUTINE_CALLS_PER_OPERATION,
+            ..Default::default()
+        },
+    )?;
+    let session_code_runner = code_execution_core::ExecutionService::new(
+        Arc::clone(&code_environment),
+        code_execution_core::Limits::default(),
+    )?;
     // One flag client for every per-user agent rollout.
     let feature_flags = Some(
         feature_flags_outbound::FeatureFlagsClient::new(
@@ -999,9 +990,6 @@ pub async fn run() -> anyhow::Result<()> {
         .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?,
     );
     let flag_refresh = flag_settings.refresh();
-    // Code runs reach the SDK hosts through the host's forwarder where the
-    // egress flag is on for the user they act as.
-    let code_egress = code_mode::EgressRollout::new(feature_flags.clone());
     // Routine code steps run as their owner on the routines' executor.
     // Owners' zones from their primary calendars: routine code steps' run
     // time and the 9:00 a whole-day task date fires at.
@@ -1009,26 +997,20 @@ pub async fn run() -> anyhow::Result<()> {
         Arc::new(routine_code::CalendarTimeZones(Arc::clone(
             &tool_context.calendar_tool_context.occurrences,
         )));
-    let routine_code = match &code_runner {
-        Some((_, _, routines, checker)) => Some(
-            routine_code::SdkRoutineCode::new(
-                Arc::new(routines.clone()),
-                Arc::clone(checker),
-                MacroApiTokenSigner::new(
-                    pool.clone(),
-                    config.macro_api_token_issuer.as_ref(),
-                    config.macro_api_token_private_secret_key.as_ref(),
-                ),
-                code_mode::sdk_endpoints()?,
-                Arc::clone(&recorder),
-                tool_context.cognition_tool_context.service.clone(),
-                Arc::clone(&owner_zones),
-            )
-            .with_egress(code_egress.clone())
-            .with_slots(ROUTINE_CODE_SLOTS),
+    let routine_code = routine_code::SdkRoutineCode::new(
+        Arc::new(routine_code_runner.clone()),
+        Arc::clone(&code_environment),
+        MacroApiTokenSigner::new(
+            pool.clone(),
+            config.macro_api_token_issuer.as_ref(),
+            config.macro_api_token_private_secret_key.as_ref(),
         ),
-        None => None,
-    };
+        code_endpoints.clone(),
+        Arc::clone(&recorder),
+        tool_context.cognition_tool_context.service.clone(),
+        Arc::clone(&owner_zones),
+    )
+    .with_slots(ROUTINE_CODE_SLOTS);
     let preview_router = preview::build(
         macro_config::ConfigLoader::load::<preview::config::Config>()?,
         config.database_url.as_ref(),
@@ -1059,43 +1041,35 @@ pub async fn run() -> anyhow::Result<()> {
     // Each turn's code-mode kind is kept by the session code mode, built
     // below; public-MCP runs attributed to a managed session read it too.
     let code_mode_kinds = Arc::new(code_mode::permissions::LateCodeModeKinds::default());
-    let public_code_mode = match &code_runner {
-        Some((_, public, _, _)) => Some(public_mcp::PublicCodeMode {
-            service: Arc::new(
-                agent_code_mode_core::UserCodeModeService::new(
-                    Arc::new(public.clone()),
-                    Arc::new(code_mode::UserRunCredentials {
-                        egress: code_egress.clone(),
-                        correlations: agent_correlation_outbound::PgCorrelationRepository(
-                            pool.clone(),
-                        ),
-                        signer: MacroApiTokenSigner::new(
-                            pool.clone(),
-                            config.macro_api_token_issuer.as_ref(),
-                            config.macro_api_token_private_secret_key.as_ref(),
-                        ),
-                        endpoints: code_mode::sdk_endpoints()?,
-                        scopes: Arc::clone(&session_scopes),
-                    }),
-                    Arc::new(code_mode::user_programs::RedisUserPrograms(redis.clone())),
-                )
-                // A run attributed to a managed session (macrod's) follows that
-                // session's turn: flag on, it is gated and held there.
-                .with_permissions(agent_code_mode_core::UserPermissions {
-                    sessions: Arc::new(code_mode::permissions::StoredSessions(
-                        session_repo.clone(),
-                    )),
-                    turns: Arc::new(agent_code_mode_outbound::turns::SessionTurns(
-                        session_repo.clone(),
-                    )),
-                    kinds: code_mode_kinds.clone(),
-                    gate: permission_parts
-                        .as_ref()
-                        .map(|parts| parts.gate(Arc::new(public.clone()))),
+    let public_code_mode = public_mcp::PublicCodeMode {
+        service: Arc::new(
+            agent_code_mode_core::UserCodeModeService::new(
+                Arc::new(public_code_runner.clone()),
+                Arc::new(code_mode::UserRunCredentials {
+                    correlations: agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
+                    signer: MacroApiTokenSigner::new(
+                        pool.clone(),
+                        config.macro_api_token_issuer.as_ref(),
+                        config.macro_api_token_private_secret_key.as_ref(),
+                    ),
+                    endpoints: code_endpoints.clone(),
+                    scopes: Arc::clone(&session_scopes),
                 }),
-            ),
-        }),
-        None => None,
+                Arc::new(code_mode::user_programs::RedisUserPrograms(redis.clone())),
+            )
+            // A run attributed to a managed session (macrod's) follows that
+            // session's turn: flag on, it is gated and held there.
+            .with_permissions(agent_code_mode_core::UserPermissions {
+                sessions: Arc::new(code_mode::permissions::StoredSessions(session_repo.clone())),
+                turns: Arc::new(agent_code_mode_outbound::turns::SessionTurns(
+                    session_repo.clone(),
+                )),
+                kinds: code_mode_kinds.clone(),
+                gate: permission_parts
+                    .as_ref()
+                    .map(|parts| parts.gate(Arc::new(public_code_runner.clone()))),
+            }),
+        ),
     };
     let mcp_microsoft_sign_in = mcp_auth_proxy::domain::models::MicrosoftSignIn::default();
     if let Some(flags) = feature_flags.clone() {
@@ -1127,7 +1101,9 @@ pub async fn run() -> anyhow::Result<()> {
         .await?,
         event_broker_tracker.clone(),
         service_shutdown.clone(),
-        public_code_mode,
+        // Code mode is always offered here; the parameter is optional for
+        // compositions (tests) without it.
+        Some(public_code_mode),
         mcp_microsoft_sign_in,
         feature_flags
             .clone()
@@ -1157,10 +1133,11 @@ pub async fn run() -> anyhow::Result<()> {
             )),
             scopes: Arc::clone(&session_scopes),
         });
-    let code_executor = code_runner.as_ref().map(|(runner, _, _, _)| {
-        Arc::new(runner.clone()) as Arc<dyn code_execution_core::ProgramExecutor>
-    });
-    let code_mode_enabled = code_executor.is_some();
+    // Always present: the harness always offers code mode (with the service
+    // down, runs fail rather than disappear). The consumers below take an
+    // `Option` for compositions without code mode, such as tests.
+    let code_executor: Arc<dyn code_execution_core::ProgramExecutor> =
+        Arc::new(session_code_runner.clone());
     let execution_store: Arc<dyn agent_code_mode_core::ExecutionStore> = Arc::new(
         agent_code_mode_outbound::postgres::PgExecutionStore::new(pool.clone()),
     );
@@ -1217,9 +1194,8 @@ pub async fn run() -> anyhow::Result<()> {
     );
     let code_mode: Arc<dyn agent_code_mode_core::SessionCodeMode> = Arc::new(
         agent_code_mode_core::CodeModeService::new(
-            code_executor.clone(),
+            Some(Arc::clone(&code_executor)),
             Arc::new(code_mode::RunCredentials {
-                egress: code_egress.clone(),
                 correlations: agent_correlation_outbound::PgCorrelationRepository(pool.clone()),
                 signer: MacroApiTokenSigner::new(
                     pool.clone(),
@@ -1227,7 +1203,7 @@ pub async fn run() -> anyhow::Result<()> {
                     config.macro_api_token_private_secret_key.as_ref(),
                 ),
                 gate: owner_tool_gate.clone(),
-                endpoints: code_mode::sdk_endpoints()?,
+                endpoints: code_endpoints.clone(),
                 scopes: Arc::clone(&session_scopes),
             }),
             execution_store,
@@ -1247,10 +1223,9 @@ pub async fn run() -> anyhow::Result<()> {
             Arc::new(code_mode::permissions::PermissionsFlag::new(
                 feature_flags.clone(),
             )),
-            code_executor
-                .clone()
-                .zip(permission_parts.as_ref())
-                .map(|(executor, parts)| parts.gate(executor)),
+            permission_parts
+                .as_ref()
+                .map(|parts| parts.gate(Arc::clone(&code_executor))),
         ),
     );
     code_mode_kinds.bind(code_mode.clone());
@@ -1320,7 +1295,7 @@ pub async fn run() -> anyhow::Result<()> {
         internal_mcp::InternalTools {
             service: session_pull_requests.clone(),
             tasks: session_tasks.clone(),
-            code_mode: code_mode_enabled.then(|| code_mode.clone()),
+            code_mode: Some(code_mode.clone()),
             cognition: tool_context.cognition_tool_context.service.clone(),
             reviews: reviews_cell.clone(),
             gate: owner_tool_gate.clone(),
@@ -2838,7 +2813,7 @@ pub async fn run() -> anyhow::Result<()> {
     let scheduling_runtime = scheduling::build(
         scheduling::config::Config::from_env()?,
         pool.clone(),
-        routine_code,
+        Some(routine_code),
         http_ready,
         Arc::clone(&notifications),
         Arc::clone(&dss_rpc_client),
@@ -3770,9 +3745,11 @@ pub async fn run() -> anyhow::Result<()> {
     typing_heartbeat.abort();
     recovery.abort();
     runtime_commands.abort();
-    if let Some((sessions, public, routines, _)) = &code_runner {
-        tokio::join!(sessions.shutdown(), public.shutdown(), routines.shutdown());
-    }
+    tokio::join!(
+        session_code_runner.shutdown(),
+        public_code_runner.shutdown(),
+        routine_code_runner.shutdown()
+    );
     let stop_failures = container_shutdown.shutdown_all().await;
     if stop_failures > 0 {
         tracing::error!(stop_failures, "some sandboxes failed to stop");

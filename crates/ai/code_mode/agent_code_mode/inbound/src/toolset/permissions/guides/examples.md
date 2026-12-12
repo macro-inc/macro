@@ -128,7 +128,7 @@ export async function main({ macro }: CodeContext) {
   const part = notes.toMention();
   const message = await channel.send({
     content: `The weekly notes are ready: ${part.tag}`,
-    mentions: [part.mention],
+    mentions: part.mention ? [part.mention] : [],
   });
   return { data: { messageId: message.id, url: message.webUrl() } };
 }

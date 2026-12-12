@@ -425,6 +425,10 @@ fn declared_internal_rpc_binaries_exist_in_inventory() {
             ),
             ("calendar-service".to_owned(), "calendar-service".to_owned()),
             (
+                "code-execution-service".to_owned(),
+                "code-execution-service".to_owned(),
+            ),
+            (
                 "document-storage-service".to_owned(),
                 "cloud-storage-service".to_owned(),
             ),
@@ -982,5 +986,27 @@ fn rpc_services_scopes_incrementally_across_binaries_and_transitive_deps() {
     assert_eq!(
         rpc::rpc_services(&graph, &sibling_change, &multi_binary, false).unwrap(),
         BTreeMap::from([("multi-service".to_owned(), "multi-doppler".to_owned())])
+    );
+}
+
+#[test]
+fn a_project_the_platform_stacks_declare_passes_before_it_exists() {
+    let graph = build_graph(true).unwrap();
+    let root = graph.workspace().root().as_std_path();
+    rpc::declared_by_platform_stacks(root, "code-execution-service", "code-execution-service")
+        .unwrap();
+    let undeclared =
+        rpc::declared_by_platform_stacks(root, "no-such-service", "no-such-service").unwrap_err();
+    assert!(
+        undeclared
+            .to_string()
+            .contains("doppler-projects doesn't declare"),
+        "{undeclared}"
+    );
+    let no_certificate =
+        rpc::declared_by_platform_stacks(root, "convert-service", "convert-service").unwrap_err();
+    assert!(
+        no_certificate.to_string().contains("internal-pki issues"),
+        "{no_certificate}"
     );
 }

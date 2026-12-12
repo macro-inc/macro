@@ -283,13 +283,19 @@ impl InfraEnv {
         );
         // Document GET URLs skip CloudFront signing locally. Keep their base
         // on this instance's published S3 endpoint, above the Doppler layer.
+        let document_content = format!(
+            "{}/{}",
+            self.local_aws_public_url,
+            resources::DOC_STORAGE_BUCKET
+        );
         env.insert(
             "DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_DISTRIBUTION_URL".into(),
-            format!(
-                "{}/{}",
-                self.local_aws_public_url,
-                resources::DOC_STORAGE_BUCKET
-            ),
+            document_content.clone(),
+        );
+        // Code mode's SDK reaches the same base (`DocumentContentPublicUrl`).
+        env.insert(
+            "OVERRIDE_DOCUMENT_CONTENT_PUBLIC_URL".into(),
+            document_content,
         );
         // Received email attachments are downloaded from the same endpoint.
         env.insert(
@@ -424,6 +430,12 @@ impl InfraEnv {
         env.insert(
             "OVERRIDE_EMAIL_SERVICE_RPC_URL".into(),
             "https://email-service:8448".into(),
+        );
+        // The code execution service's internal gRPC listener, where the
+        // harness's code mode runs every program (in a bubblewrap sandbox).
+        env.insert(
+            "OVERRIDE_CODE_EXECUTION_SERVICE_RPC_URL".into(),
+            "https://code-execution-service:8449".into(),
         );
         // `AgentGitServiceUrl`'s Local default is the harness's host port,
         // which inside a container is the caller itself. The harness builds

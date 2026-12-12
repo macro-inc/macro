@@ -1,3 +1,8 @@
 config:
   aws:region: us-east-1
-  internal-pki:signingPrincipalArn: arn:aws:iam::569036502058:user/wolf
+  internal-pki:signingPrincipalArns:
+    - arn:aws:iam::569036502058:user/wolf
+    # The deploy's principal (deploy_all_services.yml applies this stack).
+    - arn:aws:iam::569036502058:user/cdk-deploy-user
+  doppler:dopplerToken:
+    secure: AAABADu7oCu/FVwGJrRjXFJvbtMEVdd7PZLHv4/KAZnr+qU936dAdkJiz5VH/poNwY/0fuQUPAFBCk/+z9suEHFwGfGbYwey73RWLEkDyNS6

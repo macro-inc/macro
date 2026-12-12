@@ -1289,7 +1289,8 @@ dependencies = [
  "chrono-tz",
  "clap",
  "code_execution_core",
- "code_execution_outbound",
+ "code_execution_environment_core",
+ "code_execution_environment_outbound",
  "code_mode_assets",
  "codex_cloud_agents_inbound",
  "codex_cloud_agents_outbound",
@@ -7289,17 +7290,51 @@ name = "code_execution_core"
 version = "0.1.0"
 dependencies = [
  "async-trait",
+ "code_execution_environment_core",
  "code_mode_assets",
+ "futures",
  "nom 8.0.0",
+ "rootcause",
  "sdk_catalog",
  "serde",
  "serde_json",
+ "service_urls",
  "sha2 0.10.9",
+ "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
  "tokio-util",
  "tracing",
  "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "code_execution_environment_core"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "code_execution_environment_core",
+ "futures",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "code_execution_environment_outbound"
+version = "0.1.0"
+dependencies = [
+ "code_execution_environment_core",
+ "code_execution_outbound",
+ "code_execution_rpc",
+ "rootcause",
+ "service_urls",
+ "tokio",
  "workspace-hack",
 ]
 
@@ -7310,13 +7345,16 @@ dependencies = [
  "async-trait",
  "axum",
  "code_execution_core",
+ "code_execution_environment_core",
  "code_mode_assets",
  "futures",
  "hickory-resolver",
+ "hyper 1.9.0",
  "hyper-util",
  "macro_tower_layers",
  "nom 8.0.0",
  "opentelemetry",
+ "opentelemetry_sdk",
  "public_address",
  "reqwest 0.13.4",
  "rootcause",
@@ -7334,6 +7372,91 @@ dependencies = [
  "tracing-opentelemetry",
  "tracing-subscriber",
  "url",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "code_execution_rpc"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "code_execution_environment_core",
+ "futures",
+ "hyper-util",
+ "macro_rpc",
+ "macro_rpc_build",
+ "macro_tower_layers",
+ "opentelemetry",
+ "opentelemetry_sdk",
+ "pretty_assertions",
+ "prost 0.14.3",
+ "serde_json",
+ "service_urls",
+ "strum 0.27.2",
+ "tokio",
+ "tokio-util",
+ "tonic",
+ "tonic-prost",
+ "tower 0.5.3",
+ "tracing",
+ "tracing-opentelemetry",
+ "tracing-subscriber",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "code_execution_sandbox"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "clap",
+ "code_execution_environment_core",
+ "code_execution_outbound",
+ "futures",
+ "landlock",
+ "libc",
+ "libseccomp",
+ "nom 8.0.0",
+ "rootcause",
+ "rustix 1.1.6",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "thiserror 2.0.18",
+ "tokio",
+ "tokio-util",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "code_execution_service"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "code_execution_core",
+ "code_execution_environment_core",
+ "code_execution_outbound",
+ "code_execution_rpc",
+ "code_execution_sandbox",
+ "doppler-config",
+ "futures",
+ "libc",
+ "macro_config",
+ "macro_entrypoint",
+ "macro_env",
+ "macro_rpc",
+ "rootcause",
+ "serde",
+ "serde_json",
+ "tokio",
+ "tokio-util",
+ "tracing",
  "uuid",
  "workspace-hack",
 ]
@@ -10001,7 +10124,7 @@ dependencies = [
  "libc",
  "option-ext",
  "redox_users",
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -12351,6 +12474,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "enumflags2"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1027f7680c853e056ebcec683615fb6fbbc07dbaa13b4d5d9442b146ded4ecef"
+dependencies = [
+ "enumflags2_derive",
+]
+
+[[package]]
+name = "enumflags2_derive"
+version = "0.7.12"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "67c78a4d8fdf9953a5c9d458f9efe940fd97a0cab0941c075a813ac594733827"
+dependencies = [
+ "proc-macro2",
+ "quote",
+ "syn 2.0.117",
+]
+
+[[package]]
 name = "equator"
 version = "0.4.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -12383,7 +12526,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "39cab71617ae0d63f51a36d69f866391735b51691dbda63cf6f96d042b63efeb"
 dependencies = [
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -16015,7 +16158,7 @@ dependencies = [
  "libc",
  "percent-encoding",
  "pin-project-lite",
- "socket2 0.5.10",
+ "socket2 0.6.3",
  "system-configuration",
  "tokio",
  "tower-service",
@@ -17355,7 +17498,7 @@ checksum = "3640c1c38b8e4e43584d8df18be5fc6b0aa314ce6ebf51b53313d4306cca8e46"
 dependencies = [
  "hermit-abi",
  "libc",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -17849,6 +17992,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "landlock"
+version = "0.4.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "03795bb5dba9d001e861618f7301289e3ad0bb146d0a8192ff5fd8b06d069087"
+dependencies = [
+ "enumflags2",
+ "libc",
+ "thiserror 2.0.18",
+]
+
+[[package]]
 name = "last_online_tracker_core"
 version = "0.1.0"
 dependencies = [
@@ -18048,6 +18202,24 @@ dependencies = [
  "plain",
  "redox_syscall 0.7.5",
 ]
+
+[[package]]
+name = "libseccomp"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0e5310a2c5b6ffbc094b5f70a2ca7b79ed36ad90e6f90994b166489a1bce3fcc"
+dependencies = [
+ "bitflags 2.13.2",
+ "libc",
+ "libseccomp-sys",
+ "pkg-config",
+]
+
+[[package]]
+name = "libseccomp-sys"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "60276e2d41bbb68b323e566047a1bfbf952050b157d8b5cdc74c07c1bf4ca3b6"
 
 [[package]]
 name = "libsignal-core"
@@ -20688,7 +20860,7 @@ version = "0.50.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7957b9740744892f114936ab4a57b3f487491bbeafaf8083688b16841a4240e5"
 dependencies = [
- "windows-sys 0.59.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -21628,7 +21800,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "7d8fae84b431384b68627d0f9b3b1245fcf9f46f6c0e3dc902e9dce64edd1967"
 dependencies = [
  "libc",
- "windows-sys 0.45.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -23582,7 +23754,7 @@ dependencies = [
  "quinn-udp",
  "rustc-hash 2.1.2",
  "rustls",
- "socket2 0.5.10",
+ "socket2 0.6.3",
  "thiserror 2.0.18",
  "tokio",
  "tracing",
@@ -23621,7 +23793,7 @@ dependencies = [
  "cfg_aliases",
  "libc",
  "once_cell",
- "socket2 0.5.10",
+ "socket2 0.6.3",
  "tracing",
  "windows-sys 0.59.0",
 ]
@@ -25057,7 +25229,7 @@ dependencies = [
  "errno",
  "libc",
  "linux-raw-sys 0.12.1",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -25116,7 +25288,7 @@ dependencies = [
  "security-framework",
  "security-framework-sys",
  "webpki-root-certs",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -29707,7 +29879,7 @@ dependencies = [
  "getrandom 0.4.2",
  "once_cell",
  "rustix 1.1.6",
- "windows-sys 0.52.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -32587,7 +32759,7 @@ version = "0.1.11"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a7b1c03c876122aa43f3020e6c3c3ee5c05081c9a00739faf7503aeba10d22"
 dependencies = [
- "windows-sys 0.48.0",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
@@ -33401,7 +33573,6 @@ dependencies = [
  "simd-adler32",
  "slab",
  "smallvec",
- "socket2 0.6.3",
  "specta",
  "specta-macros",
  "spin 0.9.9",

@@ -13,8 +13,13 @@ FROM debian:trixie-slim
 # host's daemon over the socket the compose file mounts, so sandboxes are this
 # container's siblings. The client only - the daemon is the host's. git, for
 # the agent harness's `git http-backend` (agent git remotes).
+# bubblewrap, libseccomp2 and util-linux (setpriv), for the code execution
+# service's sandboxes and the entrypoint compose mounts from
+# docker/code_execution_service. Deno stays for the harness's local-only
+# in-process runner (CODE_EXECUTION_RUNNER=in_process).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates dumb-init curl docker-cli git \
+    bubblewrap libseccomp2 util-linux \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=deno /usr/bin/deno /usr/local/bin/deno

@@ -46,6 +46,18 @@ locally it is LocalStack's, path-style, over the
 plain-http origin a computer accepts, and only locally. Only Rust reads it, so
 it is not in the hand-copied table.
 
+## Documents CDN
+
+`DocumentContentPublicUrl` is the documents CDN, the link-sharing stack's
+CloudFront alias (`location-dev.macro.com`, `location.macro.com`): one of the
+hosts code mode's SDK reaches. The agent harness and the code execution
+service both compute their SDK hosts from it, so they agree in every
+environment with nothing copied by hand. Locally `xtask_local` sets
+`OVERRIDE_DOCUMENT_CONTENT_PUBLIC_URL` to the instance's own storage, the
+same base as `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_DISTRIBUTION_URL`, which
+document storage still reads to sign its links. Only Rust reads it, so it is
+not in the hand-copied table.
+
 ## Internal gRPC addresses
 
 Internal gRPC services use `https` mTLS addresses inside the VPC behind
@@ -60,6 +72,7 @@ identity type rather than the URL's host.
 | `SearchProcessingServiceRpcUrl` (`search_processing_rpc`) | `SearchProcessingServiceRpcIdentity` | `OVERRIDE_SEARCH_PROCESSING_SERVICE_RPC_URL=https://search-processing-service:8446` |
 | `DocumentStorageServiceRpcUrl` (`document_storage_rpc`) | `DocumentStorageServiceRpcIdentity` | `OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL=https://document-storage-service:8447` |
 | `EmailServiceRpcUrl` (`email_service_rpc`) | `EmailServiceRpcIdentity` | `OVERRIDE_EMAIL_SERVICE_RPC_URL=https://email-service:8448` |
+| `CodeExecutionServiceRpcUrl` (`code_execution_rpc`) | `CodeExecutionServiceRpcIdentity` | `OVERRIDE_CODE_EXECUTION_SERVICE_RPC_URL=https://code-execution-service:8449` |
 
 Each server binds its gRPC listener to its RPC URL's port and unconditionally
 requires `INTERNAL_RPC_CERTIFICATE`, `INTERNAL_RPC_PRIVATE_KEY`, and

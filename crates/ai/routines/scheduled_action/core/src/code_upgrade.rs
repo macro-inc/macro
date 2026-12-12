@@ -20,7 +20,9 @@ use utoipa::ToSchema;
 
 use super::models::ScheduledAction;
 use super::nul_characters::nul_in_task;
-use super::ports::{CodeRun, CodeUpgrades, RoutineCode, ScheduledActionRepo, StepProblems};
+use super::ports::{
+    CodeRun, CodeUpgrades, ProgramCheck, RoutineCode, ScheduledActionRepo, StepProblems,
+};
 
 #[cfg(test)]
 mod test;
@@ -96,14 +98,19 @@ pub async fn current_code(
         return Ok(program);
     }
     let span = tracing::Span::current();
-    let failing = code
-        .check_program(&program)
+    let ProgramCheck {
+        sdk: checked,
+        failing,
+    } = code
+        .check_program_versioned(&program)
         .await
         .map_err(|unavailable| anyhow!(unavailable.0))?;
     if failing.is_empty() {
-        upgrades.record_checked(action, &version).await?;
+        // Stamped with what the check ran against, which may not be the
+        // version read before it.
+        upgrades.record_checked(action, &checked).await?;
         span.record("outcome", "checked");
-        program.sdk = Some(version);
+        program.sdk = Some(checked);
         return Ok(program);
     }
     // Code that writes as its owner is never rewritten: unreviewed code must

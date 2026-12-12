@@ -164,7 +164,7 @@ local resources.
 
 | Trigger | What runs |
 | --- | --- |
-| Push to `main` | `deploy_on_push.yml`: builds nix binaries and Lambdas, runs migrations on the in-VPC [`db-migrator` runner](../runbooks/db-migrator-runner.md), then `pulumi up` on dev for every service in `.github/services-config.json` |
+| Push to `main` | `deploy_on_push.yml`: builds nix binaries and Lambdas, applies the platform stacks (`doppler-projects`, `internal-pki` dev), runs migrations on the in-VPC [`db-migrator` runner](../runbooks/db-migrator-runner.md), then `pulumi up` on dev for every service in `.github/services-config.json`: first those another service lists in `deploy_after`, then the rest |
 | A `Deploy on Push` run ends, and every quarter of an hour | `dev-deploy-alert.yml`: tells Macro Alerts when Dev stops deploying ([below](#when-a-dev-deploy-alert-fires)) |
 | Push to `main` changing `services/transcription_service/**` | `deploy_transcription_agent.yml`: `lk agent deploy` of the call transcription agent to the dev LiveKit Cloud project, which builds and rolls it out ([its AGENTS.md](../../services/transcription_service/AGENTS.md)) |
 | Published GitHub release | `release-production.yml`: the same flow against prod, then workers, the call transcription agent, website, and web app; once the web app is deployed, `ios-app-store-publish.yml` releases the held iOS App Store version |
@@ -194,10 +194,19 @@ downloads the newest attempt's upload, from its own attempt back to the first:
 stay under the attempt that built them. Only a "not found" answer moves to an
 older attempt; any other download error fails the job.
 
-- Only stacks listed in `services-config.json` deploy through `deploy_on_push.yml`.
+- Only stacks listed in `services-config.json` deploy through `deploy_on_push.yml`,
+  plus the platform stacks every service reads from: `doppler-projects` (its
+  one `prod` stack) and `internal-pki` (the deploy's environment), applied
+  before the migrations and services ("Apply platform stacks"). That step
+  refuses a plan that would delete or replace anything, so a Doppler project
+  applied by hand from a branch must be in `SERVICE_NAMES` first.
   `monitoring` deploys via `deploy-monitoring.yml`; `gateway`, `macrodb`,
-  `doppler-projects`, `observability`, `openbao`, `openbao-ci` and a few others
-  are manual.
+  `observability`, `openbao`, `openbao-ci` and a few others are manual.
+- A service whose code needs another deployed and healthy first lists it in
+  `deploy_after` (`.github/services-config.json`): those deploy in
+  `deploy-early-services`, and every other service only if that stage
+  succeeded. One level only; setup refuses a dependency that isn't deployed
+  or itself has one.
 - `openbao` (dev and prod) is a deliberate exception to the gateway pattern:
   the vault API must never be gateway-reachable. Its account vault runs in the
   separate `macro-openbao` account behind an NLB that DSS reaches through

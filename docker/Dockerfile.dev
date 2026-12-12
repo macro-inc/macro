@@ -28,6 +28,9 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=shared \
         --bin unfurl_service \
         --bin image_proxy_service \
         --bin agent_harness_service \
+        --bin code_execution_service \
+        --bin code_sandbox_init \
+        --bin code_sandbox_spawner \
     && mkdir -p /app/out \
     && cp /app/target/debug/authentication_service /app/out/ \
     && cp /app/target/debug/connection_gateway_service /app/out/ \
@@ -40,7 +43,10 @@ RUN --mount=type=cache,target=/usr/local/cargo/registry,sharing=shared \
     && cp /app/target/debug/static_file_service /app/out/ \
     && cp /app/target/debug/unfurl_service /app/out/ \
     && cp /app/target/debug/image_proxy_service /app/out/ \
-    && cp /app/target/debug/agent_harness_service /app/out/
+    && cp /app/target/debug/agent_harness_service /app/out/ \
+    && cp /app/target/debug/code_execution_service /app/out/ \
+    && cp /app/target/debug/code_sandbox_init /app/out/ \
+    && cp /app/target/debug/code_sandbox_spawner /app/out/
 
 # Base runtime image
 FROM debian:trixie-slim AS base
@@ -48,8 +54,13 @@ FROM debian:trixie-slim AS base
 # host's daemon over the mounted socket, so sandboxes are this container's
 # siblings. The client tarball only - the daemon is the host's. git, for
 # the agent harness's `git http-backend` (agent git remotes).
+# bubblewrap, libseccomp2 and util-linux (setpriv), for the code execution
+# service's sandboxes and the entrypoint compose mounts from
+# docker/code_execution_service. Deno stays for the harness's local-only
+# in-process runner (CODE_EXECUTION_RUNNER=in_process).
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ca-certificates dumb-init curl docker-cli git \
+    bubblewrap libseccomp2 util-linux \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY --from=deno /usr/bin/deno /usr/local/bin/deno

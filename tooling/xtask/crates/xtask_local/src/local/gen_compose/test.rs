@@ -153,6 +153,27 @@ fn every_local_harness_publishes_the_api_port_used_by_the_sdk() {
 }
 
 #[test]
+fn every_local_code_execution_service_publishes_health_and_rpc() {
+    for name in [None, Some("code-execution-ports")] {
+        let instance = Instance::derive(name, None).unwrap();
+        let service = services_for_mode(Mode::Local)
+            .find(|service| service.compose_name == CODE_EXECUTION_SERVICE)
+            .unwrap();
+        let ports = published_ports(Mode::Local, &instance, service);
+        assert_eq!(
+            ports,
+            [
+                format!("{}:8080", instance.port(Port::CodeExecutionHealth)),
+                format!(
+                    "{}:{CODE_EXECUTION_RPC_CONTAINER_PORT}",
+                    instance.port(Port::CodeExecutionRpc)
+                ),
+            ]
+        );
+    }
+}
+
+#[test]
 fn docker_computers_share_the_enrollment_dir_with_the_daemon() {
     let instance = Instance::derive(Some("computers-compose-docker"), None).unwrap();
     let computers = Computers::new(Mode::Local, Fleet::Docker, &instance);

@@ -62,6 +62,9 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/ai/folds/claude_fold": "not_hexagonal",
     "crates/ai/code_mode/agent_language": "not_hexagonal",
     "crates/ai/code_mode/code_execution": "no_inbound",
+    "crates/ai/code_mode/code_execution_environment": "no_inbound",
+    "crates/ai/code_mode/code_execution_rpc": "client",
+    "crates/ai/code_mode/code_execution_sandbox": "not_hexagonal",
     "crates/ai/code_mode/code_mode_assets": "not_hexagonal",
     "crates/ai/cloud_agents/codex_connection": "no_inbound",
     "crates/ai/folds/codex_fold": "not_hexagonal",
@@ -679,7 +682,7 @@ def implicit_features(features: dict, deps: list[Dependency]) -> set[str]:
 # a feature predicate does not make an empty feature look useful.
 RUST_FEATURE_TOKEN = re.compile(
     r'(?P<comment>/\*)|//[^\n]*|r(?P<hashes>#*)"(?s:.*?)"(?P=hashes)(?!#)'
-    r'|\bfeature\s*=\s*"(?P<feature>[^"]+)"|"(?:[^"\\]|\\.)*"'
+    r'|\bfeature\s*=\s*"(?P<feature>[^"]+)"|"(?:[^"\\]|\\[\s\S])*"'
 )
 BLOCK_COMMENT_TOKEN = re.compile(r"/\*|\*/")
 

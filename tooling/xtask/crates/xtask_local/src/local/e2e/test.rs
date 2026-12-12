@@ -29,6 +29,15 @@ fn derives_host_endpoints_and_test_environment_from_the_instance() {
         "https://localhost:31009/auth"
     );
     assert_eq!(env["DATABASE_URL"], endpoints.postgres_url);
+    assert_eq!(env["LOCAL_E2E_MCP_URL"], "https://localhost:31009/mcp/mcp");
+    assert_eq!(
+        env["LOCAL_E2E_CODE_EXECUTION_HEALTH_URL"],
+        format!(
+            "http://localhost:{}",
+            instance.port(Port::CodeExecutionHealth)
+        )
+    );
+    assert_eq!(env["LOCAL_E2E_COMPOSE_PROJECT"], instance.project_name());
     assert_eq!(
         env["LOCAL_E2E_ENV_FILE"],
         endpoints.generated_env.display().to_string()

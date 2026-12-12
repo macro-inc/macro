@@ -1,0 +1,269 @@
+// The code execution service: it runs code-mode programs (attacker-controlled
+// TypeScript) in single-use sandboxes, away from the services that hold
+// secrets, and type-checks them. This file is the wire's source of truth;
+// Rust code sees only `code_execution_environment`'s types, whose doc
+// comments define what each field means.
+//
+// Callers authenticate with mTLS: a leaf of the environment's internal CA
+// whose URI SAN names the calling service. Only `agent-harness-service` may
+// call (`code_execution_rpc::caller`).
+//
+// Errors: every error the service answers carries a `google.rpc.ErrorInfo`
+// detail whose `domain` is `code-execution-service.macro.com` and whose
+// `reason` is the SDK's `ErrorCode` in UPPER_SNAKE_CASE (`BUSY`,
+// `INVALID_REQUEST`, ...); the gRPC code alone is coarser.
+//
+// Program source, output, results and the run token are user data or
+// credentials: no field here is ever logged.
+
+syntax = "proto3";
+
+package code_execution.v1;
+
+// Runs and checks programs.
+service CodeExecutionService {
+  // One run. The first input is `Start`; a later `Cancel` ends the run with
+  // a `Cancelled` outcome. Frames stream back and end with exactly one
+  // `Finished`, sent after every process of the run is killed and reaped.
+  // A caller that drops the stream kills the run (no `Finished`). The
+  // stream is bounded by the caller's deadline and the run's own deadline
+  // plus a few seconds. Sent once, never retried after it started.
+  rpc Run(stream RunInput) returns (stream RunFrame);
+  // Type-check modules without running them. Idempotent.
+  rpc Check(CheckRequest) returns (CheckResponse);
+}
+
+// Run.
+
+// What the caller sends on a run's stream.
+message RunInput {
+  oneof input {
+    // First and only once.
+    Start start = 1;
+    // End the run now.
+    Cancel cancel = 2;
+  }
+}
+
+// Start one run.
+message Start {
+  // UUID assigned by the caller, for traces and logs.
+  string run_id = 1;
+  Program program = 2;
+  Context context = 3;
+  Limits limits = 4;
+}
+
+// End the run: it is killed and reaped, and finishes `Cancelled`.
+message Cancel {}
+
+// The code of one run.
+message Program {
+  // A TypeScript module exporting `async function main`.
+  string source = 1;
+  // The untrusted module the program calls, when it has one.
+  optional string module = 2;
+  // Set for a permission-gated run (audit mode).
+  ApprovedMethods approved_methods = 3;
+}
+
+// The SDK member keys a permission-gated run's policy allowed (possibly
+// none).
+message ApprovedMethods {
+  repeated string methods = 1;
+}
+
+// Run-only credentials and destinations.
+message Context {
+  // The run's short-lived bearer token. A credential: never logged.
+  string token = 1;
+  // UUID.
+  optional string session_id = 2;
+  // UUID.
+  optional string execution_id = 3;
+  // Service base URLs by SDK host name; also the run's network allowlist.
+  map<string, string> hosts = 4;
+  // The web app origin `webUrl()` links start with.
+  string web_app_url = 5;
+  // Set for a program that runs with nobody watching.
+  Unattended unattended = 6;
+}
+
+// How an unattended program runs.
+message Unattended {
+  // A JSON object spread into `main`'s argument.
+  string arguments_json = 1;
+  // No write runs.
+  bool dry_run = 2;
+}
+
+// What one run may use.
+message Limits {
+  // Time left for the run, startup included.
+  uint64 deadline_ms = 1;
+  uint64 max_frame_bytes = 2;
+  uint64 max_output_bytes = 3;
+  uint64 max_result_bytes = 4;
+  uint32 max_calls_per_operation = 5;
+  // CPU time the run may use; unset leaves only the deadline.
+  optional uint64 max_cpu_ms = 6;
+  Priority priority = 7;
+  ModuleLimits module = 8;
+}
+
+// A run's scheduling priority.
+enum Priority {
+  PRIORITY_UNSPECIFIED = 0;
+  // Someone is waiting for it.
+  PRIORITY_ATTENDED = 1;
+  // Nobody is waiting: it yields the CPU to attended runs.
+  PRIORITY_BACKGROUND = 2;
+}
+
+// What a program's module may use in one run.
+message ModuleLimits {
+  uint64 max_value_bytes = 1;
+  uint32 max_calls = 2;
+  uint32 max_requests = 3;
+  uint64 max_response_bytes = 4;
+  uint64 max_total_response_bytes = 5;
+  uint64 request_timeout_ms = 6;
+}
+
+// One message of a run's stream. Program output is untrusted data.
+message RunFrame {
+  oneof frame {
+    Log log = 1;
+    Progress progress = 2;
+    // The last frame.
+    Finished finished = 3;
+  }
+}
+
+// Program console or process stderr, the token already removed.
+message Log {
+  LogLevel level = 1;
+  string message = 2;
+}
+
+// Console severity.
+enum LogLevel {
+  LOG_LEVEL_UNSPECIFIED = 0;
+  LOG_LEVEL_DEBUG = 1;
+  LOG_LEVEL_INFO = 2;
+  LOG_LEVEL_WARN = 3;
+  LOG_LEVEL_ERROR = 4;
+}
+
+// Program-authored progress.
+message Progress {
+  // Any JSON value.
+  string value_json = 1;
+}
+
+// How a run ended.
+message Finished {
+  oneof outcome {
+    Succeeded succeeded = 1;
+    Failure failed = 2;
+    Cancelled cancelled = 3;
+    TimedOut timed_out = 4;
+  }
+  Audit audit = 5;
+  Usage usage = 6;
+  optional uint64 result_summarized_from_bytes = 7;
+}
+
+// The program returned a value.
+message Succeeded {
+  // Any JSON value; `undefined` became `null`.
+  string value_json = 1;
+}
+
+// The run failed.
+message Failure {
+  FailureCode code = 1;
+  // May contain user data.
+  string message = 2;
+  // Which limit a limit failure hit, when the runner knows it.
+  ExceededLimit exceeded = 3;
+}
+
+// A limit a program reached.
+message ExceededLimit {
+  oneof limit {
+    MemoryLimit memory = 1;
+  }
+}
+
+// V8 stopped the program at its heap limit.
+message MemoryLimit {
+  // The most heap the program may hold at once, in MiB.
+  uint32 heap_mib = 1;
+}
+
+// A failure's category.
+enum FailureCode {
+  FAILURE_CODE_UNSPECIFIED = 0;
+  FAILURE_CODE_COMPILE = 1;
+  FAILURE_CODE_RUNTIME = 2;
+  FAILURE_CODE_PROTOCOL = 3;
+  FAILURE_CODE_LIMIT = 4;
+  FAILURE_CODE_INTERNAL = 5;
+}
+
+// The run was cancelled.
+message Cancelled {}
+
+// The run's deadline passed.
+message TimedOut {}
+
+// What a permission-gated run's backstop saw.
+message Audit {
+  repeated string called = 1;
+  repeated string unapproved = 2;
+  repeated string unwatched = 3;
+  bool truncated = 4;
+}
+
+// How the run's process ended and what it used.
+message Usage {
+  optional int32 exit_code = 1;
+  optional int32 signal = 2;
+  uint64 wall_ms = 3;
+  optional uint64 cpu_ms = 4;
+  optional uint64 peak_memory_bytes = 5;
+  bool killed = 6;
+  optional bool warm = 7;
+}
+
+// Check.
+
+// Modules to type-check together.
+message CheckRequest {
+  repeated SourceFile files = 1;
+  // A module whose `declare global` types the files may use.
+  string declarations = 2;
+  // Bare module names the files may import besides each other.
+  repeated string imports = 3;
+}
+
+// A TypeScript module.
+message SourceFile {
+  string name = 1;
+  string source = 2;
+}
+
+// What a check found.
+message CheckResponse {
+  // Empty when the files check.
+  repeated Diagnostic diagnostics = 1;
+  // The fingerprint of the declarations actually checked against.
+  string fingerprint = 2;
+}
+
+// One type-checker problem.
+message Diagnostic {
+  optional string file = 1;
+  string message = 2;
+}

@@ -438,6 +438,28 @@ VITE_FEATURE_FLAGS_SOURCE=flagpig VITE_LOCAL_SERVERS=flagpig bun run dev
 Its dashboard is `http://localhost:8486/`; `just flagpig` (default instance)
 talks to it. The rest of the app uses hosted dev unless `VITE_LOCAL_SERVERS`
 lists more.
+### Code mode in the bubblewrap sandbox
+
+`ExecuteCode` (sessions, routines and the public MCP) runs in the
+`code-execution-service` container, the same image path and entrypoint as in
+AWS: the harness calls it over mTLS gRPC
+(`OVERRIDE_CODE_EXECUTION_SERVICE_RPC_URL=https://code-execution-service:8449`),
+and it runs each program in a single-use bubblewrap sandbox. The container is
+privileged with a private cgroup namespace; its entrypoint delegates a cgroup
+subtree and drops to uid 10001.
+
+- Its `/health` is at the `code-execution-service` port, `http://localhost:8114`
+  on the default instance (`docker compose port code-execution-service 8080`
+  on a named one); it turns 200 only after the sandbox self-test passes.
+- The sandboxes need unprivileged user namespaces. Ubuntu 23.10 and later
+  restrict them with AppArmor (`kernel.apparmor_restrict_unprivileged_userns=1`),
+  and the self-test then fails naming that sysctl. Allow them with
+  `sudo sysctl kernel.apparmor_restrict_unprivileged_userns=0` (persist it in
+  `/etc/sysctl.d/` if you want it after a reboot).
+- The harness never falls back to running a program itself: with the service
+  down, runs fail with "code execution is unavailable". To run programs in the
+  harness process instead (no sandbox; local only, refused in any other
+  environment), set `CODE_EXECUTION_RUNNER=in_process` for the harness.
 
 ### IMAP and SMTP mailboxes
 

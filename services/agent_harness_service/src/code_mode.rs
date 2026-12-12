@@ -1,11 +1,9 @@
 //! Composition of code execution credentials with the harness's owner approval gate.
 use async_trait::async_trait;
-use code_execution_core::{Egress, RunEnvironment, SdkEndpoints};
-use feature_flags_core::FeatureFlags;
+use code_execution_core::{RunEnvironment, SdkEndpoints};
 use macro_user_id::user_id::MacroUserIdStr;
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 use tokio_util::sync::CancellationToken;
-use tracing::Instrument;
 use {
     agent_code_mode_core::CodeModeError, agent_code_mode_core::ExecutionCredentials,
     agent_code_mode_core::ExecutionIdentity, agent_code_mode_core::IssuedRun,
@@ -18,94 +16,7 @@ use {
 };
 use {agent_inmem_core::tool_gate::NativeToolGate, agent_inmem_core::tool_gate::NativeToolVerdict};
 
-/// The flag that sends a user's runs through the host's forwarder.
-pub const EGRESS_PROXY_FLAG: feature_flags_core::Flag =
-    feature_flags_core::flags::ENABLE_CODE_EXECUTION_EGRESS_PROXY;
-
-/// How a user's runs reach the SDK hosts: through the host's forwarder when
-/// [`EGRESS_PROXY_FLAG`] is on for them, else directly. Fail-closed: with no
-/// flag client, or when their flags can't be read, runs go directly, as
-/// before.
-#[derive(Clone)]
-pub struct EgressRollout<Flags = feature_flags_outbound::FeatureFlagsClient> {
-    flags: Option<Flags>,
-    /// Each user's answer for a while, so a run doesn't wait on PostHog: a
-    /// read for [`EGRESS_FLAG_TTL`], a failed one (direct) for
-    /// [`EGRESS_FLAG_FAILURE_TTL`].
-    cached:
-        Arc<std::sync::Mutex<std::collections::HashMap<String, (tokio::time::Instant, Egress)>>>,
-}
-
-/// How long a user's egress flags are reused.
-const EGRESS_FLAG_TTL: std::time::Duration = std::time::Duration::from_secs(60);
-/// How long a failed read sends the user's runs direct before asking again.
-const EGRESS_FLAG_FAILURE_TTL: std::time::Duration = std::time::Duration::from_secs(10);
-/// Users whose answers are kept at once; past it, expired ones are dropped,
-/// then all of them.
-const EGRESS_FLAG_USERS: usize = 10_000;
-
-impl<Flags> EgressRollout<Flags> {
-    /// Read the flags from `flags`; with none, every run goes direct.
-    pub fn new(flags: Option<Flags>) -> Self {
-        Self {
-            flags,
-            cached: Arc::default(),
-        }
-    }
-}
-
-impl<Flags: FeatureFlags> EgressRollout<Flags> {
-    /// The egress for runs acting as `user`.
-    pub async fn egress(&self, user: &MacroUserIdStr<'_>) -> Egress {
-        let Some(flags) = &self.flags else {
-            return Egress::Direct;
-        };
-        let span = tracing::info_span!(
-            "code_execution.egress_flag",
-            cache = tracing::field::Empty,
-            egress = tracing::field::Empty,
-        );
-        let now = tokio::time::Instant::now();
-        let key = user.as_ref().to_owned();
-        let hit = self
-            .cached
-            .lock()
-            .ok()
-            .and_then(|cached| cached.get(&key).copied())
-            .filter(|(until, _)| *until > now)
-            .map(|(_, egress)| egress);
-        if let Some(egress) = hit {
-            span.record("cache", "hit");
-            span.record("egress", tracing::field::debug(egress));
-            return egress;
-        }
-        span.record("cache", "miss");
-        let (egress, ttl) = match flags.load(user).instrument(span.clone()).await {
-            Ok(snapshot) if snapshot.is_enabled(EGRESS_PROXY_FLAG) => {
-                (Egress::Proxied, EGRESS_FLAG_TTL)
-            }
-            Ok(_) => (Egress::Direct, EGRESS_FLAG_TTL),
-            Err(error) => {
-                tracing::warn!(parent: &span, ?error, "could not read the egress flag; the run goes direct");
-                (Egress::Direct, EGRESS_FLAG_FAILURE_TTL)
-            }
-        };
-        span.record("egress", tracing::field::debug(egress));
-        if let Ok(mut cached) = self.cached.lock() {
-            if cached.len() >= EGRESS_FLAG_USERS {
-                cached.retain(|_, (until, _)| *until > now);
-                if cached.len() >= EGRESS_FLAG_USERS {
-                    cached.clear();
-                }
-            }
-            cached.insert(key, (now + ttl, egress));
-        }
-        egress
-    }
-}
-
 pub struct RunCredentials {
-    pub egress: EgressRollout,
     pub signer: MacroApiTokenSigner,
     pub correlations: agent_correlation_outbound::PgCorrelationRepository,
     pub gate: Arc<dyn NativeToolGate>,
@@ -287,12 +198,10 @@ impl ExecutionCredentials for RunCredentials {
         Ok(IssuedRun {
             environment: RunEnvironment {
                 token,
-                trace_headers: trace_headers(),
                 endpoints: self.endpoints.clone(),
                 session_id: Some(identity.session.as_uuid()),
                 execution_id: Some(identity.execution.as_uuid()),
                 unattended: None,
-                egress: self.egress.egress(&actor).await,
                 sdk_language: false,
             },
             acting_user: actor,
@@ -307,7 +216,6 @@ impl ExecutionCredentials for RunCredentials {
 /// tools give. The MCP client asks the user before each tool call, so there is
 /// no owner gate.
 pub struct UserRunCredentials {
-    pub egress: EgressRollout,
     pub signer: MacroApiTokenSigner,
     pub correlations: agent_correlation_outbound::PgCorrelationRepository,
     pub endpoints: SdkEndpoints,
@@ -366,105 +274,16 @@ impl UserExecutionCredentials for UserRunCredentials {
             })?;
         Ok(RunEnvironment {
             token,
-            trace_headers: trace_headers(),
             endpoints: self.endpoints.clone(),
             session_id: None,
             execution_id: None,
             unattended: None,
-            egress: self.egress.egress(user).await,
             sdk_language: false,
         })
     }
 }
 
-/// The current trace context, for the SDK to forward on authenticated requests.
-pub(crate) fn trace_headers() -> BTreeMap<String, String> {
-    let mut headers = axum::http::HeaderMap::new();
-    macro_tower_layers::inject_trace_headers(&mut headers);
-    headers
-        .iter()
-        .filter_map(|(name, value)| {
-            value
-                .to_str()
-                .ok()
-                .map(|value| (name.to_string(), value.to_owned()))
-        })
-        .collect()
-}
-
-macro_env_var::env_var! { struct DocumentStorageServiceCloudfrontDistributionUrl; }
-
-/// A host code mode's SDK reaches, named as the SDK names it. The test
-/// `every_sdk_host_holds_a_scoped_credential_to_its_scope` says how each
-/// host's service holds a scoped session's credential to its scope, and fails
-/// for a host the SDK can reach that is missing here.
-#[derive(
-    Clone, Copy, Debug, PartialEq, Eq, strum::EnumIter, strum::EnumString, strum::IntoStaticStr,
-)]
-#[strum(serialize_all = "kebab-case")]
-enum SdkHost {
-    DocumentContent,
-    StaticContent,
-    EditingWorker,
-    Storage,
-    Search,
-    Properties,
-    Auth,
-    AgentHarness,
-    Email,
-    Calendar,
-    Cognition,
-    Notification,
-    ScheduledAction,
-    StaticFiles,
-    Connection,
-    Contacts,
-    Unfurl,
-}
-
-impl SdkHost {
-    /// Its base URL in this environment.
-    fn url(self) -> anyhow::Result<String> {
-        use service_urls::{
-            AgentHarnessServiceUrl, AiEditingWorkerUrl, AuthServiceUrl, CalendarServiceUrl,
-            ConnectionGatewayUrl, ContactsServiceUrl, DocumentCognitionServiceUrl,
-            DocumentStorageServiceUrl, EmailServiceUrl, NotificationServiceUrl,
-            ScheduledActionServiceUrl, StaticFilePublicUrl, StaticFileServiceUrl, UnfurlServiceUrl,
-        };
-        Ok(match self {
-            Self::DocumentContent => {
-                DocumentStorageServiceCloudfrontDistributionUrl::new()?.to_string()
-            }
-            Self::StaticContent => StaticFilePublicUrl::new()?.to_string(),
-            Self::EditingWorker => AiEditingWorkerUrl::new()?.to_string(),
-            Self::Storage | Self::Search | Self::Properties => {
-                DocumentStorageServiceUrl::new()?.to_string()
-            }
-            Self::Auth => AuthServiceUrl::new()?.to_string(),
-            Self::AgentHarness => AgentHarnessServiceUrl::new()?.to_string(),
-            Self::Email => EmailServiceUrl::new()?.to_string(),
-            Self::Calendar => CalendarServiceUrl::new()?.to_string(),
-            Self::Cognition => DocumentCognitionServiceUrl::new()?.to_string(),
-            Self::Notification => NotificationServiceUrl::new()?.to_string(),
-            Self::ScheduledAction => ScheduledActionServiceUrl::new()?.to_string(),
-            Self::StaticFiles => StaticFileServiceUrl::new()?.to_string(),
-            Self::Connection => ConnectionGatewayUrl::new()?.to_string(),
-            Self::Contacts => ContactsServiceUrl::new()?.to_string(),
-            Self::Unfurl => UnfurlServiceUrl::new()?.to_string(),
-        })
-    }
-}
-
-pub fn sdk_endpoints() -> anyhow::Result<SdkEndpoints> {
-    use strum::IntoEnumIterator;
-    let hosts = SdkHost::iter()
-        .map(|host| Ok((<&'static str>::from(host).to_owned(), host.url()?)))
-        .collect::<anyhow::Result<_>>()?;
-    Ok(SdkEndpoints {
-        hosts,
-        web_app_url: service_urls::AppServiceUrl::new()?.to_string(),
-    })
-}
+pub use code_execution_core::sdk_endpoints;
 
 pub mod connected_apps;
 pub mod images;

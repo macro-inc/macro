@@ -1,0 +1,43 @@
+[package]
+edition = "2024"
+name = "code_execution_rpc"
+publish = false
+version = "0.1.0"
+description = "The code execution service's API as a gRPC service: proto, generated tonic code, the server adapter over an ExecutionEnvironment, and RemoteEnvironment, the client that implements ExecutionEnvironment over the wire."
+
+[dependencies]
+async-trait = { workspace = true }
+code_execution_environment_core = { workspace = true }
+futures = { workspace = true }
+macro_rpc = { workspace = true }
+macro_tower_layers = { workspace = true }
+prost = { workspace = true }
+serde_json = { workspace = true }
+service_urls = { workspace = true }
+strum = { workspace = true, features = ["derive"] }
+tokio = { workspace = true, features = ["macros", "rt", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tonic = { workspace = true, features = ["codegen"] }
+tonic-prost = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[build-dependencies]
+macro_rpc_build = { workspace = true }
+
+[dev-dependencies]
+code_execution_environment_core = { workspace = true, features = ["test-support"] }
+hyper-util = { workspace = true, features = ["tokio"] }
+macro_rpc = { workspace = true, features = ["test-support"] }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+pretty_assertions = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "rt", "sync", "test-util"] }
+tower = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true }
+
+[package.metadata.cargo-shear]
+# Used by the code `build.rs` generates into `OUT_DIR`.
+ignored = ["prost", "tonic-prost"]

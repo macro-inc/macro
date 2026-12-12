@@ -1,0 +1,34 @@
+[package]
+name = "code_execution_sandbox"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Runs code-execution programs in single-use bubblewrap sandboxes with cgroup v2 limits, seccomp and Landlock."
+
+[dependencies]
+async-trait = { workspace = true }
+clap = { workspace = true }
+code_execution_environment_core = { workspace = true }
+code_execution_outbound = { workspace = true }
+futures = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
+nom = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "sync", "time", "rt"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[target.'cfg(target_os = "linux")'.dependencies]
+landlock = { workspace = true }
+libc = { workspace = true }
+libseccomp = { workspace = true }
+rustix = { workspace = true, features = ["event", "fs", "net", "pipe", "process", "system", "thread", "time"] }
+
+[dev-dependencies]
+code_execution_environment_core = { workspace = true, features = ["test-support"] }
+sha2 = { workspace = true }
+tempfile = { workspace = true }

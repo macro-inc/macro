@@ -1,5 +1,5 @@
-//! Run routine code steps with the routine owner's access in the harness's
-//! Deno executor, and type-check them against the SDK.
+//! Run routine code steps with the routine owner's access on the harness's
+//! routine executor, and type-check them against the SDK.
 //!
 //! Each SDK call the code makes becomes one entry in the run's history: the
 //! operation and how it ended, never its arguments or results.
@@ -15,10 +15,11 @@ use agent_egress_outbound::macro_mcp::MacroApiTokenSigner;
 use agent_loop::structured_output::{DynamicSchema, dynamic_structured_completion};
 use agent_loop::{Message, PredefinedModel};
 use code_execution_core::{
-    CheckError, ExceededLimit, ExecuteRequest, Outcome, ProgramChecker, ProgramExecutor,
-    ProgramImports, RunEnvironment, SdkEndpoints, SourceFile, Unattended, operations,
+    CheckError, ExceededLimit, ExecuteRequest, Outcome, ProgramExecutor, RunEnvironment,
+    SDK_IMPORTS, SdkEndpoints, SourceFile, Unattended, check_imports, operations,
     sdk_declaration_files, sdk_declarations,
 };
+use code_execution_environment_core::{CheckRequest, ExecutionEnvironment};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use routine_program::{
@@ -32,8 +33,8 @@ use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
 use {
     scheduled_action_core::ports::CodeOutcome, scheduled_action_core::ports::CodeRun,
-    scheduled_action_core::ports::CodeUnavailable, scheduled_action_core::ports::RoutineCode,
-    scheduled_action_core::ports::StepProblems,
+    scheduled_action_core::ports::CodeUnavailable, scheduled_action_core::ports::ProgramCheck,
+    scheduled_action_core::ports::RoutineCode, scheduled_action_core::ports::StepProblems,
 };
 
 #[cfg(test)]
@@ -177,10 +178,15 @@ where
     }
 }
 
-/// Routine code over the harness's own executor and type checker.
+/// Routine code over the harness's own executor and the environment its
+/// programs are type-checked in.
 pub struct SdkRoutineCode<Credentials = MacroApiTokenSigner> {
     executor: Arc<dyn ProgramExecutor>,
-    checker: Arc<dyn ProgramChecker>,
+    environment: Arc<dyn ExecutionEnvironment>,
+    /// The SDK fingerprint the environment last checked a program against:
+    /// at first this process's own, then what each check reports, so a
+    /// saved program is versioned by the SDK it was really checked with.
+    fingerprint: std::sync::Mutex<String>,
     credentials: Credentials,
     endpoints: SdkEndpoints,
     recorder: Arc<dyn ai_usage_core::UsageRecorder>,
@@ -191,8 +197,6 @@ pub struct SdkRoutineCode<Credentials = MacroApiTokenSigner> {
     /// before its credential is minted, rather than queueing in the executor,
     /// so its credential and time limit start when it runs.
     slots: Arc<Semaphore>,
-    /// How each step's requests reach the SDK hosts, by its owner's flag.
-    egress: crate::code_mode::EgressRollout,
 }
 
 impl<Credentials> SdkRoutineCode<Credentials> {
@@ -201,7 +205,7 @@ impl<Credentials> SdkRoutineCode<Credentials> {
     /// routine's owner through `recorder`.
     pub fn new(
         executor: Arc<dyn ProgramExecutor>,
-        checker: Arc<dyn ProgramChecker>,
+        environment: Arc<dyn ExecutionEnvironment>,
         credentials: Credentials,
         endpoints: SdkEndpoints,
         recorder: Arc<dyn ai_usage_core::UsageRecorder>,
@@ -210,22 +214,15 @@ impl<Credentials> SdkRoutineCode<Credentials> {
     ) -> Self {
         Self {
             executor,
-            checker,
+            environment,
+            fingerprint: std::sync::Mutex::new(code_execution_core::sdk_fingerprint().to_owned()),
             credentials,
             endpoints,
             recorder,
             cognition,
             time_zones,
             slots: Arc::new(Semaphore::new(Semaphore::MAX_PERMITS)),
-            egress: crate::code_mode::EgressRollout::new(None),
         }
-    }
-
-    /// Send each step's requests as its owner's egress flag says; without
-    /// this, every step goes directly.
-    pub fn with_egress(mut self, egress: crate::code_mode::EgressRollout) -> Self {
-        self.egress = egress;
-        self
     }
 
     /// Run at most `slots` programs at once, the executor's running limit;
@@ -238,16 +235,37 @@ impl<Credentials> SdkRoutineCode<Credentials> {
 
 impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials> {
     fn sdk(&self) -> Option<SdkFingerprint> {
-        Some(code_version(self.checker.sdk_fingerprint()))
+        let fingerprint = self
+            .fingerprint
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        Some(code_version(&fingerprint))
     }
 
     async fn check_program(
         &self,
         program: &RoutineProgram,
     ) -> Result<Vec<StepProblems>, CodeUnavailable> {
+        Ok(self.check_program_versioned(program).await?.failing)
+    }
+
+    /// Versioned by the fingerprint the environment's check reports: the
+    /// service host that ran it may have another SDK than this process, or
+    /// than the host the last check reached.
+    async fn check_program_versioned(
+        &self,
+        program: &RoutineProgram,
+    ) -> Result<ProgramCheck, CodeUnavailable> {
         let files = program.check_files();
+        let hint = || {
+            self.sdk()
+                .unwrap_or_else(|| code_version(code_execution_core::sdk_fingerprint()))
+        };
         if files.is_empty() {
-            return Ok(Vec::new());
+            return Ok(ProgramCheck {
+                sdk: hint(),
+                failing: Vec::new(),
+            });
         }
         let sources: Vec<SourceFile> = files
             .iter()
@@ -256,21 +274,35 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                 source: file.source.clone(),
             })
             .collect();
-        let diagnostics = match self
-            .checker
-            .check_files(&sources, STEP_CONTEXT, ProgramImports::Sdk)
-            .await
-        {
-            Ok(diagnostics) => diagnostics,
+        let checked = self
+            .environment
+            .check(CheckRequest {
+                files: sources,
+                declarations: STEP_CONTEXT.to_owned(),
+                imports: check_imports(&SDK_IMPORTS),
+            })
+            .await;
+        let (sdk, diagnostics) = match checked {
+            Ok(report) => {
+                let sdk = code_version(&report.fingerprint);
+                *self
+                    .fingerprint
+                    .lock()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner) = report.fingerprint;
+                (sdk, report.diagnostics)
+            }
             Err(CheckError::InvalidSource) => {
-                return Ok(vec![StepProblems {
-                    sub_routine: files[0].sub_routine.clone(),
-                    index: files[0].index,
-                    title: files[0].title.clone(),
-                    problems: vec![
-                        "A code step is empty or larger than the 64 KiB limit.".to_owned(),
-                    ],
-                }]);
+                return Ok(ProgramCheck {
+                    sdk: hint(),
+                    failing: vec![StepProblems {
+                        sub_routine: files[0].sub_routine.clone(),
+                        index: files[0].index,
+                        title: files[0].title.clone(),
+                        problems: vec![
+                            "A code step is empty or larger than the 64 KiB limit.".to_owned(),
+                        ],
+                    }],
+                });
             }
             Err(error) => {
                 return Err(CodeUnavailable(format!(
@@ -301,7 +333,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
             }
         }
         failing.sort_by(|a, b| (&a.sub_routine, a.index).cmp(&(&b.sub_routine, b.index)));
-        Ok(failing)
+        Ok(ProgramCheck { sdk, failing })
     }
 
     async fn owner_time_zone(&self, owner: &MacroUserIdStr<'static>) -> Option<String> {
@@ -366,7 +398,6 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         arguments.insert("knobs".into(), Value::Object(run.step.knob_values()));
         let environment = RunEnvironment {
             token,
-            trace_headers: crate::code_mode::trace_headers(),
             endpoints: self.endpoints.clone(),
             session_id: None,
             execution_id: None,
@@ -374,7 +405,6 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                 arguments,
                 dry_run: run.dry_run,
             }),
-            egress: self.egress.egress(owner).await,
             sdk_language: false,
         };
         let (progress, mut updates) = tokio::sync::mpsc::channel(512);

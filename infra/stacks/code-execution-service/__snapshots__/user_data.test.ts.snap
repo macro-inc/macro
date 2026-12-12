@@ -1,0 +1,101 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`renderUserData matches the snapshot 1`] = `
+"#!/bin/bash
+set -euo pipefail
+export AWS_DEFAULT_REGION=us-east-1
+retry() { until "$@"; do sleep 10; done; }
+
+echo "code-execution: lsm=$(cat /sys/kernel/security/lsm)"
+echo "code-execution: user.max_user_namespaces=$(sysctl -n user.max_user_namespaces)"
+
+retry dnf install -y docker iptables-nft
+
+cat > /usr/local/sbin/code-execution-firewall <<'FIREWALL'
+#!/bin/bash
+set -euo pipefail
+# Only root (the Docker daemon's awslogs driver, ECR credentials) may reach
+# the instance metadata service; the service runs as 10001, Alloy as 473.
+iptables -C OUTPUT -d 169.254.169.254 -m owner ! --uid-owner 0 -j REJECT 2>/dev/null ||
+  iptables -I OUTPUT -d 169.254.169.254 -m owner ! --uid-owner 0 -j REJECT
+# Sandbox uids send nothing from the host's network namespace.
+for table in iptables ip6tables; do
+  $table -C OUTPUT -m owner --uid-owner 200000-200063 -j REJECT 2>/dev/null ||
+    $table -I OUTPUT -m owner --uid-owner 200000-200063 -j REJECT
+done
+FIREWALL
+chmod 755 /usr/local/sbin/code-execution-firewall
+cat > /etc/systemd/system/code-execution-firewall.service <<'UNIT'
+[Unit]
+Description=Firewall rules for code execution sandboxes
+Before=docker.service network-pre.target
+Wants=network-pre.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/code-execution-firewall
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+systemctl daemon-reload
+systemctl enable --now code-execution-firewall.service
+systemctl enable --now docker
+
+instance_id=$(ec2-metadata --instance-id | cut -d' ' -f2)
+
+APP_SECRETS_JSON=$(retry aws secretsmanager get-secret-value \\
+  --secret-id /doppler-sync/code-execution-service/dev/doppler --query SecretString --output text)
+export APP_SECRETS_JSON
+retry sh -c 'aws ecr get-login-password | docker login --username AWS --password-stdin 569036502058.dkr.ecr.us-east-1.amazonaws.com'
+retry docker pull 569036502058.dkr.ecr.us-east-1.amazonaws.com/code-execution-service-dev@sha256:0123abcd
+memory_mib=$(( $(awk '/^MemTotal:/ { print $2 }' /proc/meminfo) / 1024 - 1024 ))
+docker run -d --name code-execution --restart always \\
+  --privileged --cgroupns=private --network host \\
+  --read-only --tmpfs /run:rw,nosuid,nodev,noexec,mode=0755,size=128m --tmpfs /tmp:rw,nosuid,nodev,noexec,size=64m \\
+  --memory "\${memory_mib}m" --memory-swap "\${memory_mib}m" \\
+  --stop-timeout 45 \\
+  -e APP_SECRETS_JSON -e ENVIRONMENT=dev \\
+  -e DD_SERVICE=code-execution-service -e DD_ENV=dev \\
+  -e OTEL_EXPORTER_OTLP_ENDPOINT=http://127.0.0.1:4317 \\
+  --log-driver awslogs --log-opt awslogs-region=us-east-1 \\
+  --log-opt awslogs-group=/macro/code-execution-service/dev \\
+  --log-opt "awslogs-stream=$instance_id" \\
+  --entrypoint /app/code-execution-entrypoint.sh \\
+  569036502058.dkr.ecr.us-east-1.amazonaws.com/code-execution-service-dev@sha256:0123abcd /app/svc
+unset APP_SECRETS_JSON
+docker logout 569036502058.dkr.ecr.us-east-1.amazonaws.com
+
+install -d -m 755 /etc/code-execution
+cat > /etc/code-execution/config.alloy <<'ALLOY'
+logging { level = "warn" }
+ALLOY
+chmod 644 /etc/code-execution/config.alloy
+
+cat > /usr/local/sbin/code-execution-alloy <<'ALLOY_SCRIPT'
+#!/bin/bash
+set -euo pipefail
+export AWS_DEFAULT_REGION=us-east-1
+retry() { until "$@"; do sleep 10; done; }
+instance_id=$(ec2-metadata --instance-id | cut -d' ' -f2)
+GRAFANA_OTLP_TOKEN=$(retry aws secretsmanager get-secret-value \\
+  --secret-id observability/dev-ingest --query SecretString --output text)
+export GRAFANA_OTLP_TOKEN
+retry docker pull grafana/alloy:v1@sha256:feed
+docker run -d --name alloy --restart always --network host --user 473 \\
+  --memory 512m \\
+  -e GRAFANA_OTLP_TOKEN -e TELEMETRY_SERVICE=code-execution-service \\
+  -e TELEMETRY_ENVIRONMENT=dev -e GOMEMLIMIT=400MiB \\
+  -v /etc/code-execution/config.alloy:/etc/alloy/config.alloy:ro \\
+  --log-driver awslogs --log-opt awslogs-region=us-east-1 \\
+  --log-opt awslogs-group=/macro/code-execution-service/dev \\
+  --log-opt "awslogs-stream=$instance_id-alloy" \\
+  grafana/alloy:v1@sha256:feed run --server.http.listen-addr=127.0.0.1:12345 \\
+  --storage.path=/tmp/alloy /etc/alloy/config.alloy
+unset GRAFANA_OTLP_TOKEN
+ALLOY_SCRIPT
+chmod 700 /usr/local/sbin/code-execution-alloy
+systemd-run --no-block --unit code-execution-alloy --property Type=oneshot /usr/local/sbin/code-execution-alloy
+"
+`;

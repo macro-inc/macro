@@ -1,4 +1,4 @@
-//! A module's only way out: a loopback proxy, one per run. The module's
+//! A module's only way out: a proxy, one per run. The module's
 //! worker may connect only to this listener (its `net` permission names
 //! nothing else), and its `fetch` sends each request here with the URL it
 //! wants in [`TARGET_HEADER`]. The proxy refuses Macro's hosts (by name, and
@@ -176,13 +176,13 @@ pub(crate) struct ModuleEgressLimits {
     pub(crate) request_timeout: Duration,
 }
 
-impl From<&code_execution_core::Limits> for ModuleEgressLimits {
-    fn from(limits: &code_execution_core::Limits) -> Self {
+impl From<&code_execution_environment_core::ModuleLimits> for ModuleEgressLimits {
+    fn from(limits: &code_execution_environment_core::ModuleLimits) -> Self {
         Self {
-            max_requests: limits.max_module_requests,
-            max_response_bytes: limits.max_module_response_bytes,
-            max_total_response_bytes: limits.max_module_total_response_bytes,
-            request_timeout: limits.module_request_timeout,
+            max_requests: limits.max_requests,
+            max_response_bytes: limits.max_response_bytes,
+            max_total_response_bytes: limits.max_total_response_bytes,
+            request_timeout: limits.request_timeout,
         }
     }
 }
@@ -427,6 +427,7 @@ enum Refusal {
     PrivateAddress,
     AddressLiteral,
     InvalidUrl,
+    Port,
     TooManyRequests,
     ResponseTooLarge,
 }
@@ -439,6 +440,7 @@ impl Refusal {
             Self::PrivateAddress => "private_address",
             Self::AddressLiteral => "address_literal",
             Self::InvalidUrl => "invalid_url",
+            Self::Port => "port",
             Self::TooManyRequests => "request_limit",
             Self::ResponseTooLarge => "response_too_large",
         }
@@ -460,6 +462,9 @@ impl Refusal {
             }
             Self::InvalidUrl => {
                 "a module may fetch only http and https URLs without credentials in them".to_owned()
+            }
+            Self::Port => {
+                "a module reaches the internet only on ports 80 and 443".to_owned()
             }
             Self::TooManyRequests => format!(
                 "a module may make at most {} requests in one run, redirects included: fetch fewer, larger pages",
@@ -508,7 +513,16 @@ impl Rules {
             None => Err(Refusal::InvalidUrl),
             Some(Host::Ipv4(_) | Host::Ipv6(_)) => Err(Refusal::AddressLiteral),
             Some(Host::Domain(name)) => self.policy.refuses_name(name).map_or(Ok(()), Err),
+        }?;
+        // Deployed, the service's hosts reach the internet only on 80 and
+        // 443 (their security group): refuse any other port now rather
+        // than let the connection hang until the request times out.
+        if matches!(self.policy.addresses, AddressPolicy::PublicOnly)
+            && !matches!(url.port_or_known_default(), Some(80 | 443))
+        {
+            return Err(Refusal::Port);
         }
+        Ok(())
     }
 
     /// Refuse an answer that passed through a Macro host or a name one of
@@ -634,8 +648,6 @@ where
 
 /// One run's module proxy, listening until it is stopped or dropped.
 pub(crate) struct ModuleEgress {
-    /// `127.0.0.1:<port>`, the one address the module's worker may reach.
-    pub(crate) address: String,
     task: Option<JoinHandle<()>>,
 }
 
@@ -654,13 +666,15 @@ struct Proxy {
 }
 
 impl ModuleEgress {
-    /// Listen on a fresh loopback port, refusing `policy`'s hosts and the
-    /// run's own `sdk_hosts` (base URLs), and what they resolve to.
+    /// Serve `listener`, refusing `policy`'s hosts and the run's own
+    /// `sdk_hosts` (base URLs), and what they resolve to. Each request's
+    /// span is a child of `run`, the run's trace context.
     pub(crate) async fn start(
+        listener: super::launch::EgressListener,
         policy: &ModuleEgressPolicy,
         resolved: &MacroAddresses,
         sdk_hosts: impl IntoIterator<Item = &str>,
-        trace_headers: &std::collections::BTreeMap<String, String>,
+        run: opentelemetry::Context,
         limits: ModuleEgressLimits,
     ) -> std::io::Result<Self> {
         let mut policy = policy.clone();
@@ -691,10 +705,6 @@ impl ModuleEgress {
             .connect_timeout(Duration::from_secs(5))
             .build()
             .map_err(std::io::Error::other)?;
-        let carrier: HashMap<String, String> = trace_headers.clone().into_iter().collect();
-        let run = opentelemetry::global::get_text_map_propagator(|propagator| {
-            propagator.extract_with_context(&opentelemetry::Context::new(), &carrier)
-        });
         let app = axum::Router::new()
             .fallback(forward)
             .with_state(Arc::new(Proxy {
@@ -706,10 +716,8 @@ impl ModuleEgress {
                 requests: AtomicU32::new(0),
                 response_bytes: Arc::new(AtomicU64::new(0)),
             }));
-        let (port, task) = super::egress::listen(app).await?;
         Ok(Self {
-            address: format!("127.0.0.1:{port}"),
-            task: Some(task),
+            task: Some(super::egress::serve(listener, app)),
         })
     }
 

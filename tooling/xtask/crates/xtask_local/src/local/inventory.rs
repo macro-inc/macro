@@ -16,6 +16,9 @@ use super::instance::Port;
 use super::microsoft_emulator;
 use super::model_emulator;
 
+/// The code execution service's compose service and network alias.
+pub const CODE_EXECUTION_SERVICE: &str = "code-execution-service";
+
 /// OpenBao release with namespaces, KV v2, JWT auth, and TOTP support.
 pub const OPENBAO_IMAGE: &str = "openbao/openbao:2.7.2";
 
@@ -343,6 +346,47 @@ pub const RUST_SERVICES: &[RustService] = &[
         // sandboxes run on the host Docker daemon. Daytona is opt-in via
         // DEV_DANGEROUS_LOCAL_CONTAINERS=false DAYTONA_API_KEY=... just run_local.
         modes: &[Mode::Local],
+        opt_in: false,
+    },
+    RustService {
+        compose_name: CODE_EXECUTION_SERVICE,
+        cargo_bin: "code_execution_service",
+        package: "code_execution_service",
+        host_port: Some(Port::CodeExecutionHealth),
+        // Nothing reaches it through the proxy: only the harness calls it,
+        // in-network, over mTLS.
+        path_prefix: None,
+        is_websocket: false,
+        // Its container is privileged (bubblewrap sandboxes need user
+        // namespaces and a delegated cgroup); a dev stack's harness runs in
+        // AWS and calls the deployed service.
+        modes: &[Mode::Local],
+        opt_in: false,
+    },
+    RustService {
+        // Not a service: the sandbox's init, which the code execution
+        // service finds next to its own binary in /app/out and mounts into
+        // every sandbox.
+        compose_name: "code_sandbox_init",
+        cargo_bin: "code_sandbox_init",
+        package: "code_execution_service",
+        host_port: None,
+        path_prefix: None,
+        is_websocket: false,
+        modes: &[],
+        opt_in: false,
+    },
+    RustService {
+        // Not a service: the container's PID 1, which the entrypoint finds
+        // next to the service's binary in /app/out; it starts the service
+        // and every sandbox.
+        compose_name: "code_sandbox_spawner",
+        cargo_bin: "code_sandbox_spawner",
+        package: "code_execution_service",
+        host_port: None,
+        path_prefix: None,
+        is_websocket: false,
+        modes: &[],
         opt_in: false,
     },
     RustService {

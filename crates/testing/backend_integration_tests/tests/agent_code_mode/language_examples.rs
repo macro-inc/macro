@@ -3,7 +3,6 @@
 //! as the gate's runs do (`sdk_language`), with its module when it has one.
 
 use agent_code_mode_inbound::toolset::permissions::{LanguageTopic, in_language};
-use tokio_util::sync::CancellationToken;
 
 /// The permissions turn's ExecuteCode description, which carries a program.
 const EXECUTE_CODE: &str = include_str!(
@@ -62,24 +61,6 @@ fn doc_programs() -> Vec<DocProgram> {
     programs
 }
 
-/// Answers every run with success, so the type check is all that stands
-/// between a documented program and success.
-struct Accepts;
-
-#[async_trait::async_trait]
-impl code_execution_core::CodeRunner for Accepts {
-    async fn run(
-        &self,
-        _job: code_execution_core::ExecutionJob,
-        _events: &mut code_execution_core::EventSink,
-        _cancellation: CancellationToken,
-    ) -> code_execution_core::Outcome {
-        code_execution_core::Outcome::Succeeded {
-            value: serde_json::Value::Null,
-        }
-    }
-}
-
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
 async fn every_language_example_type_checks() {
@@ -94,21 +75,16 @@ async fn every_language_example_type_checks() {
         .await
         .unwrap();
     assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
-    let checker = code_execution_outbound::deno::check::DenoChecker::new(
+    // Real checks; every run succeeds without starting a process, so a
+    // check is all that stands between an example and success.
+    let environment = code_execution_outbound::deno::testing::ChecksOnly::new(
         String::from_utf8(binary.stdout).unwrap().trim().into(),
         root.path().to_owned(),
-        2,
-        8,
-        64 * 1024,
     )
     .await
     .unwrap();
-    let service = ExecutionService::new(
-        std::sync::Arc::new(Accepts),
-        std::sync::Arc::new(checker),
-        Limits::default(),
-    )
-    .unwrap();
+    let service =
+        ExecutionService::new(std::sync::Arc::new(environment), Limits::default()).unwrap();
     // The language guides' programs, and the SDK guidance a permissions
     // turn's prompt inlines as `in_language` rewrites it (the
     // compose-routines skill's example among them).

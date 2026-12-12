@@ -213,7 +213,9 @@ pkgs.testers.runNixOSTest {
     with subtest("an agent that never starts still gets its desktops, after a while"):
         # The agent can't clone its repository here, so it never marks a
         # healthy boot: macro's desktop and the agent's wait for the timer.
-        machine.wait_for_unit("macro-agent-desktop.target", timeout=120)
+        # Only the 30-second timer starts it: once boot's jobs are done the
+        # target is inactive with none pending, which wait_for_unit fails on.
+        machine.wait_until_succeeds("systemctl is-active --quiet macro-agent-desktop.target", timeout=120)
         machine.wait_for_unit("macro-agent-browser.service")
         machine.wait_for_unit("macro-desktop.service")
         machine.fail("test -e /run/macro/desktop-deferred")

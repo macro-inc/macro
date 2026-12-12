@@ -13,19 +13,36 @@ import {
 const signingAlgorithm = 'ECDSA_SHA_256';
 export { signingAlgorithm as KMS_SIGNING_ALGORITHM };
 
+/** How long a key policy change may take to reach every KMS replica. */
+const POLICY_PROPAGATION_MS = 5 * 60_000;
+
 async function retryKeyPropagation<T>(request: () => Promise<T>): Promise<T> {
-  // A new KMS key may not be visible to every API replica yet.
-  for (const delay of [250, 500, 1_000, 2_000, 4_000]) {
+  // A new KMS key may not be visible to every API replica yet, and a key
+  // policy that just granted this principal signing (the same deploy can
+  // update it) may not have reached them either.
+  const keyDelays = [250, 500, 1_000, 2_000, 4_000];
+  const policyDeadline = Date.now() + POLICY_PROPAGATION_MS;
+  for (;;) {
     try {
       return await request();
     } catch (error) {
-      if (!(error instanceof Error) || error.name !== 'NotFoundException') {
+      if (!(error instanceof Error)) {
         throw error;
       }
-      await setTimeout(delay);
+      if (error.name === 'NotFoundException' && keyDelays.length > 0) {
+        await setTimeout(keyDelays.shift());
+        continue;
+      }
+      if (
+        error.name === 'AccessDeniedException' &&
+        Date.now() < policyDeadline
+      ) {
+        await setTimeout(10_000);
+        continue;
+      }
+      throw error;
     }
   }
-  return request();
 }
 
 interface KmsKey {

@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use anyhow::{Context, Result, ensure};
+use anyhow::{Context, Result, bail, ensure};
 use guppy::PackageId;
 use guppy::graph::cargo::{CargoOptions, CargoSet};
 use guppy::graph::feature::StandardFeatures;
@@ -48,7 +48,7 @@ pub(super) async fn validate_configs(
     let check_all = should_check_all(root, changed);
     for (identity, project) in rpc_services(graph, changed, services, check_all)? {
         for environment in ["dev", "prd"] {
-            validate_config(&project, environment, &identity)
+            validate_config(root, &project, environment, &identity)
                 .await
                 .with_context(|| {
                     format!("validating RPC credentials for {identity} in {project}/{environment}")
@@ -418,7 +418,12 @@ pub(super) fn validate_transitive_rpc_crate_callers(
     Ok(())
 }
 
-async fn validate_config(project: &str, environment: &str, identity: &str) -> Result<()> {
+async fn validate_config(
+    root: &Path,
+    project: &str,
+    environment: &str,
+    identity: &str,
+) -> Result<()> {
     let config = doppler_config::DopplerConfig::builder()
         .token_from_env("DOPPLER_TOKEN")
         .project(project)
@@ -426,10 +431,22 @@ async fn validate_config(project: &str, environment: &str, identity: &str) -> Re
         .build()
         .context("configuring Doppler client")?;
     // Doppler errors can contain the response body. Keep it out of CI logs.
-    let secrets = config
-        .load_raw()
-        .await
-        .map_err(|_| anyhow::anyhow!("could not read Doppler config"))?;
+    let secrets = match config.load_raw().await {
+        Ok(secrets) => secrets,
+        Err(doppler_config::DopplerConfigError::ResponseStatus { status, .. })
+            if status.as_u16() == 404 =>
+        {
+            // The deploy applies doppler-projects and internal-pki before any
+            // service, so a project they declare is created, with this
+            // certificate, by the first deploy that carries it.
+            return declared_by_platform_stacks(root, project, identity).map(|()| {
+                eprintln!(
+                    "{project}/{environment} doesn't exist yet; the deploy's platform stacks create it with {identity}'s certificate"
+                );
+            });
+        }
+        Err(_) => bail!("could not read Doppler config"),
+    };
     let read = |name: &str| {
         secrets
             .get(name)
@@ -443,6 +460,30 @@ async fn validate_config(project: &str, environment: &str, identity: &str) -> Re
         &format!("spiffe://macro.com/{environment}/{identity}"),
         UnixTime::now(),
     )
+}
+
+/// Whether `doppler-projects` declares `project` and `internal-pki` issues
+/// `identity` a certificate written to it: what the deploy's platform stacks
+/// read before any service deploys.
+pub(super) fn declared_by_platform_stacks(
+    root: &Path,
+    project: &str,
+    identity: &str,
+) -> Result<()> {
+    let read = |path: &str| {
+        std::fs::read_to_string(root.join(path)).with_context(|| format!("reading {path}"))
+    };
+    let projects = read("infra/stacks/doppler-projects/index.ts")?;
+    if !projects.contains(&format!("'{project}'")) {
+        bail!("Doppler project {project} doesn't exist and doppler-projects doesn't declare it");
+    }
+    let pki = read("infra/stacks/internal-pki/doppler-projects.ts")?;
+    if !pki.contains(&format!("'{identity}': '{project}'")) {
+        bail!(
+            "Doppler project {project} doesn't exist and internal-pki issues {identity} no certificate in it"
+        );
+    }
+    Ok(())
 }
 
 pub(super) fn validate_certificate(

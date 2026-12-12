@@ -32,6 +32,8 @@ and the [access model](../crates/platform/events/event_access/ACCESS_MODEL.md).
 
 Billing: the [Stripe event inbox](architecture/stripe-event-inbox.md).
 
+Code mode: [code execution](architecture/code-execution.md) (the separate service, its bubblewrap sandbox, limits and pool).
+
 Macro computers: [architecture](architecture/macro-computers.md), the
 [setup trace runbook](runbooks/computer-setup-traces.md), the
 [Firecracker security model](architecture/firecracker-computers-security.md), the

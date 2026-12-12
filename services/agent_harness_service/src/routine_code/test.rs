@@ -209,23 +209,9 @@ impl ProgramExecutor for Programs {
     }
 }
 
-/// Checks nothing.
-struct NoChecks;
-
-#[async_trait::async_trait]
-impl ProgramChecker for NoChecks {
-    fn sdk_fingerprint(&self) -> &str {
-        "0.3.0+fixture"
-    }
-
-    async fn check_files(
-        &self,
-        _: &[code_execution_core::SourceFile],
-        _: &str,
-        _: code_execution_core::ProgramImports,
-    ) -> Result<Vec<code_execution_core::Diagnostic>, code_execution_core::CheckError> {
-        Ok(Vec::new())
-    }
+/// Checks nothing: every check passes, as one with no type errors does.
+fn no_checks() -> Arc<code_execution_environment_core::testing::ScriptedEnvironment> {
+    Arc::new(code_execution_environment_core::testing::ScriptedEnvironment::new())
 }
 
 /// Records the credentials it mints: who they act as, and for which routine.
@@ -252,7 +238,7 @@ async fn a_step_waits_for_a_free_slot_before_its_credential_and_gives_up_after_f
     let code = Arc::new(
         SdkRoutineCode::new(
             Arc::clone(&programs) as Arc<dyn ProgramExecutor>,
-            Arc::new(NoChecks),
+            no_checks(),
             RecordedTokens::default(),
             code_execution_core::SdkEndpoints::default(),
             Arc::new(ai_usage_core::NoOpUsageRecorder),
@@ -425,7 +411,7 @@ async fn a_step_out_of_memory_is_a_run_outcome_on_its_span() {
     let spans = crate::test_spans::exported_spans();
     let code = SdkRoutineCode::new(
         Arc::new(OutOfMemory) as Arc<dyn ProgramExecutor>,
-        Arc::new(NoChecks),
+        no_checks(),
         SignedTokens,
         code_execution_core::SdkEndpoints::default(),
         Arc::new(ai_usage_core::NoOpUsageRecorder),
@@ -517,7 +503,7 @@ async fn a_dry_run_token_is_refused_every_write() {
     let tokens = Arc::new(RunTokens::default());
     let code = SdkRoutineCode::new(
         Arc::clone(&tokens) as Arc<dyn ProgramExecutor>,
-        Arc::new(NoChecks),
+        no_checks(),
         SignedTokens,
         code_execution_core::SdkEndpoints::default(),
         Arc::new(ai_usage_core::NoOpUsageRecorder),
@@ -624,6 +610,44 @@ impl OwnerTimeZones for NoTimeZones {
     }
 }
 
+/// A saved routine is versioned by the SDK the environment checked it
+/// against, which on a separate service can differ from this process's for
+/// a deploy's length; its steps are checked with the SDK only.
+#[tokio::test]
+async fn the_sdk_version_is_the_one_the_environment_checked_against() {
+    let environment = no_checks();
+    environment.push_check(Ok(code_execution_environment_core::CheckReport {
+        diagnostics: Vec::new(),
+        fingerprint: "9.9.9+service".into(),
+    }));
+    let code = SdkRoutineCode::new(
+        Arc::new(Programs::default()) as Arc<dyn ProgramExecutor>,
+        environment.clone(),
+        RecordedTokens::default(),
+        code_execution_core::SdkEndpoints::default(),
+        Arc::new(ai_usage_core::NoOpUsageRecorder),
+        None,
+        Arc::new(NoTimeZones),
+    );
+    assert_eq!(
+        code.sdk(),
+        Some(code_version(code_execution_core::sdk_fingerprint()))
+    );
+    let mut program = RoutineProgram::from_task(&json!({ "steps": [{
+        "type": "code", "title": "Count", "source": "export async function main() { return 1; }",
+    }] }))
+    .unwrap();
+    program.assign_step_ids();
+    let checked = code.check_program_versioned(&program).await.unwrap();
+    assert_eq!(checked.failing, Vec::new());
+    assert_eq!(checked.sdk, code_version("9.9.9+service"));
+    assert_eq!(code.sdk(), Some(code_version("9.9.9+service")));
+    let checked = environment.check_requests();
+    assert_eq!(checked.len(), 1);
+    assert_eq!(checked[0].imports, check_imports(&SDK_IMPORTS));
+    assert_eq!(checked[0].declarations, STEP_CONTEXT);
+}
+
 mod real_deno {
     //! The adapter over the real checker and executor, against a fake API:
     //! the step contract type-checks, code runs with its inputs, a dry run
@@ -632,7 +656,6 @@ mod real_deno {
     use std::path::PathBuf;
 
     use code_execution_core::{ExecutionService, Limits};
-    use code_execution_outbound::deno::{DenoRunner, check::DenoChecker};
     use routine_program::RoutineProgram;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     use tokio::net::{TcpListener, TcpStream};
@@ -663,16 +686,18 @@ mod real_deno {
             .unwrap();
         assert!(which.status.success(), "Deno 2.9.6 must be on PATH");
         let deno = PathBuf::from(String::from_utf8(which.stdout).unwrap().trim());
-        let runner = DenoRunner::new(deno.clone(), root.path().join("runs"), 128)
+        let environment = Arc::new(
+            code_execution_environment_outbound::in_process::start(
+                code_execution_environment_outbound::InProcessSettings {
+                    deno,
+                    scratch: root.path().to_owned(),
+                    heap_mb: 128,
+                },
+            )
             .await
-            .unwrap();
-        let checker = Arc::new(
-            DenoChecker::new(deno, root.path().join("checks"), 1, 4, 64 * 1024)
-                .await
-                .unwrap(),
+            .unwrap(),
         );
-        let executor =
-            ExecutionService::new(Arc::new(runner), checker.clone(), Limits::default()).unwrap();
+        let executor = ExecutionService::new(environment.clone(), Limits::default()).unwrap();
         let endpoints = code_execution_core::SdkEndpoints {
             hosts: ["cognition", "email", "storage"]
                 .map(|name| (name.to_owned(), host.to_owned()))
@@ -681,7 +706,7 @@ mod real_deno {
         };
         let code = SdkRoutineCode::new(
             Arc::new(executor),
-            checker,
+            environment,
             FixedToken,
             endpoints,
             Arc::new(ai_usage_core::NoOpUsageRecorder),

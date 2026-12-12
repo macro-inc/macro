@@ -262,9 +262,14 @@ try {
     return parsed.origin;
   };
   const origins = new Set(Object.values(context.hosts).map(originOf));
-  // A proxied run reaches only its forwarder: a request to a host's base is
-  // sent to that service under the forwarder, longest base first. The
-  // forwarder, not this, marks it.
+  const normalized = (url) => {
+    const parsed = new URL(url);
+    parsed.hostname = parsed.hostname.replace(/\.$/, "");
+    return parsed.href;
+  };
+  // A run reaches only its forwarder: a request to a host's base is sent to
+  // that service under the forwarder, longest base first. The forwarder sets
+  // the mark and trace context again outside this realm.
   const forwarded = Object.entries(context.forwarder ?? {})
     .map(([service, local]) => [context.hosts[service].replace(/\/$/, ""), local])
     .sort(([left], [right]) => right.length - left.length);
@@ -272,9 +277,6 @@ try {
     const request = new Request(input, init);
     // Every request to an SDK origin, whatever credential it carries.
     if (origins.has(originOf(request.url))) {
-      for (const [name, value] of Object.entries(context.traceHeaders ?? {})) {
-        if (name === "traceparent" || name === "tracestate") request.headers.set(name, value);
-      }
       // Marks the request as a program's, not a person's in the app, so an API
       // can ask it to confirm what a person would have chosen by opening it.
       request.headers.set("x-macro-code-execution", "1");
@@ -290,8 +292,9 @@ try {
         if (!read) return Promise.reject(new Error("A dry run doesn't send changes."));
       }
     }
+    // `host.` is forwarded as `host`, as its origin was marked above.
+    const url = normalized(request.url);
     for (const [base, local] of forwarded) {
-      const url = request.url;
       if (url === base || url.startsWith(`${base}/`) || url.startsWith(`${base}?`)) {
         return originalFetch(new Request(`${local}${url.slice(base.length)}`, request));
       }

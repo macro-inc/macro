@@ -37,6 +37,8 @@ jobs:
     runs-on: namespace-profile-linux-tiny-no-cache;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
+      early: ${{ steps.set-matrix.outputs.early }}
+      later: ${{ steps.set-matrix.outputs.later }}
       binaries: ${{ steps.set-matrix.outputs.binaries }}
       lambdas: ${{ steps.set-matrix.outputs.lambdas }}
     steps:
@@ -58,10 +60,31 @@ jobs:
           services=$(jq -c '[.services | to_entries[] | select(.value.deploy_enabled != false and .value.bootstrap_pending == null) | .key]' "$cfg")
           binaries=$(jq -c '[.services | to_entries[] | select(.value.deploy_enabled != false and .value.bootstrap_pending == null) | select((.value.deploy_binaries // []) | length > 0) | .key]' "$cfg")
           lambdas=$(jq -c '[.services | to_entries[] | select(.value.deploy_enabled != false and .value.bootstrap_pending == null) | select((.value.deploy_lambdas // []) | length > 0) | .key]' "$cfg")
+          # A service listed in another's `deploy_after` deploys first, in its own
+          # stage; the rest deploy only once that stage succeeded. A dependency
+          # that isn't deployed, or that itself waits for another, is refused.
+          refused=$(jq -r --argjson on "$services" '
+            .services as $all
+            | $all | to_entries[]
+            | select(.key as $k | $on | index($k))
+            | .key as $k | (.value.deploy_after // [])[] as $d
+            | if ($on | index($d)) == null then "\($k) deploys after \($d), which is not deployed"
+              elif (($all[$d].deploy_after // []) | length) > 0 then "\($d) deploys first, so it cannot itself deploy after another service"
+              else empty end' "$cfg")
+          if [[ -n "$refused" ]]; then
+            while IFS= read -r line; do echo "::error::$line"; done <<< "$refused"
+            exit 1
+          fi
+          early=$(jq -c --argjson on "$services" '[.services | to_entries[] | select(.key as $k | $on | index($k)) | .value.deploy_after // [] | .[]] | unique' "$cfg")
+          later=$(jq -cn --argjson on "$services" --argjson early "$early" '$on - $early')
           echo "matrix=${services}" >> "$GITHUB_OUTPUT"
+          echo "early=${early}" >> "$GITHUB_OUTPUT"
+          echo "later=${later}" >> "$GITHUB_OUTPUT"
           echo "binaries=${binaries}" >> "$GITHUB_OUTPUT"
           echo "lambdas=${lambdas}" >> "$GITHUB_OUTPUT"
           echo "All services: ${services}"
+          echo "Deployed first: ${early}"
+          echo "Deployed after them: ${later}"
           echo "With binaries: ${binaries}"
           echo "With lambdas: ${lambdas}"
   warm-binaries:
@@ -321,6 +344,107 @@ jobs:
       - name: Teardown Nix
         if: always()
         uses: ./.github/actions/teardown-nix
+  apply-platform-stacks:
+    needs:
+      - setup
+    if: '!cancelled() && needs.setup.outputs.matrix != ''[]'''
+    name: Apply platform stacks
+    runs-on: namespace-profile-linux-small;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
+    env:
+      PULUMI_HOME: /pulumi
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version: '1.3.13'
+      - name: Install infra dependencies
+        run: bun install --frozen-lockfile
+        working-directory: infra
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        with:
+          aws-region: us-east-1
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      - name: Cache Pulumi plugins
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          path: /pulumi/plugins
+        continue-on-error: true
+      - name: Ensure Pulumi home is writable
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /pulumi
+          if [ "$(id -u)" -ne 0 ]; then sudo chown -R "$(id -u):$(id -g)" /pulumi; fi
+        shell: bash
+      - name: Install Pulumi
+        uses: pulumi/actions@8e5e406f4007fca908480587cb9893c07090f58d
+      - name: Apply doppler-projects and internal-pki
+        run: |
+          set -uo pipefail
+          # `pulumi up` of the stacks every service reads from, before any service
+          # deploys. They hold Doppler projects and certificates every service needs,
+          # so a plan that would delete or replace anything (a project applied by hand
+          # from a branch, say) is refused: a person reconciles the code first.
+          # doppler-projects has one stack, `prod`, for every environment, so the dev
+          # and prod deploys share it: a run that finds it locked by the other waits
+          # and tries again.
+          locked='the stack is currently locked|\[409\] Conflict: Another update is currently in progress'
+
+          run() {
+            local dir="$1" log="$2"
+            shift 2
+            (cd "infra/stacks/$dir" && pulumi "$@") >"$log" 2>&1
+          }
+
+          up() {
+            local dir="$1" stack="$2" attempt plan log destroyed
+            for attempt in 1 2 3 4 5 6 7 8 9 10; do
+              plan="$RUNNER_TEMP/plan-$dir-$attempt.json"
+              if ! run "$dir" "$plan" preview --json --non-interactive --stack "$stack"; then
+                if grep -qE "$locked" "$plan"; then
+                  echo "::notice::$dir $stack is being updated by another run; waiting (attempt $attempt)"
+                  sleep 30
+                  continue
+                fi
+                cat "$plan"
+                return 1
+              fi
+              destroyed=$(jq -r '.steps[]? | select(.op | test("^(delete|replace|create-replacement|delete-replaced|discard|discard-replaced)$")) | "\(.op) \(.urn)"' "$plan")
+              if [[ -n "$destroyed" ]]; then
+                while IFS= read -r line; do echo "::error::$dir $stack would $line"; done <<<"$destroyed"
+                echo "::error::refusing to apply $dir $stack: reconcile its code with what it manages first"
+                return 1
+              fi
+              log="$RUNNER_TEMP/up-$dir-$attempt.log"
+              if run "$dir" "$log" up --yes --non-interactive --stack "$stack"; then
+                cat "$log"
+                return 0
+              fi
+              cat "$log"
+              if grep -qE "$locked" "$log"; then
+                echo "::notice::$dir $stack is being updated by another run; waiting (attempt $attempt)"
+                sleep 30
+                continue
+              fi
+              return 1
+            done
+            echo "::error::$dir $stack stayed locked"
+            return 1
+          }
+
+          up doppler-projects macro-inc/prod || exit 1
+          up internal-pki "macro-inc/$ENVIRONMENT" || exit 1
+        env:
+          ENVIRONMENT: ${{ inputs.environment }}
+          PULUMI_ACCESS_TOKEN: ${{ secrets.PULUMI_ACCESS_TOKEN }}
   migrate-db:
     needs:
       - setup
@@ -642,6 +766,124 @@ jobs:
           WATCHDOG_JOB: Wait for the migration runner
           WAIT_MINUTES: '20'
           DRAIN_MINUTES: '30'
+  deploy-early-services:
+    needs:
+      - setup
+      - warm-binaries
+      - warm-lambdas
+      - build-service-binaries
+      - build-lambda-artifacts
+      - migrate-db
+      - apply-platform-stacks
+    if: '!cancelled() && needs.setup.outputs.early != ''[]'' && needs.migrate-db.result == ''success'' && needs.apply-platform-stacks.result == ''success'' && !contains(needs.*.result, ''failure'') && !contains(needs.*.result, ''cancelled'')'
+    name: Deploy ${{ matrix.service }}
+    runs-on: namespace-profile-linux-small;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
+    env:
+      PULUMI_HOME: /pulumi
+    strategy:
+      matrix:
+        service: ${{ fromJSON(needs.setup.outputs.early) }}
+      fail-fast: false
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - id: project-name
+        name: Get project name
+        uses: ./.github/actions/get-project-name
+        with:
+          service-name: ${{ matrix.service }}
+      - id: check-artifacts
+        name: Check artifact config
+        run: |
+          has_binaries=$(jq -r --arg service "$SERVICE" '((.services[$service].deploy_binaries // []) | length) > 0' .github/services-config.json)
+          has_lambdas=$(jq -r --arg service "$SERVICE" '((.services[$service].deploy_lambdas // []) | length) > 0' .github/services-config.json)
+          echo "has_binaries=$has_binaries" >> "$GITHUB_OUTPUT"
+          echo "has_lambdas=$has_lambdas" >> "$GITHUB_OUTPUT"
+        env:
+          SERVICE: ${{ matrix.service }}
+      - name: Download handoff artifacts
+        if: steps.check-artifacts.outputs.has_binaries == 'true' || steps.check-artifacts.outputs.has_lambdas == 'true'
+        run: |
+          set -euo pipefail
+
+          : "${RUN_ID:?RUN_ID is required}"
+          : "${RUN_ATTEMPT:?RUN_ATTEMPT is required}"
+          : "${SERVICE:?SERVICE is required}"
+
+          if ! command -v nsc >/dev/null 2>&1; then
+            echo "::error::nsc CLI not found — this job expects a Namespace runner (or add namespacelabs/nscloud-setup)"
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/handoff"
+
+          # Each build uploads under the attempt that ran it. "Re-run failed jobs" keeps
+          # the builds that passed on an earlier attempt, so look from this attempt back
+          # to the first and take the newest upload. Only "not found" moves on to an
+          # older attempt; any other failure stops here.
+          download() {
+            local file=$1 attempt key log
+            log=$(mktemp)
+            for ((attempt = RUN_ATTEMPT; attempt >= 1; attempt--)); do
+              key="handoff/$RUN_ID-$attempt/$SERVICE/$file"
+              if nsc artifact download "$key" "$RUNNER_TEMP/handoff/$file" >"$log" 2>&1; then
+                cat "$log"
+                echo "Using $key"
+                return 0
+              fi
+              # The CLI answers a missing key with exactly this line (plus a banner).
+              if ! grep -qxE "Failed: ${key//./\\.} not found in namespace \"[^\"]*\"" "$log"; then
+                cat "$log" >&2
+                echo "::error::Could not download $key"
+                return 1
+              fi
+              echo "Attempt $attempt uploaded no $SERVICE/$file"
+            done
+            echo "::error::No attempt of run $RUN_ID has $SERVICE/$file. Handoffs expire 24 hours after upload: re-run all jobs to rebuild it."
+            return 1
+          }
+
+          if [[ "${HAS_BINARIES:-}" == "true" ]]; then
+            download prebuilt-binaries.tar.gz
+          fi
+          if [[ "${HAS_LAMBDAS:-}" == "true" ]]; then
+            download lambda-artifacts.tar.gz
+          fi
+        shell: bash
+        env:
+          HAS_BINARIES: ${{ steps.check-artifacts.outputs.has_binaries }}
+          HAS_LAMBDAS: ${{ steps.check-artifacts.outputs.has_lambdas }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+          SERVICE: ${{ matrix.service }}
+      - name: Cache Pulumi plugins
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          path: /pulumi/plugins
+        continue-on-error: true
+      - name: Ensure Pulumi home is writable
+        run: |
+          set -euo pipefail
+          sudo mkdir -p /pulumi
+          if [ "$(id -u)" -ne 0 ]; then sudo chown -R "$(id -u):$(id -g)" /pulumi; fi
+        shell: bash
+      - name: Deploy ${{ matrix.service }}
+        uses: ./.github/actions/deploy-cloud-storage-pulumi
+        with:
+          aws-access-key: ${{ secrets.AWS_ACCESS_KEY }}
+          aws-secret-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          pulumi-access-token: ${{ secrets.PULUMI_ACCESS_TOKEN }}
+          pulumi-service-name: ${{ steps.project-name.outputs.project-name }}
+          dd-app-key: ${{ secrets.DD_APP_KEY }}
+          dd-api-key: ${{ secrets.DD_API_KEY }}
+          environment: ${{ inputs.environment }}
+          use-namespace-builder: 'true'
+          prebuilt-binaries-tar: ${{ steps.check-artifacts.outputs.has_binaries == 'true' && format('{0}/handoff/prebuilt-binaries.tar.gz', runner.temp) || '' }}
+          lambda-artifacts-tar: ${{ steps.check-artifacts.outputs.has_lambdas == 'true' && format('{0}/handoff/lambda-artifacts.tar.gz', runner.temp) || '' }}
   deploy-services:
     needs:
       - setup
@@ -650,14 +892,16 @@ jobs:
       - build-service-binaries
       - build-lambda-artifacts
       - migrate-db
-    if: '!cancelled() && needs.setup.outputs.matrix != ''[]'' && needs.migrate-db.result == ''success'' && !contains(needs.*.result, ''failure'') && !contains(needs.*.result, ''cancelled'')'
+      - apply-platform-stacks
+      - deploy-early-services
+    if: '!cancelled() && needs.setup.outputs.later != ''[]'' && needs.migrate-db.result == ''success'' && needs.apply-platform-stacks.result == ''success'' && !contains(needs.*.result, ''failure'') && !contains(needs.*.result, ''cancelled'')'
     name: Deploy ${{ matrix.service }}
     runs-on: namespace-profile-linux-small;job.priority=${{ inputs.environment == 'prod' && '10' || '50' }}
     env:
       PULUMI_HOME: /pulumi
     strategy:
       matrix:
-        service: ${{ fromJSON(needs.setup.outputs.matrix) }}
+        service: ${{ fromJSON(needs.setup.outputs.later) }}
       fail-fast: false
     steps:
       - name: Checkout Repo
@@ -766,7 +1010,9 @@ jobs:
       - warm-lambdas
       - build-service-binaries
       - build-lambda-artifacts
+      - apply-platform-stacks
       - migrate-db
+      - deploy-early-services
       - deploy-services
     if: always()
     name: Deployment Summary

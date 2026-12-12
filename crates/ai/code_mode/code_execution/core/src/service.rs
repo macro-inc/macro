@@ -1,5 +1,10 @@
 use super::context::program_context;
 use super::*;
+use code_execution_environment_core::{
+    CheckRequest, ExecutionEnvironment, Finished, Frame, ProcessUsage, Program, RunContext,
+    RunRequest, RunToken, StartError,
+};
+use futures::StreamExt;
 use std::sync::Arc;
 use tokio::sync::{Semaphore, mpsc};
 use tokio::time::{Instant, sleep_until};
@@ -9,8 +14,7 @@ use tracing::Instrument;
 /// Domain service owning admission, queueing, deadlines, and shutdown policy.
 #[derive(Clone)]
 pub struct ExecutionService {
-    runner: Arc<dyn CodeRunner>,
-    checker: Arc<dyn ProgramChecker>,
+    environment: Arc<dyn ExecutionEnvironment>,
     limits: Limits,
     admitted: Arc<Semaphore>,
     running: Arc<Semaphore>,
@@ -20,6 +24,22 @@ pub struct ExecutionService {
     /// until it expires.
     prechecked: Arc<std::sync::Mutex<std::collections::VecDeque<Prechecked>>>,
 }
+
+/// One admitted run, as it waits for its check and a slot.
+struct Job {
+    run_id: RunId,
+    request: ExecuteRequest,
+    environment: RunEnvironment,
+    /// Absolute deadline, including queue time.
+    deadline: Instant,
+}
+
+/// How long past its deadline, or its cancellation, a run's environment
+/// has to send its last frame before the run is dropped (which kills it).
+const FINISH_GRACE: std::time::Duration = std::time::Duration::from_secs(2);
+
+/// Told to the program's author when its environment can't take it.
+const UNAVAILABLE: &str = "code execution is unavailable; run it again shortly";
 
 /// A precheck pass: the program's shape and SHA-256, and when it lapses.
 struct Prechecked {
@@ -48,19 +68,17 @@ fn digest(request: &ExecuteRequest) -> [u8; 32] {
 }
 
 impl ExecutionService {
-    /// Validate policy and wire the process and type-checking adapters. An
-    /// attended program runs only once `checker` finds no type errors in it;
-    /// an unattended one was checked by its host with the rest of its
-    /// program before it was saved.
+    /// Validate policy and wire the environment programs run and are
+    /// type-checked in. An attended program runs only once `environment`
+    /// finds no type errors in it; an unattended one was checked by its host
+    /// with the rest of its program before it was saved.
     pub fn new(
-        runner: Arc<dyn CodeRunner>,
-        checker: Arc<dyn ProgramChecker>,
+        environment: Arc<dyn ExecutionEnvironment>,
         limits: Limits,
     ) -> Result<Self, AdmissionError> {
         limits.validate()?;
         Ok(Self {
-            runner,
-            checker,
+            environment,
             admitted: Arc::new(Semaphore::new(limits.max_running + limits.max_queued)),
             running: Arc::new(Semaphore::new(limits.max_running)),
             limits,
@@ -107,10 +125,10 @@ impl ExecutionService {
             audit: None,
         };
         let service = self.clone();
-        let job = ExecutionJob {
+        let job = Job {
+            run_id,
             request,
             environment,
-            limits: self.limits.clone(),
             deadline: Instant::now() + duration,
         };
         let token = cancellation.clone();
@@ -160,7 +178,7 @@ impl ExecutionService {
     /// run isn't checked again.
     async fn check_then_run(
         &self,
-        job: ExecutionJob,
+        job: Job,
         sink: &mut EventSink,
         token: CancellationToken,
     ) -> Outcome {
@@ -194,10 +212,10 @@ impl ExecutionService {
                 match sink.emit(EventKind::Started) {
                     Err(error) => error.into(),
                     Ok(()) => {
-                        self.runner
-                            .run(job, sink, token)
+                        self.run(job, sink, token)
                             .instrument(tracing::info_span!(
                                 "code_execution.process",
+                                start_error = tracing::field::Empty,
                                 result_summarized_from_bytes = tracing::field::Empty,
                                 module_bytes = tracing::field::Empty,
                                 process.exit_code = tracing::field::Empty,
@@ -206,6 +224,7 @@ impl ExecutionService {
                                 process.cpu_ms = tracing::field::Empty,
                                 process.peak_rss_kib = tracing::field::Empty,
                                 process.killed = tracing::field::Empty,
+                                process.warm = tracing::field::Empty,
                                 process.out_of_memory = tracing::field::Empty,
                                 methods_called = tracing::field::Empty,
                                 methods_unapproved = tracing::field::Empty,
@@ -214,6 +233,82 @@ impl ExecutionService {
                             ))
                             .await
                     }
+                }
+            }
+        }
+    }
+
+    /// Run `job` in the environment and pump its frames into `sink` until
+    /// its last one. The environment enforces the deadline and cancellation
+    /// itself; past either by [`FINISH_GRACE`] the run is dropped, which
+    /// kills it, so a stuck environment can't hold the slot.
+    async fn run(&self, job: Job, sink: &mut EventSink, token: CancellationToken) -> Outcome {
+        let span = tracing::Span::current();
+        if let Some(module) = &job.request.module {
+            span.record("module_bytes", module.len());
+        }
+        let left = job.deadline.saturating_duration_since(Instant::now());
+        let request = RunRequest {
+            run_id: job.run_id.0,
+            program: Program {
+                source: job.request.source,
+                module: job.request.module,
+                approved_methods: job.request.approved_methods,
+            },
+            context: RunContext {
+                token: RunToken::new(job.environment.token),
+                session_id: job.environment.session_id,
+                execution_id: job.environment.execution_id,
+                endpoints: job.environment.endpoints,
+                unattended: job.environment.unattended,
+            },
+            limits: self.limits.run_limits(left),
+        };
+        let backstop = tokio::time::sleep_until(job.deadline + FINISH_GRACE);
+        tokio::pin!(backstop);
+        let started = tokio::select! {
+            biased;
+            _ = token.cancelled() => return Outcome::Cancelled,
+            _ = sink.closed() => return Outcome::Cancelled,
+            _ = &mut backstop => return Outcome::TimedOut,
+            started = self.environment.run(request, token.clone()) => started,
+        };
+        let mut frames = match started {
+            Ok(frames) => frames,
+            Err(error) => {
+                span.record("start_error", error.to_string());
+                return start_failure(&error);
+            }
+        };
+        let mut cancelling = false;
+        loop {
+            let frame = tokio::select! {
+                biased;
+                _ = sink.closed() => return Outcome::Cancelled,
+                _ = token.cancelled(), if !cancelling => {
+                    // The environment ends the run itself; this only bounds
+                    // how long it may take.
+                    cancelling = true;
+                    backstop.as_mut().reset(Instant::now() + FINISH_GRACE);
+                    continue;
+                }
+                _ = &mut backstop => {
+                    tracing::warn!("the run's environment didn't finish it in time; dropping it");
+                    return if cancelling { Outcome::Cancelled } else { Outcome::TimedOut };
+                }
+                frame = frames.next() => frame,
+            };
+            match frame {
+                Some(Frame::Log { level, message }) => {
+                    if let Err(error) = sink.emit(EventKind::Log { level, message }) {
+                        return error.into();
+                    }
+                }
+                Some(Frame::Progress { value }) => sink.progress(value),
+                Some(Frame::Finished(finished)) => return finish(&span, finished, sink),
+                None => {
+                    tracing::warn!("the run's environment ended it without a result");
+                    return ExecutionFailure::new(FailureCode::Internal, UNAVAILABLE).into();
                 }
             }
         }
@@ -245,26 +340,31 @@ impl ExecutionService {
                 ),
             ));
         }
-        let files = [SourceFile {
-            name: PROGRAM_FILE.to_owned(),
-            source: source.to_owned(),
-        }];
-        let declarations = program_context(shape, request.module.is_some());
-        match self
-            .checker
-            .check_files(&files, &declarations, ProgramImports::SdkAndHandlebars)
-            .await
-        {
-            Ok(diagnostics) if diagnostics.is_empty() => Ok(()),
-            Ok(diagnostics) => Err((
+        let checked = self
+            .environment
+            .check(check_request(source, shape, request.module.is_some()))
+            .await;
+        match checked {
+            Ok(report) if report.diagnostics.is_empty() => Ok(()),
+            Ok(report) => Err((
                 "rejected",
-                type_errors(&diagnostics, shape, request.module.is_some()),
+                type_errors(&report.diagnostics, shape, request.module.is_some()),
             )),
             Err(CheckError::Busy) => Err((
                 "busy",
                 ExecutionFailure::new(
                     FailureCode::Limit,
                     "The program wasn't run: Macro is busy type-checking other programs. Run it again shortly.",
+                ),
+            )),
+            // The checker's host can't be reached: say so, like a run whose
+            // environment is unavailable, so the model retries instead of
+            // reading it as a problem with its program.
+            Err(CheckError::Unavailable) => Err((
+                "unavailable",
+                ExecutionFailure::new(
+                    FailureCode::Internal,
+                    format!("The program wasn't run: {UNAVAILABLE}."),
                 ),
             )),
             Err(CheckError::InvalidSource | CheckError::Internal) => Err((
@@ -460,8 +560,117 @@ impl EventSink {
     }
 }
 
+/// The run's last frame: its audit to the terminal event, what its process
+/// used to the run's span, and its outcome.
+fn finish(span: &tracing::Span, finished: Finished, sink: &mut EventSink) -> Outcome {
+    if let Some(bytes) = finished.result_summarized_from_bytes {
+        span.record("result_summarized_from_bytes", bytes);
+    }
+    // Reaching the heap limit is the program's own doing: its outcome says
+    // so, and the span records it.
+    span.record(
+        "process.out_of_memory",
+        matches!(
+            &finished.outcome,
+            Outcome::Failed { error } if matches!(error.exceeded, Some(ExceededLimit::Memory { .. }))
+        ),
+    );
+    if let Some(usage) = &finished.usage {
+        record_usage(span, usage);
+    }
+    if let Some(audit) = finished.audit {
+        record_audit(span, &audit);
+        sink.set_audit(audit);
+    }
+    finished.outcome
+}
+
+/// A run its environment refused to start, as the program's author reads it.
+fn start_failure(error: &StartError) -> Outcome {
+    match error {
+        StartError::Busy => {
+            ExecutionFailure::new(FailureCode::Limit, AdmissionError::Busy.to_string()).into()
+        }
+        StartError::Unavailable | StartError::InvalidRequest(_) => {
+            tracing::warn!(error = %error, "the run's environment refused it");
+            ExecutionFailure::new(FailureCode::Internal, UNAVAILABLE).into()
+        }
+    }
+}
+
+/// Whole numbers as the signed span fields export.
+fn signed(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+/// How the run's process ended and what it used, on its span.
+fn record_usage(span: &tracing::Span, usage: &ProcessUsage) {
+    span.record("process.exit_code", usage.exit_code.map(i64::from));
+    span.record("process.signal", usage.signal.map(i64::from));
+    span.record("process.wall_ms", signed(usage.wall_ms));
+    span.record("process.cpu_ms", usage.cpu_ms.map(signed));
+    span.record(
+        "process.peak_rss_kib",
+        usage.peak_memory_bytes.map(|bytes| signed(bytes / 1024)),
+    );
+    span.record("process.killed", usage.killed);
+    span.record("process.warm", usage.warm);
+}
+
+/// Unapproved keys named on the run's span; the count says how many in all.
+const MAX_SPAN_UNAPPROVED: usize = 32;
+
+/// A permission-gated run's audit on its span, for shadow mode alerts:
+/// counts, and the first unapproved keys by name.
+fn record_audit(span: &tracing::Span, audit: &MethodAudit) {
+    span.record("methods_called", audit.called.len());
+    span.record("methods_unapproved_count", audit.unapproved.len());
+    span.record("methods_unwatched", audit.unwatched.len());
+    if !audit.unapproved.is_empty() {
+        let named: Vec<&str> = audit
+            .unapproved
+            .iter()
+            .take(MAX_SPAN_UNAPPROVED)
+            .map(String::as_str)
+            .collect();
+        span.record("methods_unapproved", named.join(","));
+        tracing::warn!(
+            parent: span,
+            unapproved = audit.unapproved.len(),
+            "a permission-gated program called SDK members outside its approved set"
+        );
+    }
+}
+
 /// What an attended program's module is checked as.
 const PROGRAM_FILE: &str = "main.ts";
+/// The program [`warmup_check_request`] checks: it reaches into the SDK's
+/// declarations as real programs do.
+const WARMUP_PROGRAM: &str = "import type { Document } from '@macro-inc/sdk';\n\
+export async function main({ macro }: CodeContext) {\n\
+  const documents: Document[] = [];\n\
+  return { data: { documents: documents.length, sdk: Boolean(macro) } };\n\
+}\n";
+
+/// The check of `source` run with `shape`, with a module or not.
+fn check_request(source: &str, shape: ContextShape, module: bool) -> CheckRequest {
+    CheckRequest {
+        files: vec![SourceFile {
+            name: PROGRAM_FILE.to_owned(),
+            source: source.to_owned(),
+        }],
+        declarations: program_context(shape, module),
+        imports: check_imports(&SDK_AND_HANDLEBARS_IMPORTS),
+    }
+}
+
+/// A check of a small, valid program laid out exactly as this service sends
+/// real ones (same file names, declarations and imports): what an
+/// environment runs once at startup to warm its checker's caches, so its
+/// first real check doesn't pay for a cold one. Its result is not used.
+pub fn warmup_check_request() -> CheckRequest {
+    check_request(WARMUP_PROGRAM, ContextShape::default(), false)
+}
 /// Type errors shown to the model; it fixes these and sees the rest next time.
 const MAX_REPORTED_DIAGNOSTICS: usize = 20;
 

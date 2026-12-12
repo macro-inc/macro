@@ -228,7 +228,6 @@ const service = new AgentHarnessService(
     connectorClientJwksKmsKeyArns:
       config.getObject<string[]>('connector_client_jwks_kms_key_arns') ?? [],
     containerEnvVars: [
-      { name: 'DENO_BINARY', value: '/usr/local/bin/deno' },
       {
         name: 'CODEX_OAUTH_KMS_KEY_ID',
         value: CODEX_OAUTH_KMS_ALIAS,

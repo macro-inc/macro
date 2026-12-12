@@ -1,24 +1,28 @@
-//! Fresh Deno processes with run-only credentials and allowlisted API egress.
+//! The Deno runtime: a program's frames, token redaction, audit, dry-run
+//! catalog, egress and type checks, over a [`Launcher`] that decides where
+//! its process runs ([`DirectLauncher`] on the host, or a sandbox).
 
 use async_trait::async_trait;
-use code_execution_core::*;
+use code_execution_core::operations;
+use code_execution_environment_core::{
+    CheckError, CheckReport, CheckRequest, ExceededLimit, ExecutionEnvironment, ExecutionFailure,
+    FailureCode, Finished, Frame, Frames, LogLevel, MethodAudit, Outcome, ProcessUsage, RunContext,
+    RunLimits, RunRequest, StartError,
+};
 use futures::StreamExt;
+use launch::{LaunchError, Launched, Launcher, LimitHit, ProcessIo, Profile, RunFile};
 use secret_masking::{KnownSecret, Masker};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::{
-    path::{Path, PathBuf},
-    process::Stdio,
-};
-use tokio::{
-    io::AsyncWriteExt,
-    process::{Child, Command},
-    time::sleep_until,
-};
+use std::collections::BTreeMap;
+use std::path::PathBuf;
+use tokio::{io::AsyncRead, process::Command, sync::mpsc, time::Instant};
 use tokio_util::{
     codec::{FramedRead, LinesCodec},
     sync::CancellationToken,
+    task::TaskTracker,
 };
+use tracing::Instrument;
 
 const BOOTSTRAP: &str = include_str!("deno/bootstrap.mjs");
 const BACKSTOP: &str = include_str!("deno/backstop.mjs");
@@ -164,45 +168,48 @@ fn import_map(unattended: bool) -> String {
 /// Runtime version pinned by the container and checked at startup.
 pub const DENO_VERSION: &str = "2.9.6";
 
-/// The supervisor owns process lifecycle; Deno owns the permission boundary.
-pub struct DenoRunner {
-    binary: PathBuf,
-    scratch: PathBuf,
+/// What a program that ran out of memory should do instead.
+const OUT_OF_MEMORY_ADVICE: &str = concat!(
+    "Read smaller pages, keep only the fields you need, ",
+    "and handle each page before reading the next"
+);
+
+/// Frames buffered between a run and its reader.
+const FRAME_BUFFER: usize = 64;
+/// The file names a run's own files take in its directory.
+const PROGRAM_FILE: &str = "main.ts";
+const MODULE_FILE: &str = "module.ts";
+const MODULE_CONFIG_FILE: &str = "module_config.json";
+
+/// Runs programs and checks in Deno processes a [`Launcher`] provides.
+/// Deno owns the permission boundary; the launcher owns where the process
+/// lives and what it may use; this owns the run's protocol.
+pub struct DenoEnvironment<L> {
+    launcher: L,
     heap_mb: u32,
-    /// Forwards proxied runs' requests, its connections kept warm across
-    /// runs. It follows no redirects: a redirect is the host's answer to
-    /// the program.
+    /// The fingerprint of the SDK declarations checks run against.
+    fingerprint: String,
+    /// Forwards runs' requests, its connections kept warm across runs. It
+    /// follows no redirects: a redirect is the host's answer to the program.
     egress: reqwest::Client,
     /// What a module's network may reach; `None` when Macro's service URLs
     /// couldn't be read at startup, when every run with a module (only
     /// agent permissions' gated runs have one) is refused.
     module_egress: Option<ModuleEgressPolicy>,
     /// What Macro's hosts resolve to, which a module may not reach either.
-    macro_addresses: module_egress::MacroAddresses,
-    /// npm packages modules imported, shared by runs so each downloads once.
-    npm_cache: PathBuf,
+    macro_addresses: std::sync::Arc<module_egress::MacroAddresses>,
+    /// Runs still being reaped.
+    tasks: TaskTracker,
 }
 
-impl DenoRunner {
-    /// Validate runtime availability and prepare a private scratch root.
-    #[tracing::instrument(skip_all, err)]
-    pub async fn new(
-        binary: PathBuf,
-        scratch: PathBuf,
-        heap_mb: u32,
-    ) -> Result<Self, rootcause::Report> {
-        if !(32..=1024).contains(&heap_mb) {
-            return Err(rootcause::report!(
-                "Deno heap must be between 32 and 1024 MiB"
-            ));
-        }
-        let binary = pinned_deno(binary).await?;
-        tokio::fs::create_dir_all(&scratch).await?;
-        let scratch = tokio::fs::canonicalize(scratch).await?;
-        // Made by the first run with a module.
-        let npm_cache = scratch.join("npm");
+impl<L: Launcher> DenoEnvironment<L> {
+    /// Run programs in `launcher`'s processes, whose V8 heap is `heap_mb`
+    /// MiB (as the launcher was told), which the out-of-memory message
+    /// names.
+    pub fn new(launcher: L, heap_mb: u32) -> Result<Self, rootcause::Report> {
+        valid_heap(heap_mb)?;
         // Only modules use it, and only agent permissions' gated runs have
-        // one: a failure here refuses those runs, never the runner.
+        // one: a failure here refuses those runs, never the environment.
         let module_egress = ModuleEgressPolicy::macro_hosts()
             .inspect_err(|error| {
                 tracing::error!(error = %error, "could not read Macro's service URLs; programs with a module are refused");
@@ -216,13 +223,13 @@ impl DenoRunner {
             .build()
             .map_err(|error| rootcause::report!("could not build the egress client: {error}"))?;
         Ok(Self {
-            binary,
-            scratch,
+            launcher,
             heap_mb,
+            fingerprint: code_execution_core::sdk_fingerprint().to_owned(),
             egress,
             module_egress,
-            macro_addresses: module_egress::MacroAddresses::default(),
-            npm_cache,
+            macro_addresses: std::sync::Arc::default(),
+            tasks: TaskTracker::new(),
         })
     }
 
@@ -233,308 +240,397 @@ impl DenoRunner {
         self
     }
 
-    fn command(&self, root: &Path) -> Command {
-        let mut command = Command::new(&self.binary);
-        // No APP_SECRETS_JSON, AWS credentials, inspector flags, proxy settings,
-        // startup hooks, PATH, or shared caches can reach generated code.
-        command
-            .env_clear()
-            .env("DENO_DIR", root.join("cache"))
-            .env("HOME", root.join("home"))
-            .env("TMPDIR", root.join("tmp"))
-            .env("DENO_NO_UPDATE_CHECK", "1")
-            .env("NO_COLOR", "1")
-            .current_dir(root)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .kill_on_drop(true);
-        command
+    /// Wait for every run's process to be reaped, its stream dropped or not.
+    pub async fn shutdown(&self) {
+        self.tasks.close();
+        self.tasks.wait().await;
+        self.tasks.reopen();
     }
+}
 
-    async fn execute(
+/// The heap a program may have, in MiB.
+fn valid_heap(heap_mb: u32) -> Result<(), rootcause::Report> {
+    if !(32..=1024).contains(&heap_mb) {
+        return Err(rootcause::report!(
+            "Deno heap must be between 32 and 1024 MiB"
+        ));
+    }
+    Ok(())
+}
+
+/// Every SDK host's base URL must be a plain http(s) origin: the program's
+/// fetch sends each one's requests to the forwarder.
+fn valid_hosts(hosts: &BTreeMap<String, String>) -> bool {
+    hosts.iter().all(|(service, base)| {
+        !service.is_empty()
+            && service
+                .chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+            && url::Url::parse(base).is_ok_and(|url| {
+                matches!(url.scheme(), "http" | "https")
+                    && url.username().is_empty()
+                    && url.password().is_none()
+                    && url.host_str().is_some()
+            })
+    })
+}
+
+#[async_trait]
+impl<L: Launcher> ExecutionEnvironment for DenoEnvironment<L> {
+    async fn run(
         &self,
-        job: &ExecutionJob,
-        events: &mut EventSink,
-        cancellation: &CancellationToken,
-    ) -> Result<Outcome, ExecutionFailure> {
-        let directory = tempfile::Builder::new()
-            .prefix("run-")
-            .tempdir_in(&self.scratch)
-            .map_err(internal)?;
-        let root = directory.path();
-        for path in ["tmp", "home", "cache"] {
-            tokio::fs::create_dir(root.join(path))
-                .await
-                .map_err(internal)?;
-        }
-        // Programs are TypeScript; Deno strips their types on load.
-        tokio::fs::write(root.join("main.ts"), &job.request.source)
-            .await
-            .map_err(internal)?;
-        let bootstrap = root.join("bootstrap.mjs");
-        tokio::fs::write(&bootstrap, BOOTSTRAP)
-            .await
-            .map_err(internal)?;
-        tokio::fs::write(root.join("sdk.mjs"), code_mode_assets::SDK)
-            .await
-            .map_err(internal)?;
-        tokio::fs::write(root.join("handlebars.mjs"), code_mode_assets::HANDLEBARS)
-            .await
-            .map_err(internal)?;
-        tokio::fs::write(root.join("timers.mjs"), TIMERS)
-            .await
-            .map_err(internal)?;
-        tokio::fs::write(root.join("unavailable.mjs"), UNAVAILABLE)
-            .await
-            .map_err(internal)?;
-        tokio::fs::write(root.join("plain.mjs"), PLAIN)
-            .await
-            .map_err(internal)?;
-        // Only a permission-gated run loads the backstop and its table.
-        if job.request.approved_methods.is_some() {
-            tokio::fs::write(root.join("backstop.mjs"), BACKSTOP)
-                .await
-                .map_err(internal)?;
-            tokio::fs::write(root.join("kinds.json"), code_mode_assets::KINDS)
-                .await
-                .map_err(internal)?;
-        }
-        tokio::fs::write(
-            root.join("imports.json"),
-            import_map(job.environment.unattended.is_some()),
-        )
-        .await
-        .map_err(internal)?;
-        // A module's worker reaches only its proxy, which reaches the
-        // public internet less Macro.
-        let module = match &job.request.module {
-            None => None,
-            Some(source) => {
-                tracing::Span::current().record("module_bytes", source.len());
-                Some(
-                    self.prepare_module(root, source, &job.environment, &job.limits)
-                        .await?,
-                )
-            }
-        };
-        // A proxied run reaches only its forwarder, which reaches the hosts.
-        let egress = match job.environment.egress {
-            Egress::Direct => None,
-            Egress::Proxied => Some(
-                egress::RunEgress::start(
-                    self.egress.clone(),
-                    &job.environment.endpoints.hosts,
-                    &job.environment.trace_headers,
-                )
-                .await
-                .map_err(internal)?,
-            ),
-        };
-        // The program keeps the real hosts, which its links need; its fetch
-        // sends their requests to the forwarder, the only address it reaches.
-        let forwarder = egress.as_ref().map(|egress| &egress.hosts);
-        let mut destinations = std::collections::BTreeSet::new();
-        if let Some(module) = &module {
-            destinations.insert(module.egress.address.clone());
-        }
-        for base in forwarder
-            .unwrap_or(&job.environment.endpoints.hosts)
-            .values()
-        {
-            let url = url::Url::parse(base).map_err(internal)?;
-            if !matches!(url.scheme(), "http" | "https")
-                || !url.username().is_empty()
-                || url.password().is_some()
-            {
-                return Err(internal("invalid SDK destination"));
-            }
-            let host = url.host_str().ok_or_else(|| internal("missing SDK host"))?;
-            destinations.insert(format!(
-                "{host}:{}",
-                url.port_or_known_default()
-                    .ok_or_else(|| internal("missing SDK port"))?
+        request: RunRequest,
+        cancel: CancellationToken,
+    ) -> Result<Frames, StartError> {
+        let RunRequest {
+            run_id: _,
+            program,
+            context,
+            limits,
+        } = request;
+        if program.module.is_some() && context.unattended.is_some() {
+            return Err(StartError::InvalidRequest(
+                "an unattended program can't have a module",
             ));
         }
-        let network = if destinations.is_empty() {
-            "--deny-net".to_owned()
-        } else {
-            format!(
-                "--allow-net={}",
-                destinations.into_iter().collect::<Vec<_>>().join(",")
-            )
+        if !valid_hosts(&context.endpoints.hosts) {
+            return Err(StartError::InvalidRequest("invalid SDK hosts"));
+        }
+        let profile = Profile::for_run(context.unattended.is_some(), program.module.is_some());
+        let deadline = Instant::now() + limits.deadline;
+        let launched = self
+            .launcher
+            .launch(profile, limits.priority, limits.max_cpu)
+            .await
+            .map_err(|error| match error {
+                LaunchError::Busy => StartError::Busy,
+                LaunchError::Unavailable => StartError::Unavailable,
+                LaunchError::Internal(report) => {
+                    tracing::error!(error = ?report, "could not launch a run's process");
+                    StartError::Unavailable
+                }
+            })?;
+        let (sender, receiver) = mpsc::channel(FRAME_BUFFER);
+        // Dropping the stream drops the guard, which kills and reaps the
+        // run's process without a last frame.
+        let abandoned = CancellationToken::new();
+        let guard = abandoned.clone().drop_guard();
+        let run = Run {
+            program,
+            context,
+            limits,
+            deadline,
+            module_egress: self.module_egress.clone(),
+            macro_addresses: std::sync::Arc::clone(&self.macro_addresses),
+            egress: self.egress.clone(),
+            heap_mb: self.heap_mb,
+            // The run's trace context: its egress requests' spans parent on it.
+            trace: egress::run_context(),
         };
-        let mut command = self.command(root);
-        command.args([
-            "run",
-            "--no-prompt",
-            "--no-config",
-            "--no-lock",
-            "--no-remote",
-        ]);
-        if module.is_some() {
-            // The module's worker gets its own permissions, and may import
-            // npm packages, which Deno downloads into the shared cache and
-            // loads without the worker's read permission.
-            command.arg("--unstable-worker-options");
-        } else {
-            command.arg("--no-npm");
-        }
-        let mut child = command
-            .args([
-                "--deny-write",
-                "--deny-env",
-                "--deny-run",
-                "--deny-ffi",
-                "--deny-sys",
-                "--deny-import",
-            ])
-            .arg(network)
-            .arg(format!("--allow-read={}", root.display()))
-            .arg(format!(
-                "--import-map={}",
-                root.join("imports.json").display()
-            ))
-            .arg(format!("--v8-flags=--max-old-space-size={}", self.heap_mb))
-            .arg(&bootstrap)
-            .spawn()
-            .map_err(internal)?;
-        let spawned = tokio::time::Instant::now();
-        if let Err(error) = limit(&child, &job.limits) {
-            reap(&mut child).await;
-            return Err(error);
-        }
-        let pid = child.id();
-        let stdin = child.stdin.take().expect("piped child stdin");
-        let stdout = child.stdout.take().expect("piped child stdout");
-        let stderr = child.stderr.take().expect("piped child stderr");
-        // Kept outside the run so a run the deadline, a cancellation or a
-        // protocol error cuts short still records how its child ended.
-        let mut usage = exit::ProcessUsage::default();
-        let mut answered = false;
-        let mut exited_by_itself = false;
-        // Kept outside the run too: the calls a run cut short made still count.
-        let mut audit = job
-            .request
+        self.tasks.spawn(
+            run.drive(launched, sender, cancel, abandoned)
+                .instrument(tracing::Span::current()),
+        );
+        let frames = futures::stream::unfold((receiver, guard), |(mut receiver, guard)| async {
+            let frame = receiver.recv().await?;
+            Some((frame, (receiver, guard)))
+        });
+        Ok(frames.boxed())
+    }
+
+    async fn check(&self, request: CheckRequest) -> Result<CheckReport, CheckError> {
+        self.check_files(request).await
+    }
+}
+
+/// One run, as its task drives it.
+struct Run {
+    program: code_execution_environment_core::Program,
+    context: RunContext,
+    limits: RunLimits,
+    deadline: Instant,
+    module_egress: Option<ModuleEgressPolicy>,
+    macro_addresses: std::sync::Arc<module_egress::MacroAddresses>,
+    egress: reqwest::Client,
+    heap_mb: u32,
+    trace: opentelemetry::Context,
+}
+
+/// How a run's bridge ended before its process did.
+enum Cut {
+    /// Cancelled, or past the deadline: this outcome.
+    Ended(Outcome),
+    /// Its reader is gone: no last frame.
+    Abandoned,
+}
+
+impl Run {
+    /// Serve the run's egress, start its process, bridge its frames, then
+    /// reap it and send the last frame (unless its reader is gone).
+    async fn drive(
+        self,
+        mut launched: Box<dyn Launched>,
+        sender: mpsc::Sender<Frame>,
+        cancel: CancellationToken,
+        abandoned: CancellationToken,
+    ) {
+        let mut audit = self
+            .program
             .approved_methods
             .as_ref()
             .map(|_| AuditFrames::default());
-        let execution = async {
-            let bridged = bridge(
-                &job.environment,
-                forwarder,
-                module.as_ref().map(|module| &module.context),
-                job.request.approved_methods.as_ref(),
-                audit.as_mut(),
-                ChildPipes {
-                    stdin,
-                    stdout,
-                    stderr,
-                },
-                events,
-                &job.limits,
-                job.deadline,
-            );
-            tokio::pin!(bridged);
-            let mut samples = tokio::time::interval(exit::SAMPLE_INTERVAL);
-            let candidate = loop {
-                tokio::select! {
-                    candidate = &mut bridged => break candidate?,
-                    _ = samples.tick() => if let Some(pid) = pid {
-                        usage.sample(pid);
-                    },
-                }
+        let mut answered = false;
+        let mut summarized_from_bytes = None;
+        let mut egress = Vec::new();
+        let bridged = {
+            let work = async {
+                let started = self.start(launched.as_mut(), &mut egress).await?;
+                let (io, module) = started;
+                let answer = bridge(&self, module.as_ref(), audit.as_mut(), io, &sender).await?;
+                answered = answer.is_some();
+                Ok(answer.map(|answer| {
+                    summarized_from_bytes = answer.summarized_from_bytes;
+                    answer.outcome
+                }))
             };
-            answered = candidate.is_some();
-            // Both streams have closed, so the process is exiting; its CPU
-            // time stays readable until it is reaped.
-            if let Some(pid) = pid {
-                usage.sample(pid);
+            tokio::select! {
+                biased;
+                _ = abandoned.cancelled() => Err(Cut::Abandoned),
+                _ = cancel.cancelled() => Err(Cut::Ended(Outcome::Cancelled)),
+                _ = tokio::time::sleep_until(self.deadline) => Err(Cut::Ended(Outcome::TimedOut)),
+                result = work => result.map_err(|failure: ExecutionFailure| Cut::Ended(failure.into())),
             }
-            let status = child.wait().await.map_err(internal)?;
-            exited_by_itself = true;
-            if std::os::unix::process::ExitStatusExt::signal(&status)
-                == Some(rustix::process::Signal::XCPU.as_raw())
-            {
-                return Err(ExecutionFailure::new(
-                    FailureCode::Limit,
-                    "the program used up its CPU time",
-                ));
+        };
+        let report = launched.finish().await;
+        for task in egress {
+            task.stop().await;
+        }
+        let outcome = match bridged {
+            Err(Cut::Abandoned) => return,
+            Err(Cut::Ended(outcome)) => outcome,
+            Ok(candidate) => self.judge(candidate, &report.usage, report.limit_hit),
+        };
+        let out_of_memory = matches!(
+            &outcome,
+            Outcome::Failed { error } if matches!(error.exceeded, Some(ExceededLimit::Memory { .. }))
+        );
+        exit::warn_if_abnormal(&report.usage, answered, out_of_memory);
+        if let Some(audit) = &audit {
+            audit.warn();
+        }
+        let finished = Frame::Finished(Finished {
+            outcome,
+            audit: audit.map(|audit| audit.audit),
+            usage: Some(report.usage),
+            result_summarized_from_bytes: summarized_from_bytes,
+        });
+        // A reader that left meanwhile gets nothing; the process is reaped.
+        let _ = sender.send(finished).await;
+    }
+
+    /// The outcome of a process that closed its streams: its answer, unless
+    /// a limit stopped it or it didn't end the way a finished program does.
+    fn judge(
+        &self,
+        candidate: Option<Outcome>,
+        usage: &ProcessUsage,
+        limit_hit: Option<LimitHit>,
+    ) -> Outcome {
+        let trap = usage.signal == Some(rustix::process::Signal::TRAP.as_raw());
+        let limit = match limit_hit {
+            Some(LimitHit::Cpu) => Some("the program used up its CPU time".to_owned()),
+            Some(LimitHit::Pids) => Some("the program started too many threads".to_owned()),
+            Some(LimitHit::Memory) => return self.out_of_memory().into(),
+            // V8 aborts with SIGTRAP when the program reaches its heap limit,
+            // before it can write a terminal frame.
+            None if candidate.is_none() && trap => return self.out_of_memory().into(),
+            Some(LimitHit::Scratch) if !matches!(candidate, Some(Outcome::Succeeded { .. })) => {
+                Some("the program filled its scratch space".to_owned())
             }
-            if exit::ran_out_of_memory(status, answered) {
-                let module_too = if module.is_some() {
-                    " (and its module as much again)"
-                } else {
-                    ""
+            _ => None,
+        };
+        if let Some(message) = limit {
+            return ExecutionFailure::new(FailureCode::Limit, message).into();
+        }
+        let Some(candidate) = candidate else {
+            return ExecutionFailure::new(FailureCode::Runtime, "Deno exited without a result")
+                .into();
+        };
+        // A process that answered and closed its streams but was killed
+        // before it exited still answered.
+        if !usage.killed && usage.exit_code != Some(0) {
+            return ExecutionFailure::new(FailureCode::Runtime, "Deno exited unsuccessfully")
+                .into();
+        }
+        candidate
+    }
+
+    /// The failure of a program that reached its memory limit, saying which
+    /// limit it was so callers can tell its owner.
+    fn out_of_memory(&self) -> ExecutionFailure {
+        let module_too = if self.program.module.is_some() {
+            " (and its module as much again)"
+        } else {
+            ""
+        };
+        ExecutionFailure::exceeded(
+            ExceededLimit::Memory {
+                heap_mib: self.heap_mb,
+            },
+            format!(
+                "the program ran out of memory: it may hold at most {} MiB at once{module_too}. {OUT_OF_MEMORY_ADVICE}",
+                self.heap_mb
+            ),
+        )
+    }
+
+    /// Serve the run's egress listeners and start its process with its
+    /// files and context. Started egress goes into `egress`, to stop once
+    /// the process is reaped.
+    async fn start(
+        &self,
+        launched: &mut dyn Launched,
+        egress: &mut Vec<Serving>,
+    ) -> Result<(ProcessIo, Option<ModuleContext>), ExecutionFailure> {
+        let layout = launched.layout().clone();
+        let listeners = launched.egress();
+        let hosts = &self.context.endpoints.hosts;
+        let (Some(sdk), Some(address)) = (listeners.sdk, layout.sdk_address.as_deref()) else {
+            return Err(internal("the run has no SDK forwarder"));
+        };
+        egress.push(Serving::Sdk(egress::RunEgress::start(
+            sdk,
+            self.egress.clone(),
+            hosts,
+            self.trace.clone(),
+        )));
+        // The program keeps the real hosts, which its links need; its fetch
+        // sends their requests to the forwarder, the only address it reaches.
+        let forwarder = egress::RunEgress::hosts_at(address, hosts);
+        let mut files = vec![RunFile {
+            name: PROGRAM_FILE.to_owned(),
+            // Programs are TypeScript; Deno strips their types on load.
+            contents: self.program.source.clone(),
+        }];
+        if let Some(npm) = listeners.npm {
+            egress.push(Serving::Npm(npm_egress::NpmEgress::start(npm)));
+        }
+        // A module's worker reaches only its proxy, which reaches the
+        // public internet less Macro.
+        let module = match &self.program.module {
+            None => None,
+            Some(source) => {
+                let (Some(listener), Some(address)) =
+                    (listeners.module, layout.module_address.as_deref())
+                else {
+                    return Err(internal("the run has no module proxy"));
                 };
-                return Err(ExecutionFailure::exceeded(
-                    ExceededLimit::Memory {
-                        heap_mib: self.heap_mb,
-                    },
-                    format!(
-                        "the program ran out of memory: it may hold at most {} MiB at once{module_too}. \
-                         Read smaller pages, keep only the fields you need, and handle each \
-                         page before reading the next",
-                        self.heap_mb
+                let Some(policy) = &self.module_egress else {
+                    return Err(internal("module egress is unavailable"));
+                };
+                let sdk_hosts = hosts.values().map(String::as_str).chain([self
+                    .context
+                    .endpoints
+                    .web_app_url
+                    .as_str()]);
+                egress.push(Serving::Module(
+                    module_egress::ModuleEgress::start(
+                        listener,
+                        policy,
+                        &self.macro_addresses,
+                        sdk_hosts,
+                        self.trace.clone(),
+                        (&self.limits.module).into(),
+                    )
+                    .await
+                    .map_err(internal)?,
+                ));
+                let config = serde_json::to_string(&ModuleConfig {
+                    proxy: address,
+                    max_value_bytes: self.limits.module.max_value_bytes,
+                    target_header: module_egress::TARGET_HEADER,
+                    refused_header: module_egress::REFUSED_HEADER,
+                    failed_header: module_egress::FAILED_HEADER,
+                })
+                .map_err(internal)?;
+                files.push(RunFile {
+                    name: MODULE_FILE.to_owned(),
+                    contents: source.clone(),
+                });
+                files.push(RunFile {
+                    name: MODULE_CONFIG_FILE.to_owned(),
+                    contents: config,
+                });
+                Some(ModuleContext {
+                    proxy: address.to_owned(),
+                    // A nonce, not an id: random, and never stored.
+                    frame_key: format!(
+                        "{}{}",
+                        uuid::Uuid::new_v4().simple(),
+                        uuid::Uuid::new_v4().simple()
                     ),
-                ));
+                    max_value_bytes: self.limits.module.max_value_bytes,
+                    max_calls: self.limits.module.max_calls,
+                })
             }
-            let candidate = candidate.ok_or_else(|| {
-                ExecutionFailure::new(FailureCode::Runtime, "Deno exited without a result")
+        };
+        let mut initial = serde_json::to_vec(&ChildContext {
+            token: self.context.token.expose(),
+            session_id: self.context.session_id,
+            execution_id: self.context.execution_id,
+            hosts,
+            web_app_url: &self.context.endpoints.web_app_url,
+            unattended: self
+                .context
+                .unattended
+                .as_ref()
+                .map(|unattended| UnattendedContext {
+                    arguments: &unattended.arguments,
+                    dry_run: unattended.dry_run,
+                }),
+            forwarder: &forwarder,
+            module: module.as_ref(),
+            approved_methods: self.program.approved_methods.as_ref(),
+            max_result_bytes: self.limits.max_result_bytes,
+            max_calls_per_operation: self.limits.max_calls_per_operation,
+            remaining_ms: self
+                .deadline
+                .saturating_duration_since(Instant::now())
+                .as_millis(),
+            operations: self.context.unattended.as_ref().map(|_| CATALOG.as_slice()),
+        })
+        .map_err(internal)?;
+        initial.push(b'\n');
+        let io = launched
+            .start(files, initial, None)
+            .await
+            .map_err(|error| {
+                tracing::error!(error = %error, "could not start a run's process");
+                internal(error)
             })?;
-            if !status.success() {
-                return Err(ExecutionFailure::new(
-                    FailureCode::Runtime,
-                    "Deno exited unsuccessfully",
-                ));
-            }
-            Ok(candidate)
-        };
-        let outcome = tokio::select! {
-            biased;
-            _ = cancellation.cancelled() => Ok(Outcome::Cancelled),
-            _ = sleep_until(job.deadline) => Ok(Outcome::TimedOut),
-            result = execution => result,
-        };
-        if !exited_by_itself && let Some(pid) = pid {
-            usage.sample(pid);
-        }
-        // A run that failed before waiting (an output budget overrun, say)
-        // may still have a child that already exited on its own.
-        let killed = !exited_by_itself && !matches!(child.try_wait(), Ok(Some(_)));
-        if let Some(status) = reap(&mut child).await {
-            exit::ProcessExit {
-                status,
-                wall: spawned.elapsed(),
-                usage,
-                answered,
-                killed,
-            }
-            .record(&tracing::Span::current());
-        }
-        if let Some(audit) = audit {
-            audit.record(&tracing::Span::current());
-            events.set_audit(audit.audit);
-        }
-        if let Some(egress) = egress {
-            egress.stop().await;
-        }
-        if let Some(module) = module {
-            module.egress.stop().await;
-        }
-        // Drop the directory only after the process is reaped.
-        drop(directory);
-        outcome
+        Ok((io, module))
     }
 }
 
-/// A run's module: its proxy, and what the bootstrap is told about it.
-struct ModuleRun {
-    egress: module_egress::ModuleEgress,
-    context: ModuleContext,
+/// Egress served for one run, stopped once its process is reaped.
+enum Serving {
+    Sdk(egress::RunEgress),
+    Module(module_egress::ModuleEgress),
+    Npm(npm_egress::NpmEgress),
 }
 
-/// What the bootstrap is told about the module, in its first stdin line.
+impl Serving {
+    async fn stop(self) {
+        match self {
+            Self::Sdk(egress) => egress.stop().await,
+            Self::Module(egress) => egress.stop().await,
+            Self::Npm(egress) => egress.stop().await,
+        }
+    }
+}
+
+/// A run's module: what the bootstrap is told about it, in its first
+/// stdin line.
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ModuleContext {
@@ -559,78 +655,6 @@ struct ModuleConfig<'a> {
     failed_header: &'static str,
 }
 
-impl DenoRunner {
-    /// Write `source` and the worker's files under `root`, link the shared
-    /// npm cache and start the module's proxy.
-    async fn prepare_module(
-        &self,
-        root: &Path,
-        source: &str,
-        environment: &RunEnvironment,
-        limits: &Limits,
-    ) -> Result<ModuleRun, ExecutionFailure> {
-        let Some(policy) = &self.module_egress else {
-            return Err(internal("module egress is unavailable"));
-        };
-        for (file, text) in [
-            ("module.ts", source),
-            ("module_host.mjs", MODULE_HOST),
-            ("module_setup.mjs", MODULE_SETUP),
-        ] {
-            tokio::fs::write(root.join(file), text)
-                .await
-                .map_err(internal)?;
-        }
-        tokio::fs::create_dir_all(&self.npm_cache)
-            .await
-            .map_err(internal)?;
-        tokio::fs::symlink(&self.npm_cache, root.join("cache").join("npm"))
-            .await
-            .map_err(internal)?;
-        let sdk_hosts = environment
-            .endpoints
-            .hosts
-            .values()
-            .map(String::as_str)
-            .chain([environment.endpoints.web_app_url.as_str()]);
-        let egress = module_egress::ModuleEgress::start(
-            policy,
-            &self.macro_addresses,
-            sdk_hosts,
-            &environment.trace_headers,
-            limits.into(),
-        )
-        .await
-        .map_err(internal)?;
-        let config = serde_json::to_string(&ModuleConfig {
-            proxy: &egress.address,
-            max_value_bytes: limits.max_module_value_bytes,
-            target_header: module_egress::TARGET_HEADER,
-            refused_header: module_egress::REFUSED_HEADER,
-            failed_header: module_egress::FAILED_HEADER,
-        })
-        .map_err(internal)?;
-        tokio::fs::write(root.join("module_config.json"), config)
-            .await
-            .map_err(internal)?;
-        // A nonce, not an id: random, and never stored.
-        let frame_key = format!(
-            "{}{}",
-            uuid::Uuid::new_v4().simple(),
-            uuid::Uuid::new_v4().simple()
-        );
-        Ok(ModuleRun {
-            context: ModuleContext {
-                proxy: egress.address.clone(),
-                frame_key,
-                max_value_bytes: limits.max_module_value_bytes,
-                max_calls: limits.max_module_calls,
-            },
-            egress,
-        })
-    }
-}
-
 /// The canonical path of `binary`, once it has proved to be the pinned Deno.
 async fn pinned_deno(binary: PathBuf) -> Result<PathBuf, rootcause::Report> {
     let binary = tokio::fs::canonicalize(binary).await?;
@@ -648,54 +672,18 @@ async fn pinned_deno(binary: PathBuf) -> Result<PathBuf, rootcause::Report> {
     Ok(binary)
 }
 
-#[async_trait]
-impl CodeRunner for DenoRunner {
-    async fn run(
-        &self,
-        job: ExecutionJob,
-        events: &mut EventSink,
-        cancellation: CancellationToken,
-    ) -> Outcome {
-        self.execute(&job, events, &cancellation)
-            .await
-            .unwrap_or_else(Outcome::from)
-    }
-}
-
-/// Apply the per-process limits to a child that has just started.
-fn limit(child: &Child, limits: &Limits) -> Result<(), ExecutionFailure> {
-    let pid = child
-        .id()
-        .and_then(|id| i32::try_from(id).ok())
-        .and_then(rustix::process::Pid::from_raw)
-        .ok_or_else(|| internal("child has no pid"))?;
-    if let Some(cpu) = limits.max_cpu {
-        // The soft limit sends SIGXCPU, which stops Deno; the hard limit a
-        // second later is the kernel's SIGKILL backstop.
-        let seconds = cpu.as_secs();
-        rustix::process::prlimit(
-            Some(pid),
-            rustix::process::Resource::Cpu,
-            rustix::process::Rlimit {
-                current: Some(seconds),
-                maximum: Some(seconds + 1),
-            },
-        )
-        .map_err(internal)?;
-    }
-    if limits.background {
-        rustix::process::setpriority_process(Some(pid), BACKGROUND_NICENESS).map_err(internal)?;
-    }
-    Ok(())
-}
-
-/// Niceness of background programs: below the host, above idle work.
-const BACKGROUND_NICENESS: i32 = 10;
-
-/// Kill `child` if it still runs and wait for it; its exit status, once known.
-async fn reap(child: &mut Child) -> Option<std::process::ExitStatus> {
-    let _ = child.start_kill();
-    child.wait().await.ok()
+/// Read `reader` to its end, at most `limit` bytes of it, as text.
+async fn read_bounded(
+    reader: Box<dyn AsyncRead + Send + Unpin>,
+    limit: usize,
+) -> std::io::Result<String> {
+    use tokio::io::AsyncReadExt as _;
+    let mut bytes = Vec::new();
+    reader
+        .take(u64::try_from(limit).unwrap_or(u64::MAX))
+        .read_to_end(&mut bytes)
+        .await?;
+    Ok(String::from_utf8_lossy(&bytes).into_owned())
 }
 
 fn internal(_error: impl std::fmt::Display) -> ExecutionFailure {
@@ -707,11 +695,18 @@ fn internal(_error: impl std::fmt::Display) -> ExecutionFailure {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct ChildContext<'a> {
-    #[serde(flatten)]
-    environment: &'a RunEnvironment,
-    /// A proxied run's forwarder, each service's base under it.
+    /// Short-lived bearer token the program's SDK calls carry.
+    token: &'a str,
+    session_id: Option<uuid::Uuid>,
+    execution_id: Option<uuid::Uuid>,
+    /// The SDK hosts as the program and its links see them.
+    hosts: &'a BTreeMap<String, String>,
+    web_app_url: &'a str,
     #[serde(skip_serializing_if = "Option::is_none")]
-    forwarder: Option<&'a std::collections::BTreeMap<String, String>>,
+    unattended: Option<UnattendedContext<'a>>,
+    /// The run's forwarder, each service's base under it: where the
+    /// program's fetch sends each host's requests.
+    forwarder: &'a BTreeMap<String, String>,
     /// The run's module, when it has one.
     #[serde(skip_serializing_if = "Option::is_none")]
     module: Option<&'a ModuleContext>,
@@ -728,6 +723,15 @@ struct ChildContext<'a> {
     /// writes with, both for SDK operations and the requests they send.
     #[serde(skip_serializing_if = "Option::is_none")]
     operations: Option<&'static [CatalogEntry]>,
+}
+
+/// What an unattended program's bootstrap is told: `main`'s arguments, and
+/// whether writes are held back.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct UnattendedContext<'a> {
+    arguments: &'a serde_json::Map<String, Value>,
+    dry_run: bool,
 }
 
 #[derive(Serialize)]
@@ -784,8 +788,6 @@ enum ChildFrame {
 const MAX_AUDIT_KEYS: usize = 4096;
 /// Audit frame bytes a run may send, outside the program's output budget.
 const AUDIT_BYTES: usize = 512 * 1024;
-/// Unapproved keys named on the run's span; the count says how many in all.
-const MAX_SPAN_UNAPPROVED: usize = 32;
 
 /// A gated run's audit as its frames arrive.
 struct AuditFrames {
@@ -834,79 +836,51 @@ impl AuditFrames {
         }
     }
 
-    /// Put the audit on the run's `code_execution.process` span, for shadow
-    /// mode alerts: counts, and the first unapproved keys by name.
-    fn record(&self, span: &tracing::Span) {
-        let audit = &self.audit;
-        span.record("methods_called", audit.called.len());
-        span.record("methods_unapproved_count", audit.unapproved.len());
-        span.record("methods_unwatched", audit.unwatched.len());
-        if !audit.unapproved.is_empty() {
-            let named: Vec<&str> = audit
-                .unapproved
-                .iter()
-                .take(MAX_SPAN_UNAPPROVED)
-                .map(String::as_str)
-                .collect();
-            span.record("methods_unapproved", named.join(","));
+    /// Warn when a permission-gated program called SDK members outside
+    /// its approved set; the caller records the audit on its span.
+    fn warn(&self) {
+        if !self.audit.unapproved.is_empty() {
             tracing::warn!(
-                unapproved = audit.unapproved.len(),
+                unapproved = self.audit.unapproved.len(),
                 "a permission-gated program called SDK members outside its approved set"
             );
         }
     }
 }
 
-/// The child's standard streams, which the bridge owns for the run.
-struct ChildPipes {
-    stdin: tokio::process::ChildStdin,
-    stdout: tokio::process::ChildStdout,
-    stderr: tokio::process::ChildStderr,
+/// A program's answer: its outcome, and the size its result was
+/// summarized from, when it was.
+struct Answer {
+    outcome: Outcome,
+    summarized_from_bytes: Option<usize>,
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "the bridge owns every part of one run's protocol"
-)]
+/// Send `frame` to the run's reader; a reader that has gone ends the run.
+async fn send(sender: &mpsc::Sender<Frame>, frame: Frame) -> Result<(), ExecutionFailure> {
+    sender
+        .send(frame)
+        .await
+        .map_err(|_| ExecutionFailure::new(FailureCode::Internal, "the run's reader is gone"))
+}
+
+/// Read the process's frames and stderr until both streams close, sending
+/// its logs and progress on, within the run's byte budgets: its answer, if
+/// it wrote one.
 async fn bridge(
-    environment: &RunEnvironment,
-    forwarder: Option<&std::collections::BTreeMap<String, String>>,
+    run: &Run,
     module: Option<&ModuleContext>,
-    approved_methods: Option<&std::collections::BTreeSet<String>>,
     mut audit: Option<&mut AuditFrames>,
-    pipes: ChildPipes,
-    events: &mut EventSink,
-    limits: &Limits,
-    deadline: tokio::time::Instant,
-) -> Result<Option<Outcome>, ExecutionFailure> {
-    let ChildPipes {
-        mut stdin,
-        stdout,
-        stderr,
-    } = pipes;
-    let mut initial = serde_json::to_vec(&ChildContext {
-        environment,
-        forwarder,
-        module,
-        approved_methods,
-        max_result_bytes: limits.max_result_bytes,
-        max_calls_per_operation: limits.max_calls_per_operation,
-        remaining_ms: deadline
-            .saturating_duration_since(tokio::time::Instant::now())
-            .as_millis(),
-        operations: environment.unattended.as_ref().map(|_| CATALOG.as_slice()),
-    })
-    .map_err(internal)?;
-    initial.push(b'\n');
-    stdin.write_all(&initial).await.map_err(internal)?;
-    // Credentials travel once through the private pipe, never argv or a file.
-    drop(stdin);
+    io: ProcessIo,
+    sender: &mpsc::Sender<Frame>,
+) -> Result<Option<Answer>, ExecutionFailure> {
+    let limits = &run.limits;
+    let token = run.context.token.expose();
     let mut stdout = FramedRead::new(
-        stdout,
+        io.stdout,
         LinesCodec::new_with_max_length(limits.max_frame_bytes),
     );
     let mut stderr = FramedRead::new(
-        stderr,
+        io.stderr,
         LinesCodec::new_with_max_length(limits.max_frame_bytes),
     );
     let mut stdout_open = true;
@@ -917,10 +891,9 @@ async fn bridge(
     let mut remaining_progress = 64 * 1024;
     let mut remaining_total =
         remaining + remaining_progress + audit.as_ref().map_or(0, |_| AUDIT_BYTES);
-    let mut outcome = None;
+    let mut answer = None;
     while stdout_open || stderr_open {
         tokio::select! {
-            _ = events.closed() => return Ok(Some(Outcome::Cancelled)),
             line = stdout.next(), if stdout_open => {
                 let Some(line) = line else { stdout_open = false; continue };
                 let raw = bounded_line(frame_line(line, limits.max_frame_bytes)?, &mut remaining_total)?;
@@ -930,13 +903,13 @@ async fn bridge(
                     None => raw,
                     Some(Some(frame)) => frame.to_owned(),
                     Some(None) => {
-                        let message = redact_token(bounded_line(raw, &mut remaining)?, &environment.token);
-                        events.emit(EventKind::Log { level: LogLevel::Warn, message: format!("module: {message}") })?;
+                        let message = redact_token(bounded_line(raw, &mut remaining)?, token);
+                        send(sender, Frame::Log { level: LogLevel::Warn, message: format!("module: {message}") }).await?;
                         continue;
                     }
                 };
-                let line = redact_token(raw.clone(), &environment.token);
-                if outcome.is_some() {
+                let line = redact_token(raw.clone(), token);
+                if answer.is_some() {
                     return Err(ExecutionFailure::new(FailureCode::Protocol, "output after terminal frame"));
                 }
                 let frame: ChildFrame = serde_json::from_str(&line).map_err(|_| ExecutionFailure::new(FailureCode::Protocol, "invalid child frame"))?;
@@ -954,27 +927,27 @@ async fn bridge(
                 };
                 bounded_line(raw, budget)?;
                 match frame {
-                    ChildFrame::Log { level, message } => events.emit(EventKind::Log { level, message })?,
-                    ChildFrame::Progress { value } => events.progress(value),
+                    ChildFrame::Log { level, message } => send(sender, Frame::Log { level, message }).await?,
+                    ChildFrame::Progress { value } => send(sender, Frame::Progress { value }).await?,
                     ChildFrame::Result { value, summarized_from_bytes } => {
-                        if let Some(bytes) = summarized_from_bytes {
-                            tracing::Span::current().record("result_summarized_from_bytes", bytes);
-                        }
-                        outcome = Some(Outcome::Succeeded { value });
+                        answer = Some(Answer { outcome: Outcome::Succeeded { value }, summarized_from_bytes });
                     }
-                    ChildFrame::Error { message } => outcome = Some(ExecutionFailure::new(FailureCode::Runtime, message).into()),
+                    ChildFrame::Error { message } => answer = Some(Answer {
+                        outcome: ExecutionFailure::new(FailureCode::Runtime, message).into(),
+                        summarized_from_bytes: None,
+                    }),
                     ChildFrame::Method { .. } | ChildFrame::Unwatched { .. } => {}
                 }
             }
             line = stderr.next(), if stderr_open => {
                 let Some(line) = line else { stderr_open = false; continue };
                 let raw = bounded_line(frame_line(line, limits.max_frame_bytes)?, &mut remaining_total)?;
-                let message = redact_token(bounded_line(raw, &mut remaining)?, &environment.token);
-                events.emit(EventKind::Log { level: LogLevel::Warn, message })?;
+                let message = redact_token(bounded_line(raw, &mut remaining)?, token);
+                send(sender, Frame::Log { level: LogLevel::Warn, message }).await?;
             }
         }
     }
-    Ok(outcome)
+    Ok(answer)
 }
 
 // Prevent accidental exposure of the credential supplied to this run. The token
@@ -1015,11 +988,19 @@ fn bounded_line(line: String, remaining: &mut usize) -> Result<String, Execution
     Ok(line)
 }
 
-pub mod check;
+mod check;
+mod direct;
 mod egress;
 mod exit;
+pub mod launch;
 mod module_egress;
+mod npm_egress;
+#[cfg(any(test, feature = "test-suite"))]
+pub mod suite;
+#[cfg(feature = "test-support")]
+pub mod testing;
 
+pub use direct::DirectLauncher;
 pub use module_egress::ModuleEgressPolicy;
 
 #[cfg(test)]

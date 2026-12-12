@@ -1,0 +1,21 @@
+[package]
+name = "code_execution_environment_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Where code-mode programs run, for composition roots: the code execution service over mTLS gRPC, or Deno in this process on a local stack, each as an ExecutionEnvironment."
+
+[features]
+# `testing::ChecksOnly`: real Deno type checks, runs that all succeed.
+test-support = ["code_execution_outbound/test-support"]
+
+[dependencies]
+code_execution_environment_core = { workspace = true }
+code_execution_outbound = { workspace = true }
+code_execution_rpc = { workspace = true }
+rootcause = { workspace = true }
+service_urls = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt"] }

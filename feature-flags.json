@@ -65,7 +65,6 @@
   "enable-chat-sidebar-sections": {"description": "Redesigned desktop Chat sections and phone section tabs.", "local": true, "dev": true},
   "enable-chat-v3-agents": {"description": "Chat v3 agents.", "local": true},
   "enable-clickup-import": {"description": "The ClickUp import: its row in the tasks import dialog and ImportFromClickup. Off everywhere, dev included, until a real ClickUp workspace has been imported.", "local": false},
-  "enable-code-execution-egress-proxy": {"description": "Sends a user's code execution runs through the host's egress forwarder.", "local": false},
   "enable-codebase": {"description": "The Codebase view: a GitHub pull request dashboard in the sidebar.", "local": false},
   "enable-codex-agents": {"description": "Codex composer choices.", "local": false},
   "enable-composer-auto-mode": {"description": "Auto in the agent composer's mode switch: the agent harness picks Chat or Code per prompt.", "local": true, "dev": true},

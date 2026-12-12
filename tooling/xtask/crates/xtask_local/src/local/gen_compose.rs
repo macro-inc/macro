@@ -27,7 +27,7 @@ use super::build::{BinariesDir, runtime_image_tag};
 use super::computers::{Computers, Fleet};
 use super::instance::{Instance, Port};
 use super::internal_rpc::{RpcService, SLACK_IMPORT_WORKER_CONTAINER};
-use super::inventory::{OPENBAO_IMAGE, RustService, services_for_mode};
+use super::inventory::{CODE_EXECUTION_SERVICE, OPENBAO_IMAGE, RustService, services_for_mode};
 use super::{
     Mode, agent_mailbox_fake_vendor, capsolver_emulator, flagpig, google_emulator,
     microsoft_emulator, model_emulator, repo_root,
@@ -40,6 +40,8 @@ mod test;
 /// `agent_harness_service`, on the container port `EGRESS_PORT` defaults to.
 const EGRESS_SERVICE: &str = "agent_harness_service";
 const EGRESS_CONTAINER_PORT: u16 = 8102;
+/// The code execution service's gRPC container port (`CodeExecutionServiceRpcUrl`).
+const CODE_EXECUTION_RPC_CONTAINER_PORT: u16 = 8449;
 
 pub const LOCALSTACK_IMAGE: &str = "localstack/localstack:4";
 pub const MAILPIT_IMAGE: &str = "axllent/mailpit:v1.20";
@@ -410,9 +412,14 @@ fn published_ports(mode: Mode, instance: &Instance, service: &RustService) -> Ve
     if !mode.spec().runs_local_infra {
         return ports;
     }
-    // Named instances replace inherited bindings. The harness has no base
-    // binding, so the default instance must publish its API port too.
-    if (!instance.is_default() || service.compose_name == EGRESS_SERVICE)
+    // Named instances replace inherited bindings. The harness and the code
+    // execution service have no base binding, so the default instance must
+    // publish their ports too.
+    let unbound_in_base = matches!(
+        service.compose_name,
+        EGRESS_SERVICE | CODE_EXECUTION_SERVICE
+    );
+    if (!instance.is_default() || unbound_in_base)
         && let Some(port) = service.host_port
     {
         ports.push(format!("{}:8080", instance.port(port)));
@@ -423,6 +430,12 @@ fn published_ports(mode: Mode, instance: &Instance, service: &RustService) -> Ve
             instance.port(Port::AgentHarnessEgress)
         ));
         ports.push(format!("{}:2222", instance.port(Port::PreviewSsh)));
+    }
+    if service.compose_name == CODE_EXECUTION_SERVICE {
+        ports.push(format!(
+            "{}:{CODE_EXECUTION_RPC_CONTAINER_PORT}",
+            instance.port(Port::CodeExecutionRpc)
+        ));
     }
     ports
 }

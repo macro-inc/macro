@@ -4,6 +4,13 @@ version = "0.1.0"
 edition = "2024"
 publish = false
 
+[features]
+# `deno::testing::ChecksOnly`: real type checks, runs that all succeed.
+test-support = []
+# `deno::suite`: the runtime's process-boundary cases, run through any
+# launcher (the code execution service runs them through its sandbox).
+test-suite = []
+
 [dependencies]
 url = { workspace = true }
 axum = { workspace = true }
@@ -17,9 +24,11 @@ reqwest = { workspace = true, features = ["stream"] }
 rustix = { workspace = true }
 async-trait = { workspace = true }
 code_execution_core = { workspace = true }
+code_execution_environment_core = { workspace = true }
 code_mode_assets = { workspace = true }
 futures = { workspace = true }
 hickory-resolver = { workspace = true }
+hyper = { workspace = true }
 hyper-util = { workspace = true, features = ["client-legacy", "tokio"] }
 nom = { workspace = true }
 rootcause = { workspace = true }
@@ -28,11 +37,12 @@ serde_json = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
 tokio = { workspace = true, features = ["fs", "io-util", "net", "process", "sync", "time"] }
-tokio-util = { workspace = true, features = ["codec"] }
+tokio-util = { workspace = true, features = ["codec", "rt"] }
 tower = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 
 [dev-dependencies]
+opentelemetry_sdk = { workspace = true, features = ["trace"] }
 tracing-subscriber = { workspace = true }

@@ -1,7 +1,6 @@
 use super::*;
 use async_trait::async_trait;
 use code_execution_core::{ExecutionService, Limits};
-use code_execution_outbound::deno::DenoRunner;
 use serde_json::json;
 use {
     agent_code_mode_core::ExecutionId, agent_code_mode_core::ExecutionStore,
@@ -80,20 +79,18 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
         .unwrap();
     assert!(path.status.success(), "Deno 2.9.6 must be on PATH");
     let binary: std::path::PathBuf = String::from_utf8(path.stdout).unwrap().trim().into();
-    let deno = DenoRunner::new(binary.clone(), scratch.path().join("runs"), 128)
+    let environment = Arc::new(
+        code_execution_environment_outbound::in_process::start(
+            code_execution_environment_outbound::InProcessSettings {
+                deno: binary,
+                scratch: scratch.path().to_owned(),
+                heap_mb: 128,
+            },
+        )
         .await
-        .unwrap();
-    let checker = code_execution_outbound::deno::check::DenoChecker::new(
-        binary,
-        scratch.path().join("checks"),
-        1,
-        4,
-        64 * 1024,
-    )
-    .await
-    .unwrap();
-    let runner =
-        ExecutionService::new(Arc::new(deno), Arc::new(checker), Limits::default()).unwrap();
+        .unwrap(),
+    );
+    let runner = ExecutionService::new(environment.clone(), Limits::default()).unwrap();
     let store = Arc::new(PgExecutionStore::new(pool.clone()));
     let code_mode = Arc::new(agent_code_mode_core::CodeModeService::new(
         Some(Arc::new(runner.clone())),
@@ -362,10 +359,14 @@ async fn authenticated_mcp_runs_javascript_and_persists_source_and_result(pool: 
         agent_code_mode_core::ExecutionStatus::Cancelled
     );
     runner.shutdown().await;
-    assert_eq!(
-        std::fs::read_dir(scratch.path().join("runs"))
-            .unwrap()
-            .count(),
-        0
-    );
+    // A cancelled run's process is reaped in the background.
+    environment.shutdown().await;
+    let runs_left = std::fs::read_dir(scratch.path())
+        .unwrap()
+        .filter(|entry| {
+            let name = entry.as_ref().unwrap().file_name();
+            name.to_string_lossy().starts_with("run-")
+        })
+        .count();
+    assert_eq!(runs_left, 0);
 }

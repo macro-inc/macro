@@ -404,3 +404,46 @@ fn a_blank_captcha_key_fails_validation() {
         assert!(error.to_string().contains(key), "{error}");
     }
 }
+
+/// Code runs on the code-execution service unless a local stack asks for
+/// Deno in this process; a deployed one can't, whatever Doppler says.
+#[test]
+fn code_runs_remotely_unless_a_local_stack_asks_for_in_process() {
+    let runner = |selector: Option<&str>, environment: &str, deno: Option<&str>| {
+        let mut values = config_values();
+        values["ENVIRONMENT"] = serde_json::json!(environment);
+        if let Some(selector) = selector {
+            values["CODE_EXECUTION_RUNNER"] = serde_json::json!(selector);
+        }
+        if let Some(deno) = deno {
+            values["DENO_BINARY"] = serde_json::json!(deno);
+        }
+        serde_json::from_value::<Config>(values)
+            .map_err(|error| error.to_string())
+            .and_then(|config| {
+                config
+                    .code_execution_runner()
+                    .map_err(|error| error.to_string())
+            })
+    };
+    for environment in ["local", "dev", "prod"] {
+        assert_eq!(runner(None, environment, None), Ok(Runner::Remote));
+        assert_eq!(
+            runner(Some("remote"), environment, Some("/usr/bin/deno")),
+            Ok(Runner::Remote)
+        );
+    }
+    assert_eq!(
+        runner(Some("in_process"), "local", Some("/usr/bin/deno")),
+        Ok(Runner::InProcess {
+            deno: "/usr/bin/deno".into()
+        })
+    );
+    let missing = runner(Some("in_process"), "local", None).unwrap_err();
+    assert!(missing.contains("DENO_BINARY"), "{missing}");
+    for environment in ["dev", "prod"] {
+        let refused = runner(Some("in_process"), environment, Some("/usr/bin/deno")).unwrap_err();
+        assert!(refused.contains("only available in local"), "{refused}");
+    }
+    assert!(runner(Some("direct"), "local", None).is_err());
+}

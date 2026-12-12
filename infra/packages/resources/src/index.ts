@@ -22,6 +22,7 @@ export {
   attachFrecencyTablePolicy,
   createFrecencyTablePolicy,
 } from './resources/frecency';
+export { ALLOY_IMAGE } from './resources/grafana';
 export { createImage } from './resources/image';
 export { imageVersion, versionEnvironment } from './resources/image_version';
 export {

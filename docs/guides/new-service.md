@@ -87,9 +87,12 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
   `Pulumi.prod.yaml`, `package.json`, `tsconfig.json`, `index.ts`, `service.ts`) by
   copying `calendar-service`, and update `infra/bun.lock`.
 - **Doppler project:** add the name to `SERVICE_NAMES` in
-  `infra/stacks/doppler-projects/index.ts`. Until that stack is deployed and the
-  project has `dev`/`prd` values, a deploy can't read its secret; keep
-  `bootstrap_pending` set.
+  `infra/stacks/doppler-projects/index.ts`. Every deploy applies that stack
+  before the services, so the first deploy that carries the service creates
+  its project, configs and Secrets Manager sync. Values no stack writes still
+  need a person in Doppler before the first deploy; keep `bootstrap_pending`
+  set until they are there, or have Pulumi write them (as
+  `code-execution-service` does, which needs no hand-set value).
 - **Gateway:** add a `GatewayService` member and a unique priority in
   `infra/packages/shared/src/gateway_priorities.ts`, then a `ServiceTargetGroup`.
   Check that no existing rule with a lower number matches your prefix.
@@ -164,6 +167,11 @@ compose profile.
 
 ## After merge
 
-A person (or an agent on explicit request) creates the Doppler values, deploys
-`doppler-projects`, removes `bootstrap_pending`, and lets the next push to `main`
-deploy dev. Production follows the next release.
+When every value the service reads is written by a stack (its project by
+`doppler-projects`, an internal RPC leaf by `internal-pki`, the rest by its own
+stack), nothing is left: the merge deploys dev and the next release prod. Its
+`doppler_config` check passes before the project exists only when those
+stacks declare it and its `Config` needs no other value (see
+`services/code_execution_service/src/doppler_bootstrap.rs`). Otherwise a
+person (or an agent on explicit request) creates the remaining Doppler values,
+removes `bootstrap_pending`, and lets the next push to `main` deploy dev.

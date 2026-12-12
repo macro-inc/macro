@@ -178,7 +178,8 @@ zeroize = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
 chat_id = { workspace = true }
 code_execution_core = { workspace = true }
-code_execution_outbound = { workspace = true }
+code_execution_environment_core = { workspace = true }
+code_execution_environment_outbound = { workspace = true }
 agent_attribution = {workspace = true}
 agent_correlation_core = {workspace = true, default-features = false}
 agent_correlation_inbound = {workspace = true, default-features = false}
@@ -372,6 +373,8 @@ service_urls = {workspace = true}
 
 [dev-dependencies]
 account_manager_scope = { workspace = true }
+code_execution_environment_core = { workspace = true, features = ["test-support"] }
+code_execution_environment_outbound = { workspace = true, features = ["test-support"] }
 feature_flags_core = { workspace = true, features = ["test-utils"] }
 capsolver_emulator = { workspace = true }
 agent_fold_core = { workspace = true, features = ["test-utils"] }

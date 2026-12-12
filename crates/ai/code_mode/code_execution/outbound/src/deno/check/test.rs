@@ -6,15 +6,66 @@ declare global {
 }
 "#;
 
-async fn checker() -> (tempfile::TempDir, DenoChecker) {
-    let root = tempfile::tempdir().unwrap();
-    let binary = Command::new("which").arg("deno").output().await.unwrap();
-    assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
-    let binary = PathBuf::from(String::from_utf8(binary.stdout).unwrap().trim());
-    let checker = DenoChecker::new(binary, root.path().to_owned(), 2, 4, 64 * 1024)
+/// The environment's checks, as a program's host asks for them.
+struct Checker {
+    environment: DenoEnvironment<super::super::direct::DirectLauncher>,
+    types: std::path::PathBuf,
+}
+
+impl Checker {
+    async fn check(
+        &self,
+        source: &str,
+        declarations: &str,
+        imports: &[&str],
+    ) -> Result<Vec<Diagnostic>, CheckError> {
+        self.check_files(
+            &[SourceFile {
+                name: "main.ts".into(),
+                source: source.into(),
+            }],
+            declarations,
+            imports,
+        )
         .await
-        .unwrap();
-    (root, checker)
+    }
+
+    async fn check_files(
+        &self,
+        files: &[SourceFile],
+        declarations: &str,
+        imports: &[&str],
+    ) -> Result<Vec<Diagnostic>, CheckError> {
+        self.report(files, declarations, imports)
+            .await
+            .map(|report| report.diagnostics)
+    }
+
+    async fn report(
+        &self,
+        files: &[SourceFile],
+        declarations: &str,
+        imports: &[&str],
+    ) -> Result<CheckReport, CheckError> {
+        use code_execution_environment_core::ExecutionEnvironment as _;
+        self.environment
+            .check(CheckRequest {
+                files: files.to_vec(),
+                declarations: declarations.to_owned(),
+                imports: imports.iter().map(|&import| import.to_owned()).collect(),
+            })
+            .await
+    }
+}
+
+const SDK: [&str; 1] = ["@macro-inc/sdk"];
+const SDK_AND_HANDLEBARS: [&str; 2] = ["@macro-inc/sdk", "handlebars"];
+
+async fn checker() -> (tempfile::TempDir, Checker) {
+    let root = tempfile::tempdir().unwrap();
+    let environment = super::super::test::environment(root.path()).await;
+    let types = root.path().join("types");
+    (root, Checker { environment, types })
 }
 
 #[tokio::test]
@@ -27,14 +78,19 @@ export async function main({ macro, trigger }: StepContext) {
   return { invoice: (decision.probabilities.invoice ?? 0) > 0.5 };
 }
 "#;
-    assert_eq!(
-        checker
-            .check(source, CONTEXT, ProgramImports::Sdk)
-            .await
-            .unwrap(),
-        Vec::new()
-    );
-    assert_eq!(checker.sdk_fingerprint(), sdk_fingerprint());
+    let report = checker
+        .report(
+            &[SourceFile {
+                name: "main.ts".into(),
+                source: source.into(),
+            }],
+            CONTEXT,
+            &SDK,
+        )
+        .await
+        .unwrap();
+    assert_eq!(report.diagnostics, Vec::new());
+    assert_eq!(report.fingerprint, code_execution_core::sdk_fingerprint());
 }
 
 #[tokio::test]
@@ -47,10 +103,7 @@ async fn reports_sdk_misuse_at_its_line_without_host_paths() {
   return count;
 }
 "#;
-    let diagnostics = checker
-        .check(source, CONTEXT, ProgramImports::Sdk)
-        .await
-        .unwrap();
+    let diagnostics = checker.check(source, CONTEXT, &SDK).await.unwrap();
     assert_eq!(diagnostics.len(), 2, "{diagnostics:?}");
     assert!(
         diagnostics[0]
@@ -72,10 +125,7 @@ async fn reports_sdk_misuse_at_its_line_without_host_paths() {
 async fn untyped_main_is_an_error() {
     let (_root, checker) = checker().await;
     let source = "export async function main({ macro }) { return macro.users; }\n";
-    let diagnostics = checker
-        .check(source, CONTEXT, ProgramImports::Sdk)
-        .await
-        .unwrap();
+    let diagnostics = checker.check(source, CONTEXT, &SDK).await.unwrap();
     assert!(
         diagnostics
             .iter()
@@ -102,10 +152,7 @@ async fn cannot_read_files_outside_the_check() {
         let source = format!(
             "{import}\nexport async function main({{ macro }}: StepContext) {{ return 1; }}\n"
         );
-        let diagnostics = checker
-            .check(&source, CONTEXT, ProgramImports::Sdk)
-            .await
-            .unwrap();
+        let diagnostics = checker.check(&source, CONTEXT, &SDK).await.unwrap();
         assert!(!diagnostics.is_empty(), "{import}");
         assert!(
             diagnostics
@@ -121,12 +168,12 @@ async fn cannot_read_files_outside_the_check() {
 async fn rejects_empty_and_oversized_source() {
     let (_root, checker) = checker().await;
     assert!(matches!(
-        checker.check("  ", CONTEXT, ProgramImports::Sdk).await,
+        checker.check("  ", CONTEXT, &SDK).await,
         Err(CheckError::InvalidSource)
     ));
     assert!(matches!(
         checker
-            .check(&"x".repeat(64 * 1024 + 1), CONTEXT, ProgramImports::Sdk)
+            .check(&"x".repeat(MAX_SOURCE_BYTES + 1), CONTEXT, &SDK)
             .await,
         Err(CheckError::InvalidSource)
     ));
@@ -149,21 +196,13 @@ async fn modules_checked_together_see_each_others_types_and_report_by_file() {
     };
     assert_eq!(
         checker
-            .check_files(
-                &[first.clone(), second("count")],
-                &declarations,
-                ProgramImports::Sdk,
-            )
+            .check_files(&[first.clone(), second("count")], &declarations, &SDK,)
             .await
             .unwrap(),
         Vec::new()
     );
     let diagnostics = checker
-        .check_files(
-            &[first, second("total")],
-            &declarations,
-            ProgramImports::Sdk,
-        )
+        .check_files(&[first, second("total")], &declarations, &SDK)
         .await
         .unwrap();
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
@@ -185,9 +224,7 @@ async fn file_names_are_plain_typescript_modules() {
             source: "export const x = 1;".into(),
         };
         assert!(matches!(
-            checker
-                .check_files(&[file], CONTEXT, ProgramImports::Sdk)
-                .await,
+            checker.check_files(&[file], CONTEXT, &SDK).await,
             Err(CheckError::InvalidSource)
         ));
     }
@@ -204,14 +241,14 @@ export async function main({ macro }: StepContext) {
 "#;
     assert_eq!(
         checker
-            .check(source, CONTEXT, ProgramImports::SdkAndHandlebars)
+            .check(source, CONTEXT, &SDK_AND_HANDLEBARS)
             .await
             .unwrap(),
         Vec::new()
     );
     let misuse = source.replace("Handlebars.compile", "Handlebars.compiled");
     let diagnostics = checker
-        .check(&misuse, CONTEXT, ProgramImports::SdkAndHandlebars)
+        .check(&misuse, CONTEXT, &SDK_AND_HANDLEBARS)
         .await
         .unwrap();
     assert!(
@@ -220,30 +257,20 @@ export async function main({ macro }: StepContext) {
             .contains("Property 'compiled' does not exist"),
         "{diagnostics:?}"
     );
-    let diagnostics = checker
-        .check(source, CONTEXT, ProgramImports::Sdk)
-        .await
-        .unwrap();
+    let diagnostics = checker.check(source, CONTEXT, &SDK).await.unwrap();
     assert!(!diagnostics.is_empty());
 }
 
+/// An import a check doesn't know is refused, never resolved somewhere.
 #[tokio::test]
 #[ignore = "requires pinned Deno runtime"]
-async fn a_check_past_the_queue_is_busy_at_once() {
-    let root = tempfile::tempdir().unwrap();
-    let binary = Command::new("which").arg("deno").output().await.unwrap();
-    let binary = PathBuf::from(String::from_utf8(binary.stdout).unwrap().trim());
-    let checker = DenoChecker::new(binary, root.path().to_owned(), 1, 0, 64 * 1024)
-        .await
-        .unwrap();
+async fn an_unknown_import_is_refused() {
+    let (_root, checker) = checker().await;
     let source = "export async function main({ macro }: StepContext) { return 1; }\n";
-    // The first check holds the only place; the second is polled after it.
-    let (first, second) = tokio::join!(
-        checker.check(source, CONTEXT, ProgramImports::Sdk),
-        checker.check(source, CONTEXT, ProgramImports::Sdk),
-    );
-    assert_eq!(first.unwrap(), Vec::new());
-    assert!(matches!(second, Err(CheckError::Busy)), "{second:?}");
+    assert!(matches!(
+        checker.check(source, CONTEXT, &["node:fs"]).await,
+        Err(CheckError::InvalidSource)
+    ));
 }
 
 #[tokio::test]
@@ -252,10 +279,7 @@ async fn reports_problems_in_the_declarations() {
     let (_root, checker) = checker().await;
     let declarations = format!("{CONTEXT}\ndeclare global {{ type Broken = MissingName; }}\n");
     let source = "export async function main({ macro }: StepContext) { return 1; }\n";
-    let diagnostics = checker
-        .check(source, &declarations, ProgramImports::Sdk)
-        .await
-        .unwrap();
+    let diagnostics = checker.check(source, &declarations, &SDK).await.unwrap();
     assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
     assert!(
         diagnostics[0]
@@ -270,14 +294,21 @@ async fn reports_problems_in_the_declarations() {
 #[ignore = "requires pinned Deno runtime"]
 async fn the_sdk_declarations_type_check() {
     let (root, checker) = checker().await;
-    let output = Command::new(&checker.binary)
+    let output = tokio::process::Command::new(super::super::test::deno_binary().await)
         .env_clear()
         .env("DENO_DIR", root.path().join("cache"))
         .env("HOME", root.path())
         .env("NO_COLOR", "1")
         .current_dir(&checker.types)
-        .args(["check", "--quiet", "--no-config"])
-        .args(OFFLINE)
+        .args([
+            "check",
+            "--quiet",
+            "--no-config",
+            "--no-lock",
+            "--no-remote",
+            "--no-npm",
+            "--unstable-sloppy-imports",
+        ])
         .arg("src/macro.d.ts")
         .output()
         .await
@@ -286,89 +317,5 @@ async fn the_sdk_declarations_type_check() {
         output.status.success(),
         "{}",
         String::from_utf8_lossy(&output.stderr)
-    );
-}
-
-#[test]
-fn slot_dir_guard_wipes_files_and_returns_slot_on_drop() {
-    let root = tempfile::tempdir().unwrap();
-    let slot = root.path().join("slot-0");
-    std::fs::create_dir_all(slot.join("nested")).unwrap();
-    std::fs::write(slot.join("main.ts"), "export const secret = 1;").unwrap();
-    std::fs::write(slot.join("nested/helper.ts"), "export const x = 2;").unwrap();
-
-    let pool = Arc::new(std::sync::Mutex::new(vec![slot.clone()]));
-    {
-        let leased = pool.lock().unwrap().pop().unwrap();
-        let guard = SlotDirGuard {
-            path: leased,
-            pool: Arc::clone(&pool),
-        };
-        assert_eq!(guard.path(), slot.as_path());
-        assert!(pool.lock().unwrap().is_empty());
-    }
-
-    assert_eq!(pool.lock().unwrap().as_slice(), std::slice::from_ref(&slot));
-    assert!(
-        std::fs::read_dir(&slot).unwrap().next().is_none(),
-        "slot directory must be empty after guard drops"
-    );
-}
-
-#[tokio::test]
-#[ignore = "requires pinned Deno runtime"]
-async fn warm_cache_and_slot_reuse_leave_zero_cross_run_leakage() {
-    let root = tempfile::tempdir().unwrap();
-    let binary = Command::new("which").arg("deno").output().await.unwrap();
-    assert!(binary.status.success(), "Deno 2.9.6 must be on PATH");
-    let binary = PathBuf::from(String::from_utf8(binary.stdout).unwrap().trim());
-    // Single slot guarantees every check reuses `slot-0`.
-    let checker = DenoChecker::new(binary, root.path().to_owned(), 1, 2, 64 * 1024)
-        .await
-        .unwrap();
-
-    checker.warm_cache().await;
-    let slot = root.path().join("slot-0");
-    assert!(
-        std::fs::read_dir(&slot).unwrap().next().is_none(),
-        "warm_cache must wipe slot-0 on drop"
-    );
-
-    // First check writes a helper module alongside main.ts.
-    let first_files = [
-        SourceFile {
-            name: "secret_helper.ts".into(),
-            source: "export const SECRET_VALUE = 42;\n".into(),
-        },
-        SourceFile {
-            name: "main.ts".into(),
-            source: "import { SECRET_VALUE } from './secret_helper.ts';\nexport async function main({ macro }: StepContext) { return SECRET_VALUE; }\n".into(),
-        },
-    ];
-    assert_eq!(
-        checker
-            .check_files(&first_files, CONTEXT, ProgramImports::Sdk)
-            .await
-            .unwrap(),
-        Vec::new()
-    );
-    assert!(
-        std::fs::read_dir(&slot).unwrap().next().is_none(),
-        "slot-0 must be empty immediately after check completes"
-    );
-
-    // Next check on the exact same slot must NOT see `secret_helper.ts`.
-    let probe = "import { SECRET_VALUE } from './secret_helper.ts';\nexport async function main({ macro }: StepContext) { return SECRET_VALUE; }\n";
-    let diagnostics = checker
-        .check(probe, CONTEXT, ProgramImports::Sdk)
-        .await
-        .unwrap();
-    assert!(
-        !diagnostics.is_empty(),
-        "second check must not see leftover files from previous check in slot-0"
-    );
-    assert!(
-        std::fs::read_dir(&slot).unwrap().next().is_none(),
-        "slot-0 must remain empty after failed check"
     );
 }

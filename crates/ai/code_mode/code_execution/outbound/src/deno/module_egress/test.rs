@@ -249,27 +249,47 @@ impl Spans {
     }
 }
 
+/// A fresh loopback listener and its address.
+async fn loopback_listener() -> (String, super::super::launch::EgressListener) {
+    let listener = tokio::net::TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .unwrap();
+    let address = listener.local_addr().unwrap().to_string();
+    (address, super::super::launch::EgressListener::Tcp(listener))
+}
+
+/// A started proxy and the address it listens on.
+struct Proxy {
+    egress: ModuleEgress,
+    address: String,
+}
+
+impl Proxy {
+    async fn stop(self) {
+        self.egress.stop().await;
+    }
+}
+
 /// A proxy for `policy` under `limits`, and a client that sends it requests.
-async fn proxy(
-    policy: ModuleEgressPolicy,
-    limits: ModuleEgressLimits,
-) -> (ModuleEgress, reqwest::Client) {
+async fn proxy(policy: ModuleEgressPolicy, limits: ModuleEgressLimits) -> (Proxy, reqwest::Client) {
+    let (address, listener) = loopback_listener().await;
     let egress = ModuleEgress::start(
+        listener,
         &policy,
         &MacroAddresses::default(),
         std::iter::empty(),
-        &std::collections::BTreeMap::new(),
+        opentelemetry::Context::new(),
         limits,
     )
     .await
     .unwrap();
     (
-        egress,
+        Proxy { egress, address },
         reqwest::Client::builder().no_proxy().build().unwrap(),
     )
 }
 
-async fn send(egress: &ModuleEgress, client: &reqwest::Client, url: &str) -> reqwest::Response {
+async fn send(egress: &Proxy, client: &reqwest::Client, url: &str) -> reqwest::Response {
     client
         .get(format!("http://{}/", egress.address))
         .header(TARGET_HEADER, url)
@@ -278,7 +298,7 @@ async fn send(egress: &ModuleEgress, client: &reqwest::Client, url: &str) -> req
         .unwrap()
 }
 
-async fn refusal_of(egress: &ModuleEgress, client: &reqwest::Client, url: &str) -> Option<String> {
+async fn refusal_of(egress: &Proxy, client: &reqwest::Client, url: &str) -> Option<String> {
     let response = send(egress, client, url).await;
     let refusal = response
         .headers()
@@ -390,7 +410,9 @@ async fn upstream(bytes: usize) -> String {
         )
         .route("/hang", get(std::future::pending::<&'static str>))
         .fallback(|| async { "ok" });
-    let (port, _task) = super::super::egress::listen(app).await.unwrap();
+    let (address, listener) = loopback_listener().await;
+    let _task = super::super::egress::serve(listener, app);
+    let port = address.rsplit_once(':').unwrap().1;
     format!("http://{UPSTREAM}:{port}")
 }
 
@@ -679,4 +701,21 @@ async fn the_system_resolver_reports_the_names_it_passed_through() {
     let mut local = rules(&[], &[]);
     local.policy.addresses = AddressPolicy::AnyAddress;
     assert_eq!(local.resolution(&resolution), Ok(()));
+}
+
+/// With public addresses only (as deployed, where the hosts reach the
+/// internet on 80 and 443 alone), another port is refused at once instead
+/// of hanging until the request times out.
+#[tokio::test]
+async fn a_public_only_module_is_refused_other_ports_at_once() {
+    let policy = ModuleEgressPolicy::new(Vec::new(), AddressPolicy::PublicOnly);
+    let (egress, client) = proxy(policy, TEST_LIMITS).await;
+    for url in ["https://example.test:8443/", "http://example.test:8080/x"] {
+        assert_eq!(
+            refusal_of(&egress, &client, url).await.as_deref(),
+            Some("port"),
+            "{url}"
+        );
+    }
+    egress.stop().await;
 }

@@ -41,6 +41,20 @@ fn auth_service_rpc_identity_parses() {
 }
 
 #[test]
+fn code_execution_service_rpc_url_parses() {
+    assert_parses_for_all_environments(CodeExecutionServiceRpcUrl::default_for_environment);
+    assert_eq!(
+        CodeExecutionServiceRpcUrl::local().override_env_var_name(),
+        "OVERRIDE_CODE_EXECUTION_SERVICE_RPC_URL",
+    );
+}
+
+#[test]
+fn code_execution_service_rpc_identity_parses() {
+    assert_parses_for_all_environments(CodeExecutionServiceRpcIdentity::default_for_environment);
+}
+
+#[test]
 fn artifact_content_url_parses() {
     assert_parses_for_all_environments(ArtifactContentUrl::default_for_environment);
 }
@@ -79,6 +93,15 @@ fn convert_service_url_has_no_trailing_slash() {
             url.as_ref()
         );
     }
+}
+
+#[test]
+fn document_content_public_url_parses_and_names_its_override() {
+    assert_parses_for_all_environments(DocumentContentPublicUrl::default_for_environment);
+    assert_eq!(
+        DocumentContentPublicUrl::local().override_env_var_name(),
+        "OVERRIDE_DOCUMENT_CONTENT_PUBLIC_URL",
+    );
 }
 
 #[test]

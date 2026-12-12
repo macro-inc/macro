@@ -7,6 +7,10 @@ import {
   stack,
 } from '../../../shared';
 
+/** The digest-pinned Alloy image every Grafana telemetry collector runs. */
+export const ALLOY_IMAGE =
+  'grafana/alloy:v1.16.0@sha256:6e00cf7c5a692ff5f24844529416ed017d76fce922f8199004e73d5eca46b6b8';
+
 // Applied automatically with the Alloy sidecar; never overrides the primary OTLP endpoint.
 export const grafanaTelemetryEnvironment = grafanaTelemetryEnabled
   ? [{ name: 'GRAFANA_OTLP_ENDPOINT', value: 'http://127.0.0.1:14317' }]
@@ -19,8 +23,7 @@ export function grafanaTelemetryContainers(
   return {
     alloy: {
       name: 'alloy',
-      image:
-        'grafana/alloy:v1.16.0@sha256:6e00cf7c5a692ff5f24844529416ed017d76fce922f8199004e73d5eca46b6b8',
+      image: ALLOY_IMAGE,
       essential: false,
       memory: 512,
       memoryReservation: 128,

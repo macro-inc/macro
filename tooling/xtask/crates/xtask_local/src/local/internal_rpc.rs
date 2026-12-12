@@ -13,6 +13,7 @@ use std::process::Command;
 use anyhow::{Context, Result, ensure};
 
 use super::instance::Instance;
+use super::inventory::CODE_EXECUTION_SERVICE;
 use super::{proxy, repo_root};
 
 #[cfg(test)]
@@ -36,10 +37,11 @@ pub enum RpcService {
     AgentHarness,
     SearchProcessing,
     SlackImportWorker,
+    CodeExecution,
 }
 
 impl RpcService {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Authentication,
         Self::Email,
         Self::Calendar,
@@ -47,6 +49,7 @@ impl RpcService {
         Self::AgentHarness,
         Self::SearchProcessing,
         Self::SlackImportWorker,
+        Self::CodeExecution,
     ];
 
     /// The service's name in its identity.
@@ -59,6 +62,7 @@ impl RpcService {
             Self::AgentHarness => "agent-harness-service",
             Self::SearchProcessing => "search-processing-service",
             Self::SlackImportWorker => "slack-import-worker",
+            Self::CodeExecution => "code-execution-service",
         }
     }
 
@@ -73,6 +77,7 @@ impl RpcService {
             "agent_harness_service" => Some(Self::AgentHarness),
             "search_processing_service" => Some(Self::SearchProcessing),
             SLACK_IMPORT_WORKER_CONTAINER => Some(Self::SlackImportWorker),
+            CODE_EXECUTION_SERVICE => Some(Self::CodeExecution),
             _ => None,
         }
     }

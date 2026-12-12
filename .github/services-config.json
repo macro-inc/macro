@@ -16,6 +16,9 @@
         "packages/starter-agent/**"
       ],
       "stack_path": "infra/stacks/agent-harness-service/**",
+      "deploy_after": [
+        "code-execution-service"
+      ],
       "deploy_binaries": [
         "agent_harness_service"
       ],
@@ -87,6 +90,34 @@
           "doppler_project": "calendar-service",
           "binaries": [
             "calendar_service"
+          ]
+        }
+      ]
+    },
+    "code-execution-service": {
+      "source_paths": [
+        "services/code_execution_service/**",
+        "crates/ai/code_mode/code_execution_environment/**",
+        "crates/ai/code_mode/code_execution/**",
+        "crates/ai/code_mode/code_execution_sandbox/**",
+        "crates/ai/code_mode/code_mode_assets/**",
+        "crates/ai/code_mode/code_execution_rpc/**",
+        "docker/code_execution_service/**"
+      ],
+      "stack_path": "infra/stacks/code-execution-service/**",
+      "deploy_binaries": [
+        "code_execution_service",
+        "code_sandbox_init",
+        "code_sandbox_spawner"
+      ],
+      "internal_rpc": [
+        {
+          "identity": "code-execution-service",
+          "doppler_project": "code-execution-service",
+          "binaries": [
+            "code_execution_service",
+            "code_sandbox_init",
+            "code_sandbox_spawner"
           ]
         }
       ]

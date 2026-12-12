@@ -128,6 +128,17 @@ service_url! {
 }
 
 service_url! {
+    /// The code execution service's internal gRPC API (`code_execution_rpc`):
+    /// mTLS, reached inside the VPC through an internal load balancer that
+    /// passes TLS through. Only the agent harness calls it.
+    pub struct CodeExecutionServiceRpcUrl {
+        local: "https://localhost:8449",
+        dev: "https://code-execution-rpc.dev.internal.macro.com:8449",
+        prod: "https://code-execution-rpc.internal.macro.com:8449",
+    }
+}
+
+service_url! {
     /// PostHog's US ingestion origin: where services read feature flags
     /// (with `FEATURE_FLAGS_SOURCE=posthog`, the default) and send analytics
     /// events. PostHog's host in every environment.
@@ -136,6 +147,17 @@ service_url! {
         local: "https://us.i.posthog.com",
         dev: "https://us.i.posthog.com",
         prod: "https://us.i.posthog.com",
+    }
+}
+
+service_url! {
+    /// The identity the code execution service's internal gRPC certificate
+    /// names (its URI SAN, issued by the environment's internal CA): what a
+    /// caller checks instead of [`CodeExecutionServiceRpcUrl`]'s host.
+    pub struct CodeExecutionServiceRpcIdentity {
+        local: "spiffe://macro.com/local/code-execution-service",
+        dev: "spiffe://macro.com/dev/code-execution-service",
+        prod: "spiffe://macro.com/prd/code-execution-service",
     }
 }
 
@@ -549,6 +571,19 @@ service_url! {
         local: "http://localhost:8100",
         dev: "https://static-file-service-dev.macro.com",
         prod: "https://static-file-service.macro.com",
+    }
+}
+
+service_url! {
+    /// The documents CDN (the link-sharing stack's CloudFront alias), one of
+    /// the hosts code mode's SDK reaches. The agent harness and the code
+    /// execution service both compute their SDK hosts from it, so they agree
+    /// in every environment. A local stack points it at its own storage
+    /// through `OVERRIDE_DOCUMENT_CONTENT_PUBLIC_URL`.
+    pub struct DocumentContentPublicUrl {
+        local: "http://localhost:3000/local-storage/doc-storage",
+        dev: "https://location-dev.macro.com",
+        prod: "https://location.macro.com",
     }
 }
 

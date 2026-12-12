@@ -20,18 +20,19 @@ tables here.
   host must say how it holds a scoped session's credential. `user_programs.rs`
   caches public `ExecuteCode` modules in Redis (1 day, user-checked) for
   `revise`; `review_origins.rs` wires `StoredReviewOrigins` for owner wakes.
-- Advisory locks and harness lease renewals use dedicated connections; keep
-  them off the shared pool, or a starved pool lapses live harnesses.
-- Routine code-step tokens carry the routine id, so their events never start
-  routines; dry runs also sign `dry_run`, so every SDK host refuses writes.
-- Firecracker boots `desired_image`; only Docker reads `COMPUTERS_*IMAGE`.
-- Keep two tasks, rolling replacement, preview self-ingress on TCP 8111, and
-  replica-to-replica mTLS gRPC forwarding on TCP 8449 (`agent_harness_rpc`).
-- The runtime update (10 s) and release rollout (30 s) passes run in every
-  environment; release channel rows decide what rolls, and none rolls nothing.
-  They need `TEAMMATE_RUNTIME_BUCKET` in the process's region, which the
-  Pulumi stack writes into Doppler dev/prd (`local/lcl_personal` by hand); the
-  task role reads only `agent-runtime-bundles/*`. Keep it and
+- Advisory locks and lease renewals use dedicated connections, off the
+  shared pool: a starved pool lapses live harnesses.
+- Routine code-step tokens carry the routine id (their events start no
+  routine); dry runs sign `dry_run` too, so every SDK host refuses writes.
+- `CODE_EXECUTION_RUNNER`: `remote` (default) or `in_process` (local only,
+  needs `DENO_BINARY`); never falls back to in-process.
+- Firecracker boots `desired_image`; Docker reads `COMPUTERS_*IMAGE`.
+- Keep two tasks, rolling replacement, preview self-ingress on TCP 8111 and
+  replica-to-replica mTLS gRPC on TCP 8449 (`agent_harness_rpc`).
+- Runtime update (10 s) and release rollout (30 s) passes run everywhere;
+  release channel rows decide what rolls. They need `TEAMMATE_RUNTIME_BUCKET`
+  in the process's region (Pulumi writes Doppler dev/prd, `lcl_personal` by
+  hand; the task role reads only `agent-runtime-bundles/*`). Keep it and
   `TeammateRuntimeBucketUrl`, which enrollments carry, naming one bucket.
 - `src/runtime_operations.rs`: `POST /internal/admin` (`TEAMMATES_OPERATOR_KEY`,
   audited) beside the internal-key runtime routes; never answer a presigned URL.
