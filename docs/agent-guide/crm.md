@@ -640,7 +640,9 @@ once each time one of its lists starts failing (Recent emails, any tab's list,
 or References in the details panel): a member then gets the unavailable state
 (Try again recovers once access returns) and an admin the archived record. A
 list that fails while the record still reads keeps its Try again, which reads
-the record again too.
+the record again too. A record opened again after an unavailable answer shows
+loading while it reads again, so one made Team again in the meantime opens on
+the record, not on the earlier failure.
 
 An archived record has a single **Archived** chip and a compact secondary **Restore**
 button beside its name on desktop, grouped beneath it on phones, and the row under

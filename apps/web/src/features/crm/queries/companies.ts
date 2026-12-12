@@ -54,7 +54,10 @@ import type {
 import { crmKeys } from './keys';
 import { inputCanIncludeCrm, inputCanIncludeCrmContacts } from './list-refresh';
 import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
-import { hasRecordData } from './record-ready-gate';
+import {
+  hasRecordData,
+  readFailedRecordAgainOnOpen,
+} from './record-ready-gate';
 import {
   refreshVisibilityDetails,
   showVisibilityChange,
@@ -112,6 +115,10 @@ export function useCompanyQuery(
   deps: CrmRecordDependencies,
   companyId: Accessor<string>
 ) {
+  readFailedRecordAgainOnOpen(
+    deps.client,
+    () => crmKeys.company(companyId()).queryKey
+  );
   const query = useQuery(
     () => companyQueryOptions(deps, companyId()),
     () => deps.client

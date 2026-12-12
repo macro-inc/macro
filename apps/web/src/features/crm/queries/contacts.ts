@@ -28,6 +28,7 @@ import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
 import { inputCanIncludeCrmContacts } from './list-refresh';
 import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
+import { readFailedRecordAgainOnOpen } from './record-ready-gate';
 import {
   refreshVisibilityDetails,
   showVisibilityChange,
@@ -147,6 +148,10 @@ export function useContactQuery(
   deps: CrmRecordDependencies,
   contactId: Accessor<string>
 ) {
+  readFailedRecordAgainOnOpen(
+    deps.client,
+    () => crmKeys.contact(contactId()).queryKey
+  );
   return useQuery(
     () => contactQueryOptions(deps, contactId()),
     () => deps.client

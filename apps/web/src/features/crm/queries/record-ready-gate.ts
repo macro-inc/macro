@@ -1,6 +1,19 @@
+import { fireAndForget } from '@core/util/fireAndForget';
 import { isAccessRequestError } from '@core/util/request-error';
 import { queryReadyGate } from '@queries/gate';
-import { createMemo } from 'solid-js';
+import {
+  hashKey,
+  type QueryClient,
+  type QueryKey,
+} from '@tanstack/solid-query';
+import {
+  type Accessor,
+  createComputed,
+  createMemo,
+  on,
+  untrack,
+} from 'solid-js';
+import { $RAW } from 'solid-js/store';
 import type { CrmQuery } from '../context/crm-sources';
 
 type RecordQueryLike<T> = {
@@ -22,6 +35,13 @@ type RecordQueryLike<T> = {
  */
 const rejectedSnapshots = new WeakMap<object, number>();
 
+/** Views read a record through solid-query's store proxy, the cache holds it raw. */
+function snapshotOf(data: object): object {
+  return (
+    ((data as Record<symbol, unknown>)[$RAW] as object | undefined) ?? data
+  );
+}
+
 /**
  * Whether a single CRM record query has data that may be rendered.
  * Keeps retained data across transient background refetch failures (network,
@@ -37,24 +57,58 @@ export function hasRecordData<T>(
   const updatedAt = query.dataUpdatedAt ?? 0;
   if (!query.isError) {
     if (data != null && typeof data === 'object') {
-      rejectedSnapshots.delete(data);
+      rejectedSnapshots.delete(snapshotOf(data));
     }
     return true;
   }
   if (query.error instanceof Error && isAccessRequestError(query.error)) {
     if (data != null && typeof data === 'object') {
-      rejectedSnapshots.set(data, updatedAt);
+      rejectedSnapshots.set(snapshotOf(data), updatedAt);
     }
     return false;
   }
   if (
     data != null &&
     typeof data === 'object' &&
-    rejectedSnapshots.get(data) === updatedAt
+    rejectedSnapshots.get(snapshotOf(data)) === updatedAt
   ) {
     return false;
   }
   return true;
+}
+
+/**
+ * Opens a record over an earlier failed read as a first load. The failure
+ * outlives its view in the cache, and a new read keeps it, with the snapshot it
+ * rejected, until that read answers, so a record shared again since would open
+ * on its old failure. Dropping it first shows loading while the record is read
+ * again. Run it before the record's query so the view never sees the failure.
+ */
+export function readFailedRecordAgainOnOpen(
+  client: QueryClient,
+  queryKey: Accessor<QueryKey>
+) {
+  const hash = createMemo(() => hashKey(queryKey()));
+  createComputed(
+    on(hash, () => {
+      const key = untrack(queryKey);
+      const state = client.getQueryState(key);
+      if (state?.status !== 'error') return;
+      const shown = hasRecordData({
+        isPending: false,
+        isLoadingError: state.data === undefined,
+        isError: true,
+        error: state.error,
+        dataUpdatedAt: state.dataUpdatedAt,
+        data: state.data,
+      });
+      if (!shown)
+        fireAndForget(
+          client.resetQueries({ queryKey: key, exact: true }),
+          'crm'
+        );
+    })
+  );
 }
 
 /**
