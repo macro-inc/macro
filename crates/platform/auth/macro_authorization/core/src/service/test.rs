@@ -109,7 +109,14 @@ impl UserApiKeyAuthorizer for FakeUserApiKeyAuthorizer {
             .lock()
             .expect("calls lock poisoned")
             .push(format!("{api_key} via {grant_id}"));
-        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+
+        self.result
+            .clone()
+            .map(|user_context| AuthorizedUserApiKey {
+                user_context,
+                account_manager: None,
+            })
+            .map_err(Report::new)
     }
 }
 
@@ -602,7 +609,8 @@ async fn authorize_identity_keeps_verified_agent_and_owner() {
 
 #[tokio::test]
 async fn authorize_delegated_user_api_key_delegates_the_key_and_grant() {
-    let authorizer = FakeUserApiKeyAuthorizer::new(Ok(api_key_user_context()));
+    let authorizer =
+        FakeUserApiKeyAuthorizer::new(Err(MacroAuthorizationError::InvalidCredentials));
     let service = MacroAuthorizationServiceImpl::new(
         FakeJwtValidator {
             result: Err(MacroAuthorizationError::InvalidCredentials),
@@ -645,5 +653,100 @@ async fn delegation_is_refused_without_a_user_api_key_authorizer() {
     assert_eq!(
         error.current_context(),
         &MacroAuthorizationError::InvalidCredentials
+    );
+}
+
+/// Runs `work` with spans exported to memory and returns every exported
+/// span's attributes, as `name: key=value` lines.
+async fn exported_span_attributes(work: impl std::future::Future<Output = ()>) -> Vec<String> {
+    use opentelemetry::trace::TracerProvider as _;
+    use tracing_subscriber::layer::SubscriberExt as _;
+
+    let exporter = opentelemetry_sdk::trace::InMemorySpanExporter::default();
+    let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
+        .with_simple_exporter(exporter.clone())
+        .build();
+    let subscriber = tracing_subscriber::registry()
+        .with(tracing_opentelemetry::layer().with_tracer(provider.tracer("test")));
+    let _guard = tracing::subscriber::set_default(subscriber);
+    work.await;
+    provider.force_flush().expect("flush");
+    exporter
+        .get_finished_spans()
+        .expect("finished spans")
+        .iter()
+        .flat_map(|span| {
+            span.attributes
+                .iter()
+                .map(|kv| format!("{}: {}={}", span.name, kv.key, kv.value))
+                .collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+#[derive(Clone)]
+struct FakeHarnessAuthorizer;
+
+impl crate::ports::HarnessAuthorizer for FakeHarnessAuthorizer {
+    async fn authorize_harness(
+        &self,
+        _harness_token: &str,
+        _acting_user_claim: Option<String>,
+    ) -> Result<crate::models::HarnessAuthentication, Report<MacroAuthorizationError>> {
+        Ok(crate::models::HarnessAuthentication {
+            harness_id: harness_id::HarnessId::TEST_A,
+            token_id: TOKEN_ID,
+            owner: crate::models::HarnessAuthorizationOwner::User {
+                user_id: "macro|owner@example.com".to_string(),
+            },
+            acting_user: bot_authentication()
+                .acting_user
+                .expect("bot authentication has an acting user"),
+        })
+    }
+}
+
+#[tokio::test]
+async fn authorization_spans_record_opaque_ids_never_the_users_email() {
+    let service = MacroAuthorizationServiceImpl::new(
+        FakeJwtValidator {
+            result: Err(MacroAuthorizationError::InvalidCredentials),
+        },
+        internal_auth_config(None),
+        FakeBotAuthorizer::new(Ok(bot_authentication())),
+        FakeUserApiKeyAuthorizer::new(Ok(api_key_user_context())),
+    )
+    .with_harness_authorizer(FakeHarnessAuthorizer);
+
+    let lines = exported_span_attributes(async {
+        service
+            .authorize_bot("bot-token", BotScope::Team, None)
+            .await
+            .unwrap();
+        service
+            .authorize_harness("harness-token", None)
+            .await
+            .unwrap();
+        service.authorize_user_api_key("mak_secret").await.unwrap();
+        service
+            .authorize_delegated_user_api_key("mak_secret", Uuid::from_u128(4))
+            .await
+            .unwrap();
+    })
+    .await;
+    for expected in [
+        format!("authorize_bot: bot_id={BOT_ID}"),
+        "authorize_bot: acting_fusion_user_id=fusion-acting-user".to_string(),
+        "authorize_harness: acting_fusion_user_id=fusion-acting-user".to_string(),
+        "authorize_user_api_key: fusion_user_id=fusion-api-key-user".to_string(),
+        "authorize_delegated_user_api_key: fusion_user_id=fusion-api-key-user".to_string(),
+    ] {
+        assert!(lines.contains(&expected), "missing {expected}: {lines:#?}");
+    }
+    assert!(
+        lines
+            .iter()
+            .all(|line| !line.contains('@') && !line.contains("secret")),
+        "{lines:#?}"
     );
 }

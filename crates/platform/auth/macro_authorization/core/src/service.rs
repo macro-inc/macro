@@ -204,7 +204,7 @@ where
             token_id = tracing::field::Empty,
             bot_scope = tracing::field::Empty,
             team_id = tracing::field::Empty,
-            acting_user_id = tracing::field::Empty,
+            acting_fusion_user_id = tracing::field::Empty,
         )
     )]
     async fn authorize_bot(
@@ -227,8 +227,8 @@ where
         }
         if let Some(acting_user) = &bot.acting_user {
             span.record(
-                "acting_user_id",
-                tracing::field::display(&acting_user.macro_user_id),
+                "acting_fusion_user_id",
+                acting_user.user_context.fusion_user_id.as_str(),
             );
         }
 
@@ -238,7 +238,7 @@ where
     #[tracing::instrument(
         err(level = Level::DEBUG),
         skip_all,
-        fields(user_id = tracing::field::Empty)
+        fields(fusion_user_id = tracing::field::Empty)
     )]
     async fn authorize_user_api_key(
         &self,
@@ -250,8 +250,8 @@ where
             .await?;
 
         tracing::Span::current().record(
-            "user_id",
-            tracing::field::display(&authorized.user_context.user_id),
+            "fusion_user_id",
+            authorized.user_context.fusion_user_id.as_str(),
         );
         Ok(authorized)
     }
@@ -264,7 +264,7 @@ where
     #[tracing::instrument(
         err(level = Level::DEBUG),
         skip_all,
-        fields(user_id = tracing::field::Empty, account_manager_grant_id = %grant_id)
+        fields(fusion_user_id = tracing::field::Empty, account_manager_grant_id = %grant_id)
     )]
     async fn authorize_delegated_user_api_key(
         &self,
@@ -277,8 +277,8 @@ where
             .await?;
 
         tracing::Span::current().record(
-            "user_id",
-            tracing::field::display(&authorized.user_context.user_id),
+            "fusion_user_id",
+            authorized.user_context.fusion_user_id.as_str(),
         );
         Ok(authorized)
     }
@@ -289,7 +289,7 @@ where
         fields(
             harness_id = tracing::field::Empty,
             token_id = tracing::field::Empty,
-            acting_user_id = tracing::field::Empty,
+            acting_fusion_user_id = tracing::field::Empty,
         )
     )]
     async fn authorize_harness(
@@ -306,8 +306,8 @@ where
         span.record("harness_id", tracing::field::display(harness.harness_id));
         span.record("token_id", tracing::field::display(harness.token_id));
         span.record(
-            "acting_user_id",
-            tracing::field::display(&harness.acting_user.macro_user_id),
+            "acting_fusion_user_id",
+            harness.acting_user.user_context.fusion_user_id.as_str(),
         );
 
         Ok(harness)
