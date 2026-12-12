@@ -270,7 +270,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       eventCatalog listAccountManagers listAgents listBots listBotChannels listBotTokens listOccurrences
       listTeamCalendar listTeamOutOfOffice meetingList meetingListActive listChannelLabels
       getChannelAttachments listChannelBots getChannelParticipants getChannels listCrmBlockedDomains
-      listCrmEmailPolicyHistory listCrmExcludedEmailThreads
+      listCrmEmailCorrespondents listCrmEmailPolicyHistory listCrmExcludedEmailThreads
       listCompanyContacts listCrmPipelines listTrashedCrmPipelines listCrmPipelineDetails getCrmPipelineRows listDatabases listDatabaseColumnCasts
       listDatabaseWebhooks getUserDocumentsHandler getSystemSkillsHandler externalChats
       externalChatMessages externalChatMessageAttachments listFavorites listForms

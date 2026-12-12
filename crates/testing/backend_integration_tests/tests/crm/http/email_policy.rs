@@ -128,6 +128,10 @@ fn app(pool: &PgPool, rollout: Arc<AtomicBool>) -> Router {
             get(email_policy::history_handler::<_, (), _, _>),
         )
         .route(
+            "/correspondents",
+            get(email_policy::correspondents_handler::<_, (), _, _>),
+        )
+        .route(
             "/revisions/{revision}",
             get(email_policy::revision_handler::<_, (), _, _>),
         )
@@ -665,5 +669,74 @@ async fn selected_and_all_primary_reconnect_opt_in_succeeds_over_both_http_endpo
     .fetch_one(&pool)
     .await?;
     assert!(l4_incarnation.is_none());
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn correspondents_follow_the_authoring_flag_and_group_by_domain(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (_, link, _) = setup(&pool).await?;
+    let now = chrono::Utc::now();
+    crate::company_test_fixtures::insert_interaction(&pool, link, "pat@example.org", now, true)
+        .await?;
+    crate::company_test_fixtures::insert_interaction(&pool, link, "lee@example.org", now, true)
+        .await?;
+    let inbound = crate::company_test_fixtures::insert_interaction(
+        &pool,
+        link,
+        "lee@example.org",
+        now,
+        false,
+    )
+    .await?;
+    sqlx::query!(
+        "UPDATE email_threads SET latest_non_spam_message_ts = $2 WHERE id = $1",
+        inbound,
+        now
+    )
+    .execute(&pool)
+    .await?;
+    let personal = format!("ana@{}", "gmail.com");
+    crate::company_test_fixtures::insert_interaction(&pool, link, &personal, now, true).await?;
+    crate::company_test_fixtures::insert_interaction(
+        &pool,
+        link,
+        "kim@team.example.com",
+        now,
+        true,
+    )
+    .await?;
+    let rollout = Arc::new(AtomicBool::new(false));
+    let app = app(&pool, rollout.clone());
+    assert_eq!(
+        request(&app, "owner", "/correspondents", None).await.0,
+        StatusCode::FORBIDDEN
+    );
+    rollout.store(true, Ordering::SeqCst);
+    let (status, view) = request(&app, "owner", "/correspondents", None).await;
+    assert_eq!(status, StatusCode::OK, "{view}");
+    assert_eq!(view["link_id"], link.to_string());
+    assert_eq!(
+        view["total_domains"], 1,
+        "personal and own-team domains stay out"
+    );
+    let acme = &view["domains"][0];
+    assert_eq!(acme["domain"], "example.org");
+    assert_eq!(acme["group"], "two_way");
+    assert_eq!(acme["total_people"], 2);
+    let people: Vec<&str> = acme["people"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|person| person["email"].as_str())
+        .collect();
+    assert_eq!(people.len(), 2);
+    assert!(people.contains(&"pat@example.org") && people.contains(&"lee@example.org"));
+    let foreign = format!("/correspondents?link_id={}", Uuid::now_v7());
+    assert_ne!(
+        request(&app, "owner", &foreign, None).await.0,
+        StatusCode::OK
+    );
     Ok(())
 }

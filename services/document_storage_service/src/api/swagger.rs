@@ -955,6 +955,7 @@ impl Modify for StableTags {
         crm_inbound::axum_router::email_policy::update_handler,
         crm_inbound::axum_router::email_policy::validate_handler,
         crm_inbound::axum_router::email_policy::history_handler,
+        crm_inbound::axum_router::email_policy::correspondents_handler,
         crm_inbound::axum_router::email_policy::revision_handler,
         crm_inbound::axum_router::email_policy::start_preview_handler,
         crm_inbound::axum_router::email_policy::preview_handler,

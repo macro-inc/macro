@@ -1,0 +1,51 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- The mailbox's newest non-spam threads in the window, then each thread's\n-- newest inbound messages. Withheld threads and threads the owner kept out of\n-- CRM (crm_email_thread_excluded, per thread behind OFFSET 0) are left out.\n-- The thread cap applies before those filters.\nWITH threads AS MATERIALIZED (\n    SELECT t.id\n    FROM (\n        SELECT id, hidden_reason, has_received_mail, latest_non_spam_message_ts\n        FROM email_threads\n        WHERE link_id = $1 AND COALESCE(latest_non_spam_message_ts, updated_at) >= $2\n        ORDER BY COALESCE(latest_non_spam_message_ts, updated_at) DESC, id DESC\n        LIMIT $3\n    ) t\n    CROSS JOIN LATERAL (\n        SELECT crm_email_thread_excluded($5, $6, $1, t.id) AS kept_out\n        OFFSET 0\n    ) x\n    WHERE t.hidden_reason IS NULL AND t.has_received_mail\n      AND t.latest_non_spam_message_ts IS NOT NULL AND NOT x.kept_out\n), inbound AS MATERIALIZED (\n    SELECT m.id, m.from_contact_id, m.from_name, m.at\n    FROM threads t\n    CROSS JOIN LATERAL (\n        SELECT id, from_contact_id, from_name, is_sent, is_draft,\n               COALESCE(internal_date_ts, created_at) AS at\n        FROM email_messages\n        WHERE thread_id = t.id AND COALESCE(internal_date_ts, created_at) >= $2\n        ORDER BY COALESCE(internal_date_ts, created_at) DESC\n        LIMIT $4\n    ) m\n    WHERE NOT m.is_sent AND NOT m.is_draft AND m.from_contact_id IS NOT NULL\n)\nSELECT lower(c.email_address) AS \"email!\",\n       (array_agg(COALESCE(i.from_name, c.name) ORDER BY i.at DESC)\n            FILTER (WHERE COALESCE(i.from_name, c.name) IS NOT NULL))[1] AS name,\n       count(*) AS \"messages!\",\n       max(i.at) AS \"last_at!\",\n       (array_agg(i.id ORDER BY i.at DESC))[1] AS \"latest_message!\"\nFROM inbound i\nJOIN LATERAL (\n    SELECT email_address, name FROM email_contacts WHERE id = i.from_contact_id OFFSET 0\n) c ON TRUE\nGROUP BY lower(c.email_address)\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 2,
+        "name": "messages!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "last_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "latest_message!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "91da5c9dcb3f0987e4a1cdb0a830ec11e7626a86cb797d6c01330c3d51347dce"
+}

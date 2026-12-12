@@ -1,4 +1,5 @@
 import type {
+  EmailCorrespondentGroup,
   EmailPolicyAudit,
   EmailPolicyChange,
   EmailPolicyCommand,
@@ -85,6 +86,41 @@ export type CrmEmailRuleValidation = {
   broadRuleIndices: EmailRuleValidation['broad_rule_indices'];
   /** Canonical rules whose live targets currently match nothing. */
   inactiveRuleIndices: EmailRuleValidation['inactive_rule_indices'];
+};
+
+/** How you correspond with a domain, in display order. */
+export type CrmEmailCorrespondentGroup = EmailCorrespondentGroup;
+
+/** One address at a correspondent domain. */
+export type CrmEmailCorrespondent = {
+  /** Lowercased address. */
+  email: string;
+  /** Display name from the latest message that carried one. */
+  name?: string;
+  lastInteraction: string;
+};
+
+/** One domain you correspond with, and its people. */
+export type CrmEmailCorrespondentDomain = {
+  /** Lowercased domain, as CRM keys a company by it. */
+  domain: string;
+  group: CrmEmailCorrespondentGroup;
+  lastInteraction: string;
+  /** People first, automated addresses last, newest first; capped. */
+  people: CrmEmailCorrespondent[];
+  /** Addresses found at the domain before the cap. */
+  totalPeople: number;
+};
+
+/** A mailbox's recent correspondents, ranked by domain. */
+export type CrmEmailCorrespondents = {
+  inbox: Link;
+  /** Start of the window read. */
+  since: string;
+  /** Ranked by group, then latest interaction; capped. */
+  domains: CrmEmailCorrespondentDomain[];
+  /** Domains found before the cap. */
+  totalDomains: number;
 };
 
 /** Actor provenance comes from authenticated credentials, never the SDK request. */
@@ -222,6 +258,38 @@ export class CrmEmailPrivacyNamespace {
       effect: result.effect,
       broadRuleIndices: result.broad_rule_indices,
       inactiveRuleIndices: result.inactive_rule_indices,
+    };
+  }
+
+  /**
+   * List the companies and people your primary mailbox (or `inbox`) recently corresponded with,
+   * grouped by domain, to choose what to share. Reads the last 90 days within fixed caps, leaves
+   * out your own team's, personal-provider and blocked domains, withheld threads and threads kept
+   * out of CRM, and changes nothing. A 503 means the read ran out of time; retry.
+   *
+   * @readonly
+   */
+  async correspondents(inbox?: Link): Promise<CrmEmailCorrespondents> {
+    const result = unwrap(
+      await this.client.storage.listCrmEmailCorrespondents(
+        inbox ? { query: { link_id: inbox.id } } : {},
+      ),
+    );
+    return {
+      inbox: Link.byId(this.client, result.link_id),
+      since: result.since,
+      domains: result.domains.map((domain) => ({
+        domain: domain.domain,
+        group: domain.group,
+        lastInteraction: domain.last_interaction,
+        people: domain.people.map((person) => ({
+          email: person.email,
+          name: person.name ?? undefined,
+          lastInteraction: person.last_interaction,
+        })),
+        totalPeople: domain.total_people,
+      })),
+      totalDomains: result.total_domains,
     };
   }
 

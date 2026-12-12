@@ -549,6 +549,7 @@ pub(crate) const CATALOG: &[(&str, &str, Requirement)] = &[
     ("PUT", "/crm/email-privacy", NEVER),
     ("GET", "/crm/email-privacy/policy", NEVER),
     ("PUT", "/crm/email-privacy/policy", NEVER),
+    ("GET", "/crm/email-privacy/policy/correspondents", NEVER),
     ("GET", "/crm/email-privacy/policy/history", NEVER),
     ("GET", "/crm/email-privacy/policy/preview", NEVER),
     ("POST", "/crm/email-privacy/policy/preview", NEVER),

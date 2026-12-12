@@ -11658,6 +11658,78 @@ export type EmailContributionConsent = {
 export type EmailContributionMode = 'all' | 'selected';
 
 /**
+ * One domain and its people.
+ */
+export type EmailCorrespondentDomain = {
+    /**
+     * Lowercased domain, as CRM keys a company by it.
+     */
+    domain: string;
+    /**
+     * How the member corresponds with the domain.
+     */
+    group: EmailCorrespondentGroup;
+    /**
+     * Latest message with a person at the domain, or with any address when all
+     * are automated.
+     */
+    last_interaction: string;
+    /**
+     * People first, automated addresses last, newest first.
+     */
+    people: Array<EmailCorrespondentPerson>;
+    /**
+     * Addresses found at the domain before the cap.
+     */
+    total_people: number;
+};
+
+/**
+ * How the member corresponds with a domain, in display order.
+ */
+export type EmailCorrespondentGroup = 'two_way' | 'they_wrote' | 'you_wrote' | 'automated';
+
+/**
+ * One address at a domain.
+ */
+export type EmailCorrespondentPerson = {
+    /**
+     * Lowercased address.
+     */
+    email: string;
+    /**
+     * Latest message to or from this address in the window.
+     */
+    last_interaction: string;
+    /**
+     * Display name from the latest message that carried one.
+     */
+    name?: string | null;
+};
+
+/**
+ * Ranked recent correspondents of one mailbox.
+ */
+export type EmailCorrespondents = {
+    /**
+     * Two-way, then they wrote, then you wrote, then automated; newest first in each.
+     */
+    domains: Array<EmailCorrespondentDomain>;
+    /**
+     * Mailbox that was read.
+     */
+    link_id: string;
+    /**
+     * Start of the read window.
+     */
+    since: string;
+    /**
+     * Domains found before the cap.
+     */
+    total_domains: number;
+};
+
+/**
  * Whether a change was initiated by a Macro user action or first observed
  * syncing from the email provider. Lets automation ignore its own echoes.
  */
@@ -37483,6 +37555,31 @@ export type UpdateCrmEmailPolicyResponses = {
 };
 
 export type UpdateCrmEmailPolicyResponse = UpdateCrmEmailPolicyResponses[keyof UpdateCrmEmailPolicyResponses];
+
+export type ListCrmEmailCorrespondentsData = {
+    body?: never;
+    path?: never;
+    query?: {
+        /**
+         * Target mailbox (`email_links.id`); omit for the caller's primary mailbox.
+         */
+        link_id?: string | null;
+    };
+    url: '/crm/email-privacy/policy/correspondents';
+};
+
+export type ListCrmEmailCorrespondentsErrors = {
+    /**
+     * The read ran past its deadline; try again
+     */
+    503: unknown;
+};
+
+export type ListCrmEmailCorrespondentsResponses = {
+    200: EmailCorrespondents;
+};
+
+export type ListCrmEmailCorrespondentsResponse = ListCrmEmailCorrespondentsResponses[keyof ListCrmEmailCorrespondentsResponses];
 
 export type ListCrmEmailPolicyHistoryData = {
     body?: never;

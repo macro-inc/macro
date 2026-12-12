@@ -515,6 +515,7 @@ registration conventions. Do not add a separate code-mode toolset.
 | `replaceRules(input, {ifPolicy, idempotencyKey})` | Directly activate a validated replacement for the authenticated member using the exact opaque observation. Initialize legacy identity only in this mutation; return the new token, revision, audit event and whole-thread/live effects. No human approval token. |
 | `previewRules(input, {ifPolicy, ifPreview})` | Start a bounded asynchronous comparison for the caller's mailbox, including before consent exists. Compare the observed policy and current preview slot; return a handle without initializing contribution. Repeat validation at activation. |
 | `preview.get()` | Status, as-of time/context and distinct counts: current, proposed, added, removed, retained and denied; no IDs, subjects, participants or bodies. |
+| `correspondents(inbox?)` | Read-only: the caller's recent correspondents grouped by domain (two-way, inbound-only, outbound-only, automated), capped and ranked, for choosing what to share. Works before consent exists; five-second deadline, no partial list. |
 | `history()` / `revision.get()` | Owner-only fifty-event keyset history of actor, revision references, live-source events and resulting state; fetch one immutable definition separately. |
 | Existing consent/domain/thread methods | Reuse the privacy-settings/exclusion APIs; modern mode transitions use the same CAS/audit domain path. |
 

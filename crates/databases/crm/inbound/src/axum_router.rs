@@ -491,6 +491,12 @@ impl IntoResponse for CrmHttpError {
                     message: "email contribution preview reached its work budget".into(),
                 }),
             ),
+            CrmError::EmailCorrespondentsDeadline => (
+                StatusCode::SERVICE_UNAVAILABLE,
+                Json(ErrorResponse {
+                    message: "reading recent mail took too long; try again".into(),
+                }),
+            ),
             CrmError::StageEditRoleRequired(role) => (
                 StatusCode::FORBIDDEN,
                 Json(ErrorResponse {

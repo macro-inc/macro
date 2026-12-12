@@ -92,6 +92,25 @@ pub enum EmailRuleDefinitionError {
     Encoding(#[from] serde_json::Error),
 }
 
+/// Whether a normalized domain can be a Domain rule: valid labels, a
+/// registrable domain below its public suffix, and no personal provider.
+pub fn domain_rule_allowed(domain: &str) -> bool {
+    let valid_labels = domain.split('.').all(|label| {
+        !label.is_empty()
+            && label.len() <= 63
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+    });
+    let registrable = psl::domain_str(domain);
+    valid_labels
+        && registrable.is_some()
+        && !crate::generic_email_domains::is_personal_email_domain(domain)
+        && !registrable.is_some_and(crate::generic_email_domains::is_personal_email_domain)
+}
+
 impl EmailRuleSet {
     /// Check format and resource bounds only, without resolving or authorizing
     /// references. Callers must still validate targets and canonicalize the

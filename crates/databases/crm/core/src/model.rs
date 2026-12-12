@@ -633,6 +633,10 @@ pub enum CrmError {
     /// A count page reached its bounded statement/work budget.
     #[error("email contribution preview reached its work budget")]
     EmailPreviewBudgetExhausted,
+    /// Reading a mailbox's recent correspondents ran past its deadline. No
+    /// partial list is returned.
+    #[error("reading recent correspondents took too long")]
+    EmailCorrespondentsDeadline,
     /// Caller's team role is below the team's `edit_stages_role`.
     #[error("editing deal stages requires the {} team role", .0.as_db_str())]
     StageEditRoleRequired(CrmPermissionRole),

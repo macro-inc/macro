@@ -836,8 +836,8 @@ mailbox/member columns or triggers. Live target changes intentionally retain the
 policy token and invalidate previews separately.
 
 The own-member routes under `/crm/email-privacy/policy` provide GET/PUT,
-`POST /validate`, `GET /history`, `GET /revisions/{revision}`, GET/POST `/preview`
-and `DELETE /preview/{preview_id}`. Signed member-authorized agents activate
+`POST /validate`, `GET /history`, `GET /revisions/{revision}`, GET/POST `/preview`,
+`DELETE /preview/{preview_id}` and `GET /correspondents`. Signed member-authorized agents activate
 directly, with trusted provenance in the private audit trail. No administrator
 can act for another member; scoped credentials retain their sharing refusal.
 Inspection, history, saved definitions and withdrawal remain available when the
@@ -859,6 +859,25 @@ saved-definition handles load only on request. Code-mode documentation explains
 whole-thread/live effects, overriding exclusions, retained CRM records and
 partial counts. The member settings editor remains a separate UI proposal;
 these wrappers change no server gate or rollout configuration.
+
+`GET /correspondents` (SDK `correspondents()`) lists the companies and people a
+mailbox recently wrote to and heard from, for choosing what to share. It is
+authorized like `validate`, works before consent exists, changes nothing and
+reads only the caller's mailbox: the newest 2,000 sent messages and 2,000
+non-spam threads of the last 90 days, at most 50 recipients per message and 25
+messages per thread, and a reply check on the newest 1,000 recipients. Drafts,
+withheld threads and threads `crm_email_thread_excluded` keeps out (including
+another copy of the conversation in the owner's other mailboxes) are left out;
+so are the owner's own mailbox addresses, the read mailbox's domain, the team's
+mailbox domains, personal providers, domains a Domain rule could not name, and
+the domains (and their subdomains) `crm_email_domain_blocked` would refuse. Domains group as two-way
+(at least one person there both wrote to the member and was written to),
+inbound-only (people there wrote, with no such exchange), outbound-only or
+automated (generic vendor domains, automated addresses only, or bulk-mail
+headers on the latest inbound message of the 50 newest inbound-only domains, by
+Mail's focus rule). It returns the 50 top
+domains by group and recency with 20 people each. All reads share a five-second
+deadline; running out answers 503 with no partial list.
 
 Audit and policy-command outcomes carry incarnation/version. Preview and
 historical work each occupy one replaceable member slot. Preview starts compare

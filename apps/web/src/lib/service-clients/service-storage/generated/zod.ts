@@ -15344,6 +15344,82 @@ export const UpdateCrmEmailPolicyResponse = zod
   );
 
 /**
+ * @summary Rank the mailbox's recent correspondents by domain, to choose what to share.
+ */
+export const ListCrmEmailCorrespondentsQueryParams = zod.object({
+  link_id: zod
+    .uuid()
+    .nullish()
+    .describe(
+      "Target mailbox (`email_links.id`); omit for the caller's primary mailbox."
+    ),
+});
+
+export const listCrmEmailCorrespondentsResponseDomainsItemTotalPeopleMin = 0;
+
+export const listCrmEmailCorrespondentsResponseTotalDomainsMin = 0;
+
+export const ListCrmEmailCorrespondentsResponse = zod
+  .object({
+    domains: zod
+      .array(
+        zod
+          .object({
+            domain: zod
+              .string()
+              .describe('Lowercased domain, as CRM keys a company by it.'),
+            group: zod
+              .enum(['two_way', 'they_wrote', 'you_wrote', 'automated'])
+              .describe('How the member corresponds with the domain.'),
+            last_interaction: zod.iso
+              .datetime({ offset: true })
+              .describe(
+                'Latest message with a person at the domain, or with any address when all\nare automated.'
+              ),
+            people: zod
+              .array(
+                zod
+                  .object({
+                    email: zod.string().describe('Lowercased address.'),
+                    last_interaction: zod.iso
+                      .datetime({ offset: true })
+                      .describe(
+                        'Latest message to or from this address in the window.'
+                      ),
+                    name: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'Display name from the latest message that carried one.'
+                      ),
+                  })
+                  .describe('One address at a domain.')
+              )
+              .describe(
+                'People first, automated addresses last, newest first.'
+              ),
+            total_people: zod
+              .int()
+              .min(listCrmEmailCorrespondentsResponseDomainsItemTotalPeopleMin)
+              .describe('Addresses found at the domain before the cap.'),
+          })
+          .describe('One domain and its people.')
+      )
+      .describe(
+        'Two-way, then they wrote, then you wrote, then automated; newest first in each.'
+      ),
+    link_id: zod.uuid().describe('Mailbox that was read.'),
+    since: zod.iso
+      .datetime({ offset: true })
+      .describe('Start of the read window.'),
+    total_domains: zod
+      .int()
+      .min(listCrmEmailCorrespondentsResponseTotalDomainsMin)
+      .describe('Domains found before the cap.'),
+  })
+  .describe('Ranked recent correspondents of one mailbox.');
+
+/**
  * @summary Read only the acting member's (or targeted shared inbox's) audit history.
  */
 export const ListCrmEmailPolicyHistoryQueryParams = zod.object({

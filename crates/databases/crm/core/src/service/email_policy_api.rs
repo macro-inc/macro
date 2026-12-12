@@ -3,11 +3,11 @@ use crate::{
     auth::CrmTeamReceipt,
     companies_repo::CompaniesRepository,
     company_metadata_resolver::CompanyMetadataResolver,
+    email_correspondents::*,
     email_policy::{EmailPolicyTransaction, NewEmailPolicyAudit, NewEmailPolicyIdempotency},
     email_policy_api::*,
     email_privacy::EmailConsentOwnerKind,
     email_rules::*,
-    generic_email_domains::is_personal_email_domain,
     model::CrmError,
 };
 use entity_access_core::models::MemberTeamRole;
@@ -27,21 +27,7 @@ pub(super) fn canonical_rules(mut rules: EmailRuleSet) -> Result<EmailRuleSet, C
             }
             EmailInclusionRule::Domain { domain } => {
                 *domain = normalize_company_domain(domain)?;
-                let valid_labels = domain.split('.').all(|label| {
-                    !label.is_empty()
-                        && label.len() <= 63
-                        && !label.starts_with('-')
-                        && !label.ends_with('-')
-                        && label
-                            .bytes()
-                            .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-                });
-                let registrable = psl::domain_str(domain);
-                if !valid_labels
-                    || registrable.is_none()
-                    || is_personal_email_domain(domain)
-                    || registrable.is_some_and(is_personal_email_domain)
-                {
+                if !domain_rule_allowed(domain) {
                     return Err(CrmError::InvalidRequest(
                         "domain rules require a company domain, not a public suffix or personal provider".into(),
                     ));
@@ -194,7 +180,7 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> 
 
 impl<CR, R> EmailPolicyService for CrmServiceImpl<CR, R>
 where
-    CR: CompaniesRepository + EmailPolicyAuthoringRepository,
+    CR: CompaniesRepository + EmailPolicyAuthoringRepository + EmailCorrespondentRepository,
     R: CompanyMetadataResolver,
 {
     #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), link_id = ?link_id), err)]
@@ -464,5 +450,69 @@ where
             events,
             next_cursor,
         })
+    }
+
+    #[tracing::instrument(
+        name = "crm.email_policy.correspondents",
+        skip_all,
+        fields(
+            team_id = %access.team_id(),
+            link_id = ?link_id,
+            addresses = tracing::field::Empty,
+            domains = tracing::field::Empty,
+            bulk_checked = tracing::field::Empty,
+        ),
+        err
+    )]
+    async fn email_correspondents(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        link_id: Option<Uuid>,
+    ) -> Result<EmailCorrespondents, CrmError> {
+        let user = access
+            .receipt()
+            .get_authenticated_user()
+            .map_err(|_| CrmError::AccessDenied)?;
+        let resolved = self.resolve_policy_mailbox(access, link_id).await?;
+        let selective_available = self.selective_email_available(user.clone()).await;
+        let multi_inbox_available = self.multi_inbox_email_available(user.clone()).await;
+        Self::authorize_policy_authoring(&resolved, selective_available, multi_inbox_available)?;
+        let target = self
+            .companies_repository
+            .resolve_email_mailbox(access.team_id(), user.as_ref(), resolved.scope.link_id)
+            .await?
+            .filter(|target| target.connected)
+            .ok_or_else(|| {
+                CrmError::InvalidRequest("connect a mailbox before choosing what to share".into())
+            })?;
+        let link = target.link_id;
+        let deadline = std::time::Instant::now() + CORRESPONDENT_READ_BUDGET;
+        let since = chrono::Utc::now() - chrono::Duration::days(CORRESPONDENT_WINDOW_DAYS);
+        let scan = self
+            .companies_repository
+            .scan_email_correspondents(CorrespondentScanRequest {
+                team_id: access.team_id(),
+                owner_id: target.owner_id,
+                link_id: link,
+                since,
+                deadline,
+            })
+            .await?;
+        let span = tracing::Span::current();
+        span.record("addresses", scan.facts.len());
+        let drafts = tracing::info_span!("crm.email_policy.correspondents.classify")
+            .in_scope(|| group_correspondents(scan, &target.email_address));
+        let checks = bulk_candidates(&drafts);
+        span.record("bulk_checked", checks.len());
+        let bulk = if checks.is_empty() {
+            Default::default()
+        } else {
+            self.companies_repository
+                .bulk_email_messages(link, checks, deadline)
+                .await?
+        };
+        let view = rank_correspondents(drafts, &bulk, link, since);
+        span.record("domains", view.total_domains);
+        Ok(view)
     }
 }

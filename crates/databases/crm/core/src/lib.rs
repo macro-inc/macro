@@ -26,6 +26,8 @@ pub mod email_rules;
 /// Bounded live-rule discovery shared by authoring and email reads.
 pub mod email_rule_discovery;
 
+/// A mailbox's recent correspondents by domain, for choosing what to share.
+pub mod email_correspondents;
 /// Consent-generation storage for policy APIs and background work.
 pub mod email_policy;
 /// Own-member rule authoring, consent CAS and verified provenance.

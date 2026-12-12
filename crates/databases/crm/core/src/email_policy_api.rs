@@ -475,4 +475,11 @@ pub trait EmailPolicyService: Clone + Send + Sync + 'static {
         link_id: Option<Uuid>,
         before: Option<Uuid>,
     ) -> impl Future<Output = Result<EmailPolicyHistory, CrmError>> + Send;
+    /// Rank the mailbox's recent correspondents by domain, to choose what to
+    /// share. Authorized like rule authoring; reads only the caller's mailbox.
+    fn email_correspondents(
+        &self,
+        access: &CrmTeamReceipt<MemberTeamRole>,
+        link_id: Option<Uuid>,
+    ) -> impl Future<Output = Result<crate::email_correspondents::EmailCorrespondents, CrmError>> + Send;
 }

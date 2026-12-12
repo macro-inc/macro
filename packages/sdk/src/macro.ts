@@ -136,6 +136,10 @@ export { ConnectedAppNamespace } from './entities/connected-apps/namespace';
 export type { Company } from './entities/crm/company';
 export type { Contact } from './entities/crm/contact';
 export type {
+  CrmEmailCorrespondent,
+  CrmEmailCorrespondentDomain,
+  CrmEmailCorrespondentGroup,
+  CrmEmailCorrespondents,
   CrmEmailPolicy,
   CrmEmailPolicyHistoryEvent,
   CrmEmailPolicyResult,

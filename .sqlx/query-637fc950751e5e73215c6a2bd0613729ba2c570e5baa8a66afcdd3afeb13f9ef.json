@@ -1,0 +1,59 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- The mailbox's newest sent messages in the window, then their recipients.\n-- The newest recipients are also checked for a reply in the window, which the\n-- received side's thread walk may not reach. Withheld threads and threads the\n-- owner kept out of CRM (crm_email_thread_excluded, which also follows copies of\n-- the conversation in the owner's other mailboxes) are left out on both sides.\n-- The check runs per thread behind OFFSET 0, never as a join over exclusions.\nWITH sent AS MATERIALIZED (\n    SELECT id, thread_id, internal_date_ts\n    FROM email_messages\n    WHERE link_id = $1 AND is_sent AND NOT is_draft AND internal_date_ts >= $2\n    ORDER BY internal_date_ts DESC\n    LIMIT $3\n), kept AS MATERIALIZED (\n    SELECT th.thread_id\n    FROM (SELECT DISTINCT thread_id FROM sent) th\n    JOIN LATERAL (\n        SELECT hidden_reason FROM email_threads WHERE id = th.thread_id OFFSET 0\n    ) t ON t.hidden_reason IS NULL\n    CROSS JOIN LATERAL (\n        SELECT crm_email_thread_excluded($5, $6, $1, th.thread_id) AS kept_out\n        OFFSET 0\n    ) x\n    WHERE NOT x.kept_out\n), eligible AS MATERIALIZED (\n    SELECT s.id, s.internal_date_ts\n    FROM sent s\n    JOIN kept k ON k.thread_id = s.thread_id\n), recipients AS MATERIALIZED (\n    SELECT r.contact_id,\n           (array_agg(r.name ORDER BY e.internal_date_ts DESC)\n                FILTER (WHERE r.name IS NOT NULL))[1] AS name,\n           count(DISTINCT e.id) AS messages,\n           max(e.internal_date_ts) AS last_at\n    FROM eligible e\n    CROSS JOIN LATERAL (\n        SELECT contact_id, name FROM email_message_recipients\n        WHERE message_id = e.id\n        ORDER BY contact_id\n        LIMIT $4\n    ) r\n    GROUP BY r.contact_id\n), ranked AS MATERIALIZED (\n    SELECT *, row_number() OVER (ORDER BY last_at DESC, contact_id) AS rank\n    FROM recipients\n)\nSELECT lower(c.email_address) AS \"email!\",\n       (array_agg(COALESCE(rc.name, c.name) ORDER BY rc.last_at DESC)\n            FILTER (WHERE COALESCE(rc.name, c.name) IS NOT NULL))[1] AS name,\n       sum(rc.messages)::bigint AS \"messages!\",\n       max(rc.last_at) AS \"last_at!\",\n       max(reply.at) AS reply_at,\n       (array_agg(reply.id ORDER BY reply.at DESC) FILTER (WHERE reply.id IS NOT NULL))[1]\n           AS reply_message\nFROM ranked rc\nJOIN LATERAL (\n    SELECT email_address, name FROM email_contacts WHERE id = rc.contact_id OFFSET 0\n) c ON TRUE\nLEFT JOIN LATERAL (\n    SELECT m.id, m.at\n    FROM (\n        SELECT id, thread_id, link_id, COALESCE(internal_date_ts, created_at) AS at\n        FROM email_messages\n        WHERE from_contact_id = rc.contact_id AND NOT is_sent AND NOT is_draft\n          AND COALESCE(internal_date_ts, created_at) >= $2\n        ORDER BY COALESCE(internal_date_ts, created_at) DESC\n        LIMIT $8\n    ) m\n    JOIN LATERAL (\n        SELECT hidden_reason FROM email_threads WHERE id = m.thread_id OFFSET 0\n    ) t ON t.hidden_reason IS NULL\n    CROSS JOIN LATERAL (\n        SELECT crm_email_thread_excluded($5, $6, $1, m.thread_id) AS kept_out\n        OFFSET 0\n    ) x\n    WHERE rc.rank <= $7 AND m.link_id = $1 AND NOT x.kept_out\n    ORDER BY m.at DESC\n    LIMIT 1\n) reply ON TRUE\nGROUP BY lower(c.email_address)\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "email!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 2,
+        "name": "messages!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "last_at!",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 4,
+        "name": "reply_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 5,
+        "name": "reply_message",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz",
+        "Int8",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "637fc950751e5e73215c6a2bd0613729ba2c570e5baa8a66afcdd3afeb13f9ef"
+}

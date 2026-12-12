@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- The domains this owner's mail must not reach CRM through: the team and\n-- personal block lists and domains of companies with email sharing off, as\n-- crm_email_domain_blocked reads them. The core matches parent domains.\nSELECT lower(domain) AS \"domain!\" FROM crm_blocked_domains WHERE team_id = $1\nUNION\nSELECT lower(domain) FROM crm_personal_email_blocklist WHERE team_id = $1 AND user_id = $2\nUNION\nSELECT lower(d.domain)\nFROM (\n    SELECT id FROM crm_companies WHERE team_id = $1 AND NOT email_sync OFFSET 0\n) c\nJOIN LATERAL (\n    SELECT domain, team_id FROM crm_domains WHERE company_id = c.id OFFSET 0\n) d ON d.team_id = $1\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "domain!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "1d2bac668192c8150f5403dc16e682087ce45280a6f4ea61ec0f620e2b1d7a11"
+}

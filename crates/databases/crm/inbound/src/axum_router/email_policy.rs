@@ -12,6 +12,7 @@ use axum::{
     routing::{get, post},
 };
 use axum::{extract::Path, http::StatusCode};
+use crm_core::email_correspondents::EmailCorrespondents;
 use crm_core::email_policy_preview::*;
 use crm_core::{
     auth::CrmTeamReceipt,
@@ -214,6 +215,26 @@ pub async fn validate_handler<
         .map_err(|error| CrmHttpError::from(error).into_response())
 }
 
+/// Rank the mailbox's recent correspondents by domain, to choose what to share.
+#[utoipa::path(get,path="/crm/email-privacy/policy/correspondents",operation_id="list_crm_email_correspondents",params(EmailPolicyMailboxQuery),responses((status=200,body=EmailCorrespondents),(status=503,description="The read ran past its deadline; try again")))]
+pub async fn correspondents_handler<
+    C: CrmService + EmailPolicyService,
+    St,
+    Eas: EntityAccessService,
+    Auth: MacroAuthorizationService,
+>(
+    access: OwnEmailPolicyAccess<Eas, Auth>,
+    State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+    Query(query): Query<EmailPolicyMailboxQuery>,
+) -> Result<Json<EmailCorrespondents>, CrmHttpError> {
+    Ok(Json(
+        state
+            .service
+            .email_correspondents(&access.access, query.link_id)
+            .await?,
+    ))
+}
+
 /// Read only the acting member's (or targeted shared inbox's) audit history.
 #[utoipa::path(get,path="/crm/email-privacy/policy/history",operation_id="list_crm_email_policy_history",params(EmailPolicyHistoryQuery),responses((status=200,body=EmailPolicyHistory)))]
 pub async fn history_handler<
@@ -253,6 +274,10 @@ where
         .route(
             "/email-privacy/policy/history",
             get(history_handler::<C, St, Eas, Auth>),
+        )
+        .route(
+            "/email-privacy/policy/correspondents",
+            get(correspondents_handler::<C, St, Eas, Auth>),
         )
         .route(
             "/email-privacy/policy/revisions/{revision}",

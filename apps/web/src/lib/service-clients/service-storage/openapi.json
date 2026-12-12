@@ -13456,6 +13456,40 @@
         }
       }
     },
+    "/crm/email-privacy/policy/correspondents": {
+      "get": {
+        "tags": ["crm::inbound::axum_router::email_policy"],
+        "summary": "Rank the mailbox's recent correspondents by domain, to choose what to share.",
+        "operationId": "list_crm_email_correspondents",
+        "parameters": [
+          {
+            "name": "link_id",
+            "in": "query",
+            "description": "Target mailbox (`email_links.id`); omit for the caller's primary mailbox.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmailCorrespondents"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The read ran past its deadline; try again"
+          }
+        }
+      }
+    },
     "/crm/email-privacy/policy/history": {
       "get": {
         "tags": ["crm::inbound::axum_router::email_policy"],
@@ -56533,6 +56567,100 @@
         "type": "string",
         "description": "The scope of an explicitly granted mailbox contribution.",
         "enum": ["all", "selected"]
+      },
+      "EmailCorrespondentDomain": {
+        "type": "object",
+        "description": "One domain and its people.",
+        "required": [
+          "domain",
+          "group",
+          "last_interaction",
+          "people",
+          "total_people"
+        ],
+        "properties": {
+          "domain": {
+            "type": "string",
+            "description": "Lowercased domain, as CRM keys a company by it."
+          },
+          "group": {
+            "$ref": "#/components/schemas/EmailCorrespondentGroup",
+            "description": "How the member corresponds with the domain."
+          },
+          "last_interaction": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Latest message with a person at the domain, or with any address when all\nare automated."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailCorrespondentPerson"
+            },
+            "description": "People first, automated addresses last, newest first."
+          },
+          "total_people": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Addresses found at the domain before the cap.",
+            "minimum": 0
+          }
+        }
+      },
+      "EmailCorrespondentGroup": {
+        "type": "string",
+        "description": "How the member corresponds with a domain, in display order.",
+        "enum": ["two_way", "they_wrote", "you_wrote", "automated"]
+      },
+      "EmailCorrespondentPerson": {
+        "type": "object",
+        "description": "One address at a domain.",
+        "required": ["email", "last_interaction"],
+        "properties": {
+          "email": {
+            "type": "string",
+            "description": "Lowercased address."
+          },
+          "last_interaction": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Latest message to or from this address in the window."
+          },
+          "name": {
+            "type": ["string", "null"],
+            "description": "Display name from the latest message that carried one."
+          }
+        }
+      },
+      "EmailCorrespondents": {
+        "type": "object",
+        "description": "Ranked recent correspondents of one mailbox.",
+        "required": ["link_id", "since", "domains", "total_domains"],
+        "properties": {
+          "domains": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailCorrespondentDomain"
+            },
+            "description": "Two-way, then they wrote, then you wrote, then automated; newest first in each."
+          },
+          "link_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Mailbox that was read."
+          },
+          "since": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Start of the read window."
+          },
+          "total_domains": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Domains found before the cap.",
+            "minimum": 0
+          }
+        }
       },
       "EmailEventOrigin": {
         "type": "string",

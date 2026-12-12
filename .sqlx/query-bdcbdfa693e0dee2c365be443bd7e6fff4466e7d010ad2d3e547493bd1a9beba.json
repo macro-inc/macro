@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Which of these messages of the mailbox carry bulk-mail headers, by the\n-- header rule Mail's focus classifier uses (email_outbound focus_pg.rs).\nSELECT m.id AS \"id!\"\nFROM unnest($2::uuid[]) AS candidate(id)\nJOIN LATERAL (\n    SELECT id, headers_jsonb FROM email_messages\n    WHERE id = candidate.id AND link_id = $1\n    OFFSET 0\n) m ON TRUE\nWHERE EXISTS (\n    SELECT 1\n    FROM jsonb_array_elements(\n        CASE WHEN jsonb_typeof(m.headers_jsonb) = 'array'\n             THEN m.headers_jsonb ELSE '[]'::jsonb END\n    ) h\n    WHERE lower(h->>'name') IN (\n            'list-unsubscribe', 'list-id', 'feedback-id', 'x-sg-eid',\n            'x-ses-outgoing', 'x-mailgun-tag', 'x-campaign'\n        )\n       OR (lower(h->>'name') = 'precedence'\n           AND lower(h->>'value') IN ('bulk', 'list', 'junk'))\n)\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "bdcbdfa693e0dee2c365be443bd7e6fff4466e7d010ad2d3e547493bd1a9beba"
+}

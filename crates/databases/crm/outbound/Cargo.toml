@@ -5,8 +5,8 @@ publish = false
 version = "0.1.0"
 
 [features]
-logo_images = ["dep:image", "dep:tokio","dep:bytes", "dep:reqwest", "dep:static_file_service_client", "dep:macro_tower_layers", "dep:upstream_error"]
-test-utils = ["dep:tokio"]
+logo_images = ["dep:image", "dep:bytes", "dep:reqwest", "dep:static_file_service_client", "dep:macro_tower_layers", "dep:upstream_error"]
+test-utils = []
 ai_tools = ["crm_inbound/ai_tools"]
 merge = ["dep:activity_core", "dep:activity_outbound", "dep:macro_event_broker_core", "dep:favorites_outbound", "dep:entity_kind", "dep:model_notifications", "dep:notification_core", "dep:notification_outbound", "dep:saved_views_outbound", "favorites_outbound/postgres", "notification_outbound/default"]
 call_link = ["dep:call_core", "dep:macro_event_broker_core", "crm_core/call_link"]
@@ -15,7 +15,7 @@ lookup = []
 search = ["crm_core/search"]
 # The CRM Trash's expiry, for the deleted-item poller, with what it deletes
 # alongside the records.
-trash_purge = ["dep:entity_kind", "dep:favorites_outbound", "dep:notification_outbound", "dep:tokio", "favorites_outbound/postgres", "tokio/time"]
+trash_purge = ["dep:entity_kind", "dep:favorites_outbound", "dep:notification_outbound", "favorites_outbound/postgres"]
 
 [dependencies]
 image = { workspace = true, optional = true }
@@ -50,7 +50,7 @@ serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["sync"], optional = true }
+tokio = { workspace = true, features = ["sync", "time"] }
 tracing = { workspace = true }
 tracing-opentelemetry = {workspace = true}
 uuid = { workspace = true }

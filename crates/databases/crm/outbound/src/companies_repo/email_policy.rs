@@ -1,6 +1,7 @@
 //! Owner-bound policy transactions, history work and count-preview storage.
 
 mod authoring;
+mod correspondents;
 mod envelopes;
 mod history;
 #[cfg(feature = "merge")]

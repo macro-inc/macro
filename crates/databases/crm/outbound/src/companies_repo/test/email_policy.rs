@@ -1,4 +1,5 @@
 mod all_mail;
+mod correspondents;
 mod envelopes;
 mod history;
 mod source_changes;
