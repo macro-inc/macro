@@ -70,12 +70,11 @@ pub(crate) async fn setup_and_serve(
         agent_correlation_outbound::PgCorrelationRepository(state.db.clone()),
         state.jwt_validation_args.clone(),
     );
-    let crm_signals = middleware::crm_access::SignalCache::default();
     // Agent-permissions routes exist only for callers with the flag on;
     // everyone else is served the router without them, as before.
     let layered = |agent_permissions: bool| {
         with_service_layers(
-            api_router(state.clone(), agent_permissions, crm_signals.clone()),
+            api_router(state.clone(), agent_permissions),
             correlation.clone(),
         )
     };
@@ -128,22 +127,13 @@ fn with_service_layers(
                     },
                     validate_api_version,
                 ))
-                .layer(
-                    macro_cors::cors_layer_with_headers(vec![
-                        axum::http::HeaderName::from_static("x-macro-passwords"),
-                        axum::http::HeaderName::from_static(middleware::crm_access::REQUEST_HEADER),
-                        axum::http::HeaderName::from_static(
-                            complete_graph::MAIL_CACHE_PROFILE_HEADER,
-                        ),
-                    ])
-                    .expose_headers([
-                        axum::http::header::RETRY_AFTER,
-                        axum::http::HeaderName::from_static(middleware::crm_access::HEADER),
-                        axum::http::HeaderName::from_static(
-                            middleware::crm_access::REVISION_HEADER,
-                        ),
-                    ]),
-                )
+                .layer(macro_cors::cors_layer_with_headers(vec![
+                    axum::http::HeaderName::from_static("x-macro-passwords"),
+                    // Older app bundles still send the retired CRM access
+                    // signal; their preflight must keep passing.
+                    axum::http::HeaderName::from_static("x-macro-crm-access-signal"),
+                    axum::http::HeaderName::from_static(complete_graph::MAIL_CACHE_PROFILE_HEADER),
+                ]))
                 .layer(CompressionLayer::new().gzip(true)),
         )
 }
@@ -277,13 +267,8 @@ fn hide_sign_in_emails_from_programs<S: Clone + Send + Sync + 'static>(
 }
 
 /// The service's routes; the agent-permissions routes only when
-/// `agent_permissions` (see `split_by_flag`). `crm_signals` is shared by both
-/// variants.
-fn api_router(
-    state: ApiContext,
-    agent_permissions: bool,
-    crm_signals: middleware::crm_access::SignalCache,
-) -> Router {
+/// `agent_permissions` (see `split_by_flag`).
+fn api_router(state: ApiContext, agent_permissions: bool) -> Router {
     let github_sync_service_router_state = GithubSyncRouterState {
         service: state.github_sync_service.clone(),
         entity_access_service: state.entity_access_service.clone(),
@@ -687,10 +672,6 @@ fn api_router(
             "/agent-requests/approvals",
             agent_approvals_inbound::router::card_router(state.agent_approvals_state.clone()),
         )
-        .layer(axum::middleware::from_fn_with_state(
-            (state.clone(), crm_signals),
-            middleware::crm_access::handler,
-        ))
         .with_state(state);
     mount_routes(
         internal_router,

@@ -44,40 +44,16 @@ pipeline cell remains pipeline content and may itself identify a record.
 `visibility_revision`: the team's from `team_crm_settings`, less the advances the
 member made (`team_user.crm_own_visibility_advances`), so a member's own change
 never retires their own cache (`null` when denied or teamless so denied members
-cannot observe teammates making records private). Storage adds
-`x-macro-crm-access` (and `x-macro-crm-visibility-revision` when allowed) only
-when a client requests the retirement signal with
-`x-macro-crm-access-signal: 1`. Requests without that opt-in perform no signal
-authentication or CRM lookup. The hint uses a per-instance, 10,000-user LRU with
-a non-sliding three-second lifetime from lookup start; concurrent requests for
-the same resident user share a lookup. Failures and cancellations are memoized
-too. A new user gets no hint when admitting it would evict an active lookup;
-completed-entry eviction can cause an earlier cache miss. The primary
-lookup runs alongside the handler, with a 200 ms lookup-future budget and a 250 ms total
-signal budget including waits, after authentication extraction. Failure, timeout, or expiration before the
-handler finishes omits the headers; clients treat a missing hint as unknown.
-In clients before the plain access query, a changed access hint or a strictly
-higher `x-macro-crm-visibility-revision` triggers a fresh authority read (with
-burst coalescing); the current web app sends no opt-in. A memoized hint with a
-lower revision cannot roll back a newer
-observed revision or restore access after a newer denied proof.
-The timeout bounds waiting for the Rust future, not PostgreSQL execution: SQLx
-connection recovery can continue after cancellation. The authority query joins
-`team_user` to `team_crm_settings` on `team_id` by primary key; this adds no
-database statement timeout.
+cannot observe teammates making records private). Storage sends no CRM access
+headers. It still accepts the `x-macro-crm-access-signal` request header that
+app bundles from before the plain access query send, and ignores it, so their
+browser preflights keep passing.
 
-This relaxes only the cache-retirement signal, never server authorization. A
-revocation just after a cache fill can leave an allowed hint for less than three
-seconds. The first opted-in request after expiry obtains a fresh hint or no
-hint within the signal budget; receiving it also takes the authentication time, the handler's remaining
-time, network delivery, and client retirement work. An idle or offline client
-has no finite retirement deadline. Fresh authority reads and newly started protected requests
-still enforce revocation immediately.
-
-The web client no longer requests the hint: it reads `/crm/member-access` as
-one ordinary query per signed-in account, and nothing else waits for it. Older
-clients still opt in, so the server keeps the signal and its CORS allowance
-until they are gone.
+The web client reads `/crm/member-access` as one ordinary query per signed-in
+account, and nothing else waits for it. Older clients that still opt in get no
+hint, so they read that endpoint only at sign-in, on focus, on reconnect and
+after a refused CRM read, as they did when a hint was missing; server
+authorization never depended on it.
 
 One owner-issued generation fences all response content. Requests and
 subscription sources retain the generation captured before dispatch. Only an
@@ -197,13 +173,12 @@ Keep preference changes disabled until the client rollout is
 complete, including already-open older builds. The server API cannot erase
 content already downloaded by an older client.
 
-Deploy the `team_crm_settings.visibility_revision` migration, the server's
-authority endpoint, and CORS allowance/exposure for `x-macro-crm-access-signal`,
-`x-macro-crm-access`, and `x-macro-crm-visibility-revision` before publishing
-this client. Clients before the plain access query send `x-macro-crm-access-signal` on
-storage requests, even while preference changes are disabled; current clients don't. A server rollback must retain the header allowance and endpoint while
-opted-in clients remain active; otherwise browser preflights or fresh authority
-reads fail.
+Clients before the plain access query send `x-macro-crm-access-signal` on
+storage requests; current clients don't. The storage service's and event stream
+service's CORS keep allowing that request header while such clients remain
+active, or their browser preflights fail. They get no CRM access hint in
+responses and read `/crm/member-access` at sign-in, on focus, on reconnect and
+after a refused CRM read.
 
 Notifications follow the existing snapshot policy: a revoked member keeps
 already-delivered CRM comment text and may still receive a previously queued

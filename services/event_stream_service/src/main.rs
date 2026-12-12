@@ -63,15 +63,13 @@ const CONSUMER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
 /// How often shutdown closes the streams admitted since the last close.
 const SHUTDOWN_CLOSE_INTERVAL: Duration = Duration::from_millis(250);
 /// Request headers the storage service's CORS allows beyond the defaults
-/// (Passwords, the CRM access signal, the mail cache profile).
+/// (Passwords, the retired CRM access signal older app bundles still send,
+/// the mail cache profile).
 const CORS_REQUEST_HEADERS: [&str; 3] = [
     "x-macro-passwords",
     "x-macro-crm-access-signal",
     "x-macro-mail-cache-profile",
 ];
-/// The CRM access hint headers the storage service exposes.
-const CRM_ACCESS_HEADER: &str = "x-macro-crm-access";
-const CRM_VISIBILITY_REVISION_HEADER: &str = "x-macro-crm-visibility-revision";
 
 type EntityAccess = entity_access_core::service::EntityAccessServiceImpl<
     entity_access_outbound::PgAccessRepository,
@@ -293,19 +291,12 @@ async fn run() -> anyhow::Result<()> {
                 .layer(MacroRequestIdAndTracingLayer::new(SLOW_REQUEST_THRESHOLD).into_inner())
                 // The storage service's CORS, whose paths these are: browser
                 // callers send its headers to every `/dss` route.
-                .layer(
-                    macro_cors::cors_layer_with_headers(
-                        CORS_REQUEST_HEADERS
-                            .iter()
-                            .map(|name| axum::http::HeaderName::from_static(name))
-                            .collect(),
-                    )
-                    .expose_headers([
-                        axum::http::header::RETRY_AFTER,
-                        axum::http::HeaderName::from_static(CRM_ACCESS_HEADER),
-                        axum::http::HeaderName::from_static(CRM_VISIBILITY_REVISION_HEADER),
-                    ]),
-                ),
+                .layer(macro_cors::cors_layer_with_headers(
+                    CORS_REQUEST_HEADERS
+                        .iter()
+                        .map(|name| axum::http::HeaderName::from_static(name))
+                        .collect(),
+                )),
         )
         // Health checks stay out of the request logs.
         .route("/health", get(health));

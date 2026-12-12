@@ -29,7 +29,7 @@ Soup: `crates/graphql/graphql_soup`. Content: `crates/documents/collab_surface`,
   `deliver_credential_requests` drains to `macro.passwords` every 2 s.
   [Local upgrade](../../infra/local/openbao/README.md#retained-volume-rsa-to-es256-upgrade)
 - `/agent-approvals/agent` takes only an agent's API key; card routes a session.
-- `x-macro-crm-*` headers hint cache state only.
+- CORS keeps `x-macro-crm-access-signal` for older bundles only.
 - Debug worker stacks are 8 MiB (`src/main.rs`); increase stack size rather
   than boxing futures for room.
 - `connection_gateway`, `delete_document_worker` and `location_check` are

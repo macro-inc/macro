@@ -658,6 +658,44 @@ async fn a_preflight_gets_the_cors_answer() {
     }
 }
 
+#[test]
+fn browsers_can_read_retry_after_at_every_mount() {
+    on_a_big_stack(retry_after_is_exposed);
+}
+
+/// The web app backs off by a 503's `Retry-After` (cache stream refusals,
+/// dictation capacity). It is not CORS-safelisted, so DSS's CORS layer must
+/// expose it; a service-level `expose_headers` would replace the shared
+/// layer's list.
+async fn retry_after_is_exposed() {
+    let rollout = Arc::new(Rollout {
+        on: true,
+        ..Rollout::default()
+    });
+    let split = split(&rollout);
+    for prefix in ["", "/v2", "/dss", "/dss/v2"] {
+        let uri = format!("{prefix}/agent-permissions/catalog");
+        let call = Call {
+            method: Method::GET,
+            uri: uri.clone(),
+            headers: vec![
+                (header::ORIGIN, ORIGIN),
+                (header::AUTHORIZATION, "Bearer person"),
+            ],
+        };
+        let answered = answer(split.clone(), &call).await;
+        let exposed = answered
+            .headers
+            .get("access-control-expose-headers")
+            .map(|values| values.join(",").to_ascii_lowercase())
+            .unwrap_or_default();
+        assert!(
+            exposed.split(',').any(|name| name.trim() == "retry-after"),
+            "{uri}: {exposed:?}"
+        );
+    }
+}
+
 /// Flag on, a signed-in caller reaches the agent-permissions routes at every
 /// mount (no service here, so they answer 503); signed out, still 404.
 async fn the_routes_answer_under_every_mount() {

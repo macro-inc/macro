@@ -121,7 +121,6 @@ hyper-util = { workspace = true }
 jsonwebtoken = { workspace = true }
 lexical_client = { workspace = true }
 lexical_mention_extractor = { workspace = true }
-lru = { workspace = true }
 macro_auth = { workspace = true }
 macro_aws_config = { workspace = true, features = ["s3"] }
 macro_axum_utils = { workspace = true }
