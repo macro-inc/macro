@@ -31,6 +31,7 @@ pub fn emit(instance: &Instance) -> Result<()> {
 /// Run `seed_cli scenario` with host-facing defaults for `instance`.
 pub fn run_scenario(instance: &Instance, scenario_args: &[OsString]) -> Result<()> {
     let mut cmd = Command::new("just");
+    super::build::clear_cargo_run_env(&mut cmd);
     cmd.current_dir(super::repo_root())
         .arg("tooling/seed_cli/scenario")
         .args(scenario_args);

@@ -7,8 +7,7 @@ builds the agent documentation catalog; `crates/ai/code_mode/code_mode_assets` r
 
 ## Checks
 
-From this directory, after `bun install --frozen-lockfile` at the root and in
-`packages/sdk` (the generator refuses to run without its `node_modules`):
+From this directory, after `bun install --frozen-lockfile` at the root:
 
 - `bun run type-check`, `bun run test`; root `just check` formats with
   `apps/web/biome.jsonc`.

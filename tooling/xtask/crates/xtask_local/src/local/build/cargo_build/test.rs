@@ -35,15 +35,17 @@ fn build_args_build_every_local_service_bin_in_one_invocation() {
 }
 
 #[test]
-fn a_fresh_worktree_needs_both_js_installs_and_a_ready_one_needs_none() {
+fn a_hoisted_workspace_needs_no_separate_sdk_install() {
     let tmp = TempDir::new("js-deps");
     let root = tmp.path();
-    std::fs::create_dir_all(root.join("packages/sdk")).unwrap();
-    assert_eq!(missing_js_dependency_dirs(root), vec![".", "packages/sdk"]);
+    assert!(needs_js_install(root));
 
-    std::fs::create_dir_all(root.join("node_modules")).unwrap();
-    std::fs::create_dir_all(root.join("packages/sdk/node_modules")).unwrap();
-    assert!(missing_js_dependency_dirs(root).is_empty());
+    let bundle = root.join("node_modules/handlebars/dist/handlebars.js");
+    std::fs::create_dir_all(bundle.parent().unwrap()).unwrap();
+    assert!(needs_js_install(root));
+
+    std::fs::write(bundle, "").unwrap();
+    assert!(!needs_js_install(root));
 }
 
 #[test]

@@ -152,6 +152,7 @@ fn lock_build_in(dir: &Path, on_wait: impl FnOnce()) -> Result<File> {
 /// copies packages another one already built instead of compiling them.
 fn prepare_dependencies(stage: &Stage) -> Result<()> {
     let mut prepare = Command::new("bun");
+    super::build::clear_cargo_run_env(&mut prepare);
     prepare.current_dir(app_dir()).args(["run", "dev:prepare"]);
     if macro_env_var::maybe_read_env("WASM_PKG_CACHE_DIR").is_none() {
         let home = macro_env_var::maybe_read_env("HOME").context("HOME is not set")?;

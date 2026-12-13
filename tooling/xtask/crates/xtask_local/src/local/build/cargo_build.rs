@@ -18,11 +18,6 @@ use super::dep_cache;
 #[cfg(test)]
 mod test;
 
-/// Directories whose `node_modules` the Rust build reads: `code_mode_assets`'
-/// build script bundles the SDK with these dependencies, and fails late in a
-/// cold build when they are missing.
-const JS_DEPENDENCY_DIRS: &[&str] = &[".", "packages/sdk"];
-
 /// Build every non-opt-in service binary (debug profile).
 ///
 /// One invocation builds them all, with each service's extra features passed
@@ -88,9 +83,7 @@ pub fn run(stage: &Stage, target: Target, only: Option<&[&RustService]>) -> Resu
         // report gives local telemetry each unit's compile time.
         .arg("--timings")
         .env("SQLX_OFFLINE", "true");
-    for name in cargo_run_vars(std::env::vars().map(|(name, _)| name)) {
-        cmd.env_remove(name);
-    }
+    clear_cargo_run_env(&mut cmd);
     stage.run("Building service binaries", &mut cmd)?;
 
     if let Some(entry) = &entry
@@ -113,11 +106,16 @@ pub fn run(stage: &Stage, target: Target, only: Option<&[&RustService]>) -> Resu
     Ok(())
 }
 
-/// The variables `cargo run` set for xtask itself, which the service build
-/// would otherwise inherit. Some build scripts track them (ring's tracks
-/// `CARGO_MANIFEST_DIR`). xtask's own compile and a developer's `cargo build`
-/// run without them, so inheriting them made each of those builds and the
-/// next service build rerun those scripts and rebuild everything above them.
+/// Keep nested builds on the same inputs as a direct `cargo build`. Even
+/// through just or Bun, inheriting xtask's `CARGO_MANIFEST_DIR` invalidates
+/// ring's build script and every dependent crate on the next direct build.
+pub(crate) fn clear_cargo_run_env(cmd: &mut Command) {
+    let names = std::env::vars_os().filter_map(|(name, _)| name.into_string().ok());
+    for name in cargo_run_vars(names) {
+        cmd.env_remove(name);
+    }
+}
+
 fn cargo_run_vars(names: impl Iterator<Item = String>) -> Vec<String> {
     names
         .filter(|name| CARGO_RUN_VARS.contains(&name.as_str()) || name.starts_with("CARGO_PKG_"))
@@ -169,24 +167,24 @@ fn workspace_packages(ws: &Path) -> Result<HashSet<String>> {
     Ok(packages)
 }
 
-/// Install JavaScript dependencies a fresh worktree doesn't have yet.
+/// Install once at the workspace root. A hoisted SDK may have no local
+/// node_modules directory even when all its dependencies are present.
 fn ensure_js_dependencies(stage: &Stage, root: &Path) -> Result<()> {
-    for dir in missing_js_dependency_dirs(root) {
+    if needs_js_install(root) {
         let mut install = Command::new("bun");
         install
-            .current_dir(root.join(dir))
+            .current_dir(root)
             .args(["install", "--frozen-lockfile"]);
-        stage.run(&format!("Installing JS dependencies ({dir})"), &mut install)?;
+        stage.run("Installing JS dependencies", &mut install)?;
     }
     Ok(())
 }
 
-fn missing_js_dependency_dirs(root: &Path) -> Vec<&'static str> {
-    JS_DEPENDENCY_DIRS
-        .iter()
-        .copied()
-        .filter(|dir| !root.join(dir).join("node_modules").exists())
-        .collect()
+fn needs_js_install(root: &Path) -> bool {
+    // The generator bundles this file directly from the root install.
+    !root
+        .join("node_modules/handlebars/dist/handlebars.js")
+        .is_file()
 }
 
 /// The services this build covers.

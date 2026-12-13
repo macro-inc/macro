@@ -27,11 +27,10 @@ if (!outputArgument)
   throw new Error('usage: bun scripts/generate.ts <output-directory>');
 const outputDirectory = resolve(outputArgument);
 
-// Without its own install, the SDK's imports resolve to the root workspace's
-// versions of the same packages and the bundle silently differs.
-if (!existsSync(join(root, 'packages/sdk/node_modules')))
+const handlebarsPath = join(root, 'node_modules/handlebars/dist/handlebars.js');
+if (!existsSync(handlebarsPath))
   throw new Error(
-    'packages/sdk/node_modules is missing; run `bun install --frozen-lockfile` in packages/sdk.'
+    'Handlebars is missing. Run `bun install --frozen-lockfile` at the repository root.'
   );
 
 await mkdir(outputDirectory, { recursive: true });
@@ -112,7 +111,7 @@ function sdkEntry(runtime: Record<string, ReceiverClass>) {
   ].join('\n');
 }
 
-await bundle(`${root}node_modules/handlebars/dist/handlebars.js`, 'handlebars');
+await bundle(handlebarsPath, 'handlebars');
 
 const rendered = await mkdtemp(join(outputDirectory, '.docs-'));
 try {

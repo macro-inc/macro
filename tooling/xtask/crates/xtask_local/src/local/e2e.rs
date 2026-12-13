@@ -256,7 +256,10 @@ fn load_generated_env(path: &Path) -> Result<BTreeMap<String, String>> {
 }
 
 fn cargo_command() -> Command {
-    Command::new(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")))
+    let mut cmd =
+        Command::new(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")));
+    super::build::clear_cargo_run_env(&mut cmd);
+    cmd
 }
 
 fn require_success(command: &mut Command, description: &str) -> Result<()> {

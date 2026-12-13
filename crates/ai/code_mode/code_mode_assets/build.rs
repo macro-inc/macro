@@ -16,7 +16,7 @@ const GENERATOR: &str = "packages/code-mode-sdk/scripts/generate.ts";
 /// compiles every file `packages/sdk/tsconfig.json` includes, the SDK's
 /// declarations are emitted with `tsconfig.build.json`, and the kind table
 /// comes from `packages/sdk-mcp`'s SDK reader.
-const GENERATOR_INPUTS: [&str; 21] = [
+const GENERATOR_INPUTS: [&str; 20] = [
     "bun.lock",
     "package.json",
     "packages/code-mode-sdk/package.json",
@@ -28,7 +28,6 @@ const GENERATOR_INPUTS: [&str; 21] = [
     "packages/sdk-mcp/package.json",
     "packages/sdk-mcp/scripts",
     "packages/sdk-mcp/src/kind-table.ts",
-    "packages/sdk/bun.lock",
     "packages/sdk/generated",
     "packages/sdk/openapi-ts.config.ts",
     "packages/sdk/package.json",
@@ -80,7 +79,7 @@ fn generate() -> PathBuf {
         Ok(status) if status.success() => output,
         Ok(status) => panic!(
             "{GENERATOR} failed ({status}). Run `bun install --frozen-lockfile` at the repository \
-             root and in packages/sdk, or point {PREBUILT} at `nix build .#code-mode-assets`."
+             root, or point {PREBUILT} at `nix build .#code-mode-assets`."
         ),
         Err(error) => panic!(
             "could not run bun for {GENERATOR}: {error}. Bun is in the nix devshell; \

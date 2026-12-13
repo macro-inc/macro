@@ -21,7 +21,7 @@ is `packages/code-mode-sdk`.
 ## Checks
 
 - `cargo build -p code_mode_assets` after `bun install --frozen-lockfile` at the
-  repository root and in `packages/sdk`.
+  repository root.
 - `nix build --no-link .#code-mode-assets` after changing the generator's inputs
   or `nix/cloud-storage.nix`.
 
@@ -32,5 +32,5 @@ is `packages/code-mode-sdk`.
   `codeModeAssetsSrc` filter in `nix/cloud-storage.nix` leaves cargo or Nix
   builds stale; add it to both.
 - Compiling this crate (and every dependent, including DSS and the agent
-  harness) needs bun and both `node_modules` installs unless
-  `CODE_MODE_ASSETS_DIR` is set.
+  harness) needs the root workspace install unless `CODE_MODE_ASSETS_DIR`
+  is set.

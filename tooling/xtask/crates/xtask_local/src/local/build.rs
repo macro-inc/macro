@@ -11,6 +11,7 @@ mod dep_cache;
 mod runtime_image;
 
 pub use binaries_dir::{Adoption, BinariesDir};
+pub(super) use cargo_build::clear_cargo_run_env;
 pub use runtime_image::{ensure_runtime_image, runtime_image_tag};
 
 use anyhow::Result;
