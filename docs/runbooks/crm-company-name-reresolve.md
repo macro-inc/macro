@@ -7,8 +7,12 @@ resolver preferred a site's own name over its page title can still read like
 "Welcome to Acme" or "Acme – Tools for builders".
 `crm_reresolve_company_names` resolves those names again with today's rules
 and stores the reviewed result. A stored name today's rules refuse outright
-("Index of /", "Default", a registrar's name) is cleared when the site gives
-no other, so the company shows its domain.
+("Index of /", "Default", a registrar's or web host's name, a menu word, a
+bot check, gambling spam) is cleared when the site gives no other, so the
+company shows its domain; a domain that spells the word keeps it. A name with
+a separator left at one end ("Acme -") or page text around it ("Acme is under
+maintenance", "Acme logo", "Acme Facebook page") resolves to the name alone; a
+sign-in page, social button or logo whose name is not the domain's is refused.
 
 Start each environment with the 1,000-row pilot and read its numbers before
 the full dry run. Every `--execute` needs the

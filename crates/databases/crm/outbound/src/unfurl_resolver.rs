@@ -12,15 +12,20 @@
 //!
 //! `name` prefers explicit site-name metadata (`og:site_name`,
 //! `application-name`, `apple-mobile-web-app-title`) before falling back to
-//! `og:title` / `<title>`, stripping page-title separators, boilerplate labels
-//! (`Welcome`, `Home`, `Official Website`, …), URLs, and error interstitials
-//! without changing the shared unfurl title behaviour other features use.
-//! Text that names something other than the company (a placeholder,
-//! WordPress's default name or tagline, a platform or registrar, a parked,
-//! for-sale or default page, page furniture, a call to action, spam) is
-//! refused like a missing site name, and a name said twice is said once. A
-//! platform's name stays when the fetch was redirected to the platform's own
-//! home page.
+//! `og:title` / `<title>`, stripping page-title separators (also one left at
+//! either end, as in `Acme -`), boilerplate labels (`Welcome`, `Home`,
+//! `Official Website`, …), URLs, and error interstitials without changing the
+//! shared unfurl title behaviour other features use. Text that names
+//! something other than the company (a placeholder, a menu or navigation
+//! word, WordPress's default name or tagline, a platform, web host or
+//! registrar, a parked, for-sale, default or host placeholder page, a bot
+//! check or block page, page furniture, a call to action, gambling spam) is
+//! refused like a missing site name unless it matches the domain, and a name
+//! said twice is said once. A maintenance notice is cut down to the company's
+//! name it carries ("Acme is under maintenance"), and a sign-in page, a social
+//! network page or an image caption ("Acme logo") to the name it carries when
+//! that name matches the domain. A platform's name stays when the fetch was
+//! redirected to the platform's own home page.
 //!
 //! Failures (network errors, SSRF-blocked redirects, parse errors,
 //! non-HTML responses) are logged and surfaced as
@@ -46,8 +51,8 @@ mod test;
 
 use for_sale_pages::is_domain_for_sale_page;
 use not_company_names::{
-    collapse_repeated_phrase, is_gambling_spam, is_hosting_placeholder_page, is_subdomain,
-    names_something_else,
+    collapse_repeated_phrase, cut_to_company_name, is_gambling_spam, is_hosting_placeholder_page,
+    is_subdomain, names_something_else,
 };
 
 const SITE_NAME_TAGS: &[&str] = &[
@@ -61,6 +66,16 @@ const PAGE_TITLE_TAGS: &[&str] = &["property:og:title", "title", "name:twitter:t
 
 const STRONG_SEPARATORS: &[&str] = &[
     " | ", " ｜ ", " — ", " – ", " · ", " • ", " :: ", " » ", " › ", " // ",
+];
+
+/// Split only when the parts read as a name and something else (see
+/// `split_weak_separators`).
+const WEAK_SEPARATORS: [&str; 2] = [" - ", ": "];
+
+/// The characters of [`STRONG_SEPARATORS`] and [`WEAK_SEPARATORS`],
+/// with the comma, slash and tilde titles also use between a name and the rest.
+const EDGE_SEPARATORS: &[char] = &[
+    '|', '｜', '-', '–', '—', ':', '·', '•', ',', '/', '»', '«', '›', '‹', '~',
 ];
 
 const INTERSTITIAL_PREFIXES: &[&str] = &[
@@ -345,7 +360,7 @@ fn extract_brand_from_text(
     if is_http_url(&normalized, url)
         || is_lowercase_bare_domain(&normalized, domain)
         || is_interstitial_text(&normalized)
-        || is_gambling_spam(&normalized)
+        || is_gambling_spam(&normalized, stem)
         || is_domain_for_sale_page(&normalized, stem)
         || is_hosting_placeholder_page(&normalized, stem)
     {
@@ -421,19 +436,27 @@ fn split_weak_separators(
     stem: &str,
     is_site_name: bool,
 ) -> (Vec<String>, bool) {
-    for sep in [" - ", ": "] {
+    for sep in WEAK_SEPARATORS {
         if !segment.contains(sep) {
             continue;
         }
 
         let raw_parts: Vec<&str> = segment.split(sep).collect();
         let mut cleaned_parts = Vec::with_capacity(raw_parts.len());
+        // Whether to split is judged on the parts before page text is cut from
+        // them, so a cut never changes it.
+        let mut uncut_parts = Vec::with_capacity(raw_parts.len());
         let mut dropped_non_brand = false;
         let mut saw_lowercase_domain = false;
 
         for part in raw_parts {
-            match clean_segment(part, domain, url) {
-                Ok(cleaned) => cleaned_parts.push(cleaned),
+            match clean_segment_uncut(part, domain, url)
+                .and_then(|uncut| Ok((cut_segment(uncut.clone(), domain, url)?, uncut)))
+            {
+                Ok((cleaned, uncut)) => {
+                    cleaned_parts.push(cleaned);
+                    uncut_parts.push(uncut);
+                }
                 Err(CleanedPart::LowercaseDomain) => {
                     dropped_non_brand = true;
                     saw_lowercase_domain = true;
@@ -472,11 +495,11 @@ fn split_weak_separators(
             return (cleaned_parts, saw_lowercase_domain);
         }
 
-        let total_words: usize = cleaned_parts
+        let total_words: usize = uncut_parts
             .iter()
             .map(|part| part.split_whitespace().count())
             .sum();
-        let tiers: Vec<u8> = cleaned_parts
+        let tiers: Vec<u8> = uncut_parts
             .iter()
             .map(|part| domain_match_tier(part, stem))
             .collect();
@@ -497,7 +520,11 @@ fn split_weak_separators(
 }
 
 fn clean_segment(segment: &str, domain: &str, url: &str) -> Result<String, CleanedPart> {
-    let mut text = strip_trailing_ellipsis(segment.trim());
+    cut_segment(clean_segment_uncut(segment, domain, url)?, domain, url)
+}
+
+fn clean_segment_uncut(segment: &str, domain: &str, url: &str) -> Result<String, CleanedPart> {
+    let mut text = strip_trailing_ellipsis(trim_separators(segment));
     if text.is_empty()
         || is_boilerplate_label(text)
         || is_http_url(text, url)
@@ -536,7 +563,7 @@ fn clean_segment(segment: &str, domain: &str, url: &str) -> Result<String, Clean
         }
     }
 
-    text = strip_trailing_ellipsis(text);
+    let text = trim_separators(strip_trailing_ellipsis(text));
     let collapsed = collapse_repeated_phrase(text, &domain_stem(domain));
     let text = collapsed.as_deref().unwrap_or(text);
     if text.is_empty()
@@ -553,6 +580,46 @@ fn clean_segment(segment: &str, domain: &str, url: &str) -> Result<String, Clean
     }
 
     Ok(text.to_string())
+}
+
+/// `text` with page text around the company's name cut away
+/// ([`cut_to_company_name`]), judged again like a segment. A segment the weak
+/// separators may still split is cut part by part there, and stays whole when
+/// they leave it whole.
+fn cut_segment(text: String, domain: &str, url: &str) -> Result<String, CleanedPart> {
+    if WEAK_SEPARATORS.iter().any(|sep| text.contains(sep)) {
+        return Ok(text);
+    }
+    let cut = cut_to_company_name(&text, domain).ok_or(CleanedPart::Dropped)?;
+    if *cut == *text {
+        return Ok(text);
+    }
+    let cut = trim_separators(strip_trailing_ellipsis(&cut));
+    let collapsed = collapse_repeated_phrase(cut, &domain_stem(domain));
+    let cut = collapsed.as_deref().unwrap_or(cut);
+    if cut.is_empty()
+        || is_boilerplate_label(cut)
+        || is_http_url(cut, url)
+        || is_interstitial_text(cut)
+        || names_something_else(cut, domain, url)
+    {
+        return Err(CleanedPart::Dropped);
+    }
+    if is_lowercase_bare_domain(cut, domain) {
+        return Err(CleanedPart::LowercaseDomain);
+    }
+    Ok(cut.to_string())
+}
+
+/// `text` without whitespace and separators at either end: a page title whose
+/// other side is empty leaves one ("Acme -", "| Acme", ":: Acme ::"). Guillemets
+/// that open and close the name are quotation marks and stay.
+pub(super) fn trim_separators(text: &str) -> &str {
+    let quoted = text.contains('«') && text.contains('»');
+    text.trim_matches(|ch: char| {
+        ch.is_whitespace()
+            || (EDGE_SEPARATORS.contains(&ch) && !(quoted && matches!(ch, '«' | '»')))
+    })
 }
 
 fn strip_trailing_ellipsis(text: &str) -> &str {
