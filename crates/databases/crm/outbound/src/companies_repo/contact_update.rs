@@ -1,9 +1,12 @@
 use super::{CompaniesRepositoryImpl, lock_timeout_as_contended};
 use crm_core::{
+    companies_repo::NewContactFields,
+    contact_phones::PhoneSource,
     contact_update::ContactFieldUpdate,
     model::{CrmContact, CrmError},
     record_visibility::{RecordVisibility, RecordVisibilityFacts},
 };
+use sqlx::{Postgres, Transaction};
 use uuid::Uuid;
 
 /// Turns a lock wait past `lock_timeout` (`55P03`), a deadlock victim (`40P01`),
@@ -359,5 +362,45 @@ impl CompaniesRepositoryImpl {
         }
         .await
         .map_err(lock_timeout_as_contended)
+    }
+
+    /// A person's role, LinkedIn profile and numbers, written with the person
+    /// in the transaction that inserted them. No merge can reach a person
+    /// before they commit, so the numbers skip the privacy lock a number edit
+    /// takes.
+    pub(super) async fn store_new_contact_fields(
+        tx: &mut Transaction<'_, Postgres>,
+        contact: Uuid,
+        fields: &NewContactFields,
+    ) -> Result<(), CrmError> {
+        if fields.role.is_some() || fields.linkedin_url.is_some() {
+            sqlx::query!(
+                "UPDATE crm_contacts SET role = $2, linkedin_url = $3 WHERE id = $1",
+                contact,
+                fields.role.as_deref(),
+                fields.linkedin_url.as_deref(),
+            )
+            .execute(&mut **tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        }
+        if !fields.phones.is_empty() {
+            let numbers: Vec<String> = fields.phones.iter().map(ToString::to_string).collect();
+            sqlx::query!(
+                r#"
+                INSERT INTO crm_contact_phones (contact_id, phone, source, created_at)
+                SELECT $1, item.phone, $3, now() + item.ord * INTERVAL '1 microsecond'
+                FROM UNNEST($2::text[]) WITH ORDINALITY AS item(phone, ord)
+                ON CONFLICT (contact_id, phone) DO NOTHING
+                "#,
+                contact,
+                &numbers,
+                PhoneSource::Manual.as_ref(),
+            )
+            .execute(&mut **tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        }
+        Ok(())
     }
 }

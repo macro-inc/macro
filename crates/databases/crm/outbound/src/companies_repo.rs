@@ -31,7 +31,7 @@ mod visibility_change;
 use chrono::{DateTime, Utc};
 use company_contacts::VisibleCompany;
 use company_listing::{CompanySoupRow, fold_company_soup_rows};
-use contact_filing::ManualContactCompany;
+use contact_filing::{ManualContactCompany, MissingCompany};
 use crm_core::{
     auth::CrmTeamReceipt,
     companies_repo::{
@@ -1660,6 +1660,8 @@ impl CompaniesRepositoryImpl {
             import,
             actor,
             recheck_member_access,
+            private,
+            contact: fields,
         } = options;
         let normalized_email = email.map(str::to_ascii_lowercase);
         let domain = normalized_email
@@ -1673,7 +1675,7 @@ impl CompaniesRepositoryImpl {
                 .execute(&mut *tx)
                 .await
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            Self::lock_private_records(&mut tx, *team_id, false).await?;
+            Self::lock_for_manual_create(&mut tx, *team_id, private).await?;
 
             // Serialize manual identity creation with other writes for this domain.
             // Contribution exclusions never change record visibility.
@@ -1733,11 +1735,20 @@ impl CompaniesRepositoryImpl {
 
             let company_id = match domain.filter(|_| file_by_domain) {
                 Some(domain) => {
-                    match Self::company_for_manual_contact(&mut tx, team_id, domain, now, actor)
-                        .await?
+                    match Self::company_for_manual_contact(
+                        &mut tx,
+                        team_id,
+                        domain,
+                        now,
+                        actor,
+                        MissingCompany::for_private(private),
+                    )
+                    .await?
                     {
                         ManualContactCompany::Company { id, .. } => Some(id),
-                        ManualContactCompany::BlockedDomain | ManualContactCompany::Hidden => None,
+                        ManualContactCompany::BlockedDomain
+                        | ManualContactCompany::Hidden
+                        | ManualContactCompany::Missing => None,
                     }
                 }
                 None => {
@@ -1801,6 +1812,10 @@ impl CompaniesRepositoryImpl {
             let Some(contact_id) = inserted else {
                 return Err(CrmError::ContactAlreadyExistsForCompany);
             };
+            Self::store_new_contact_fields(&mut tx, contact_id, &fields).await?;
+            if private {
+                Self::keep_new_contact_private(&mut tx, *team_id, contact_id, actor).await?;
+            }
 
             // Read back through the shared query: the address rows are written
             // by a trigger, after the insert's own RETURNING is computed.
@@ -2477,6 +2492,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             import,
             actor,
             recheck_member_access,
+            private,
+            contact: _,
         } = options;
         let normalized_domain = domain.map(str::to_ascii_lowercase);
 
@@ -2496,7 +2513,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 .await
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;
             // Serialize ownership checks with private-record changes before domain locks.
-            Self::lock_private_records(&mut tx, *team_id, false).await?;
+            Self::lock_for_manual_create(&mut tx, *team_id, private).await?;
             // Same lock populate/depopulate take, so a concurrent populate
             // for the domain can't slip a row in between our existence
             // check and insert.
@@ -2578,6 +2595,9 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 // Unreachable while we hold the advisory lock; defensive.
                 return Err(CrmError::CompanyAlreadyExistsForTeam);
             }
+            if private {
+                Self::keep_new_company_private(&mut tx, *team_id, company_id, actor).await?;
+            }
 
             // Hydrate inside the locked transaction so domains + directory
             // metadata resolve identically to the GET endpoint without a
@@ -2628,6 +2648,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             import,
             actor,
             recheck_member_access,
+            private,
+            contact: fields,
         } = options;
         let normalized_email = email.map(str::to_ascii_lowercase);
 
@@ -2637,7 +2659,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 .execute(&mut *tx)
                 .await
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            Self::lock_private_records(&mut tx, *team_id, false).await?;
+            Self::lock_for_manual_create(&mut tx, *team_id, private).await?;
 
             if let Some((_, domain)) = normalized_email
                 .as_deref()
@@ -2805,6 +2827,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     return Err(conflict);
                 }
             };
+            Self::store_new_contact_fields(&mut tx, contact_id, &fields).await?;
+            if private {
+                Self::keep_new_contact_private(&mut tx, *team_id, contact_id, actor).await?;
+            }
 
             // Read back through the shared query: the address rows are written
             // by a trigger, after the insert's own RETURNING is computed.

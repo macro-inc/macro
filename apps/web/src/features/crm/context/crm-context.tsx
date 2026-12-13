@@ -8,8 +8,12 @@ import {
 } from 'solid-js';
 import type { SetStoreFunction, Store } from 'solid-js/store';
 import type { CrmActivityViewState } from '../core/activity-view';
-import type { CompanyDomainChange } from '../core/company';
-import type { ContactEmailChange, CrmContact } from '../core/contact';
+import type { CompanyDomainChange, NewCompany } from '../core/company';
+import type {
+  ContactEmailChange,
+  CrmContact,
+  NewContact,
+} from '../core/contact';
 
 export type ActivityFilters = {
   groups: Accessor<ListFilterGroup<string, string>[]>;
@@ -394,16 +398,9 @@ export type CrmContext = {
   createPersonalViews(): PersonalViewsSource;
   createTeamViews(): TeamViewsSource;
   createLists(teamId: Accessor<string | undefined>): ListsSource;
-  createCompany(
-    allowQueue?: boolean
-  ): CrmMutation<{ name: string; domain?: string }, { id?: string }>;
+  createCompany(allowQueue?: boolean): CrmMutation<NewCompany, { id?: string }>;
   createCompanyImporter(): CompanyImporter;
-  createContact(
-    allowQueue?: boolean
-  ): CrmMutation<
-    { companyId?: string; name: string; email?: string },
-    { id?: string }
-  >;
+  createContact(allowQueue?: boolean): CrmMutation<NewContact, { id?: string }>;
   renameCompany(): CrmMutation<{ companyId: string; name: string }>;
   changeCompanyLogo(): CrmMutation<{ companyId: string; file: File | null }>;
   chooseCompanyLogo(onChoose: (file: File) => void): void;

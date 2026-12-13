@@ -81,12 +81,60 @@ describe('crmRecordVisibilityRefusal', () => {
   });
 });
 
+const TEAM_ONLY = { private: false, details: false };
+const coded = (extensions: Record<string, unknown>) =>
+  crmCreateErrorCode({ extensions, message: 'Refused' }, TEAM_ONLY);
+
 describe('crmCreateErrorCode', () => {
   it('sets an archived company apart from other conflicts', () => {
+    expect(coded({ code: 'CONFLICT', companyArchived: true })).toBe(
+      'COMPANY_ARCHIVED'
+    );
+    expect(coded({ code: 'CONFLICT' })).toBe('CONFLICT');
+    expect(crmCreateErrorCode({ message: 'Failed' }, TEAM_ONLY)).toBe(
+      'UNKNOWN'
+    );
+  });
+
+  it('names why Just me was refused, as the visibility route does', () => {
     expect(
-      crmCreateErrorCode({ code: 'CONFLICT', companyArchived: true })
-    ).toBe('COMPANY_ARCHIVED');
-    expect(crmCreateErrorCode({ code: 'CONFLICT' })).toBe('CONFLICT');
-    expect(crmCreateErrorCode(undefined)).toBe('UNKNOWN');
+      coded({
+        code: 'PRIVATE_RECORD_REFUSED',
+        refusal: 'shared_with_others',
+      })
+    ).toBe('shared_with_others');
+    expect(coded({ code: 'PRIVATE_RECORD_REFUSED', refusal: 'later' })).toBe(
+      'PRIVATE_RECORD_REFUSED'
+    );
+    expect(coded({ code: 'PRIVATE_RECORDS_UNAVAILABLE' })).toBe(
+      'PRIVATE_RECORDS_UNAVAILABLE'
+    );
+  });
+
+  it('says what an older server could not take, whichever new field it names', () => {
+    const refused = (
+      field: string,
+      sent: { private: boolean; details: boolean }
+    ) =>
+      crmCreateErrorCode(
+        {
+          message: `Invalid value for argument "input", unknown field "${field}" of type "CreateCrmContactInput"`,
+        },
+        sent
+      );
+    for (const field of ['visibility', 'role', 'linkedinUrl', 'phones']) {
+      expect(refused(field, { private: true, details: false })).toBe(
+        'CREATE_VISIBILITY_UNSUPPORTED'
+      );
+      expect(refused(field, { private: false, details: true })).toBe(
+        'CREATE_DETAILS_UNSUPPORTED'
+      );
+      expect(refused(field, { private: true, details: true })).toBe(
+        'CREATE_JUST_ME_AND_DETAILS_UNSUPPORTED'
+      );
+    }
+    expect(refused('nickname', { private: true, details: true })).toBe(
+      'UNKNOWN'
+    );
   });
 });

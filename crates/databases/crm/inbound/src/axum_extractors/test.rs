@@ -464,8 +464,7 @@ impl CrmService for FakeCrmService {
     async fn create_company_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
-        _name: &str,
-        _domain: Option<&str>,
+        _company: crm_core::service::NewCompany<'_>,
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         panic!("unexpected create_company call")
@@ -474,8 +473,7 @@ impl CrmService for FakeCrmService {
     async fn create_contact_with_request_id(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,
-        _name: &str,
-        _email: Option<&str>,
+        _contact: crm_core::service::NewContact<'_>,
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         panic!("unexpected create_contact call")
@@ -720,8 +718,7 @@ impl CrmService for FakeCrmService {
     async fn create_team_contact_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
-        _name: &str,
-        _email: Option<&str>,
+        _contact: crm_core::service::NewContact<'_>,
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         panic!("unexpected create_team_contact call")

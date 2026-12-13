@@ -24,6 +24,23 @@ pub(super) enum ManualContactCompany {
     BlockedDomain,
     /// The domain's company is hidden; a visible contact never goes under it.
     Hidden,
+    /// No company has the domain and the caller asked for none to be made.
+    Missing,
+}
+
+/// Whether filing a contact may create the company its domain lacks. A
+/// private person never does: a new Team company would show teammates their
+/// domain, so they stay unfiled.
+#[derive(Clone, Copy)]
+pub(super) enum MissingCompany {
+    Create,
+    Leave,
+}
+
+impl MissingCompany {
+    pub(super) fn for_private(private: bool) -> Self {
+        if private { Self::Leave } else { Self::Create }
+    }
 }
 
 impl CompaniesRepositoryImpl {
@@ -38,6 +55,7 @@ impl CompaniesRepositoryImpl {
         normalized_domain: &str,
         now: DateTime<Utc>,
         actor: Option<&str>,
+        missing: MissingCompany,
     ) -> Result<ManualContactCompany, CrmError> {
         // Reservation is checked before mail blocking: a blocked private domain
         // must not silently create a new Team person without its company.
@@ -88,6 +106,9 @@ impl CompaniesRepositoryImpl {
                     created: false,
                 }
             });
+        }
+        if let MissingCompany::Leave = missing {
+            return Ok(ManualContactCompany::Missing);
         }
         let (id, created) = Self::insert_company(
             tx,
@@ -232,35 +253,40 @@ impl CompaniesRepositoryImpl {
             return Err(CrmError::CrmDisabledForTeam);
         }
 
-        let (company_id, company_created) =
-            match Self::company_for_manual_contact(&mut tx, team_id, company_domain, now, owner)
-                .await
-            {
-                // Returning drops the transaction and the company it inserted.
-                Ok(ManualContactCompany::Company { created: true, .. }) if owner.is_some() => {
-                    return Ok(ContactFiling::PrivateWithoutCompany);
-                }
-                Ok(ManualContactCompany::Company { id, created }) => (id, created),
-                Ok(ManualContactCompany::BlockedDomain) => {
-                    return Ok(ContactFiling::BlockedDomain);
-                }
-                Ok(ManualContactCompany::Hidden) | Err(CrmError::CompanyHidden) => {
-                    return Ok(ContactFiling::HiddenCompany);
-                }
-                Err(CrmError::CompanyDomainTaken(None)) => {
-                    // Filing never joins a teammate's private company, and a
-                    // Team person never joins a private one; the permanent
-                    // refusal counts as skipped rather than retryable `failed`.
-                    return Ok(
-                        if Self::domain_blocked(&mut tx, team_id, company_domain).await? {
-                            ContactFiling::BlockedDomain
-                        } else {
-                            ContactFiling::HiddenCompany
-                        },
-                    );
-                }
-                Err(error) => return Err(error),
-            };
+        let (company_id, company_created) = match Self::company_for_manual_contact(
+            &mut tx,
+            team_id,
+            company_domain,
+            now,
+            owner,
+            MissingCompany::for_private(owner.is_some()),
+        )
+        .await
+        {
+            Ok(ManualContactCompany::Missing) => {
+                return Ok(ContactFiling::PrivateWithoutCompany);
+            }
+            Ok(ManualContactCompany::Company { id, created }) => (id, created),
+            Ok(ManualContactCompany::BlockedDomain) => {
+                return Ok(ContactFiling::BlockedDomain);
+            }
+            Ok(ManualContactCompany::Hidden) | Err(CrmError::CompanyHidden) => {
+                return Ok(ContactFiling::HiddenCompany);
+            }
+            Err(CrmError::CompanyDomainTaken(None)) => {
+                // Filing never joins a teammate's private company, and a
+                // Team person never joins a private one; the permanent
+                // refusal counts as skipped rather than retryable `failed`.
+                return Ok(
+                    if Self::domain_blocked(&mut tx, team_id, company_domain).await? {
+                        ContactFiling::BlockedDomain
+                    } else {
+                        ContactFiling::HiddenCompany
+                    },
+                );
+            }
+            Err(error) => return Err(error),
+        };
 
         let manual = sqlx::query_scalar!(
             r#"

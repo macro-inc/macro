@@ -114,6 +114,37 @@ it('reports a created company and contact with their ids', async () => {
   ]);
 });
 
+it('names who sees a new record only when it is kept to its creator', async () => {
+  creates.company.mockResolvedValue(confirmed('company-1'));
+  creates.contact.mockResolvedValue(confirmed('contact-1'));
+  const mutations = mount();
+
+  await mutations.company.mutateAsync({ name: 'Acme', visibility: 'team' });
+  await mutations.company.mutateAsync({ name: 'Acme', visibility: 'private' });
+  await mutations.contact.mutateAsync({ name: 'Ada', phones: [] });
+  await mutations.contact.mutateAsync({
+    name: 'Ada',
+    visibility: 'private',
+    role: 'Owner',
+    phones: ['+12025550143'],
+  });
+
+  // An older server refuses fields it doesn't know, so a Team record names none.
+  expect(creates.company.mock.calls.map(([input]) => input)).toEqual([
+    { name: 'Acme' },
+    { name: 'Acme', visibility: 'PRIVATE' },
+  ]);
+  expect(creates.contact.mock.calls.map(([input]) => input)).toEqual([
+    { name: 'Ada' },
+    {
+      name: 'Ada',
+      visibility: 'PRIVATE',
+      role: 'Owner',
+      phones: ['+12025550143'],
+    },
+  ]);
+});
+
 /** A registered list's input. */
 const list = (filters: object) => ({ initial: { filters } });
 const EXCLUDED = { literal: { id: '00000000-0000-0000-0000-000000000000' } };

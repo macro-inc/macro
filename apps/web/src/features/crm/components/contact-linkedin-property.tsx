@@ -7,7 +7,7 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { propertyPillClasses } from '@property/extractors/property-pill-classes';
 import { useSearchInputFocus } from '@property/utils';
-import { Button, badgeTriggerClasses, cn, Input, TruncatedText } from '@ui';
+import { Button, badgeTriggerClasses, cn, TruncatedText } from '@ui';
 import {
   createMemo,
   createSignal,
@@ -15,12 +15,9 @@ import {
   type JSX,
   Show,
 } from 'solid-js';
-import {
-  LINKEDIN_URL_MAX_CHARS,
-  linkedinLinkLabel,
-  linkedinProfileUrl,
-} from '../core/contact';
+import { linkedinLinkLabel, linkedinProfileUrl } from '../core/contact';
 import { ValueEditor } from './contact-email-property';
+import { LinkedinUrlInput } from './contact-field-inputs';
 import { contactPropertyTouchTarget } from './contact-property-styles';
 import { CARET_KEYS } from './record-value-editor';
 import { openExternalLink } from './record-value-row';
@@ -63,8 +60,6 @@ export function ContactLinkedinChip(props: { url: string }) {
     </ProfileLink>
   );
 }
-
-const NOT_IN_A_LINK = /[\s\u0085\u200B-\u200D\u2060]+/g;
 
 function LinkedinEditor(props: {
   url: string | null;
@@ -111,37 +106,17 @@ function LinkedinEditor(props: {
       }}
     >
       <div class="flex min-w-0 items-center gap-2">
-        <Input
+        <LinkedinUrlInput
           ref={setInput}
-          type="text"
-          inputMode="url"
           size="sm"
           required
           aria-label={t('crm.linkedin')}
           aria-invalid={invalid()}
           aria-describedby={error() ? errorId : undefined}
-          placeholder={t('crm.linkedinPlaceholder')}
-          maxLength={LINKEDIN_URL_MAX_CHARS}
           value={draft()}
           readOnly={props.request.saving()}
-          autocomplete="off"
-          autocapitalize="off"
-          spellcheck={false}
-          data-1p-ignore
           class="min-w-0 flex-1"
-          onInput={(event) => {
-            const target = event.currentTarget;
-            const raw = target.value;
-            // A link has no spaces or invisible characters: drop them as they
-            // are typed or pasted.
-            const next = raw.replace(NOT_IN_A_LINK, '');
-            if (next !== raw) {
-              const caret = raw
-                .slice(0, target.selectionStart ?? raw.length)
-                .replace(NOT_IN_A_LINK, '').length;
-              target.value = next;
-              target.setSelectionRange(caret, caret);
-            }
+          onValueChange={(next) => {
             setDraft(next);
             props.request.clearError();
           }}

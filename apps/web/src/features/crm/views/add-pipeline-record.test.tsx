@@ -328,7 +328,7 @@ describe('AddPipelineRecordDialog', () => {
       screen.getByRole('button', { name: 'Choose a company' })
     );
     await userEvent.type(
-      await screen.findByPlaceholderText('Search companies...'),
+      await screen.findByPlaceholderText('Search companies…'),
       'far'
     );
     await userEvent.click(

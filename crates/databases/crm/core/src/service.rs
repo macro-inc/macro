@@ -9,7 +9,7 @@ mod email_policy_preview;
 mod email_policy_work;
 mod email_privacy;
 mod record_visibility;
-pub use create_as::ImportContactParent;
+pub use create_as::{ImportContactParent, NewCompany, NewContact};
 
 use crate::contact_phones::{MAX_CONTACT_PHONES, PhoneSource, parse_contact_phones_with_limit};
 use crate::{
@@ -27,6 +27,7 @@ use crate::{
         CrmTeamSettings, CrmTeamSettingsPatch, DepopulateContactOutcome, SharedAddressContact,
     },
     record_changes::ChangedRecord,
+    record_visibility::RecordVisibility,
 };
 use chrono::{DateTime, TimeDelta, Utc};
 use entity_access_core::models::{EditAccessLevel, MemberTeamRole, ViewAccessLevel};
@@ -295,21 +296,32 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     ///
     /// Domain enrichment runs only when a domain is supplied. The display name
     /// remains team-scoped. Neither path requires email contribution consent.
-    fn create_company(
+    fn create_company<'a>(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        name: &str,
-        domain: Option<&str>,
+        name: &'a str,
+        domain: Option<&'a str>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send {
-        self.create_company_with_request_id(access, name, domain, None)
+        self.create_company_with_request_id(
+            access,
+            NewCompany {
+                name,
+                domain,
+                visibility: RecordVisibility::Team,
+            },
+            None,
+        )
     }
 
     /// Create a company, reusing the recorded ID on replay of the same request.
+    /// A [`RecordVisibility::Private`] company is kept to its creator under the
+    /// rules of making a record private: only the person's own session, with
+    /// private records on for them, may ask
+    /// ([`crate::record_visibility::authoring_actor`]).
     fn create_company_with_request_id(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        name: &str,
-        domain: Option<&str>,
+        company: NewCompany<'_>,
         request_id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
@@ -320,21 +332,24 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     /// The contact inherits company visibility; email consent is not required.
     /// A duplicate email in the same company returns
     /// [`CrmError::ContactAlreadyExistsForCompany`].
-    fn create_contact(
+    fn create_contact<'a>(
         &self,
         access: &CrmCompanyReceipt<ViewAccessLevel>,
-        name: &str,
-        email: Option<&str>,
+        name: &'a str,
+        email: Option<&'a str>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.create_contact_with_request_id(access, name, email, None)
+        self.create_contact_with_request_id(access, NewContact::team(name, email), None)
     }
 
-    /// Create a company contact, reusing the recorded ID on replay of the same request.
+    /// Create a company contact, reusing the recorded ID on replay of the same
+    /// request, with its role, LinkedIn profile and numbers checked as their
+    /// own edits check them (numbers only while phone writes are on). Kept to
+    /// its creator as [`Self::create_company_with_request_id`] keeps a
+    /// company; a person at a private company is private through it.
     fn create_contact_with_request_id(
         &self,
         access: &CrmCompanyReceipt<ViewAccessLevel>,
-        name: &str,
-        email: Option<&str>,
+        contact: NewContact<'_>,
         request_id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
@@ -680,21 +695,22 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     /// or generic provider address, or none, leaves it without a company
     /// ([`CompaniesRepository::create_contact_for_team`]). Validates like
     /// [`CrmService::create_contact`]. Any team member may create one.
-    fn create_team_contact(
+    fn create_team_contact<'a>(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        name: &str,
-        email: Option<&str>,
+        name: &'a str,
+        email: Option<&'a str>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.create_team_contact_with_request_id(access, name, email, None)
+        self.create_team_contact_with_request_id(access, NewContact::team(name, email), None)
     }
 
-    /// Create a team contact, reusing the recorded ID on replay of the same request.
+    /// Create a team contact, reusing the recorded ID on replay of the same
+    /// request, with [`Self::create_contact_with_request_id`]'s fields and
+    /// visibility.
     fn create_team_contact_with_request_id(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        name: &str,
-        email: Option<&str>,
+        contact: NewContact<'_>,
         request_id: Option<uuid::Uuid>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
@@ -1514,36 +1530,32 @@ where
             .await
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), visibility = ?company.visibility), err)]
     async fn create_company_with_request_id(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        name: &str,
-        domain: Option<&str>,
+        company: NewCompany<'_>,
         request_id: Option<uuid::Uuid>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         self.create_company_as(
             access,
-            name,
-            domain,
+            company,
             manual_create_id(access.team_id(), "company", request_id),
             None,
         )
         .await
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), visibility = ?contact.visibility, phones = contact.phones.len()), err)]
     async fn create_contact_with_request_id(
         &self,
         access: &CrmCompanyReceipt<ViewAccessLevel>,
-        name: &str,
-        email: Option<&str>,
+        contact: NewContact<'_>,
         request_id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         self.create_company_contact_as(
             access,
-            name,
-            email,
+            contact,
             manual_create_id(access.team_id(), "contact", request_id),
             None,
         )
@@ -2399,18 +2411,16 @@ where
             .await
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), visibility = ?contact.visibility, phones = contact.phones.len()), err)]
     async fn create_team_contact_with_request_id(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        name: &str,
-        email: Option<&str>,
+        contact: NewContact<'_>,
         request_id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         self.create_team_contact_as(
             access,
-            name,
-            email,
+            contact,
             manual_create_id(access.team_id(), "contact", request_id),
             None,
         )
@@ -2712,8 +2722,7 @@ impl CrmService for NoOpCrmService {
     async fn create_company_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
-        _name: &str,
-        _domain: Option<&str>,
+        _company: NewCompany<'_>,
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!("NoOpCrmService.create_company")
@@ -2722,8 +2731,7 @@ impl CrmService for NoOpCrmService {
     async fn create_contact_with_request_id(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,
-        _name: &str,
-        _email: Option<&str>,
+        _contact: NewContact<'_>,
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!("NoOpCrmService.create_contact")
@@ -2972,8 +2980,7 @@ impl CrmService for NoOpCrmService {
     async fn create_team_contact_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
-        _name: &str,
-        _email: Option<&str>,
+        _contact: NewContact<'_>,
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!("NoOpCrmService.create_team_contact")

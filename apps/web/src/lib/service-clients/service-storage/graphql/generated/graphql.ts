@@ -315,6 +315,8 @@ export type CreateCrmCompanyInput = {
   name: string;
   /** Client-generated request ID, retained across retries of this write. */
   requestId: string | number;
+  /** Who sees the company; Team when omitted. */
+  visibility?: CrmRecordVisibility;
 };
 
 /** Manual contact creation request. */
@@ -323,10 +325,21 @@ export type CreateCrmContactInput = {
   companyId?: string | number | null | undefined;
   /** Optional contact email address. */
   email?: string | null | undefined;
+  /** Optional LinkedIn profile URL. */
+  linkedinUrl?: string | null | undefined;
   /** Display name of the contact. */
   name: string;
+  /** Phone numbers with their country codes, such as +14155550123. */
+  phones?: Array<string>;
   /** Client-generated request ID, retained across retries of this write. */
   requestId: string | number;
+  /** Optional role at their company. */
+  role?: string | null | undefined;
+  /**
+   * Who sees the contact; Team when omitted. A contact at a private company
+   * is private through it.
+   */
+  visibility?: CrmRecordVisibility;
 };
 
 /** Create an initiative owned by the authenticated viewer. */
@@ -474,6 +487,16 @@ export type CrmPipelineImportRowInput = {
   /** Client-minted row UUID, retained on delivery retries. */
   id: string | number;
 };
+
+/** Who sees a CRM record. */
+export type CrmRecordVisibility =
+  /**
+   * Only its creator. Asked only from the person's own session, with
+   * private records on for them.
+   */
+  | 'PRIVATE'
+  /** Every teammate with CRM access. */
+  | 'TEAM';
 
 /** A record to delete into, or restore from, the CRM Trash. */
 export type CrmTrashRecordInput = {

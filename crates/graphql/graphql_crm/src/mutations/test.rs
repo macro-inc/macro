@@ -195,3 +195,40 @@ async fn only_the_persons_own_session_may_delete_records() {
         person.errors
     );
 }
+
+fn create_record(field: &str, visibility: &str) -> Request {
+    let viewer = MacroUserIdStr::parse_from_str("macro|viewer@example.com")
+        .unwrap()
+        .into_owned();
+    Request::new(format!(
+        r#"mutation {{ {field}(input: {{
+            requestId: "{key}",
+            name: "Draft",
+            visibility: {visibility}
+        }}) {{ recordId }} }}"#,
+        key = Uuid::now_v7(),
+    ))
+    .data(viewer)
+}
+
+#[tokio::test]
+async fn only_the_persons_own_session_may_create_a_record_kept_to_them() {
+    let schema = Schema::build(
+        QueryRoot,
+        CrmMutationRoot::<TestSoupEdges>::default(),
+        EmptySubscription,
+    )
+    .finish();
+    let refused = Some(Value::from("PRIVATE_RECORDS_UNAVAILABLE"));
+    for field in ["createCrmCompany", "createCrmContact"] {
+        let program = schema.execute(create_record(field, "PRIVATE")).await;
+        assert_eq!(error_code(&program), refused, "{:?}", program.errors);
+        for request in [
+            create_record(field, "PRIVATE").data(PersonSession),
+            create_record(field, "TEAM"),
+        ] {
+            let allowed = schema.execute(request).await;
+            assert_ne!(error_code(&allowed), refused, "{:?}", allowed.errors);
+        }
+    }
+}

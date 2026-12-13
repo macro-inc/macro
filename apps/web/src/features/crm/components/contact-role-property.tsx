@@ -5,14 +5,11 @@ import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { useSearchInputFocus } from '@property/utils';
-import { Button, badgeTriggerClasses, Input, TruncatedText } from '@ui';
+import { Button, badgeTriggerClasses, TruncatedText } from '@ui';
 import { createSignal, createUniqueId, Show } from 'solid-js';
-import {
-  CONTACT_ROLE_MAX_CHARS,
-  contactRoleText,
-  pasteWithinLimit,
-} from '../core/contact';
+import { CONTACT_ROLE_MAX_CHARS, contactRoleText } from '../core/contact';
 import { ValueEditor } from './contact-email-property';
+import { RoleInput } from './contact-field-inputs';
 import { createValueChange, type ValueChange } from './value-change';
 
 /**
@@ -70,41 +67,17 @@ function RoleEditor(props: {
       }}
     >
       <div class="flex min-w-0 items-center gap-2">
-        <Input
+        <RoleInput
           ref={setInput}
-          type="text"
           size="sm"
           aria-required="true"
           aria-label={t('crm.role')}
           aria-invalid={blank() || props.request.invalid()}
           aria-describedby={error() || notice() ? messageId : undefined}
-          placeholder={t('crm.rolePlaceholder')}
-          maxLength={CONTACT_ROLE_MAX_CHARS}
           value={draft()}
           readOnly={props.request.saving()}
-          autocomplete="off"
-          data-1p-ignore
           class="min-w-0 flex-1"
-          onInput={(event) => change(event.currentTarget.value, false)}
-          onPaste={(event) => {
-            const field = event.currentTarget;
-            const pasted = event.clipboardData?.getData('text/plain');
-            if (pasted === undefined || field.readOnly) return;
-            const next = pasteWithinLimit(
-              field.value,
-              {
-                start: field.selectionStart ?? field.value.length,
-                end: field.selectionEnd ?? field.value.length,
-              },
-              pasted,
-              CONTACT_ROLE_MAX_CHARS
-            );
-            if (!next.cut) return;
-            event.preventDefault();
-            field.value = next.value;
-            field.setSelectionRange(next.caret, next.caret);
-            change(next.value, true);
-          }}
+          onValueChange={change}
         />
         <Button
           variant="secondary"

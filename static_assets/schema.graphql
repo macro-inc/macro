@@ -1085,6 +1085,10 @@ input CreateCrmCompanyInput {
 	Optional company's website domain.
 	"""
 	domain: String
+	"""
+	Who sees the company; Team when omitted.
+	"""
+	visibility: CrmRecordVisibility! = TEAM
 }
 
 """
@@ -1107,6 +1111,23 @@ input CreateCrmContactInput {
 	Existing parent company. When omitted, the team may file the contact by email domain.
 	"""
 	companyId: ID
+	"""
+	Who sees the contact; Team when omitted. A contact at a private company
+	is private through it.
+	"""
+	visibility: CrmRecordVisibility! = TEAM
+	"""
+	Optional role at their company.
+	"""
+	role: String
+	"""
+	Optional LinkedIn profile URL.
+	"""
+	linkedinUrl: String
+	"""
+	Phone numbers with their country codes, such as +14155550123.
+	"""
+	phones: [String!]! = []
 }
 
 """
@@ -1552,6 +1573,21 @@ type CrmRecordDeletionPayload {
 	Tombstones for every deleted record.
 	"""
 	result: GraphqlEntityMutationResult!
+}
+
+"""
+Who sees a CRM record.
+"""
+enum CrmRecordVisibility {
+	"""
+	Every teammate with CRM access.
+	"""
+	TEAM
+	"""
+	Only its creator. Asked only from the person's own session, with
+	private records on for them.
+	"""
+	PRIVATE
 }
 
 """

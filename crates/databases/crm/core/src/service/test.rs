@@ -30,6 +30,8 @@ struct StubRepo {
     association_calls: Arc<Mutex<Vec<Option<(uuid::Uuid, bool)>>>>,
     association: Option<crate::association::CrmRecordAssociation>,
     created_contact_emails: Arc<Mutex<Vec<String>>>,
+    /// What each manual create asked storage for.
+    creates: Arc<Mutex<Vec<StoredCreate>>>,
     contact_detail_calls: Arc<Mutex<Vec<(uuid::Uuid, uuid::Uuid, bool)>>>,
     linkedin_writes: Arc<Mutex<Vec<Option<String>>>>,
     role_writes: Arc<Mutex<Vec<Option<String>>>>,
@@ -54,6 +56,40 @@ struct StubRepo {
     /// Contact updates change the person's visibility, so the store refuses
     /// them without the authority to.
     contact_updates_change_visibility: bool,
+}
+
+/// A manual create as storage received it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct StoredCreate {
+    private: bool,
+    role: Option<String>,
+    linkedin_url: Option<String>,
+    phones: Vec<String>,
+}
+
+impl StoredCreate {
+    fn of(options: &crate::companies_repo::ManualCreateOptions<'_>) -> Self {
+        Self {
+            private: options.private,
+            role: options.contact.role.clone(),
+            linkedin_url: options.contact.linkedin_url.clone(),
+            phones: options
+                .contact
+                .phones
+                .iter()
+                .map(ToString::to_string)
+                .collect(),
+        }
+    }
+
+    fn team() -> Self {
+        Self {
+            private: false,
+            role: None,
+            linkedin_url: None,
+            phones: vec![],
+        }
+    }
 }
 
 /// What reached the record-change port, and archive writes, in order.
@@ -302,9 +338,13 @@ impl CompaniesRepository for StubRepo {
         _domain: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
-        _options: crate::companies_repo::ManualCreateOptions<'_>,
+        options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
-        unimplemented!()
+        self.creates
+            .lock()
+            .unwrap()
+            .push(StoredCreate::of(&options));
+        Err(CrmError::CompanyNotFoundForTeam)
     }
 
     async fn create_contact_for_company_with_id(
@@ -313,12 +353,16 @@ impl CompaniesRepository for StubRepo {
         email: Option<&str>,
         _name: &str,
         _now: DateTime<Utc>,
-        _options: crate::companies_repo::ManualCreateOptions<'_>,
+        options: crate::companies_repo::ManualCreateOptions<'_>,
     ) -> Result<CrmContact, CrmError> {
         self.created_contact_emails
             .lock()
             .unwrap()
             .push(format!("{email:?}"));
+        self.creates
+            .lock()
+            .unwrap()
+            .push(StoredCreate::of(&options));
         Err(CrmError::CompanyNotFoundForTeam)
     }
 
@@ -2973,4 +3017,204 @@ async fn a_move_that_changes_visibility_asks_for_a_retry_when_the_rollout_cant_b
             [false, false]
         );
     }
+}
+
+fn new_company(visibility: crate::record_visibility::RecordVisibility) -> NewCompany<'static> {
+    NewCompany {
+        name: "Acme",
+        domain: None,
+        visibility,
+    }
+}
+
+fn person_company_receipt(team_id: uuid::Uuid) -> CrmCompanyReceipt<ViewAccessLevel> {
+    let company_id = uuid::Uuid::now_v7();
+    CrmCompanyReceipt::new(
+        EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_authenticated_user(
+            session("macro|user@example.com"),
+            &company_id.to_string(),
+            EntityType::CrmCompany,
+        ),
+        team_id,
+        TeamRole::Member,
+    )
+}
+
+#[tokio::test]
+async fn only_a_persons_own_session_with_private_records_on_creates_a_record_kept_to_them() {
+    use crate::record_visibility::RecordVisibility::{Private, Team};
+    let team_id = uuid::Uuid::now_v7();
+    let person = person_company_receipt(team_id);
+    let agent = CrmCompanyReceipt::new(
+        EntityAccessReceipt::<ViewAccessLevel>::dangerously_assert_bot(
+            BotId::new_from_uuid(uuid::Uuid::from_u128(123)).into_storage_id(),
+            BotReceiptScope::User {
+                acting_user: session("macro|user@example.com"),
+            },
+            &uuid::Uuid::now_v7().to_string(),
+            EntityType::CrmCompany,
+        ),
+        team_id,
+        TeamRole::Member,
+    );
+    let off = service();
+    let unknown = service().with_private_records_gate(Arc::new(PrivateRecordsUnknown));
+    let on = service().with_private_records_gate(Arc::new(PrivateRecordsOn));
+    for (svc, access, expected) in [
+        (&off, &person, CrmError::PrivateRecordsUnavailable),
+        (
+            &unknown,
+            &person,
+            CrmError::PrivateRecordsAvailabilityUnknown,
+        ),
+        (&on, &agent, CrmError::AccessDenied),
+    ] {
+        let refused = svc
+            .create_contact_with_request_id(
+                access,
+                NewContact {
+                    visibility: Private,
+                    ..NewContact::team("Jane", None)
+                },
+                None,
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(refused.to_string(), expected.to_string());
+        assert!(svc.companies_repository.creates.lock().unwrap().is_empty());
+    }
+    let by_program = agent_attribution::context::as_program(on.create_contact_with_request_id(
+        &person,
+        NewContact {
+            visibility: Private,
+            ..NewContact::team("Jane", None)
+        },
+        None,
+    ))
+    .await;
+    assert!(
+        matches!(by_program, Err(CrmError::PrivateRecordsUnavailable)),
+        "{by_program:?}"
+    );
+    assert!(on.companies_repository.creates.lock().unwrap().is_empty());
+
+    let _ = on
+        .create_contact_with_request_id(
+            &person,
+            NewContact {
+                visibility: Private,
+                ..NewContact::team("Jane", None)
+            },
+            None,
+        )
+        .await;
+    let _ = off
+        .create_contact_with_request_id(&person, NewContact::team("Jane", None), None)
+        .await;
+    assert_eq!(
+        *on.companies_repository.creates.lock().unwrap(),
+        [StoredCreate {
+            private: true,
+            ..StoredCreate::team()
+        }]
+    );
+    assert_eq!(
+        *off.companies_repository.creates.lock().unwrap(),
+        [StoredCreate::team()]
+    );
+
+    let member = receipt_with_role(TeamRole::Member);
+    let refused = off
+        .create_company_with_request_id(&member, new_company(Private), None)
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, CrmError::PrivateRecordsUnavailable));
+    let _ = on
+        .create_company_with_request_id(&member, new_company(Private), None)
+        .await;
+    let _ = off
+        .create_company_with_request_id(&member, new_company(Team), None)
+        .await;
+    assert_eq!(
+        on.companies_repository.creates.lock().unwrap().last(),
+        Some(&StoredCreate {
+            private: true,
+            ..StoredCreate::team()
+        })
+    );
+    assert_eq!(
+        off.companies_repository.creates.lock().unwrap().as_slice(),
+        [StoredCreate::team(), StoredCreate::team()]
+    );
+}
+
+#[tokio::test]
+async fn a_new_persons_role_linkedin_and_numbers_are_checked_as_their_own_edits_are() {
+    let access = person_company_receipt(uuid::Uuid::now_v7());
+    let rollout = crate::contact_phones::ContactPhonesRollout::default();
+    let svc = service().with_phone_rollout(Arc::new(rollout.clone()));
+    let phones = ["+1 202 555 0143".to_owned(), "+12025550143".to_owned()];
+    let detailed = NewContact {
+        role: Some("  Head   of\nSales "),
+        linkedin_url: Some("linkedin.com/in/jane-roe/"),
+        phones: &phones,
+        ..NewContact::team("Jane", None)
+    };
+
+    let refused = svc
+        .create_contact_with_request_id(&access, detailed, None)
+        .await
+        .unwrap_err();
+    assert!(matches!(refused, CrmError::ContactPhonesUnavailable));
+    rollout.set(true);
+    let _ = svc
+        .create_contact_with_request_id(&access, detailed, None)
+        .await;
+    let _ = svc
+        .create_contact_with_request_id(
+            &access,
+            NewContact {
+                role: Some("   "),
+                linkedin_url: Some(""),
+                ..NewContact::team("Jane", None)
+            },
+            None,
+        )
+        .await;
+    assert_eq!(
+        *svc.companies_repository.creates.lock().unwrap(),
+        [
+            StoredCreate {
+                role: Some("Head of Sales".into()),
+                linkedin_url: Some("https://www.linkedin.com/in/jane-roe".into()),
+                phones: vec!["+12025550143".into()],
+                ..StoredCreate::team()
+            },
+            StoredCreate::team(),
+        ]
+    );
+
+    let long_role = "x".repeat(101);
+    let invalid_phones = ["+1 202 555".to_owned()];
+    for invalid in [
+        NewContact {
+            role: Some(&long_role),
+            ..NewContact::team("Jane", None)
+        },
+        NewContact {
+            linkedin_url: Some("example.com/in/jane"),
+            ..NewContact::team("Jane", None)
+        },
+        NewContact {
+            phones: &invalid_phones,
+            ..NewContact::team("Jane", None)
+        },
+    ] {
+        let refused = svc
+            .create_contact_with_request_id(&access, invalid, None)
+            .await
+            .unwrap_err();
+        assert!(matches!(refused, CrmError::InvalidRequest(_)), "{refused}");
+    }
+    assert_eq!(svc.companies_repository.creates.lock().unwrap().len(), 2);
 }

@@ -12,6 +12,7 @@ import {
   inputFiltered,
   pasteNormalized,
 } from '../components/record-value-editor';
+import { useCrmContext } from '../context/crm-context';
 import {
   CompanyDomainTakenError,
   companyDomainOf,
@@ -19,10 +20,14 @@ import {
   companyDomainTyped,
   MAX_COMPANY_DOMAIN_LENGTH,
 } from '../core/company';
-import { COMPANY_DOMAIN_HINT } from '../core/pipeline-record';
+import type { RecordPrivacy } from '../core/record-privacy';
+import { CreateVisibilityMenu } from './create-visibility-menu';
+import { recordCreationRefusal } from './record-creation-refusal';
 import { useCreateCompanyMutation } from './use-crm';
 
 export function companyCreationError(cause: unknown): string {
+  const refusal = recordCreationRefusal(cause);
+  if (refusal) return refusal;
   if (cause instanceof CompanyDomainTakenError) {
     return cause.holder
       ? t('crm.companyDomainTaken', { company: cause.holder })
@@ -30,7 +35,7 @@ export function companyCreationError(cause: unknown): string {
   }
   if (cause instanceof ThrownResultError) {
     if (cause.errors.some((e) => e.code === 'CONFLICT')) {
-      return 'A company with this domain already exists.';
+      return t('crm.companyExists');
     }
     // Create refuses only the domain as a bad request: not a bare domain, or
     // a personal email provider's.
@@ -42,10 +47,10 @@ export function companyCreationError(cause: unknown): string {
       return t('crm.companyDomainInvalid');
     }
     if (cause.errors.some((e) => e.code === 'FORBIDDEN')) {
-      return "CRM isn't enabled for your team.";
+      return t('crm.crmNotEnabled');
     }
   }
-  return 'Failed to create company. Try again.';
+  return t('crm.companyCreateFailed');
 }
 
 export function CreateCompanyModal(props: {
@@ -55,9 +60,15 @@ export function CreateCompanyModal(props: {
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   const createCompanyMutation = useCreateCompanyMutation();
+  const privateRecords = useCrmContext().privateRecordsEnabled();
   const [name, setName] = createSignal('');
   const [domain, setDomain] = createSignal('');
-  const [error, setError] = createSignal<string>();
+  const [visibility, setVisibility] = createSignal<RecordPrivacy>('team');
+  // A missing name is marked on the field; a refused create keeps its cause,
+  // worded where it shows.
+  const [error, setError] = createSignal<
+    { nameMissing: true } | { refused: unknown }
+  >();
   const [domainTried, setDomainTried] = createSignal(false);
   const messageId = createUniqueId();
   const companyName = createMemo(() => name().trim());
@@ -66,8 +77,19 @@ export function CreateCompanyModal(props: {
   const domainHint = () => {
     const problem = domainProblem();
     return problem === 'invalid' || (problem && domainTried())
-      ? COMPANY_DOMAIN_HINT
+      ? t('crm.companyDomainHint')
       : undefined;
+  };
+  const nameMissing = () => {
+    const current = error();
+    return !!current && 'nameMissing' in current;
+  };
+  const errorMessage = () => {
+    const current = error();
+    if (!current) return undefined;
+    return 'refused' in current
+      ? companyCreationError(current.refused)
+      : t('crm.companyNameRequired');
   };
   const canSubmit = createMemo(
     () =>
@@ -79,6 +101,7 @@ export function CreateCompanyModal(props: {
   function reset() {
     setName('');
     setDomain('');
+    setVisibility('team');
     setError(undefined);
     setDomainTried(false);
   }
@@ -96,7 +119,7 @@ export function CreateCompanyModal(props: {
   async function submit() {
     if (createCompanyMutation.isPending) return;
     if (!companyName()) {
-      setError('Enter a company name');
+      setError({ nameMissing: true });
       return;
     }
     if (domainProblem()) {
@@ -109,13 +132,14 @@ export function CreateCompanyModal(props: {
       const { id } = await createCompanyMutation.mutateAsync({
         name: companyName(),
         domain: companyDomain(),
+        visibility: privateRecords() ? visibility() : 'team',
       });
       resetAndClose();
       if (id) props.onCreated(id);
-      else toast.success('Company queued for creation');
+      else toast.success(t('crm.companyQueued'));
     } catch (cause) {
       console.error('Failed to create company', cause);
-      setError(companyCreationError(cause));
+      setError({ refused: cause });
     }
   }
 
@@ -129,7 +153,7 @@ export function CreateCompanyModal(props: {
         <Panel.Body>
           <form
             class="h-full min-h-0"
-            aria-label="New company"
+            aria-label={t('crm.newCompany')}
             onSubmit={(event) => {
               event.preventDefault();
               fireAndForget(submit(), 'crm');
@@ -149,15 +173,17 @@ export function CreateCompanyModal(props: {
             {/* In the dialog's depth-0 Panel: nested layers measure from a split's depth. */}
             <EntityComposer.Root depth={1}>
               <EntityComposer.Header>
-                <Dialog.Title class="sr-only">New company</Dialog.Title>
+                <Dialog.Title class="sr-only">
+                  {t('crm.newCompany')}
+                </Dialog.Title>
                 <EntityComposer.Title class="mb-0 min-w-0 flex-1 self-center">
                   <input
                     autofocus
-                    aria-label="Company name"
-                    placeholder="Company name"
+                    aria-label={t('crm.companyName')}
+                    placeholder={t('crm.companyName')}
                     autocomplete="off"
                     data-1p-ignore
-                    aria-invalid={error() === 'Enter a company name'}
+                    aria-invalid={nameMissing()}
                     class="ph-no-capture w-full min-w-0 text-xl/7 font-medium outline-none bg-transparent placeholder:text-ink-placeholder"
                     value={name()}
                     disabled={createCompanyMutation.isPending}
@@ -170,7 +196,7 @@ export function CreateCompanyModal(props: {
                 <Button
                   variant="ghost"
                   tabIndex={-1}
-                  aria-label="Close"
+                  aria-label={t('common.close')}
                   size="icon-md"
                   disabled={createCompanyMutation.isPending}
                   onClick={close}
@@ -185,8 +211,8 @@ export function CreateCompanyModal(props: {
                     class="size-4 shrink-0 text-ink-muted"
                   />
                   <input
-                    aria-label="Domain"
-                    placeholder="Domain (optional), like acme.com"
+                    aria-label={t('crm.domain')}
+                    placeholder={t('crm.companyDomainOptional')}
                     autocomplete="off"
                     spellcheck={false}
                     data-1p-ignore
@@ -222,8 +248,21 @@ export function CreateCompanyModal(props: {
                     }}
                   />
                 </label>
+                <Show when={privateRecords()}>
+                  <EntityComposer.Properties class="px-2">
+                    <CreateVisibilityMenu
+                      value={visibility()}
+                      inherited={false}
+                      disabled={createCompanyMutation.isPending}
+                      onChange={(next) => {
+                        setVisibility(next);
+                        setError(undefined);
+                      }}
+                    />
+                  </EntityComposer.Properties>
+                </Show>
               </EntityComposer.Main>
-              <Show when={error() ?? domainHint()}>
+              <Show when={errorMessage() ?? domainHint()}>
                 {(message) => (
                   <p
                     id={messageId}
@@ -239,8 +278,8 @@ export function CreateCompanyModal(props: {
                   <EnvelopeIcon class="size-4 shrink-0" />
                   <span class="truncate">
                     {companyDomain()
-                      ? 'Emails from this domain link to the company'
-                      : 'Add contacts to the company by email'}
+                      ? t('crm.companyDomainLinksEmail')
+                      : t('crm.companyAddContactsByEmail')}
                   </span>
                 </span>
                 <EntityComposer.Submit
@@ -250,8 +289,8 @@ export function CreateCompanyModal(props: {
                   disabled={!canSubmit()}
                 >
                   {createCompanyMutation.isPending
-                    ? 'Creating…'
-                    : 'Create Company'}
+                    ? t('crm.creatingRecord')
+                    : t('crm.createCompany')}
                 </EntityComposer.Submit>
               </EntityComposer.Footer>
             </EntityComposer.Root>

@@ -259,8 +259,7 @@ impl CrmService for FakeCrm {
     async fn create_company_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
-        _name: &str,
-        _domain: Option<&str>,
+        _company: crm_core::service::NewCompany<'_>,
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!("FakeCrm.create_company")
@@ -269,8 +268,7 @@ impl CrmService for FakeCrm {
     async fn create_contact_with_request_id(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,
-        _name: &str,
-        _email: Option<&str>,
+        _contact: crm_core::service::NewContact<'_>,
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!("FakeCrm.create_contact")
@@ -526,8 +524,7 @@ impl CrmService for FakeCrm {
     async fn create_team_contact_with_request_id(
         &self,
         _access: &CrmTeamReceipt<MemberTeamRole>,
-        _name: &str,
-        _email: Option<&str>,
+        _contact: crm_core::service::NewContact<'_>,
         _id: Option<uuid::Uuid>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!("FakeCrm.create_team_contact")

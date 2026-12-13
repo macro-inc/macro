@@ -38,8 +38,10 @@ import type { CompanyImporter } from '../context/crm-sources';
 import {
   type CompanyDomainChange,
   CompanyDomainTakenError,
+  type NewCompany,
 } from '../core/company';
-import { contactCompanySummary } from '../core/contact';
+import { contactCompanySummary, type NewContact } from '../core/contact';
+import type { RecordPrivacy } from '../core/record-privacy';
 import { isCompanyContactsQuery } from './company-contacts';
 import { responseToEntity } from './company-entity';
 import {
@@ -161,6 +163,14 @@ async function namedDomainRefusal(
   });
 }
 
+/**
+ * Team is the server's default, so a Team record's request names no visibility
+ * and an older server, which doesn't know the field, still takes it.
+ */
+function createdVisibility(visibility: RecordPrivacy | undefined) {
+  return visibility === 'private' ? { visibility: 'PRIVATE' as const } : {};
+}
+
 /** Creates a company and hands its Soup effects to the GraphQL cache. */
 export function useCreateCompanyMutation(
   deps: CrmCreateDependencies,
@@ -170,12 +180,13 @@ export function useCreateCompanyMutation(
     () => ({
       networkMode: 'always',
       onMutate: () => captureQueryAuthorization(),
-      mutationFn: (input: { name: string; domain?: string }) =>
-        createGraphqlCrmCompany(input, allowQueue ? 'queue' : 'direct').catch(
-          async (error: unknown) => {
-            throw await namedDomainRefusal(deps.storage, input.domain, error);
-          }
-        ),
+      mutationFn: ({ visibility, ...input }: NewCompany) =>
+        createGraphqlCrmCompany(
+          { ...input, ...createdVisibility(visibility) },
+          allowQueue ? 'queue' : 'direct'
+        ).catch(async (error: unknown) => {
+          throw await namedDomainRefusal(deps.storage, input.domain, error);
+        }),
       onSuccess: (record, _variables, canCache) => {
         if (record.queued) return;
         analytics.track('crm_company_created', { companyId: record.id });
@@ -222,11 +233,15 @@ export function useCreateContactMutation(
     () => ({
       networkMode: 'always',
       onMutate: () => captureQueryAuthorization(),
-      mutationFn: (input: {
-        companyId?: string;
-        name: string;
-        email?: string;
-      }) => createGraphqlCrmContact(input, allowQueue ? 'queue' : 'direct'),
+      mutationFn: ({ visibility, phones, ...input }: NewContact) =>
+        createGraphqlCrmContact(
+          {
+            ...input,
+            ...createdVisibility(visibility),
+            ...(phones?.length ? { phones } : {}),
+          },
+          allowQueue ? 'queue' : 'direct'
+        ),
       onSuccess: (contact, { companyId }, canCache) => {
         if (contact.queued) return;
         analytics.track('crm_contact_created', {

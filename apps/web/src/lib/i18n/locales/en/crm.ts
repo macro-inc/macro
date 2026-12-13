@@ -279,6 +279,10 @@ export default {
   phoneInvalid: 'Enter a valid phone number.',
   phoneTooShort: 'This number is too short.',
   phoneChanged: 'This number changed. Close this editor and try again.',
+  phonesUnavailable:
+    'Phone numbers can’t be added yet. Remove the number, then try again.',
+  phonesUnchecked:
+    'Couldn’t check whether phone numbers can be added. Try again.',
   phoneCountry: 'Country code',
   phoneCountryValue: 'Country code: {{country}} ({{code}})',
   searchCountries: 'Search countries or codes',
@@ -290,6 +294,7 @@ export default {
   openLinkedin: 'Open LinkedIn',
   saveLinkedin: 'Save',
   linkedinPlaceholder: 'linkedin.com/in/name',
+  linkedinOptional: 'LinkedIn, like linkedin.com/in/name',
   linkedinInvalid:
     'Enter a LinkedIn profile link, such as linkedin.com/in/name.',
   role: 'Role',
@@ -298,6 +303,7 @@ export default {
   removeRole: 'Remove role',
   saveRole: 'Save',
   rolePlaceholder: 'Owner',
+  roleOptional: 'Role, like Owner',
   roleRequired: 'Enter a role.',
   roleAtLimit: {
     one: 'Up to {{count}} character.',
@@ -331,6 +337,49 @@ export default {
     'Mail and new contacts from this domain go to this company.',
   companyDomainRemoveHelp:
     'Contacts and email history stay. New mail from this domain is no longer filed under this company.',
+  // The New contact and New company dialogs.
+  newContact: 'New contact',
+  contactName: 'Contact name',
+  contactEmailOptional: 'Email, like jane@example.com',
+  contactNameRequired: 'Enter a name',
+  contactNameTooLong: {
+    one: 'Use a name of {{count}} character or fewer',
+    other: 'Use a name of {{count}} characters or fewer',
+  },
+  contactEmailInvalid:
+    'Enter an email like jane@example.com, or leave it empty',
+  createContact: 'Create Contact',
+  contactQueued: 'Contact queued for creation',
+  contactExists: 'A contact with this email already exists.',
+  contactCompanyArchived: 'Their company is archived.',
+  contactCompanyArchivedRestore: 'Their company is archived. Restore it first.',
+  contactCreateFailed: 'Failed to create contact. Try again.',
+  newCompany: 'New company',
+  companyName: 'Company name',
+  companyNameRequired: 'Enter a company name',
+  companyDomainOptional: 'Domain, like acme.com',
+  companyDomainHint: 'Enter a valid domain like acme.com',
+  companyDomainLinksEmail: 'Emails from this domain link to the company',
+  companyAddContactsByEmail: 'Add contacts to the company by email',
+  createCompany: 'Create Company',
+  companyQueued: 'Company queued for creation',
+  companyExists: 'A company with this domain already exists.',
+  companyCreateFailed: 'Failed to create company. Try again.',
+  creatingRecord: 'Creating…',
+  crmNotEnabled: 'CRM isn’t enabled for your team.',
+  checkDetails: 'Check the details, then try again.',
+  // A server older than the app refuses these while a deploy rolls out.
+  createJustMeUnsupported:
+    'Can’t create as Just me yet. Try again in a few minutes.',
+  createDetailsUnsupported:
+    'Role, phone and LinkedIn can’t be added here yet. Leave them empty, or try again in a few minutes.',
+  createJustMeAndDetailsUnsupported:
+    'Just me, role, phone and LinkedIn can’t be used here yet. Try again in a few minutes.',
+  createBusy: 'Another change is in progress. Try again.',
+  chooseCompany: 'Choose a company',
+  companySearchNoMatch: 'No companies match "{{query}}"',
+  noCompaniesYet: 'No companies yet',
+  companyValue: 'Company: {{name}}',
   companyDomainTaken: '{{company}} already has this domain.',
   companyDomainTakenHidden: 'A company you can’t see already has this domain.',
   companyDomainInvalid:

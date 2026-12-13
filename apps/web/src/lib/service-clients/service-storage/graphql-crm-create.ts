@@ -8,11 +8,11 @@ import {
   queuedMutationCommitOf,
 } from '@graphql-cache/exchange/optimistic';
 import type { TypedDocumentNode } from '@graphql-typed-document-node/core';
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 import { getActiveGraphqlSoupRevalidations } from '@queries/soup/graphql/active-queries';
 import { crmExternalWriteTypes } from '@queries/soup/graphql/external-write-scope';
 import type { CombinedError } from '@urql/core';
-import { crmCreateErrorCode } from './crm-errors';
+import { type CrmCreateExtras, crmCreateErrorCode } from './crm-errors';
 import {
   CreateCrmCompanyDocument,
   type CreateCrmCompanyInput,
@@ -42,7 +42,8 @@ type CrmCreateOutcome =
 
 function requireCreatedRecord(
   record: CreatedRecord | undefined,
-  error: CombinedError | undefined
+  error: CombinedError | undefined,
+  sent: CrmCreateExtras
 ): CreatedRecord {
   // Effects resolve after the write. Preserve the authoritative ID if its
   // Soup rows could not be hydrated.
@@ -57,13 +58,38 @@ function requireCreatedRecord(
     if (error.graphQLErrors.length === 0) throw error;
     throw new ThrownResultError(
       error.graphQLErrors.map((item) => ({
-        code: crmCreateErrorCode(item.extensions),
+        code: crmCreateErrorCode(item, sent),
         message: item.message,
       }))
     );
   }
   if (!record?.recordId) throw new Error('CRM create returned no record ID');
   return record;
+}
+
+function createExtras(input: object): CrmCreateExtras {
+  return {
+    private: 'visibility' in input && input.visibility === 'PRIVATE',
+    details:
+      ('role' in input && !!input.role) ||
+      ('linkedinUrl' in input && !!input.linkedinUrl) ||
+      ('phones' in input &&
+        Array.isArray(input.phones) &&
+        input.phones.length > 0),
+  };
+}
+
+/** What a create asks for, without the names, addresses or numbers it holds. */
+function describeCreate(span: Span, input: object) {
+  if ('domain' in input) span.setAttr('crm.company.has_domain', !!input.domain);
+  if ('companyId' in input && typeof input.companyId === 'string')
+    span.setAttr('crm.company.id', input.companyId);
+  span.setAttr(
+    'crm.create.visibility',
+    'visibility' in input && input.visibility === 'PRIVATE' ? 'private' : 'team'
+  );
+  if ('phones' in input && Array.isArray(input.phones))
+    span.setAttr('crm.contact.phones', input.phones.length);
 }
 
 async function createCrmRecord<
@@ -80,10 +106,7 @@ async function createCrmRecord<
   adds: 'GraphqlSoupCrmCompany' | 'GraphqlSoupCrmContact' | 'either'
 ): Promise<CrmCreateOutcome> {
   return Telemetry.span(`crm.${kind}.create`, async (span) => {
-    if ('domain' in input)
-      span.setAttr('crm.company.has_domain', !!input.domain);
-    if ('companyId' in input && typeof input.companyId === 'string')
-      span.setAttr('crm.company.id', input.companyId);
+    describeCreate(span, input);
     const requestId = crypto.randomUUID();
     const client = getGraphqlSoupClient();
     // A command can be persisted before its team-scoped record ID is known.
@@ -121,7 +144,8 @@ async function createCrmRecord<
 
     const record = requireCreatedRecord(
       result.data && select(result.data),
-      result.error
+      result.error,
+      createExtras(input)
     );
     const metadata = normalizedCacheResultMetadata(result);
     const queueCommit = queuedMutationCommitOf(result);

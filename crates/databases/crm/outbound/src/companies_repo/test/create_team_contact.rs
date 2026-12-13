@@ -7,7 +7,7 @@ use crate::no_op_resolver::NoOpCompanyMetadataResolver;
 use crm_core::auth::CrmTeamReceipt;
 use crm_core::companies_repo::CompaniesRepository;
 use crm_core::model::CrmError;
-use crm_core::service::{CrmService, CrmServiceImpl};
+use crm_core::service::{CrmService, CrmServiceImpl, NewContact};
 use entity_access_core::models::MemberTeamRole;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
@@ -34,8 +34,16 @@ async fn team_contact_replays_with_or_without_a_filed_company(pool: PgPool) -> a
     for email in [None, Some("jane@example.com")] {
         let id = Uuid::now_v7();
         let (first, replay) = tokio::try_join!(
-            crm.create_team_contact_with_request_id(&receipt, "Jane", email, Some(id)),
-            crm.create_team_contact_with_request_id(&receipt, "Jane", email, Some(id)),
+            crm.create_team_contact_with_request_id(
+                &receipt,
+                NewContact::team("Jane", email),
+                Some(id)
+            ),
+            crm.create_team_contact_with_request_id(
+                &receipt,
+                NewContact::team("Jane", email),
+                Some(id)
+            ),
         )?;
         assert_eq!(first.id, replay.id);
         assert_ne!(first.id, id);

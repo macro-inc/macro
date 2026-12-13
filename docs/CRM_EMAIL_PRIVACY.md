@@ -535,8 +535,8 @@ without changing mail blocking; an archived private company is refused
 explicitly. Unfiled-contact filing never puts a Team person under a private
 company, and files a private person as their owner would: under a Team company
 or the owner's own private company, never a teammate's. A private person whose
-domain has no company stays unfiled, since a new Team company would show
-teammates their domain. These refusals count as skipped, not retryable failures.
+domain has no company stays unfiled, whether filed later or created as Just me,
+since a new Team company would show teammates their domain. These refusals count as skipped, not retryable failures.
 A company created
 implicitly by a manual person receives that same creator attribution. Natural-key
 lookups and CRM email-scope prechecks apply contact and parent ownership before
@@ -547,10 +547,11 @@ append only to contacts visible to the importing member. Manual and CSV creation
 coordinate private-record reservations on a dedicated `crm-private-records:{team}`
 advisory lock (never waiting on `crm-email:{team}` holders such as Team Trash
 restores, mailbox teardowns, merges, or policy edits when no private-record
-mutation is in flight) and return a retryable contention error rather than a
-server error if a private-record lock wait exceeds five seconds. Every writer
+mutation is in flight; a Just me create is such a mutation and waits for them)
+and return a retryable contention error rather than a server error if a
+private-record lock wait exceeds five seconds. Every writer
 that introduces private records onto a team (Trash restores containing private
-snapshots, making a Team record private, and future private creation)
+snapshots, making a Team record private, and creating a record as Just me)
 must acquire exclusive `crm-email:{team}` before exclusive
 `crm-private-records:{team}` so readers and contact updates that hold
 `crm-email:{team}` across both the `team_has_private_records` probe and

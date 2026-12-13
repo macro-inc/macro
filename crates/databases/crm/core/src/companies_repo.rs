@@ -139,6 +139,27 @@ pub struct ManualCreateOptions<'a> {
     /// Revalidate `actor`'s live CRM access inside the transaction (`team_user`
     /// `FOR SHARE` held until commit) when no `import` receipt does so.
     pub recheck_member_access: bool,
+    /// Keep the new record to `actor`, whom the caller checked with
+    /// [`crate::record_visibility::authoring_actor`]: the write takes both team
+    /// privacy locks exclusively and stores the record private as
+    /// [`crate::record_visibility::RecordVisibilityFacts::private_at_creation`]
+    /// decides. A replay returns the record as it is.
+    pub private: bool,
+    /// A new contact's own fields beyond its name and address; a company
+    /// ignores them.
+    pub contact: NewContactFields,
+}
+
+/// A new contact's role, LinkedIn profile and phone numbers, already
+/// normalized and validated, stored with the contact in its transaction.
+#[derive(Debug, Clone, Default)]
+pub struct NewContactFields {
+    /// Trimmed on one line, as a role edit stores it.
+    pub role: Option<String>,
+    /// `https://www.linkedin.com/in/<slug>`, as a LinkedIn edit stores it.
+    pub linkedin_url: Option<String>,
+    /// Distinct numbers, in the order given.
+    pub phones: Vec<phone_number::PhoneNumber>,
 }
 
 /// Fresh team membership, CRM permission, and monotonic team visibility

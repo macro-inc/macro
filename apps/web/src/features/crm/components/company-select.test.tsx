@@ -57,7 +57,7 @@ async function typeSearch(text: string) {
   await userEvent.click(
     screen.getByRole('button', { name: 'Choose a company' })
   );
-  const field = await screen.findByPlaceholderText('Search companies...');
+  const field = await screen.findByPlaceholderText('Search companies…');
   await userEvent.type(field, text);
   return field;
 }
@@ -189,7 +189,7 @@ describe('CompanySelect keyboard', () => {
     await userEvent.tab();
     await userEvent.keyboard('{Control>}{Enter}{/Control}');
     expect(onFormKey).toHaveBeenCalledWith('Enter', true);
-    expect(screen.queryByPlaceholderText('Search companies...')).toBeNull();
+    expect(screen.queryByPlaceholderText('Search companies…')).toBeNull();
   });
 
   it('is reached with Tab and opens on Enter with its search focused', async () => {
@@ -199,7 +199,7 @@ describe('CompanySelect keyboard', () => {
     expect(document.activeElement).toBe(trigger);
 
     await userEvent.keyboard('{Enter}');
-    const field = await screen.findByPlaceholderText('Search companies...');
+    const field = await screen.findByPlaceholderText('Search companies…');
     await waitFor(() => expect(document.activeElement).toBe(field));
 
     await userEvent.keyboard('glob{ArrowDown}{Enter}');
@@ -214,7 +214,7 @@ describe('CompanySelect keyboard', () => {
     mount();
     await userEvent.tab();
     await userEvent.keyboard(key);
-    const field = await screen.findByPlaceholderText('Search companies...');
+    const field = await screen.findByPlaceholderText('Search companies…');
     await waitFor(() => expect(document.activeElement).toBe(field));
   });
 });

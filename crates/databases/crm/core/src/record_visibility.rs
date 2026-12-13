@@ -103,6 +103,18 @@ impl RecordVisibilityFacts {
         }
     }
 
+    /// Decide, for a record its creator chose to keep to themselves, whether
+    /// the record they just created as Team is stored private, by the rule
+    /// [`Self::change_to`] applies to making it private. A person under a
+    /// private company is private through it already, so they stay as they are.
+    pub fn private_at_creation(self) -> Result<bool, CrmError> {
+        match self.change_to(RecordVisibility::Private) {
+            Ok(change) => Ok(change == Some(VisibilityChange::TeamToPrivate)),
+            Err(CrmError::PrivateRecordRefused(PrivateRecordEligibility::Inherited)) => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     /// Evaluate ownership without giving admins an exception.
     pub fn eligibility(self) -> PrivateRecordEligibility {
         if self.inherited_private {

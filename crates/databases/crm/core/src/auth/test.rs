@@ -201,6 +201,26 @@ fn a_record_turns_private_when_eligible_and_team_again_by_its_owner() {
     }
 }
 
+#[test]
+fn a_record_created_to_be_private_is_stored_private_unless_its_company_already_is() {
+    assert!(FACTS.private_at_creation().unwrap());
+    let inherited = RecordVisibilityFacts {
+        inherited_private: true,
+        ..FACTS
+    };
+    assert!(!inherited.private_at_creation().unwrap());
+    let shared = RecordVisibilityFacts {
+        other_mail: true,
+        ..FACTS
+    };
+    assert!(matches!(
+        shared.private_at_creation(),
+        Err(CrmError::PrivateRecordRefused(
+            PrivateRecordEligibility::SharedWithOthers
+        ))
+    ));
+}
+
 #[tokio::test]
 async fn only_a_persons_own_session_with_private_records_on_changes_visibility()
 -> anyhow::Result<()> {

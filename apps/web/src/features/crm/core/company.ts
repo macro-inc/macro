@@ -1,5 +1,15 @@
+import type { RecordPrivacy } from './record-privacy';
+
 /** Adding a company domain, or removing one. */
 export type CompanyDomainChange = 'add' | 'remove';
+
+/** A company to create. */
+export type NewCompany = {
+  name: string;
+  domain?: string;
+  /** Team when omitted. */
+  visibility?: RecordPrivacy;
+};
 
 const COMPANY_DOMAIN = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z]{2,}$/;
 /** The longest domain the server keeps. */

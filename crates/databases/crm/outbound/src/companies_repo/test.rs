@@ -15,6 +15,7 @@ mod contact_phones;
 mod contact_update;
 mod create_company;
 mod create_contact;
+mod create_private;
 mod create_team_contact;
 mod default_stages;
 mod domain_directory;

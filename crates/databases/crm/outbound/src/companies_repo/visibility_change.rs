@@ -53,6 +53,76 @@ impl CompaniesRepositoryImpl {
         Ok(tx)
     }
 
+    /// The team privacy locks a manual create takes before the team and any
+    /// row: shared, or both exclusively, as a visibility change takes them,
+    /// for a record its creator keeps to themselves.
+    pub(super) async fn lock_for_manual_create(
+        tx: &mut Transaction<'_, Postgres>,
+        team: Uuid,
+        private: bool,
+    ) -> Result<(), CrmError> {
+        if private {
+            Self::lock_email_privacy(tx, team, true).await?;
+        }
+        Self::lock_private_records(tx, team, private).await
+    }
+
+    /// Store a company just inserted in `tx` as kept to `actor`, by the
+    /// policy that makes a Team company private. It was never visible to
+    /// teammates, so no cache of theirs has it to drop.
+    pub(super) async fn keep_new_company_private(
+        tx: &mut Transaction<'_, Postgres>,
+        team: Uuid,
+        company: Uuid,
+        actor: Option<&str>,
+    ) -> Result<(), CrmError> {
+        let actor = actor.ok_or(CrmError::PrivateRecordsUnavailable)?;
+        // The creator sees what they just added unless their CRM access is gone.
+        let facts = Self::company_visibility_facts(tx, team, company, actor)
+            .await?
+            .ok_or(CrmError::AccessDenied)?;
+        if !facts.private_at_creation()? {
+            return Ok(());
+        }
+        sqlx::query!(
+            "UPDATE crm_companies SET visibility = 'private', user_id = $3 WHERE id = $1 AND team_id = $2",
+            company,
+            team,
+            actor,
+        )
+        .execute(&mut **tx)
+        .await
+        .map_err(db)?;
+        Self::record_company_matching_change(tx, team, company).await
+    }
+
+    /// [`Self::keep_new_company_private`] for a person; one at a private
+    /// company is private through it and stays as inserted.
+    pub(super) async fn keep_new_contact_private(
+        tx: &mut Transaction<'_, Postgres>,
+        team: Uuid,
+        contact: Uuid,
+        actor: Option<&str>,
+    ) -> Result<(), CrmError> {
+        let actor = actor.ok_or(CrmError::PrivateRecordsUnavailable)?;
+        let facts = Self::contact_visibility_facts(tx, team, contact, actor)
+            .await?
+            .ok_or(CrmError::AccessDenied)?;
+        if !facts.private_at_creation()? {
+            return Ok(());
+        }
+        sqlx::query!(
+            "UPDATE crm_contacts SET visibility = 'private', user_id = $3 WHERE id = $1 AND team_id = $2",
+            contact,
+            team,
+            actor,
+        )
+        .execute(&mut **tx)
+        .await
+        .map_err(db)?;
+        Self::record_contact_matching_change(tx, team, contact).await
+    }
+
     async fn company_visibility_facts(
         tx: &mut Transaction<'_, Postgres>,
         team: Uuid,

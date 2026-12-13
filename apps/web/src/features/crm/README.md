@@ -198,7 +198,7 @@ Use flat controls here because the glass finish owns its own press pseudo-elemen
 Top-toolbar controls retain their separate navigation scale.
 The chip owns hover/focus/tap explanation; Restore does not trigger that explanation.
 `RecordVisibilityAction` handles confirmation, pending, cancellation and retry.
-Only admins/owners can change visibility. Company archive cascades to all people
+Only admins/owners can archive or restore. Company archive cascades to all people
 and disables email syncing; company restore explicitly confirms restoring every
 person, including individually archived people. Restore resumes email sync unless
 a company domain or its parent is explicitly team-blocked, and queues earlier
@@ -286,6 +286,17 @@ server repeats both rules (400). The mutation publishes the role to detail and
 address caches and writes it into the GraphQL cache's contact record
 (`CrmContactRoleCacheWrite`), which the People Role column reads. A server that
 predates the field omits `role` and the row stays hidden.
+
+The role, LinkedIn and phone editors type through the field components in
+`components/contact-field-inputs.tsx` (`RoleInput`, `LinkedinUrlInput`,
+`PhoneNumberInput`), which New contact uses too: it offers a role, one number
+(while phone numbers are on) and a profile in the details panel's order, checks
+them with `core/new-contact.ts` as the editors check theirs, and sends them on
+the create. New company and New contact show **Who can see this**
+(`CreateVisibilityMenu`) while private records are on; a person's dialog reads
+the chosen company's visibility, so a private company's person shows as Just me
+with Team disabled and is sent without a visibility. A Team create sends no
+`visibility` field, which an older server would refuse.
 
 The company is one split pill, like a task's Project: its name opens the
 company as an entity link does. It goes to the split already showing that

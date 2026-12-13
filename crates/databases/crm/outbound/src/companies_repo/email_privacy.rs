@@ -474,7 +474,7 @@ impl CompaniesRepositoryImpl {
     /// reservations take the exclusive lock before domain and row locks.
     ///
     /// Every writer that introduces private records onto a team (Trash restore,
-    /// Team-to-Private visibility changes, and future private creation)
+    /// Team-to-Private visibility changes, and creating a record as Just me)
     /// MUST acquire exclusive [`Self::lock_email_privacy`] (`crm-email:{team}`)
     /// first and then exclusive [`Self::lock_private_records`]
     /// (`crm-private-records:{team}`): callers that hold `crm-email:{team}`

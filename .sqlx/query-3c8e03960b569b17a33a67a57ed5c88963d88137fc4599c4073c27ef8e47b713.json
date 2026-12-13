@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO crm_contact_phones (contact_id, phone, source, created_at)\n                SELECT $1, item.phone, $3, now() + item.ord * INTERVAL '1 microsecond'\n                FROM UNNEST($2::text[]) WITH ORDINALITY AS item(phone, ord)\n                ON CONFLICT (contact_id, phone) DO NOTHING\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3c8e03960b569b17a33a67a57ed5c88963d88137fc4599c4073c27ef8e47b713"
+}

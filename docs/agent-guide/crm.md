@@ -287,7 +287,30 @@ the chosen company's visibility first, so for any move of such a person it asks
 to try again when that read can't check the rollout. With the flag off
 it leaves private companies out for a Team person and locks the company of a
 person private only through their company. New companies and people start as
-Team.
+Team. With the flag on, **New company** and **New contact** offer **Who can see
+this** (Team or Just me) and send `visibility: PRIVATE` on the GraphQL create,
+which stores the record private in the same transaction under the visibility
+route's locks and checks: only the person's own session (a program gets
+`PRIVATE_RECORDS_UNAVAILABLE`, an unread flag
+`PRIVATE_RECORDS_AVAILABILITY_UNKNOWN`), and a creator without CRM access is
+refused. A Team create sends no `visibility`, so an older server still takes it.
+**New contact** reads the chosen company's visibility: a person at a private
+company follows it, shows as Just me with Team disabled (`inherited`), and is
+sent without a visibility. A private person filed by email domain joins an
+existing company at that domain (their own private one, or a Team one) but
+never creates one: a new Team company would show teammates the domain, so
+they stay unfiled. The create takes the team's email-privacy lock before the
+private-records lock, as a Team-to-Private change does. REST creates, CSV
+imports and the agent tools keep creating Team records, as programs can't make
+records private.
+**New contact** also takes an optional role, one phone number (while
+`enable-crm-phone-numbers` is on) and a LinkedIn profile, sent as `role`,
+`phones` and `linkedinUrl` on the same create and checked as the record's
+editors check them (the same field components); a number or profile link the
+record would refuse is marked inline and keeps **Create Contact** disabled.
+While a deploy rolls out, a server older than the web refuses the new input
+fields as unknown; the dialog says Just me or the details can't be added yet
+instead of a generic failure, and never retries a Just me create as Team.
 
 Verify company domain validation by creating a company with an allowed business
 domain, then adding a contact whose email matches it. Personal email provider

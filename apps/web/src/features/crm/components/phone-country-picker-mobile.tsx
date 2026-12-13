@@ -26,6 +26,7 @@ export function PhoneCountryPickerMobile(props: {
   onOpenChange(open: boolean): void;
   onSelect(country: PhoneCountryCode): void;
   onContentRef?(element: HTMLElement | undefined): void;
+  onReturnFocus(): void;
 }) {
   const [search, setSearch] = createSignal('');
   const filtered = createMemo(() =>
@@ -105,6 +106,7 @@ export function PhoneCountryPickerMobile(props: {
                     onClick={() => {
                       props.onSelect(option.country);
                       close();
+                      props.onReturnFocus();
                     }}
                   >
                     <span class="min-w-0 flex-1 truncate">{option.name}</span>

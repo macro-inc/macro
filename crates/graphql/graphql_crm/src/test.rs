@@ -332,3 +332,49 @@ async fn system_default_reflects_pipeline_team_default_currency() {
         ])
     );
 }
+
+#[test]
+fn write_error_codes_private_record_and_phone_refusals() {
+    use crate::mutations::write_error;
+    use async_graphql::Value;
+    use crm_core::model::CrmError;
+    use crm_core::record_visibility::PrivateRecordEligibility;
+
+    let extension = |error: CrmError, key: &str| {
+        write_error(error)
+            .extensions
+            .and_then(|extensions| extensions.get(key).cloned())
+    };
+    for (error, code) in [
+        (
+            CrmError::PrivateRecordsUnavailable,
+            "PRIVATE_RECORDS_UNAVAILABLE",
+        ),
+        (
+            CrmError::PrivateRecordsAvailabilityUnknown,
+            "PRIVATE_RECORDS_AVAILABILITY_UNKNOWN",
+        ),
+        (
+            CrmError::ContactPhonesUnavailable,
+            "CONTACT_PHONES_UNAVAILABLE",
+        ),
+        (
+            CrmError::ContactPhonesAvailabilityUnknown,
+            "CONTACT_PHONES_AVAILABILITY_UNKNOWN",
+        ),
+    ] {
+        assert_eq!(extension(error, "code"), Some(Value::from(code)));
+    }
+    let refused = CrmError::PrivateRecordRefused(PrivateRecordEligibility::SharedWithOthers);
+    assert_eq!(
+        extension(refused, "code"),
+        Some(Value::from("PRIVATE_RECORD_REFUSED"))
+    );
+    assert_eq!(
+        extension(
+            CrmError::PrivateRecordRefused(PrivateRecordEligibility::SharedWithOthers),
+            "refusal"
+        ),
+        Some(Value::from("shared_with_others"))
+    );
+}

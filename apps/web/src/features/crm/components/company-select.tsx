@@ -175,7 +175,9 @@ export function CompanySelect(props: {
           }}
           // Kobalte's default name is "Show suggestions".
           aria-label={
-            props.value ? `Company: ${props.value.name}` : 'Choose a company'
+            props.value
+              ? t('crm.companyValue', { name: props.value.name })
+              : t('crm.chooseCompany')
           }
           class={badgeTriggerClasses({
             variant: 'outline',
@@ -201,7 +203,7 @@ export function CompanySelect(props: {
                 }
               >
                 <span class="truncate text-ink-extra-muted">
-                  Choose a company
+                  {t('crm.chooseCompany')}
                 </span>
               </Show>
             }
@@ -234,7 +236,7 @@ export function CompanySelect(props: {
               <Combobox.Input
                 ref={input}
                 class="min-w-0 flex-1 bg-transparent text-sm caret-accent outline-none placeholder:text-ink-placeholder"
-                placeholder="Search companies..."
+                placeholder={t('crm.searchCompanies')}
               />
             </div>
             {/* Pressing an option must not move focus to the dialog, which
@@ -256,8 +258,10 @@ export function CompanySelect(props: {
                     <Show when={!failed()}>
                       <div class="px-2 py-3 text-center text-xs text-ink-muted">
                         {search().trim()
-                          ? `No companies match "${search().trim()}"`
-                          : 'No companies yet'}
+                          ? t('crm.companySearchNoMatch', {
+                              query: search().trim(),
+                            })
+                          : t('crm.noCompaniesYet')}
                       </div>
                     </Show>
                   </Show>

@@ -1,7 +1,21 @@
 import { Result } from 'neverthrow';
+import type { RecordPrivacy } from './record-privacy';
 
 /** CRM contact values, independent of the transport schema. */
 export type CrmPhone = { phone: string; formatted: string };
+
+/** A person to create: only the name is required. */
+export type NewContact = {
+  companyId?: string;
+  name: string;
+  email?: string;
+  /** Team when omitted. */
+  visibility?: RecordPrivacy;
+  role?: string;
+  linkedinUrl?: string;
+  /** Numbers with their country codes, such as +12025550143. */
+  phones?: string[];
+};
 
 export type CrmContact = {
   /** Omitted by older servers that do not support phone editing. */

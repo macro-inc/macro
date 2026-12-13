@@ -2334,6 +2334,7 @@ async fn marked_import_rechecks_archive_privilege_under_member_lock(
                     import: Some(archived_mark),
                     actor: Some(admin),
                     recheck_member_access: false,
+                    ..Default::default()
                 },
             )
             .await
@@ -2392,6 +2393,7 @@ async fn marked_import_rechecks_archive_privilege_under_member_lock(
                 }),
                 actor: Some(admin),
                 recheck_member_access: false,
+                ..Default::default()
             },
         )
         .await?;
@@ -2437,6 +2439,7 @@ async fn marked_import_rechecks_archive_privilege_under_member_lock(
                 }),
                 actor: Some(admin),
                 recheck_member_access: false,
+                ..Default::default()
             },
         )
         .await,
@@ -2475,6 +2478,7 @@ async fn marked_import_rechecks_archive_privilege_under_member_lock(
                 }),
                 actor: Some(admin),
                 recheck_member_access: false,
+                ..Default::default()
             },
         )
         .await,
@@ -2622,6 +2626,7 @@ async fn duplicate_email_under_archived_company_checks_archive_role_before_confl
                 }),
                 actor: Some(admin),
                 recheck_member_access: false,
+                ..Default::default()
             },
         )
         .await,
@@ -2828,6 +2833,7 @@ async fn cross_company_replay_rechecks_archived_actual_parent_before_conflict(
                 }),
                 actor: Some(admin),
                 recheck_member_access: false,
+                ..Default::default()
             },
         )
         .await,

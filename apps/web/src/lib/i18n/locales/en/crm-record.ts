@@ -17,6 +17,7 @@ export default {
   privateVisibility: 'Just me',
   privateToYou: 'Only you can see this record',
   privacyMenu: 'Who can see this',
+  privacyChoice: 'Who can see this: {{choice}}',
   privacyLoading: 'Loading who can see this',
   privacyLoadFailed: 'Couldn’t load. Try again',
   privacyInherited: 'This person’s company decides who sees them',

@@ -618,7 +618,15 @@ async fn an_interactive_create_and_an_import_with_the_same_token_make_different_
     let team = team_receipt(&access, &owner).await;
 
     let interactive = crm
-        .create_company_with_request_id(&team, "Typed in", None, Some(token))
+        .create_company_with_request_id(
+            &team,
+            crm_core::service::NewCompany {
+                name: "Typed in",
+                domain: None,
+                visibility: crm_core::record_visibility::RecordVisibility::Team,
+            },
+            Some(token),
+        )
         .await
         .unwrap()
         .company

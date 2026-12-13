@@ -68,13 +68,44 @@ export async function crmRecordVisibilityRefusal(response: Response) {
     );
 }
 
+const NEW_CREATE_FIELDS = ['visibility', 'role', 'linkedinUrl', 'phones'];
+
+/** What a create sent beyond a Team record's name, email, company and domain. */
+export type CrmCreateExtras = { private: boolean; details: boolean };
+
 /**
  * The code a refused CRM GraphQL create carries into the app. An archived
- * company's refusal shares CONFLICT with a taken address, so it gets its own.
+ * company's refusal shares CONFLICT with a taken address, so it gets its own;
+ * a refused Just me carries its reason, as the visibility route's code does.
+ * A server older than the web refuses the input fields it doesn't know yet,
+ * with no code, while a deploy rolls out. It names one of them at random, so
+ * the code says what the create sent instead.
  */
 export function crmCreateErrorCode(
-  extensions: Record<string, unknown> | undefined
+  error: { extensions?: Record<string, unknown>; message: string },
+  sent: CrmCreateExtras
 ): string {
+  const { extensions } = error;
   if (extensions?.companyArchived === true) return 'COMPANY_ARCHIVED';
-  return String(extensions?.code ?? 'UNKNOWN');
+  if (extensions?.code === 'PRIVATE_RECORD_REFUSED')
+    return match(extensions.refusal)
+      .with(
+        P.union('inherited', 'shared_with_others', 'no_ownership_evidence'),
+        (refusal) => refusal
+      )
+      .otherwise(() => 'PRIVATE_RECORD_REFUSED');
+  if (typeof extensions?.code === 'string') return extensions.code;
+  const unknown =
+    /unknown field "(\w+)" of type "CreateCrm(?:Company|Contact)Input"/.exec(
+      error.message
+    )?.[1];
+  if (!unknown || !NEW_CREATE_FIELDS.includes(unknown)) return 'UNKNOWN';
+  return match(sent)
+    .with(
+      { private: true, details: true },
+      () => 'CREATE_JUST_ME_AND_DETAILS_UNSUPPORTED'
+    )
+    .with({ private: true }, () => 'CREATE_VISIBILITY_UNSUPPORTED')
+    .with({ details: true }, () => 'CREATE_DETAILS_UNSUPPORTED')
+    .otherwise(() => 'UNKNOWN');
 }
