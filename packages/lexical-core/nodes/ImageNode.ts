@@ -15,18 +15,96 @@ import {
   MediaNode,
 } from './MediaNode';
 
+/**
+ * Horizontal placement of a top-level image. Absent means the default:
+ * centered, or left for an image with constrained dimensions (email images).
+ */
+export type ImageAlign = 'left' | 'center' | 'right';
+
+/**
+ * The visible part of an image, as fractions (0 to 1) of its natural width
+ * and height. The original file is kept, so a crop can be reset.
+ */
+export type ImageCrop = {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+};
+
+type ImageExtraProps = {
+  alt: string;
+  /** `null` is how collaboration hands back a cleared field. */
+  align?: ImageAlign | null;
+  crop?: ImageCrop | null;
+};
+
 export type SerializedImageNode = Spread<
-  MediaInfo & { alt: string },
+  MediaInfo & ImageExtraProps,
   SerializedLexicalNode
 >;
 
 export type ImageDecoratorProps = MediaInfo & {
   key: NodeKey;
   alt: string;
+  align?: ImageAlign;
+  crop?: ImageCrop;
 };
 
-export class ImageNode extends MediaNode<{ alt: string }> {
+/** The longest alt text the editor accepts. */
+export const IMAGE_ALT_MAX_LENGTH = 250;
+
+/** `value` as an alignment, or `undefined` (the default) when it is not one. */
+export function parseImageAlign(value: unknown): ImageAlign | undefined {
+  return value === 'left' || value === 'center' || value === 'right'
+    ? value
+    : undefined;
+}
+
+const MIN_CROP_FRACTION = 0.01;
+
+/**
+ * `value` as a crop inside the image, or `undefined` when it is missing,
+ * malformed, or covers the whole image.
+ */
+export function parseImageCrop(value: unknown): ImageCrop | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const { x, y, width, height } = value as Record<string, unknown>;
+  if (
+    typeof x !== 'number' ||
+    typeof y !== 'number' ||
+    typeof width !== 'number' ||
+    typeof height !== 'number' ||
+    ![x, y, width, height].every(Number.isFinite)
+  ) {
+    return undefined;
+  }
+  const left = Math.min(Math.max(x, 0), 1 - MIN_CROP_FRACTION);
+  const top = Math.min(Math.max(y, 0), 1 - MIN_CROP_FRACTION);
+  const crop = {
+    x: left,
+    y: top,
+    width: Math.min(Math.max(width, MIN_CROP_FRACTION), 1 - left),
+    height: Math.min(Math.max(height, MIN_CROP_FRACTION), 1 - top),
+  };
+  const whole =
+    crop.x === 0 && crop.y === 0 && crop.width === 1 && crop.height === 1;
+  return whole ? undefined : crop;
+}
+
+function parseCropAttribute(value: string | null): ImageCrop | undefined {
+  if (!value) return undefined;
+  try {
+    return parseImageCrop(JSON.parse(value));
+  } catch {
+    return undefined;
+  }
+}
+
+export class ImageNode extends MediaNode<ImageExtraProps> {
   __alt: string;
+  __align?: ImageAlign;
+  __crop?: ImageCrop;
 
   constructor(
     srcType: string,
@@ -62,16 +140,20 @@ export class ImageNode extends MediaNode<{ alt: string }> {
     return 'image' as const;
   }
 
-  protected getExtraProps(): { alt: string } {
+  protected getExtraProps(): ImageExtraProps {
     return {
       alt: this.__alt,
+      align: this.__align,
+      crop: this.__crop,
     };
   }
 
-  protected applyExtraPropsFromJSON(json: Partial<{ alt: string }>): void {
+  protected applyExtraPropsFromJSON(json: Partial<ImageExtraProps>): void {
     if (json.alt !== undefined) {
       this.__alt = json.alt;
     }
+    if (json.align !== undefined) this.__align = parseImageAlign(json.align);
+    if (json.crop !== undefined) this.__crop = parseImageCrop(json.crop);
   }
 
   getDOMElement(): HTMLElement {
@@ -89,6 +171,28 @@ export class ImageNode extends MediaNode<{ alt: string }> {
     if (rerender) writable.__componentDirty = true;
   }
 
+  getAlign(): ImageAlign | undefined {
+    return this.__align;
+  }
+
+  setAlign(align: ImageAlign | undefined, rerender = true): this {
+    const writable = this.getWritable();
+    writable.__align = parseImageAlign(align);
+    if (rerender) writable.__componentDirty = true;
+    return writable;
+  }
+
+  getCrop(): ImageCrop | undefined {
+    return this.__crop;
+  }
+
+  setCrop(crop: ImageCrop | undefined, rerender = true): this {
+    const writable = this.getWritable();
+    writable.__crop = parseImageCrop(crop);
+    if (rerender) writable.__componentDirty = true;
+    return writable;
+  }
+
   static clone(node: ImageNode): ImageNode {
     const newNode = new ImageNode(
       node.__srcType,
@@ -102,6 +206,8 @@ export class ImageNode extends MediaNode<{ alt: string }> {
       node.__scale,
       node.__key
     );
+    newNode.__align = node.__align;
+    newNode.__crop = node.__crop;
     newNode.__componentDirty = node.__componentDirty;
     newNode.__cachedDecoratorComponent = node.__cachedDecoratorComponent;
     return newNode;
@@ -117,6 +223,9 @@ export class ImageNode extends MediaNode<{ alt: string }> {
   updateFromJSON(serializedNode: SerializedImageNode): this {
     const self = super.updateFromJSON(serializedNode);
     self.setAlt(serializedNode.alt ?? '');
+    // Loro stores an absent field as null.
+    self.setAlign(parseImageAlign(serializedNode.align));
+    self.setCrop(parseImageCrop(serializedNode.crop));
     return self;
   }
 
@@ -124,14 +233,20 @@ export class ImageNode extends MediaNode<{ alt: string }> {
     return {
       ...super.exportJSON(),
       alt: this.__alt,
+      align: this.__align,
+      crop: this.__crop,
       type: 'image',
     };
   }
 
   exportDOM() {
     const result = super.exportDOM();
-    if (result && result.element) {
-      result.element.querySelector('img')?.setAttribute('alt', this.__alt);
+    const img = result.element?.querySelector('img');
+    if (img) {
+      img.setAttribute('alt', this.__alt);
+      if (this.__align) img.setAttribute('data-align', this.__align);
+      if (this.__crop)
+        img.setAttribute('data-crop', JSON.stringify(this.__crop));
     }
     return result;
   }
@@ -150,6 +265,8 @@ export class ImageNode extends MediaNode<{ alt: string }> {
         const constrainedHeight = domNode.getAttribute(
           'data-constrained-height'
         );
+        const align = parseImageAlign(domNode.getAttribute('data-align'));
+        const crop = parseCropAttribute(domNode.getAttribute('data-crop'));
 
         if (src && id && srcType) {
           return {
@@ -168,6 +285,8 @@ export class ImageNode extends MediaNode<{ alt: string }> {
                 constrainedHeight: constrainedHeight
                   ? parseInt(constrainedHeight, 10)
                   : undefined,
+                align,
+                crop,
               });
               return { node };
             },
@@ -198,6 +317,8 @@ export class ImageNode extends MediaNode<{ alt: string }> {
         const id = img.getAttribute('data-image-id');
         const constrainedWidth = img.getAttribute('data-constrained-width');
         const constrainedHeight = img.getAttribute('data-constrained-height');
+        const align = parseImageAlign(img.getAttribute('data-align'));
+        const crop = parseCropAttribute(img.getAttribute('data-crop'));
 
         if (src && id && srcType) {
           return {
@@ -216,6 +337,8 @@ export class ImageNode extends MediaNode<{ alt: string }> {
                 constrainedHeight: constrainedHeight
                   ? parseInt(constrainedHeight, 10)
                   : undefined,
+                align,
+                crop,
               });
               return { node };
             },
@@ -263,6 +386,8 @@ export class ImageNode extends MediaNode<{ alt: string }> {
       scale: this.__scale,
       constrainedWidth: this.__constrainedWidth,
       constrainedHeight: this.__constrainedHeight,
+      align: this.__align,
+      crop: this.__crop,
     };
   }
 }
@@ -277,8 +402,10 @@ export function $createImageNode(params: {
   constrainedWidth?: number;
   constrainedHeight?: number;
   scale?: number;
+  align?: ImageAlign | null;
+  crop?: ImageCrop | null;
 }) {
-  return $applyNodeReplacement(
+  const node = $applyNodeReplacement(
     new ImageNode(
       params.srcType,
       params.id ?? '',
@@ -291,6 +418,9 @@ export function $createImageNode(params: {
       params.scale ?? 1
     )
   );
+  node.__align = parseImageAlign(params.align);
+  node.__crop = parseImageCrop(params.crop);
+  return node;
 }
 
 export const $isImageNode = createMediaTypeGuard(ImageNode);

@@ -40,3 +40,10 @@ export function useMarkdownDocument(): MarkdownDocumentContextValue {
   }
   return context;
 }
+
+/** The open document, or undefined outside one (a channel, a preview). */
+export function useMaybeMarkdownDocument():
+  | MarkdownDocumentContextValue
+  | undefined {
+  return useContext(MarkdownDocumentContext);
+}

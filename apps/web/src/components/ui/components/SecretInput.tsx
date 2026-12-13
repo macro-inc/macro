@@ -10,8 +10,11 @@ import {
   splitProps,
 } from 'solid-js';
 import { cn } from '../utils/classname';
-import type { InputSize } from './Input';
-import { InputGroup, type InputGroupInputProps } from './InputGroup';
+import {
+  InputGroup,
+  type InputGroupInputProps,
+  type InputGroupSize,
+} from './InputGroup';
 
 /** Stands in for a stored secret, which is never readable again. */
 export const SECRET_MASK = '••••••••••••';
@@ -40,7 +43,7 @@ export type SecretInputProps = Omit<
   icon?: JSX.Element;
   /** Enter, the field's natural submit. */
   onSubmit?: () => void;
-  size?: InputSize;
+  size?: InputGroupSize;
 };
 
 /**

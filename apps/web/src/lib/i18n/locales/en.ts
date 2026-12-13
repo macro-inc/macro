@@ -52,6 +52,7 @@ import imap from './en/imap';
 import importJobs from './en/import-jobs';
 import localRuntime from './en/local-runtime';
 import markdownEditor from './en/markdown-editor';
+import markdownImage from './en/markdown-image';
 import messageActions from './en/message-actions';
 import mobile from './en/mobile';
 import nav from './en/nav';
@@ -158,6 +159,7 @@ export default {
   suggestions,
   localRuntime,
   markdownEditor,
+  markdownImage,
   slashMenu,
   messageActions,
   mobile,

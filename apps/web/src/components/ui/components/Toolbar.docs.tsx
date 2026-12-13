@@ -6,6 +6,7 @@ import ZoomOutIcon from '@icon/system/regular/magnifying-glass-minus.svg';
 import ZoomInIcon from '@icon/system/regular/magnifying-glass-plus.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { createSignal } from 'solid-js';
+import { Input } from './Input';
 import { Toolbar } from './Toolbar';
 
 // #region demo:basic
@@ -75,6 +76,18 @@ function MediumDemo() {
 }
 // #endregion
 
+// #region demo:input
+function InputDemo() {
+  return (
+    <Toolbar size="sm">
+      <Input size="toolbar" aria-label="Name" placeholder="Name" class="w-48" />
+      <Toolbar.Button>Cancel</Toolbar.Button>
+      <Toolbar.Button variant="primary">Save</Toolbar.Button>
+    </Toolbar>
+  );
+}
+// #endregion
+
 export default defineDoc({
   name: 'Toolbar',
   category: 'Actions',
@@ -97,6 +110,13 @@ export default defineDoc({
       description:
         'The `md` size supports text actions and compact widgets alongside icon controls.',
       render: MediumDemo,
+    },
+    {
+      id: 'input',
+      title: 'Inline edit',
+      description:
+        'An `Input` with `size="toolbar"` has the height and text size of `sm` buttons, so an inline edit (field, Cancel, Save) can replace a small toolbar\'s actions in place.',
+      render: InputDemo,
     },
   ],
 });

@@ -21,7 +21,10 @@ import {
   type InputVariant,
 } from './Input';
 
-const INPUT_GROUP_SIZE_VARIANTS: Record<InputSize, string> = {
+/** Input sizes a group can take; `toolbar` is for a standalone `Input`. */
+export type InputGroupSize = Exclude<InputSize, 'toolbar'>;
+
+const INPUT_GROUP_SIZE_VARIANTS: Record<InputGroupSize, string> = {
   xs: 'h-5 text-xs',
   sm: 'h-6 text-xs',
   md: 'h-8 text-base',
@@ -31,7 +34,7 @@ const INPUT_GROUP_SIZE_VARIANTS: Record<InputSize, string> = {
 };
 
 const INPUT_GROUP_ADDON_PADDING: Record<
-  InputSize,
+  InputGroupSize,
   { start: string; end: string; buttonEnd: string }
 > = {
   xs: {
@@ -68,7 +71,7 @@ const INPUT_GROUP_ADDON_PADDING: Record<
 
 // Touch keeps its original addon inset; desktop matches the pill Input.
 const TOUCH_INPUT_GROUP_ADDON_PADDING: Record<
-  InputSize,
+  InputGroupSize,
   { start: string; end: string }
 > = {
   xs: { start: 'ps-1', end: 'pe-1' },
@@ -79,7 +82,7 @@ const TOUCH_INPUT_GROUP_ADDON_PADDING: Record<
   field: { start: 'ps-3', end: 'pe-3' },
 };
 
-const INPUT_GROUP_BUTTON_SIZE: Record<InputSize, ButtonSize> = {
+const INPUT_GROUP_BUTTON_SIZE: Record<InputGroupSize, ButtonSize> = {
   xs: 'icon-xs',
   sm: 'icon-sm',
   md: 'sm',
@@ -114,7 +117,7 @@ export type InputGroupVariantProps = VariantProps<typeof inputGroupVariants>;
 export type InputGroupAddonAlign = 'inline-start' | 'inline-end';
 
 type InputGroupContextValue = {
-  readonly size: InputSize;
+  readonly size: InputGroupSize;
   registerControl: (
     control: HTMLInputElement,
     hasValue: Accessor<boolean>,
@@ -137,7 +140,7 @@ function useInputGroupContext(): InputGroupContextValue {
 }
 
 export type InputGroupProps = Omit<ComponentProps<'div'>, 'size'> & {
-  size?: InputSize;
+  size?: InputGroupSize;
   variant?: InputVariant;
 };
 
@@ -156,11 +159,13 @@ function InputGroupRoot(props: InputGroupProps) {
   const [canClearReader, setCanClearReader] = createSignal<Accessor<boolean>>(
     () => false
   );
-  const inheritedSize = (): InputSize | undefined => {
+  const inheritedSize = (): InputGroupSize | undefined => {
     const size = buttonGroup?.size;
-    return size && !size.startsWith('icon-') ? (size as InputSize) : undefined;
+    return size && !size.startsWith('icon-')
+      ? (size as InputGroupSize)
+      : undefined;
   };
-  const size = (): InputSize => local.size ?? inheritedSize() ?? 'md';
+  const size = (): InputGroupSize => local.size ?? inheritedSize() ?? 'md';
   const variant = (): InputVariant => local.variant ?? 'outline';
   const grouped = () => buttonGroup !== undefined;
 
