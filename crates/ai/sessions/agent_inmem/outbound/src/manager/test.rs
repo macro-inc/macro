@@ -2081,7 +2081,9 @@ async fn initial_reasoning_effort_applies_on_session_new_without_set_config_opti
     let mgr = manager(&repo, Arc::clone(&engine));
 
     let id = AgentSessionId::new();
-    let model = agent_loop::GEMINI_4_NEON.to_owned();
+    // A model the scripted engine serves: a Gemini 4 model it does not serve
+    // is refused at the prompt with "This model is unavailable.".
+    let model = "anthropic/claude-sonnet-5-5".to_owned();
     sessions
         .create_session(CreateAgentSessionParams {
             billing: Default::default(),
