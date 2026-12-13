@@ -53,8 +53,9 @@
   through `request`/`conditional_request` rather than the raw client. A GET
   whose 404 means "there is none" (a contact without a photo) uses
   `optional_request`, so the 404 is not a span error. Use
-  `graph_request` only when a caller must branch on the Graph status, error
-  code, or request id; the others drop them.
+  `graph_request` when a caller needs the Graph status, error code or
+  request id. Calendar sync saves the status and bounded code for failed
+  reads. Keep response bodies out of logs and stored errors.
 - `outlook.graph_request` is the Graph telemetry contract the Outlook sync
   monitors in `infra/stacks/monitoring` read. Every attempt records
   `outlook.throttle_origin` (`gate`, `graph` or `none`), and a request Graph

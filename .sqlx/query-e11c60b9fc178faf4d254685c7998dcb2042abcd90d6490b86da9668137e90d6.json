@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT scan_id,full_scan,page_loaded,page_cursor,next_page,terminal_cursor,pending_ids,visited_pages FROM calendar_outlook_work WHERE id=$1",
+  "query": "SELECT w.scan_id,w.full_scan,w.page_loaded,w.page_cursor,w.next_page,w.terminal_cursor,\n                      w.pending_ids,w.visited_pages,c.last_sync_error_kind,c.consecutive_sync_failures\n               FROM calendar_outlook_work w JOIN calendars c ON c.id=w.calendar_id\n               WHERE w.id=$1",
   "describe": {
     "columns": [
       {
@@ -42,6 +42,16 @@
         "ordinal": 7,
         "name": "visited_pages",
         "type_info": "TextArray"
+      },
+      {
+        "ordinal": 8,
+        "name": "last_sync_error_kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "consecutive_sync_failures",
+        "type_info": "Int4"
       }
     ],
     "parameters": {
@@ -57,8 +67,10 @@
       true,
       true,
       false,
+      false,
+      true,
       false
     ]
   },
-  "hash": "b27e8df3433921bc0b7807868803c102536cb33c9d8f875f512d41187a99e7ce"
+  "hash": "e11c60b9fc178faf4d254685c7998dcb2042abcd90d6490b86da9668137e90d6"
 }

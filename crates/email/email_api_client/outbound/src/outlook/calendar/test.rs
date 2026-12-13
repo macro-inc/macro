@@ -393,6 +393,31 @@ async fn a_listing_carries_each_members_time_when_macro_can_read_it() {
     );
 }
 
+#[tokio::test]
+async fn graph_failures_keep_the_status_but_drop_unbounded_or_free_text_codes() {
+    let (server, api) = setup().await;
+    for code in [
+        "x".repeat(129),
+        "not a machine code".into(),
+        "a@example.com".into(),
+    ] {
+        server.reset().await;
+        Mock::given(method("GET"))
+            .respond_with(ResponseTemplate::new(401).set_body_json(json!({
+                "error": {"code": code, "message": "untrusted content"}
+            })))
+            .mount(&server)
+            .await;
+        let Err(failure) = api.calendar_page("token", &target(), false, None).await else {
+            panic!("a rejected page must fail");
+        };
+        assert_eq!(failure.kind(), CalendarProviderErrorKind::ReauthRequired);
+        assert_eq!(failure.http_status(), Some(401));
+        assert_eq!(failure.graph_error_code(), None);
+        assert!(!failure.message().contains("untrusted"));
+    }
+}
+
 #[test]
 fn a_call_macros_admission_refused_is_deferred_and_a_graph_throttle_is_not() {
     let deferred = error(EmailApiError::RateLimited {

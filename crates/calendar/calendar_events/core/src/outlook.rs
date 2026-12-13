@@ -208,9 +208,15 @@ pub enum OutlookCalendarProgress {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OutlookCheckpoint {
     /// A step inside a round, or the end of one of its pages.
-    Step,
+    Step {
+        /// Whether progress cleared a visible retry warning.
+        cleared_sync_error: bool,
+    },
     /// A first import's near window is in; the whole window is listed next.
-    NearWindowImported,
+    NearWindowImported {
+        /// Whether progress cleared a visible retry warning.
+        cleared_sync_error: bool,
+    },
     /// The round finished and the calendar is synced.
     RoundFinished {
         /// Whether this was the calendar's first sync.
@@ -318,7 +324,7 @@ pub trait OutlookCalendarRepository: CalendarRepository {
     fn fail_outlook_calendar(
         &self,
         lease: &OutlookCalendarLease,
-        kind: CalendarProviderErrorKind,
+        error: &CalendarProviderError,
     ) -> impl Future<Output = Result<bool, Report>> + Send;
     /// Release a matching lease to retry after `delay`, recording no failure:
     /// Macro's own request admission refused a call, so nothing reached
@@ -413,40 +419,7 @@ impl<
         else {
             return Ok(false);
         };
-        let change = match self.run_claim(&lease).await {
-            Err(error) if error.kind() == CalendarProviderErrorKind::Deferred => {
-                let delay = error
-                    .retry_after()
-                    .unwrap_or(DEFERRAL)
-                    .clamp(std::time::Duration::from_secs(1), MAX_DEFERRAL);
-                self.repository
-                    .defer_outlook_calendar(&lease, delay)
-                    .await?;
-                return Ok(true);
-            }
-            Err(error) => {
-                // The owner's viewers see a failure only once it shows or
-                // rewords the badge, so only those failures refresh them; a
-                // retry of the same failure stays quiet, so an outage does
-                // not refresh every client on every attempt.
-                if self
-                    .repository
-                    .fail_outlook_calendar(&lease, error.kind())
-                    .await?
-                {
-                    self.refresh_viewers(&lease, OutlookCalendarsChange::SYNC_ERROR_BADGE)
-                        .await;
-                }
-                return Err(rootcause::report!(error).into());
-            }
-            Ok(change) => change,
-        };
-        // As on Google, a discovery that found the calendars as stored sends
-        // nothing. Each event it retired announces itself through the relay.
-        if let Some(change) = change {
-            self.refresh_viewers(&lease, change).await;
-        }
-        Ok(true)
+        self.process_claim(&lease).await
     }
     async fn refresh_viewers(&self, lease: &OutlookCalendarLease, change: OutlookCalendarsChange) {
         if change.changed {
@@ -479,9 +452,42 @@ impl<
             sync_error_cleared = tracing::field::Empty,
             reply_issue_changed = tracing::field::Empty,
             error_kind = tracing::field::Empty,
+            http.response.status_code = tracing::field::Empty,
+            graph.error_code = tracing::field::Empty,
         ),
         err(level = tracing::Level::DEBUG)
     )]
+    async fn process_claim(&self, lease: &OutlookCalendarLease) -> Result<bool, Report> {
+        let change = match self.run_claim(lease).await {
+            Err(error) if error.kind() == CalendarProviderErrorKind::Deferred => {
+                let delay = error
+                    .retry_after()
+                    .unwrap_or(DEFERRAL)
+                    .clamp(std::time::Duration::from_secs(1), MAX_DEFERRAL);
+                self.repository.defer_outlook_calendar(lease, delay).await?;
+                return Ok(true);
+            }
+            Err(error) => {
+                // The owner's viewers see a failure only once it shows or
+                // rewords the badge, so only those failures refresh them; a
+                // retry of the same failure stays quiet, so an outage does
+                // not refresh every client on every attempt.
+                if self.repository.fail_outlook_calendar(lease, &error).await? {
+                    self.refresh_viewers(lease, OutlookCalendarsChange::SYNC_ERROR_BADGE)
+                        .await;
+                }
+                return Err(rootcause::report!(error).into());
+            }
+            Ok(change) => change,
+        };
+        // As on Google, a discovery that found the calendars as stored sends
+        // nothing. Each event it retired announces itself through the relay.
+        if let Some(change) = change {
+            self.refresh_viewers(lease, change).await;
+        }
+        Ok(true)
+    }
+
     async fn run_claim(
         &self,
         lease: &OutlookCalendarLease,
@@ -625,13 +631,13 @@ impl<
                     .await
                     .map_err(storage_error)?;
                 record_milestone(&span, lease, target, checkpoint);
-                let cleared = matches!(
-                    checkpoint,
-                    OutlookCheckpoint::RoundFinished {
-                        cleared_sync_error: true,
-                        ..
-                    }
-                );
+                let cleared = match checkpoint {
+                    OutlookCheckpoint::Step { cleared_sync_error }
+                    | OutlookCheckpoint::NearWindowImported { cleared_sync_error }
+                    | OutlookCheckpoint::RoundFinished {
+                        cleared_sync_error, ..
+                    } => cleared_sync_error,
+                };
                 if cleared {
                     span.record("sync_error_cleared", true);
                 }
@@ -692,11 +698,11 @@ fn record_milestone(
     checkpoint: OutlookCheckpoint,
 ) {
     let milestone = match checkpoint {
-        OutlookCheckpoint::NearWindowImported => "near_window_imported",
+        OutlookCheckpoint::NearWindowImported { .. } => "near_window_imported",
         OutlookCheckpoint::RoundFinished {
             first_sync: true, ..
         } => "first_sync_finished",
-        OutlookCheckpoint::Step
+        OutlookCheckpoint::Step { .. }
         | OutlookCheckpoint::RoundFinished {
             first_sync: false, ..
         } => {
@@ -727,6 +733,11 @@ fn record_failure(span: &tracing::Span, error: &CalendarProviderError) {
         },
     );
     span.record("error_kind", tracing::field::debug(error.kind()));
+    span.record(
+        "http.response.status_code",
+        error.http_status().map(i64::from),
+    );
+    span.record("graph.error_code", error.graph_error_code());
 }
 
 fn storage_error(_error: Report) -> CalendarProviderError {

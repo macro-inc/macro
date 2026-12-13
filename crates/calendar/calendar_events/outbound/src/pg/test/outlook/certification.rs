@@ -149,7 +149,9 @@ async fn first_import(
     let near = calendar(repo).await;
     assert_eq!(
         round(repo, near, uids, read).await,
-        OutlookCheckpoint::NearWindowImported
+        OutlookCheckpoint::NearWindowImported {
+            cleared_sync_error: false
+        }
     );
     let whole = claim(repo).await.unwrap();
     assert_eq!(
@@ -218,7 +220,9 @@ async fn a_full_outlook_read_shows_teammates_its_busy_time_and_time_off(pool: Pg
     let near = calendar(&repo).await;
     assert_eq!(
         round(&repo, near, &["away", "meeting"], &outlook_event).await,
-        OutlookCheckpoint::NearWindowImported
+        OutlookCheckpoint::NearWindowImported {
+            cleared_sync_error: false
+        }
     );
     assert_eq!(
         team_view(&repo, &owner).await,

@@ -29,10 +29,10 @@ type SpanRecord = (&'static str, HashMap<&'static str, String>);
 
 /// Every closed span's name and the last value recorded for each field.
 #[derive(Clone, Default)]
-struct Spans(Arc<Mutex<Vec<SpanRecord>>>);
+pub(in crate::outlook) struct Spans(Arc<Mutex<Vec<SpanRecord>>>);
 
 impl Spans {
-    fn named(&self, name: &str) -> Vec<HashMap<&'static str, String>> {
+    pub(in crate::outlook) fn named(&self, name: &str) -> Vec<HashMap<&'static str, String>> {
         let spans = self.0.lock().unwrap();
         spans
             .iter()

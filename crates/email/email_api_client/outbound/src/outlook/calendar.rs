@@ -11,6 +11,7 @@ mod test;
 mod zones;
 
 use super::OutlookApiClientRepository;
+use super::transport::{GraphFailure, read_json};
 use email_api_client_core::{
     models::{AccessToken, EmailApiError, MailboxAccess, RateLimitOrigin, StreamToken},
     ports::ScopedMailboxRepository,
@@ -109,6 +110,14 @@ impl From<Rejected> for CalendarProviderError {
 fn unsupported(message: &str) -> CalendarProviderError {
     CalendarProviderError::new(CalendarProviderErrorKind::Permanent, message)
 }
+fn graph_error(failure: GraphFailure) -> CalendarProviderError {
+    let error = error(failure.error);
+    match failure.status {
+        Some(status) => error.with_graph_response(status.as_u16(), failure.code),
+        None => error,
+    }
+}
+
 fn error(error: EmailApiError) -> CalendarProviderError {
     // Macro's own admission sent nothing, so a sync retries it shortly
     // instead of counting a failure.
@@ -226,7 +235,11 @@ impl OutlookApiClientRepository {
         token: &AccessToken,
         url: Url,
     ) -> Result<Value, CalendarProviderError> {
-        self.get(token, url).await.map_err(error)
+        let response = self
+            .graph_request(token, Method::GET, url, None, None)
+            .await
+            .map_err(graph_error)?;
+        read_json(response).await.map_err(error)
     }
     async fn calendar_pages(
         &self,
@@ -278,10 +291,16 @@ impl OutlookApiClientRepository {
             "$expand",
             &format!("singleValueExtendedProperties($filter=id eq '{PREFERENCES_ID}' or id eq '{APPOINTMENT_SEQUENCE_ID}')"),
         );
-        match self.get(token, url).await {
-            Ok(event) => Ok(Some(event)),
-            Err(EmailApiError::NotFound) => Ok(None),
-            Err(err) => Err(error(err)),
+        match self
+            .graph_request(token, Method::GET, url, None, None)
+            .await
+        {
+            Ok(response) => read_json(response).await.map(Some).map_err(error),
+            Err(GraphFailure {
+                error: EmailApiError::NotFound,
+                ..
+            }) => Ok(None),
+            Err(err) => Err(graph_error(err)),
         }
     }
     async fn calendar_instances(

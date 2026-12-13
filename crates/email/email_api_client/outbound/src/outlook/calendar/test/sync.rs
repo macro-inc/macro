@@ -1021,6 +1021,14 @@ async fn rediscovery_refreshes_viewers_only_when_a_calendar_changed(pool: PgPool
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn viewers_hear_when_a_sync_error_badge_shows_and_when_it_clears(pool: PgPool) {
+    use crate::outlook::transport::test::Spans;
+    use tracing_subscriber::layer::SubscriberExt;
+
+    let spans = Spans::default();
+    let _subscriber =
+        tracing::subscriber::set_default(tracing_subscriber::registry().with(spans.clone()));
+    tracing::callsite::rebuild_interest_cache();
+
     let (server, api) = setup().await;
     let repo = linked_mailbox(
         &pool,
@@ -1038,7 +1046,9 @@ async fn viewers_hear_when_a_sync_error_badge_shows_and_when_it_clears(pool: PgP
     // takes to show the badge.
     Mock::given(method("GET"))
         .and(path("/v1.0/me/calendars/AAMkCalendar/calendarView"))
-        .respond_with(ResponseTemplate::new(503))
+        .respond_with(ResponseTemplate::new(503).set_body_json(json!({
+            "error": {"code":"ErrorServerBusy", "message":"untrusted response content"}
+        })))
         .mount(&server)
         .await;
     for _ in 0..=CALENDAR_SYNC_FAILURE_BADGE_THRESHOLD {
@@ -1051,16 +1061,57 @@ async fn viewers_hear_when_a_sync_error_badge_shows_and_when_it_clears(pool: PgP
         "only the failure that shows the badge refreshes viewers"
     );
 
+    let state = || async {
+        sqlx::query!(
+            "SELECT last_sync_http_status,last_sync_graph_error_code,last_sync_error,
+                    last_sync_error_kind,last_sync_error_at,consecutive_sync_failures,synced_at
+             FROM calendars"
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap()
+    };
+    let failed = state().await;
+    let failures = spans.named("calendar.outlook_sync_failure");
+    let latest = failures.last().unwrap();
+    assert_eq!(
+        latest["attempts"],
+        failed.consecutive_sync_failures.to_string()
+    );
+    assert_eq!(latest["http.response.status_code"], "503");
+    assert_eq!(latest["graph.error_code"], "ErrorServerBusy");
+    assert!(!latest.values().any(|value| value.contains("untrusted")));
+    assert_eq!(failed.last_sync_http_status, Some(503));
+    assert_eq!(
+        failed.last_sync_graph_error_code.as_deref(),
+        Some("ErrorServerBusy")
+    );
+    assert!(!failed.last_sync_error.unwrap().contains("untrusted"));
+    assert_eq!(
+        failed.consecutive_sync_failures,
+        CALENDAR_SYNC_FAILURE_BADGE_THRESHOLD + 1
+    );
+
     server.reset().await;
     serve_near_window(&server, &[]).await;
     serve_delta(&server, None, &[], "complete").await;
     next_round(&pool).await;
-    // The near window, the whole window's page and the finish.
+    assert!(sync.run_once().await.unwrap(), "the first page succeeds");
+    let recovered = state().await;
+    assert!(recovered.synced_at.is_none(), "the round is still running");
+    assert_eq!(recovered.consecutive_sync_failures, 0);
+    assert!(recovered.last_sync_error.is_none());
+    assert!(recovered.last_sync_error_kind.is_none());
+    assert!(recovered.last_sync_error_at.is_none());
+    assert!(recovered.last_sync_http_status.is_none());
+    assert!(recovered.last_sync_graph_error_code.is_none());
+    assert_eq!(*hints.0.lock().unwrap(), vec![true, true]);
+
     while sync.run_once().await.unwrap() {}
     assert_synced(&pool).await;
     assert_eq!(
         *hints.0.lock().unwrap(),
         vec![true, true],
-        "the round that clears the badge refreshes them again"
+        "finishing the round does not refresh them again"
     );
 }

@@ -10,7 +10,7 @@ use super::{DELTA_PAGE_PREFERENCE, IMMUTABLE_ID_PREFERENCE, OutlookApiClientRepo
 use email_api_client_core::models::{AccessToken, EmailApiError, RateLimitOrigin, StreamToken};
 
 #[cfg(test)]
-mod test;
+pub(super) mod test;
 
 const GRAPH_REQUEST: &str = "outlook.graph_request";
 
@@ -205,10 +205,12 @@ impl OutlookApiClientRepository {
             .graph_attempt(request, &method, &path, false, not_found)
             .await
         {
-            Err(GraphFailure {
-                error: EmailApiError::AuthRequired,
-                ..
-            }) => {
+            Err(
+                failure @ GraphFailure {
+                    error: EmailApiError::AuthRequired,
+                    ..
+                },
+            ) => {
                 if let (Some(refresh), Some(retry), Some(mailbox)) =
                     (&self.rejected_token_refresh, retry, self.mailbox)
                 {
@@ -231,7 +233,7 @@ impl OutlookApiClientRepository {
                     self.graph_attempt(retry.headers(headers), &method, &path, true, not_found)
                         .await
                 } else {
-                    Err(EmailApiError::AuthRequired.into())
+                    Err(failure)
                 }
             }
             result => result,
@@ -358,19 +360,26 @@ impl OutlookApiClientRepository {
         }
         let body = response.text().await.unwrap_or_default();
         let error: Value = serde_json::from_str(&body).unwrap_or(Value::Null);
-        let code = error.pointer("/error/code").and_then(Value::as_str);
+        // Reject free text before either telemetry or calendar persistence
+        // sees it. A provider error message can quote private content.
+        let code = error
+            .pointer("/error/code")
+            .and_then(Value::as_str)
+            .filter(|code| {
+                !code.is_empty()
+                    && code.len() <= 128
+                    && code
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'_' | b'-'))
+            });
         span.record("graph.error_code", code);
         if method != Method::GET {
-            // Graph error messages can quote recipient addresses. The code and
-            // request-id identify the failure; only bodies without a Graph error
-            // code, such as the front end's 411 page, are logged verbatim.
             tracing::warn!(
                 %method,
                 path,
                 status = status.as_u16(),
                 graph_error_code = code,
                 graph_request_id = request_id.as_deref(),
-                body = code.is_none().then_some(body.as_str()),
                 "Microsoft Graph rejected a write"
             );
         }

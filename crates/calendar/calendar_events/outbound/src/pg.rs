@@ -3440,6 +3440,8 @@ async fn upsert_calendar_tx(
                 WHEN calendars.is_deleted THEN NULL
                 ELSE calendars.last_sync_error_kind
             END,
+            last_sync_http_status = CASE WHEN calendars.is_deleted THEN NULL ELSE calendars.last_sync_http_status END,
+            last_sync_graph_error_code = CASE WHEN calendars.is_deleted THEN NULL ELSE calendars.last_sync_graph_error_code END,
             consecutive_sync_failures = CASE
                 WHEN calendars.is_deleted THEN 0
                 ELSE calendars.consecutive_sync_failures

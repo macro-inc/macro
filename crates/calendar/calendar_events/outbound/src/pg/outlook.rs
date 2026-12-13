@@ -3,7 +3,7 @@ mod automatic_decline;
 use super::*;
 use calendar_events_core::models::{ProviderCalendarTarget, SYSTEM_CALENDAR_SYNC_INTERVAL};
 use calendar_events_core::outlook::*;
-use calendar_events_core::ports::CalendarProviderErrorKind;
+use calendar_events_core::ports::{CalendarProviderError, CalendarProviderErrorKind};
 
 /// How soon a calendar's next round starts after one finishes.
 const OUTLOOK_ROUND_INTERVAL: chrono::Duration = chrono::Duration::seconds(120);
@@ -110,10 +110,24 @@ impl OutlookCalendarRepository for PgCalendarRepository {
         let mut tx = self.pool.begin().await.map_err(report)?;
         let mut log = ChangeLogBatch::default();
         fence(&mut tx, lease).await?;
-        let state=sqlx::query!("SELECT scan_id,full_scan,page_loaded,page_cursor,next_page,terminal_cursor,pending_ids,visited_pages FROM calendar_outlook_work WHERE id=$1",lease.id).fetch_one(&mut *tx).await.map_err(report)?;
+        let state = sqlx::query!(
+            r#"SELECT w.scan_id,w.full_scan,w.page_loaded,w.page_cursor,w.next_page,w.terminal_cursor,
+                      w.pending_ids,w.visited_pages,c.last_sync_error_kind,c.consecutive_sync_failures
+               FROM calendar_outlook_work w JOIN calendars c ON c.id=w.calendar_id
+               WHERE w.id=$1"#,
+            lease.id
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(report)?;
+        // A full scan can take hours. Clear a retry as soon as its step
+        // succeeds, in the same transaction as the progress it made.
+        let retry = state.last_sync_error_kind.as_deref() == Some("transient");
+        let cleared_sync_error =
+            retry && state.consecutive_sync_failures >= CALENDAR_SYNC_FAILURE_BADGE_THRESHOLD;
         // Until the step's next claim: none inside a round.
         let mut wait = chrono::Duration::zero();
-        let mut checkpoint = OutlookCheckpoint::Step;
+        let mut checkpoint = OutlookCheckpoint::Step { cleared_sync_error };
         match progress {
             OutlookCalendarProgress::Reset => reset_cursor(&mut tx, lease.id).await?,
             OutlookCalendarProgress::Page(page) => {
@@ -236,7 +250,7 @@ impl OutlookCalendarRepository for PgCalendarRepository {
                     // that scan finishes.
                     sqlx::query!("UPDATE calendar_outlook_work SET page_cursor=NULL,next_page=NULL,terminal_cursor=NULL,page_loaded=false,visited_pages='{}',scan_id=$2,whole_window_scan_id=$2 WHERE id=$1",
                         lease.id,Uuid::now_v7()).execute(&mut *tx).await.map_err(report)?;
-                    checkpoint = OutlookCheckpoint::NearWindowImported;
+                    checkpoint = OutlookCheckpoint::NearWindowImported { cleared_sync_error };
                 } else {
                     if lease.is_primary && state.terminal_cursor.is_none() {
                         return Err(rootcause::report!(
@@ -283,6 +297,7 @@ impl OutlookCalendarRepository for PgCalendarRepository {
                     .await?;
                     let stale_role = holds_stale_role(&mut tx, target.calendar_id).await?;
                     sqlx::query!(r#"UPDATE calendars SET synced_at=now(),last_sync_error=NULL,last_sync_error_at=NULL,last_sync_error_kind=NULL,consecutive_sync_failures=0,
+                        last_sync_http_status=NULL,last_sync_graph_error_code=NULL,
                         materialized_starts_at=$2,materialized_ends_at=$3,materialized_start_date=$4,materialized_end_date=$5 WHERE id=$1"#,
                         target.calendar_id,target.range.starts_at,target.range.ends_at,target.range.start_date,target.range.end_date).execute(&mut *tx).await.map_err(report)?;
                     // The update above withdrew the certificate (the
@@ -323,6 +338,24 @@ impl OutlookCalendarRepository for PgCalendarRepository {
                         cleared_sync_error,
                     };
                 }
+            }
+        }
+        if retry && !matches!(checkpoint, OutlookCheckpoint::RoundFinished { .. }) {
+            sqlx::query!(
+                r#"UPDATE calendars SET last_sync_error=NULL,last_sync_error_at=NULL,
+                   last_sync_error_kind=NULL,consecutive_sync_failures=0,
+                   last_sync_http_status=NULL,last_sync_graph_error_code=NULL
+                   WHERE id=$1 AND last_sync_error_kind='transient'"#,
+                target.calendar_id
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(report)?;
+            if cleared_sync_error {
+                log.record(
+                    lease.binding.link_id,
+                    CalendarChangeOp::UpsertCalendar(target.calendar_id),
+                );
             }
         }
         sqlx::query!("UPDATE calendar_outlook_work SET lease_id=NULL,lease_until=NULL,next_run_at=now()+make_interval(secs=>$2),last_error=NULL,attempts=0 WHERE id=$1",lease.id,wait.num_seconds() as f64).execute(&mut *tx).await.map_err(report)?;
@@ -606,11 +639,24 @@ impl OutlookCalendarRepository for PgCalendarRepository {
         log.commit(tx).await?;
         Ok(change)
     }
+    #[tracing::instrument(
+        name = "calendar.outlook_sync_failure",
+        skip_all,
+        fields(
+            work_id = %lease.id,
+            calendar_id = lease.target.as_ref().map(|target| tracing::field::display(target.calendar_id)),
+            error_kind = ?error.kind(),
+            http.response.status_code = error.http_status().map(i64::from),
+            graph.error_code = error.graph_error_code(),
+            attempts = tracing::field::Empty,
+        ),
+    )]
     async fn fail_outlook_calendar(
         &self,
         lease: &OutlookCalendarLease,
-        kind: CalendarProviderErrorKind,
+        error: &CalendarProviderError,
     ) -> Result<bool, Report> {
+        let kind = error.kind();
         let message = match kind {
             CalendarProviderErrorKind::ReauthRequired => "Reconnect Microsoft calendar",
             CalendarProviderErrorKind::Permanent => "Microsoft could not synchronize this calendar",
@@ -622,12 +668,34 @@ impl OutlookCalendarRepository for PgCalendarRepository {
         if fence(&mut tx, lease).await.is_err() {
             return Ok(false);
         }
-        sqlx::query!(r#"UPDATE calendar_outlook_work SET lease_id=NULL,lease_until=NULL,last_error=$2,attempts=attempts+1,
-            next_run_at=now()+make_interval(secs=>LEAST(900,30*power(2,LEAST(attempts,5)))::int) WHERE id=$1"#,lease.id,message).execute(&mut *tx).await.map_err(report)?;
+        let attempts = sqlx::query_scalar!(
+            r#"UPDATE calendar_outlook_work SET lease_id=NULL,lease_until=NULL,last_error=$2,attempts=attempts+1,
+               next_run_at=now()+make_interval(secs=>LEAST(900,30*power(2,LEAST(attempts,5)))::int)
+               WHERE id=$1 RETURNING attempts"#,
+            lease.id,
+            message
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(report)?;
+        tracing::Span::current().record("attempts", i64::from(attempts));
         let mut badge_changed = false;
         if let Some(target) = &lease.target {
             let shown_before = visible_calendar_sync_error_tx(&mut tx, target.calendar_id).await?;
-            let failures = sqlx::query_scalar!("UPDATE calendars SET last_sync_error=$2,last_sync_error_kind=$3,last_sync_error_at=now(),consecutive_sync_failures=consecutive_sync_failures+1 WHERE id=$1 RETURNING consecutive_sync_failures",target.calendar_id,message,super::sync_health::stored_sync_failure(kind.into())).fetch_optional(&mut *tx).await.map_err(report)?;
+            let failures = sqlx::query_scalar!(
+                r#"UPDATE calendars SET last_sync_error=$2,last_sync_error_kind=$3,last_sync_error_at=now(),
+                   consecutive_sync_failures=consecutive_sync_failures+1,
+                   last_sync_http_status=$4,last_sync_graph_error_code=$5
+                   WHERE id=$1 RETURNING consecutive_sync_failures"#,
+                target.calendar_id,
+                message,
+                super::sync_health::stored_sync_failure(kind.into()),
+                error.http_status().map(i16::try_from).transpose().map_err(report)?,
+                error.graph_error_code(),
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(report)?;
             badge_changed = failures.is_some_and(|failures| {
                 failure_changes_sync_error_badge(shown_before.as_deref(), failures, message)
             });
@@ -638,19 +706,21 @@ impl OutlookCalendarRepository for PgCalendarRepository {
                 );
             }
         }
-        sqlx::query!(
-            "UPDATE calendar_accounts SET sync_status=$2,last_sync_error=$3 WHERE id=$1",
-            lease.account_id,
-            if kind == CalendarProviderErrorKind::ReauthRequired {
-                "reauth_required"
-            } else {
-                "error"
-            },
-            message
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(report)?;
+        if kind != CalendarProviderErrorKind::Transient {
+            sqlx::query!(
+                "UPDATE calendar_accounts SET sync_status=$2,last_sync_error=$3 WHERE id=$1",
+                lease.account_id,
+                if kind == CalendarProviderErrorKind::ReauthRequired {
+                    "reauth_required"
+                } else {
+                    "error"
+                },
+                message
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(report)?;
+        }
         log.commit(tx).await?;
         Ok(badge_changed)
     }
@@ -716,6 +786,7 @@ impl PgCalendarRepository {
         }
         sqlx::query!("UPDATE calendar_outlook_work SET cursor=$2,lease_id=NULL,lease_until=NULL,next_run_at=now()+interval '2 minutes',last_error=NULL,attempts=0 WHERE id=$1",lease.id,cursor).execute(&mut *tx).await.map_err(report)?;
         sqlx::query!(r#"UPDATE calendars SET synced_at=now(),last_sync_error=NULL,last_sync_error_at=NULL,last_sync_error_kind=NULL,consecutive_sync_failures=0,
+                        last_sync_http_status=NULL,last_sync_graph_error_code=NULL,
             materialized_starts_at=$2,materialized_ends_at=$3,materialized_start_date=$4,materialized_end_date=$5 WHERE id=$1"#,
             target.calendar_id,target.range.starts_at,target.range.ends_at,target.range.start_date,target.range.end_date).execute(&mut *tx).await.map_err(report)?;
         sqlx::query!(r#"UPDATE calendar_accounts a SET sync_status=CASE WHEN EXISTS(SELECT 1 FROM calendars c WHERE c.account_id=a.id AND NOT c.is_deleted AND c.synced_at IS NULL) THEN 'syncing' ELSE 'ready' END,

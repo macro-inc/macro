@@ -27,11 +27,10 @@ fn calendar_failure(kind: Option<&str>) -> CalendarSyncFailure {
 
 /// The failure an account's sync status puts on every calendar it holds.
 /// Google marks a whole account `error` only when its sync failed for good,
-/// and `pending` while a failed run waits to retry. Outlook marks the account
-/// `error` after a failure on any one of its calendars, which records its own
-/// failure, so there the account status says nothing about the others. Either
-/// provider marks an account `syncing` or `pending` while it catches up: a
-/// first import, a retry, or a return from reauthorization.
+/// and `pending` while a failed run waits to retry. Outlook can mark the account
+/// `error` after a permanent failure on just one calendar, so there the account
+/// status says nothing about the others. Both providers use `syncing` or
+/// `pending` during initial import or after reauthorization.
 fn account_failure(provider: &str, status: &str) -> Option<CalendarSyncFailure> {
     match (provider, status) {
         (_, "reauth_required") => Some(CalendarSyncFailure::ReauthRequired),

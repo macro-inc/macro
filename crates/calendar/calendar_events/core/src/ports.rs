@@ -64,6 +64,8 @@ pub struct CalendarProviderError {
     message: String,
     retry_after: Option<std::time::Duration>,
     refused: bool,
+    http_status: Option<u16>,
+    graph_error_code: Option<String>,
 }
 
 impl CalendarProviderError {
@@ -74,6 +76,8 @@ impl CalendarProviderError {
             message: message.into(),
             retry_after: None,
             refused: false,
+            http_status: None,
+            graph_error_code: None,
         }
     }
 
@@ -81,10 +85,8 @@ impl CalendarProviderError {
     /// retry after `retry_after` when the admission names a delay.
     pub fn deferred(retry_after: Option<std::time::Duration>, message: impl Into<String>) -> Self {
         Self {
-            kind: CalendarProviderErrorKind::Deferred,
-            message: message.into(),
             retry_after,
-            refused: false,
+            ..Self::new(CalendarProviderErrorKind::Deferred, message)
         }
     }
 
@@ -94,11 +96,27 @@ impl CalendarProviderError {
     /// failed" prefix, since no request was made.
     pub fn refused(message: impl Into<String>) -> Self {
         Self {
-            kind: CalendarProviderErrorKind::Permanent,
-            message: message.into(),
-            retry_after: None,
             refused: true,
+            ..Self::new(CalendarProviderErrorKind::Permanent, message)
         }
+    }
+
+    /// Attach only the response status and a bounded machine code. Graph
+    /// messages and request URLs can contain calendar content.
+    pub fn with_graph_response(mut self, status: u16, code: Option<String>) -> Self {
+        self.http_status = Some(status);
+        self.graph_error_code = code;
+        self
+    }
+
+    /// Absent for failures without a provider response.
+    pub fn http_status(&self) -> Option<u16> {
+        self.http_status
+    }
+
+    /// Graph's machine-readable error code, when supplied.
+    pub fn graph_error_code(&self) -> Option<&str> {
+        self.graph_error_code.as_deref()
     }
 
     /// Whether the adapter refused the change before any provider request;
