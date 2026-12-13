@@ -120,6 +120,8 @@ type CellLook = {
   property: boolean;
   /** Values in full ink, for a property row the viewer can edit. */
   ink: boolean;
+  /** Text values in medium weight: a grid's, unless it asks for regular. */
+  medium: boolean;
 };
 
 function cellLook(props: GridCellProps): CellLook {
@@ -129,6 +131,9 @@ function cellLook(props: GridCellProps): CellLook {
     },
     get ink() {
       return props.layout === 'property' && props.canEdit;
+    },
+    get medium() {
+      return props.layout !== 'property' && !props.regularWeight;
     },
   };
 }
@@ -692,6 +697,8 @@ export function GridCellPreview(props: {
   renderMentionValue?: GridCellProps['renderMentionValue'];
   /** Text shows on as many lines as it needs, as the live cell's does. */
   wrap?: boolean;
+  /** Text in regular weight, as the live cell's `regularWeight` asks. */
+  regularWeight?: boolean;
 }) {
   const value = createMemo(() => props.value);
   const entityIds = createMemo(() => multiEntityIds(props.column, value()));
@@ -771,7 +778,8 @@ export function GridCellPreview(props: {
             class="flex min-h-9 min-w-0 items-center px-2.5 py-1.5 text-[13px] leading-5"
             classList={{
               'text-ink-muted': muted(),
-              'font-medium': props.column.dataType === 'STRING',
+              'font-medium':
+                props.column.dataType === 'STRING' && !props.regularWeight,
             }}
           >
             <span
@@ -843,7 +851,7 @@ function textCellClassList(
     'text-ink': look.ink,
     'text-ink-muted': !cell.editable && !look.ink,
     'text-ink-placeholder': cell.placeholder && !look.ink,
-    'font-medium': cell.string && !look.property,
+    'font-medium': cell.string && look.medium,
   };
 }
 
@@ -1183,7 +1191,7 @@ function InlineEditor(props: {
               class={editorClass()}
               classList={{
                 'font-medium':
-                  props.column.dataType === 'STRING' && !props.look.property,
+                  props.column.dataType === 'STRING' && props.look.medium,
               }}
             />
           }
@@ -1195,9 +1203,9 @@ function InlineEditor(props: {
                 return props.draft;
               },
               get class() {
-                // Only a text column opens this editor, so a grid keeps its medium
+                // Only a text column opens this editor, so a grid keeps its text
                 // weight even if the column's type changes while it is open.
-                return `${editorClass()}${props.look.property ? '' : ' font-medium'}`;
+                return `${editorClass()}${props.look.medium ? ' font-medium' : ''}`;
               },
               autoFocus: true,
               selectAll: props.selectAll,
@@ -1222,6 +1230,23 @@ function InlineEditor(props: {
               },
             })
           }
+        </Show>
+        {/* The text editor has no placeholder of its own: while it holds no
+            text (blank text saves as no value), it keeps the cell's label,
+            as the input's placeholder does. */}
+        <Show
+          when={
+            renderTextEditor && props.emptyLabel && props.draft.trim() === ''
+          }
+        >
+          <span
+            aria-hidden="true"
+            class="pointer-events-none absolute inset-0 flex items-center px-2.5 py-1.5 text-[13px] leading-5"
+          >
+            <span class="min-w-0">
+              <EmptyValue look={props.look}>{props.emptyLabel}</EmptyValue>
+            </span>
+          </span>
         </Show>
         <Show when={error() && !focused()}>
           <span id={errorId} class="sr-only">

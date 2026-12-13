@@ -22,6 +22,7 @@ import { ConfirmDialog } from '@ui/components/ConfirmDialog';
 import { DeleteDialog } from '@ui/components/DeleteDialog';
 import { Dropdown } from '@ui/components/Dropdown';
 import { Tooltip } from '@ui/components/Tooltip';
+import { cn } from '@ui/utils/classname';
 import type { JSX } from 'solid-js';
 import { createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -70,6 +71,7 @@ import { OptionPill } from './select-pill';
 
 export type DatabaseColumnHeaderProps = {
   column: DatabaseViewColumn;
+  compact?: boolean;
   /** All columns of the open table (including hidden ones), used to resolve link labels for read-only viewers too. */
   tableColumns?: readonly DatabaseViewColumn[];
   registerRename?: (rename: (() => void) | undefined) => void;
@@ -473,7 +475,10 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
           aria-keyshortcuts={canRename() ? 'F2 Shift+F10' : 'Shift+F10'}
           tabIndex={columnRename.target() ? -1 : 0}
           disabled={!!columnRename.target()}
-          class="relative min-w-0 border-r border-edge-muted/50 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/50 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ink/50"
+          class={cn(
+            'relative min-w-0 border-r outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/50 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ink/50',
+            props.compact ? 'border-ink/12' : 'border-edge-muted/50'
+          )}
           onDblClick={(
             event: MouseEvent & { currentTarget: HTMLDivElement }
           ) => {
@@ -518,7 +523,11 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
             when={columnRename.target()}
             fallback={
               <div
-                class="flex min-h-10 items-center gap-2 px-3 text-xs font-medium text-ink-muted"
+                class="flex items-center gap-2 px-3 text-xs font-medium text-ink-muted"
+                classList={{
+                  'min-h-10': !props.compact,
+                  'h-full': props.compact,
+                }}
                 title={canRename() ? 'Double-click to rename' : undefined}
                 {...props.dragHandle}
               >
@@ -725,7 +734,11 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
             }
           >
             <div
-              class="flex min-h-10 items-center gap-2 px-3 text-xs text-ink-muted"
+              class="flex items-center gap-2 px-3 text-xs text-ink-muted"
+              classList={{
+                'min-h-10': !props.compact,
+                'h-full': props.compact,
+              }}
               aria-busy={pending()}
             >
               <PropertyIcon

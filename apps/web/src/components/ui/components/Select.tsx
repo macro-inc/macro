@@ -1,6 +1,7 @@
 import { MenuScrollArea } from '@core/component/ScrollArea';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
+import type { PolymorphicProps } from '@kobalte/core/polymorphic';
 import type {
   SelectContentProps as KobalteSelectContentProps,
   SelectIconProps as KobalteSelectIconProps,
@@ -15,15 +16,23 @@ import type {
   SelectRootItemComponentProps,
 } from '@kobalte/core/select';
 import { Select as KobalteSelect } from '@kobalte/core/select';
-import { type Component, createSignal, type JSX, splitProps } from 'solid-js';
+import {
+  type Component,
+  createSignal,
+  type JSX,
+  splitProps,
+  type ValidComponent,
+} from 'solid-js';
 import { cn } from '../utils/classname';
 import { MenuLayer } from './Layer';
 import type { SurfaceProps } from './Surface';
 
-export type SelectTriggerProps = KobalteSelectTriggerProps & {
-  class?: string;
-  children?: JSX.Element;
-};
+/** `as` lets a caller make the trigger another part's trigger too (a tooltip's). */
+export type SelectTriggerProps<T extends ValidComponent = 'button'> =
+  PolymorphicProps<T, KobalteSelectTriggerProps<T>> & {
+    class?: string;
+    children?: JSX.Element;
+  };
 
 /** Shared appearance for select and searchable-combobox triggers. */
 export function selectTriggerClasses(className?: string): string {
@@ -32,8 +41,10 @@ export function selectTriggerClasses(className?: string): string {
     className
   );
 }
-function SelectTrigger(props: SelectTriggerProps) {
-  const [local, rest] = splitProps(props, ['class']);
+function SelectTrigger<T extends ValidComponent = 'button'>(
+  props: SelectTriggerProps<T>
+) {
+  const [local, rest] = splitProps(props as SelectTriggerProps, ['class']);
   return (
     <KobalteSelect.Trigger
       class={selectTriggerClasses(local.class)}

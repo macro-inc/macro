@@ -75,12 +75,13 @@ export function DatabaseRecords(props: HostProps) {
             createColumn={database.schemaEditing()?.createDefaultColumn}
             addColumn={
               database.schemaEditing()
-                ? (label, onCreated) => (
+                ? (label, onCreated, iconOnly) => (
                     <Show when={database.schemaEditing()}>
                       {(schema) => (
                         <AddColumnButton
                           create={schema().createDefaultColumn}
                           label={label}
+                          iconOnly={iconOnly}
                           onCreated={onCreated}
                         />
                       )}

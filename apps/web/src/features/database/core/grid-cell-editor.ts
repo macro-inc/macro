@@ -8,6 +8,8 @@ export type GridCellEditorOptions = {
   popupMount?: HTMLElement;
   /** Let a board or record field display its complete text value. */
   wrap?: boolean;
+  /** Text in regular weight, not a grid's medium: a table on a page, beside markdown tables. */
+  regularWeight?: boolean;
   /** Visible placeholder for an unset field. */
   emptyLabel?: string;
   initialEdit?: boolean;

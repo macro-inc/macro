@@ -282,6 +282,54 @@ describe('database table view', () => {
     expect(screen.queryByRole('button', { name: 'Add column' })).toBeNull();
   });
 
+  it.each([false, true])(
+    'says an editable compact table matches nothing instead of offering a blank row (filtered=%s)',
+    (filtered) => {
+      const view: DatabaseView = filtered
+        ? {
+            ...allRecords,
+            query: {
+              filter: {
+                conjunction: 'and',
+                conditions: [
+                  {
+                    kind: 'condition',
+                    column: 'title',
+                    test: { kind: 'text', operator: 'contains', value: 'Plan' },
+                  },
+                ],
+              },
+              sort: [],
+            },
+          }
+        : allRecords;
+      const fixture = createFakeRowsSource({
+        columns: [columns[0]],
+        table: { version: 1, rows: [] },
+        view,
+      });
+      render(() => (
+        <DatabaseRecordsView
+          name="Embedded records"
+          source={fixture.source}
+          canEdit
+          view={view}
+          stored={false}
+          boardPositions={unplacedCards}
+          tablePreview={{ maxRecords: 5, renderFooter: () => null }}
+        />
+      ));
+      // The header row, then the blank row only when nothing filters it out.
+      expect(screen.getAllByRole('row')).toHaveLength(filtered ? 1 : 2);
+      expect(screen.queryByText('No records match this view.') !== null).toBe(
+        filtered
+      );
+      expect(
+        screen.queryByRole('button', { name: 'Clear filters' }) !== null
+      ).toBe(filtered);
+    }
+  );
+
   it('keeps the add-column button mounted while a column is renamed', () => {
     const fixture = createFakeRowsSource({
       columns,

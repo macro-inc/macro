@@ -11,6 +11,8 @@ import {
 export function AddColumnButton(props: {
   create: CreateDatabaseColumn;
   label?: string;
+  /** A plus with the label in its tooltip, for a compact table's narrow slot. */
+  iconOnly?: boolean;
   onCreated?: (columnId: string) => boolean;
 }) {
   const [pending, setPending] = createSignal(false);
@@ -34,16 +36,32 @@ export function AddColumnButton(props: {
   }
   return (
     <div class="relative">
-      <Button
-        variant="ghost"
-        size="sm"
-        disabled={pending()}
-        aria-label={props.label ?? 'Add column'}
-        onClick={() => fireAndForget(add(), 'database')}
+      <Show
+        when={props.iconOnly}
+        fallback={
+          <Button
+            variant="ghost"
+            size="sm"
+            disabled={pending()}
+            aria-label={props.label ?? 'Add column'}
+            onClick={() => fireAndForget(add(), 'database')}
+          >
+            <PlusIcon class="size-3.5" />
+            {props.label ?? 'Add column'}
+          </Button>
+        }
       >
-        <PlusIcon class="size-3.5" />
-        {props.label ?? 'Add column'}
-      </Button>
+        <Button
+          variant="ghost"
+          size="icon-sm"
+          disabled={pending()}
+          aria-label={props.label ?? 'Add column'}
+          tooltip={props.label ?? 'Add column'}
+          onClick={() => fireAndForget(add(), 'database')}
+        >
+          <PlusIcon class="size-3.5" />
+        </Button>
+      </Show>
       <Show when={error()}>
         <span
           role="alert"

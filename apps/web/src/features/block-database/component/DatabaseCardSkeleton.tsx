@@ -1,14 +1,16 @@
-import { Card } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
-import { TableSkeleton } from '../../database/components/database-load-state';
 
 /** The records area of an embedded database, at the height it loads into. */
 export function DatabaseGridSkeleton() {
   return (
-    <div class="flex h-96 min-h-0 flex-col border-t border-edge-divider">
-      <TableSkeleton toolbar />
-    </div>
+    <Skeleton.Table
+      label="Loading records"
+      class="rounded-lg border border-edge-frame"
+      rows={3}
+      columns={2}
+      toolbar={false}
+    />
   );
 }
 
@@ -18,25 +20,18 @@ export function DatabaseGridSkeleton() {
  */
 export function DatabaseCardSkeleton(props: { collapsed?: boolean }) {
   return (
-    <Card
-      variant="raised"
-      role="region"
-      aria-label="Database"
-      class="my-2 overflow-hidden"
-    >
+    <div role="region" aria-label="Database" class="my-2 overflow-hidden">
       <Skeleton.Root label="Loading database">
-        <div class="flex min-w-0 items-center gap-2 px-3 py-2">
+        <div class="flex min-h-10 min-w-0 items-center gap-2 py-1">
           <Skeleton.Box radius="sm" class="size-4" />
           <span class="min-w-0 flex-1 truncate text-sm font-semibold">
             Database
           </span>
-          <Skeleton.Box class="h-7 w-16" />
-          <Skeleton.Box class="h-7 w-20" />
         </div>
         <Show when={!props.collapsed}>
           <DatabaseGridSkeleton />
         </Show>
       </Skeleton.Root>
-    </Card>
+    </div>
   );
 }

@@ -50,7 +50,10 @@ import { convertedColumnName } from '../../database/core/column-schema';
 import type { DatabaseRelatedDestination } from '../../database/core/database-relations';
 import type { ViewChange } from '../../database/core/view-state';
 import { DatabaseRecords } from '../../database/views/database-records';
-import type { DatabaseRecordsActions } from '../../database/views/database-records-view';
+import type {
+  DatabaseRecordsActions,
+  DatabaseRecordsViewProps,
+} from '../../database/views/database-records-view';
 import {
   DatabaseLinkValue,
   DatabaseMentionPicker,
@@ -89,10 +92,12 @@ import { relationTargets } from '../queries/relation-targets';
 import { tableChangesOf } from '../queries/table-changes';
 import { createDatabaseRowsSource, toViewColumn } from '../queries/table-rows';
 import { refreshCardPositions } from '../queries/views';
+import { DatabaseGridSkeleton } from './DatabaseCardSkeleton';
 
 export type DatabaseGridProps = {
   /** Host framing for the records area, below the toolbar. */
   contentClass?: string;
+  tablePreview?: DatabaseRecordsViewProps['tablePreview'];
   databaseId: string;
   /** Whether the host read this database's schema as it opened. */
   schema: DatabaseSchemaSource;
@@ -120,11 +125,15 @@ export function DatabaseGrid(props: DatabaseGridProps) {
   return (
     <Suspense
       fallback={
-        <RecordsSkeleton
-          layout={props.view.layout.kind}
-          toolbar={!!props.renderToolbar}
-          contentClass={props.contentClass}
-        />
+        props.tablePreview ? (
+          <DatabaseGridSkeleton />
+        ) : (
+          <RecordsSkeleton
+            layout={props.view.layout.kind}
+            toolbar={!!props.renderToolbar}
+            contentClass={props.contentClass}
+          />
+        )
       }
     >
       <Show when={props.table.table.id} keyed>
@@ -381,6 +390,7 @@ function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
               inferNewColumns
             >
               <DatabaseRecords
+                tablePreview={props.tablePreview}
                 entityPropertyHost={APP_ENTITY_PROPERTY_HOST}
                 contentClass={
                   props.contentClass ??

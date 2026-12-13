@@ -381,6 +381,8 @@ for (const status of [401, 403]) {
     await expect(request).toBeEnabled();
     expect((await card.boundingBox())?.height).toBeLessThan(200);
 
+    // The embed's controls take the pointer only while it is hovered.
+    await card.hover();
     await card.getByRole('button', { name: 'Collapse' }).click();
     await expect(request).toHaveCount(0);
     await expect(page.getByText('Private serialized title')).toHaveCount(0);

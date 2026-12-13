@@ -1,6 +1,33 @@
 import { describe, expect, it } from 'vitest';
 import type { DatabaseViewColumn } from './database-view';
-import { formatCellValue, optimisticRows, rowTitle } from './table';
+import {
+  formatCellValue,
+  optimisticRows,
+  rowTitle,
+  tablePreviewRows,
+} from './table';
+
+describe('table preview', () => {
+  const rows = [
+    { rowId: 'first', cells: {} },
+    { rowId: 'second', cells: {} },
+    { rowId: 'third', cells: {} },
+    { rowId: 'draft', cells: {} },
+  ];
+  const isUnsaved = (rowId: string) => rowId === 'draft';
+
+  it('limits records without removing the new-row draft', () => {
+    expect(
+      tablePreviewRows(rows, 2, isUnsaved, undefined).map(({ rowId }) => rowId)
+    ).toEqual(['first', 'second', 'draft']);
+  });
+
+  it('keeps an edited record visible within the limit when the order changes', () => {
+    expect(
+      tablePreviewRows(rows, 2, isUnsaved, 'third').map(({ rowId }) => rowId)
+    ).toEqual(['first', 'third', 'draft']);
+  });
+});
 
 it('formats money with its row denomination without guessing absent row context', () => {
   const column: DatabaseViewColumn = {

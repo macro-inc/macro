@@ -2,6 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { until } from '@solid-primitives/promise';
 import { Button } from '@ui/components/Button';
 import { DeleteDialog } from '@ui/components/DeleteDialog';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
@@ -16,6 +17,7 @@ import {
   untrack,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { CompactTableMessage } from '../components/compact-table-message';
 import type { DatabaseBoardControls } from '../components/database-board';
 import {
   DatabaseLoadFailure,
@@ -65,6 +67,7 @@ import {
   canEditCell,
   type DatabaseRow,
   rowValue,
+  tablePreviewRows,
   titleColumn,
 } from '../core/table';
 import type { DatabaseViewState, ViewChange } from '../core/view-state';
@@ -115,6 +118,10 @@ export type RelationCellProps = GridCellEditorOptions & {
 export type DatabaseRecordsViewProps = {
   /** Host framing for the records area, below the toolbar. */
   contentClass?: string;
+  tablePreview?: {
+    maxRecords: number;
+    renderFooter: (recordCount: number, hasMorePages: boolean) => JSX.Element;
+  };
   name: string;
   source: DatabaseRowsSource;
   canEdit: boolean;
@@ -184,7 +191,9 @@ export type DatabaseRecordsViewProps = {
   createColumn?: CreateDatabaseColumn;
   addColumn?: (
     label?: string,
-    onCreated?: (columnId: string) => boolean
+    onCreated?: (columnId: string) => boolean,
+    /** A compact table with columns fits a plus, not a labelled button. */
+    iconOnly?: boolean
   ) => JSX.Element;
 };
 
@@ -295,7 +304,11 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
     columns().length ? undefined : 'Add first column'
   );
   const addColumn = createMemo(() =>
-    props.addColumn?.(addColumnLabel(), focusColumn)
+    props.addColumn?.(
+      addColumnLabel(),
+      focusColumn,
+      !!props.tablePreview && !addColumnLabel()
+    )
   );
 
   const columnLayout = createColumnLayout({
@@ -352,6 +365,21 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
         ? draftRows.project(rows())
         : rows(),
     knownRows: controller.knownRows,
+  });
+  const visibleGridRows = createMemo(() => {
+    if (!props.tablePreview) return gridRows.rows();
+    const visible = tablePreviewRows(
+      gridRows.rows(),
+      props.tablePreview.maxRecords,
+      draftRows.isUnsaved,
+      gridRows.editingRowId()
+    );
+    // A compact table's filter that matches nothing says so, with Clear
+    // filters, in place of an untouched blank row.
+    const blank = draftRows.blankId();
+    if (!filtered() || rows().length > 0 || gridRows.editingRowId() === blank)
+      return visible;
+    return visible.filter((row) => row.rowId !== blank);
   });
   // Records being looked at or typed into stay readable when they leave the view.
   // Only saved rows: a draft's own id means nothing to the engine.
@@ -671,14 +699,50 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
         </Show>
         <Switch>
           <Match when={props.source.loading() || props.preparingView}>
-            <RecordsSkeleton layout={layoutKind()} />
+            <Show
+              when={props.tablePreview && layoutKind() === 'table'}
+              fallback={<RecordsSkeleton layout={layoutKind()} />}
+            >
+              <Skeleton.Table
+                label="Loading records"
+                class="rounded-lg border border-ink/12"
+                rows={3}
+                columns={2}
+                toolbar={false}
+              />
+            </Show>
           </Match>
           <Match when={!controller.snapshot()}>
-            <DatabaseLoadFailure
-              title="This table could not be loaded"
-              message={loadFailureMessage()}
-              onRetry={() => fireAndForget(controller.refresh(), 'database')}
-            />
+            <Show
+              when={props.tablePreview}
+              fallback={
+                <DatabaseLoadFailure
+                  title="This table could not be loaded"
+                  message={loadFailureMessage()}
+                  onRetry={() =>
+                    fireAndForget(controller.refresh(), 'database')
+                  }
+                />
+              }
+            >
+              {/* A compact table fails in one framed row, not a page-sized
+                  notice inside the document. */}
+              <div
+                role="alert"
+                class="flex min-h-9 flex-wrap items-center gap-x-2 rounded-lg border border-ink/12 px-3 py-1 text-xs text-ink-muted"
+              >
+                {loadFailureMessage()}
+                <Button
+                  variant="ghost"
+                  size="xs"
+                  onClick={() =>
+                    fireAndForget(controller.refresh(), 'database')
+                  }
+                >
+                  Try again
+                </Button>
+              </div>
+            </Show>
           </Match>
           <Match when={layoutKind() === 'board'}>
             <DatabaseBoardView
@@ -734,7 +798,9 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
           <Match when={layoutKind() === 'table'}>
             <DatabaseTableView
               cellPending={cellPending}
-              hasMoreRows={props.source.pagination?.hasMore()}
+              hasMoreRows={
+                !props.tablePreview && props.source.pagination?.hasMore()
+              }
               onLoadMore={() => {
                 if (props.source.pagination?.hasMore())
                   void props.source.pagination.loadMore();
@@ -775,7 +841,21 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                   : undefined
               }
               name={props.name}
-              rows={gridRows.rows()}
+              rows={visibleGridRows()}
+              preview={
+                props.tablePreview && {
+                  recordCount: rows().length,
+                  blankRowId: draftRows.blankId(),
+                  get footer() {
+                    const preview = props.tablePreview;
+                    if (!preview || rows().length === 0) return undefined;
+                    return preview.renderFooter(
+                      rows().length,
+                      !!props.source.pagination?.hasMore()
+                    );
+                  },
+                }
+              }
               isUnsavedRow={draftRows.isUnsaved}
               onRowFocus={draftRows.setActive}
               onCellFocus={(cell) => {
@@ -816,6 +896,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                 <GridCellPreview
                   column={column()}
                   wrap={wrap()}
+                  regularWeight={!!props.tablePreview}
                   value={rowValue(row(), column().id)}
                   rowCells={row().cells}
                   canEdit={props.canEdit}
@@ -853,30 +934,51 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                   : undefined
               }
               emptyState={
-                <Show
-                  when={
-                    rows().length === 0 &&
-                    (filtered() || columns().length === 0)
-                  }
-                >
-                  <div class="py-5 pr-4 pl-14">
-                    <p class="max-w-80 text-sm text-ink-muted">
+                <Switch>
+                  {/* A compact table says it in one row, sized like the
+                      rows it stands in for; one you can edit has its
+                      blank row instead. */}
+                  <Match when={props.tablePreview && rows().length === 0}>
+                    <CompactTableMessage>
                       {filtered()
                         ? 'No records match this view.'
-                        : 'Add a column to get started.'}
-                    </p>
-                    <Show when={filtered()}>
-                      <Button
-                        variant="ghost"
-                        size="xs"
-                        class="mt-2 text-accent"
-                        onClick={() => props.onClearConstraints?.()}
-                      >
-                        Clear filters
-                      </Button>
-                    </Show>
-                  </div>
-                </Show>
+                        : 'No records yet.'}
+                      <Show when={filtered()}>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={() => props.onClearConstraints?.()}
+                        >
+                          Clear filters
+                        </Button>
+                      </Show>
+                    </CompactTableMessage>
+                  </Match>
+                  <Match
+                    when={
+                      rows().length === 0 &&
+                      (filtered() || columns().length === 0)
+                    }
+                  >
+                    <div class="py-5 pr-4 pl-14">
+                      <p class="max-w-80 text-sm text-ink-muted">
+                        {filtered()
+                          ? 'No records match this view.'
+                          : 'Add a column to get started.'}
+                      </p>
+                      <Show when={filtered()}>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          class="mt-2 text-accent"
+                          onClick={() => props.onClearConstraints?.()}
+                        >
+                          Clear filters
+                        </Button>
+                      </Show>
+                    </div>
+                  </Match>
+                </Switch>
               }
             />
           </Match>
