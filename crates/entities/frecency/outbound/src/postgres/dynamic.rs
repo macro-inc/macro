@@ -301,12 +301,35 @@ fn property_literal_predicate(literal: &PropertiesLiteral) -> String {
     } = literal;
     let value_predicate = match value {
         PropertyMatchValue::DateRange(_) => return "FALSE".to_owned(),
-        // A system Status option also matches its catalog copies.
+        // A built-in Status option also matches its catalog copies, and a
+        // copy the built-in its catalog's tasks still hold (Soup's
+        // `status_option_matches`, which says why it reads options by key).
         PropertyMatchValue::SelectOption(option_id)
             if property_definition_id.to_string() == STATUS_PROPERTY_ID =>
         {
             format!(
-                "(ep_prop.values->'value' ? '{option_id}' OR ep_prop.status_source_option_id = '{option_id}')"
+                "(ep_prop.values->'value' ? '{option_id}' \
+                 OR ep_prop.status_source_option_id = '{option_id}' \
+                 OR (ep_prop.status_source_option_id IS NULL \
+                     AND ep_prop.values->'value' ?| ARRAY( \
+                         SELECT gate.source_option_id::text FROM ( \
+                             SELECT named.source_option_id FROM property_options named \
+                             WHERE named.id = '{option_id}' OFFSET 0) gate \
+                         WHERE gate.source_option_id IS NOT NULL) \
+                     AND EXISTS ( \
+                         SELECT 1 FROM ( \
+                             SELECT own.source_option_id, own.owner_user_id, own.owner_team_id \
+                             FROM property_options own \
+                             WHERE own.id = '{option_id}' \
+                             OFFSET 0) copy \
+                         JOIN task_catalog_bindings binding ON binding.document_id = ep_prop.entity_id \
+                         WHERE ep_prop.values->'value' ? copy.source_option_id::text \
+                             AND COALESCE(copy.owner_user_id, '') = CASE WHEN binding.scope_kind = 'personal' \
+                                 THEN COALESCE(binding.user_id, '') ELSE '' END \
+                             AND COALESCE(copy.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid) \
+                                 = CASE WHEN binding.scope_kind = 'team' \
+                                 THEN COALESCE(binding.team_id, '00000000-0000-0000-0000-000000000000'::uuid) \
+                                 ELSE '00000000-0000-0000-0000-000000000000'::uuid END)))"
             )
         }
         PropertyMatchValue::SelectOption(option_id) => {
@@ -333,7 +356,8 @@ fn property_literal_predicate(literal: &PropertiesLiteral) -> String {
     format!(
         r#"EXISTS (
             SELECT 1 FROM (
-                SELECT ep_prop.values, ep_prop.status_source_option_id, ep_prop.status_option_group
+                SELECT ep_prop.entity_id, ep_prop.values, ep_prop.status_source_option_id,
+                    ep_prop.status_option_group
                 FROM entity_properties ep_prop
                 WHERE ep_prop.entity_id = fa.entity_id
                 {entity_type_clause}

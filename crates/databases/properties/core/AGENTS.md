@@ -13,6 +13,8 @@ The domain: models, ports and services. No I/O. Family guide: [`properties`](../
 - `ports`: Port definitions (traits) for properties.
 - `service`: Service trait for properties.
 - `service_impl`: Service implementation for properties.
+- `status_options`: Editing personal and team Status catalogs; editing a built-in edits the named catalog's copy.
+- `status_repoints`: The background job that moves a switched catalog's tasks to its copies, in small batches.
 - `database_definition_writer`: Atomic schema composition for database-owned definitions.
 - `database_cell_writer`: Atomic cell writes for database rows, and the transaction they share.
 - `database_option_writer`: Atomic option writes for database select and tag properties.

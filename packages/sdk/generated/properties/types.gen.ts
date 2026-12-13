@@ -643,7 +643,8 @@ export type PropertyValue = {
 
 /**
  * The new order of a catalog's statuses: each listed status takes its
- * position as its display order; statuses not listed keep theirs.
+ * position as its display order; statuses not listed keep theirs. A built-in
+ * status stands for the catalog's copy of it.
  */
 export type ReorderStatusOptionsRequest = {
     /**
@@ -809,6 +810,11 @@ export type UpdateStatusOptionRequest = {
      */
     color?: string | null;
     name?: string | null;
+    /**
+     * For a built-in status, the team's catalog whose copy to edit; omitted
+     * for the caller's own. Ignored for a catalog's own status.
+     */
+    team_id?: string | null;
 };
 
 export type ListPropertiesData = {
@@ -1563,7 +1569,13 @@ export type ArchiveStatusOptionData = {
          */
         option_id: string;
     };
-    query?: never;
+    query?: {
+        /**
+         * For a built-in status, the team's catalog whose copy to archive;
+         * omitted for the caller's own. Ignored for a catalog's own status.
+         */
+        team_id?: string;
+    };
     url: '/properties/status_options/{option_id}/archive';
 };
 

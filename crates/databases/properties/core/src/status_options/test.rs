@@ -6,9 +6,14 @@ use properties_types::service::property_option::PropertyOptionValue;
 const USER: &str = "macro|person@example.com";
 
 /// Edits only the caller's own catalog; every write succeeds.
+#[derive(Default)]
 struct Repo {
     /// The catalog `catalog_of` reports for any option.
     option_catalog: Option<StatusCatalog>,
+    /// Whether every option is a built-in.
+    built_in: bool,
+    /// The catalog the last update or archive wrote.
+    written: std::sync::Mutex<Option<StatusCatalog>>,
 }
 
 fn option() -> PropertyOption {
@@ -38,6 +43,9 @@ impl StatusOptionsRepository for Repo {
     ) -> anyhow::Result<Option<StatusCatalog>> {
         Ok(self.option_catalog)
     }
+    async fn is_built_in(&self, _option_id: Uuid) -> anyhow::Result<bool> {
+        Ok(self.built_in)
+    }
     async fn create(
         &self,
         _user: &str,
@@ -52,11 +60,12 @@ impl StatusOptionsRepository for Repo {
     async fn update(
         &self,
         _user: &str,
-        _catalog: StatusCatalog,
+        catalog: StatusCatalog,
         _option_id: Uuid,
         _name: Option<&str>,
         _color: Option<&str>,
     ) -> anyhow::Result<StatusWriteOutcome> {
+        *self.written.lock().unwrap() = Some(catalog);
         Ok(StatusWriteOutcome::Done(option()))
     }
     async fn reorder(
@@ -70,9 +79,10 @@ impl StatusOptionsRepository for Repo {
     async fn archive(
         &self,
         _user: &str,
-        _catalog: StatusCatalog,
+        catalog: StatusCatalog,
         _option_id: Uuid,
     ) -> anyhow::Result<StatusWriteOutcome> {
+        *self.written.lock().unwrap() = Some(catalog);
         Ok(StatusWriteOutcome::Done(option()))
     }
 }
@@ -81,6 +91,16 @@ fn service(
     enabled: bool,
     option_catalog: Option<StatusCatalog>,
 ) -> StatusOptionsService<Repo, FakeFeatureFlags> {
+    service_with(
+        enabled,
+        Repo {
+            option_catalog,
+            ..Repo::default()
+        },
+    )
+}
+
+fn service_with(enabled: bool, repo: Repo) -> StatusOptionsService<Repo, FakeFeatureFlags> {
     let mut flags = FakeFeatureFlags::default();
     flags.set(
         MacroUserIdStr::parse_from_str(USER).unwrap(),
@@ -89,7 +109,7 @@ fn service(
             FlagValue::Boolean(enabled),
         )])),
     );
-    StatusOptionsService::new(Repo { option_catalog }, flags)
+    StatusOptionsService::new(repo, flags)
 }
 
 fn create(
@@ -129,7 +149,7 @@ async fn only_editors_change_a_catalog() {
     assert!(matches!(error, StatusOptionsError::Forbidden));
 
     let error = service(true, Some(StatusCatalog::Team(team)))
-        .archive(&user, Uuid::now_v7())
+        .archive(&user, Uuid::now_v7(), None)
         .await
         .unwrap_err();
     assert!(matches!(error, StatusOptionsError::Forbidden));
@@ -139,6 +159,7 @@ async fn only_editors_change_a_catalog() {
             &user,
             Uuid::now_v7(),
             &UpdateStatusOptionRequest {
+                team_id: None,
                 name: None,
                 color: None,
             },
@@ -172,4 +193,56 @@ async fn a_status_needs_a_name_a_status_group_and_a_hex_color() {
             .await
             .is_ok()
     );
+}
+
+#[tokio::test]
+async fn a_built_in_edit_changes_the_named_catalog() {
+    let user = MacroUserIdStr::parse_from_str(USER).unwrap();
+    let built_in = || Repo {
+        built_in: true,
+        ..Repo::default()
+    };
+
+    // Without a team, the caller's own catalog.
+    let service = service_with(true, built_in());
+    let rename = UpdateStatusOptionRequest {
+        team_id: None,
+        name: Some("Shipped".into()),
+        color: None,
+    };
+    service
+        .update(&user, Uuid::now_v7(), &rename)
+        .await
+        .unwrap();
+    assert_eq!(
+        *service.repository.written.lock().unwrap(),
+        Some(StatusCatalog::Personal)
+    );
+    service.archive(&user, Uuid::now_v7(), None).await.unwrap();
+    assert_eq!(
+        *service.repository.written.lock().unwrap(),
+        Some(StatusCatalog::Personal)
+    );
+
+    // A team's needs its owner or an admin.
+    let service = service_with(true, built_in());
+    let team = Some(Uuid::now_v7());
+    let error = service
+        .update(
+            &user,
+            Uuid::now_v7(),
+            &UpdateStatusOptionRequest {
+                team_id: team,
+                ..rename
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(error, StatusOptionsError::Forbidden));
+    let error = service
+        .archive(&user, Uuid::now_v7(), team)
+        .await
+        .unwrap_err();
+    assert!(matches!(error, StatusOptionsError::Forbidden));
+    assert!(service.repository.written.lock().unwrap().is_none());
 }

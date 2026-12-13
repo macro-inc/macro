@@ -16,4 +16,10 @@ export interface UpdateStatusOptionRequest {
   color?: string | null;
   /** @nullable */
   name?: string | null;
+  /**
+   * For a built-in status, the team's catalog whose copy to edit; omitted
+   * for the caller's own. Ignored for a catalog's own status.
+   * @nullable
+   */
+  team_id?: string | null;
 }

@@ -711,7 +711,25 @@ static DOCUMENT_DETAIL_CLAUSE: &str = r#"
                         ELSE '[]'::jsonb
                     END
                 ) AS status_option_id
-            ) || ARRAY_REMOVE(ARRAY[ep_status.status_source_option_id], NULL) as "status_option_ids",
+            ) || ARRAY_REMOVE(ARRAY[ep_status.status_source_option_id], NULL) || ARRAY(
+                -- Until its catalog's repoint, a built-in reads as the catalog's copy:
+                -- one probe of the per-owner source index (LIMIT 1 keeps it a probe).
+                SELECT copy.id
+                FROM task_catalog_bindings binding
+                CROSS JOIN LATERAL (
+                    SELECT own.id FROM property_options own
+                    WHERE own.source_option_id = (ep_status.values->'value'->>0)::uuid
+                        AND COALESCE(own.owner_user_id, '') = CASE WHEN binding.scope_kind = 'personal'
+                            THEN COALESCE(binding.user_id, '') ELSE '' END
+                        AND COALESCE(own.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                            = CASE WHEN binding.scope_kind = 'team'
+                            THEN COALESCE(binding.team_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                            ELSE '00000000-0000-0000-0000-000000000000'::uuid END
+                    LIMIT 1
+                ) copy
+                WHERE binding.document_id = d.id
+                    AND ep_status.status_source_option_id IS NULL
+            ) as "status_option_ids",
             uh."updatedAt"::timestamptz as "viewed_at",
             t.sort_ts as "sort_ts",
             t.sort_key as "sort_key",
@@ -890,7 +908,25 @@ static GROUPED_DOCUMENT_DETAIL_CLAUSE: &str = r#"
                         ELSE '[]'::jsonb
                     END
                 ) AS status_option_id
-            ) || ARRAY_REMOVE(ARRAY[ep_status.status_source_option_id], NULL) as "status_option_ids",
+            ) || ARRAY_REMOVE(ARRAY[ep_status.status_source_option_id], NULL) || ARRAY(
+                -- Until its catalog's repoint, a built-in reads as the catalog's copy:
+                -- one probe of the per-owner source index (LIMIT 1 keeps it a probe).
+                SELECT copy.id
+                FROM task_catalog_bindings binding
+                CROSS JOIN LATERAL (
+                    SELECT own.id FROM property_options own
+                    WHERE own.source_option_id = (ep_status.values->'value'->>0)::uuid
+                        AND COALESCE(own.owner_user_id, '') = CASE WHEN binding.scope_kind = 'personal'
+                            THEN COALESCE(binding.user_id, '') ELSE '' END
+                        AND COALESCE(own.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                            = CASE WHEN binding.scope_kind = 'team'
+                            THEN COALESCE(binding.team_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                            ELSE '00000000-0000-0000-0000-000000000000'::uuid END
+                    LIMIT 1
+                ) copy
+                WHERE binding.document_id = d.id
+                    AND ep_status.status_source_option_id IS NULL
+            ) as "status_option_ids",
             uh."updatedAt"::timestamptz as "viewed_at",
             gi.sort_ts as "sort_ts",
             gi.sort_key as "sort_key",
@@ -2093,13 +2129,12 @@ fn property_literal_predicate(
         value,
     } = literal;
     let value_predicate = match value {
-        // A system Status option also matches its catalog copies.
+        // A built-in Status option also matches its catalog copies, and a
+        // copy the built-in its catalog's tasks still hold.
         PropertyMatchValue::SelectOption(option_id)
             if *property_definition_id == SystemPropertyKey::STATUS_UUID =>
         {
-            format!(
-                "(ep_prop.values->'value' ?| ARRAY['{option_id}']::text[] OR ep_prop.status_source_option_id = ANY(ARRAY['{option_id}']::uuid[]))"
-            )
+            property_filter::status_option_matches(&format!("'{option_id}'"))
         }
         PropertyMatchValue::SelectOption(option_id) => {
             format!("ep_prop.values->'value' ? '{option_id}'")
@@ -2190,7 +2225,7 @@ fn per_candidate_property_exists(
     format!(
         r#"EXISTS (
             SELECT 1 FROM (
-                SELECT ep_prop.values, ep_prop.status_source_option_id, ep_prop.status_option_group FROM entity_properties ep_prop
+                SELECT ep_prop.entity_id, ep_prop.values, ep_prop.status_source_option_id, ep_prop.status_option_group FROM entity_properties ep_prop
                 WHERE ep_prop.entity_id = {entity_id_sql}
                 {entity_type_clause}
                 AND ep_prop.property_definition_id = '{property_definition_id}'

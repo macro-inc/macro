@@ -4,6 +4,13 @@ Moves every personal and team catalog from the system Status options to its
 own copies of them, or back. A task's catalog comes from
 `task_catalog_bindings`; tasks bound to the system catalog stay put.
 
+The backend switches a catalog by itself on its first edit of a built-in status
+and moves its tasks with a background job (see the properties README), so this
+run is only needed to switch catalogs nobody has edited. An undo moves tasks
+back to the built-ins but leaves the copies, and readers show a built-in as its
+catalog's copy while one exists, so an undo no longer changes what users see.
+A queued `status_catalog_repoints` row also moves the tasks to the copies again.
+
 ```sh
 cd crates/databases/properties
 just status_catalog_switch dev                  # preview (read-only)

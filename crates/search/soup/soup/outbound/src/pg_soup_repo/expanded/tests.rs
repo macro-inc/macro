@@ -4982,7 +4982,8 @@ async fn test_property_filter_by_status_completed(db: Pool<Postgres>) -> anyhow:
     Ok(())
 }
 
-// A built-in Status filter also matches the catalog copies of that status.
+// A built-in Status filter also matches the catalog copies of that status,
+// and a copy's filter the built-in a task of its catalog still holds.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(
@@ -5070,6 +5071,21 @@ async fn test_property_filter_by_status_matches_catalog_copies(
         documents_with("00000001-0000-0000-0002-000000000005")
             .await?
             .is_empty()
+    );
+
+    // Once doc A belongs to the catalog, its built-in reads as the catalog's
+    // copy until a repoint moves it: a filter on the copy finds it.
+    sqlx::query!(
+        "INSERT INTO task_catalog_bindings (document_id, scope_kind, user_id)
+         VALUES ($1, 'personal', $2)",
+        doc_a.to_string(),
+        user,
+    )
+    .execute(&db)
+    .await?;
+    assert_eq!(
+        documents_with(&shipped.to_string()).await?,
+        HashSet::from([doc_a, doc_b])
     );
     Ok(())
 }
@@ -5836,6 +5852,79 @@ async fn projection_hydration_carries_viewer_relative_facts_from_flat_and_by_id_
         "attachment existence lookup must use document_email_pkey: {plan}"
     );
 
+    Ok(())
+}
+
+// A task still on a built-in whose catalog has a copy of it matches both, in
+// list and by-id hydration.
+#[sqlx::test(
+    fixtures(
+        path = "../../../../../../../macro_db/macro_db_client/fixtures",
+        scripts("entity_filter_tests")
+    ),
+    migrator = "MACRO_DB_MIGRATIONS"
+)]
+async fn projection_hydration_matches_an_unmoved_task_to_its_catalog_copy(
+    db: PgPool,
+) -> anyhow::Result<()> {
+    // The fixture's first user.
+    let user = sqlx::query_scalar!(
+        r#"SELECT id FROM "User" WHERE macro_user_id = '00000000-0000-0000-0000-000000000001'"#
+    )
+    .fetch_one(&db)
+    .await?;
+    let user_id = MacroUserIdStr::parse_from_str(&user).unwrap();
+    let task_id = Uuid::parse_str("bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb")?;
+    let team_id = Uuid::now_v7();
+    let copy = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO property_options
+            (id, property_definition_id, display_order, string_value, option_group,
+             owner_team_id, source_option_id)
+         VALUES ($1, '00000001-0000-0000-0000-000000000002', 2, 'Doing', 'started', $2, $3)",
+        copy,
+        team_id,
+        StatusOption::IN_PROGRESS_UUID,
+    )
+    .execute(&db)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO task_catalog_bindings (document_id, scope_kind, team_id)
+         VALUES ($1, 'team', $2)
+         ON CONFLICT (document_id) DO NOTHING",
+        task_id.to_string(),
+        team_id,
+    )
+    .execute(&db)
+    .await?;
+
+    let flat = expanded_dynamic_cursor_soup_with_projection(
+        &db,
+        ExpandedDynamicCursorArgs {
+            user_id: user_id.copied(),
+            limit: 50,
+            cursor: Query::Sort(
+                SimpleSortMethod::CreatedAt.into(),
+                EntityFilterAst::default(),
+            ),
+            exclude_frecency: false,
+        },
+        true,
+    )
+    .await?;
+    let entities = [EntityType::Document.with_entity_string(task_id.to_string())];
+    let by_id = expanded_soup_by_ids_with_projection(&db, user_id, &entities).await?;
+    for hydrated in [&flat, &by_id] {
+        let facts = hydrated
+            .iter()
+            .find(|hydration| hydration.item.id() == task_id)
+            .and_then(|hydration| hydration.document_server_facts.clone())
+            .expect("task server facts are hydrated");
+        assert_eq!(
+            facts.status_option_ids,
+            vec![StatusOption::IN_PROGRESS_UUID, copy]
+        );
+    }
     Ok(())
 }
 

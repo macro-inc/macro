@@ -12,7 +12,10 @@ use sqlx::{PgConnection, PgPool, Postgres, Transaction};
 use system_properties_core::model::{StatusCategory, SystemPropertyKey};
 use uuid::Uuid;
 
+use std::collections::HashMap;
+
 use super::query_error::{OPTION_VALUE_INDEXES, violates_unique};
+use super::status_catalogs::{BUILT_IN_STATUSES, switch_catalog};
 
 /// Stores catalog statuses as `property_options` rows of the Status
 /// definition, owned by a user or a team.
@@ -57,6 +60,35 @@ async fn lock_catalog(
         .execute(&mut *transaction)
         .await?;
     Ok(transaction)
+}
+
+/// Each built-in among `ids` with the catalog's copy of it, switching the
+/// catalog first if this is its first edit of a built-in. Empty when no id is
+/// a built-in. The caller holds the catalog's lock.
+async fn copies_for(
+    connection: &mut PgConnection,
+    user: &str,
+    catalog: StatusCatalog,
+    ids: &[Uuid],
+) -> anyhow::Result<HashMap<Uuid, Uuid>> {
+    if !ids.iter().any(|id| BUILT_IN_STATUSES.contains(id)) {
+        return Ok(HashMap::new());
+    }
+    let (owner_user_id, owner_team_id) = owner(user, catalog);
+    let copies = switch_catalog(connection, owner_user_id, owner_team_id).await?;
+    tracing::Span::current().record("switched", true);
+    Ok(copies)
+}
+
+/// The catalog's own id for `option_id`: its copy, for a built-in.
+async fn own_id(
+    connection: &mut PgConnection,
+    user: &str,
+    catalog: StatusCatalog,
+    option_id: Uuid,
+) -> anyhow::Result<Uuid> {
+    let copies = copies_for(connection, user, catalog, &[option_id]).await?;
+    Ok(copies.get(&option_id).copied().unwrap_or(option_id))
 }
 
 /// A Status option of the catalog, archived or not.
@@ -149,6 +181,10 @@ impl StatusOptionsRepository for PgStatusOptionsRepository {
         )
     }
 
+    async fn is_built_in(&self, option_id: Uuid) -> anyhow::Result<bool> {
+        Ok(BUILT_IN_STATUSES.contains(&option_id))
+    }
+
     #[tracing::instrument(name = "tasks.statuses.persist_create", skip_all, err)]
     async fn create(
         &self,
@@ -235,7 +271,12 @@ impl StatusOptionsRepository for PgStatusOptionsRepository {
         Ok(StatusWriteOutcome::Done(option))
     }
 
-    #[tracing::instrument(name = "tasks.statuses.persist_update", skip_all, err)]
+    #[tracing::instrument(
+        name = "tasks.statuses.persist_update",
+        skip_all,
+        fields(switched = tracing::field::Empty),
+        err
+    )]
     async fn update(
         &self,
         user: &str,
@@ -244,6 +285,8 @@ impl StatusOptionsRepository for PgStatusOptionsRepository {
         name: Option<&str>,
         color: Option<&str>,
     ) -> anyhow::Result<StatusWriteOutcome> {
+        let mut transaction = lock_catalog(&self.pool, user, catalog).await?;
+        let option_id = own_id(&mut transaction, user, catalog, option_id).await?;
         let (owner_user_id, owner_team_id) = owner(user, catalog);
         let updated = sqlx::query_as!(
             db::PropertyOption,
@@ -268,19 +311,22 @@ impl StatusOptionsRepository for PgStatusOptionsRepository {
             name,
             color,
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *transaction)
         .await;
-        match updated {
-            Ok(Some(row)) => Ok(StatusWriteOutcome::Done(row.try_into()?)),
-            Ok(None) => Ok(StatusWriteOutcome::NotFound),
+        let outcome = match updated {
+            Ok(Some(row)) => StatusWriteOutcome::Done(row.try_into()?),
+            Ok(None) => StatusWriteOutcome::NotFound,
+            // The failed statement aborts the transaction, switch included.
             Err(error) if violates_unique(&error, &OPTION_VALUE_INDEXES) => {
-                Ok(StatusWriteOutcome::DuplicateName)
+                return Ok(StatusWriteOutcome::DuplicateName);
             }
-            Err(error) => Err(error.into()),
-        }
+            Err(error) => return Err(error.into()),
+        };
+        transaction.commit().await?;
+        Ok(outcome)
     }
 
-    #[tracing::instrument(name = "tasks.statuses.persist_order", skip_all, fields(count = option_ids.len()), err)]
+    #[tracing::instrument(name = "tasks.statuses.persist_order", skip_all, fields(count = option_ids.len(), switched = tracing::field::Empty), err)]
     async fn reorder(
         &self,
         user: &str,
@@ -288,6 +334,12 @@ impl StatusOptionsRepository for PgStatusOptionsRepository {
         option_ids: &[Uuid],
     ) -> anyhow::Result<bool> {
         let mut transaction = lock_catalog(&self.pool, user, catalog).await?;
+        let copies = copies_for(&mut transaction, user, catalog, option_ids).await?;
+        let option_ids: Vec<Uuid> = option_ids
+            .iter()
+            .map(|id| copies.get(id).copied().unwrap_or(*id))
+            .collect();
+        let option_ids = option_ids.as_slice();
         let (owner_user_id, owner_team_id) = owner(user, catalog);
         // The list names every active status, so no two share a position.
         let active = sqlx::query_scalar!(
@@ -336,7 +388,12 @@ impl StatusOptionsRepository for PgStatusOptionsRepository {
         Ok(true)
     }
 
-    #[tracing::instrument(name = "tasks.statuses.persist_archive", skip_all, err)]
+    #[tracing::instrument(
+        name = "tasks.statuses.persist_archive",
+        skip_all,
+        fields(switched = tracing::field::Empty),
+        err
+    )]
     async fn archive(
         &self,
         user: &str,
@@ -344,6 +401,7 @@ impl StatusOptionsRepository for PgStatusOptionsRepository {
         option_id: Uuid,
     ) -> anyhow::Result<StatusWriteOutcome> {
         let mut transaction = lock_catalog(&self.pool, user, catalog).await?;
+        let option_id = own_id(&mut transaction, user, catalog, option_id).await?;
         let (owner_user_id, owner_team_id) = owner(user, catalog);
         // Writers that name a built-in fall back to the first active status of
         // its group, so a catalog keeps an unstarted and a completed one.

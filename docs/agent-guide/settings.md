@@ -253,7 +253,10 @@ a call.
 `enable-custom-task-statuses` flag. The team's card comes first, then
 **Yours**; a member who isn't a team owner or admin sees the team card
 read-only under "Only team admins can edit these statuses". Each card lists
-Backlog, Unstarted, Started, Completed and Canceled. The plus beside a
+Backlog, Unstarted, Started, Completed and Canceled. Until a catalog's first
+saved edit of a built-in status, its card shows the built-ins themselves; that
+save gives the catalog its own copies, which the card shows from then on, and
+other catalogs keep the built-ins. The plus beside a
 category adds a status named in place (off, with a tooltip, at 50 custom
 statuses); clicking a name renames it; the glyph opens a color menu (category
 color plus twelve); the trash archives it, and is disabled for the last

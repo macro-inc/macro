@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO property_options (\n            id, property_definition_id, display_order, string_value, color,\n            option_group, owner_user_id, owner_team_id, source_option_id\n        )\n        SELECT gen_random_uuid(), built_in.property_definition_id, built_in.display_order,\n            built_in.string_value, built_in.color, built_in.option_group, $2, $3, built_in.id\n        FROM property_options built_in\n        WHERE built_in.property_definition_id = $1\n            -- The owner index's key, so the built-ins are read without\n            -- walking every catalog's options.\n            AND COALESCE(built_in.owner_user_id, '') = ''\n            AND COALESCE(built_in.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                = '00000000-0000-0000-0000-000000000000'::uuid\n            AND built_in.owner_user_id IS NULL\n            AND built_in.owner_team_id IS NULL\n        ON CONFLICT DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9984a0f7e92a6019d7d225ebe11a32cbf89d44eb6f1d9b76ac9fe0efac230abe"
+}

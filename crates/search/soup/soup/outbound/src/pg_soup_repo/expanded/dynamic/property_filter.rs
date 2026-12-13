@@ -196,6 +196,47 @@ fn reference_membership_predicate(
     )
 }
 
+/// A Status row matching any of `options` (quoted and comma-separated):
+/// holding one, holding a catalog copy of one (its stored source), or, for a
+/// catalog copy, still holding the built-in it copies on a task of the
+/// copy's catalog, which reads as the copy until the catalog's repoint moves
+/// it. The probe row carries `entity_id`.
+///
+/// The third arm reads the named options once, by key: the gate (an InitPlan)
+/// skips it for a filter naming no copy, and the fenced copy rows are joined
+/// to the task's binding by key. Both reads are fenced with no
+/// `source_option_id` test inside: one lets stale statistics pick the
+/// partial source index, which holds every catalog's copies, over the key. Driven by `source_option_id` instead, the
+/// probe scanned every catalog's copies per task, past a minute at 3,300
+/// catalogs with stale statistics. A binding's catalog is its user's when
+/// personal, its team's when team, as `status_facts` writes it.
+pub(super) fn status_option_matches(options: &str) -> String {
+    format!(
+        "(ep_prop.values->'value' ?| ARRAY[{options}]::text[] \
+         OR ep_prop.status_source_option_id = ANY(ARRAY[{options}]::uuid[]) \
+         OR (ep_prop.status_source_option_id IS NULL \
+             AND ep_prop.values->'value' ?| ARRAY( \
+                 SELECT gate.source_option_id::text FROM ( \
+                     SELECT named.source_option_id FROM property_options named \
+                     WHERE named.id = ANY(ARRAY[{options}]::uuid[]) OFFSET 0) gate \
+                 WHERE gate.source_option_id IS NOT NULL) \
+             AND EXISTS ( \
+                 SELECT 1 FROM ( \
+                     SELECT own.source_option_id, own.owner_user_id, own.owner_team_id \
+                     FROM property_options own \
+                     WHERE own.id = ANY(ARRAY[{options}]::uuid[]) \
+                     OFFSET 0) copy \
+                 JOIN task_catalog_bindings binding ON binding.document_id = ep_prop.entity_id \
+                 WHERE ep_prop.values->'value' ? copy.source_option_id::text \
+                     AND COALESCE(copy.owner_user_id, '') = CASE WHEN binding.scope_kind = 'personal' \
+                         THEN COALESCE(binding.user_id, '') ELSE '' END \
+                     AND COALESCE(copy.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid) \
+                         = CASE WHEN binding.scope_kind = 'team' \
+                         THEN COALESCE(binding.team_id, '00000000-0000-0000-0000-000000000000'::uuid) \
+                         ELSE '00000000-0000-0000-0000-000000000000'::uuid END)))"
+    )
+}
+
 fn option_membership_predicate(group: &MembershipGroup<Uuid>, entity_id_sql: &str) -> String {
     let options = group
         .members
@@ -205,11 +246,8 @@ fn option_membership_predicate(group: &MembershipGroup<Uuid>, entity_id_sql: &st
         .join(", ");
     let entity_type_clause = entity_type_clause(&group.first);
     let definition = group.first.property_definition_id;
-    // A system Status option also matches its catalog copies.
     let matches = if definition == SystemPropertyKey::STATUS_UUID {
-        format!(
-            "(ep_prop.values->'value' ?| ARRAY[{options}]::text[] OR ep_prop.status_source_option_id = ANY(ARRAY[{options}]::uuid[]))"
-        )
+        status_option_matches(&options)
     } else {
         format!("ep_prop.values->'value' ?| ARRAY[{options}]::text[]")
     };

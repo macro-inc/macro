@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE status_catalog_repoints job\n            SET attempts = job.attempts + 1,\n                claimed_until = now() + $1::text::interval\n            WHERE job.id = (\n                SELECT due.id FROM status_catalog_repoints due\n                WHERE due.next_attempt_at <= now()\n                    AND (due.claimed_until IS NULL OR due.claimed_until < now())\n                ORDER BY due.next_attempt_at\n                LIMIT 1\n                FOR UPDATE SKIP LOCKED\n            )\n            RETURNING job.id, job.owner_user_id, job.owner_team_id, job.attempts,\n                job.trace_parent\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "attempts",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 4,
+        "name": "trace_parent",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      true
+    ]
+  },
+  "hash": "2e052556f713a0d997cbf8cde139609754e830c714e0db4cbd363374e1865df8"
+}

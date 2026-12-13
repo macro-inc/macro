@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO status_catalog_repoints (id, owner_user_id, owner_team_id, trace_parent)\n        VALUES ($1, $2, $3, $4)\n        ON CONFLICT (\n            COALESCE(owner_user_id, ''),\n            COALESCE(owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n        ) DO NOTHING\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "915b4efd37ef5e1912ff573ff195d77230f4c79611cb9d1ecbfde94ebe9bb5b7"
+}

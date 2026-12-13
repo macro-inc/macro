@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT input.position AS \"position!\", copy.id AS \"id!\"\n        FROM unnest($1::text[], $2::uuid[]) WITH ORDINALITY AS input(task_id, option_id, position)\n        JOIN task_catalog_bindings binding ON binding.document_id = input.task_id\n        CROSS JOIN LATERAL (\n            SELECT own.id FROM property_options own\n            WHERE own.source_option_id = input.option_id\n                AND COALESCE(own.owner_user_id, '') = CASE WHEN binding.scope_kind = 'personal'\n                    THEN COALESCE(binding.user_id, '') ELSE '' END\n                AND COALESCE(own.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                    = CASE WHEN binding.scope_kind = 'team'\n                    THEN COALESCE(binding.team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                    ELSE '00000000-0000-0000-0000-000000000000'::uuid END\n            LIMIT 1\n        ) copy\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "position!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      false
+    ]
+  },
+  "hash": "0565655e218ad7979821af68056a03b10bd4d216b38a9ee21e39e5f9ea8644b9"
+}

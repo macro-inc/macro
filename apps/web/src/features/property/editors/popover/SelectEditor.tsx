@@ -2,7 +2,10 @@ import { t } from '@app/lib/i18n';
 import { useFlow } from '@app/observability/flow';
 import { usePropertyEditor } from '@property/hooks/usePropertyEditor';
 import { createTaskDependencyQuery } from '@property/queries/task-dependencies';
-import { selectablePropertyOptions } from '@property/utils/select-options';
+import {
+  selectablePropertyOptions,
+  withoutCopiedStatuses,
+} from '@property/utils/select-options';
 import { isCompletedStatus } from '@property/utils/task-status';
 import {
   useAddPropertyOptionMutation,
@@ -53,11 +56,18 @@ function SelectEditorBody(props: { taskId?: string }) {
   );
   const addOptionMutation = useAddPropertyOptionMutation({});
 
-  const options = () =>
-    selectablePropertyOptions(
+  const options = () => {
+    const listed = selectablePropertyOptions(
       property,
       usablePropertyOptions(optionsQuery, property.options)
     );
+    return property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
+      ? withoutCopiedStatuses(
+          listed,
+          Array.isArray(property.value) ? property.value.map(String) : []
+        )
+      : listed;
+  };
 
   const isLoading = () => optionsQuery.isLoading || addOptionMutation.isPending;
 

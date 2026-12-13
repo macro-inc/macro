@@ -130,6 +130,12 @@ pub(crate) const PARENT_INPUTS: &[&str] = &["isFavorited", "properties"];
 /// The fields of a property record its parents' facts read.
 pub(crate) const PROPERTY_INPUTS: &[&str] = &["id", "propertyDefinitionId", "value"];
 
+/// The record type of a select value's `selectedOptions`.
+pub(crate) const OPTION_TYPE: &str = "GraphqlPropertyOption";
+
+/// The fields of a selected option its property's facts read.
+pub(crate) const OPTION_INPUTS: &[&str] = &["sourceOptionId"];
+
 fn is_parent(key: &EntityKey<'_>) -> bool {
     PARENTS.iter().any(|typename| {
         key.as_ref()
@@ -137,9 +143,33 @@ fn is_parent(key: &EntityKey<'_>) -> bool {
             .is_some_and(|rest| rest.starts_with(':'))
     })
 }
+/// The options each selected option was copied from, as this response
+/// describes them. A copy matches a filter on its source, as on the server.
+fn selected_sources(
+    value: &BTreeMap<String, CacheValue>,
+    updates: &BTreeMap<EntityKey<'static>, Record>,
+) -> Vec<Uuid> {
+    let Some(CacheValue::List(options)) = value.get("selectedOptions") else {
+        return Vec::new();
+    };
+    options
+        .iter()
+        .filter_map(|option| {
+            let CacheValue::Ref(key) = option else {
+                return None;
+            };
+            let source = string(updates.get(key)?, "sourceOptionId")?;
+            Uuid::parse_str(&source).ok()
+        })
+        .collect()
+}
+
+/// A property's facts. `updates` holds the records of the response that
+/// wrote `record`, its selected options among them.
 pub(super) fn row_facts(
     key: &EntityKey<'_>,
     record: &Record,
+    updates: &BTreeMap<EntityKey<'static>, Record>,
 ) -> Result<(Uuid, Vec<ExactFact>), ()> {
     let definition = definition(record).ok_or(())?;
     let mut result = vec![ExactFact {
@@ -162,11 +192,17 @@ pub(super) fn row_facts(
             let Some(CacheValue::List(options)) = value.get("optionIds") else {
                 return Err(());
             };
+            let mut ids = Vec::with_capacity(options.len());
             for option in options {
                 let CacheValue::String(option) = option else {
                     return Err(());
                 };
-                let id = Uuid::parse_str(option).map_err(|_| ())?;
+                ids.push(Uuid::parse_str(option).map_err(|_| ())?);
+            }
+            ids.extend(selected_sources(value, updates));
+            ids.sort_unstable();
+            ids.dedup();
+            for id in ids {
                 result.push(ExactFact {
                     attribute: facts::select_attribute(definition),
                     value: ExactValue::new(id.as_bytes()).map_err(|_| ())?,
@@ -215,7 +251,7 @@ fn snapshot(
         };
         // New completeness comes only from values selected in this response,
         // never a truncated fragment merged with older stored property values.
-        let (definition, facts) = row_facts(key, updates.get(key).ok_or(())?)?;
+        let (definition, facts) = row_facts(key, updates.get(key).ok_or(())?, updates)?;
         if !definitions.insert(definition) {
             return Err(());
         }
@@ -456,11 +492,10 @@ pub(super) async fn prepare<S: DurableRead>(
             vec![]
         };
         for parent in parents {
-            result
-                .entry(parent)
-                .or_default()
-                .values
-                .insert(definition, row_facts(key, &record).map(|(_, facts)| facts));
+            result.entry(parent).or_default().values.insert(
+                definition,
+                row_facts(key, &record, updates).map(|(_, facts)| facts),
+            );
         }
     }
     Ok(result)

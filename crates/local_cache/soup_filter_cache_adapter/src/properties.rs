@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, HashMap};
 
 mod optimistic;
 mod prepare;
-pub(crate) use prepare::{PARENT_INPUTS, PARENTS, PROPERTY_INPUTS};
+pub(crate) use prepare::{OPTION_INPUTS, OPTION_TYPE, PARENT_INPUTS, PARENTS, PROPERTY_INPUTS};
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod test;
 

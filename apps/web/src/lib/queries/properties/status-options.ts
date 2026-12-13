@@ -39,6 +39,8 @@ export async function saveStatusCatalog(
       for (const { id, name, color } of writes.updated)
         await throwOnErr(() =>
           propertiesServiceClient.updateStatusOption(id, {
+            // Names the catalog when `id` is a built-in it has not copied.
+            team_id: teamId,
             name,
             // An empty color puts back the category's.
             color: color === undefined ? undefined : (color ?? ''),
@@ -55,7 +57,9 @@ export async function saveStatusCatalog(
           })
         );
       for (const id of writes.archived)
-        await throwOnErr(() => propertiesServiceClient.archiveStatusOption(id));
+        await throwOnErr(() =>
+          propertiesServiceClient.archiveStatusOption(id, teamId)
+        );
       const order = writes.order;
       if (order)
         await throwOnErr(() =>

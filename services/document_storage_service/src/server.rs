@@ -1332,6 +1332,13 @@ async fn run_server() -> anyhow::Result<()> {
         passwords_state.service.clone(),
         consumer_cancellation_token.clone(),
     ));
+    consumer_tracker.spawn(crate::status_catalog_repoints::run(
+        properties_core::status_repoints::StatusRepointService::new(
+            properties_outbound::status_catalogs::PgStatusRepointRepository::new(db.clone()),
+        ),
+        db.clone(),
+        consumer_cancellation_token.clone(),
+    ));
     consumer_tracker.spawn(crate::released_attachments::run(
         documents_core::released_attachments::ReleasedAttachmentService::new(
             documents_outbound::pg_released_attachments::PgReleasedAttachmentRepo::new(db.clone()),

@@ -278,6 +278,9 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Rename or recolor a status.
+     *
+     * Editing a built-in status edits the catalog's copy of it, copying every
+     * built-in into the catalog on its first such edit.
      */
     public updateStatusOption<ThrowOnError extends boolean = false>(options: Options<UpdateStatusOptionData, ThrowOnError>): RequestResult<UpdateStatusOptionResponses, UpdateStatusOptionErrors, ThrowOnError> {
         return (options.client ?? this.client).patch<UpdateStatusOptionResponses, UpdateStatusOptionErrors, ThrowOnError>({
@@ -292,6 +295,9 @@ export class Sdk extends HeyApiClient {
 
     /**
      * Archive a status: tasks keep it, pickers stop offering it.
+     *
+     * Archiving a built-in status archives the catalog's copy of it, as an
+     * edit does.
      */
     public archiveStatusOption<ThrowOnError extends boolean = false>(options: Options<ArchiveStatusOptionData, ThrowOnError>): RequestResult<ArchiveStatusOptionResponses, ArchiveStatusOptionErrors, ThrowOnError> {
         return (options.client ?? this.client).post<ArchiveStatusOptionResponses, ArchiveStatusOptionErrors, ThrowOnError>({ url: '/properties/status_options/{option_id}/archive', ...options });

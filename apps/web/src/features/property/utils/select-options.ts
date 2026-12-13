@@ -83,3 +83,23 @@ export function selectablePropertyOptions(
     (option) => !option.archived && (!allowed || allowed.includes(option.id))
   );
 }
+
+/**
+ * Status options without the built-ins a listed option was copied from, so a
+ * catalog's copy (renamed, say) stands in for its built-in instead of beside
+ * it. A built-in in `selected` stays.
+ */
+export function withoutCopiedStatuses(
+  options: PropertyOption[],
+  selected: readonly string[] = []
+): PropertyOption[] {
+  const copied = new Set(
+    options.flatMap((option) =>
+      option.source_option_id ? [option.source_option_id] : []
+    )
+  );
+  if (copied.size === 0) return options;
+  return options.filter(
+    (option) => !copied.has(option.id) || selected.includes(option.id)
+  );
+}

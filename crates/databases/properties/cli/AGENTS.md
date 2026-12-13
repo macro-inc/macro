@@ -4,7 +4,9 @@ Operator binaries for the properties family. Family guide: [`properties`](../AGE
 
 `status_catalog_switch` copies the seven system Status options into each
 personal and team catalog and repoints that catalog's tasks to the copies, or
-back with `--undo`. Operators run it; agents never run it against hosted dev
+back with `--undo`. The backend now switches each catalog on its first edit of a
+built-in (`properties_outbound::status_catalogs`); the CLI stays for bulk or
+manual runs. Operators run it; agents never run it against hosted dev
 or prod. Procedure: [runbook](../../../../docs/runbooks/status-catalog-switch.md).
 
 ## Gotchas

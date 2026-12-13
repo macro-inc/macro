@@ -33,6 +33,7 @@ import {
   addStatus,
   canAddStatus,
   canDeleteStatus,
+  catalogOptions,
   categoryRows,
   changedStatusIds,
   deleteStatus,
@@ -236,7 +237,7 @@ const ownedBy = (
   options: readonly PropertyOption[],
   owner: { scope: 'user' } | { scope: 'team'; teamId: string }
 ) =>
-  options.filter((option) =>
+  catalogOptions(options, (option) =>
     owner.scope === 'user'
       ? option.owner?.scope === 'user'
       : option.owner?.scope === 'team' && option.owner.team_id === owner.teamId

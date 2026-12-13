@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT copy.source_option_id AS \"source_option_id!\", copy.id\n        FROM property_options copy\n        WHERE copy.property_definition_id = $1\n            AND COALESCE(copy.owner_user_id, '') = COALESCE($2, '')\n            AND COALESCE(copy.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)\n                = COALESCE($3, '00000000-0000-0000-0000-000000000000'::uuid)\n            AND copy.source_option_id IS NOT NULL\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source_option_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      false
+    ]
+  },
+  "hash": "bc91c434abbe7e2e70a3539fbfb9126e579f8cdbfdb77e0a433083cc03c915a5"
+}

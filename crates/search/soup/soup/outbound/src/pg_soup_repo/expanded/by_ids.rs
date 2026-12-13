@@ -97,7 +97,25 @@ async fn expanded_soup_by_ids_hydrated<'a>(
                             ELSE '[]'::jsonb
                         END
                     ) AS status_option_id
-                ) || ARRAY_REMOVE(ARRAY[ep_status.status_source_option_id], NULL) as "status_option_ids!: Vec<Uuid>",
+                ) || ARRAY_REMOVE(ARRAY[ep_status.status_source_option_id], NULL) || ARRAY(
+                -- Until its catalog's repoint, a built-in reads as the catalog's copy:
+                -- one probe of the per-owner source index (LIMIT 1 keeps it a probe).
+                SELECT copy.id
+                FROM task_catalog_bindings binding
+                CROSS JOIN LATERAL (
+                    SELECT own.id FROM property_options own
+                    WHERE own.source_option_id = (ep_status.values->'value'->>0)::uuid
+                        AND COALESCE(own.owner_user_id, '') = CASE WHEN binding.scope_kind = 'personal'
+                            THEN COALESCE(binding.user_id, '') ELSE '' END
+                        AND COALESCE(own.owner_team_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                            = CASE WHEN binding.scope_kind = 'team'
+                            THEN COALESCE(binding.team_id, '00000000-0000-0000-0000-000000000000'::uuid)
+                            ELSE '00000000-0000-0000-0000-000000000000'::uuid END
+                    LIMIT 1
+                ) copy
+                WHERE binding.document_id = d.id
+                    AND ep_status.status_source_option_id IS NULL
+            ) as "status_option_ids!: Vec<Uuid>",
                 uh."updatedAt"::timestamptz as "viewed_at",
                 CASE
                     WHEN dt.sub_type = 'task'

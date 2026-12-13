@@ -888,6 +888,7 @@
       "patch": {
         "tags": ["Properties"],
         "summary": "Rename or recolor a status.",
+        "description": "Editing a built-in status edits the catalog's copy of it, copying every\nbuilt-in into the catalog on its first such edit.",
         "operationId": "update_status_option",
         "parameters": [
           {
@@ -941,6 +942,7 @@
       "post": {
         "tags": ["Properties"],
         "summary": "Archive a status: tasks keep it, pickers stop offering it.",
+        "description": "Archiving a built-in status archives the catalog's copy of it, as an\nedit does.",
         "operationId": "archive_status_option",
         "parameters": [
           {
@@ -948,6 +950,16 @@
             "in": "path",
             "description": "Status option ID",
             "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "team_id",
+            "in": "query",
+            "description": "For a built-in status, the team's catalog whose copy to archive;\nomitted for the caller's own. Ignored for a catalog's own status.",
+            "required": false,
             "schema": {
               "type": "string",
               "format": "uuid"
@@ -2484,7 +2496,7 @@
       },
       "ReorderStatusOptionsRequest": {
         "type": "object",
-        "description": "The new order of a catalog's statuses: each listed status takes its\nposition as its display order; statuses not listed keep theirs.",
+        "description": "The new order of a catalog's statuses: each listed status takes its\nposition as its display order; statuses not listed keep theirs. A built-in\nstatus stands for the catalog's copy of it.",
         "required": ["option_ids"],
         "properties": {
           "option_ids": {
@@ -2862,6 +2874,11 @@
           },
           "name": {
             "type": ["string", "null"]
+          },
+          "team_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "For a built-in status, the team's catalog whose copy to edit; omitted\nfor the caller's own. Ignored for a catalog's own status."
           }
         }
       }

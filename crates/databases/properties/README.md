@@ -264,7 +264,8 @@ A filter on a system Status option also matches its catalog copies: Soup and
 frecency match `values->'value' ?| ids OR status_source_option_id = ANY(ids)` on
 the row alone. The search index and Soup's `status_option_ids` carry each copy's
 stored source next to its own id, and the index's `status_categories` is the
-stored group.
+stored group. A filter on a copy also matches a task of the copy's catalog still
+on the built-in it copies (one binding and one option probe per candidate).
 
 Status catalogs are edited through `properties_core::status_options`
 (`/properties/status_options`, flag `enable-custom-task-statuses`): personal by
@@ -274,6 +275,20 @@ ones. Archiving sets `archived_at`: the row stays on values that hold it, picker
 stop offering it, and a catalog keeps one active Unstarted and one Completed status.
 Archived names still occupy the unique name index. Writes per catalog serialize on
 an advisory lock; a create carries its id, so a retry returns the same row.
+
+A catalog switches to its own copies of the built-ins on its first edit of one
+(rename, recolor, reorder or archive; `team_id` names a team's catalog): the edit
+copies every built-in into the catalog in its transaction, under the catalog's
+lock, edits the copy, and queues one `status_catalog_repoints` row
+(`status_catalogs`). The document storage service's worker moves the catalog's
+tasks to the copies in batches of 50, retrying with a backoff, and deletes the row.
+Until then nothing waits: entity reads, the search payload and Soup's
+`status_option_ids` show a task's built-in as its catalog's copy
+(`status_catalogs::show_catalog_copies`), and Status writes already store the copy.
+A binding's catalog is its user's when `scope_kind` is personal and its team's when
+team, whatever else the row names; readers probe the copy by that owner's full key.
+Tasks without a catalog binding stay on the built-ins. The `status_catalog_switch`
+CLI still switches catalogs in bulk.
 
 `PgTaskSettingsRepository::update_in_transaction` persists personal or team policy
 inside a caller-owned transaction for atomic catalog saves. Callers supply

@@ -2404,12 +2404,14 @@ export const ReorderStatusOptionsBody = zod
       .describe("The team's catalog; omitted for the caller's own."),
   })
   .describe(
-    "The new order of a catalog's statuses: each listed status takes its\nposition as its display order; statuses not listed keep theirs."
+    "The new order of a catalog's statuses: each listed status takes its\nposition as its display order; statuses not listed keep theirs. A built-in\nstatus stands for the catalog's copy of it."
   );
 
 export const ReorderStatusOptionsResponse = zod.void();
 
 /**
+ * Editing a built-in status edits the catalog's copy of it, copying every
+ * built-in into the catalog on its first such edit.
  * @summary Rename or recolor a status.
  */
 export const UpdateStatusOptionParams = zod.object({
@@ -2425,6 +2427,12 @@ export const UpdateStatusOptionBody = zod
         "`#RRGGBB`, or an empty string to use the group's color again."
       ),
     name: zod.string().nullish(),
+    team_id: zod
+      .uuid()
+      .nullish()
+      .describe(
+        "For a built-in status, the team's catalog whose copy to edit; omitted\nfor the caller's own. Ignored for a catalog's own status."
+      ),
   })
   .describe('Rename or recolor a status. Omitted fields keep their value.');
 
@@ -2518,10 +2526,21 @@ export const UpdateStatusOptionResponse = zod
   );
 
 /**
+ * Archiving a built-in status archives the catalog's copy of it, as an
+ * edit does.
  * @summary Archive a status: tasks keep it, pickers stop offering it.
  */
 export const ArchiveStatusOptionParams = zod.object({
   option_id: zod.uuid().describe('Status option ID'),
+});
+
+export const ArchiveStatusOptionQueryParams = zod.object({
+  team_id: zod
+    .uuid()
+    .optional()
+    .describe(
+      "For a built-in status, the team's catalog whose copy to archive;\nomitted for the caller's own. Ignored for a catalog's own status."
+    ),
 });
 
 export const ArchiveStatusOptionResponse = zod

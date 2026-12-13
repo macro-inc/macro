@@ -32,6 +32,7 @@ pub mod query_error;
 pub mod record_merge;
 /// The values a record deleted for good held itself.
 pub mod record_removal;
+pub mod status_catalogs;
 pub mod status_facts;
 /// Editing personal and team Status catalogs.
 pub mod status_options;

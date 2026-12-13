@@ -7,7 +7,8 @@
 
 /**
  * The new order of a catalog's statuses: each listed status takes its
- * position as its display order; statuses not listed keep theirs.
+ * position as its display order; statuses not listed keep theirs. A built-in
+ * status stands for the catalog's copy of it.
  */
 export interface ReorderStatusOptionsRequest {
   /** Every active status of the catalog, each once, in the new order. */

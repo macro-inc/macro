@@ -56,6 +56,10 @@ pub struct CreateStatusOptionRequest {
 /// Rename or recolor a status. Omitted fields keep their value.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct UpdateStatusOptionRequest {
+    /// For a built-in status, the team's catalog whose copy to edit; omitted
+    /// for the caller's own. Ignored for a catalog's own status.
+    #[serde(default)]
+    pub team_id: Option<Uuid>,
     #[serde(default)]
     pub name: Option<String>,
     /// `#RRGGBB`, or an empty string to use the group's color again.
@@ -64,7 +68,8 @@ pub struct UpdateStatusOptionRequest {
 }
 
 /// The new order of a catalog's statuses: each listed status takes its
-/// position as its display order; statuses not listed keep theirs.
+/// position as its display order; statuses not listed keep theirs. A built-in
+/// status stands for the catalog's copy of it.
 #[derive(Debug, Deserialize, utoipa::ToSchema)]
 pub struct ReorderStatusOptionsRequest {
     /// The team's catalog; omitted for the caller's own.
@@ -118,12 +123,17 @@ pub trait StatusOptionsRepository: Send + Sync + 'static {
     ) -> impl Future<Output = anyhow::Result<bool>> + Send;
 
     /// The catalog a Status option belongs to, when that is `user`'s own or
-    /// a team's; `None` for a system option or another person's.
+    /// a team's; `None` for a built-in option or another person's.
     fn catalog_of(
         &self,
         user: &str,
         option_id: Uuid,
     ) -> impl Future<Output = anyhow::Result<Option<StatusCatalog>>> + Send;
+
+    /// Whether `option_id` is a built-in Status option. Editing one edits a
+    /// catalog's copy of it, after copying every built-in into the catalog
+    /// (its switch) if this is the catalog's first such edit.
+    fn is_built_in(&self, option_id: Uuid) -> impl Future<Output = anyhow::Result<bool>> + Send;
 
     fn create(
         &self,
@@ -135,7 +145,8 @@ pub trait StatusOptionsRepository: Send + Sync + 'static {
         color: Option<&str>,
     ) -> impl Future<Output = anyhow::Result<StatusWriteOutcome>> + Send;
 
-    /// `None` keeps a field; an empty color clears it.
+    /// `None` keeps a field; an empty color clears it. A built-in id edits
+    /// the catalog's copy.
     fn update(
         &self,
         user: &str,
@@ -146,7 +157,7 @@ pub trait StatusOptionsRepository: Send + Sync + 'static {
     ) -> impl Future<Output = anyhow::Result<StatusWriteOutcome>> + Send;
 
     /// False, changing nothing, unless the ids are every active status of
-    /// the catalog, each once.
+    /// the catalog, each once. A built-in id stands for the catalog's copy.
     fn reorder(
         &self,
         user: &str,
@@ -200,7 +211,9 @@ impl<R: StatusOptionsRepository, F: FeatureFlags> StatusOptionsService<R, F> {
         option_id: Uuid,
         request: &UpdateStatusOptionRequest,
     ) -> Result<PropertyOption, StatusOptionsError> {
-        let catalog = self.authorize_option(user, option_id).await?;
+        let catalog = self
+            .authorize_option(user, option_id, request.team_id)
+            .await?;
         let name = request.name.as_deref().map(valid_name).transpose()?;
         let color = match request.color.as_deref() {
             Some("") => Some(""),
@@ -231,14 +244,17 @@ impl<R: StatusOptionsRepository, F: FeatureFlags> StatusOptionsService<R, F> {
         Ok(())
     }
 
-    /// Archiving an archived status returns it unchanged.
-    #[tracing::instrument(name = "tasks.statuses.archive", skip_all, fields(option_id = %option_id), err)]
+    /// Archiving an archived status returns it unchanged. For a built-in,
+    /// `team_id` names the catalog whose copy to archive; `None` is the
+    /// caller's own.
+    #[tracing::instrument(name = "tasks.statuses.archive", skip_all, fields(option_id = %option_id, team = team_id.is_some()), err)]
     pub async fn archive(
         &self,
         user: &MacroUserIdStr<'_>,
         option_id: Uuid,
+        team_id: Option<Uuid>,
     ) -> Result<PropertyOption, StatusOptionsError> {
-        let catalog = self.authorize_option(user, option_id).await?;
+        let catalog = self.authorize_option(user, option_id, team_id).await?;
         let outcome = self
             .repository
             .archive(user.as_ref(), catalog, option_id)
@@ -268,16 +284,19 @@ impl<R: StatusOptionsRepository, F: FeatureFlags> StatusOptionsService<R, F> {
         Ok(())
     }
 
+    /// The catalog an edit of `option_id` changes: the option's own, or for
+    /// a built-in, the catalog `team_id` names.
     async fn authorize_option(
         &self,
         user: &MacroUserIdStr<'_>,
         option_id: Uuid,
+        team_id: Option<Uuid>,
     ) -> Result<StatusCatalog, StatusOptionsError> {
-        let catalog = self
-            .repository
-            .catalog_of(user.as_ref(), option_id)
-            .await?
-            .ok_or(StatusOptionsError::NotFound)?;
+        let catalog = match self.repository.catalog_of(user.as_ref(), option_id).await? {
+            Some(catalog) => catalog,
+            None if self.repository.is_built_in(option_id).await? => StatusCatalog::of(team_id),
+            None => return Err(StatusOptionsError::NotFound),
+        };
         self.authorize(user, catalog).await?;
         Ok(catalog)
     }

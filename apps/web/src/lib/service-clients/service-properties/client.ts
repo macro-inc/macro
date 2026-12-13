@@ -93,9 +93,12 @@ export const propertiesServiceClient = {
       body: JSON.stringify(body),
     }),
 
-  archiveStatusOption: (optionId: string) =>
+  /** `teamId` names the catalog when `optionId` is a built-in status. */
+  archiveStatusOption: (optionId: string, teamId?: string) =>
     propertiesFetch<PropertyOption>(
-      `/properties/status_options/${optionId}/archive`,
+      `/properties/status_options/${optionId}/archive${
+        teamId ? `?${new URLSearchParams({ team_id: teamId })}` : ''
+      }`,
       { method: 'POST' }
     ),
 

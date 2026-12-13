@@ -12,7 +12,7 @@ use properties_types::{DataType, EntityPropertyReference, EntityReference, Entit
 use sqlx::{Pool, Postgres};
 use uuid::Uuid;
 
-use super::property_option_queries;
+use super::{property_option_queries, status_catalogs};
 use properties_core::model::{EntityPropertyInfo, PropertyOptionInfo};
 
 /// Database row from the joined query.
@@ -69,6 +69,17 @@ pub async fn get_entity_properties(
         DataType::Tag as DataType,
     )
     .fetch_all(pool)
+    .await?;
+    // A task's built-in Status reads as its catalog's copy.
+    status_catalogs::show_catalog_copies(
+        pool,
+        rows.iter_mut()
+            .filter(|row| {
+                row.property_definition_id
+                    == system_properties_core::model::SystemPropertyKey::STATUS_UUID
+            })
+            .filter_map(|row| Some((entity_id, row.values.as_mut()?, None))),
+    )
     .await?;
 
     if rows.is_empty() {
@@ -479,7 +490,7 @@ pub async fn get_entity_properties_values(
     entity_type: EntityType,
     viewer: Option<&str>,
 ) -> anyhow::Result<Vec<EntityPropertyWithDefinition>> {
-    let rows = sqlx::query!(
+    let mut rows = sqlx::query!(
         r#"
 SELECT
     ep.id as entity_property_id,
@@ -507,6 +518,17 @@ WHERE ep.entity_id = $1 AND ep.entity_type = $2
         entity_type as EntityType
     )
     .fetch_all(pool)
+    .await?;
+    // A task's built-in Status reads as its catalog's copy.
+    status_catalogs::show_catalog_copies(
+        pool,
+        rows.iter_mut()
+            .filter(|row| {
+                row.property_definition_id
+                    == system_properties_core::model::SystemPropertyKey::STATUS_UUID
+            })
+            .filter_map(|row| Some((row.entity_id.as_str(), row.values.as_mut()?, None))),
+    )
     .await?;
 
     let mut result: Vec<EntityPropertyWithDefinition> = rows
@@ -560,7 +582,7 @@ pub async fn get_bulk_entity_properties_values(
     let entity_ids: Vec<String> = entity_refs.iter().map(|r| r.entity_id.clone()).collect();
     let entity_types: Vec<EntityType> = entity_refs.iter().map(|r| r.entity_type).collect();
 
-    let rows = sqlx::query!(
+    let mut rows = sqlx::query!(
         r#"
 SELECT
     ep.id as entity_property_id,
@@ -590,6 +612,17 @@ WHERE (ep.entity_id, ep.entity_type) IN (
         &entity_types as &[EntityType]
     )
     .fetch_all(pool)
+    .await?;
+    // A task's built-in Status reads as its catalog's copy.
+    status_catalogs::show_catalog_copies(
+        pool,
+        rows.iter_mut()
+            .filter(|row| {
+                row.property_definition_id
+                    == system_properties_core::model::SystemPropertyKey::STATUS_UUID
+            })
+            .filter_map(|row| Some((row.entity_id.as_str(), row.values.as_mut()?, None))),
+    )
     .await?;
 
     // Group by entity_id
@@ -665,7 +698,7 @@ pub async fn get_bulk_entity_properties_values_filtered(
     let entity_ids: Vec<String> = entity_refs.iter().map(|r| r.entity_id.clone()).collect();
     let entity_types: Vec<EntityType> = entity_refs.iter().map(|r| r.entity_type).collect();
 
-    let rows = sqlx::query!(
+    let mut rows = sqlx::query!(
         r#"
 SELECT
     ep.id as entity_property_id,
@@ -709,6 +742,17 @@ AND (
         DataType::Tag as DataType
     )
     .fetch_all(pool)
+    .await?;
+    // A task's built-in Status reads as its catalog's copy.
+    status_catalogs::show_catalog_copies(
+        pool,
+        rows.iter_mut()
+            .filter(|row| {
+                row.property_definition_id
+                    == system_properties_core::model::SystemPropertyKey::STATUS_UUID
+            })
+            .filter_map(|row| Some((row.entity_id.as_str(), row.values.as_mut()?, None))),
+    )
     .await?;
 
     let mut entity_properties_map: HashMap<String, Vec<EntityPropertyWithDefinition>> =
@@ -849,7 +893,7 @@ pub async fn get_entity_properties_for_index(
     entity_id: &str,
     entity_type: EntityType,
 ) -> anyhow::Result<Vec<IndexedEntityProperty>> {
-    let rows = sqlx::query!(
+    let mut rows = sqlx::query!(
         r#"
         SELECT
             property_definition_id,
@@ -864,6 +908,23 @@ pub async fn get_entity_properties_for_index(
         entity_type as EntityType,
     )
     .fetch_all(pool)
+    .await?;
+    // A task's built-in Status reads as its catalog's copy.
+    status_catalogs::show_catalog_copies(
+        pool,
+        rows.iter_mut()
+            .filter(|row| {
+                row.property_definition_id
+                    == system_properties_core::model::SystemPropertyKey::STATUS_UUID
+            })
+            .filter_map(|row| {
+                Some((
+                    entity_id,
+                    row.values.as_mut()?,
+                    Some(&mut row.status_source_option_id),
+                ))
+            }),
+    )
     .await?;
 
     Ok(rows
@@ -970,7 +1031,7 @@ pub async fn get_entity_properties_for_index_batch(
     if entity_ids.is_empty() {
         return Ok(HashMap::new());
     }
-    let rows = sqlx::query!(
+    let mut rows = sqlx::query!(
         r#"
         SELECT
             entity_id,
@@ -986,6 +1047,23 @@ pub async fn get_entity_properties_for_index_batch(
         entity_type as EntityType,
     )
     .fetch_all(pool)
+    .await?;
+    // A task's built-in Status reads as its catalog's copy.
+    status_catalogs::show_catalog_copies(
+        pool,
+        rows.iter_mut()
+            .filter(|row| {
+                row.property_definition_id
+                    == system_properties_core::model::SystemPropertyKey::STATUS_UUID
+            })
+            .filter_map(|row| {
+                Some((
+                    row.entity_id.as_str(),
+                    row.values.as_mut()?,
+                    Some(&mut row.status_source_option_id),
+                ))
+            }),
+    )
     .await?;
 
     let mut result: HashMap<String, Vec<IndexedEntityProperty>> = HashMap::new();

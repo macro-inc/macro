@@ -43,25 +43,19 @@ fn exists(entity_type: &str, definition: Uuid, value: &str) -> String {
     )
 }
 
-/// A Status option probe: a system option also matches its catalog copies.
+/// A Status option probe: a built-in also matches its catalog copies.
 fn status_exists(entity_type: &str, options: &[Uuid]) -> String {
     let options = options
         .iter()
         .map(|id| format!("'{id}'"))
         .collect::<Vec<_>>()
         .join(", ");
-    probe(
-        entity_type,
-        STATUS,
-        &format!(
-            "(ep_prop.values->'value' ?| ARRAY[{options}]::text[] OR ep_prop.status_source_option_id = ANY(ARRAY[{options}]::uuid[]))"
-        ),
-    )
+    probe(entity_type, STATUS, &super::status_option_matches(&options))
 }
 
 fn probe(entity_type: &str, definition: Uuid, predicate: &str) -> String {
     squash(&format!(
-        "EXISTS ( SELECT 1 FROM ( SELECT ep_prop.values, ep_prop.status_source_option_id, ep_prop.status_option_group FROM entity_properties ep_prop WHERE ep_prop.entity_id = d.id {entity_type} AND ep_prop.property_definition_id = '{definition}' OFFSET 0 ) ep_prop WHERE {predicate} OFFSET 0 )"
+        "EXISTS ( SELECT 1 FROM ( SELECT ep_prop.entity_id, ep_prop.values, ep_prop.status_source_option_id, ep_prop.status_option_group FROM entity_properties ep_prop WHERE ep_prop.entity_id = d.id {entity_type} AND ep_prop.property_definition_id = '{definition}' OFFSET 0 ) ep_prop WHERE {predicate} OFFSET 0 )"
     ))
 }
 
@@ -152,7 +146,12 @@ fn per_candidate_probes_fence_every_exists() {
     let fenced = squash(&predicate(&expr, "d.id", PropertyProbe::PerCandidate));
     // Options are fenced on every arm, the `?|` test and the lone option alike.
     assert_eq!(planned.matches(") ep_prop WHERE").count(), 2);
-    assert_eq!(fenced.matches("EXISTS").count(), 2);
+    assert_eq!(
+        fenced
+            .matches("EXISTS ( SELECT 1 FROM ( SELECT ep_prop.entity_id")
+            .count(),
+        2
+    );
     assert_eq!(fenced, planned);
 }
 

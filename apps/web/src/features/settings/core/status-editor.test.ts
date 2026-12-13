@@ -4,6 +4,7 @@ import {
   addStatus,
   canAddStatus,
   canDeleteStatus,
+  catalogOptions,
   deleteStatus,
   draftFromOptions,
   editStatus,
@@ -119,5 +120,55 @@ describe('status editor', () => {
       archived: [],
       order: null,
     });
+  });
+});
+
+describe('catalog options', () => {
+  const team = (teamId: string) => ({
+    scope: 'team' as const,
+    team_id: teamId,
+  });
+  const builtIns = [
+    option('system-todo', 'Not Started', 'unstarted'),
+    option('system-done', 'Completed', 'completed'),
+  ];
+  const ownsTeam = (teamId: string) => (candidate: PropertyOption) =>
+    candidate.owner?.scope === 'team' && candidate.owner.team_id === teamId;
+
+  it('shows the built-ins a catalog has not copied, standing for their copies', () => {
+    const custom = option('queued', 'Queued', 'unstarted', {
+      owner: team('a'),
+    });
+    const listed = catalogOptions([...builtIns, custom], ownsTeam('a'));
+    expect(
+      listed.map((status) => [status.id, status.source_option_id])
+    ).toEqual([
+      ['system-todo', 'system-todo'],
+      ['system-done', 'system-done'],
+      ['queued', null],
+    ]);
+    // A built-in does not count against the custom status limit.
+    expect(canAddStatus(draftFromOptions(listed))).toBe(true);
+  });
+
+  it('shows a copied catalog its copies instead of the built-ins', () => {
+    const copies = [
+      option('todo-copy', 'Todo', 'unstarted', {
+        owner: team('a'),
+        source_option_id: 'system-todo',
+      }),
+      option('done-copy', 'Shipped', 'completed', {
+        owner: team('a'),
+        source_option_id: 'system-done',
+      }),
+    ];
+    const other = option('elsewhere', 'Elsewhere', 'started', {
+      owner: team('b'),
+    });
+    expect(
+      catalogOptions([...builtIns, ...copies, other], ownsTeam('a')).map(
+        (status) => status.id
+      )
+    ).toEqual(['todo-copy', 'done-copy']);
   });
 });

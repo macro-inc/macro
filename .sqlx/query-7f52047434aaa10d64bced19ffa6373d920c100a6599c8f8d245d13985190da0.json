@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT status.id AS \"id!\"\n            FROM (\n                SELECT document_id FROM task_catalog_bindings\n                WHERE scope_kind = 'personal' AND user_id = $1\n                UNION ALL\n                SELECT document_id FROM task_catalog_bindings\n                WHERE scope_kind = 'team' AND team_id = $2\n            ) binding\n            CROSS JOIN LATERAL (\n                SELECT status.id, status.values FROM entity_properties status\n                WHERE status.entity_id = binding.document_id\n                    AND status.entity_type = 'TASK'\n                    AND status.property_definition_id = $3\n                LIMIT 1\n            ) status\n            WHERE status.values->'value'->>0 = ANY($4)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7f52047434aaa10d64bced19ffa6373d920c100a6599c8f8d245d13985190da0"
+}

@@ -1550,8 +1550,9 @@ pub struct SoupDocumentServerFacts {
     /// appears in the authoritative Assignees system property.
     pub is_important: bool,
     /// Complete authoritative Status select-option IDs for a task, plus the
-    /// system options copied ones came from, so a filter on a system option
-    /// matches its copies.
+    /// built-in a copy came from, so a filter on a built-in matches its
+    /// copies, and for a built-in its catalog's copy, which it reads as until
+    /// the catalog's repoint moves it.
     ///
     /// Non-task documents and tasks without a Status value carry an empty set.
     pub status_option_ids: Vec<uuid::Uuid>,

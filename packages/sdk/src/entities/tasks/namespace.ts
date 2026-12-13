@@ -148,7 +148,9 @@ export class TaskNamespace {
   }
 
   /**
-   * Rename or recolor a status. A `null` color puts back the category's.
+   * Rename or recolor a status. A `null` color puts back the category's. A
+   * built-in status edits your own catalog's copy of it, or your team's with
+   * `team`, copying every built-in into that catalog on its first such edit.
    *
    * @write
    * @idempotent
@@ -157,11 +159,13 @@ export class TaskNamespace {
   async updateStatus(
     status: PropertyOption,
     updates: { name?: string; color?: string | null },
+    opts?: { team?: Team },
   ): Promise<PropertyOption> {
     const record = unwrap(
       await this.client.properties.updateStatusOption({
         path: { option_id: status.id },
         body: {
+          team_id: opts?.team?.id,
           name: updates.name,
           color: updates.color === null ? '' : updates.color,
         },
@@ -172,7 +176,8 @@ export class TaskNamespace {
 
   /**
    * Set the order of every active status in your own catalog, or your
-   * team's. Pass them all; a status keeps its category.
+   * team's. Pass them all; a status keeps its category, and a built-in
+   * stands for the catalog's copy of it.
    *
    * @write
    * @idempotent
@@ -195,15 +200,21 @@ export class TaskNamespace {
   /**
    * Archive a status: tasks that have it keep it, and it is no longer
    * offered. A catalog keeps at least one unstarted and one completed status.
+   * A built-in status archives your own catalog's copy, or your team's with
+   * `team`.
    *
    * @destructive
    * @idempotent
    * @mcp-exclude Takes a handle built from a listing record, which an MCP call can't reference.
    */
-  async archiveStatus(status: PropertyOption): Promise<void> {
+  async archiveStatus(
+    status: PropertyOption,
+    opts?: { team?: Team },
+  ): Promise<void> {
     unwrap(
       await this.client.properties.archiveStatusOption({
         path: { option_id: status.id },
+        query: { team_id: opts?.team?.id },
       }),
     );
   }

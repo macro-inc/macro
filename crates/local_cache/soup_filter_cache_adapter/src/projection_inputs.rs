@@ -31,7 +31,11 @@ pub fn projection_inputs() -> ProjectionInputs {
             "GraphqlNotification",
             crate::notifications::NOTIFICATION_INPUTS,
         )
-        .nested("GraphqlProperty", crate::properties::PROPERTY_INPUTS);
+        .nested("GraphqlProperty", crate::properties::PROPERTY_INPUTS)
+        .nested(
+            crate::properties::OPTION_TYPE,
+            crate::properties::OPTION_INPUTS,
+        );
     for (typename, fields) in crate::DIRECT_INPUTS {
         inputs = inputs.own(typename, fields);
     }

@@ -250,6 +250,54 @@ fn property_snapshots_and_single_property_writes_update_native_postings() {
     });
 }
 
+/// A catalog's copy of an option matches a filter on the option it was copied
+/// from, as it does on the server, also beside another property's filter.
+#[test]
+fn a_copied_option_matches_a_filter_on_its_source() {
+    pollster::block_on(async {
+        let described = |query: &str| {
+            query.replace(
+                "{ optionIds }",
+                "{ optionIds selectedOptions { id sourceOptionId } }",
+            )
+        };
+        let copy = |option: u128, source: u128| {
+            let mut value = property(1, option);
+            value["value"]["selectedOptions"] = json!([{
+                "__typename": "GraphqlPropertyOption", "id": id(option), "sourceOptionId": id(source),
+            }]);
+            value
+        };
+        let mut listed = data();
+        listed["user"]["soup"]["items"][0]["properties"][0] = copy(91, 11);
+        listed["user"]["soup"]["items"][0]["properties"][1]["value"]["selectedOptions"] =
+            json!([{"__typename": "GraphqlPropertyOption", "id": id(22), "sourceOptionId": null}]);
+        let mut engine = Engine::new(cache_turso::TursoStorage::open_in_memory("copies").unwrap());
+        write(&mut engine, &described(QUERY), &Map::new(), &listed, VIEWER).await;
+        for option in [11, 91] {
+            assert!(
+                matches(
+                    &mut engine,
+                    json!({"and":{"left":literal(1, option),"right":literal(2, 22)}})
+                )
+                .await,
+                "{option}"
+            );
+        }
+        assert!(!matches(&mut engine, literal(1, 12)).await);
+
+        let vars = json!({"input": {"entityType":"PROJECT", "entityId":id(100), "propertyDefinitionId":id(1)}})
+            .as_object()
+            .unwrap()
+            .clone();
+        let set = json!({"setEntityProperty": copy(92, 12)});
+        write(&mut engine, &described(SET), &vars, &set, VIEWER).await;
+        assert!(!matches(&mut engine, literal(1, 11)).await);
+        assert!(matches(&mut engine, literal(1, 12)).await);
+        assert!(matches(&mut engine, literal(1, 92)).await);
+    });
+}
+
 /// Each owner lookup walks the sort index of every profile, so a page that
 /// named its properties' owners and still looked them up cost more the more
 /// the cache held: 20 task projects with 4 properties each took 2 s to write
@@ -586,7 +634,7 @@ fn a_field_no_input_names_never_changes_a_property_fact() {
         .into(),
     );
     record.fields.insert("value".into(), option);
-    let facts = prepare::row_facts(&key, &record).unwrap();
+    let facts = prepare::row_facts(&key, &record, &BTreeMap::new()).unwrap();
     assert_eq!(facts.1.len(), 2, "the row and its option");
     let read = crate::projection_inputs()
         .fields()
@@ -614,7 +662,7 @@ fn a_field_no_input_names_never_changes_a_property_fact() {
             let mut changed = record.clone();
             changed.fields.insert(field.clone(), value.clone());
             assert_eq!(
-                prepare::row_facts(&key, &changed),
+                prepare::row_facts(&key, &changed, &BTreeMap::new()),
                 Ok(facts.clone()),
                 "GraphqlProperty.{field} = {value:?}"
             );

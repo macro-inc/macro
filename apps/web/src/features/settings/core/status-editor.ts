@@ -42,6 +42,25 @@ const isCategory = (
 ): group is StatusCategory =>
   STATUS_CATEGORIES.some((category) => category === group);
 
+/**
+ * A catalog's statuses among `options`: those it owns, and the built-ins it
+ * has no copy of yet. The server copies every built-in into the catalog on
+ * its first edit of one, so a built-in stands for its copy here.
+ */
+export function catalogOptions(
+  options: readonly PropertyOption[],
+  owns: (option: PropertyOption) => boolean
+): PropertyOption[] {
+  const copied = new Set(
+    options.filter(owns).map((option) => option.source_option_id)
+  );
+  return options.flatMap((option) => {
+    if (owns(option)) return [option];
+    if (option.owner || copied.has(option.id)) return [];
+    return [{ ...option, source_option_id: option.id }];
+  });
+}
+
 /** A catalog's active statuses, grouped by category in display order. */
 export function draftFromOptions(
   options: readonly PropertyOption[]

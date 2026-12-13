@@ -18,6 +18,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `query_error`: Typed failures of the property queries that transactional writers compose.
 - `record_merge`: Property values and references that follow a merged record.
 - `record_removal`: The values a record deleted for good held itself.
+- `status_catalogs`: A catalog's switch to its own copies of the built-in Statuses on its first edit of one, reads that show a built-in as its catalog's copy, and the repoint job's storage (`status_catalog_repoints`).
 - `status_facts`: The group and source every Status write stores with its value, and the legacy write's catalog option lookup.
 - `tag_promotion_queries`: Queries that move a personal label into a team tag set.
 - also: `task_property_queries`, `whole_day_dates`, `database_definition_writer`, `database_cell_writer`, `database_option_writer`
