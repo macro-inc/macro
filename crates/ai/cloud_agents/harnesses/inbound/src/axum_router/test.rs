@@ -232,12 +232,131 @@ mod approve_pairing_route {
             service
                 .expect_patch_harness()
                 .times(1)
-                .returning(|_, _, _| Box::pin(async { Ok(harness(true)) }));
+                .returning(|_, _, _, _| Box::pin(async { Ok(harness(true)) }));
             let response = router(service)
                 .oneshot(patch(header, &value))
                 .await
                 .unwrap();
             assert_eq!(response.status(), StatusCode::OK, "{header}");
         }
+    }
+
+    fn patch_bypass(header: &str, value: &str) -> Request<Body> {
+        Request::patch(format!("/harnesses/{}", HarnessId::TEST_A))
+            .header(header, value)
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"allow_permission_bypass":true}"#))
+            .unwrap()
+    }
+
+    /// Only a person's own session in the app counts as in person; an API
+    /// key, a program's credential or the code-mode runtime reach the
+    /// service as a program, which may not turn the bypass on.
+    #[tokio::test]
+    async fn a_patch_says_whether_a_person_sent_it_in_the_app() {
+        let mut code_mode = patch_bypass("authorization", &format!("Bearer {PERSON}"));
+        code_mode.headers_mut().insert(
+            macro_authorization_inbound::CODE_EXECUTION_HEADER,
+            HeaderValue::from_static("1"),
+        );
+        for (who, request, expected) in [
+            (
+                "the person's session",
+                patch_bypass("authorization", &format!("Bearer {PERSON}")),
+                CallerPresence::InApp,
+            ),
+            (
+                "the person's API key",
+                patch_bypass("x-macro-user-api-key", OWN_KEY),
+                CallerPresence::Program,
+            ),
+            (
+                "an agent run",
+                patch_bypass("authorization", &format!("Bearer agent:{PERSON}")),
+                CallerPresence::Program,
+            ),
+            (
+                "an owner-identity routine run",
+                patch_bypass("authorization", &format!("Bearer routine:{PERSON}")),
+                CallerPresence::Program,
+            ),
+            ("the code-mode runtime", code_mode, CallerPresence::Program),
+        ] {
+            let mut service = MockHarnessService::new();
+            service
+                .expect_patch_harness()
+                .withf(move |_, presence, _, _| *presence == expected)
+                .times(1)
+                .returning(|_, _, _, _| Box::pin(async { Ok(harness(true)) }));
+            let response = router(service).oneshot(request).await.unwrap();
+            assert_eq!(response.status(), StatusCode::OK, "{who}");
+        }
+    }
+
+    /// The service's refusal reaches the caller as 403 with its reason.
+    #[tokio::test]
+    async fn a_refused_bypass_answers_forbidden_with_why() {
+        let mut service = MockHarnessService::new();
+        service
+            .expect_patch_harness()
+            .times(1)
+            .returning(|_, _, _, _| Box::pin(async { Err(HarnessError::BypassNeedsPersonInApp) }));
+        let response = router(service)
+            .oneshot(patch_bypass("x-macro-user-api-key", OWN_KEY))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+        let body = axum::body::to_bytes(response.into_body(), 1 << 16)
+            .await
+            .unwrap();
+        assert!(String::from_utf8_lossy(&body).contains("signed in to the Macro app"));
+    }
+
+    fn approve_with_bypass(header: &str, value: &str) -> Request<Body> {
+        Request::post("/harness-pairings/ABCD-1234/approve")
+            .header(header, value)
+            .header("content-type", "application/json")
+            .body(Body::from(r#"{"allow_permission_bypass":true}"#))
+            .unwrap()
+    }
+
+    /// Approving with the bypass on turns it on, so it takes the person in
+    /// the app; their API key may still approve a machine that asks first.
+    #[tokio::test]
+    async fn approving_with_bypass_takes_the_person_in_the_app() {
+        let mut service = MockHarnessService::new();
+        service.expect_approve_pairing().never();
+        let response = router(service)
+            .oneshot(approve_with_bypass("x-macro-user-api-key", OWN_KEY))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::FORBIDDEN);
+
+        let mut service = MockHarnessService::new();
+        service
+            .expect_approve_pairing()
+            .times(1)
+            .returning(|_, _, _| Box::pin(async { Ok(harness(false)) }));
+        let without_bypass = Request::post("/harness-pairings/ABCD-1234/approve")
+            .header("x-macro-user-api-key", OWN_KEY)
+            .header("content-type", "application/json")
+            .body(Body::from("{}"))
+            .unwrap();
+        let response = router(service).oneshot(without_bypass).await.unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
+
+        let mut service = MockHarnessService::new();
+        service
+            .expect_approve_pairing()
+            .times(1)
+            .returning(|_, _, _| Box::pin(async { Ok(harness(true)) }));
+        let response = router(service)
+            .oneshot(approve_with_bypass(
+                "authorization",
+                &format!("Bearer {PERSON}"),
+            ))
+            .await
+            .unwrap();
+        assert_eq!(response.status(), StatusCode::OK);
     }
 }

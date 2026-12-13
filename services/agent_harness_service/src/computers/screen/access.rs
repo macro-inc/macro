@@ -98,7 +98,9 @@ impl ScreenAccess for HarnessScreenAccess {
                 | HarnessError::BadRequest(_)
                 | HarnessError::Gone(_)
                 | HarnessError::Throttled
-                | HarnessError::ComputerHarness,
+                | HarnessError::ComputerHarness
+                | HarnessError::BypassOwnerOnly
+                | HarnessError::BypassNeedsPersonInApp,
             ) => Ok(Access::Denied),
         }
     }

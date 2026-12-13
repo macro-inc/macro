@@ -15,7 +15,7 @@ use uuid::Uuid;
 use super::{
     account_logins::{AccountLoginChange, AgentProvider, HarnessAccountLogin},
     models::{
-        ApprovePairingRequest, ClaimOutcome, ClaimPairingRequest, ClaimedPairing,
+        ApprovePairingRequest, CallerPresence, ClaimOutcome, ClaimPairingRequest, ClaimedPairing,
         CreateHostedHarness, CreatePairingRequest, CreatedPairing, Harness, HarnessAccess,
         HarnessAgent, HarnessOwner, HarnessPermission, HarnessResident, HarnessSession,
         HostedPairing, PairingDetails, PairingStatus, PatchHarnessRequest,
@@ -137,7 +137,7 @@ where
         &self,
         caller: &MacroUserIdStr<'static>,
         harness: &Harness,
-    ) -> Result<(), HarnessError> {
+    ) -> Result<Manager, HarnessError> {
         // A computer belongs to its team, whoever bought it: the access level
         // makes the team's owner and admins its owners.
         if harness.computer_id.is_some() {
@@ -147,7 +147,7 @@ where
                 .await
                 .map_err(Into::into)?;
             return match access {
-                HarnessAccess::Owner => Ok(()),
+                HarnessAccess::Owner => Ok(Manager::Owner),
                 HarnessAccess::User | HarnessAccess::Read | HarnessAccess::None => {
                     Err(HarnessError::Unauthorized)
                 }
@@ -155,7 +155,7 @@ where
         }
         let HarnessOwner::User { user_id } = &harness.owner;
         if user_id == caller.as_ref() {
-            return Ok(());
+            return Ok(Manager::Owner);
         }
         // A team's owner can take a machine the whole team runs on out of
         // service; only the runtime's own owner decides who else may use it.
@@ -166,7 +166,7 @@ where
                 .await
                 .map_err(Into::into)?
             {
-                return Ok(());
+                return Ok(Manager::TeamOwner);
             }
         }
         Err(HarnessError::Unauthorized)
@@ -467,6 +467,7 @@ where
     async fn patch_harness(
         &self,
         caller: MacroUserIdStr<'static>,
+        presence: CallerPresence,
         harness_id: HarnessId,
         req: PatchHarnessRequest,
     ) -> Result<Harness, HarnessError> {
@@ -476,7 +477,13 @@ where
             .await
             .map_err(Into::into)?
             .ok_or_else(|| HarnessError::NotFound("unknown harness".to_owned()))?;
-        self.ensure_may_manage(&caller, &harness).await?;
+        let manager = self.ensure_may_manage(&caller, &harness).await?;
+        // Turning the bypass on lets agents act here unasked, so it takes the
+        // machine's own owner, in person. Anyone who manages the machine,
+        // programs included, may still turn it off.
+        if req.allow_permission_bypass == Some(true) && !harness.allow_permission_bypass {
+            ensure_may_enable_bypass(manager, presence)?;
+        }
         let access = self
             .repo
             .harness_access(harness_id, caller)
@@ -740,7 +747,9 @@ where
             HarnessPermission::View if harness.access != HarnessAccess::None => {}
             HarnessPermission::Use
                 if matches!(harness.access, HarnessAccess::Owner | HarnessAccess::User) => {}
-            HarnessPermission::Manage => self.ensure_may_manage(&caller, &harness).await?,
+            HarnessPermission::Manage => {
+                self.ensure_may_manage(&caller, &harness).await?;
+            }
             _ => return Err(HarnessError::Unauthorized),
         }
         self.with_team_agent(harness).await
@@ -803,4 +812,34 @@ where
             .map_err(Into::into)?
             .remove(&computer_id))
     }
+}
+
+/// How a caller may manage a machine.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Manager {
+    /// The machine's owner: the person whose machine it is, or for a Macro
+    /// computer its team's owner and admins.
+    Owner,
+    /// The owner of a team the machine is shared with, who may take it out
+    /// of service but not change what agents may do on it.
+    TeamOwner,
+}
+
+/// Turning a machine's permission bypass on takes its owner, in the app.
+fn ensure_may_enable_bypass(
+    manager: Manager,
+    presence: CallerPresence,
+) -> Result<(), HarnessError> {
+    if manager != Manager::Owner {
+        tracing::warn!(
+            ?manager,
+            "refused turning on a machine's permission bypass to a non-owner"
+        );
+        return Err(HarnessError::BypassOwnerOnly);
+    }
+    if presence != CallerPresence::InApp {
+        tracing::warn!("refused turning on a machine's permission bypass to a program");
+        return Err(HarnessError::BypassNeedsPersonInApp);
+    }
+    Ok(())
 }

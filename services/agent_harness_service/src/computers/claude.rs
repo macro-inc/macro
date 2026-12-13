@@ -581,7 +581,9 @@ impl From<HarnessError> for ComputerRouteError {
             HarnessError::BadRequest(message) => Self::BadRequest(message),
             HarnessError::NotFound(message) => Self::NotFound(message),
             HarnessError::Gone(message) => Self::Conflict(message),
-            HarnessError::Unauthorized => Self::Forbidden,
+            HarnessError::Unauthorized
+            | HarnessError::BypassOwnerOnly
+            | HarnessError::BypassNeedsPersonInApp => Self::Forbidden,
             HarnessError::Throttled => Self::ComputerBusy,
             error @ HarnessError::ComputerHarness => Self::Conflict(error.to_string()),
             HarnessError::Repo(error) => Self::Internal(rootcause::report!("{error:?}")),

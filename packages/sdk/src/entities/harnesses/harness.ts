@@ -46,8 +46,11 @@ export class Harness extends MacroEntity<HarnessRecord> {
   readonly allowPermissionBypass = this.field('allow_permission_bypass');
 
   /**
-   * Allow or forbid agents here to bypass permission prompts. Live sessions
-   * pick the change up at their next turn.
+   * Forbid agents here to bypass permission prompts (`false`), which anyone
+   * who manages the host may do; allowing it (`true`) is refused with 403
+   * unless its owner does it signed in to the app, so a program never
+   * turns it on and should ask the owner to, under Settings, Machines. Live
+   * sessions pick the change up at their next turn.
    *
    * @write
    * @idempotent

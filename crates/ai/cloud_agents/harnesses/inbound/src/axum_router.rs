@@ -14,6 +14,7 @@ use harness_id::HarnessId;
 use model_error_response::ErrorResponse;
 use serde::Serialize;
 use {
+    macro_authorization_core::models::MacroUserAuthentication,
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::AccountHolderOrInternal, macro_authorization_inbound::HarnessOnly,
     macro_authorization_inbound::MacroAuthorizationExtractor,
@@ -24,7 +25,7 @@ use {
 
 use harnesses_core::{
     models::{
-        ApprovePairingRequest, ClaimOutcome, ClaimPairingRequest, ClaimedPairing,
+        ApprovePairingRequest, CallerPresence, ClaimOutcome, ClaimPairingRequest, ClaimedPairing,
         CreatePairingRequest, CreatedPairing, Harness, HarnessAgent, HarnessResident,
         HarnessSession, PairingDetails, PatchHarnessRequest, RUNTIME_CONNECTED_HEADER,
         SetHarnessTeamAccessRequest,
@@ -211,6 +212,7 @@ pub async fn get_pairing_handler<S: HarnessService, Auth: MacroAuthorizationServ
         (status = 200, body = Harness),
         (status = 400, body = ErrorResponse),
         (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
         (status = 410, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
@@ -235,6 +237,14 @@ pub async fn approve_pairing_handler<S: HarnessService, Auth: MacroAuthorization
         return Err(HarnessesHandlerErr::Forbidden(
             "An agent's program cannot approve a harness pairing. Tell the user to approve it in Macro, under Settings, Machines.",
         ));
+    }
+    // Approving with the bypass on turns it on: like the machine's setting,
+    // that takes its owner signed in to the app, not an API key.
+    if req.allow_permission_bypass
+        && caller_presence(&authorization.authorization.user, &headers) != CallerPresence::InApp
+    {
+        tracing::warn!("refused a harness pairing approval with bypass outside a session");
+        return Err(HarnessError::BypassNeedsPersonInApp.into());
     }
     let harness = state
         .service
@@ -319,6 +329,7 @@ pub async fn list_harnesses_handler<S: HarnessService, Auth: MacroAuthorizationS
         (status = 200, body = Harness),
         (status = 400, body = ErrorResponse),
         (status = 401, body = ErrorResponse),
+        (status = 403, body = ErrorResponse),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
     )
@@ -326,19 +337,35 @@ pub async fn list_harnesses_handler<S: HarnessService, Auth: MacroAuthorizationS
 pub async fn patch_harness_handler<S: HarnessService, Auth: MacroAuthorizationService>(
     State(state): State<HarnessesRouterState<S, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, NotAccountManager<UserOrInternal>>,
+    headers: HeaderMap,
     Path(path): Path<HarnessPath>,
     Json(req): Json<PatchHarnessRequest>,
 ) -> Result<Json<Harness>, HarnessesHandlerErr> {
+    let presence = caller_presence(&authorization.authorization.user, &headers);
     Ok(Json(
         state
             .service
             .patch_harness(
                 authorization.authorization.user.macro_user_id,
+                presence,
                 path.harness_id,
                 req,
             )
             .await?,
     ))
+}
+
+/// Whether a person signed in to the app sent the request: their own session
+/// credential, not an API key, the SDK's token, an internal service, or a
+/// program running with their session (the code-mode header).
+fn caller_presence(user: &MacroUserAuthentication, headers: &HeaderMap) -> CallerPresence {
+    if user.is_human_session()
+        && !macro_authorization_inbound::is_program_run(user.attribution(), headers)
+    {
+        CallerPresence::InApp
+    } else {
+        CallerPresence::Program
+    }
 }
 
 /// Handler for `GET /harnesses/directory`.
@@ -597,6 +624,9 @@ impl IntoResponse for HarnessesHandlerErr {
                 HarnessError::Unauthorized => StatusCode::UNAUTHORIZED,
                 HarnessError::Throttled => StatusCode::TOO_MANY_REQUESTS,
                 HarnessError::ComputerHarness => StatusCode::CONFLICT,
+                HarnessError::BypassOwnerOnly | HarnessError::BypassNeedsPersonInApp => {
+                    StatusCode::FORBIDDEN
+                }
                 HarnessError::Repo(_) => StatusCode::INTERNAL_SERVER_ERROR,
             },
         };

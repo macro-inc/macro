@@ -30,6 +30,8 @@ export class HarnessPairing extends MacroEntity<PairingDetails> {
   /**
    * Approve this pairing; refused to an agent's program (ExecuteCode, a
    * routine), so there ask the user to approve it in Settings, Machines.
+   * `allowPermissionBypass: true` also takes the person signed in to the
+   * app, never an API key (403).
    *
    * @write
    */

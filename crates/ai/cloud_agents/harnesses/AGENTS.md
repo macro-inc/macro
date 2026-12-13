@@ -36,5 +36,10 @@ authorize through `authorize_harness(caller, id, HarnessPermission::…)`. Layer
   control plane's notice methods write these tables.
 - Hosted harnesses start with `allow_permission_bypass` on; paired machines
   keep it off until their owner turns it on.
+- Turning `allow_permission_bypass` on (patch or pairing approval) takes the
+  machine's own owner (`ensure_may_manage`'s `Manager::Owner`; a team owner
+  of a shared machine may only turn it off) in a human app session
+  (`CallerPresence::InApp`: session credential, not `is_program_run`).
+  Turning it off stays open to every manager, programs included.
 
 Design: `docs/architecture/macro-computers.md`.
