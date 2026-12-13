@@ -2792,7 +2792,7 @@ fn map_upsert(
             join_url.is_some(),
         ),
         conference_url: join_url,
-        sequence: master.sequence.unwrap_or_default(),
+        sequence: master.sequence.map(google_sequence).unwrap_or_default(),
         is_read_only: target.is_read_only,
         attendees: master
             .attendees
@@ -2830,7 +2830,7 @@ fn map_upsert(
         overrides.push(CalendarEventOverride {
             reminders: None,
             automatic_decline: None,
-            sequence: exception.sequence,
+            sequence: exception.sequence.map(google_sequence),
             source_updated_at: parse_datetime(exception.updated.as_deref()),
             recurrence_id: original.occurrence_key(),
             original_time: original,
@@ -3207,7 +3207,10 @@ struct GoogleEvent {
     conference_data: Option<GoogleConferenceData>,
     #[serde(skip_serializing_if = "Option::is_none")]
     reminders: Option<GoogleEventReminders>,
-    sequence: Option<u32>,
+    /// Signed, as Google stores it: an event imported from another calendar
+    /// keeps that calendar's iCalendar SEQUENCE, which can be negative.
+    /// [`google_sequence`] maps it.
+    sequence: Option<i64>,
     created: Option<String>,
     updated: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -3222,6 +3225,13 @@ struct GoogleEvent {
     /// event as it arrived.
     #[serde(flatten)]
     extra: serde_json::Map<String, serde_json::Value>,
+}
+
+/// Macro's revision number for Google's `sequence`: a negative one, which
+/// only an imported event carries, reads as 0, and one past `u32` as the
+/// largest, so one event's odd value can't fail its calendar's whole sync.
+fn google_sequence(google: i64) -> u32 {
+    u32::try_from(google.max(0)).unwrap_or(u32::MAX)
 }
 
 /// Key-value pairs an app stores on an event. `private` ones belong to the

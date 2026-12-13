@@ -1851,3 +1851,30 @@ fn a_guest_policy_writes_all_three_switches() {
         "an untouched policy leaves Google's switches alone"
     );
 }
+
+/// An event imported from another calendar keeps that calendar's iCalendar
+/// SEQUENCE, which Google returns signed. A negative one failed the whole
+/// listing's decode, so its calendar never synced again.
+#[test]
+fn a_negative_or_oversized_sequence_does_not_fail_the_listing() {
+    let listing: GoogleEventListResponse = serde_json::from_value(serde_json::json!({
+        "items": [
+            {"id": "negative", "sequence": -1_125_232_019},
+            {"id": "oversized", "sequence": 5_000_000_000_i64},
+            {"id": "usual", "sequence": 3}
+        ]
+    }))
+    .unwrap();
+
+    let mapped: Vec<u32> = listing
+        .items
+        .iter()
+        .map(|event| event.sequence.map(google_sequence).unwrap())
+        .collect();
+    assert_eq!(mapped, [0, u32::MAX, 3]);
+    // The raw payload keeps Google's value.
+    assert_eq!(
+        serde_json::to_value(&listing.items[0]).unwrap()["sequence"],
+        -1_125_232_019
+    );
+}
