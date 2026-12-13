@@ -761,7 +761,8 @@ fn a_tool_call_opened_outside_any_turn_survives_a_later_turn_ending() {
     projector.on_inbound(&ToServerMessage::Acp(AcpMessage(done)));
     let spans = finished(&exporter, &provider);
 
-    let bash = spans_named(&spans, "execute_tool Bash");
+    // No harness reported a name, and a command's title is never one.
+    let bash = spans_named(&spans, "execute_tool execute");
     assert_eq!(bash.len(), 1, "{spans:#?}");
     assert_eq!(bash[0].status, Status::Unset, "not abandoned by the turn");
     assert_eq!(
@@ -966,4 +967,86 @@ fn initialization_spans_end_at_response_or_disconnect() {
             .iter()
             .all(|span| string_attribute(span, "rpc.method").as_deref() == Some("session/new"))
     );
+}
+
+/// A harness that reports no tool name titles a call with what it does: a
+/// command line, a path. Those are content and would make the span name and
+/// the tool metrics' `tool` label unbounded, so the span is named by the
+/// call's ACP kind instead; a title that is a tool's name still names it.
+#[test]
+fn a_tool_without_a_reported_name_is_named_by_its_kind_not_its_title() {
+    let (exporter, provider, _guard) = otel_test_pipeline();
+    let mut projector = projector(ContentPolicy::disabled());
+    let frame = |update: Value| {
+        json!({
+            "direction": "to_server",
+            "content": {
+                "type": "acp", "jsonrpc": "2.0", "method": "session/update",
+                "params": { "sessionId": "s1", "update": update },
+            },
+        })
+        .to_string()
+    };
+    let call = |id: &str, kind: &str, title: &str| {
+        frame(json!({
+            "sessionUpdate": "tool_call", "toolCallId": id, "kind": kind,
+            "status": "pending", "title": title, "rawInput": {},
+        }))
+    };
+    let done = |id: &str| {
+        frame(json!({
+            "sessionUpdate": "tool_call_update", "toolCallId": id, "status": "completed",
+        }))
+    };
+    let log = [
+        r#"{"direction":"to_runtime","content":{"type":"acp","jsonrpc":"2.0","id":"prompt-1","method":"session/prompt","params":{"sessionId":"s1","prompt":[{"type":"text","text":"go"}]}}}"#.to_owned(),
+        call("tc-cmd", "execute", "\"cat /tmp/notes.txt\""),
+        done("tc-cmd"),
+        call("tc-word", "execute", "pwd"),
+        done("tc-word"),
+        call("tc-read", "read", "Read file '/home/someone/notes.txt'"),
+        done("tc-read"),
+        call("tc-mcp", "other", "mcp__github__get_file_contents"),
+        done("tc-mcp"),
+        call("tc-plain", "other", "ListEntities"),
+        done("tc-plain"),
+        r#"{"direction":"to_server","content":{"type":"acp","jsonrpc":"2.0","id":"prompt-1","result":{"stopReason":"end_turn"}}}"#.to_owned(),
+    ]
+    .join("\n");
+    replay(&mut projector, &log);
+    let spans = finished(&exporter, &provider);
+
+    let name_of = |id: &str| {
+        let span = spans
+            .iter()
+            .find(|span| string_attribute(span, attr::TOOL_CALL_ID).as_deref() == Some(id))
+            .unwrap_or_else(|| panic!("a span for {id}: {spans:#?}"));
+        (
+            span.name.to_string(),
+            string_attribute(span, attr::TOOL_NAME),
+        )
+    };
+    for (id, expected) in [
+        ("tc-cmd", "execute"),
+        // A one-word title on a command is still the command.
+        ("tc-word", "execute"),
+        ("tc-read", "read"),
+        ("tc-mcp", "get_file_contents"),
+        ("tc-plain", "ListEntities"),
+    ] {
+        assert_eq!(
+            name_of(id),
+            (
+                format!("execute_tool {expected}"),
+                Some(expected.to_owned())
+            ),
+            "{id}"
+        );
+    }
+    for span in &spans {
+        assert!(
+            attribute(span, attr::MACRO_TOOL_TITLE).is_none(),
+            "a title is content, recorded only under the content policy: {span:#?}"
+        );
+    }
 }

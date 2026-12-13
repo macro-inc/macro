@@ -46,7 +46,7 @@ use agent_client_protocol::schema::v1::{
     ToolCallUpdate, ToolKind,
 };
 use agent_client_protocol::{JsonRpcMessage, RawJsonRpcMessage, RawJsonRpcParams};
-use agent_fold_core::harness::{ToolFrame, tool_name};
+use agent_fold_core::harness::{HarnessReader, ToolFrame, tool_name};
 use agent_fold_core::model::{Harness, ToolName, ToolStatus};
 use agent_runtime_protocol_core::action::{MODEL_CONFIG_ID, withholds_content};
 use agent_runtime_protocol_core::schema::v0::{AcpMessage, ToRuntimeMessage, ToServerMessage};
@@ -169,6 +169,9 @@ impl OutputPart {
 struct OpenTool {
     span: tracing::Span,
     name: ToolName,
+    /// Whether the span carries the tool's name rather than its ACP kind,
+    /// which stands in until the harness names the tool.
+    span_named: bool,
     status: ToolStatus,
     /// The latest `rawInput` seen: a harness may stream the arguments over
     /// several patches, and the last complete value is the call's.
@@ -710,11 +713,17 @@ impl GenAiProjector {
         let name = tool_name(reader, &frame);
         let id = call.tool_call_id.0.to_string();
         let tool_display = name.display().to_owned();
+        // The span's name never falls back to the title: a harness that
+        // reports no name titles a call with its command line or path.
+        let span_name = span_tool_name(reader, &frame);
+        let span_tool = span_name
+            .clone()
+            .unwrap_or_else(|| tool_kind_name(call.kind));
 
         // The literal stays in step with `attr::span_name::EXECUTE_TOOL`;
         // `otel.name` gives the exported span the semconv `execute_tool
         // {name}` name.
-        let otel_name = format!("{} {tool_display}", attr::operation::EXECUTE_TOOL);
+        let otel_name = format!("{} {span_tool}", attr::operation::EXECUTE_TOOL);
         let span = match &self.turn {
             Some(turn) => tracing::info_span!(
                 parent: &turn.span,
@@ -722,7 +731,7 @@ impl GenAiProjector {
                 otel.name = %otel_name,
                 gen_ai.operation.name = attr::operation::EXECUTE_TOOL,
                 gen_ai.tool.type = attr::tool_type::FUNCTION,
-                gen_ai.tool.name = %tool_display,
+                gen_ai.tool.name = %span_tool,
                 gen_ai.tool.call.id = %id,
                 gen_ai.conversation.id = %self.session,
                 agent.session.id = %self.session,
@@ -732,14 +741,16 @@ impl GenAiProjector {
                 otel.name = %otel_name,
                 gen_ai.operation.name = attr::operation::EXECUTE_TOOL,
                 gen_ai.tool.type = attr::tool_type::FUNCTION,
-                gen_ai.tool.name = %tool_display,
+                gen_ai.tool.name = %span_tool,
                 gen_ai.tool.call.id = %id,
                 gen_ai.conversation.id = %self.session,
                 agent.session.id = %self.session,
             ),
         };
         span.set_str(attr::MACRO_TOOL_KIND, tool_kind_name(call.kind));
-        if !call.title.is_empty() {
+        // The title is content (a command line, a path): recorded only
+        // under the content policy, like the arguments.
+        if self.policy.capture && !call.title.is_empty() {
             span.set_str(attr::MACRO_TOOL_TITLE, call.title.clone());
         }
         if let ToolName::Mcp { server, .. } = &name {
@@ -764,6 +775,7 @@ impl GenAiProjector {
             OpenTool {
                 span,
                 name,
+                span_named: span_name.is_some(),
                 status,
                 arguments,
                 part,
@@ -802,14 +814,18 @@ impl GenAiProjector {
         if tool.name.is_empty() {
             let named = tool_name(self.harness.reader(), &frame);
             if !named.is_empty() {
-                let display = named.display().to_owned();
-                tool.span.record("gen_ai.tool.name", display.as_str());
-                tool.span.record(
-                    "otel.name",
-                    format!("{} {display}", attr::operation::EXECUTE_TOOL).as_str(),
-                );
                 tool.name = named;
             }
+        }
+        if !tool.span_named
+            && let Some(display) = span_tool_name(self.harness.reader(), &frame)
+        {
+            tool.span.record("gen_ai.tool.name", display.as_str());
+            tool.span.record(
+                "otel.name",
+                format!("{} {display}", attr::operation::EXECUTE_TOOL).as_str(),
+            );
+            tool.span_named = true;
         }
         if frame.finished() {
             self.finish_tool(&id, &frame);
@@ -993,6 +1009,47 @@ fn harness_name(harness: Harness) -> String {
         .ok()
         .and_then(|value| value.as_str().map(str::to_owned))
         .unwrap_or_else(|| "unknown".to_owned())
+}
+
+/// The name an `execute_tool` span, and the tool metrics derived from it,
+/// carry: the name the harness reported, else a title that is a tool's name
+/// (`mcp__server__tool`, or one bare identifier on a call that is not a
+/// command), else `None`, for the caller to fall back to the ACP kind.
+///
+/// Never any other title: a harness that reports no name titles a call with
+/// its command line (`"cat /tmp/x"`) or a path (`Read file '…'`), which is
+/// content in a span and an unbounded metric label.
+fn span_tool_name(reader: &dyn HarnessReader, frame: &ToolFrame<'_>) -> Option<String> {
+    if let Some(reported) = reader.reported_tool_name(frame)
+        && !reported.is_empty()
+    {
+        return Some(reported.display().to_owned());
+    }
+    let title = frame.title.filter(|title| !title.is_empty())?;
+    let parsed: ToolName = title.parse().unwrap_or_else(|never| match never {});
+    match parsed {
+        ToolName::Mcp { tool, .. } if is_tool_identifier(&tool) => Some(tool),
+        ToolName::Native { name }
+            if frame.kind != Some(ToolKind::Execute) && is_tool_identifier(&name) =>
+        {
+            Some(name)
+        }
+        _ => None,
+    }
+}
+
+/// Longest title taken as a tool's name.
+const MAX_TOOL_NAME_CHARS: usize = 64;
+
+/// Whether `name` reads as a tool's identifier: letters, digits, `_`, `-`,
+/// `.` or `:`, at most [`MAX_TOOL_NAME_CHARS`] of them. A command line or a
+/// path has a space or a slash.
+fn is_tool_identifier(name: &str) -> bool {
+    !name.is_empty()
+        && name.chars().count() <= MAX_TOOL_NAME_CHARS
+        && name
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '_' | '-' | '.' | ':'))
 }
 
 /// ACP's coarse tool kind, in its wire spelling.

@@ -14,6 +14,9 @@ harness's for an external runtime, both carrying `gen_ai.conversation.id`.
 1. **Which tools.** The "Tool failure rate by tool" widget. One tool far above
    the rest is the usual shape; every tool at once points at the harness or a
    service they all call.
+   A harness call with no reported tool name is named by its ACP kind
+   (`execute`, `read`, `edit`, ...), never by its title, which is a command
+   line or a path.
 2. **The errors.** Search `service:agent-harness-service
    @gen_ai.operation.name:execute_tool @gen_ai.tool.name:<tool> status:error`
    and read `error.message`. A tool reached through MCP has a second
