@@ -170,17 +170,22 @@ ${notify({ pages: false })}`,
 });
 
 // https://us5.datadoghq.com/monitors/16918920
+// Fires at the storage volume's provisioned IOPS (12,000 on macro-db-prod and
+// its replica), where it starts to throttle. At 9,000/10,000 it fired most
+// nights and many afternoons on normal load (hourly peaks of 9,000-11,000 on
+// both instances, 2026-11-28 to 12-12); disk read latency, replica lag and
+// database load in macrodb.ts alert on what saturation does to queries.
 adopted('rds-high-iops', {
   name: 'Database high iops for {{database_instance.name}}',
   type: 'query alert',
   query:
-    'avg(last_1h):avg:aws.rds.write_iops{environment:prod OR database_instance:macro-db-prod.ctkwyjgndnfr.us-east-1.rds.amazonaws.com} by {database_instance}.as_rate() + avg:aws.rds.read_iops{environment:prod OR database_instance:macro-db-prod.ctkwyjgndnfr.us-east-1.rds.amazonaws.com} by {database_instance}.as_rate() > 10000',
-  message: `{{database_instance.name}} read plus write IOPS are at {{value}}.
+    'avg(last_1h):avg:aws.rds.write_iops{environment:prod OR database_instance:macro-db-prod.ctkwyjgndnfr.us-east-1.rds.amazonaws.com} by {database_instance}.as_rate() + avg:aws.rds.read_iops{environment:prod OR database_instance:macro-db-prod.ctkwyjgndnfr.us-east-1.rds.amazonaws.com} by {database_instance}.as_rate() > 12000',
+  message: `{{database_instance.name}} read plus write IOPS averaged {{value}} over the hour; MacroDB's volumes are provisioned for 12,000, above which they throttle. Find the query or job doing the IO in Performance Insights.
 
 ${notify({ pages: false })}`,
   monitorThresholds: {
-    critical: '10000',
-    warning: '9000',
+    critical: '12000',
+    warning: '11000',
   },
   onMissingData: 'default',
   notifyAudit: false,

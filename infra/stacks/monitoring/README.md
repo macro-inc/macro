@@ -153,6 +153,9 @@ The gate is that preview:
   exclude the scaled-to-zero legacy `macro-gql-service-lb-prod` ALB and
   changes `onMissingData` from `show_no_data` to `resolve` so zero-error /
   zero-request windows recover instead of freezing in `Alert`.
+- **Adopted `rds-high-iops` (`16918920`)** updates its `query` and
+  thresholds from 10,000 (warning 9,000) to MacroDB's 12,000 provisioned IOPS
+  (warning 11,000), and its `message`.
 - **Any other update, a replace, or a delete** — the hand-written code in
   `monitors/*.ts` drifted from the live monitor. Reconcile against
   `imported.generated.ts` before deploying.

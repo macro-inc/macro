@@ -775,19 +775,19 @@ Comparison: Live from 2026-11-30 08:03 UTC, the rule's first hour: macro-db-prod
 
 #### us-east-1
 
-- Rules: `dd-f5cc4d796d99-crit` (critical, > 10000), `dd-f5cc4d796d99-warn` (warning, > 9000)
+- Rules: `dd-f5cc4d796d99-crit` (critical, > 12000), `dd-f5cc4d796d99-warn` (warning, > 11000)
 - `write`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS WriteIOPS {DBInstanceIdentifier=fusionauthdb-prod|macro-connect-prod-db|macro-db-prod|macro-db-prod-read-replica} Average` per minute
 - `read`: mean over 1h, 15m late. CloudWatch us-east-1: `AWS/RDS ReadIOPS {DBInstanceIdentifier=fusionauthdb-prod|macro-connect-prod-db|macro-db-prod|macro-db-prod-read-replica} Average` per minute
 - Value: `$write + $read`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Read and write IOPS per instance, each averaged over the hour, a rule per region. Datadog's `.as_rate()` changes nothing on a per-second gauge.
+- Translation: Read and write IOPS per instance, each averaged over the hour, a rule per region, critical at MacroDB's 12,000 provisioned IOPS. Datadog's `.as_rate()` changes nothing on a per-second gauge.
 
 #### us-east-2
 
-- Rules: `dd-404d3145a84c-crit` (critical, > 10000), `dd-404d3145a84c-warn` (warning, > 9000)
+- Rules: `dd-404d3145a84c-crit` (critical, > 12000), `dd-404d3145a84c-warn` (warning, > 11000)
 - `write`: mean over 1h, 15m late. CloudWatch us-east-2: `AWS/RDS WriteIOPS {DBInstanceIdentifier=observability-grafana} Average` per minute
 - `read`: mean over 1h, 15m late. CloudWatch us-east-2: `AWS/RDS ReadIOPS {DBInstanceIdentifier=observability-grafana} Average` per minute
 - Value: `$write + $read`; no data keeps the last state, and a missing series keeps its state for a day.
-- Translation: Read and write IOPS per instance, each averaged over the hour, a rule per region. Datadog's `.as_rate()` changes nothing on a per-second gauge.
+- Translation: Read and write IOPS per instance, each averaged over the hour, a rule per region, critical at MacroDB's 12,000 provisioned IOPS. Datadog's `.as_rate()` changes nothing on a per-second gauge.
 
 ### `rds-storage-utilization`
 

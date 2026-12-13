@@ -589,3 +589,12 @@ test('ALB non-200 responses excludes the scaled-to-zero legacy GraphQL ALB and r
   );
   expect(alb?.inputs.onMissingData).toBe('resolve');
 });
+
+test('RDS IOPS alerts at the provisioned 12,000 IOPS, not on normal load', () => {
+  const iops = monitors().find((r) => r.name === 'rds-high-iops');
+  expect(iops?.inputs.query).toEndWith('.as_rate() > 12000');
+  expect(iops?.inputs.monitorThresholds).toEqual({
+    critical: '12000',
+    warning: '11000',
+  });
+});

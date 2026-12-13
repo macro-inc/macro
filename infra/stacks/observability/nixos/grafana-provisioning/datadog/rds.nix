@@ -107,9 +107,9 @@ let
     delay = 900;
     comparator = ">";
     noData = "KeepLast";
-    critical = 10000;
-    warning = 9000;
-    translation = "Read and write IOPS per instance, each averaged over the hour, a rule per region. Datadog's `.as_rate()` changes nothing on a per-second gauge.";
+    critical = 12000;
+    warning = 11000;
+    translation = "Read and write IOPS per instance, each averaged over the hour, a rule per region, critical at MacroDB's 12,000 provisioned IOPS. Datadog's `.as_rate()` changes nothing on a per-second gauge.";
     comparison = "Live from 2026-11-30 08:03 UTC, the rule's first hour: macro-db-prod critical (13 thousand IOPS) and its read replica warning (9.4 thousand), as in Datadog (Alert since 06:38, Warn since 07:47).";
   };
   # Every five minutes of the prod instances' connections but macro-db-prod's
