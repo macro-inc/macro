@@ -3,8 +3,7 @@
 
 use std::sync::Mutex;
 
-use macro_user_id::user_id::MacroUserIdStr;
-use office_assets_core::{AsyncAssetBlobStore, StagedAssetStore, asset_upload_filename};
+use office_assets_core::{AssetDocumentScope, AsyncAssetBlobStore, StagedAssetStore};
 use opc_core::{AssetDescriptor, AssetError, AssetStore, BlobRef, ContentType, Sha256Hex};
 use tokio::runtime::Handle;
 
@@ -24,47 +23,55 @@ pub enum BlockingBridgeError<E> {
 /// Serves hits out of its pre-populated [`StagedAssetStore`] (deduplicating uploads by
 /// `(Sha256Hex, ContentType)` and caching reads by [`BlobRef`]), verifies SHA-256 on every
 /// read, enforces per-asset and batch byte budgets, and falls back to
-/// `Handle::block_on(store.put_blob / get_blob)` on cache misses.
+/// `Handle::block_on(store.put_blob / get_blob)` scoped to `scope` on cache misses.
 ///
-/// When constructed with `owner: None` (read-only export mode), [`AssetStore::put_asset`]
-/// always fails closed.
+/// When constructed with `allow_writes = false` (read-only export mode),
+/// [`AssetStore::put_asset`] always fails closed.
 pub struct BlockingAssetBridge<S> {
     store: S,
     handle: Handle,
-    owner: Option<MacroUserIdStr<'static>>,
+    scope: AssetDocumentScope,
+    allow_writes: bool,
     staged: Mutex<StagedAssetStore>,
 }
 
 impl<S: AsyncAssetBlobStore> BlockingAssetBridge<S> {
-    /// Creates a bridge with explicit `owner` (`None` disables writes for read-only export)
-    /// and pre-populated `staged` cache.
+    /// Creates a bridge scoped to `scope` with explicit write permission (`allow_writes = false`
+    /// disables writes for read-only export) and pre-populated `staged` cache.
     pub fn new(
         store: S,
         handle: Handle,
-        owner: Option<MacroUserIdStr<'static>>,
+        scope: AssetDocumentScope,
+        allow_writes: bool,
         staged: StagedAssetStore,
     ) -> Self {
         Self {
             store,
             handle,
-            owner,
+            scope,
+            allow_writes,
             staged: Mutex::new(staged),
         }
     }
 
     /// Creates a read-only bridge (writes via [`AssetStore::put_asset`] fail closed).
-    pub fn read_only(store: S, handle: Handle, staged: StagedAssetStore) -> Self {
-        Self::new(store, handle, None, staged)
+    pub fn read_only(
+        store: S,
+        handle: Handle,
+        scope: AssetDocumentScope,
+        staged: StagedAssetStore,
+    ) -> Self {
+        Self::new(store, handle, scope, false, staged)
     }
 
-    /// Creates a read-write bridge uploading newly encountered assets under `owner`.
+    /// Creates a read-write bridge uploading newly encountered assets under `scope`.
     pub fn read_write(
         store: S,
         handle: Handle,
-        owner: MacroUserIdStr<'static>,
+        scope: AssetDocumentScope,
         staged: StagedAssetStore,
     ) -> Self {
-        Self::new(store, handle, Some(owner), staged)
+        Self::new(store, handle, scope, true, staged)
     }
 
     /// Consumes the bridge and returns its updated [`StagedAssetStore`].
@@ -81,11 +88,11 @@ impl<S: AsyncAssetBlobStore> AssetStore for BlockingAssetBridge<S> {
         bytes: &[u8],
         content_type: &ContentType,
     ) -> Result<AssetDescriptor, AssetError> {
-        let Some(owner) = self.owner.as_ref() else {
+        if !self.allow_writes {
             return Err(AssetError::Storage(
                 "asset writes are disabled in read-only export mode".to_owned(),
             ));
-        };
+        }
 
         let byte_len = bytes.len() as u64;
 
@@ -133,12 +140,11 @@ impl<S: AsyncAssetBlobStore> AssetStore for BlockingAssetBridge<S> {
             }
         }
 
-        let filename = asset_upload_filename(&sha256, content_type, None);
         let blob_ref = self
             .handle
             .block_on(
                 self.store
-                    .put_blob(owner, &filename, content_type, bytes.to_vec()),
+                    .put_blob(&self.scope, &sha256, content_type, bytes.to_vec()),
             )
             .map_err(AssetError::from)?;
 
@@ -180,9 +186,9 @@ impl<S: AsyncAssetBlobStore> AssetStore for BlockingAssetBridge<S> {
             policy.max_asset_bytes().min(remaining_batch)
         };
 
-        let bytes = self
+        let stored = self
             .handle
-            .block_on(self.store.get_blob(blob_ref, read_limit))
+            .block_on(self.store.get_blob(&self.scope, blob_ref, read_limit))
             .map_err(AssetError::from)?;
 
         // `insert_ref_verified` enforces `max_asset_bytes`, SHA-256, and batch budget in one pass.
@@ -191,20 +197,21 @@ impl<S: AsyncAssetBlobStore> AssetStore for BlockingAssetBridge<S> {
             .lock()
             .map_err(|_| AssetError::Storage("asset bridge cache lock poisoned".to_owned()))?;
         staged
-            .insert_ref_verified(blob_ref.clone(), expected_sha256, bytes.clone())
+            .insert_ref_verified(blob_ref.clone(), expected_sha256, stored.bytes.clone())
             .map_err(AssetError::from)?;
-        Ok(bytes)
+        Ok(stored.bytes)
     }
 }
 
 /// Runs a synchronous Office engine closure on `tokio::task::spawn_blocking` with a
-/// [`BlockingAssetBridge`] backed by `store` and pre-populated `staged` cache.
+/// [`BlockingAssetBridge`] backed by `store`, `scope`, and pre-populated `staged` cache.
 ///
-/// Pass `owner: Some(user_id)` for operations that may store new binary assets (`import`,
-/// `apply_edit`) and `owner: None` for read-only `export`.
+/// Pass `allow_writes = true` for operations that may store new binary assets (`import`,
+/// `apply_edit`) and `allow_writes = false` for read-only `export`.
 pub async fn run_engine_blocking<S, T, E, F>(
     store: S,
-    owner: Option<MacroUserIdStr<'static>>,
+    scope: AssetDocumentScope,
+    allow_writes: bool,
     staged: StagedAssetStore,
     f: F,
 ) -> Result<T, BlockingBridgeError<E>>
@@ -215,7 +222,7 @@ where
     F: FnOnce(&mut BlockingAssetBridge<S>) -> Result<T, E> + Send + 'static,
 {
     let handle = Handle::current();
-    let mut bridge = BlockingAssetBridge::new(store, handle, owner, staged);
+    let mut bridge = BlockingAssetBridge::new(store, handle, scope, allow_writes, staged);
     tokio::task::spawn_blocking(move || f(&mut bridge))
         .await
         .map_err(BlockingBridgeError::Join)?

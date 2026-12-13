@@ -1967,6 +1967,44 @@ export type AppliedOps = {
 };
 
 /**
+ * Request body for `POST /documents/{document_id}/office/edits`.
+ */
+export type ApplyOfficeEditRequest = {
+    /**
+     * Optional binary assets to pre-stage under the document before entering the CAS retry loop.
+     */
+    mediaUploads?: Array<OfficeEditMediaUpload>;
+    /**
+     * Tagged [`OfficeEditOp`] JSON object (`{"format":"word"|"slides"|"sheets","op":{...}}`).
+     */
+    operation: {
+        [key: string]: unknown;
+    };
+};
+
+/**
+ * Response body for `POST /documents/{document_id}/office/edits`.
+ */
+export type ApplyOfficeEditResponse = {
+    /**
+     * Office document format.
+     */
+    format: OfficeDocumentFormatDto;
+    /**
+     * Base64-encoded Loro version vector returned by `sync_service`.
+     */
+    revisionBase64: string;
+    /**
+     * OPC part paths touched by the edit operation.
+     */
+    touchedParts: Array<string>;
+    /**
+     * Engine version summary after the edit.
+     */
+    versionSummary: string;
+};
+
+/**
  * A batch of ops for one database, applied in order, in one transaction,
  * together or not at all.
  */
@@ -19656,6 +19694,50 @@ export type NotificationUpdated = {
 export type NumberOperator = 'is' | 'isNot' | 'greaterThan' | 'greaterThanOrEqual' | 'lessThan' | 'lessThanOrEqual';
 
 /**
+ * Wire format identifier for Office documents, preserving `.xlsm` alongside `.xlsx`.
+ */
+export type OfficeDocumentFormatDto = 'docx' | 'pptx' | 'xlsx' | 'xlsm';
+
+/**
+ * Optional pre-staged binary media payload sent alongside an Office edit operation.
+ */
+export type OfficeEditMediaUpload = {
+    /**
+     * Validated MIME content type for the binary payload.
+     */
+    contentType: string;
+    /**
+     * Base64-encoded raw binary bytes.
+     */
+    dataBase64: string;
+    /**
+     * Optional OPC part path hint (for example `/word/media/image1.png`).
+     */
+    partPath?: string | null;
+};
+
+/**
+ * Wire outcome enum returned by `POST /documents/{document_id}/office/open`.
+ */
+export type OfficeOpenOutcomeDto = 'already_synced' | 'metadata_reconciled' | 'upgraded';
+
+/**
+ * Response body for `GET /documents/{document_id}/office/projection`.
+ */
+export type OfficeProjectionResponse = {
+    /**
+     * Format engine that produced `projection`.
+     */
+    format: OfficeDocumentFormatDto;
+    /**
+     * Structured format projection (`WordProjection`, `DeckProjection`, or `WorkbookProjection`).
+     */
+    projection: {
+        [key: string]: unknown;
+    };
+};
+
+/**
  * Policy for another active call.
  */
 export type OnOtherCall = 'fail' | 'switch';
@@ -19777,6 +19859,28 @@ export type OpResult = {
      * committed.
      */
     tables: Array<VersionedTable>;
+};
+
+/**
+ * Response body for `POST /documents/{document_id}/office/open`.
+ */
+export type OpenOfficeDocumentResponse = {
+    /**
+     * Canonical content location after open (`sync_service`).
+     */
+    contentLocation: DocumentContentLocation;
+    /**
+     * Office document format (preserving `xlsm` for macro-enabled workbooks).
+     */
+    format: OfficeDocumentFormatDto;
+    /**
+     * Upgrade outcome for this open call.
+     */
+    outcome: OfficeOpenOutcomeDto;
+    /**
+     * Number of unique binary asset blobs staged during an `upgraded` transition.
+     */
+    stagedAssets?: number | null;
 };
 
 /**
@@ -31104,6 +31208,28 @@ export type UploadId = {
     slackChannelId: ConversationId;
 };
 
+/**
+ * Response body for `POST /documents/{document_id}/office/assets`.
+ */
+export type UploadOfficeAssetResponse = {
+    /**
+     * Deterministic content-addressed blob reference (`doc:<sha256>`).
+     */
+    blobRef: string;
+    /**
+     * Exact payload length in bytes.
+     */
+    byteLen: number;
+    /**
+     * Stored validated MIME content type.
+     */
+    contentType: string;
+    /**
+     * Verified 64-character lowercase hexadecimal SHA-256 digest.
+     */
+    sha256: string;
+};
+
 export type UpsertUserDocumentViewLocationRequest = {
     location: string;
 };
@@ -40988,6 +41114,256 @@ export type WriteDocumentMarkdownResponses = {
 };
 
 export type WriteDocumentMarkdownResponse = WriteDocumentMarkdownResponses[keyof WriteDocumentMarkdownResponses];
+
+export type UploadOfficeAssetData = {
+    /**
+     * Raw binary asset bytes (up to 50 MiB)
+     */
+    body: Blob | File;
+    path: {
+        /**
+         * Document ID
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/office/assets';
+};
+
+export type UploadOfficeAssetErrors = {
+    /**
+     * Empty payload, invalid Content-Type, or unsupported document file type
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document not found
+     */
+    404: ErrorResponse;
+    /**
+     * Asset exceeds maximum allowed size
+     */
+    413: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type UploadOfficeAssetError = UploadOfficeAssetErrors[keyof UploadOfficeAssetErrors];
+
+export type UploadOfficeAssetResponses = {
+    200: UploadOfficeAssetResponse;
+};
+
+export type UploadOfficeAssetResponse2 = UploadOfficeAssetResponses[keyof UploadOfficeAssetResponses];
+
+export type GetOfficeAssetData = {
+    body?: never;
+    path: {
+        /**
+         * Document ID
+         */
+        document_id: string;
+        /**
+         * 64-character lowercase hex SHA-256 asset digest
+         */
+        blob_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/office/assets/{blob_id}';
+};
+
+export type GetOfficeAssetErrors = {
+    /**
+     * Invalid blob_id or unsupported document file type
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document view access denied
+     */
+    403: unknown;
+    /**
+     * Document or asset not found
+     */
+    404: ErrorResponse;
+    /**
+     * Asset exceeds maximum allowed size
+     */
+    413: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetOfficeAssetError = GetOfficeAssetErrors[keyof GetOfficeAssetErrors];
+
+export type GetOfficeAssetResponses = {
+    /**
+     * Verified document-scoped Office asset bytes
+     */
+    200: Blob | File;
+};
+
+export type GetOfficeAssetResponse = GetOfficeAssetResponses[keyof GetOfficeAssetResponses];
+
+export type ApplyOfficeEditData = {
+    body: ApplyOfficeEditRequest;
+    path: {
+        /**
+         * Document ID
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/office/edits';
+};
+
+export type ApplyOfficeEditErrors = {
+    /**
+     * Invalid edit operation or unsupported file type
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document edit access denied
+     */
+    403: unknown;
+    /**
+     * Document or legacy archive not found
+     */
+    404: ErrorResponse;
+    /**
+     * Concurrent edit conflict or pending upgrade; retry shortly
+     */
+    409: ErrorResponse;
+    /**
+     * Room state or media upload exceeds size limit
+     */
+    413: ErrorResponse;
+    /**
+     * Legacy archive permanently failed preparation
+     */
+    422: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type ApplyOfficeEditError = ApplyOfficeEditErrors[keyof ApplyOfficeEditErrors];
+
+export type ApplyOfficeEditResponses = {
+    200: ApplyOfficeEditResponse;
+};
+
+export type ApplyOfficeEditResponse2 = ApplyOfficeEditResponses[keyof ApplyOfficeEditResponses];
+
+export type OpenOfficeDocumentData = {
+    body?: never;
+    path: {
+        /**
+         * Document ID
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/office/open';
+};
+
+export type OpenOfficeDocumentErrors = {
+    /**
+     * Document is not a supported Office file type
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document view access denied
+     */
+    403: unknown;
+    /**
+     * Document or legacy archive not found
+     */
+    404: ErrorResponse;
+    /**
+     * Legacy archive is still pending or runtime is busy; retry shortly
+     */
+    409: ErrorResponse;
+    /**
+     * Legacy archive permanently failed preparation
+     */
+    422: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type OpenOfficeDocumentError = OpenOfficeDocumentErrors[keyof OpenOfficeDocumentErrors];
+
+export type OpenOfficeDocumentResponses = {
+    200: OpenOfficeDocumentResponse;
+};
+
+export type OpenOfficeDocumentResponse2 = OpenOfficeDocumentResponses[keyof OpenOfficeDocumentResponses];
+
+export type GetOfficeProjectionData = {
+    body?: never;
+    path: {
+        /**
+         * Document ID
+         */
+        document_id: string;
+    };
+    query?: never;
+    url: '/documents/{document_id}/office/projection';
+};
+
+export type GetOfficeProjectionErrors = {
+    /**
+     * Document is not a supported Office file type
+     */
+    400: ErrorResponse;
+    /**
+     * Authentication required
+     */
+    401: unknown;
+    /**
+     * Document view access denied
+     */
+    403: unknown;
+    /**
+     * Document or legacy archive not found
+     */
+    404: ErrorResponse;
+    /**
+     * Legacy archive pending or runtime busy; retry shortly
+     */
+    409: ErrorResponse;
+    /**
+     * Room state exceeds size limit
+     */
+    413: ErrorResponse;
+    /**
+     * Legacy archive permanently failed preparation
+     */
+    422: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type GetOfficeProjectionError = GetOfficeProjectionErrors[keyof GetOfficeProjectionErrors];
+
+export type GetOfficeProjectionResponses = {
+    200: OfficeProjectionResponse;
+};
+
+export type GetOfficeProjectionResponse = GetOfficeProjectionResponses[keyof GetOfficeProjectionResponses];
 
 export type PermanentlyDeleteDocumentData = {
     body?: never;

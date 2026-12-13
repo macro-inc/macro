@@ -25,6 +25,8 @@ pub(crate) mod context;
 #[cfg(test)]
 mod delegated_search_test;
 #[cfg(test)]
+mod office_integration_test;
+#[cfg(test)]
 mod program_layers_test;
 mod project_templates;
 mod saved_views;
@@ -322,6 +324,9 @@ fn api_router(state: ApiContext, agent_permissions: bool) -> Router {
             documents::router(state.clone())
                 .merge(documents_inbound::axum_router::documents_router(
                     state.documents_state.clone(),
+                ))
+                .merge(office_runtime_inbound::office_runtime_router(
+                    state.office_runtime_state.clone(),
                 ))
                 // A permission-gated program reaches a document only through
                 // a handle of its real type (`Task`, not `Document`, for a task).

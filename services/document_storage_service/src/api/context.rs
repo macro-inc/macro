@@ -903,6 +903,25 @@ pub(crate) type DssArtifactsState = artifacts_inbound::axum_router::ArtifactsRou
     AuthorizationService,
 >;
 
+/// Unified Office runtime (`.docx`, `.pptx`, `.xlsx`, `.xlsm`) backed by Postgres document
+/// metadata, read-only legacy S3 archives, `sync_service`, private document-scoped S3 assets,
+/// and a bounded Tokio `spawn_blocking` executor.
+pub(crate) type DssOfficeRuntime = office_runtime_core::OfficeDocumentRuntime<
+    office_runtime_outbound::DocumentsCoreOfficeRepo<PgDocumentRepo<PgBotsRepo>>,
+    office_runtime_outbound::S3LegacyOfficeArchive,
+    office_runtime_outbound::SyncServiceOfficeRoom,
+    office_assets_outbound::DocumentS3AssetBlobStore,
+    office_runtime_outbound::TokioBlockingComputeExecutor,
+>;
+
+/// The `/documents/{document_id}/office/*` routes' state.
+pub(crate) type DssOfficeRuntimeState = office_runtime_inbound::OfficeRuntimeRouterState<
+    DssOfficeRuntime,
+    office_runtime_inbound::DocumentServiceLookup<DocumentService>,
+    EntityAccessService,
+    AuthorizationService,
+>;
+
 /// Forms use the same authentication and entity-access services as databases.
 pub(crate) type DssFormsState = forms_inbound::axum_router::FormsRouterState<
     FormsServiceType,
@@ -1241,6 +1260,8 @@ pub(crate) struct ApiContext {
     pub database_webhooks_state: DssDatabaseWebhooksState,
     pub forms_state: DssFormsState,
     pub artifacts_state: DssArtifactsState,
+    pub office_runtime: Arc<DssOfficeRuntime>,
+    pub office_runtime_state: DssOfficeRuntimeState,
     pub database_starter_state: DssDatabaseStarterState,
     pub collab_surface_state: DssCollabSurfaceState,
     pub foreign_entity_state: DssForeignEntityState,

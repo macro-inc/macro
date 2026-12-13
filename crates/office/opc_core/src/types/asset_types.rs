@@ -9,45 +9,66 @@ use sha2::{Digest, Sha256};
 use crate::error::ValidationError;
 use crate::types::media::ContentType;
 
-const BLOB_REF_PREFIX: &str = "sfs:";
+const DOC_BLOB_REF_PREFIX: &str = "doc:";
+const SFS_BLOB_REF_PREFIX: &str = "sfs:";
 const MAX_BLOB_REF_ID_LEN: usize = 256;
 const SHA256_HEX_LEN: usize = 64;
 
-/// Validated opaque static-file-service asset reference (`sfs:<id>`).
+/// Validated opaque Office binary asset reference (`doc:<sha256>` or legacy `sfs:<id>`).
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct BlobRef(String);
 
 impl BlobRef {
-    /// Parses and validates a `BlobRef` of the form `sfs:<id>`.
+    /// Parses and validates a `BlobRef` of the form `doc:<id>` or `sfs:<id>`.
     pub fn parse(raw: &str) -> Result<Self, ValidationError> {
         const KIND: &str = "BlobRef";
         if raw.is_empty() {
             return Err(ValidationError::Empty { kind: KIND });
         }
-        let Some(id) = raw.strip_prefix(BLOB_REF_PREFIX) else {
+        let id = if let Some(id) = raw.strip_prefix(DOC_BLOB_REF_PREFIX) {
+            id
+        } else if let Some(id) = raw.strip_prefix(SFS_BLOB_REF_PREFIX) {
+            id
+        } else {
             return Err(ValidationError::InvalidFormat {
                 kind: KIND,
-                reason: "must start with 'sfs:'",
+                reason: "must start with 'doc:' or 'sfs:'",
             });
         };
         validate_blob_id(id)?;
         Ok(Self(raw.to_owned()))
     }
 
-    /// Constructs a validated `BlobRef` from an unprefixed asset identifier.
-    pub fn from_id(id: &str) -> Result<Self, ValidationError> {
-        validate_blob_id(id)?;
-        Ok(Self(format!("{BLOB_REF_PREFIX}{id}")))
+    /// Constructs a validated `doc:<sha256>` [`BlobRef`] for a private document-scoped asset.
+    pub fn from_document_sha256(sha256: &Sha256Hex) -> Self {
+        Self(format!("{DOC_BLOB_REF_PREFIX}{}", sha256.as_str()))
     }
 
-    /// Full `sfs:<id>` reference string.
+    /// Constructs a validated `doc:<id>` [`BlobRef`] from an unprefixed identifier.
+    pub fn from_document_id(id: &str) -> Result<Self, ValidationError> {
+        validate_blob_id(id)?;
+        Ok(Self(format!("{DOC_BLOB_REF_PREFIX}{id}")))
+    }
+
+    /// Constructs a validated `sfs:<id>` [`BlobRef`] from an unprefixed asset identifier.
+    pub fn from_id(id: &str) -> Result<Self, ValidationError> {
+        validate_blob_id(id)?;
+        Ok(Self(format!("{SFS_BLOB_REF_PREFIX}{id}")))
+    }
+
+    /// Full `<scheme>:<id>` reference string.
     pub fn as_str(&self) -> &str {
         &self.0
     }
 
-    /// Identifier portion after `sfs:`.
+    /// Storage scheme prefix without the trailing colon (`"doc"` or `"sfs"`).
+    pub fn scheme(&self) -> &str {
+        self.0.split_once(':').map_or("", |(scheme, _)| scheme)
+    }
+
+    /// Identifier portion after `<scheme>:`.
     pub fn id(&self) -> &str {
-        &self.0[BLOB_REF_PREFIX.len()..]
+        self.0.split_once(':').map_or("", |(_, id)| id)
     }
 }
 

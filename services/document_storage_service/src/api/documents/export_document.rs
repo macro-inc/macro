@@ -2,14 +2,20 @@ use std::str::FromStr;
 
 use crate::api::context::ApiContext;
 use crate::api::context::{AuthorizationService, EntityAccessService};
+use crate::service::cloudfront::{get_cloudfront_signed_options, get_presigned_url};
 use axum::{
     Extension, Json,
     extract::{Path, State},
-    http::StatusCode,
+    http::{StatusCode, header},
     response::{IntoResponse, Response},
 };
+use entity_access_core::models::EntityAccessReceipt;
 use entity_access_inbound::axum_extractors::DocumentAccessExtractor;
 use model_owner::Owner;
+use office_assets_core::OfficeAssetError;
+use office_runtime_core::{OfficeRuntimeError, SyncedOfficeExport};
+use s3_key::document_key_url_path;
+use sha2::{Digest, Sha256};
 use shared_types::{
     document::{DocumentBasic, FileType, response::LocationResponseData},
     response::{ErrorResponse, GenericErrorResponse},
@@ -25,6 +31,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 
 use super::location::get_presigned_url_by_type;
+
+/// Bumped whenever the unified Office export serialization changes so older cached exports in
+/// `temp_files/` are never served again.
+const OFFICE_EXPORT_REVISION: u32 = 1;
 
 #[allow(unused, reason = "this could probably be removed wait for tests")]
 // The document_id field here is not used within the function handler body. Instead we use
@@ -81,6 +91,57 @@ pub async fn handler(
             )
                 .into_response()
         })?;
+
+        if matches!(
+            file_type,
+            FileType::Docx | FileType::Pptx | FileType::Xlsx | FileType::Xlsm
+        ) {
+            match try_export_unified_office(
+                &state,
+                &access.entity_access_receipt,
+                &document_context.document_id,
+            )
+            .await
+            {
+                Ok(UnifiedOfficeExport::Ready(presigned_url)) => {
+                    return Ok((
+                        StatusCode::OK,
+                        Json(ExportDocumentResponse { presigned_url }),
+                    )
+                        .into_response());
+                }
+                Ok(UnifiedOfficeExport::Fallthrough) => {}
+                Err(UnifiedOfficeExportError::Busy) => {
+                    return Ok((
+                        StatusCode::CONFLICT,
+                        [(header::RETRY_AFTER, "1")],
+                        Json(ErrorResponse {
+                            message: "Document is still processing. Please retry shortly.".into(),
+                        }),
+                    )
+                        .into_response());
+                }
+                Err(UnifiedOfficeExportError::TooLarge) => {
+                    return Ok((
+                        StatusCode::PAYLOAD_TOO_LARGE,
+                        Json(ErrorResponse {
+                            message: "The document is too large to export.".into(),
+                        }),
+                    )
+                        .into_response());
+                }
+                Err(UnifiedOfficeExportError::Internal(err)) => {
+                    tracing::error!(error = ?err, "unable to export unified office document");
+                    return Err((
+                        StatusCode::INTERNAL_SERVER_ERROR,
+                        Json(ErrorResponse {
+                            message: "unable to export document".into(),
+                        }),
+                    )
+                        .into_response());
+                }
+            }
+        }
 
         let presigned_url = match file_type {
             FileType::Docx => match export_docx(&state, &state, access.entity_access_receipt).await
@@ -152,6 +213,134 @@ pub async fn handler(
             }),
         )
             .into_response())
+    }
+}
+
+enum UnifiedOfficeExport {
+    Ready(String),
+    Fallthrough,
+}
+
+enum UnifiedOfficeExportError {
+    Busy,
+    TooLarge,
+    Internal(anyhow::Error),
+}
+
+/// Version-keyed temporary export cache key (`temp_files/{document_id}-office-{sha}.{ext}`).
+///
+/// Keeps the two-segment `temp_files/` shape so storage event consumers classify it as a
+/// temporary export and S3 lifecycle rules expire it automatically.
+pub(crate) fn office_export_cache_key(document_id: &str, version: &str, extension: &str) -> String {
+    let mut hash = Sha256::new();
+    hash.update((document_id.len() as u64).to_be_bytes());
+    hash.update(document_id.as_bytes());
+    hash.update((version.len() as u64).to_be_bytes());
+    hash.update(version.as_bytes());
+    hash.update((extension.len() as u64).to_be_bytes());
+    hash.update(extension.as_bytes());
+    hash.update(OFFICE_EXPORT_REVISION.to_be_bytes());
+    format!(
+        "temp_files/{document_id}-office-{:x}.{extension}",
+        hash.finalize()
+    )
+}
+
+fn sign_office_export_key(ctx: &ApiContext, key: &str) -> anyhow::Result<String> {
+    let signed_options = get_cloudfront_signed_options(
+        &ctx.config
+            .document_storage_service_cloudfront_signer_public_key_id,
+        ctx.config
+            .document_storage_service_cloudfront_signer_private_key
+            .as_ref(),
+        ctx.config
+            .document_storage_service_presigned_url_expiry_seconds,
+    )?;
+    get_presigned_url(
+        &ctx.config
+            .document_storage_service_cloudfront_distribution_url,
+        &document_key_url_path(key),
+        &signed_options,
+    )
+}
+
+#[tracing::instrument(skip_all, fields(document_id = %document_id, cache_hit))]
+async fn try_export_unified_office(
+    ctx: &ApiContext,
+    access: &EntityAccessReceipt<ViewAccessLevel>,
+    document_id: &str,
+) -> Result<UnifiedOfficeExport, UnifiedOfficeExportError> {
+    // Fast-path: check version-keyed S3 cache via `sync.version()` before fetching the room
+    // snapshot or prefetching binary assets. Legacy rooms (`docxMeta` / `pptxMeta`) never write
+    // `-office-` keys, so they always miss here and fall through below.
+    if let Some((_format, extension, version)) = ctx
+        .office_runtime
+        .room_version_if_synced(access)
+        .await
+        .map_err(map_office_export_error)?
+    {
+        let cache_key = office_export_cache_key(document_id, &version, extension);
+        let exists = ctx
+            .s3_client
+            .exists(&cache_key)
+            .await
+            .map_err(UnifiedOfficeExportError::Internal)?;
+        if exists {
+            tracing::Span::current().record("cache_hit", true);
+            let url = sign_office_export_key(ctx, &cache_key)
+                .map_err(UnifiedOfficeExportError::Internal)?;
+            return Ok(UnifiedOfficeExport::Ready(url));
+        }
+    }
+
+    tracing::Span::current().record("cache_hit", false);
+    match ctx
+        .office_runtime
+        .export_synced_office_file_if_unified(access)
+        .await
+        .map_err(map_office_export_error)?
+    {
+        SyncedOfficeExport::Exported(exported) => {
+            let cache_version = exported
+                .version
+                .unwrap_or_else(|| opc_core::Sha256Hex::digest(&exported.bytes).to_string());
+            let cache_key =
+                office_export_cache_key(document_id, &cache_version, exported.extension);
+            let exists = ctx
+                .s3_client
+                .exists(&cache_key)
+                .await
+                .map_err(UnifiedOfficeExportError::Internal)?;
+            if !exists {
+                ctx.s3_client
+                    .upload_document_with_content_type(
+                        &cache_key,
+                        exported.bytes,
+                        exported.content_type.as_str(),
+                    )
+                    .await
+                    .map_err(UnifiedOfficeExportError::Internal)?;
+            }
+            let url = sign_office_export_key(ctx, &cache_key)
+                .map_err(UnifiedOfficeExportError::Internal)?;
+            Ok(UnifiedOfficeExport::Ready(url))
+        }
+        SyncedOfficeExport::NotSynced | SyncedOfficeExport::LegacySchema => {
+            Ok(UnifiedOfficeExport::Fallthrough)
+        }
+    }
+}
+
+fn map_office_export_error(err: OfficeRuntimeError) -> UnifiedOfficeExportError {
+    match err {
+        OfficeRuntimeError::LegacyArchivePending | OfficeRuntimeError::ConflictBusy => {
+            UnifiedOfficeExportError::Busy
+        }
+        OfficeRuntimeError::RoomStateTooLarge
+        | OfficeRuntimeError::Asset(
+            OfficeAssetError::TooLarge { .. } | OfficeAssetError::BatchBudgetExceeded { .. },
+        ) => UnifiedOfficeExportError::TooLarge,
+        other => UnifiedOfficeExportError::Internal(anyhow::Error::new(other)),
     }
 }
 

@@ -16,6 +16,7 @@ s3_key = { workspace = true }
 shared_types = { workspace = true }
 sqlx = { workspace = true }
 sync_service_client = { workspace = true }
+tokio = { workspace = true }
 tracing = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 zip = { workspace = true }
@@ -39,7 +40,6 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sheets_core = { workspace = true }
 slides_core = { workspace = true }
-static_file_service_client = { workspace = true }
 tokio = { workspace = true, features = ["macros", "net", "rt-multi-thread"] }
 uuid = { workspace = true }
 word_core = { workspace = true }

@@ -226,7 +226,6 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/notifications/notification_inbox": "no_inbound",
     "crates/office/conformance": "testing",
     "crates/office/office_assets": "no_inbound",
-    "crates/office/office_runtime": "no_inbound",
     "crates/office/opc_core": "not_hexagonal",
     "crates/office/sheets": ("no_inbound", "no_outbound"),
     "crates/office/slides": ("no_inbound", "no_outbound"),

@@ -2,7 +2,9 @@
 
 use std::fmt;
 
+use documents_core::content::DocumentContentLocation;
 use opc_core::{ContentType, EditSummary};
+use serde::{Deserialize, Serialize};
 
 use crate::format::OfficeFormat;
 
@@ -25,14 +27,29 @@ pub enum UpgradeOutcome {
     },
 }
 
+/// Result of opening (and lazily upgrading if needed) an Office document.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct OpenedOfficeDocument {
+    /// Whether the room was freshly upgraded, reconciled, or already synced.
+    pub outcome: UpgradeOutcome,
+    /// Unified Office format engine handling this document.
+    pub format: OfficeFormat,
+    /// Preserved lowercase file extension (`"docx"`, `"pptx"`, `"xlsx"`, or `"xlsm"`).
+    pub extension: &'static str,
+    /// Canonical content location after open (`DocumentContentLocation::SyncService`).
+    pub content_location: DocumentContentLocation,
+}
+
 /// Full-parity Office file exported from the live collaborative room.
 #[derive(Clone, PartialEq, Eq)]
 pub struct ExportedOfficeFile {
     /// Exported Office format.
     pub format: OfficeFormat,
-    /// Canonical OOXML MIME type for the exported package.
+    /// Preserved lowercase file extension (`"docx"`, `"pptx"`, `"xlsx"`, or `"xlsm"`).
+    pub extension: &'static str,
+    /// Canonical OOXML MIME type for the exported package (preserving `.xlsm`).
     pub content_type: ContentType,
-    /// Exported `.docx`, `.pptx`, or `.xlsx` archive bytes.
+    /// Exported `.docx`, `.pptx`, `.xlsx`, or `.xlsm` archive bytes.
     pub bytes: Vec<u8>,
     /// Opaque room version identifier when reported by the sync service.
     pub version: Option<String>,
@@ -42,11 +59,23 @@ impl fmt::Debug for ExportedOfficeFile {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("ExportedOfficeFile")
             .field("format", &self.format)
+            .field("extension", &self.extension)
             .field("content_type", &self.content_type)
             .field("byte_len", &self.bytes.len())
             .field("version", &self.version)
             .finish()
     }
+}
+
+/// Outcome of attempting a unified export for a document that may still be legacy or unsynced.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum SyncedOfficeExport {
+    /// The document is synced with the unified `office_runtime` schema and was exported.
+    Exported(ExportedOfficeFile),
+    /// The document is not yet backed by `DocumentContentLocation::SyncService` (or has no room).
+    NotSynced,
+    /// The collaborative room uses a pre-existing legacy schema (`docxMeta` / `pptxMeta`).
+    LegacySchema,
 }
 
 /// Deterministic live read projection across all supported Office formats.
@@ -56,7 +85,7 @@ pub enum OfficeProjection {
     Word(word_core::WordProjection),
     /// PresentationML (`.pptx`) deck projection.
     Slides(slides_core::DeckProjection),
-    /// SpreadsheetML (`.xlsx`) workbook projection.
+    /// SpreadsheetML (`.xlsx` / `.xlsm`) workbook projection.
     Sheets(sheets_core::WorkbookProjection),
 }
 
@@ -71,14 +100,27 @@ impl OfficeProjection {
     }
 }
 
-/// Format-tagged atomic CRDT edit operation.
+/// Live projection of an Office document paired with its canonical format and preserved extension
+/// (for example `"xlsm"` vs `"xlsx"`).
 #[derive(Clone, Debug, PartialEq)]
+pub struct ProjectedOfficeDocument {
+    /// Unified Office format engine handling this document.
+    pub format: OfficeFormat,
+    /// Preserved lowercase file extension (`"docx"`, `"pptx"`, `"xlsx"`, or `"xlsm"`).
+    pub extension: &'static str,
+    /// Deterministic live UI/API projection for the collaborative room.
+    pub projection: OfficeProjection,
+}
+
+/// Format-tagged atomic CRDT edit operation.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "format", content = "op", rename_all = "snake_case")]
 pub enum OfficeEditOp {
     /// WordprocessingML (`.docx`) edit operation.
     Word(word_core::WordEditOp),
     /// PresentationML (`.pptx`) edit operation.
     Slides(slides_core::SlideEditOp),
-    /// SpreadsheetML (`.xlsx`) edit operation.
+    /// SpreadsheetML (`.xlsx` / `.xlsm`) edit operation.
     Sheets(sheets_core::SheetEditOp),
 }
 
@@ -126,6 +168,8 @@ impl OfficeEditOp {
 pub struct AppliedOfficeEdit {
     /// Format of the edited Office document.
     pub format: OfficeFormat,
+    /// Preserved lowercase file extension (`"docx"`, `"pptx"`, `"xlsx"`, or `"xlsm"`).
+    pub extension: &'static str,
     /// Parts touched and resulting Loro version summary from the format engine.
     pub summary: EditSummary,
     /// Encoded Loro version vector returned by the sync service after applying the update.
@@ -136,6 +180,7 @@ impl fmt::Debug for AppliedOfficeEdit {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.debug_struct("AppliedOfficeEdit")
             .field("format", &self.format)
+            .field("extension", &self.extension)
             .field("summary", &self.summary)
             .field("revision_len", &self.revision.len())
             .finish()

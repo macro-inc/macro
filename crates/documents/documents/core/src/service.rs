@@ -859,14 +859,32 @@ impl<
         }
     }
 
-    async fn cleanup_canvas_copy(&self, document_id: &str, seed_key: Option<&str>, room: bool) {
+    async fn cleanup_canvas_copy(
+        &self,
+        document_id: &str,
+        seed_key: Option<&str>,
+        room: bool,
+        office_assets: bool,
+    ) {
         if let Some(key) = seed_key
             && let Err(error) = self.upload_url_service.delete_object(key).await
         {
             tracing::error!(?error, document_id, "failed to clean up copied canvas seed");
         }
         if room && let Err(error) = self.sync_service_client.delete_document(document_id).await {
-            tracing::error!(?error, document_id, "failed to clean up copied canvas room");
+            tracing::error!(?error, document_id, "failed to clean up copied sync room");
+        }
+        if office_assets
+            && let Err(error) = self
+                .upload_url_service
+                .delete_office_assets(document_id)
+                .await
+        {
+            tracing::error!(
+                ?error,
+                document_id,
+                "failed to clean up copied office assets"
+            );
         }
         self.cleanup_document(document_id).await;
     }
@@ -1675,6 +1693,19 @@ impl<
 
         if file_type == Some(FileType::Canvas)
             && content.location == Some(DocumentContentLocation::SyncService)
+        {
+            return Ok(LocationResponseV3::SyncServiceContent {
+                metadata: document_context.clone(),
+                content,
+            });
+        }
+
+        if matches!(
+            file_type,
+            Some(FileType::Docx | FileType::Pptx | FileType::Xlsx | FileType::Xlsm)
+        ) && content.location == Some(DocumentContentLocation::SyncService)
+            && !params.get_converted_docx_url.unwrap_or(false)
+            && params.document_version_id.is_none()
         {
             return Ok(LocationResponseV3::SyncServiceContent {
                 metadata: document_context.clone(),
@@ -2514,7 +2545,11 @@ impl<
             .as_deref()
             .and_then(|f| FileType::from_str(f).ok());
 
-        let native_canvas = if file_type == Some(FileType::Canvas) {
+        let is_office_file_type = matches!(
+            file_type,
+            Some(FileType::Docx | FileType::Pptx | FileType::Xlsx | FileType::Xlsm)
+        );
+        let persisted_sync_service = if file_type == Some(FileType::Canvas) || is_office_file_type {
             self.repo
                 .get_persisted_document_content(&original_metadata.document_id)
                 .await
@@ -2525,9 +2560,15 @@ impl<
         } else {
             false
         };
+        let native_canvas = file_type == Some(FileType::Canvas) && persisted_sync_service;
+        let synced_office = is_office_file_type && persisted_sync_service;
+        let copy_synced_office = synced_office && query_version_id.is_none();
 
-        // Validate DOCX has BOM
-        if file_type == Some(FileType::Docx) && original_metadata.document_bom.is_none() {
+        // Validate legacy DOCX has BOM unless we are copying live SyncService state.
+        if file_type == Some(FileType::Docx)
+            && !copy_synced_office
+            && original_metadata.document_bom.is_none()
+        {
             return Err(DocumentError::Internal(anyhow!("document bom is missing")));
         }
 
@@ -2567,9 +2608,34 @@ impl<
         let new_owner = &new_metadata.owner;
         let mut canvas_seed_key = None;
         let mut canvas_room = false;
+        let mut copied_office_assets = false;
 
-        // File-type-specific S3 operations
+        // File-type-specific S3 & SyncService operations
         let copy_result = match file_type {
+            Some(FileType::Docx | FileType::Pptx | FileType::Xlsx | FileType::Xlsm)
+                if copy_synced_office =>
+            {
+                // SyncService-backed Office documents keep their authoritative state in the
+                // collaborative room and private document-scoped S3 assets (`office-assets/`).
+                canvas_room = true;
+                match self
+                    .sync_service_client
+                    .copy_document(
+                        &original_metadata.document_id,
+                        &new_document_id,
+                        sync_version_id,
+                    )
+                    .await
+                {
+                    Ok(()) => {
+                        copied_office_assets = true;
+                        self.upload_url_service
+                            .copy_office_assets(&original_metadata.document_id, &new_document_id)
+                            .await
+                    }
+                    Err(error) => Err(error),
+                }
+            }
             Some(FileType::Docx) => {
                 // Copy the converted PDF version
                 let source_key = build_docx_to_pdf_converted_document_key(
@@ -2748,8 +2814,13 @@ impl<
 
         if let Err(e) = copy_result {
             tracing::error!(error=?e, "unable to copy document files");
-            self.cleanup_canvas_copy(&new_document_id, canvas_seed_key.as_deref(), canvas_room)
-                .await;
+            self.cleanup_canvas_copy(
+                &new_document_id,
+                canvas_seed_key.as_deref(),
+                canvas_room,
+                copied_office_assets,
+            )
+            .await;
             return Err(DocumentError::Internal(e));
         }
 
@@ -2761,12 +2832,17 @@ impl<
                 .await
         {
             tracing::error!(error=?e, document_id=?new_document_id, "failed to copy task properties");
-            self.cleanup_canvas_copy(&new_document_id, canvas_seed_key.as_deref(), canvas_room)
-                .await;
+            self.cleanup_canvas_copy(
+                &new_document_id,
+                canvas_seed_key.as_deref(),
+                canvas_room,
+                copied_office_assets,
+            )
+            .await;
             return Err(DocumentError::Internal(e));
         }
 
-        let content = if native_canvas {
+        let content = if native_canvas || (synced_office && query_version_id.is_none()) {
             DocumentContent::ready(DocumentContentLocation::SyncService)
         } else {
             ready_content_for_file_type(file_type)
@@ -2777,8 +2853,13 @@ impl<
             .await
         {
             tracing::error!(error=?e, document_id=?new_document_id, "failed to mark copied document content ready");
-            self.cleanup_canvas_copy(&new_document_id, canvas_seed_key.as_deref(), canvas_room)
-                .await;
+            self.cleanup_canvas_copy(
+                &new_document_id,
+                canvas_seed_key.as_deref(),
+                canvas_room,
+                copied_office_assets,
+            )
+            .await;
             return Err(DocumentError::Internal(e.into()));
         }
 
@@ -2803,11 +2884,12 @@ impl<
         let (document_response_metadata, team_task_metadata) = match response {
             Ok(response) => response,
             Err(error) => {
-                if file_type == Some(FileType::Canvas) || canvas_room {
+                if file_type == Some(FileType::Canvas) || canvas_room || copied_office_assets {
                     self.cleanup_canvas_copy(
                         &new_document_id,
                         canvas_seed_key.as_deref(),
                         canvas_room,
+                        copied_office_assets,
                     )
                     .await;
                 }

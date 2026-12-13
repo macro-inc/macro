@@ -47,26 +47,28 @@ pub async fn copy_docx_document(
     .fetch_one(transaction.as_mut())
     .await?;
 
-    // Copy bom parts from the original document
-    let document_bom_parts: Vec<BomPart> =
-        serde_json::from_value(original_document.document_bom.as_ref().unwrap().clone())
+    // Copy BOM parts when present; SyncService-backed Word documents may have no legacy BOM.
+    let saved_bom_parts = if let Some(bom_value) = original_document.document_bom.as_ref() {
+        let document_bom_parts: Vec<BomPart> = serde_json::from_value(bom_value.clone())
             .map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
 
-    let saved_bom_parts = create_bom_parts(
-        transaction,
-        document_bom.id,
-        document_bom_parts
-            .into_iter()
-            .map(|b| SaveBomPart {
-                sha: b.sha,
-                path: b.path,
-            })
-            .collect(),
-    )
-    .await?;
+        let saved_bom_parts = create_bom_parts(
+            transaction,
+            document_bom.id,
+            document_bom_parts
+                .into_iter()
+                .map(|b| SaveBomPart {
+                    sha: b.sha,
+                    path: b.path,
+                })
+                .collect(),
+        )
+        .await?;
 
-    let saved_bom_parts =
-        serde_json::to_value(saved_bom_parts).map_err(|e| sqlx::Error::Decode(Box::new(e)))?;
+        Some(serde_json::to_value(saved_bom_parts).map_err(|e| sqlx::Error::Decode(Box::new(e)))?)
+    } else {
+        None
+    };
 
     Ok(DocumentMetadata {
         appearance: original_document.appearance.clone(),
@@ -82,7 +84,7 @@ pub async fn copy_docx_document(
         project_id: original_document.project_id.clone(),
         project_name: original_document.project_name.clone(),
         document_version_id: document_bom.id,
-        document_bom: Some(saved_bom_parts),
+        document_bom: saved_bom_parts,
         created_at: document.created_at,
         updated_at: document.updated_at,
         sub_type: None,

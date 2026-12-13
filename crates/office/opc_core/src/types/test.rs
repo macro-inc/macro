@@ -153,15 +153,32 @@ fn rel_type_and_content_type_validate() {
 fn blob_ref_sha256_and_xml_fragment_validate() {
     let blob = BlobRef::parse("sfs:abc_123-def.png").expect("valid blob ref");
     assert_eq!(blob.as_str(), "sfs:abc_123-def.png");
+    assert_eq!(blob.scheme(), "sfs");
     assert_eq!(blob.id(), "abc_123-def.png");
     assert_eq!(BlobRef::from_id("abc_123-def.png").expect("valid"), blob);
+
+    let digest = Sha256Hex::digest(b"hello opc");
+    let doc_blob = BlobRef::from_document_sha256(&digest);
+    assert_eq!(doc_blob.scheme(), "doc");
+    assert_eq!(doc_blob.id(), digest.as_str());
+    assert_eq!(
+        BlobRef::parse(doc_blob.as_str()).expect("valid doc blob ref"),
+        doc_blob
+    );
+    assert_eq!(
+        BlobRef::from_document_id(digest.as_str()).expect("valid doc blob id"),
+        doc_blob
+    );
 
     for bad in [
         "",
         "sfs:",
+        "doc:",
         "other:abc",
         "sfs:../etc/passwd",
+        "doc:../etc/passwd",
         "sfs:a/b",
+        "doc:a/b",
         "sfs:a b",
         "sfs:..",
         "sfs:.",
@@ -172,7 +189,6 @@ fn blob_ref_sha256_and_xml_fragment_validate() {
         );
     }
 
-    let digest = Sha256Hex::digest(b"hello opc");
     assert_eq!(digest.as_str().len(), 64);
     assert_eq!(Sha256Hex::parse(digest.as_str()).expect("valid"), digest);
     assert!(Sha256Hex::parse(&digest.as_str().to_ascii_uppercase()).is_err());

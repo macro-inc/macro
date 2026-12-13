@@ -29,8 +29,9 @@ use word_core::{
     DOCUMENT_CONTENT_TYPE, IMAGE_REL_TYPE, STYLES_CONTENT_TYPE, STYLES_REL_TYPE, WordEditOp,
 };
 
+use crate::compute_executor::TokioBlockingComputeExecutor;
 use crate::test_support::{
-    FakeStaticFileServer, FakeSyncServer, TEST_BEARER_TOKEN, test_actor, test_token,
+    FakeAssetS3Server, FakeSyncServer, TEST_BEARER_TOKEN, test_actor, test_token,
 };
 
 const IMAGE_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
@@ -409,19 +410,20 @@ async fn sync_service_office_room_handles_http_lifecycle_bearer_auth_and_error_m
 }
 
 #[tokio::test]
-async fn end_to_end_runtime_over_http_sync_and_sfs_upgrades_edits_and_exports_all_formats() {
+async fn end_to_end_runtime_over_http_sync_and_private_s3_upgrades_edits_and_exports_all_formats() {
     let sync_server = FakeSyncServer::start().await;
-    let sfs_server = FakeStaticFileServer::start().await;
+    let s3_server = FakeAssetS3Server::start().await;
     let repo = MemDocumentRepo::default();
     let legacy = MemLegacyArchive::default();
     let actor = test_actor();
     let token = test_token();
 
-    let runtime = OfficeDocumentRuntime::new(
+    let runtime = OfficeDocumentRuntime::with_executor(
         repo.clone(),
         legacy.clone(),
         sync_server.room(),
-        OfficeAssetOrchestrator::new(sfs_server.store()),
+        OfficeAssetOrchestrator::new(s3_server.store()),
+        TokioBlockingComputeExecutor::default(),
     );
 
     // 1. Team-owned PPTX: lazy upgrade -> no-op export -> 409-retried text + media edit -> export.
@@ -435,7 +437,7 @@ async fn end_to_end_runtime_over_http_sync_and_sfs_upgrades_edits_and_exports_al
     legacy.insert("pptx-1", pptx_v0.clone());
 
     let upgrade = runtime
-        .ensure_upgraded(&view_receipt("pptx-1"), &actor)
+        .ensure_upgraded(&view_receipt("pptx-1"))
         .await
         .expect("pptx upgrade");
     assert_eq!(
@@ -449,27 +451,39 @@ async fn end_to_end_runtime_over_http_sync_and_sfs_upgrades_edits_and_exports_al
         repo.content("pptx-1"),
         Some(DocumentContent::ready(DocumentContentLocation::SyncService))
     );
-    assert_eq!(sfs_server.upload_calls(), 1);
+    assert_eq!(s3_server.upload_calls(), 1);
+    assert!(
+        s3_server
+            .keys()
+            .iter()
+            .all(|k| k.starts_with("office-assets/pptx-1/")),
+        "assets must be stored under private document-scoped prefix: {:?}",
+        s3_server.keys()
+    );
     assert_eq!(
-        sfs_server.recorded_owners(),
-        vec![actor.as_ref().to_owned()]
+        runtime
+            .room_version_if_synced(&view_receipt("pptx-1"))
+            .await
+            .expect("room version"),
+        Some((OfficeFormat::Slides, "pptx", "ver-1".to_owned()))
     );
 
-    // Byte-identical no-op export over HTTP sync + HTTP SFS.
+    // Byte-identical no-op export over HTTP sync + private S3.
     let noop_export = runtime
-        .export_office_file(&view_receipt("pptx-1"), &actor)
+        .export_office_file(&view_receipt("pptx-1"))
         .await
         .expect("pptx export");
     let before = check_package_invariants(&pptx_v0, "v0").expect("v0");
     let after = check_package_invariants(&noop_export.bytes, "exported").expect("exp");
     assert!(diff_packages(&before, &after).is_empty());
-    assert_eq!(sfs_server.download_calls(), 1);
+    assert_eq!(s3_server.download_calls(), 1);
 
     // Project, inject 1 HTTP 409 conflict, apply text edit -> verify reflected in export.
     let (slide_id, shape_id) = match runtime
-        .project_office_document(&view_receipt("pptx-1"), &actor)
+        .project_office_document(&view_receipt("pptx-1"))
         .await
         .expect("project")
+        .projection
     {
         OfficeProjection::Slides(deck) => (
             deck.slides[0].slide_id.clone(),
@@ -482,7 +496,6 @@ async fn end_to_end_runtime_over_http_sync_and_sfs_upgrades_edits_and_exports_al
     runtime
         .apply_office_edit(
             &edit_receipt("pptx-1"),
-            &actor,
             &token,
             &OfficeEditOp::Slides(SlideEditOp::ReplaceShapeText {
                 slide_id,
@@ -496,7 +509,7 @@ async fn end_to_end_runtime_over_http_sync_and_sfs_upgrades_edits_and_exports_al
     assert_eq!(sync_server.update_calls(), 2);
 
     let edited_pptx = runtime
-        .export_office_file(&view_receipt("pptx-1"), &actor)
+        .export_office_file(&view_receipt("pptx-1"))
         .await
         .expect("edited pptx export");
     assert_eq!(edited_pptx.version.as_deref(), Some("ver-2"));
@@ -518,11 +531,10 @@ async fn end_to_end_runtime_over_http_sync_and_sfs_upgrades_edits_and_exports_al
     legacy.insert("docx-1", docx_v0);
 
     let replacement_png = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 42, 43, 44];
-    let uploads_before = sfs_server.upload_calls();
+    let uploads_before = s3_server.upload_calls();
     runtime
         .apply_office_edit(
             &edit_receipt("docx-1"),
-            &actor,
             &token,
             &OfficeEditOp::Word(WordEditOp::ReplaceMediaAsset {
                 part_path: PartPath::parse("/word/media/image1.png").expect("p"),
@@ -534,13 +546,13 @@ async fn end_to_end_runtime_over_http_sync_and_sfs_upgrades_edits_and_exports_al
         .await
         .expect("docx upgrade + media edit");
     assert_eq!(
-        sfs_server.upload_calls(),
+        s3_server.upload_calls(),
         uploads_before + 2,
         "1 upload for v0 media + 1 upload for replacement media"
     );
 
     let exported_docx = runtime
-        .export_office_file(&view_receipt("docx-1"), &actor)
+        .export_office_file(&view_receipt("docx-1"))
         .await
         .expect("docx export");
     let opened_docx = check_package_invariants(&exported_docx.bytes, "docx").expect("valid");
@@ -563,9 +575,10 @@ async fn end_to_end_runtime_over_http_sync_and_sfs_upgrades_edits_and_exports_al
     legacy.insert("xlsx-1", xlsx_v0);
 
     let sheet_id = match runtime
-        .project_office_document(&view_receipt("xlsx-1"), &actor)
+        .project_office_document(&view_receipt("xlsx-1"))
         .await
         .expect("xlsx project")
+        .projection
     {
         OfficeProjection::Sheets(wb) => wb.sheets[0].sheet_id.clone(),
         other => panic!("unexpected projection: {other:?}"),
@@ -574,7 +587,6 @@ async fn end_to_end_runtime_over_http_sync_and_sfs_upgrades_edits_and_exports_al
     runtime
         .apply_office_edit(
             &edit_receipt("xlsx-1"),
-            &actor,
             &token,
             &OfficeEditOp::Sheets(SheetEditOp::SetCell {
                 sheet_id,
@@ -587,7 +599,7 @@ async fn end_to_end_runtime_over_http_sync_and_sfs_upgrades_edits_and_exports_al
         .expect("xlsx edit");
 
     let exported_xlsx = runtime
-        .export_office_file(&view_receipt("xlsx-1"), &actor)
+        .export_office_file(&view_receipt("xlsx-1"))
         .await
         .expect("xlsx export");
     let opened_xlsx = check_package_invariants(&exported_xlsx.bytes, "xlsx").expect("valid");

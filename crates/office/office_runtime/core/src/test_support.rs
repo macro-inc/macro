@@ -12,8 +12,12 @@ use entity_access_core::models::{
 use loro::{ExportMode, LoroDoc};
 use macro_sync_service_jwt::DocumentPermissionToken;
 use macro_user_id::user_id::MacroUserIdStr;
-use office_assets_core::{AsyncAssetBlobStore, OfficeAssetError};
-use opc_core::{BlobRef, ContentType, OpcPackage, PartPath, RelSource, RelType, Relationships};
+use office_assets_core::{
+    AssetDocumentScope, AsyncAssetBlobStore, OfficeAssetError, StoredAssetBlob,
+};
+use opc_core::{
+    BlobRef, ContentType, OpcPackage, PartPath, RelSource, RelType, Relationships, Sha256Hex,
+};
 use permissions_types::share_permission::access_level::AccessLevel;
 use sheets_core::{WORKBOOK_CONTENT_TYPE, WORKSHEET_CONTENT_TYPE, WORKSHEET_REL_TYPE};
 use slides_core::{PRESENTATION_CONTENT_TYPE, SLIDE_CONTENT_TYPE, SLIDE_REL_TYPE};
@@ -421,6 +425,13 @@ impl OfficeSyncRoomPort for FakeSyncRoom {
         Ok(self.rooms.lock().expect("lock").contains_key(document_id))
     }
 
+    async fn room_version(&self, document_id: &str) -> Result<Option<String>, OfficeRuntimeError> {
+        let rooms = self.rooms.lock().expect("lock");
+        Ok(rooms
+            .get(document_id)
+            .map(|entry| format!("v{}", entry.version_seq)))
+    }
+
     async fn initialize_room(
         &self,
         document_id: &str,
@@ -539,10 +550,9 @@ impl OfficeSyncRoomPort for FakeSyncRoom {
 
 #[derive(Clone, Default)]
 pub(crate) struct FakeAssetStore {
-    blobs: Arc<Mutex<HashMap<String, Vec<u8>>>>,
+    blobs: Arc<Mutex<HashMap<(AssetDocumentScope, BlobRef), StoredAssetBlob>>>,
     events: Arc<Mutex<Vec<String>>>,
-    owners: Arc<Mutex<Vec<String>>>,
-    next_id: Arc<AtomicUsize>,
+    scopes: Arc<Mutex<Vec<String>>>,
     put_calls: Arc<AtomicUsize>,
     get_calls: Arc<AtomicUsize>,
 }
@@ -559,53 +569,60 @@ impl FakeAssetStore {
         self.put_calls.load(Ordering::SeqCst)
     }
 
-    pub(crate) fn recorded_owners(&self) -> Vec<String> {
-        self.owners.lock().expect("lock").clone()
+    pub(crate) fn recorded_scopes(&self) -> Vec<String> {
+        self.scopes.lock().expect("lock").clone()
     }
 }
 
 impl AsyncAssetBlobStore for FakeAssetStore {
     async fn put_blob(
         &self,
-        owner: &MacroUserIdStr<'_>,
-        _filename: &str,
-        _content_type: &ContentType,
+        scope: &AssetDocumentScope,
+        sha256: &Sha256Hex,
+        content_type: &ContentType,
         bytes: Vec<u8>,
     ) -> Result<BlobRef, OfficeAssetError> {
-        let seq = self.next_id.fetch_add(1, Ordering::SeqCst) + 1;
         self.put_calls.fetch_add(1, Ordering::SeqCst);
-        self.owners
+        self.scopes
             .lock()
             .expect("lock")
-            .push(owner.as_ref().to_owned());
-        let id = format!("blob-{seq}");
-        self.events
-            .lock()
-            .expect("lock")
-            .push(format!("put_blob:{id}"));
-        self.blobs.lock().expect("lock").insert(id.clone(), bytes);
-        BlobRef::from_id(&id).map_err(OfficeAssetError::InvalidBlobRef)
+            .push(scope.as_str().to_owned());
+        let blob_ref = BlobRef::from_document_sha256(sha256);
+        self.events.lock().expect("lock").push(format!(
+            "put_blob:{}:{}",
+            scope.as_str(),
+            sha256.as_str()
+        ));
+        self.blobs.lock().expect("lock").insert(
+            (scope.clone(), blob_ref.clone()),
+            StoredAssetBlob {
+                bytes,
+                content_type: content_type.clone(),
+            },
+        );
+        Ok(blob_ref)
     }
 
     async fn get_blob(
         &self,
+        scope: &AssetDocumentScope,
         blob_ref: &BlobRef,
         max_bytes: usize,
-    ) -> Result<Vec<u8>, OfficeAssetError> {
+    ) -> Result<StoredAssetBlob, OfficeAssetError> {
         self.get_calls.fetch_add(1, Ordering::SeqCst);
-        let bytes = self
+        let stored = self
             .blobs
             .lock()
             .expect("lock")
-            .get(blob_ref.id())
+            .get(&(scope.clone(), blob_ref.clone()))
             .cloned()
             .ok_or_else(|| OfficeAssetError::NotFound(blob_ref.clone()))?;
-        if bytes.len() > max_bytes {
+        if stored.bytes.len() > max_bytes {
             return Err(OfficeAssetError::TooLarge {
-                byte_len: bytes.len() as u64,
+                byte_len: stored.bytes.len() as u64,
                 limit: max_bytes as u64,
             });
         }
-        Ok(bytes)
+        Ok(stored)
     }
 }

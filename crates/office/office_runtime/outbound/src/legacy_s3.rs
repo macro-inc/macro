@@ -42,12 +42,19 @@ impl ByteBudget {
     }
 
     fn reserve(&self, amount: usize) -> Result<(), OfficeRuntimeError> {
-        self.remaining
-            .fetch_update(Ordering::AcqRel, Ordering::Acquire, |avail| {
-                avail.checked_sub(amount)
-            })
-            .map(|_| ())
-            .map_err(|_| OfficeRuntimeError::RoomStateTooLarge)
+        loop {
+            let avail = self.remaining.load(Ordering::Acquire);
+            let next = avail
+                .checked_sub(amount)
+                .ok_or(OfficeRuntimeError::RoomStateTooLarge)?;
+            if self
+                .remaining
+                .compare_exchange_weak(avail, next, Ordering::AcqRel, Ordering::Acquire)
+                .is_ok()
+            {
+                return Ok(());
+            }
+        }
     }
 
     fn release(&self, amount: usize) {

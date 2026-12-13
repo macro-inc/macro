@@ -45,6 +45,20 @@ impl OfficeSyncRoomPort for SyncServiceOfficeRoom {
             })
     }
 
+    #[tracing::instrument(name = "office_runtime.sync.version", skip_all, fields(document_id))]
+    async fn room_version(&self, document_id: &str) -> Result<Option<String>, OfficeRuntimeError> {
+        self.client
+            .version(document_id)
+            .await
+            .map_err(map_document_state_error)
+            .inspect_err(|err| {
+                tracing::error!(
+                    error_kind = err.kind_str(),
+                    "failed to read sync room version"
+                );
+            })
+    }
+
     #[tracing::instrument(
         name = "office_runtime.sync.initialize_room",
         skip_all,

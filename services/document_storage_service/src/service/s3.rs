@@ -3,7 +3,7 @@
 #![cfg_attr(test, allow(dead_code))]
 
 mod copy_document;
-mod delete;
+pub(crate) mod delete;
 mod exists;
 mod get;
 mod get_folder;
@@ -65,8 +65,31 @@ impl S3Client {
 
     pub async fn upload_document(&self, key: &str, content: Vec<u8>) -> anyhow::Result<()> {
         let stream = ByteStream::from(content);
-        upload_document::upload_document(&self.inner, &self.document_storage_bucket, key, stream)
-            .await
+        upload_document::upload_document(
+            &self.inner,
+            &self.document_storage_bucket,
+            key,
+            stream,
+            None,
+        )
+        .await
+    }
+
+    pub async fn upload_document_with_content_type(
+        &self,
+        key: &str,
+        content: Vec<u8>,
+        content_type: &str,
+    ) -> anyhow::Result<()> {
+        let stream = ByteStream::from(content);
+        upload_document::upload_document(
+            &self.inner,
+            &self.document_storage_bucket,
+            key,
+            stream,
+            Some(content_type),
+        )
+        .await
     }
 
     pub async fn get_snapshot_presigned_url(&self, key: &str) -> anyhow::Result<String> {

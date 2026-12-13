@@ -1,6 +1,10 @@
+use loro::LoroDoc;
 use model_file_type::FileType;
 
-use super::{OfficeFormat, SHEETS_CONTENT_TYPE, SLIDES_CONTENT_TYPE, WORD_CONTENT_TYPE};
+use super::{
+    OfficeFormat, SHEETS_CONTENT_TYPE, SHEETS_MACRO_CONTENT_TYPE, SLIDES_CONTENT_TYPE,
+    WORD_CONTENT_TYPE, has_unified_office_schema,
+};
 
 #[test]
 fn maps_supported_file_types_and_rejects_others() {
@@ -14,6 +18,10 @@ fn maps_supported_file_types_and_rejects_others() {
     );
     assert_eq!(
         OfficeFormat::from_file_type(FileType::Xlsx),
+        Some(OfficeFormat::Sheets)
+    );
+    assert_eq!(
+        OfficeFormat::from_file_type(FileType::Xlsm),
         Some(OfficeFormat::Sheets)
     );
 
@@ -37,6 +45,9 @@ fn parses_file_type_strings_case_insensitively() {
         ("xlsx", Some(OfficeFormat::Sheets)),
         ("Xlsx", Some(OfficeFormat::Sheets)),
         (".XLSX", Some(OfficeFormat::Sheets)),
+        ("xlsm", Some(OfficeFormat::Sheets)),
+        ("XLSM", Some(OfficeFormat::Sheets)),
+        (".Xlsm", Some(OfficeFormat::Sheets)),
         ("..docx", None),
         ("", None),
         ("pdf", None),
@@ -48,7 +59,7 @@ fn parses_file_type_strings_case_insensitively() {
 }
 
 #[test]
-fn exposes_canonical_ooxml_mime_types_and_extensions() {
+fn exposes_canonical_ooxml_mime_types_and_extensions_preserving_xlsm() {
     assert_eq!(OfficeFormat::Word.file_type(), FileType::Docx);
     assert_eq!(OfficeFormat::Word.extension(), "docx");
     assert_eq!(OfficeFormat::Word.to_string(), "docx");
@@ -72,4 +83,74 @@ fn exposes_canonical_ooxml_mime_types_and_extensions() {
         OfficeFormat::Sheets.content_type().as_str(),
         SHEETS_CONTENT_TYPE
     );
+
+    assert_eq!(
+        OfficeFormat::Sheets.export_extension_for_file_type(Some("xlsm")),
+        "xlsm"
+    );
+    assert_eq!(
+        OfficeFormat::Sheets.export_extension_for_file_type(Some(".XLSM")),
+        "xlsm"
+    );
+    assert_eq!(
+        OfficeFormat::Sheets
+            .export_content_type_for_file_type(Some("xlsm"))
+            .as_str(),
+        SHEETS_MACRO_CONTENT_TYPE
+    );
+    assert_eq!(
+        OfficeFormat::Sheets
+            .export_content_type_for_file_type(Some("xlsx"))
+            .as_str(),
+        SHEETS_CONTENT_TYPE
+    );
+}
+
+#[test]
+fn detects_unified_office_schema_and_distinguishes_legacy_rooms() {
+    let empty = LoroDoc::new();
+    assert!(!has_unified_office_schema(OfficeFormat::Word, &empty));
+    assert!(!has_unified_office_schema(OfficeFormat::Slides, &empty));
+    assert!(!has_unified_office_schema(OfficeFormat::Sheets, &empty));
+
+    // Legacy docxMeta room must NOT be mistaken for a unified wordMeta room.
+    let legacy_docx = LoroDoc::new();
+    let docx_meta = legacy_docx.get_map("docxMeta");
+    docx_meta.insert("formatVersion", 2_i64).expect("insert");
+    legacy_docx.commit();
+    assert!(!has_unified_office_schema(OfficeFormat::Word, &legacy_docx));
+
+    // Legacy pptxMeta room must NOT be mistaken for a unified slidesMeta room.
+    let legacy_pptx = LoroDoc::new();
+    let pptx_meta = legacy_pptx.get_map("pptxMeta");
+    pptx_meta.insert("format", "2").expect("insert");
+    legacy_pptx.commit();
+    assert!(!has_unified_office_schema(
+        OfficeFormat::Slides,
+        &legacy_pptx
+    ));
+
+    // Unified wordMeta / slidesMeta / sheetsMeta rooms return true only for their matching format.
+    for (format, meta_key, main_part) in [
+        (OfficeFormat::Word, "wordMeta", "/word/document.xml"),
+        (OfficeFormat::Slides, "slidesMeta", "/ppt/presentation.xml"),
+        (OfficeFormat::Sheets, "sheetsMeta", "/xl/workbook.xml"),
+    ] {
+        let doc = LoroDoc::new();
+        let meta = doc.get_map(meta_key);
+        meta.insert("schema_version", 1_i64).expect("insert");
+        meta.insert("main_part", main_part).expect("insert");
+        doc.commit();
+
+        assert!(has_unified_office_schema(format, &doc));
+        for other in [
+            OfficeFormat::Word,
+            OfficeFormat::Slides,
+            OfficeFormat::Sheets,
+        ] {
+            if other != format {
+                assert!(!has_unified_office_schema(other, &doc));
+            }
+        }
+    }
 }

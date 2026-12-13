@@ -15,8 +15,8 @@ Shared OOXML/OPC foundation (`opc_core`) and standardized corpus + CRDT-converge
 | --- | --- | --- |
 | `opc_core` | `engines` | Pure-Rust, zero-I/O, wasm-safe OPC container, validated newtypes, `RawGuard`, `AssetStore`, and `OfficeEngine`. |
 | `office_conformance` | `testing` | Dev-only conformance harness: `FakeAssetStore`, OPC invariant/diff checks, round-trip/surgical-edit/CRDT-convergence suites, and corpus/scorecard hooks. |
-| [`office_assets/`](office_assets/AGENTS.md) | `core` / `outbound` | Hexagonal `AssetStore` → `static_file_service` bridge (`office_assets_core`, `office_assets_outbound`). |
-| [`office_runtime/`](office_runtime/AGENTS.md) | `core` / `outbound` | Unified `.docx`/`.pptx`/`.xlsx` lazy-upgrade, export, projection, and CAS edit runtime (`office_runtime_core`, `office_runtime_outbound`). |
+| [`office_assets/`](office_assets/AGENTS.md) | `core` / `outbound` | Hexagonal `AssetStore` → private document-scoped S3 (`office-assets/{document_id}/{sha256}`) bridge (`office_assets_core`, `office_assets_outbound`). |
+| [`office_runtime/`](office_runtime/AGENTS.md) | `core` / `inbound` / `outbound` | Unified `.docx`/`.pptx`/`.xlsx`/`.xlsm` lazy-upgrade, export, projection, private asset routes, and CAS edit runtime (`office_runtime_core`, `office_runtime_inbound`, `office_runtime_outbound`). |
 | [`sheets/`](sheets/AGENTS.md) | `core` | Hexagonal SpreadsheetML (`.xlsx`) format engine family (`sheets_core`). |
 | [`slides/`](slides/AGENTS.md) | `core` | Hexagonal PresentationML (`.pptx`) format engine family (`slides_core`). |
 | [`word/`](word/AGENTS.md) | `core` | Hexagonal WordprocessingML (`.docx`) + unified Lexical Markdown engine family (`word_core`). |

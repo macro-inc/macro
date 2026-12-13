@@ -15,6 +15,7 @@ fn is_content_upload(document_key: &DocumentKey) -> bool {
     !(document_key.is_temp()
         || document_key.is_bom_part()
         || document_key.is_sync_service_snapshot()
+        || document_key.is_office_asset()
         || document_key.is_upgraded_office()
         || document_key.is_original_docx())
 }

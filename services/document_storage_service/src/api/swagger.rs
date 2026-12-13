@@ -1730,6 +1730,7 @@ impl utoipa::Modify for FormsApiAddon {
         openapi.merge(forms_inbound::axum_router::FormsApi::openapi());
         openapi.merge(database_webhooks_inbound::axum_router::DatabaseWebhooksApi::openapi());
         openapi.merge(artifacts_inbound::axum_router::ArtifactsApiDoc::openapi());
+        openapi.merge(office_runtime_inbound::OfficeRuntimeApiDoc::openapi());
     }
 }
 

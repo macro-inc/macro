@@ -6,18 +6,21 @@ pub(in crate::service::s3) async fn upload_document(
     bucket: &str,
     key: &str,
     byte_stream: ByteStream,
+    content_type: Option<&str>,
 ) -> anyhow::Result<()> {
     if cfg!(feature = "local") {
         return Ok(());
     }
 
-    client
+    let mut req = client
         .put_object()
         .bucket(bucket)
         .key(key)
-        .body(byte_stream)
-        .send()
-        .await?;
+        .body(byte_stream);
+    if let Some(ct) = content_type {
+        req = req.content_type(ct);
+    }
+    req.send().await?;
 
     Ok(())
 }

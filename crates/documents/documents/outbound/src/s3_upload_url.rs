@@ -3,9 +3,16 @@
 use std::time::Duration;
 
 use anyhow::Context;
-use aws_sdk_s3::{presigning::PresigningConfig, primitives::ByteStream};
+use aws_sdk_s3::{
+    presigning::PresigningConfig,
+    primitives::ByteStream,
+    types::{Delete, MetadataDirective, ObjectIdentifier},
+};
 use base64::Engine;
-use s3_key::{SYNC_SERVICE_SNAPSHOT_PREFIX, document_key_url_path};
+use s3_key::{
+    SYNC_SERVICE_SNAPSHOT_PREFIX, build_office_asset_key, build_office_asset_prefix,
+    document_key_url_path,
+};
 use shared_types::document::ContentType;
 
 use documents_core::ports::PresignedUploadUrlPort;
@@ -176,6 +183,134 @@ impl PresignedUploadUrlPort for S3UploadUrlAdapter {
             .context("failed to upload snapshot")?;
 
         Ok(())
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn copy_office_assets(
+        &self,
+        source_document_id: &str,
+        destination_document_id: &str,
+    ) -> anyhow::Result<()> {
+        if source_document_id == destination_document_id {
+            return Ok(());
+        }
+
+        let source_prefix = build_office_asset_prefix(source_document_id);
+        let mut continuation: Option<String> = None;
+
+        loop {
+            let page = self
+                .client
+                .list_objects_v2()
+                .bucket(&self.document_storage_bucket)
+                .prefix(&source_prefix)
+                .set_continuation_token(continuation.take())
+                .send()
+                .await
+                .context("failed to list office assets for document copy")?;
+
+            for object in page.contents() {
+                let Some(source_key) = object.key() else {
+                    continue;
+                };
+                let Some(asset_id) = source_key.strip_prefix(&source_prefix) else {
+                    continue;
+                };
+                if asset_id.is_empty() {
+                    continue;
+                }
+                let destination_key = build_office_asset_key(destination_document_id, asset_id);
+                self.client
+                    .copy_object()
+                    .bucket(&self.document_storage_bucket)
+                    .copy_source(format!(
+                        "{}/{}",
+                        self.document_storage_bucket,
+                        document_key_url_path(source_key)
+                    ))
+                    .key(destination_key)
+                    .metadata_directive(MetadataDirective::Copy)
+                    .send()
+                    .await
+                    .context("failed to copy office asset object")?;
+            }
+
+            match page.next_continuation_token() {
+                Some(token) if page.is_truncated() == Some(true) => {
+                    continuation = Some(token.to_owned());
+                }
+                _ => return Ok(()),
+            }
+        }
+    }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn delete_office_assets(&self, document_id: &str) -> anyhow::Result<()> {
+        let prefix = build_office_asset_prefix(document_id);
+        let mut continuation: Option<String> = None;
+
+        loop {
+            let page = self
+                .client
+                .list_objects_v2()
+                .bucket(&self.document_storage_bucket)
+                .prefix(&prefix)
+                .set_continuation_token(continuation.take())
+                .send()
+                .await
+                .context("failed to list office assets for rollback deletion")?;
+
+            let identifiers: Vec<ObjectIdentifier> = page
+                .contents()
+                .iter()
+                .filter_map(|object| {
+                    object.key().and_then(|key| {
+                        ObjectIdentifier::builder().key(key.to_owned()).build().ok()
+                    })
+                })
+                .collect();
+
+            if !identifiers.is_empty() {
+                let delete = Delete::builder()
+                    .set_objects(Some(identifiers))
+                    .build()
+                    .context("failed to build office asset delete request")?;
+                let output = self
+                    .client
+                    .delete_objects()
+                    .bucket(&self.document_storage_bucket)
+                    .delete(delete)
+                    .send()
+                    .await
+                    .context("failed to delete copied office assets")?;
+                if !output.errors().is_empty() {
+                    let details: Vec<String> = output
+                        .errors()
+                        .iter()
+                        .map(|e| {
+                            format!(
+                                "{}: {} ({})",
+                                e.key().unwrap_or("<unknown>"),
+                                e.code().unwrap_or("<unknown>"),
+                                e.message().unwrap_or("")
+                            )
+                        })
+                        .collect();
+                    anyhow::bail!(
+                        "s3 delete_objects reported {} partial failure(s) while deleting office assets: {}",
+                        details.len(),
+                        details.join(", ")
+                    );
+                }
+            }
+
+            match page.next_continuation_token() {
+                Some(token) if page.is_truncated() == Some(true) => {
+                    continuation = Some(token.to_owned());
+                }
+                _ => return Ok(()),
+            }
+        }
     }
 }
 

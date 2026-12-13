@@ -37993,6 +37993,171 @@ export const WriteDocumentMarkdownResponse = zod
   );
 
 /**
+ * @summary Uploads a binary asset scoped privately to an Office document under
+`office-assets/{document_id}/{sha256}` and returns its deterministic `doc:<sha256>`
+reference and digest metadata.
+ */
+export const UploadOfficeAssetParams = zod.object({
+  document_id: zod.string().describe('Document ID'),
+});
+
+export const uploadOfficeAssetResponseByteLenMin = 0;
+
+export const UploadOfficeAssetResponse = zod
+  .object({
+    blobRef: zod
+      .string()
+      .describe(
+        'Deterministic content-addressed blob reference (`doc:<sha256>`).'
+      ),
+    byteLen: zod
+      .int()
+      .min(uploadOfficeAssetResponseByteLenMin)
+      .describe('Exact payload length in bytes.'),
+    contentType: zod.string().describe('Stored validated MIME content type.'),
+    sha256: zod
+      .string()
+      .describe('Verified 64-character lowercase hexadecimal SHA-256 digest.'),
+  })
+  .describe('Response body for `POST /documents/{document_id}/office/assets`.');
+
+/**
+ * @summary Fetches a private document-scoped Office binary asset by its 64-character lowercase hex
+SHA-256 digest, enforcing document view access and strict XSS-hardened response headers.
+ */
+export const GetOfficeAssetParams = zod.object({
+  document_id: zod.string().describe('Document ID'),
+  blob_id: zod
+    .string()
+    .describe('64-character lowercase hex SHA-256 asset digest'),
+});
+
+export const GetOfficeAssetResponse = zod.unknown();
+
+/**
+ * @summary Applies an atomic CRDT edit operation to a live Office document with bounded optimistic
+concurrency retries and pre-staged binary media uploads.
+ */
+export const ApplyOfficeEditParams = zod.object({
+  document_id: zod.string().describe('Document ID'),
+});
+
+export const ApplyOfficeEditBody = zod
+  .object({
+    mediaUploads: zod
+      .array(
+        zod
+          .object({
+            contentType: zod
+              .string()
+              .describe('Validated MIME content type for the binary payload.'),
+            dataBase64: zod
+              .string()
+              .describe('Base64-encoded raw binary bytes.'),
+            partPath: zod
+              .string()
+              .nullish()
+              .describe(
+                'Optional OPC part path hint (for example `/word/media/image1.png`).'
+              ),
+          })
+          .describe(
+            'Optional pre-staged binary media payload sent alongside an Office edit operation.'
+          )
+      )
+      .optional()
+      .describe(
+        'Optional binary assets to pre-stage under the document before entering the CAS retry loop.'
+      ),
+    operation: zod
+      .looseObject({})
+      .describe(
+        'Tagged [`OfficeEditOp`] JSON object (`{"format":"word"|"slides"|"sheets","op":{...}}`).'
+      ),
+  })
+  .describe('Request body for `POST /documents/{document_id}/office/edits`.');
+
+export const ApplyOfficeEditResponse = zod
+  .object({
+    format: zod
+      .enum(['docx', 'pptx', 'xlsx', 'xlsm'])
+      .describe('Office document format.'),
+    revisionBase64: zod
+      .string()
+      .describe(
+        'Base64-encoded Loro version vector returned by `sync_service`.'
+      ),
+    touchedParts: zod
+      .array(zod.string())
+      .describe('OPC part paths touched by the edit operation.'),
+    versionSummary: zod
+      .string()
+      .describe('Engine version summary after the edit.'),
+  })
+  .describe('Response body for `POST /documents/{document_id}/office/edits`.');
+
+/**
+ * @summary Opens an Office document (`.docx`, `.pptx`, `.xlsx`, `.xlsm`), lazily upgrading legacy v0
+S3 archives into a live Loro room while preserving the immutable v0 archive untouched.
+ */
+export const OpenOfficeDocumentParams = zod.object({
+  document_id: zod.string().describe('Document ID'),
+});
+
+export const openOfficeDocumentResponseStagedAssetsMin = 0;
+
+export const OpenOfficeDocumentResponse = zod
+  .object({
+    contentLocation: zod
+      .enum([
+        'object_storage',
+        'sync_service',
+        'docx_bom_parts',
+        'converted_pdf',
+        'unknown',
+      ])
+      .describe('Canonical content location after open (`sync_service`).'),
+    format: zod
+      .enum(['docx', 'pptx', 'xlsx', 'xlsm'])
+      .describe(
+        'Office document format (preserving `xlsm` for macro-enabled workbooks).'
+      ),
+    outcome: zod
+      .enum(['already_synced', 'metadata_reconciled', 'upgraded'])
+      .describe('Upgrade outcome for this open call.'),
+    stagedAssets: zod
+      .int()
+      .min(openOfficeDocumentResponseStagedAssetsMin)
+      .nullish()
+      .describe(
+        'Number of unique binary asset blobs staged during an `upgraded` transition.'
+      ),
+  })
+  .describe('Response body for `POST /documents/{document_id}/office/open`.');
+
+/**
+ * @summary Returns the deterministic structured projection of a live Office document.
+ */
+export const GetOfficeProjectionParams = zod.object({
+  document_id: zod.string().describe('Document ID'),
+});
+
+export const GetOfficeProjectionResponse = zod
+  .object({
+    format: zod
+      .enum(['docx', 'pptx', 'xlsx', 'xlsm'])
+      .describe('Format engine that produced `projection`.'),
+    projection: zod
+      .looseObject({})
+      .describe(
+        'Structured format projection (`WordProjection`, `DeckProjection`, or `WorkbookProjection`).'
+      ),
+  })
+  .describe(
+    'Response body for `GET /documents/{document_id}/office/projection`.'
+  );
+
+/**
  * @summary Permanently deletes a document.
  */
 export const PermanentlyDeleteDocumentParams = zod.object({

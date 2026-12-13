@@ -455,6 +455,7 @@ members = [
   "crates/office/office_assets/core",
   "crates/office/office_assets/outbound",
   "crates/office/office_runtime/core",
+  "crates/office/office_runtime/inbound",
   "crates/office/office_runtime/outbound",
   "crates/office/opc_core",
   "crates/office/sheets/core",
@@ -1490,6 +1491,8 @@ office_assets_core = { path = "crates/office/office_assets/core", default-featur
 office_assets_outbound = { path = "crates/office/office_assets/outbound", default-features = false }
 office_conformance = { path = "crates/office/conformance" }
 office_runtime_core = { path = "crates/office/office_runtime/core", default-features = false }
+office_runtime_inbound = { path = "crates/office/office_runtime/inbound", default-features = false }
+office_runtime_outbound = { path = "crates/office/office_runtime/outbound", default-features = false }
 onboarding_core = { path = "crates/accounts/onboarding/core", default-features = false }
 onboarding_inbound = { path = "crates/accounts/onboarding/inbound", default-features = false }
 onboarding_outbound = { path = "crates/accounts/onboarding/outbound", default-features = false }

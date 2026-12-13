@@ -16,10 +16,18 @@ pub enum OfficeRuntimeError {
     #[error("office document not found")]
     NotFound,
 
-    /// The document's file type is not `.docx`, `.pptx`, or `.xlsx`, or the edit operation does
-    /// not match the document's format.
+    /// The document's file type is not `.docx`, `.pptx`, `.xlsx`, or `.xlsm`, or the edit
+    /// operation does not match the document's format.
     #[error("unsupported office file type")]
     UnsupportedFileType,
+
+    /// Caller supplied an invalid asset identifier, MIME type, document scope, or empty payload.
+    #[error("invalid office asset request: {0}")]
+    InvalidAsset(String),
+
+    /// Caller supplied an invalid or malformed request payload.
+    #[error("invalid office request: {0}")]
+    InvalidRequest(String),
 
     /// The legacy v0 archive is still being uploaded or extracted into BOM parts.
     #[error("legacy office archive is still pending")]
@@ -34,15 +42,20 @@ pub enum OfficeRuntimeError {
     #[error("legacy office archive preparation permanently failed: {0:?}")]
     LegacyArchiveFailed(Option<DocumentContentFailure>),
 
-    /// Optimistic-concurrency retries were exhausted due to concurrent writers.
+    /// An existing collaborative room uses a legacy non-unified schema (for example `docxMeta` or
+    /// `pptxMeta`) and cannot be reconciled into the unified Office runtime without migration.
+    #[error("collaborative room uses a legacy non-unified office schema")]
+    LegacyRoomSchema,
+
+    /// Optimistic-concurrency retries or compute worker slots were exhausted; caller should retry.
     #[error("office room edit conflict after maximum retry attempts")]
     ConflictBusy,
 
-    /// The collaborative room snapshot or update exceeded the sync-service size limit.
-    #[error("office room state exceeds size limit")]
+    /// The collaborative room snapshot or incremental update exceeded the sync service size limit.
+    #[error("office room state exceeds sync service size limit")]
     RoomStateTooLarge,
 
-    /// The collaborative room bytes could not be imported, exported, or decoded cleanly.
+    /// The collaborative room snapshot or state is corrupt or inconsistent.
     #[error("invalid office room state: {0}")]
     InvalidRoomState(String),
 
@@ -58,7 +71,7 @@ pub enum OfficeRuntimeError {
     #[error("slides engine error: {0}")]
     Slides(#[from] slides_core::SlidesError),
 
-    /// SpreadsheetML (`.xlsx`) engine failure.
+    /// SpreadsheetML (`.xlsx`/`.xlsm`) engine failure.
     #[error("sheets engine error: {0}")]
     Sheets(#[from] sheets_core::SheetsError),
 
@@ -74,9 +87,12 @@ impl OfficeRuntimeError {
             Self::Unauthorized => "unauthorized",
             Self::NotFound => "not_found",
             Self::UnsupportedFileType => "unsupported_file_type",
+            Self::InvalidAsset(_) => "invalid_asset",
+            Self::InvalidRequest(_) => "invalid_request",
             Self::LegacyArchivePending => "legacy_archive_pending",
             Self::LegacyArchiveMissing => "legacy_archive_missing",
             Self::LegacyArchiveFailed(_) => "legacy_archive_failed",
+            Self::LegacyRoomSchema => "legacy_room_schema",
             Self::ConflictBusy => "conflict_busy",
             Self::RoomStateTooLarge => "room_state_too_large",
             Self::InvalidRoomState(_) => "invalid_room_state",

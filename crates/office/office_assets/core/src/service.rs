@@ -1,20 +1,20 @@
-//! Async orchestration for staging binary OPC parts before `import` and prefetching
-//! verified blobs before `export`.
+//! Async orchestration for staging binary OPC parts before `import`, prefetching
+//! verified blobs before `export`, and direct authenticated asset upload/download.
 
 use std::collections::BTreeMap;
 
 use futures::stream::{self, StreamExt, TryStreamExt};
 use loro::LoroDoc;
-use macro_user_id::user_id::MacroUserIdStr;
 use opc_core::{AssetDescriptor, BlobRef, ContentType, OpcError, OpcPackage, PartPath, Sha256Hex};
 
 use crate::error::OfficeAssetError;
-use crate::policy::{AssetPolicy, asset_upload_filename};
-use crate::ports::AsyncAssetBlobStore;
+use crate::policy::AssetPolicy;
+use crate::ports::{AssetDocumentScope, AsyncAssetBlobStore, VerifiedAssetBlob};
 use crate::staged::{StagedAssetStore, collect_loro_asset_descriptors};
 
-/// Coordinates bounded-concurrency binary asset uploads and downloads over an
-/// [`AsyncAssetBlobStore`] for synchronous [`opc_core::OfficeEngine`] pipelines.
+/// Coordinates bounded-concurrency document-scoped binary asset uploads and downloads over an
+/// [`AsyncAssetBlobStore`] for synchronous [`opc_core::OfficeEngine`] pipelines and direct
+/// HTTP asset routes.
 #[derive(Clone, Debug)]
 pub struct OfficeAssetOrchestrator<S> {
     store: S,
@@ -45,14 +45,13 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
         &self.store
     }
 
-    /// Uploads a single binary asset owned by `owner`, verifying size limits and returning
+    /// Uploads a single binary asset scoped to `scope`, enforcing size limits and returning
     /// its content-hashed [`AssetDescriptor`].
     pub async fn upload_blob(
         &self,
-        owner: &MacroUserIdStr<'_>,
+        scope: &AssetDocumentScope,
         bytes: Vec<u8>,
         content_type: &ContentType,
-        filename_hint: Option<&str>,
     ) -> Result<AssetDescriptor, OfficeAssetError> {
         let max_asset = self.policy.max_asset_bytes() as u64;
         let byte_len = bytes.len() as u64;
@@ -64,10 +63,9 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
         }
 
         let sha256 = Sha256Hex::digest(&bytes);
-        let filename = asset_upload_filename(&sha256, content_type, filename_hint);
         let blob_ref = self
             .store
-            .put_blob(owner, &filename, content_type, bytes)
+            .put_blob(scope, &sha256, content_type, bytes)
             .await?;
         let blob_ref =
             BlobRef::parse(blob_ref.as_str()).map_err(OfficeAssetError::InvalidBlobRef)?;
@@ -80,22 +78,75 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
         })
     }
 
-    /// Reads all asset descriptors from `doc`'s `"opcAssets"` map and prefetches them into a
-    /// verified [`StagedAssetStore`] ready for synchronous [`opc_core::OfficeEngine::export`].
+    /// Persists a non-empty binary asset scoped to `scope` for direct HTTP uploads,
+    /// enforcing per-asset size limits and returning its content-addressed [`AssetDescriptor`].
+    pub async fn put_asset_bytes(
+        &self,
+        scope: &AssetDocumentScope,
+        bytes: Vec<u8>,
+        content_type: &ContentType,
+    ) -> Result<AssetDescriptor, OfficeAssetError> {
+        if bytes.is_empty() {
+            return Err(OfficeAssetError::EmptyPayload);
+        }
+        self.upload_blob(scope, bytes, content_type).await
+    }
+
+    /// Fetches a document-scoped binary asset by its content-addressed `sha256` digest,
+    /// verifying per-asset size limits and exact SHA-256 integrity before returning it.
+    pub async fn get_asset_bytes(
+        &self,
+        scope: &AssetDocumentScope,
+        sha256: &Sha256Hex,
+    ) -> Result<VerifiedAssetBlob, OfficeAssetError> {
+        let blob_ref = BlobRef::from_document_sha256(sha256);
+        let max_asset = self.policy.max_asset_bytes();
+        let stored = self.store.get_blob(scope, &blob_ref, max_asset).await?;
+
+        let actual_len = stored.bytes.len() as u64;
+        if actual_len > max_asset as u64 {
+            return Err(OfficeAssetError::TooLarge {
+                byte_len: actual_len,
+                limit: max_asset as u64,
+            });
+        }
+
+        let actual_sha = Sha256Hex::digest(&stored.bytes);
+        if actual_sha != *sha256 {
+            return Err(OfficeAssetError::HashMismatch {
+                blob_ref,
+                expected: sha256.clone(),
+                actual: actual_sha,
+            });
+        }
+
+        Ok(VerifiedAssetBlob {
+            blob_ref,
+            sha256: sha256.clone(),
+            content_type: stored.content_type,
+            bytes: stored.bytes,
+        })
+    }
+
+    /// Reads all asset descriptors from `doc`'s `"opcAssets"` map and prefetches them from
+    /// `scope` into a verified [`StagedAssetStore`] ready for synchronous
+    /// [`opc_core::OfficeEngine::export`].
     pub async fn prefetch_for_export(
         &self,
+        scope: &AssetDocumentScope,
         doc: &LoroDoc,
     ) -> Result<StagedAssetStore, OfficeAssetError> {
         let entries = collect_loro_asset_descriptors(doc)?;
         let descriptors: Vec<AssetDescriptor> = entries.into_iter().map(|(_, desc)| desc).collect();
-        self.prefetch_descriptors(&descriptors).await
+        self.prefetch_descriptors(scope, &descriptors).await
     }
 
-    /// Prefetches a set of [`AssetDescriptor`]s with deduplication, conflict rejection,
-    /// upfront per-asset + batch budget checks, bounded concurrency, and per-blob length
-    /// + SHA-256 verification.
+    /// Prefetches a set of [`AssetDescriptor`]s within `scope` with deduplication, conflict
+    /// rejection, upfront per-asset + batch budget checks, bounded concurrency, and per-blob
+    /// length + SHA-256 verification.
     pub async fn prefetch_descriptors(
         &self,
+        scope: &AssetDocumentScope,
         descriptors: &[AssetDescriptor],
     ) -> Result<StagedAssetStore, OfficeAssetError> {
         let mut unique: BTreeMap<BlobRef, (AssetDescriptor, Vec<AssetDescriptor>)> =
@@ -149,8 +200,12 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
                             limit: max_asset,
                         })?;
 
-                    let bytes = match self.store.get_blob(&desc.blob_ref, expected_len).await {
-                        Ok(bytes) => bytes,
+                    let stored = match self
+                        .store
+                        .get_blob(scope, &desc.blob_ref, expected_len)
+                        .await
+                    {
+                        Ok(stored) => stored,
                         Err(OfficeAssetError::TooLarge { byte_len, .. }) => {
                             return Err(OfficeAssetError::LengthMismatch {
                                 blob_ref: desc.blob_ref.clone(),
@@ -161,7 +216,7 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
                         Err(err) => return Err(err),
                     };
 
-                    let actual_len = bytes.len() as u64;
+                    let actual_len = stored.bytes.len() as u64;
                     if actual_len != desc.byte_len {
                         return Err(OfficeAssetError::LengthMismatch {
                             blob_ref: desc.blob_ref.clone(),
@@ -170,7 +225,7 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
                         });
                     }
 
-                    let actual_sha = Sha256Hex::digest(&bytes);
+                    let actual_sha = Sha256Hex::digest(&stored.bytes);
                     if actual_sha != desc.sha256 {
                         return Err(OfficeAssetError::HashMismatch {
                             blob_ref: desc.blob_ref.clone(),
@@ -179,7 +234,7 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
                         });
                     }
 
-                    Ok((desc, aliases, bytes))
+                    Ok((desc, aliases, stored.bytes))
                 })
                 .buffer_unordered(self.policy.max_concurrency())
                 .try_collect()
@@ -196,20 +251,19 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
     }
 
     /// Deduplicates `items` by `(Sha256Hex, ContentType)`, enforces per-asset and batch
-    /// budgets before any upload, uploads unique blobs concurrently, and returns a
-    /// [`StagedAssetStore`] populated with real storage [`BlobRef`]s.
+    /// budgets before any upload, uploads unique blobs concurrently under `scope`, and
+    /// returns a [`StagedAssetStore`] populated with deterministic storage [`BlobRef`]s.
     pub async fn stage_blobs(
         &self,
-        owner: &MacroUserIdStr<'_>,
+        scope: &AssetDocumentScope,
         items: Vec<(Option<String>, ContentType, Vec<u8>)>,
     ) -> Result<StagedAssetStore, OfficeAssetError> {
         let max_asset = self.policy.max_asset_bytes() as u64;
         let max_batch = self.policy.max_batch_bytes() as u64;
 
-        let mut unique: BTreeMap<(Sha256Hex, ContentType), (Option<String>, Vec<u8>)> =
-            BTreeMap::new();
+        let mut unique: BTreeMap<(Sha256Hex, ContentType), Vec<u8>> = BTreeMap::new();
 
-        for (hint, content_type, bytes) in items {
+        for (_hint, content_type, bytes) in items {
             let byte_len = bytes.len() as u64;
             if byte_len > max_asset {
                 return Err(OfficeAssetError::TooLarge {
@@ -219,13 +273,11 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
             }
 
             let sha256 = Sha256Hex::digest(&bytes);
-            unique
-                .entry((sha256, content_type))
-                .or_insert((hint, bytes));
+            unique.entry((sha256, content_type)).or_insert(bytes);
         }
 
         let mut total_bytes: u64 = 0;
-        for (_, bytes) in unique.values() {
+        for bytes in unique.values() {
             total_bytes = total_bytes.saturating_add(bytes.len() as u64);
             if total_bytes > max_batch {
                 return Err(OfficeAssetError::BatchBudgetExceeded {
@@ -236,12 +288,11 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
         }
 
         let uploaded: Vec<(AssetDescriptor, Vec<u8>)> = stream::iter(unique)
-            .map(|((sha256, content_type), (hint, bytes))| async move {
+            .map(|((sha256, content_type), bytes)| async move {
                 let byte_len = bytes.len() as u64;
-                let filename = asset_upload_filename(&sha256, &content_type, hint.as_deref());
                 let blob_ref = self
                     .store
-                    .put_blob(owner, &filename, &content_type, bytes.clone())
+                    .put_blob(scope, &sha256, &content_type, bytes.clone())
                     .await?;
                 let blob_ref =
                     BlobRef::parse(blob_ref.as_str()).map_err(OfficeAssetError::InvalidBlobRef)?;
@@ -266,52 +317,70 @@ impl<S: AsyncAssetBlobStore> OfficeAssetOrchestrator<S> {
     }
 
     /// Unpacks `package_bytes`, extracts all binary/media/font/embedding/non-XML OPC parts,
-    /// uploads unique payloads through [`Self::stage_blobs`], and returns a [`StagedAssetStore`]
-    /// ready for synchronous [`opc_core::OfficeEngine::import`].
+    /// uploads unique payloads under `scope` through [`Self::stage_blobs`], and returns a
+    /// [`StagedAssetStore`] ready for synchronous [`opc_core::OfficeEngine::import`].
     pub async fn stage_package_binaries(
         &self,
-        owner: &MacroUserIdStr<'_>,
+        scope: &AssetDocumentScope,
         package_bytes: &[u8],
     ) -> Result<StagedAssetStore, OfficeAssetError> {
-        let package = OpcPackage::open(package_bytes)?;
-        let max_asset = self.policy.max_asset_bytes() as u64;
-        let mut items = Vec::new();
+        let items = extract_package_binaries(package_bytes, self.policy)?;
+        self.stage_blobs(scope, items).await
+    }
+}
 
-        for path in package.part_paths() {
-            if path.is_content_types() {
-                continue;
-            }
+/// Extracted binary OPC part `(optional_part_path, content_type, raw_bytes)` ready for
+/// [`OfficeAssetOrchestrator::stage_blobs`].
+pub type ExtractedPackageBinary = (Option<String>, ContentType, Vec<u8>);
 
-            let raw_bytes = package.read_part(path)?;
-            if path.is_rels_part()
-                && path.rels_source().is_some()
-                && std::str::from_utf8(raw_bytes.as_ref()).is_ok()
-            {
-                continue;
-            }
+/// Synchronously unpacks `package_bytes` and extracts all binary/media/font/embedding/non-XML OPC
+/// parts subject to `policy.max_asset_bytes()`.
+///
+/// Exposed as a pure blocking helper so callers on async runtimes (such as `office_runtime_core`)
+/// can offload ZIP inflation onto a blocking worker thread before calling
+/// [`OfficeAssetOrchestrator::stage_blobs`].
+pub fn extract_package_binaries(
+    package_bytes: &[u8],
+    policy: AssetPolicy,
+) -> Result<Vec<ExtractedPackageBinary>, OfficeAssetError> {
+    let package = OpcPackage::open(package_bytes)?;
+    let max_asset = policy.max_asset_bytes() as u64;
+    let mut items = Vec::new();
 
-            let content_type = package
-                .content_type_of(path)
-                .ok_or_else(|| OpcError::MissingContentType(path.clone()))?;
-
-            if is_binary_part(path, content_type, raw_bytes.as_ref()) {
-                let byte_len = raw_bytes.len() as u64;
-                if byte_len > max_asset {
-                    return Err(OfficeAssetError::TooLarge {
-                        byte_len,
-                        limit: max_asset,
-                    });
-                }
-                items.push((
-                    Some(path.as_str().to_owned()),
-                    content_type.clone(),
-                    raw_bytes.into_owned(),
-                ));
-            }
+    for path in package.part_paths() {
+        if path.is_content_types() {
+            continue;
         }
 
-        self.stage_blobs(owner, items).await
+        let raw_bytes = package.read_part(path)?;
+        if path.is_rels_part()
+            && path.rels_source().is_some()
+            && std::str::from_utf8(raw_bytes.as_ref()).is_ok()
+        {
+            continue;
+        }
+
+        let content_type = package
+            .content_type_of(path)
+            .ok_or_else(|| OpcError::MissingContentType(path.clone()))?;
+
+        if is_binary_part(path, content_type, raw_bytes.as_ref()) {
+            let byte_len = raw_bytes.len() as u64;
+            if byte_len > max_asset {
+                return Err(OfficeAssetError::TooLarge {
+                    byte_len,
+                    limit: max_asset,
+                });
+            }
+            items.push((
+                Some(path.as_str().to_owned()),
+                content_type.clone(),
+                raw_bytes.into_owned(),
+            ));
+        }
     }
+
+    Ok(items)
 }
 
 /// Anchored lowercase OPC directory prefixes whose parts are always offloaded as binary assets

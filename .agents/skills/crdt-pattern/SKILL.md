@@ -102,10 +102,12 @@ call `ExportMode::ShallowSnapshot` directly.
 - Inlined binaries remain in the op log permanently, slow cold opens for every
   peer, inflate Durable Object isolate memory, and hit `MAX_BINARY_BYTES` (4 MiB
   on `/state` and `/update`).
-- Store binary media via `static_file_service`
-  ([`crates/documents/static_file`](../../../crates/documents/static_file/AGENTS.md),
-  `crates/clients/services/static_file_service_client`) and store only the
-  resulting blob reference and SHA-256 digest in Loro.
+- Store binary media in private document-scoped S3 behind `AssetStore`
+  ([`crates/office/office_assets`](../../../crates/office/office_assets/AGENTS.md),
+  keyed `office-assets/{document_id}/{sha256}` and served via authenticated
+  document-scoped routes — never the public `static_file_service` bucket for
+  confidential document media) and store only the resulting `BlobRef`
+  (`doc:<sha256>`) and SHA-256 digest in Loro.
 
 ## Backwards compatibility (`DocumentContentLocation`)
 

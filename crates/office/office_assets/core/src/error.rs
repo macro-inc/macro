@@ -51,6 +51,12 @@ pub enum OfficeAssetError {
     /// Backing storage returned an invalid blob identifier or reference.
     #[error("invalid office asset blob reference: {0}")]
     InvalidBlobRef(#[source] ValidationError),
+    /// The caller supplied an invalid document scope identifier.
+    #[error("invalid office asset document scope: {0}")]
+    InvalidDocumentScope(#[source] ValidationError),
+    /// Direct asset upload received an empty payload.
+    #[error("office asset payload must not be empty")]
+    EmptyPayload,
     /// The `opcAssets` Loro container or descriptor list contained corrupt or conflicting data.
     #[error("corrupt office asset index: {0}")]
     CorruptAssetIndex(String),
@@ -72,6 +78,8 @@ impl OfficeAssetError {
             Self::HashMismatch { .. } => "hash_mismatch",
             Self::LengthMismatch { .. } => "length_mismatch",
             Self::InvalidBlobRef(_) => "invalid_blob_ref",
+            Self::InvalidDocumentScope(_) => "invalid_document_scope",
+            Self::EmptyPayload => "empty_payload",
             Self::CorruptAssetIndex(_) => "corrupt_asset_index",
             Self::Opc(_) => "opc",
             Self::Backend(_) => "backend",
@@ -115,6 +123,12 @@ impl From<OfficeAssetError> for AssetError {
             },
             OfficeAssetError::InvalidBlobRef(validation) => {
                 AssetError::Storage(format!("invalid blob reference: {validation}"))
+            }
+            OfficeAssetError::InvalidDocumentScope(validation) => {
+                AssetError::Storage(format!("invalid document scope: {validation}"))
+            }
+            OfficeAssetError::EmptyPayload => {
+                AssetError::Storage("office asset payload must not be empty".to_owned())
             }
             OfficeAssetError::CorruptAssetIndex(reason) => {
                 AssetError::Storage(format!("corrupt asset index: {reason}"))

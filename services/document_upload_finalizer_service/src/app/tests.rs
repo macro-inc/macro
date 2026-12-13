@@ -375,6 +375,21 @@ async fn redelivered_upgrade_is_skipped() {
 }
 
 #[tokio::test]
+async fn office_assets_and_temp_exports_are_skipped_without_touching_documents() {
+    let sha = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    for key in [
+        format!("office-assets/{DOCUMENT_ID}/{sha}"),
+        format!("temp_files/{DOCUMENT_ID}-office-{sha}.docx"),
+        format!("temp_files/{DOCUMENT_ID}-office-{sha}.pptx"),
+        format!("temp_files/{DOCUMENT_ID}-office-{sha}.xlsx"),
+        format!("temp_files/{DOCUMENT_ID}-office-{sha}.xlsm"),
+    ] {
+        let calls = handle(Some("xlsx"), DocumentContent::pending(), key.clone()).await;
+        assert!(calls.is_empty(), "{key}");
+    }
+}
+
+#[tokio::test]
 async fn unparseable_keys_are_ignored() {
     for key in [
         format!("{OWNER}/{DOCUMENT_ID}/upgraded.doc"),

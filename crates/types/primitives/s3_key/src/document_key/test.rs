@@ -446,3 +446,61 @@ fn an_upgraded_staging_key_sits_beside_its_upload() {
         "macro|hutch@macro.com/01a0914f-1fde-7873-80ba-6eef315d3b50/789.upgraded.docx"
     );
 }
+
+#[test]
+fn office_asset_keys_parse_and_round_trip() {
+    let sha = "7b5ce90c96ec3c24d8764ba75076bc0c2c5256b2d44e71cf9a8f001ea21ed678";
+    let key_str = build_office_asset_key(DOCUMENT_ID, sha);
+    assert_eq!(key_str, format!("office-assets/{DOCUMENT_ID}/{sha}"));
+
+    let parsed = DocumentKey::from_s3_key(&key_str).expect("office asset key parses");
+    assert_eq!(
+        parsed,
+        DocumentKey::OfficeAsset {
+            document_id: DOCUMENT_ID.to_string(),
+            sha256: sha.to_string(),
+        }
+    );
+    assert!(parsed.is_office_asset());
+    assert!(!parsed.is_temp());
+    assert!(!parsed.is_versioned());
+    assert_eq!(parsed.document_id(), Some(DOCUMENT_ID));
+    assert_eq!(parsed.owner_segment(), None);
+    assert_eq!(parsed.version_id_string(), None);
+    assert_eq!(parsed.to_key(), key_str);
+
+    // Invalid sha256 or empty doc id under office-assets/ must fail instead of falling through.
+    assert!(DocumentKey::from_s3_key(&format!("office-assets/{DOCUMENT_ID}/not-a-sha")).is_err());
+    assert!(DocumentKey::from_s3_key(&format!("office-assets/{DOCUMENT_ID}/123")).is_err());
+    assert!(DocumentKey::from_s3_key(&format!("office-assets//{sha}")).is_err());
+}
+
+#[test]
+fn temp_office_export_keys_parse_for_all_office_extensions() {
+    let sha = "abcdef0123456789";
+    let docx_key = format!("temp_files/{DOCUMENT_ID}-office-{sha}.docx");
+    let parsed_docx = DocumentKey::from_s3_key(&docx_key).expect("temp docx parses");
+    assert!(parsed_docx.is_temp());
+    assert!(!parsed_docx.is_office_asset());
+    assert_eq!(parsed_docx.to_key(), docx_key);
+
+    for ext in ["pptx", "xlsx", "xlsm"] {
+        let key_str = format!("temp_files/{DOCUMENT_ID}-office-{sha}.{ext}");
+        let parsed = DocumentKey::from_s3_key(&key_str).expect("temp office key parses");
+        assert_eq!(
+            parsed,
+            DocumentKey::TempOffice {
+                document_id: format!("{DOCUMENT_ID}-office-{sha}"),
+                extension: ext.to_string(),
+            }
+        );
+        assert!(parsed.is_temp());
+        assert!(!parsed.is_office_asset());
+        assert_eq!(parsed.owner_segment(), None);
+        assert_eq!(parsed.version_id_string(), None);
+        assert_eq!(parsed.to_key(), key_str);
+    }
+
+    assert!(DocumentKey::from_s3_key("temp_files/.xlsx").is_err());
+    assert!(DocumentKey::from_s3_key("temp_files/doc456.pdf").is_err());
+}

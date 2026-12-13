@@ -155,7 +155,10 @@ pub async fn extract_text_from_document(
         Error::from("invalid key format")
     })?;
 
-    if document_key.is_bom_part() || document_key.is_sync_service_snapshot() {
+    if document_key.is_bom_part()
+        || document_key.is_sync_service_snapshot()
+        || document_key.is_office_asset()
+    {
         tracing::trace!(?document_key, "skipping non-document key");
         return Ok(None);
     }

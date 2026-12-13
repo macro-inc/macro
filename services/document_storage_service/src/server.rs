@@ -2196,11 +2196,40 @@ async fn run_server() -> anyhow::Result<()> {
         document_creator.clone(),
         document_service.clone(),
     );
+    let office_s3_client = macro_aws_config::s3_client().await;
+    let office_runtime = Arc::new(office_runtime_core::OfficeDocumentRuntime::with_executor(
+        office_runtime_outbound::DocumentsCoreOfficeRepo::new(PgDocumentRepo::new(
+            db.clone(),
+            owned_entity_registrar.clone(),
+        )),
+        office_runtime_outbound::S3LegacyOfficeArchive::new(
+            db.clone(),
+            office_s3_client.clone(),
+            config.document_storage_bucket.to_string(),
+        ),
+        office_runtime_outbound::SyncServiceOfficeRoom::new(sync_service_client.as_ref().clone()),
+        office_assets_core::OfficeAssetOrchestrator::new(
+            office_assets_outbound::DocumentS3AssetBlobStore::new(
+                office_s3_client.clone(),
+                config.document_storage_bucket.to_string(),
+            ),
+        ),
+        office_runtime_outbound::TokioBlockingComputeExecutor::default(),
+    ));
+    let office_runtime_state = office_runtime_inbound::OfficeRuntimeRouterState {
+        runtime: Arc::clone(&office_runtime),
+        documents: Arc::new(office_runtime_inbound::DocumentServiceLookup(
+            document_service.clone(),
+        )),
+        access_service: entity_access_service.clone(),
+        authorization_state: authorization_state.clone(),
+        sync_service_jwt_secret: Arc::new(config.document_permission_jwt.as_ref().to_string()),
+    };
     let artifacts_state = artifacts_inbound::axum_router::ArtifactsRouterState {
         service: Arc::new(artifacts_core::service::ArtifactService::new(
             artifacts_outbound::pg_versions::PgArtifactVersions::new(db.clone()),
             artifacts_outbound::s3_objects::S3ArtifactObjects::new(
-                macro_aws_config::s3_client().await,
+                office_s3_client,
                 config.document_storage_bucket.to_string(),
             ),
             artifact_documents.clone(),
@@ -3391,6 +3420,8 @@ async fn run_server() -> anyhow::Result<()> {
             authorization_state.clone(),
         ),
         artifacts_state,
+        office_runtime,
+        office_runtime_state,
         database_starter_state: databases_inbound::starter_router::DatabaseStarterRouterState::new(
             Arc::new(databases_core::starter::DatabaseStarterServiceImpl::new(
                 databases_outbound::pg_starter::PgDatabaseStarterRepo::new(

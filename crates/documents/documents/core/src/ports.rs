@@ -405,6 +405,22 @@ pub trait PresignedUploadUrlPort: Send + Sync + 'static {
         document_id: &str,
         bytes: Vec<u8>,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// Copies all private document-scoped Office binary assets
+    /// (`office-assets/{source_document_id}/*` -> `office-assets/{destination_document_id}/*`)
+    /// when duplicating a `SyncService`-backed Office document.
+    fn copy_office_assets(
+        &self,
+        source_document_id: &str,
+        destination_document_id: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
+
+    /// Removes any copied private document-scoped Office binary assets under
+    /// `office-assets/{document_id}/` when a multi-step document copy rolls back.
+    fn delete_office_assets(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = anyhow::Result<()>> + Send;
 }
 
 /// Port for attaching task system properties.

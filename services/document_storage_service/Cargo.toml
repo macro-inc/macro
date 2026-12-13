@@ -70,6 +70,12 @@ aws-sdk-dynamodb = { workspace = true }
 artifacts_core = { workspace = true }
 artifacts_inbound = { workspace = true }
 artifacts_outbound = { workspace = true }
+office_assets_core = { workspace = true }
+office_assets_outbound = { workspace = true }
+office_runtime_core = { workspace = true }
+office_runtime_inbound = { workspace = true }
+office_runtime_outbound = { workspace = true }
+opc_core = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sns = { workspace = true }
@@ -392,10 +398,15 @@ task_dedup_outbound = {workspace = true, default-features = false}
 [dev-dependencies]
 agent_correlation_core = { workspace = true }
 bots_core = { workspace = true, default-features = true, features = ["test-utils"] }
+http-body-util = { workspace = true }
+loro = { workspace = true }
 model_user = { workspace = true }
 item_filters = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
+office_conformance = { workspace = true }
 search_service_core = { workspace = true, default-features = false, features = ["test-utils"] }
+sheets_core = { workspace = true }
+slides_core = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 bebop = { workspace = true }
 sync_service_bebop_schema = { workspace = true }
@@ -404,6 +415,7 @@ flate2 = "1"
 macro_auth = { workspace = true, features = ["testing"] }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["testing", "trace"] }
+word_core = { workspace = true }
 tracing-opentelemetry = { workspace = true }
 tracing-subscriber = { workspace = true }
 wiremock = { workspace = true }

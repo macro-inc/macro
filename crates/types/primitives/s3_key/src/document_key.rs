@@ -11,6 +11,10 @@ pub const TEMP_FILE_PREFIX: &str = "temp_files";
 /// storage bucket. Snapshot keys are `{SYNC_SERVICE_SNAPSHOT_PREFIX}/{document_id}`.
 pub const SYNC_SERVICE_SNAPSHOT_PREFIX: &str = "sync_service_snapshot";
 
+/// The prefix used for private document-scoped Office binary assets in the
+/// document storage bucket. Asset keys are `{OFFICE_ASSETS_PREFIX}/{document_id}/{sha256}`.
+pub const OFFICE_ASSETS_PREFIX: &str = "office-assets";
+
 /// The file extension for PDF files.
 pub const PDF_EXTENSION: &str = "pdf";
 
@@ -67,6 +71,8 @@ impl UpgradedOfficeFormat {
 /// - `OriginalDocx`: `{owner}/{document_id}/original.docx` — a Word upload that
 ///   could not be read, kept for download
 /// - `TempDocx`: `temp_files/{document_id}.docx` — a temporary DOCX export
+/// - `TempOffice`: `temp_files/{document_id}.{pptx|xlsx|xlsm}` — a temporary Office export
+/// - `OfficeAsset`: `office-assets/{document_id}/{sha256}` — a private document-scoped Office binary asset
 /// - `SyncServiceSnapshot`: `sync_service_snapshot/{document_id}` — a cached CRDT snapshot
 /// - `BomPart`: `{sha}` — a content-addressable BOM part from DOCX uploads
 ///
@@ -112,6 +118,20 @@ pub enum DocumentKey {
     TempDocx {
         /// The document ID.
         document_id: String,
+    },
+    /// A temporary non-DOCX Office export: `temp_files/{document_id}.{pptx|xlsx|xlsm}`
+    TempOffice {
+        /// The stem before the file extension (typically `{document_id}-office-{sha}`).
+        document_id: String,
+        /// The Office file extension (`pptx`, `xlsx`, or `xlsm`).
+        extension: String,
+    },
+    /// A private document-scoped Office binary asset: `office-assets/{document_id}/{sha256}`
+    OfficeAsset {
+        /// The document ID that owns this private asset.
+        document_id: String,
+        /// Lowercase 64-char hex SHA-256 digest of the asset bytes.
+        sha256: String,
     },
     /// A sync-service CRDT snapshot cache object: `sync_service_snapshot/{document_id}`.
     SyncServiceSnapshot {
@@ -171,16 +191,45 @@ impl DocumentKey {
             2 if split[0] == TEMP_FILE_PREFIX => {
                 let filename = split[1];
                 let docx_suffix = format!(".{DOCX_EXTENSION}");
-                let document_id = filename
-                    .strip_suffix(&docx_suffix)
-                    .context(format!("expected .docx extension, got '{filename}'"))?;
-                Ok(Self::TempDocx {
-                    document_id: document_id.to_string(),
-                })
+                if let Some(document_id) = filename.strip_suffix(&docx_suffix) {
+                    if document_id.is_empty() {
+                        anyhow::bail!("empty document id in temp key '{key}'");
+                    }
+                    return Ok(Self::TempDocx {
+                        document_id: document_id.to_string(),
+                    });
+                }
+                for ext in ["pptx", "xlsx", "xlsm"] {
+                    let suffix = format!(".{ext}");
+                    if let Some(document_id) = filename.strip_suffix(&suffix) {
+                        if document_id.is_empty() {
+                            anyhow::bail!("empty document id in temp key '{key}'");
+                        }
+                        return Ok(Self::TempOffice {
+                            document_id: document_id.to_string(),
+                            extension: ext.to_string(),
+                        });
+                    }
+                }
+                anyhow::bail!("expected .docx, .pptx, .xlsx, or .xlsm extension, got '{filename}'")
             }
             2 if split[0] == SYNC_SERVICE_SNAPSHOT_PREFIX => Ok(Self::SyncServiceSnapshot {
                 document_id: split[1].to_string(),
             }),
+            3 if split[0] == OFFICE_ASSETS_PREFIX => {
+                let document_id = split[1];
+                let sha256 = split[2];
+                if document_id.is_empty() {
+                    anyhow::bail!("empty document id in office asset key '{key}'");
+                }
+                if !is_sha256_hex(sha256) {
+                    anyhow::bail!("invalid sha256 in office asset key '{key}'");
+                }
+                Ok(Self::OfficeAsset {
+                    document_id: document_id.to_string(),
+                    sha256: sha256.to_string(),
+                })
+            }
             3 => {
                 let owner_segment = parse_owner_segment(split[0]);
                 let document_id = split[1].to_string();
@@ -237,6 +286,8 @@ impl DocumentKey {
             | Self::UpgradedOffice { document_id, .. }
             | Self::OriginalDocx { document_id, .. }
             | Self::TempDocx { document_id }
+            | Self::TempOffice { document_id, .. }
+            | Self::OfficeAsset { document_id, .. }
             | Self::SyncServiceSnapshot { document_id } => Some(document_id),
             Self::BomPart { .. } => None,
         }
@@ -249,7 +300,11 @@ impl DocumentKey {
             | Self::ConvertedPdf { owner_segment, .. }
             | Self::UpgradedOffice { owner_segment, .. }
             | Self::OriginalDocx { owner_segment, .. } => Some(owner_segment),
-            Self::TempDocx { .. } | Self::SyncServiceSnapshot { .. } | Self::BomPart { .. } => None,
+            Self::TempDocx { .. }
+            | Self::TempOffice { .. }
+            | Self::OfficeAsset { .. }
+            | Self::SyncServiceSnapshot { .. }
+            | Self::BomPart { .. } => None,
         }
     }
 
@@ -258,9 +313,14 @@ impl DocumentKey {
         matches!(self, Self::Versioned { .. })
     }
 
-    /// Returns `true` if this is a temporary DOCX export key.
+    /// Returns `true` if this is a temporary Office export key (`temp_files/`).
     pub fn is_temp(&self) -> bool {
-        matches!(self, Self::TempDocx { .. })
+        matches!(self, Self::TempDocx { .. } | Self::TempOffice { .. })
+    }
+
+    /// Returns `true` if this is a private document-scoped Office binary asset key (`office-assets/`).
+    pub fn is_office_asset(&self) -> bool {
+        matches!(self, Self::OfficeAsset { .. })
     }
 
     /// Returns `true` if this is a sync-service snapshot cache key.
@@ -300,6 +360,8 @@ impl DocumentKey {
             Self::UpgradedOffice { .. }
             | Self::OriginalDocx { .. }
             | Self::TempDocx { .. }
+            | Self::TempOffice { .. }
+            | Self::OfficeAsset { .. }
             | Self::SyncServiceSnapshot { .. }
             | Self::BomPart { .. } => None,
         }
@@ -342,6 +404,14 @@ impl DocumentKey {
                 Some(DOCX_EXTENSION),
             ),
             Self::TempDocx { document_id } => build_temp_docx_key(document_id),
+            Self::TempOffice {
+                document_id,
+                extension,
+            } => format!("{TEMP_FILE_PREFIX}/{document_id}.{extension}"),
+            Self::OfficeAsset {
+                document_id,
+                sha256,
+            } => build_office_asset_key(document_id, sha256),
             Self::SyncServiceSnapshot { document_id } => {
                 format!("{SYNC_SERVICE_SNAPSHOT_PREFIX}/{document_id}")
             }
@@ -475,6 +545,18 @@ pub fn build_docx_staging_bucket_upgraded_key(
 /// Format: `temp_files/{document_id}.docx`
 pub fn build_temp_docx_key(document_id: &str) -> String {
     format!("{}/{}.{}", TEMP_FILE_PREFIX, document_id, DOCX_EXTENSION)
+}
+
+/// Builds the S3 prefix for all private document-scoped Office binary assets of `document_id`.
+/// Format: `office-assets/{document_id}/`
+pub fn build_office_asset_prefix(document_id: &str) -> String {
+    format!("{OFFICE_ASSETS_PREFIX}/{document_id}/")
+}
+
+/// Builds the S3 key for a single private document-scoped Office binary asset.
+/// Format: `office-assets/{document_id}/{sha256}`
+pub fn build_office_asset_key(document_id: &str, sha256: &str) -> String {
+    format!("{OFFICE_ASSETS_PREFIX}/{document_id}/{sha256}")
 }
 
 /// Percent-encodes a document key for use as a URL path.

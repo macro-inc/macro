@@ -1,4 +1,4 @@
-//! Real local `TcpListener` fake `sync_service` and `static_file_service` HTTP servers
+//! Real local `TcpListener` fake `sync_service` and private S3 HTTP servers
 //! for outbound integration tests.
 
 use std::collections::HashMap;
@@ -6,24 +6,21 @@ use std::net::SocketAddr;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
+use aws_sdk_s3::config::{BehaviorVersion, Credentials, Region, retry::RetryConfig};
 use axum::body::Bytes;
 use axum::extract::{Path, State};
-use axum::http::header::{AUTHORIZATION, HeaderName};
+use axum::http::header::{AUTHORIZATION, CONTENT_TYPE, ETAG, HeaderName};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::IntoResponse;
-use axum::routing::{get, head, post, put};
+use axum::routing::{get, head, post};
 use axum::{Json, Router};
 use base64::{Engine, engine::general_purpose::STANDARD};
 use loro::{ExportMode, LoroDoc};
 use macro_sync_service_jwt::DocumentPermissionToken;
 use macro_user_id::user_id::MacroUserIdStr;
-use office_assets_outbound::StaticFileAssetBlobStore;
+use office_assets_outbound::DocumentS3AssetBlobStore;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use static_file_service_client::{
-    INTERNAL_ACCESS_HEADER as SFS_AUTH_HEADER, INTERNAL_MACRO_USER_ID_HEADER,
-    StaticFileServiceClient,
-};
 use sync_service_client::SyncServiceClient;
 use tokio::net::TcpListener;
 use tokio::task::JoinHandle;
@@ -32,6 +29,7 @@ use crate::sync_room::SyncServiceOfficeRoom;
 
 pub(crate) const TEST_INTERNAL_AUTH_KEY: &str = "test-internal-auth-key";
 pub(crate) const TEST_BEARER_TOKEN: &str = "test-scoped-document-jwt";
+const TEST_ASSET_BUCKET: &str = "test-office-asset-bucket";
 const DOCUMENT_VERSION_HEADER: &str = "x-document-version";
 
 struct SyncRoomEntry {
@@ -65,6 +63,7 @@ impl FakeSyncServer {
 
         let router = Router::new()
             .route("/document/{id}/exists", head(handle_exists))
+            .route("/document/{id}/metadata", get(handle_metadata))
             .route("/document/{id}/initialize", post(handle_initialize))
             .route("/document/{id}/snapshot", post(handle_snapshot))
             .route("/document/{id}/state", get(handle_state))
@@ -161,6 +160,21 @@ async fn handle_exists(
     } else {
         StatusCode::NOT_FOUND
     }
+}
+
+async fn handle_metadata(
+    State(state): State<Arc<SyncServerState>>,
+    Path(id): Path<String>,
+    headers: HeaderMap,
+) -> axum::response::Response {
+    if let Err(code) = check_internal_auth(&headers) {
+        return code.into_response();
+    }
+    let rooms = state.rooms.lock().expect("lock");
+    let Some(entry) = rooms.get(&id) else {
+        return StatusCode::NOT_FOUND.into_response();
+    };
+    Json(json!({ "version_id": format!("ver-{}", entry.version_seq) })).into_response()
 }
 
 async fn handle_initialize(
@@ -313,50 +327,35 @@ async fn handle_update(
         .import(&update)
         .map_err(|_| StatusCode::BAD_REQUEST)?;
     entry.version_seq += 1;
-    let new_rev = entry.doc.oplog_vv().encode();
     Ok(Json(UpdateResp {
-        revision: STANDARD.encode(new_rev),
+        revision: STANDARD.encode(entry.doc.oplog_vv().encode()),
         applied: true,
     }))
 }
 
-#[derive(Debug, Deserialize)]
-struct PutFileBody {
-    file_name: String,
-    content_type: Option<String>,
-}
-
 #[derive(Default)]
-struct SfsServerState {
-    base_url: Mutex<String>,
-    next_id: AtomicUsize,
-    upload_calls: AtomicUsize,
-    download_calls: AtomicUsize,
-    owners: Mutex<Vec<String>>,
-    blobs: Mutex<HashMap<String, Vec<u8>>>,
+struct FakeAssetS3State {
+    objects: Mutex<HashMap<String, (String, Vec<u8>)>>,
+    put_calls: AtomicUsize,
+    get_calls: AtomicUsize,
 }
 
-pub(crate) struct FakeStaticFileServer {
+pub(crate) struct FakeAssetS3Server {
     addr: SocketAddr,
-    state: Arc<SfsServerState>,
+    state: Arc<FakeAssetS3State>,
     handle: JoinHandle<()>,
 }
 
-impl FakeStaticFileServer {
+impl FakeAssetS3Server {
     pub(crate) async fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0")
             .await
-            .expect("bind local fake SFS listener");
+            .expect("bind fake asset S3 listener");
         let addr = listener.local_addr().expect("local addr");
-        let base_url = format!("http://{addr}");
-
-        let state = Arc::new(SfsServerState::default());
-        *state.base_url.lock().expect("lock") = base_url;
+        let state = Arc::new(FakeAssetS3State::default());
 
         let router = Router::new()
-            .route("/internal/file", put(handle_sfs_reserve))
-            .route("/upload/{id}", put(handle_sfs_upload))
-            .route("/file/{id}", get(handle_sfs_download))
+            .route("/{bucket}/{*key}", get(handle_s3_get).put(handle_s3_put))
             .with_state(Arc::clone(&state));
 
         let handle = tokio::spawn(async move {
@@ -370,86 +369,102 @@ impl FakeStaticFileServer {
         }
     }
 
-    pub(crate) fn store(&self) -> StaticFileAssetBlobStore {
-        let client = StaticFileServiceClient::try_new_without_redirects(
-            TEST_INTERNAL_AUTH_KEY.to_owned(),
-            format!("http://{}", self.addr),
-        )
-        .expect("build guarded client");
-        StaticFileAssetBlobStore::new(client)
+    pub(crate) fn store(&self) -> DocumentS3AssetBlobStore {
+        let config = aws_sdk_s3::config::Builder::new()
+            .behavior_version(BehaviorVersion::latest())
+            .region(Region::new("us-east-1"))
+            .credentials_provider(Credentials::new(
+                "test-access-key",
+                "test-secret-key",
+                None,
+                None,
+                "office-runtime-test",
+            ))
+            .endpoint_url(format!("http://{}", self.addr))
+            .force_path_style(true)
+            .retry_config(RetryConfig::disabled())
+            .build();
+        DocumentS3AssetBlobStore::new(aws_sdk_s3::Client::from_conf(config), TEST_ASSET_BUCKET)
     }
 
     pub(crate) fn upload_calls(&self) -> usize {
-        self.state.upload_calls.load(Ordering::SeqCst)
+        self.state.put_calls.load(Ordering::SeqCst)
     }
 
     pub(crate) fn download_calls(&self) -> usize {
-        self.state.download_calls.load(Ordering::SeqCst)
+        self.state.get_calls.load(Ordering::SeqCst)
     }
 
-    pub(crate) fn recorded_owners(&self) -> Vec<String> {
-        self.state.owners.lock().expect("lock").clone()
+    pub(crate) fn keys(&self) -> Vec<String> {
+        let mut keys: Vec<String> = self
+            .state
+            .objects
+            .lock()
+            .expect("lock")
+            .keys()
+            .cloned()
+            .collect();
+        keys.sort();
+        keys
     }
 }
 
-impl Drop for FakeStaticFileServer {
+impl Drop for FakeAssetS3Server {
     fn drop(&mut self) {
         self.handle.abort();
     }
 }
 
-async fn handle_sfs_reserve(
-    State(state): State<Arc<SfsServerState>>,
+async fn handle_s3_put(
+    State(state): State<Arc<FakeAssetS3State>>,
+    Path((bucket, key)): Path<(String, String)>,
     headers: HeaderMap,
-    Json(body): Json<PutFileBody>,
-) -> Result<Json<serde_json::Value>, StatusCode> {
-    let auth = headers.get(SFS_AUTH_HEADER).and_then(|v| v.to_str().ok());
-    if auth != Some(TEST_INTERNAL_AUTH_KEY) {
-        return Err(StatusCode::UNAUTHORIZED);
-    }
-    let _ = (&body.file_name, &body.content_type);
-    if let Some(owner) = headers
-        .get(INTERNAL_MACRO_USER_ID_HEADER)
-        .and_then(|v| v.to_str().ok())
-    {
-        state.owners.lock().expect("lock").push(owner.to_owned());
-    }
-    let seq = state.next_id.fetch_add(1, Ordering::SeqCst) + 1;
-    let id = format!("sfs-blob-{seq}");
-    let base_url = state.base_url.lock().expect("lock").clone();
-    Ok(Json(json!({
-        "upload_url": format!("{base_url}/upload/{id}"),
-        "file_location": format!("{base_url}/file/{id}"),
-        "id": id,
-    })))
-}
-
-async fn handle_sfs_upload(
-    State(state): State<Arc<SfsServerState>>,
-    Path(id): Path<String>,
     body: Bytes,
-) -> StatusCode {
-    state.upload_calls.fetch_add(1, Ordering::SeqCst);
-    state.blobs.lock().expect("lock").insert(id, body.to_vec());
-    StatusCode::OK
-}
-
-async fn handle_sfs_download(
-    State(state): State<Arc<SfsServerState>>,
-    Path(id): Path<String>,
-) -> Result<Vec<u8>, StatusCode> {
-    state.download_calls.fetch_add(1, Ordering::SeqCst);
+) -> impl IntoResponse {
+    if bucket != TEST_ASSET_BUCKET {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    state.put_calls.fetch_add(1, Ordering::SeqCst);
+    let ct = headers
+        .get(CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .unwrap_or("application/octet-stream")
+        .to_owned();
     state
-        .blobs
+        .objects
         .lock()
         .expect("lock")
-        .get(&id)
-        .cloned()
-        .ok_or(StatusCode::NOT_FOUND)
+        .insert(key, (ct, body.to_vec()));
+    (StatusCode::OK, [(ETAG, HeaderValue::from_static("\"ok\""))]).into_response()
+}
+
+async fn handle_s3_get(
+    State(state): State<Arc<FakeAssetS3State>>,
+    Path((bucket, key)): Path<(String, String)>,
+) -> impl IntoResponse {
+    if bucket != TEST_ASSET_BUCKET {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    state.get_calls.fetch_add(1, Ordering::SeqCst);
+    let entry = state.objects.lock().expect("lock").get(&key).cloned();
+    let Some((ct, bytes)) = entry else {
+        let xml = r#"<?xml version="1.0" encoding="UTF-8"?><Error><Code>NoSuchKey</Code></Error>"#;
+        return (
+            StatusCode::NOT_FOUND,
+            [(CONTENT_TYPE, HeaderValue::from_static("application/xml"))],
+            xml,
+        )
+            .into_response();
+    };
+    let mut headers = HeaderMap::new();
+    if let Ok(val) = HeaderValue::from_str(&ct) {
+        headers.insert(CONTENT_TYPE, val);
+    }
+    (StatusCode::OK, headers, bytes).into_response()
 }
 
 pub(crate) fn test_actor() -> MacroUserIdStr<'static> {
-    MacroUserIdStr::try_from_email("actor@example.com").expect("valid user id")
+    MacroUserIdStr::try_from_email("actor@example.com").expect("valid actor")
 }
 
 pub(crate) fn test_token() -> DocumentPermissionToken {

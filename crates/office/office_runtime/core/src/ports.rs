@@ -17,7 +17,7 @@ pub struct OfficeDocumentRecord {
     pub document_id: String,
     /// Owning principal (`User`, `Bot`, or `Team`).
     pub owner: Owner,
-    /// Stored file type string (for example `"docx"`, `"pptx"`, or `"xlsx"`).
+    /// Stored file type string (for example `"docx"`, `"pptx"`, `"xlsx"`, or `"xlsm"`).
     pub file_type: Option<String>,
     /// Current content lifecycle state and canonical location.
     pub content: DocumentContent,
@@ -80,18 +80,18 @@ pub trait LegacyArchiveStorePort: Send + Sync {
 /// Outcome of initializing a collaborative Loro room from an initial snapshot.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum InitRoomOutcome {
-    /// The room was newly created with the supplied snapshot.
+    /// A brand-new room was created from the supplied snapshot.
     Initialized,
-    /// Another opener initialized the room concurrently; its existing state is preserved.
+    /// Another writer initialized the room concurrently (HTTP 409); existing state is kept.
     AlreadyExists,
 }
 
-/// Stateless current-state Loro snapshot returned for server reads (export, projection).
+/// Stateless current Loro room snapshot returned by [`OfficeSyncRoomPort::read_current_state`].
 #[derive(Clone, PartialEq, Eq)]
 pub struct RoomSnapshot {
-    /// Loro state-only (or full) snapshot bytes.
+    /// Encoded Loro state bytes (`ExportMode::StateOnly`).
     pub snapshot: Vec<u8>,
-    /// Opaque room version identifier when provided by the sync service.
+    /// Opaque room version identifier reported by `sync_service` (`x-document-version`).
     pub version: Option<String>,
 }
 
@@ -154,6 +154,14 @@ pub trait OfficeSyncRoomPort: Send + Sync {
         document_id: &str,
     ) -> impl Future<Output = Result<bool, OfficeRuntimeError>> + Send;
 
+    /// Returns the opaque current room version identifier when `document_id` has an
+    /// initialized collaborative room, enabling fast-path export cache checks without
+    /// downloading the snapshot.
+    fn room_version(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = Result<Option<String>, OfficeRuntimeError>> + Send;
+
     /// Initializes `document_id`'s collaborative room with `snapshot` if it does not yet exist.
     fn initialize_room(
         &self,
@@ -182,4 +190,34 @@ pub trait OfficeSyncRoomPort: Send + Sync {
         expected_revision: Vec<u8>,
         update: Vec<u8>,
     ) -> impl Future<Output = Result<RoomUpdateOutcome, OfficeRuntimeError>> + Send;
+}
+
+/// Execution port for running CPU-intensive synchronous Office engine operations (`import`,
+/// `export`, `project`, `apply_edit`) without blocking async runtime worker threads.
+pub trait OfficeComputeExecutorPort: Send + Sync {
+    /// Executes the synchronous CPU-bound `work` closure and returns its result.
+    ///
+    /// Production adapters offload onto `tokio::task::spawn_blocking` guarded by a bounded
+    /// concurrency semaphore; pure unit tests may execute inline via [`InlineComputeExecutor`].
+    fn run_blocking<T, F>(
+        &self,
+        work: F,
+    ) -> impl Future<Output = Result<T, OfficeRuntimeError>> + Send
+    where
+        T: Send + 'static,
+        F: FnOnce() -> Result<T, OfficeRuntimeError> + Send + 'static;
+}
+
+/// Zero-dependency inline [`OfficeComputeExecutorPort`] for pure unit tests and non-Tokio callers.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct InlineComputeExecutor;
+
+impl OfficeComputeExecutorPort for InlineComputeExecutor {
+    async fn run_blocking<T, F>(&self, work: F) -> Result<T, OfficeRuntimeError>
+    where
+        T: Send + 'static,
+        F: FnOnce() -> Result<T, OfficeRuntimeError> + Send + 'static,
+    {
+        work()
+    }
 }

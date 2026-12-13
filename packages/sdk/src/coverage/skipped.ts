@@ -455,6 +455,9 @@ export const storageExcluded = [
   'getSlackImport',
   'listSlackImports',
   'registerSlackImportUploads',
+  // Low-level unified Office CRDT runtime & document-scoped media endpoints used by
+  // the web/desktop Office editors; SDK callers use high-level document read/edit methods.
+  'applyOfficeEdit',
   'bulkWakeupSyncServiceDocuments',
   'callWebhook',
   'createChannelScopedBot',
@@ -493,6 +496,10 @@ export const storageExcluded = [
   'getInstructionsHandler',
   'getItemsSoup',
   'getLocationHandler',
+  // Authenticated document-scoped binary media proxy for the web/desktop Office viewers.
+  'getOfficeAsset',
+  // Raw unified Office CRDT projection payload for the web/desktop Office editors.
+  'getOfficeProjection',
   // Legacy GET can start and ring a call; SDK starts use POST.
   'getOrCreateCall',
   // Suggestions for the web app's assignee picker.
@@ -533,6 +540,8 @@ export const storageExcluded = [
   'meetingLeave',
   'meetingParticipants',
   'mentionPreviews',
+  // Idempotent lazy upgrade of a legacy v0 Office archive into a live sync room on editor open.
+  'openOfficeDocument',
   // An agent's approval request card: a person in the channel reads and
   // answers it with a normal session in the app. Agent SDK credentials cannot.
   'agentApprovalsApprove',
@@ -596,6 +605,8 @@ export const storageExcluded = [
   'undoDatabaseChange',
   'uploadExtractFolderHandler',
   'uploadFolderHandler',
+  // Raw binary asset upload paired with live Office editor mutations.
+  'uploadOfficeAsset',
   'upsertHistoryHandler',
   'upsertUserDocumentViewLocation',
   // WhatsApp pairing, passkey handoff, and rollout configuration belong to the app session.

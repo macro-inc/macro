@@ -1,13 +1,16 @@
 use std::sync::{Arc, Mutex};
 
 use documents_core::content::{DocumentContent, DocumentContentFailure, DocumentContentLocation};
-use entity_access_core::models::EntityType;
+use entity_access_core::models::{
+    Entity, EntityAccessAuth, EntityAccessReceipt, EntityPermission, EntityType, ViewAccessLevel,
+};
 use futures::executor::block_on;
 use loro::{ExportMode, LoroDoc};
 use model_owner::Owner;
 use office_assets_core::OfficeAssetOrchestrator;
 use office_conformance::{check_package_invariants, diff_packages};
-use opc_core::{ContentType, PartPath};
+use opc_core::{BlobRef, ContentType, PartPath, Sha256Hex};
+use permissions_types::share_permission::access_level::AccessLevel;
 use sheets_core::{CellRef, CellValue, SheetEditOp};
 use slides_core::SlideEditOp;
 use uuid::Uuid;
@@ -15,9 +18,13 @@ use word_core::WordEditOp;
 
 use super::{MAX_EDIT_ATTEMPTS, OfficeDocumentRuntime};
 use crate::error::OfficeRuntimeError;
-use crate::format::{OfficeFormat, SHEETS_CONTENT_TYPE, SLIDES_CONTENT_TYPE, WORD_CONTENT_TYPE};
+use crate::format::{
+    OfficeFormat, SHEETS_CONTENT_TYPE, SHEETS_MACRO_CONTENT_TYPE, SLIDES_CONTENT_TYPE,
+    WORD_CONTENT_TYPE,
+};
 use crate::models::{
-    AppliedOfficeEdit, ExportedOfficeFile, OfficeEditOp, OfficeProjection, UpgradeOutcome,
+    AppliedOfficeEdit, ExportedOfficeFile, OfficeEditOp, OfficeProjection, SyncedOfficeExport,
+    UpgradeOutcome,
 };
 use crate::ports::{LegacyArchiveBytes, OfficeDocumentRecord, RoomSnapshot, SignedRoomState};
 use crate::test_support::{
@@ -108,11 +115,7 @@ fn lazy_upgrade_and_noop_export_preserve_v0_and_roundtrip_all_three_formats() {
             );
 
             let receipt = view_receipt(EntityType::Document, doc_id);
-            let actor = test_actor();
-            let outcome = runtime
-                .ensure_upgraded(&receipt, &actor)
-                .await
-                .expect("upgrade");
+            let outcome = runtime.ensure_upgraded(&receipt).await.expect("upgrade");
             assert_eq!(
                 outcome,
                 UpgradeOutcome::Upgraded {
@@ -130,7 +133,7 @@ fn lazy_upgrade_and_noop_export_preserve_v0_and_roundtrip_all_three_formats() {
                 "immutable v0 archive must stay untouched"
             );
 
-            // Embedded binaries MUST be uploaded strictly before room initialization, owned by actor.
+            // Embedded binaries MUST be uploaded strictly before room initialization, scoped to document_id.
             let recorded_events = events.lock().expect("lock").clone();
             let put_pos = recorded_events
                 .iter()
@@ -144,13 +147,10 @@ fn lazy_upgrade_and_noop_export_preserve_v0_and_roundtrip_all_three_formats() {
                 put_pos < init_pos,
                 "binary asset must upload before room init: {recorded_events:?}"
             );
-            assert_eq!(assets.recorded_owners(), vec![actor.as_ref().to_owned()]);
+            assert_eq!(assets.recorded_scopes(), vec![doc_id.to_owned()]);
 
             // No-op export produces byte-identical OPC parts and canonical OOXML MIME type.
-            let exported = runtime
-                .export_office_file(&receipt, &actor)
-                .await
-                .expect("export");
+            let exported = runtime.export_office_file(&receipt).await.expect("export");
             assert_eq!(exported.format, expected_fmt);
             assert_eq!(exported.content_type.as_str(), expected_ct);
             assert_eq!(exported.version.as_deref(), Some("v1"));
@@ -183,6 +183,13 @@ fn upgrade_is_idempotent_across_already_synced_reconciled_and_concurrent_race() 
         let legacy = FakeLegacyArchiveStore::default();
         let sync = FakeSyncRoom::default();
         let seed_doc = LoroDoc::new();
+        let word_meta = seed_doc.get_map("wordMeta");
+        word_meta
+            .insert("schema_version", 1i64)
+            .expect("insert schema_version");
+        word_meta
+            .insert("main_part", "/word/document.xml")
+            .expect("insert main_part");
         sync.seed_room(
             "doc-synced",
             &seed_doc.export(ExportMode::Snapshot).expect("snap"),
@@ -194,7 +201,7 @@ fn upgrade_is_idempotent_across_already_synced_reconciled_and_concurrent_race() 
             OfficeAssetOrchestrator::new(FakeAssetStore::default()),
         );
         let outcome = runtime
-            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-synced"), &actor)
+            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-synced"))
             .await
             .expect("already synced");
         assert_eq!(outcome, UpgradeOutcome::AlreadySynced);
@@ -213,7 +220,7 @@ fn upgrade_is_idempotent_across_already_synced_reconciled_and_concurrent_race() 
             &seed_doc.export(ExportMode::Snapshot).expect("snap"),
         );
         let outcome = runtime
-            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-reconcile"), &actor)
+            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-reconcile"))
             .await
             .expect("reconcile");
         assert_eq!(outcome, UpgradeOutcome::MetadataReconciled);
@@ -236,7 +243,7 @@ fn upgrade_is_idempotent_across_already_synced_reconciled_and_concurrent_race() 
             seed_doc.export(ExportMode::Snapshot).expect("snap"),
         );
         let outcome = runtime
-            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-race"), &actor)
+            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-race"))
             .await
             .expect("race idempotent");
         assert_eq!(outcome, UpgradeOutcome::AlreadySynced);
@@ -284,28 +291,25 @@ fn handles_pending_missing_not_found_and_unsupported_types() {
         );
 
         let err = runtime
-            .ensure_upgraded(&view_receipt(EntityType::Document, "no-such-doc"), &actor)
+            .ensure_upgraded(&view_receipt(EntityType::Document, "no-such-doc"))
             .await
             .expect_err("missing doc");
         assert!(matches!(err, OfficeRuntimeError::NotFound));
 
         let err = runtime
-            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-pdf"), &actor)
+            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-pdf"))
             .await
             .expect_err("pdf unsupported");
         assert!(matches!(err, OfficeRuntimeError::UnsupportedFileType));
 
         let err = runtime
-            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-pending"), &actor)
+            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-pending"))
             .await
             .expect_err("pending archive");
         assert!(matches!(err, OfficeRuntimeError::LegacyArchivePending));
 
         let err = runtime
-            .ensure_upgraded(
-                &view_receipt(EntityType::Document, "doc-missing-v0"),
-                &actor,
-            )
+            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-missing-v0"))
             .await
             .expect_err("missing archive");
         assert!(matches!(err, OfficeRuntimeError::LegacyArchiveMissing));
@@ -340,10 +344,11 @@ fn projects_and_edits_word_slides_and_sheets_with_surgical_export_parity() {
             LegacyArchiveBytes::Ready(build_word_docx_with_media()),
         );
         let word_proj = runtime
-            .project_office_document(&view_receipt(EntityType::Document, "w1"), &actor)
+            .project_office_document(&view_receipt(EntityType::Document, "w1"))
             .await
             .expect("word project");
-        let block_id = match word_proj {
+        assert_eq!(word_proj.extension, "docx");
+        let block_id = match word_proj.projection {
             OfficeProjection::Word(p) => {
                 assert!(p.plain_text().contains("Hello Word"));
                 p.blocks[0].block_id.clone()
@@ -353,7 +358,6 @@ fn projects_and_edits_word_slides_and_sheets_with_surgical_export_parity() {
         let applied = runtime
             .apply_office_edit(
                 &edit_receipt(EntityType::Document, "w1"),
-                &actor,
                 &token,
                 &OfficeEditOp::Word(WordEditOp::ReplaceBlockText {
                     block_id,
@@ -366,7 +370,7 @@ fn projects_and_edits_word_slides_and_sheets_with_surgical_export_parity() {
         assert_eq!(applied.format, OfficeFormat::Word);
         assert!(!applied.revision.is_empty());
         let exported = runtime
-            .export_office_file(&view_receipt(EntityType::Document, "w1"), &actor)
+            .export_office_file(&view_receipt(EntityType::Document, "w1"))
             .await
             .expect("word export");
         let pkg = check_package_invariants(&exported.bytes, "word_edited").expect("valid");
@@ -388,10 +392,11 @@ fn projects_and_edits_word_slides_and_sheets_with_surgical_export_parity() {
             LegacyArchiveBytes::Ready(build_slides_pptx_with_media()),
         );
         let slides_proj = runtime
-            .project_office_document(&view_receipt(EntityType::Document, "p1"), &actor)
+            .project_office_document(&view_receipt(EntityType::Document, "p1"))
             .await
             .expect("slides project");
-        let (slide_id, shape_id) = match slides_proj {
+        assert_eq!(slides_proj.extension, "pptx");
+        let (slide_id, shape_id) = match slides_proj.projection {
             OfficeProjection::Slides(deck) => {
                 assert_eq!(deck.slides[0].shapes[0].paragraphs, vec!["Hello Slides"]);
                 (
@@ -404,7 +409,6 @@ fn projects_and_edits_word_slides_and_sheets_with_surgical_export_parity() {
         runtime
             .apply_office_edit(
                 &edit_receipt(EntityType::Document, "p1"),
-                &actor,
                 &token,
                 &OfficeEditOp::Slides(SlideEditOp::ReplaceShapeText {
                     slide_id,
@@ -416,7 +420,7 @@ fn projects_and_edits_word_slides_and_sheets_with_surgical_export_parity() {
             .await
             .expect("slides edit");
         let exported = runtime
-            .export_office_file(&view_receipt(EntityType::Document, "p1"), &actor)
+            .export_office_file(&view_receipt(EntityType::Document, "p1"))
             .await
             .expect("slides export");
         let pkg = check_package_invariants(&exported.bytes, "slides_edited").expect("valid");
@@ -438,10 +442,11 @@ fn projects_and_edits_word_slides_and_sheets_with_surgical_export_parity() {
             LegacyArchiveBytes::Ready(build_sheets_xlsx_with_media()),
         );
         let sheets_proj = runtime
-            .project_office_document(&view_receipt(EntityType::Document, "s1"), &actor)
+            .project_office_document(&view_receipt(EntityType::Document, "s1"))
             .await
             .expect("sheets project");
-        let sheet_id = match sheets_proj {
+        assert_eq!(sheets_proj.extension, "xlsx");
+        let sheet_id = match sheets_proj.projection {
             OfficeProjection::Sheets(wb) => {
                 assert_eq!(wb.sheets[0].name.as_str(), "Summary");
                 wb.sheets[0].sheet_id.clone()
@@ -451,7 +456,6 @@ fn projects_and_edits_word_slides_and_sheets_with_surgical_export_parity() {
         runtime
             .apply_office_edit(
                 &edit_receipt(EntityType::Document, "s1"),
-                &actor,
                 &token,
                 &OfficeEditOp::Sheets(SheetEditOp::SetCell {
                     sheet_id,
@@ -463,7 +467,7 @@ fn projects_and_edits_word_slides_and_sheets_with_surgical_export_parity() {
             .await
             .expect("sheets edit");
         let exported = runtime
-            .export_office_file(&view_receipt(EntityType::Document, "s1"), &actor)
+            .export_office_file(&view_receipt(EntityType::Document, "s1"))
             .await
             .expect("sheets export");
         let pkg = check_package_invariants(&exported.bytes, "sheets_edited").expect("valid");
@@ -508,7 +512,6 @@ fn apply_edit_rejects_format_mismatch_before_side_effects_and_retries_409_withou
         let err = runtime
             .apply_office_edit(
                 &edit_receipt(EntityType::Document, "doc-word"),
-                &actor,
                 &token,
                 &OfficeEditOp::Slides(SlideEditOp::ReplaceMediaAsset {
                     part_path: PartPath::parse("/ppt/media/image1.png").expect("p"),
@@ -529,7 +532,7 @@ fn apply_edit_rejects_format_mismatch_before_side_effects_and_retries_409_withou
 
         // Upgrade first so we can count media uploads during edit retries cleanly.
         runtime
-            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-word"), &actor)
+            .ensure_upgraded(&view_receipt(EntityType::Document, "doc-word"))
             .await
             .expect("upgrade");
         let uploads_after_upgrade = assets.put_calls();
@@ -540,7 +543,6 @@ fn apply_edit_rejects_format_mismatch_before_side_effects_and_retries_409_withou
         let applied = runtime
             .apply_office_edit(
                 &edit_receipt(EntityType::Document, "doc-word"),
-                &actor,
                 &token,
                 &OfficeEditOp::Word(WordEditOp::ReplaceMediaAsset {
                     part_path: PartPath::parse("/word/media/image1.png").expect("p"),
@@ -564,7 +566,7 @@ fn apply_edit_rejects_format_mismatch_before_side_effects_and_retries_409_withou
         );
 
         let exported = runtime
-            .export_office_file(&view_receipt(EntityType::Document, "doc-word"), &actor)
+            .export_office_file(&view_receipt(EntityType::Document, "doc-word"))
             .await
             .expect("export");
         let pkg = check_package_invariants(&exported.bytes, "media_replaced").expect("valid");
@@ -583,7 +585,6 @@ fn apply_edit_rejects_format_mismatch_before_side_effects_and_retries_409_withou
         let err = runtime
             .apply_office_edit(
                 &edit_receipt(EntityType::Document, "doc-word"),
-                &actor,
                 &token,
                 &OfficeEditOp::Word(WordEditOp::ReplaceMediaAsset {
                     part_path: PartPath::parse("/word/media/image1.png").expect("p"),
@@ -607,7 +608,6 @@ fn apply_edit_rejects_format_mismatch_before_side_effects_and_retries_409_withou
 #[test]
 fn rejects_non_document_entity_access_receipts_on_every_method() {
     block_on(async {
-        let actor = test_actor();
         let token = test_token();
         let runtime = OfficeDocumentRuntime::new(
             FakeDocumentRepo::default(),
@@ -620,22 +620,33 @@ fn rejects_non_document_entity_access_receipts_on_every_method() {
         let wrong_edit = edit_receipt(EntityType::Project, "proj-1");
 
         assert!(matches!(
-            runtime.ensure_upgraded(&wrong_view, &actor).await,
+            runtime.ensure_upgraded(&wrong_view).await,
             Err(OfficeRuntimeError::Unauthorized)
         ));
         assert!(matches!(
-            runtime.export_office_file(&wrong_view, &actor).await,
+            runtime.export_office_file(&wrong_view).await,
             Err(OfficeRuntimeError::Unauthorized)
         ));
         assert!(matches!(
-            runtime.project_office_document(&wrong_view, &actor).await,
+            runtime.project_office_document(&wrong_view).await,
+            Err(OfficeRuntimeError::Unauthorized)
+        ));
+        assert!(matches!(
+            runtime
+                .get_office_asset(&wrong_view, Sha256Hex::digest(b"x").as_str())
+                .await,
+            Err(OfficeRuntimeError::Unauthorized)
+        ));
+        assert!(matches!(
+            runtime
+                .put_office_asset(&wrong_edit, "image/png", b"x".to_vec())
+                .await,
             Err(OfficeRuntimeError::Unauthorized)
         ));
         assert!(matches!(
             runtime
                 .apply_office_edit(
                     &wrong_edit,
-                    &actor,
                     &token,
                     &OfficeEditOp::Word(WordEditOp::DeleteBlock {
                         block_id: word_core::BlockId::parse("b1").expect("id"),
@@ -668,6 +679,7 @@ fn debug_formatting_redacts_document_and_snapshot_bytes() {
 
     let exported = ExportedOfficeFile {
         format: OfficeFormat::Word,
+        extension: "docx",
         content_type: OfficeFormat::Word.content_type(),
         bytes: secret.clone(),
         version: Some("v1".to_owned()),
@@ -676,6 +688,7 @@ fn debug_formatting_redacts_document_and_snapshot_bytes() {
 
     let applied = AppliedOfficeEdit {
         format: OfficeFormat::Word,
+        extension: "docx",
         summary: opc_core::EditSummary {
             touched_parts: vec![],
             version: "v2".to_owned(),
@@ -724,19 +737,19 @@ fn missing_room_for_sync_service_doc_never_clobbers_from_v0_archive() {
         );
 
         let err = runtime
-            .ensure_upgraded(
-                &view_receipt(EntityType::Document, "sync-ready-missing-room"),
-                &actor,
-            )
+            .ensure_upgraded(&view_receipt(
+                EntityType::Document,
+                "sync-ready-missing-room",
+            ))
             .await
             .expect_err("ready SyncService doc with missing room must fail closed");
         assert!(matches!(err, OfficeRuntimeError::InvalidRoomState(_)));
 
         let err = runtime
-            .ensure_upgraded(
-                &view_receipt(EntityType::Document, "sync-pending-missing-room"),
-                &actor,
-            )
+            .ensure_upgraded(&view_receipt(
+                EntityType::Document,
+                "sync-pending-missing-room",
+            ))
             .await
             .expect_err("pending SyncService doc with missing room must return Pending");
         assert!(matches!(err, OfficeRuntimeError::LegacyArchivePending));
@@ -786,10 +799,7 @@ fn failed_document_content_state_fails_closed_with_or_without_room() {
         );
 
         let err = runtime
-            .ensure_upgraded(
-                &view_receipt(EntityType::Document, "failed-no-room"),
-                &actor,
-            )
+            .ensure_upgraded(&view_receipt(EntityType::Document, "failed-no-room"))
             .await
             .expect_err("failed doc without room must fail closed");
         assert!(matches!(
@@ -800,10 +810,7 @@ fn failed_document_content_state_fails_closed_with_or_without_room() {
         ));
 
         let err = runtime
-            .ensure_upgraded(
-                &view_receipt(EntityType::Document, "failed-with-room"),
-                &actor,
-            )
+            .ensure_upgraded(&view_receipt(EntityType::Document, "failed-with-room"))
             .await
             .expect_err("failed doc with room must fail closed without marking synced");
         assert!(matches!(
@@ -814,5 +821,300 @@ fn failed_document_content_state_fails_closed_with_or_without_room() {
         assert_eq!(repo.mark_synced_calls(), 0);
         assert_eq!(legacy.read_calls(), 0);
         assert_eq!(sync.init_calls(), 0);
+    });
+}
+
+#[test]
+fn supports_xlsm_public_link_open_unified_export_routing_and_document_scoped_assets() {
+    block_on(async {
+        let repo = FakeDocumentRepo::default();
+        let legacy = FakeLegacyArchiveStore::default();
+        let sync = FakeSyncRoom::default();
+        let assets = FakeAssetStore::default();
+        let runtime = OfficeDocumentRuntime::new(
+            repo.clone(),
+            legacy.clone(),
+            sync.clone(),
+            OfficeAssetOrchestrator::new(assets.clone()),
+        );
+
+        // Team-owned .xlsm document opened by an unauthenticated public-link viewer (no MacroUserIdStr).
+        repo.insert(OfficeDocumentRecord {
+            document_id: "doc-xlsm".to_owned(),
+            owner: Owner::Team(Uuid::new_v4()),
+            file_type: Some("xlsm".to_owned()),
+            content: DocumentContent::ready(DocumentContentLocation::ObjectStorage),
+        });
+        repo.insert(OfficeDocumentRecord {
+            document_id: "doc-other".to_owned(),
+            owner: Owner::Team(Uuid::new_v4()),
+            file_type: Some("xlsx".to_owned()),
+            content: DocumentContent::ready(DocumentContentLocation::ObjectStorage),
+        });
+        legacy.insert(
+            "doc-xlsm",
+            LegacyArchiveBytes::Ready(build_sheets_xlsx_with_media()),
+        );
+
+        let public_view = EntityAccessReceipt::<ViewAccessLevel>::try_new(
+            EntityAccessAuth::Unauthenticated,
+            Entity {
+                entity_id: "doc-xlsm".to_owned(),
+                entity_type: EntityType::Document,
+            },
+            EntityPermission::AccessLevel {
+                access_level: AccessLevel::View,
+            },
+        )
+        .expect("public link view receipt");
+
+        // Before upgrade, export_synced_office_file_if_unified reports NotSynced.
+        assert_eq!(
+            runtime
+                .export_synced_office_file_if_unified(&public_view)
+                .await
+                .expect("not synced"),
+            SyncedOfficeExport::NotSynced
+        );
+
+        let opened = runtime
+            .open_office_document(&public_view)
+            .await
+            .expect("public link upgrade succeeds");
+        assert_eq!(opened.format, OfficeFormat::Sheets);
+        assert_eq!(opened.extension, "xlsm");
+        assert_eq!(
+            opened.content_location,
+            DocumentContentLocation::SyncService
+        );
+
+        let SyncedOfficeExport::Exported(exported) = runtime
+            .export_synced_office_file_if_unified(&public_view)
+            .await
+            .expect("unified export")
+        else {
+            panic!("expected Exported");
+        };
+        assert_eq!(exported.extension, "xlsm");
+        assert_eq!(exported.content_type.as_str(), SHEETS_MACRO_CONTENT_TYPE);
+
+        // Legacy docxMeta room must report LegacySchema so GET /export falls back safely.
+        repo.insert(OfficeDocumentRecord {
+            document_id: "doc-legacy-room".to_owned(),
+            owner: Owner::User(test_actor()),
+            file_type: Some("docx".to_owned()),
+            content: DocumentContent::ready(DocumentContentLocation::SyncService),
+        });
+        let legacy_doc = LoroDoc::new();
+        legacy_doc
+            .get_map("docxMeta")
+            .insert("formatVersion", 2_i64)
+            .expect("insert");
+        legacy_doc.commit();
+        sync.seed_room(
+            "doc-legacy-room",
+            &legacy_doc.export(ExportMode::Snapshot).expect("snap"),
+        );
+        assert_eq!(
+            runtime
+                .export_synced_office_file_if_unified(&view_receipt(
+                    EntityType::Document,
+                    "doc-legacy-room"
+                ))
+                .await
+                .expect("legacy check"),
+            SyncedOfficeExport::LegacySchema
+        );
+
+        // Direct asset upload + download works for doc-xlsm and blocks cross-doc IDOR on doc-other.
+        let img = b"\x89PNG\r\n\x1a\ndirect-asset".to_vec();
+        let desc = runtime
+            .put_office_asset(
+                &edit_receipt(EntityType::Document, "doc-xlsm"),
+                "image/png",
+                img.clone(),
+            )
+            .await
+            .expect("put asset");
+        assert_eq!(desc.blob_ref, BlobRef::from_document_sha256(&desc.sha256));
+
+        let verified = runtime
+            .get_office_asset(&public_view, desc.sha256.as_str())
+            .await
+            .expect("public link viewer can read doc-xlsm asset");
+        assert_eq!(verified.bytes, img);
+        assert_eq!(verified.content_type.as_str(), "image/png");
+
+        assert!(matches!(
+            runtime
+                .get_office_asset(
+                    &view_receipt(EntityType::Document, "doc-other"),
+                    desc.sha256.as_str()
+                )
+                .await,
+            Err(OfficeRuntimeError::Asset(
+                office_assets_core::OfficeAssetError::NotFound(_)
+            ))
+        ));
+
+        assert!(matches!(
+            runtime.get_office_asset(&public_view, "not-a-sha256").await,
+            Err(OfficeRuntimeError::InvalidAsset(_))
+        ));
+        assert!(matches!(
+            runtime
+                .put_office_asset(
+                    &edit_receipt(EntityType::Document, "doc-xlsm"),
+                    "image/png",
+                    Vec::new()
+                )
+                .await,
+            Err(OfficeRuntimeError::InvalidAsset(_))
+        ));
+    });
+}
+
+#[test]
+fn legacy_docx_meta_and_pptx_meta_rooms_are_not_reconciled_to_sync_service() {
+    block_on(async {
+        let actor = test_actor();
+        let repo = FakeDocumentRepo::default();
+        repo.insert(OfficeDocumentRecord {
+            document_id: "legacy-docx".to_owned(),
+            owner: Owner::User(actor.clone()),
+            file_type: Some("docx".to_owned()),
+            content: DocumentContent::ready(DocumentContentLocation::ConvertedPdf),
+        });
+        repo.insert(OfficeDocumentRecord {
+            document_id: "legacy-pptx".to_owned(),
+            owner: Owner::User(actor.clone()),
+            file_type: Some("pptx".to_owned()),
+            content: DocumentContent::ready(DocumentContentLocation::ObjectStorage),
+        });
+
+        let sync = FakeSyncRoom::default();
+        let legacy_docx_doc = LoroDoc::new();
+        legacy_docx_doc
+            .get_map("docxMeta")
+            .insert("version", 1i64)
+            .expect("docxMeta");
+        sync.seed_room(
+            "legacy-docx",
+            &legacy_docx_doc.export(ExportMode::Snapshot).expect("snap"),
+        );
+
+        let legacy_pptx_doc = LoroDoc::new();
+        legacy_pptx_doc
+            .get_map("pptxMeta")
+            .insert("version", 1i64)
+            .expect("pptxMeta");
+        sync.seed_room(
+            "legacy-pptx",
+            &legacy_pptx_doc.export(ExportMode::Snapshot).expect("snap"),
+        );
+
+        let runtime = OfficeDocumentRuntime::new(
+            repo.clone(),
+            FakeLegacyArchiveStore::default(),
+            sync,
+            OfficeAssetOrchestrator::new(FakeAssetStore::default()),
+        );
+
+        assert!(matches!(
+            runtime
+                .open_office_document(&view_receipt(EntityType::Document, "legacy-docx"))
+                .await,
+            Err(OfficeRuntimeError::LegacyRoomSchema)
+        ));
+        assert!(matches!(
+            runtime
+                .project_office_document(&view_receipt(EntityType::Document, "legacy-pptx"))
+                .await,
+            Err(OfficeRuntimeError::LegacyRoomSchema)
+        ));
+
+        // Postgres metadata MUST NOT have been flipped to SyncService.
+        assert_eq!(repo.mark_synced_calls(), 0);
+        assert_eq!(
+            repo.content("legacy-docx"),
+            Some(DocumentContent::ready(
+                DocumentContentLocation::ConvertedPdf
+            ))
+        );
+        assert_eq!(
+            repo.content("legacy-pptx"),
+            Some(DocumentContent::ready(
+                DocumentContentLocation::ObjectStorage
+            ))
+        );
+    });
+}
+
+#[test]
+fn client_induced_engine_edit_errors_classify_as_not_found_or_invalid_request() {
+    block_on(async {
+        let actor = test_actor();
+        let token = test_token();
+        let repo = FakeDocumentRepo::default();
+        let legacy = FakeLegacyArchiveStore::default();
+        let sync = FakeSyncRoom::default();
+        let runtime = OfficeDocumentRuntime::new(
+            repo.clone(),
+            legacy.clone(),
+            sync.clone(),
+            OfficeAssetOrchestrator::new(FakeAssetStore::default()),
+        );
+
+        repo.insert(OfficeDocumentRecord {
+            document_id: "err-xlsm".to_owned(),
+            owner: Owner::User(actor),
+            file_type: Some("xlsm".to_owned()),
+            content: DocumentContent::ready(DocumentContentLocation::ObjectStorage),
+        });
+        legacy.insert(
+            "err-xlsm",
+            LegacyArchiveBytes::Ready(build_sheets_xlsx_with_media()),
+        );
+
+        let projected = runtime
+            .project_office_document(&view_receipt(EntityType::Document, "err-xlsm"))
+            .await
+            .expect("project xlsm");
+        assert_eq!(projected.extension, "xlsm");
+        let sheet_id = match projected.projection {
+            OfficeProjection::Sheets(wb) => wb.sheets[0].sheet_id.clone(),
+            other => panic!("expected sheets projection, got {other:?}"),
+        };
+
+        // Missing target sheet -> NotFound (404).
+        let err = runtime
+            .apply_office_edit(
+                &edit_receipt(EntityType::Document, "err-xlsm"),
+                &token,
+                &OfficeEditOp::Sheets(SheetEditOp::SetCell {
+                    sheet_id: sheets_core::SheetId::parse("nonexistent-sheet").expect("id"),
+                    cell: CellRef::parse("A1").expect("cell"),
+                    value: CellValue::Text("x".to_owned()),
+                }),
+                &[],
+            )
+            .await
+            .expect_err("missing sheet must be NotFound");
+        assert!(matches!(err, OfficeRuntimeError::NotFound), "got {err:?}");
+
+        // Deleting the last remaining sheet -> InvalidRequest (400).
+        let err = runtime
+            .apply_office_edit(
+                &edit_receipt(EntityType::Document, "err-xlsm"),
+                &token,
+                &OfficeEditOp::Sheets(SheetEditOp::DeleteSheet { sheet_id }),
+                &[],
+            )
+            .await
+            .expect_err("deleting last sheet must be InvalidRequest");
+        assert!(
+            matches!(err, OfficeRuntimeError::InvalidRequest(_)),
+            "got {err:?}"
+        );
     });
 }

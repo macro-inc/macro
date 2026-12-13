@@ -4,7 +4,7 @@ use office_assets_core::{
 use office_conformance::{check_package_invariants, diff_packages};
 use opc_core::{
     AssetError, AssetStore, BlobRef, ContentType, OfficeEngine, OpcPackage, PartPath, RelSource,
-    RelType, Relationships,
+    RelType, Relationships, Sha256Hex,
 };
 use slides_core::{PRESENTATION_CONTENT_TYPE, SLIDE_CONTENT_TYPE, SLIDE_REL_TYPE, SlidesEngine};
 use word_core::{
@@ -13,7 +13,7 @@ use word_core::{
 };
 
 use super::{BlockingBridgeError, run_engine_blocking};
-use crate::test_support::{FakeStaticFileServer, test_owner};
+use crate::test_support::{FakeS3Server, test_scope};
 
 const IMAGE_REL: &str = "http://schemas.openxmlformats.org/officeDocument/2006/relationships/image";
 
@@ -110,21 +110,15 @@ fn build_word_docx_with_media() -> Vec<u8> {
     let doc_xml = concat!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
         r#"<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" "#,
-        r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" "#,
-        r#"xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" "#,
-        r#"xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing">"#,
+        r#"xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">"#,
         r#"<w:body>"#,
         r#"<w:p><w:r><w:t>Hello Word</w:t></w:r></w:p>"#,
-        r#"<w:p><w:r><w:drawing><wp:inline><wp:docPr id="1" name="Diagram" descr="Chart"/>"#,
-        r#"<a:blip r:embed="rId2"/></wp:inline></w:drawing></w:r></w:p>"#,
+        r#"<w:sectPr/>"#,
         r#"</w:body></w:document>"#
     );
-
     let styles_xml = concat!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
-        r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">"#,
-        r#"<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/></w:style>"#,
-        r#"</w:styles>"#
+        r#"<w:styles xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"/>"#
     );
 
     pkg.write_part(
@@ -139,12 +133,10 @@ fn build_word_docx_with_media() -> Vec<u8> {
         Some(ContentType::parse(STYLES_CONTENT_TYPE).expect("valid")),
     )
     .expect("styles");
-    pkg.write_part(
-        image_path.clone(),
-        vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4],
-        None,
-    )
-    .expect("image");
+
+    let png_bytes = vec![0x89, b'P', b'N', b'G', 0x0d, 0x0a, 0x1a, 0x0a, 1, 2, 3, 4];
+    pkg.write_part(image_path.clone(), png_bytes, None)
+        .expect("img");
 
     let mut pkg_rels = Relationships::empty(RelSource::Package);
     pkg_rels.add_internal(RelType::office_document(), &doc_path, None);
@@ -168,16 +160,17 @@ fn build_word_docx_with_media() -> Vec<u8> {
 
 #[tokio::test]
 async fn bridge_enforces_readonly_dedup_hash_not_found_and_oversize() {
-    let server = FakeStaticFileServer::start().await;
+    let server = FakeS3Server::start().await;
     let store = server.store();
-    let owner = test_owner();
+    let scope = test_scope();
     let png_ct = ContentType::parse("image/png").expect("valid");
     let bytes = b"\x89PNG\r\n\x1a\nbridge-payload".to_vec();
 
     // Read-only export mode must fail closed on put_asset.
     let err = run_engine_blocking(
         store.clone(),
-        None,
+        scope.clone(),
+        false,
         StagedAssetStore::default(),
         move |assets| assets.put_asset(&bytes, &png_ct),
     )
@@ -187,14 +180,15 @@ async fn bridge_enforces_readonly_dedup_hash_not_found_and_oversize() {
         err,
         BlockingBridgeError::Engine(AssetError::Storage(_))
     ));
-    assert_eq!(server.upload_calls(), 0);
+    assert_eq!(server.put_calls(), 0);
 
     // Read-write bridge uploads on miss and deduplicates identical content on repeat put.
     let png_ct = ContentType::parse("image/png").expect("valid");
     let bytes = b"\x89PNG\r\n\x1a\nbridge-payload".to_vec();
     let (d1, d2) = run_engine_blocking(
         store.clone(),
-        Some(owner.clone()),
+        scope.clone(),
+        true,
         StagedAssetStore::default(),
         move |assets| -> Result<_, AssetError> {
             let first = assets.put_asset(&bytes, &png_ct)?;
@@ -206,7 +200,7 @@ async fn bridge_enforces_readonly_dedup_hash_not_found_and_oversize() {
     .expect("put dedup");
     assert_eq!(d1, d2);
     assert_eq!(
-        server.upload_calls(),
+        server.put_calls(),
         1,
         "bridge must deduplicate identical content"
     );
@@ -215,7 +209,8 @@ async fn bridge_enforces_readonly_dedup_hash_not_found_and_oversize() {
     let desc = d1.clone();
     let fetched = run_engine_blocking(
         store.clone(),
-        None,
+        scope.clone(),
+        false,
         StagedAssetStore::default(),
         move |assets| -> Result<_, AssetError> {
             let first = assets.get_asset(&desc.blob_ref, &desc.sha256)?;
@@ -228,19 +223,20 @@ async fn bridge_enforces_readonly_dedup_hash_not_found_and_oversize() {
     .expect("read fallback + cache hit");
     assert_eq!(fetched, b"\x89PNG\r\n\x1a\nbridge-payload");
     assert_eq!(
-        server.download_calls(),
+        server.get_calls(),
         1,
         "second get_asset must hit memory cache"
     );
 
     // Missing ref -> NotFound.
-    let missing = BlobRef::from_id("no-such-blob").expect("valid");
-    let expected_sha = d1.sha256.clone();
+    let missing_sha = Sha256Hex::digest(b"no-such-blob");
+    let missing = BlobRef::from_document_sha256(&missing_sha);
     let err = run_engine_blocking(
         store.clone(),
-        None,
+        scope.clone(),
+        false,
         StagedAssetStore::default(),
-        move |assets| assets.get_asset(&missing, &expected_sha),
+        move |assets| assets.get_asset(&missing, &missing_sha),
     )
     .await
     .expect_err("missing ref must fail");
@@ -255,7 +251,8 @@ async fn bridge_enforces_readonly_dedup_hash_not_found_and_oversize() {
     let big_sha = d1.sha256.clone();
     let err = run_engine_blocking(
         store.clone(),
-        None,
+        scope.clone(),
+        false,
         StagedAssetStore::new(tight_policy),
         move |assets| assets.get_asset(&big_ref, &big_sha),
     )
@@ -268,14 +265,19 @@ async fn bridge_enforces_readonly_dedup_hash_not_found_and_oversize() {
 
     // Tampered payload on server -> HashMismatch.
     server.tamper(
-        d1.blob_ref.id(),
+        scope.as_str(),
+        d1.sha256.as_str(),
         b"\x89PNG\r\n\x1a\ntampered-bytes".to_vec(),
     );
     let tampered_ref = d1.blob_ref.clone();
     let expected_sha = d1.sha256.clone();
-    let err = run_engine_blocking(store, None, StagedAssetStore::default(), move |assets| {
-        assets.get_asset(&tampered_ref, &expected_sha)
-    })
+    let err = run_engine_blocking(
+        store,
+        scope,
+        false,
+        StagedAssetStore::default(),
+        move |assets| assets.get_asset(&tampered_ref, &expected_sha),
+    )
     .await
     .expect_err("tampered payload must fail SHA-256 verification");
     assert!(matches!(
@@ -285,20 +287,20 @@ async fn bridge_enforces_readonly_dedup_hash_not_found_and_oversize() {
 }
 
 #[tokio::test]
-async fn end_to_end_slides_engine_roundtrip_over_static_file_service() {
-    let server = FakeStaticFileServer::start().await;
+async fn end_to_end_slides_engine_roundtrip_over_private_s3() {
+    let server = FakeS3Server::start().await;
     let store = server.store();
     let orchestrator = OfficeAssetOrchestrator::new(store.clone());
-    let owner = test_owner();
+    let scope = test_scope();
     let input_pptx = build_slides_pptx_with_media();
 
-    // 1. Pre-stage package binaries asynchronously into fake SFS (deduping duplicate media).
+    // 1. Pre-stage package binaries asynchronously into private S3 (deduping duplicate media).
     let staged_for_import = orchestrator
-        .stage_package_binaries(&owner, &input_pptx)
+        .stage_package_binaries(&scope, &input_pptx)
         .await
         .expect("stage pptx binaries");
     assert_eq!(
-        server.upload_calls(),
+        server.put_calls(),
         1,
         "two identical PNG parts must upload only once"
     );
@@ -307,7 +309,8 @@ async fn end_to_end_slides_engine_roundtrip_over_static_file_service() {
     let import_bytes = input_pptx.clone();
     let doc = run_engine_blocking(
         store.clone(),
-        Some(owner),
+        scope.clone(),
+        true,
         staged_for_import,
         move |assets| SlidesEngine::new().import(&import_bytes, assets),
     )
@@ -315,42 +318,36 @@ async fn end_to_end_slides_engine_roundtrip_over_static_file_service() {
     .expect("slides import");
 
     assert_eq!(
-        server.upload_calls(),
+        server.put_calls(),
         1,
         "import should hit pre-staged descriptors without extra uploads"
     );
 
-    // Verify real sfs:<id> descriptors are recorded in Loro's opcAssets map.
+    // Verify deterministic doc:<sha256> descriptors are recorded in Loro's opcAssets map.
     let descriptors = collect_loro_asset_descriptors(&doc).expect("opcAssets");
     assert_eq!(descriptors.len(), 2);
     assert_eq!(descriptors[0].1.blob_ref, descriptors[1].1.blob_ref);
-    assert!(
-        descriptors[0]
-            .1
-            .blob_ref
-            .as_str()
-            .starts_with("sfs:sfs-blob-")
+    assert_eq!(
+        descriptors[0].1.blob_ref,
+        BlobRef::from_document_sha256(&descriptors[0].1.sha256)
     );
 
     // 3. Prefetch for export and run SlidesEngine::export in read-only mode.
     let staged_for_export = orchestrator
-        .prefetch_for_export(&doc)
+        .prefetch_for_export(&scope, &doc)
         .await
         .expect("prefetch slides export");
-    assert_eq!(
-        server.download_calls(),
-        1,
-        "shared BlobRef fetched only once"
-    );
+    assert_eq!(server.get_calls(), 1, "shared BlobRef fetched only once");
 
-    let exported_pptx = run_engine_blocking(store, None, staged_for_export, move |assets| {
-        SlidesEngine::new().export(&doc, assets)
-    })
-    .await
-    .expect("slides export");
+    let exported_pptx =
+        run_engine_blocking(store, scope, false, staged_for_export, move |assets| {
+            SlidesEngine::new().export(&doc, assets)
+        })
+        .await
+        .expect("slides export");
 
     assert_eq!(
-        server.download_calls(),
+        server.get_calls(),
         1,
         "export served completely from prefetched cache"
     );
@@ -365,24 +362,25 @@ async fn end_to_end_slides_engine_roundtrip_over_static_file_service() {
 }
 
 #[tokio::test]
-async fn end_to_end_word_engine_roundtrip_and_edit_fallback_over_static_file_service() {
-    let server = FakeStaticFileServer::start().await;
+async fn end_to_end_word_engine_roundtrip_and_edit_fallback_over_private_s3() {
+    let server = FakeS3Server::start().await;
     let store = server.store();
     let orchestrator = OfficeAssetOrchestrator::new(store.clone());
-    let owner = test_owner();
+    let scope = test_scope();
     let input_docx = build_word_docx_with_media();
 
     // 1. Pre-stage + import WordEngine.
     let staged_for_import = orchestrator
-        .stage_package_binaries(&owner, &input_docx)
+        .stage_package_binaries(&scope, &input_docx)
         .await
         .expect("stage docx binaries");
-    assert_eq!(server.upload_calls(), 1);
+    assert_eq!(server.put_calls(), 1);
 
     let import_bytes = input_docx.clone();
     let doc = run_engine_blocking(
         store.clone(),
-        Some(owner.clone()),
+        scope.clone(),
+        true,
         staged_for_import,
         move |assets| WordEngine::new().import(&import_bytes, assets),
     )
@@ -392,29 +390,29 @@ async fn end_to_end_word_engine_roundtrip_and_edit_fallback_over_static_file_ser
     let descriptors = collect_loro_asset_descriptors(&doc).expect("opcAssets");
     assert_eq!(descriptors.len(), 1);
     assert_eq!(descriptors[0].0.as_str(), "/word/media/image1.png");
-    assert!(
-        descriptors[0]
-            .1
-            .blob_ref
-            .as_str()
-            .starts_with("sfs:sfs-blob-")
+    assert_eq!(
+        descriptors[0].1.blob_ref,
+        BlobRef::from_document_sha256(&descriptors[0].1.sha256)
     );
 
     // 2. Prefetch + export byte-identical no-op round-trip.
     let staged_for_export = orchestrator
-        .prefetch_for_export(&doc)
+        .prefetch_for_export(&scope, &doc)
         .await
         .expect("prefetch word export");
     let snapshot = doc.export(loro::ExportMode::Snapshot).expect("snapshot");
     let export_doc = loro::LoroDoc::new();
     export_doc.import(&snapshot).expect("reimport snapshot");
 
-    let exported_docx =
-        run_engine_blocking(store.clone(), None, staged_for_export, move |assets| {
-            WordEngine::new().export(&export_doc, assets)
-        })
-        .await
-        .expect("word export");
+    let exported_docx = run_engine_blocking(
+        store.clone(),
+        scope.clone(),
+        false,
+        staged_for_export,
+        move |assets| WordEngine::new().export(&export_doc, assets),
+    )
+    .await
+    .expect("word export");
 
     let before_pkg = check_package_invariants(&input_docx, "word_input").expect("input docx");
     let after_pkg = check_package_invariants(&exported_docx, "word_export").expect("exported docx");
@@ -430,7 +428,8 @@ async fn end_to_end_word_engine_roundtrip_and_edit_fallback_over_static_file_ser
     let replacement_copy = replacement_png.clone();
     let edited_doc = run_engine_blocking(
         store.clone(),
-        Some(owner),
+        scope.clone(),
+        true,
         StagedAssetStore::default(),
         move |assets| -> Result<_, word_core::WordError> {
             let op = WordEditOp::ReplaceMediaAsset {
@@ -446,17 +445,20 @@ async fn end_to_end_word_engine_roundtrip_and_edit_fallback_over_static_file_ser
     .expect("word replace asset edit");
 
     assert_eq!(
-        server.upload_calls(),
+        server.put_calls(),
         2,
         "replace edit uploaded new binary via bridge fallback"
     );
 
-    let edited_docx =
-        run_engine_blocking(store, None, StagedAssetStore::default(), move |assets| {
-            WordEngine::new().export(&edited_doc, assets)
-        })
-        .await
-        .expect("export edited docx via un-prefetched read fallback");
+    let edited_docx = run_engine_blocking(
+        store,
+        scope,
+        false,
+        StagedAssetStore::default(),
+        move |assets| WordEngine::new().export(&edited_doc, assets),
+    )
+    .await
+    .expect("export edited docx via un-prefetched read fallback");
 
     let opened = check_package_invariants(&edited_docx, "word_edited_export").expect("edited docx");
     let actual_img = opened

@@ -77,11 +77,11 @@ and [`.agents/rules/rust/architecture.md`](../../rules/rust/architecture.md):
   transport adapters for HTTP handlers, AI tools, MCP tools, and background
   workers. Extract auth / mint `EntityAccessReceipt<T>`, parse DTOs, call
   domain services, and map errors. No SQLx, S3, or authorization branching.
-- **`outbound/`** (`word_outbound`, `slides_outbound`, `sheets_outbound`):
-  concrete I/O adapters implementing `AssetStore` over `static_file_service`
-  ([`crates/documents/static_file`](../../../crates/documents/static_file/AGENTS.md),
-  `crates/clients/services/static_file_service_client`) and room reads/writes
-  over `sync_service`
+- **`outbound/`** (`word_outbound`, `slides_outbound`, `sheets_outbound`, `office_assets_outbound`, `office_runtime_outbound`):
+  concrete I/O adapters implementing `AssetStore` over private document-scoped S3
+  storage (`office-assets/{document_id}/{sha256}` in `document_storage_bucket`,
+  [`crates/office/office_assets`](../../../crates/office/office_assets/AGENTS.md))
+  and room reads/writes over `sync_service`
   ([`crates/clients/services/sync_service_client`](../../../crates/clients/services/sync_service_client/AGENTS.md)).
 
 ### Word and Markdown unification
@@ -94,18 +94,26 @@ sharing rich-text editing behavior with Markdown.
 
 ## Embedded media and binary parts policy
 
-- **Store via `static_file_service` behind `AssetStore`**: pasted, uploaded, or
-  imported images, audio, video, and embedded fonts are stored through
-  `static_file_service` (`services/static_file_service`) via the `AssetStore`
-  port. The Loro document stores only `BlobRef` + `Sha256Hex`.
+- **Store in private document-scoped S3 behind `AssetStore`**: pasted, uploaded,
+  or imported images, audio, video, and embedded fonts are stored under
+  `office-assets/{document_id}/{sha256}` in the private `document_storage_bucket`
+  via [`office_assets`](../../../crates/office/office_assets/AGENTS.md) and served
+  to browsers exclusively through authenticated document-scoped routes
+  (`GET /documents/{document_id}/office/assets/{blob_id}` with `EntityAccessReceipt<ViewAccessLevel>`,
+  strict inline raster/audio/video allowlist, `application/octet-stream` + `attachment`
+  for SVG/HTML/other types, `Cache-Control: private, no-store`, `nosniff`, and
+  `CSP: default-src 'none'; sandbox`). Never store confidential Office media in
+  the public `static_file_service` bucket. The Loro document stores only
+  deterministic `BlobRef` (`doc:<sha256>`) + `Sha256Hex`.
 - **Never create hidden `Document` rows** for embedded media or binary parts.
 - **Never inline binaries into Loro** (no base64 strings, data URLs, or
   `LoroValue::Binary` payloads in CRDT containers).
 - **Drive picks stay `Document` references**: only files a user explicitly picks
   from Drive remain `Document` entity references with Drive identity and
   `EntityAccessReceipt` sharing.
-- **Verify on read/export**: `AssetStore` implementations verify `Sha256Hex` on
-  fetched bytes before writing binary parts into an exported Office archive.
+- **Verify on read/export**: `AssetStore` implementations enforce bounded
+  streaming reads and verify `Sha256Hex` on fetched bytes before writing binary
+  parts into an exported Office archive or HTTP response.
 
 ## Backwards compatibility
 
@@ -174,9 +182,11 @@ Before merging any Office engine or Office UI change, verify:
 
 1. Layer boundaries hold: no format logic in Layer 1, no I/O or format-specific
    models in `opc_core`, no I/O in `crates/office/<format>/core/`.
-2. Embedded media/binaries go through `AssetStore` → `static_file_service` with
-   `Sha256Hex` verification — never hidden `Document` rows and never inline in
-   Loro. Only explicit Drive picks remain `Document` references.
+2. Embedded media/binaries go through `AssetStore` → private document-scoped S3
+   (`office-assets/{document_id}/{sha256}`) with bounded reads and `Sha256Hex`
+   verification — never public `static_file_service`, never hidden `Document`
+   rows, and never inline in Loro. Only explicit Drive picks remain `Document`
+   references.
 3. The format engine passes all `crates/office/conformance` gates with
    `FakeAssetStore` (no-op byte identity, surgical edit, OPC invariants,
    `proptest` convergence, scorecard hooks).

@@ -21234,6 +21234,468 @@
         }
       }
     },
+    "/documents/{document_id}/office/assets": {
+      "post": {
+        "tags": ["document"],
+        "summary": "Uploads a binary asset scoped privately to an Office document under\n`office-assets/{document_id}/{sha256}` and returns its deterministic `doc:<sha256>`\nreference and digest metadata.",
+        "operationId": "upload_office_asset",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "description": "Raw binary asset bytes (up to 50 MiB)",
+          "content": {
+            "application/octet-stream": {
+              "schema": {
+                "type": "string",
+                "format": "binary"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UploadOfficeAssetResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty payload, invalid Content-Type, or unsupported document file type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document edit access denied"
+          },
+          "404": {
+            "description": "Document not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Asset exceeds maximum allowed size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/office/assets/{blob_id}": {
+      "get": {
+        "tags": ["document"],
+        "summary": "Fetches a private document-scoped Office binary asset by its 64-character lowercase hex\nSHA-256 digest, enforcing document view access and strict XSS-hardened response headers.",
+        "operationId": "get_office_asset",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "blob_id",
+            "in": "path",
+            "description": "64-character lowercase hex SHA-256 asset digest",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Verified document-scoped Office asset bytes",
+            "content": {
+              "application/octet-stream": {
+                "schema": {
+                  "type": "string",
+                  "format": "binary"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid blob_id or unsupported document file type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document view access denied"
+          },
+          "404": {
+            "description": "Document or asset not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Asset exceeds maximum allowed size",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/office/edits": {
+      "post": {
+        "tags": ["document"],
+        "summary": "Applies an atomic CRDT edit operation to a live Office document with bounded optimistic\nconcurrency retries and pre-staged binary media uploads.",
+        "operationId": "apply_office_edit",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApplyOfficeEditRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApplyOfficeEditResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid edit operation or unsupported file type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document edit access denied"
+          },
+          "404": {
+            "description": "Document or legacy archive not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Concurrent edit conflict or pending upgrade; retry shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Room state or media upload exceeds size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Legacy archive permanently failed preparation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/office/open": {
+      "post": {
+        "tags": ["document"],
+        "summary": "Opens an Office document (`.docx`, `.pptx`, `.xlsx`, `.xlsm`), lazily upgrading legacy v0\nS3 archives into a live Loro room while preserving the immutable v0 archive untouched.",
+        "operationId": "open_office_document",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OpenOfficeDocumentResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Document is not a supported Office file type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document view access denied"
+          },
+          "404": {
+            "description": "Document or legacy archive not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Legacy archive is still pending or runtime is busy; retry shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Legacy archive permanently failed preparation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/documents/{document_id}/office/projection": {
+      "get": {
+        "tags": ["document"],
+        "summary": "Returns the deterministic structured projection of a live Office document.",
+        "operationId": "get_office_projection",
+        "parameters": [
+          {
+            "name": "document_id",
+            "in": "path",
+            "description": "Document ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OfficeProjectionResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Document is not a supported Office file type",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Document view access denied"
+          },
+          "404": {
+            "description": "Document or legacy archive not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Legacy archive pending or runtime busy; retry shortly",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Room state exceeds size limit",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Legacy archive permanently failed preparation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents/{document_id}/permanent": {
       "delete": {
         "tags": ["document"],
@@ -41922,6 +42384,55 @@
               "$ref": "#/components/schemas/OpResult"
             },
             "description": "One result per op, in order."
+          }
+        }
+      },
+      "ApplyOfficeEditRequest": {
+        "type": "object",
+        "description": "Request body for `POST /documents/{document_id}/office/edits`.",
+        "required": ["operation"],
+        "properties": {
+          "mediaUploads": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OfficeEditMediaUpload"
+            },
+            "description": "Optional binary assets to pre-stage under the document before entering the CAS retry loop."
+          },
+          "operation": {
+            "type": "object",
+            "description": "Tagged [`OfficeEditOp`] JSON object (`{\"format\":\"word\"|\"slides\"|\"sheets\",\"op\":{...}}`)."
+          }
+        }
+      },
+      "ApplyOfficeEditResponse": {
+        "type": "object",
+        "description": "Response body for `POST /documents/{document_id}/office/edits`.",
+        "required": [
+          "format",
+          "touchedParts",
+          "versionSummary",
+          "revisionBase64"
+        ],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/OfficeDocumentFormatDto",
+            "description": "Office document format."
+          },
+          "revisionBase64": {
+            "type": "string",
+            "description": "Base64-encoded Loro version vector returned by `sync_service`."
+          },
+          "touchedParts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "OPC part paths touched by the edit operation."
+          },
+          "versionSummary": {
+            "type": "string",
+            "description": "Engine version summary after the edit."
           }
         }
       },
@@ -69272,6 +69783,50 @@
           "lessThanOrEqual"
         ]
       },
+      "OfficeDocumentFormatDto": {
+        "type": "string",
+        "description": "Wire format identifier for Office documents, preserving `.xlsm` alongside `.xlsx`.",
+        "enum": ["docx", "pptx", "xlsx", "xlsm"]
+      },
+      "OfficeEditMediaUpload": {
+        "type": "object",
+        "description": "Optional pre-staged binary media payload sent alongside an Office edit operation.",
+        "required": ["contentType", "dataBase64"],
+        "properties": {
+          "contentType": {
+            "type": "string",
+            "description": "Validated MIME content type for the binary payload."
+          },
+          "dataBase64": {
+            "type": "string",
+            "description": "Base64-encoded raw binary bytes."
+          },
+          "partPath": {
+            "type": ["string", "null"],
+            "description": "Optional OPC part path hint (for example `/word/media/image1.png`)."
+          }
+        }
+      },
+      "OfficeOpenOutcomeDto": {
+        "type": "string",
+        "description": "Wire outcome enum returned by `POST /documents/{document_id}/office/open`.",
+        "enum": ["already_synced", "metadata_reconciled", "upgraded"]
+      },
+      "OfficeProjectionResponse": {
+        "type": "object",
+        "description": "Response body for `GET /documents/{document_id}/office/projection`.",
+        "required": ["format", "projection"],
+        "properties": {
+          "format": {
+            "$ref": "#/components/schemas/OfficeDocumentFormatDto",
+            "description": "Format engine that produced `projection`."
+          },
+          "projection": {
+            "type": "object",
+            "description": "Structured format projection (`WordProjection`, `DeckProjection`, or `WorkbookProjection`)."
+          }
+        }
+      },
       "OnOtherCall": {
         "type": "string",
         "description": "Policy for another active call.",
@@ -69466,6 +70021,30 @@
           }
         ],
         "description": "What one op did, in the order the ops were sent, grouped as the ops are:\na result's `kind` is its op's, naming the same resource, and its\n`change` says what happened to it."
+      },
+      "OpenOfficeDocumentResponse": {
+        "type": "object",
+        "description": "Response body for `POST /documents/{document_id}/office/open`.",
+        "required": ["outcome", "format", "contentLocation"],
+        "properties": {
+          "contentLocation": {
+            "$ref": "#/components/schemas/DocumentContentLocation",
+            "description": "Canonical content location after open (`sync_service`)."
+          },
+          "format": {
+            "$ref": "#/components/schemas/OfficeDocumentFormatDto",
+            "description": "Office document format (preserving `xlsm` for macro-enabled workbooks)."
+          },
+          "outcome": {
+            "$ref": "#/components/schemas/OfficeOpenOutcomeDto",
+            "description": "Upgrade outcome for this open call."
+          },
+          "stagedAssets": {
+            "type": ["integer", "null"],
+            "description": "Number of unique binary asset blobs staged during an `upgraded` transition.",
+            "minimum": 0
+          }
+        }
       },
       "Operator": {
         "type": "string",
@@ -86985,6 +87564,31 @@
           }
         ],
         "description": "Identity in a job's persisted manifest. No user-supplied object keys."
+      },
+      "UploadOfficeAssetResponse": {
+        "type": "object",
+        "description": "Response body for `POST /documents/{document_id}/office/assets`.",
+        "required": ["blobRef", "sha256", "contentType", "byteLen"],
+        "properties": {
+          "blobRef": {
+            "type": "string",
+            "description": "Deterministic content-addressed blob reference (`doc:<sha256>`)."
+          },
+          "byteLen": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Exact payload length in bytes.",
+            "minimum": 0
+          },
+          "contentType": {
+            "type": "string",
+            "description": "Stored validated MIME content type."
+          },
+          "sha256": {
+            "type": "string",
+            "description": "Verified 64-character lowercase hexadecimal SHA-256 digest."
+          }
+        }
       },
       "UpsertUserDocumentViewLocationRequest": {
         "type": "object",

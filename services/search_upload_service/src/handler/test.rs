@@ -20,7 +20,12 @@ fn a_kept_word_original_is_not_content() {
 #[test]
 fn intermediates_are_not_content() {
     assert!(!is_content_upload(&key(&format!("{PREFIX}/upgraded.docx"))));
+    for ext in ["docx", "pptx", "xlsx", "xlsm"] {
+        assert!(!is_content_upload(&key(&format!(
+            "temp_files/01a0914f-1fde-7873-80ba-6eef315d3b50-office-deadbeef.{ext}"
+        ))));
+    }
     assert!(!is_content_upload(&key(
-        "temp_files/01a0914f-1fde-7873-80ba-6eef315d3b50.docx"
+        "office-assets/01a0914f-1fde-7873-80ba-6eef315d3b50/0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
     )));
 }
