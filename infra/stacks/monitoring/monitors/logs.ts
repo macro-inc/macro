@@ -76,18 +76,24 @@ ${notify({ pages: false, environment: 'dev' })}`,
 });
 
 // https://us5.datadoghq.com/monitors/1062128
-// The steady baseline is 300-450 error lines per 5 minutes since the
-// expired-JWT exclusion, so 800 is roughly double a normal window. No warning
-// threshold: one would notify all day.
+// A 15-minute window, because DSS's background workers fail in waves: during
+// the December OpenBao outage every vault-setup retry landed in one 5-minute
+// window and almost none in the next, so a 5-minute window fired and resolved
+// every 10 minutes (~640 notifications in 5 days). 15 minutes always contains
+// a wave, so an ongoing failure stays in alert. The normal baseline is about 50
+// lines per 15 minutes (p99 about 3,000 from short database-pool spikes). It
+// recovers only below 600, so a window hovering near 1,500 can't flap. No
+// warning threshold: one would notify all day.
 adopted('dss-errors-prod', {
   name: '[PROD] Increased number of errors for DSS',
   type: 'log alert',
-  query: `logs("service:cloud-storage-service env:prod status:error ${DSS_EXPIRED_JWT_EXCLUSION}").index("*").rollup("count").last("5m") > 800`,
-  message: `Prod cloud-storage-service logged {{value}} errors in 5 minutes, not counting expired-JWT rejections.
+  query: `logs("service:cloud-storage-service env:prod status:error ${DSS_EXPIRED_JWT_EXCLUSION}").index("*").rollup("count").last("15m") > 1500`,
+  message: `Prod cloud-storage-service logged {{value}} errors in 15 minutes, not counting expired-JWT rejections.
 
 ${notify({ pages: false })}`,
   monitorThresholds: {
-    critical: '800',
+    critical: '1500',
+    criticalRecovery: '600',
   },
   onMissingData: 'default',
   notifyAudit: true,

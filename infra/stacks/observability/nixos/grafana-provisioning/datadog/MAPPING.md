@@ -662,9 +662,9 @@ Comparison: Replay on dev's logs, 2026-11-23 08:00 to 11-30 06:00 UTC: 29 of Dat
 
 Comparison: None yet: prod's cloud-storage-service logs aren't in Loki. Datadog triggered 53 times in its last 15 days (2026-11-15 to 11-30).
 
-- Rules: `dd-569e5bef48ad-crit` (critical, > 800)
-- `errors`: instant query. Loki: `sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | detected_level="error" | error!~"(?s).*(JwtExpired|jwt.is.expired|jwt.expired).*" [5m]))`
-- Value: `$errors`.
+- Rules: `dd-569e5bef48ad-crit` (critical, > 1500)
+- `errors`: instant query. Loki: `sum(count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | detected_level="error" | error!~"(?s).*(JwtExpired|jwt.is.expired|jwt.expired).*" [15m]))`
+- Value: `$errors`; once firing, a rule resolves only when the value is no longer > 600, Datadog's recovery threshold.
 - Translation: Datadog's log query in Loki. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
 
 ### `error-logs-overall`

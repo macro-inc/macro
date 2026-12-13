@@ -4,8 +4,8 @@ let
   # Datadog's `-@error:(*JwtExpired* OR *jwt?is?expired* OR *jwt?expired*)`:
   # case-sensitive substrings, `?` any one character.
   dssErrors =
-    environment:
-    q.loki ''sum(count_over_time({service_name="cloud-storage-service", deployment_environment="${environment}"} | detected_level="error" | error!~"(?s).*(JwtExpired|jwt.is.expired|jwt.expired).*" [5m]))'';
+    environment: range:
+    q.loki ''sum(count_over_time({service_name="cloud-storage-service", deployment_environment="${environment}"} | detected_level="error" | error!~"(?s).*(JwtExpired|jwt.is.expired|jwt.expired).*" [${range}]))'';
   # The channel invite monitors read a log notification-service no longer
   # writes.
   invites = "notification-service no longer logs `processing message` with a `notification_event_type` or `sender_id` field: nothing in the code writes that line, and Datadog has none in its last 15 days, so Datadog's monitor counts nothing and stays OK. A Grafana rule would read nothing too. Counting invites per sender needs the code that sends them to log or count them with the sender, and a rule on that.";
@@ -40,7 +40,7 @@ in
       inputs = [
         {
           id = "errors";
-          query = dssErrors "dev";
+          query = dssErrors "dev" "5m";
         }
       ];
       window = 300;
@@ -61,12 +61,13 @@ in
       inputs = [
         {
           id = "errors";
-          query = dssErrors "prod";
+          query = dssErrors "prod" "15m";
         }
       ];
-      window = 300;
+      window = 900;
       comparator = ">";
-      critical = 800;
+      critical = 1500;
+      resolve.critical = 600;
       translation = "Datadog's log query in Loki. Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.";
       comparison = "None yet: prod's cloud-storage-service logs aren't in Loki. Datadog triggered 53 times in its last 15 days (2026-11-15 to 11-30).";
     }
