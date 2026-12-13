@@ -319,25 +319,25 @@ Rule group `Datadog harness-presence` (every 1m).
 
 ### `harness-presence-disagreement-prod`
 
-[PROD] Harness presence: {{harness.name}} online but reported offline · Datadog not deployed · notifies in Datadog
+[PROD] Harness presence: machines online but reported offline · Datadog not deployed · notifies in Datadog
 
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
-- Rules: `dd-0a4461b7c256-crit` (critical, > 5)
-- `events`: instant query. Loki: `sum by (harness) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | telemetry_event="harness_presence_disagreement" [15m]))`
+- Rules: `dd-0a4461b7c256-crit` (critical, > 0)
+- `events`: instant query. Loki: `count(sum by (harness) (count_over_time({service_name="cloud-storage-service", deployment_environment="prod"} | telemetry_event="harness_presence_disagreement" [15m])) > 5)`
 - Value: `$events`.
-- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/ai/cloud_agents/harnesses' router, and in Datadog's last week). Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
+- Translation: Datadog's log query in Loki, per `harness`, and Datadog's `notify_by: *`: the value is how many harnesses are past Datadog's threshold (more than 5 events in 15 minutes), so the rule fires once for all of them rather than once per harness. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/ai/cloud_agents/harnesses' router, and in Datadog's last week). Prod logs reach Loki when cloud-storage-service's prod sending is turned on; until then this rule has no data.
 
 ### `harness-presence-disagreement-dev`
 
-[DEV] Harness presence: {{harness.name}} online but reported offline · Datadog not deployed · sends nothing in Datadog
+[DEV] Harness presence: machines online but reported offline · Datadog not deployed · sends nothing in Datadog
 
 Comparison: Nothing to compare with: the monitor is in `infra/stacks/monitoring` but not deployed to Datadog.
 
-- Rules: `dd-ef7f60973a36-crit` (critical, > 5)
-- `events`: instant query. Loki: `sum by (harness) (count_over_time({service_name="cloud-storage-service", deployment_environment="dev"} | telemetry_event="harness_presence_disagreement" [15m]))`
+- Rules: `dd-ef7f60973a36-crit` (critical, > 0)
+- `events`: instant query. Loki: `count(sum by (harness) (count_over_time({service_name="cloud-storage-service", deployment_environment="dev"} | telemetry_event="harness_presence_disagreement" [15m])) > 5)`
 - Value: `$events`.
-- Translation: Datadog's log query in Loki, per `harness`. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/ai/cloud_agents/harnesses' router, and in Datadog's last week).
+- Translation: Datadog's log query in Loki, per `harness`, and Datadog's `notify_by: *`: the value is how many harnesses are past Datadog's threshold (more than 5 events in 15 minutes), so the rule fires once for all of them rather than once per harness. Datadog searches every service; this reads cloud-storage-service, the only one that logs the event (crates/ai/cloud_agents/harnesses' router, and in Datadog's last week).
 
 ## `monitors/whatsapp-session.ts`
 
