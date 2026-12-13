@@ -179,7 +179,7 @@ let
       )
     ])
     (timeseries 104 "Classifications and due dates"
-      "Classifier calls, due date asks, and asks whose model answer the harness rejected (it cited text the thread doesn't have, so the thread got no date; not a failure)."
+      "Classifier calls, due date asks, asks whose model answer the harness rejected (it cited text the thread doesn't have, so the thread got no date; not a failure), and asks sent a second time because the first got no answer within 4 s."
       "short"
       [
         (
@@ -201,6 +201,13 @@ let
           // {
             id = "rejected";
             refId = "Rejected";
+          }
+        )
+        (
+          emailFocus.metric env "DueDateRetries" "Sum" 300
+          // {
+            id = "retries";
+            refId = "Retries";
           }
         )
       ]

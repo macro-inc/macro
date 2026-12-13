@@ -66,6 +66,10 @@ pub enum Metric {
     DueDateCalls,
     /// Due date asks that failed or ran out of time.
     DueDateFailures,
+    /// Due date asks sent again because the first attempt got no answer in
+    /// time or no connection; each ask still counts once in the calls and,
+    /// if the second attempt fails too, once in the failures.
+    DueDateRetries,
     /// Due date asks the harness answered, but whose model answer cited text
     /// the thread doesn't have, so no date was trusted; not failures.
     DueDateRejected,

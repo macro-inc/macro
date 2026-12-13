@@ -187,3 +187,92 @@ async fn each_ask_counts_with_the_tokens_and_cost_the_harness_reports() {
     let cost = batch.sums[&Metric::DueDateCostUsd];
     assert!((cost - 0.31).abs() < 1e-6, "{cost}");
 }
+
+/// A harness that holds an ask past the attempt timeout.
+const STALL: std::time::Duration = std::time::Duration::from_millis(500);
+
+fn impatient(base: &str) -> (HarnessDueDates, FocusMetrics) {
+    let (mut due_dates, metrics) = harness_at(base);
+    due_dates.attempt_timeout = std::time::Duration::from_millis(100);
+    (due_dates, metrics)
+}
+
+#[tokio::test]
+async fn an_ask_without_an_answer_in_time_is_asked_again_once() {
+    let harness = MockServer::start().await;
+    Mock::given(matchers::any())
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"due_on": "2026-10-30"}))
+                .set_delay(STALL),
+        )
+        .up_to_n_times(1)
+        .expect(1)
+        .with_priority(1)
+        .mount(&harness)
+        .await;
+    Mock::given(matchers::any())
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({"due_on": "2026-10-30"})))
+        .expect(1)
+        .with_priority(2)
+        .mount(&harness)
+        .await;
+    let (due_dates, metrics) = impatient(&harness.uri());
+
+    let dates = due_dates
+        .dates(&owner(), Uuid::now_v7(), &input())
+        .await
+        .unwrap();
+
+    assert_eq!(dates.due_on, NaiveDate::from_ymd_opt(2026, 10, 30));
+    let batch = metrics.take();
+    assert_eq!(batch.sums[&Metric::DueDateCalls], 1.0);
+    assert_eq!(batch.sums[&Metric::DueDateRetries], 1.0);
+    assert_eq!(batch.sums[&Metric::DueDateFailures], 0.0);
+}
+
+#[tokio::test]
+async fn two_asks_without_an_answer_fail_as_timed_out() {
+    let harness = MockServer::start().await;
+    Mock::given(matchers::any())
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_json(json!({"due_on": null}))
+                .set_delay(STALL),
+        )
+        .expect(2)
+        .mount(&harness)
+        .await;
+    let (due_dates, metrics) = impatient(&harness.uri());
+
+    let error = due_dates
+        .dates(&owner(), Uuid::now_v7(), &input())
+        .await
+        .unwrap_err();
+
+    assert!(format!("{error:?}").contains("timed out"), "{error:?}");
+    let batch = metrics.take();
+    assert_eq!(batch.sums[&Metric::DueDateCalls], 1.0);
+    assert_eq!(batch.sums[&Metric::DueDateRetries], 1.0);
+    assert_eq!(batch.sums[&Metric::DueDateFailures], 1.0);
+}
+
+#[tokio::test]
+async fn an_answered_failure_is_not_asked_again() {
+    let harness = MockServer::start().await;
+    Mock::given(matchers::any())
+        .respond_with(ResponseTemplate::new(502))
+        .expect(1)
+        .mount(&harness)
+        .await;
+    let (due_dates, metrics) = impatient(&harness.uri());
+
+    due_dates
+        .dates(&owner(), Uuid::now_v7(), &input())
+        .await
+        .unwrap_err();
+
+    let batch = metrics.take();
+    assert_eq!(batch.sums[&Metric::DueDateRetries], 0.0);
+    assert_eq!(batch.sums[&Metric::DueDateFailures], 1.0);
+}

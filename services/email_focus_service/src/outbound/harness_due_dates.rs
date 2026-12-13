@@ -36,8 +36,13 @@ mod test;
 
 /// The harness's internal due date route, under its service URL.
 const ROUTE: &str = "universal_input/thread-due-date";
-/// Inside the Focus service's own limit, so a slow harness reads as what it is.
-const REQUEST_TIMEOUT: Duration = Duration::from_secs(8);
+/// One ask's limit. The model's answers take about 0.25 s (p99 about 2 s), but
+/// its provider now and then holds one for well over 8 s; a second ask then
+/// mostly comes back at once. Both attempts fit inside the Focus service's own
+/// 10 s limit, so a slow harness reads as what it is.
+const ATTEMPT_TIMEOUT: Duration = Duration::from_secs(4);
+/// One more ask after an attempt that got no answer in time or no connection.
+const ATTEMPTS: usize = 2;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(3);
 
 /// Asks the harness for the days a thread's mail names, acting as its owner,
@@ -49,11 +54,13 @@ pub struct HarnessDueDates {
     key: HeaderValue,
     metrics: FocusMetrics,
     prices: Arc<Prices>,
+    attempt_timeout: Duration,
 }
 
 impl HarnessDueDates {
-    /// Call the harness at `base` with the internal `key`. No retries or redirects:
-    /// repeating a request can repeat provider usage.
+    /// Call the harness at `base` with the internal `key`. No redirects, and no
+    /// retries but the one `dates` makes after an ask that got no answer: an
+    /// answered ask was metered, so repeating it would repeat provider usage.
     pub fn new(
         base: &str,
         key: &str,
@@ -65,7 +72,6 @@ impl HarnessDueDates {
         key.set_sensitive(true);
         let client = Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
-            .timeout(REQUEST_TIMEOUT)
             .redirect(reqwest::redirect::Policy::none())
             .retry(reqwest::retry::never())
             .build()?;
@@ -75,6 +81,7 @@ impl HarnessDueDates {
             key,
             metrics,
             prices,
+            attempt_timeout: ATTEMPT_TIMEOUT,
         })
     }
 
@@ -96,9 +103,56 @@ impl HarnessDueDates {
     }
 }
 
-/// Without the URL, which needn't reach the logs.
+impl HarnessDueDates {
+    /// Send one ask, again once if the first got no answer in time or no
+    /// connection. Such an ask was cut off before the harness answered, so it
+    /// was not metered, and the provider's slow answers are rare and brief.
+    async fn send(
+        &self,
+        owner: &MacroUserIdStr<'static>,
+        request: &ThreadDueDateRequest,
+    ) -> Result<reqwest::Response, Report> {
+        let mut attempt = 1;
+        loop {
+            let mut headers = reqwest::header::HeaderMap::new();
+            macro_tower_layers::inject_trace_headers(&mut headers);
+            let sent = self
+                .client
+                .post(self.url.clone())
+                .headers(headers)
+                .header(INTERNAL_API_KEY_HEADER, self.key.clone())
+                .header(INTERNAL_MACRO_USER_ID_HEADER, owner.as_ref())
+                .json(request)
+                .timeout(self.attempt_timeout)
+                .send()
+                .await;
+            match sent {
+                Err(error) if attempt < ATTEMPTS && (error.is_timeout() || error.is_connect()) => {
+                    tracing::info!(
+                        attempt,
+                        timeout = error.is_timeout(),
+                        "due date ask got no answer; asking again"
+                    );
+                    self.metrics.add(Metric::DueDateRetries, 1.0);
+                    attempt += 1;
+                }
+                sent => return sent.map_err(request_failed),
+            }
+        }
+    }
+}
+
+/// Without the URL, which needn't reach the logs. Says whether it timed out
+/// or found no connection, which the message alone doesn't.
 fn request_failed(error: reqwest::Error) -> Report {
-    rootcause::report!("the harness request failed: {}", error.without_url())
+    let kind = if error.is_timeout() {
+        " (timed out)"
+    } else if error.is_connect() {
+        " (no connection)"
+    } else {
+        ""
+    };
+    rootcause::report!("the harness request failed{kind}: {}", error.without_url())
 }
 
 impl DueDateExtractor for HarnessDueDates {
@@ -123,18 +177,7 @@ impl DueDateExtractor for HarnessDueDates {
                 })
                 .collect(),
         };
-        let mut headers = reqwest::header::HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut headers);
-        let response = self
-            .client
-            .post(self.url.clone())
-            .headers(headers)
-            .header(INTERNAL_API_KEY_HEADER, self.key.clone())
-            .header(INTERNAL_MACRO_USER_ID_HEADER, owner.as_ref())
-            .json(&request)
-            .send()
-            .await
-            .map_err(request_failed)?;
+        let response = self.send(owner, &request).await?;
         let status = response.status();
         if !status.is_success() {
             // The status alone: a response body can quote the mail.
