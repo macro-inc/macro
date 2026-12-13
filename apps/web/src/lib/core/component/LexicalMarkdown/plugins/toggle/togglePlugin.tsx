@@ -3,8 +3,6 @@ import { IS_MAC } from '@core/constant/isMac';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import { $findMatchingParent, mergeRegister } from '@lexical/utils';
 import {
-  $createDetailsNode,
-  $createDetailsSummaryNode,
   $insertAfterDetailsSummary,
   $isDetailsNode,
   $isDetailsSummaryNode,
@@ -19,10 +17,8 @@ import {
 import { Button, cn } from '@ui';
 import {
   $addUpdateTag,
-  $createTextNode,
   $getNodeByKey,
   $getSelection,
-  $isElementNode,
   $isRangeSelection,
   COMMAND_PRIORITY_EDITOR,
   COMMAND_PRIORITY_LOW,
@@ -50,9 +46,9 @@ import {
 } from '../node-accessory/nodeAccessoryPlugin';
 import {
   $deletionCrossesClosedToggle,
-  $isPageBlock,
   $moveHiddenSelectionToTitles,
   $selectionIsAtPageLevel,
+  $wrapInToggle,
 } from './toggleSelection';
 
 export const INSERT_TOGGLE_COMMAND = createCommand<void>(
@@ -61,30 +57,7 @@ export const INSERT_TOGGLE_COMMAND = createCommand<void>(
 
 function $turnSelectionIntoToggle(selection: RangeSelection): boolean {
   if (!$selectionIsAtPageLevel(selection)) return false;
-  const blocks = $selectedTopBlocks(selection);
-  if (!blocks.every($isPageBlock)) return false;
-  const [first, ...rest] = blocks;
-  if (!first || ($isDetailsNode(first) && rest.length === 0)) return false;
-
-  const details = $createDetailsNode(true);
-  const summary = $createDetailsSummaryNode();
-  first.insertBefore(details);
-  details.append(summary);
-  if (
-    $isElementNode(first) &&
-    first.getChildren().every((child) => child.isInline())
-  ) {
-    summary.append(...first.getChildren());
-    first.remove();
-  } else {
-    // Keep structures such as lists, tables and media intact in the body.
-    const title = first.getTextContent().replace(/\s*\n\s*/g, ' ');
-    if (title) summary.append($createTextNode(title));
-    details.append(first);
-  }
-  details.append(...rest);
-  summary.selectEnd();
-  return true;
+  return $wrapInToggle($selectedTopBlocks(selection)) !== null;
 }
 
 function $toggleDetails(details: DetailsNode): void {

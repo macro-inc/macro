@@ -62,6 +62,8 @@ export default {
   bulletList: 'Bullet List',
   numberedList: 'Numbered List',
   checklist: 'Checklist',
+  toggle: 'Toggle',
   quote: 'Quote',
+  callout: 'Callout',
   code: 'Code',
 };

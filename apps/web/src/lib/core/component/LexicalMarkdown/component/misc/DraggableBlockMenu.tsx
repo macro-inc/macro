@@ -14,6 +14,7 @@ import ChatTeardrop from '@icon/system/regular/chat-teardrop.svg';
 import CodeBlock from '@icon/system/regular/code-block.svg';
 import Copy from '@icon/system/regular/copy.svg';
 import Dots from '@icon/system/regular/dots-six-vertical.svg';
+import Info from '@icon/system/regular/info.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import ListBullets from '@icon/system/regular/list-bullets.svg';
 import ListChecks from '@icon/system/regular/list-checks.svg';
@@ -27,7 +28,12 @@ import Trash from '@icon/system/regular/trash-simple.svg';
 import { CodeNode } from '@lexical/code';
 import { $isListItemNode, $isListNode, ListNode } from '@lexical/list';
 import { HeadingNode, QuoteNode } from '@lexical/rich-text';
-import { $getId, CommentNode } from '@macro-inc/lexical-core';
+import {
+  $getId,
+  CalloutNode,
+  CommentNode,
+  DetailsNode,
+} from '@macro-inc/lexical-core';
 import { Button, Dropdown, Hotkey, SingleSelectCheck } from '@ui';
 import {
   $getNearestNodeFromDOMNode,
@@ -128,6 +134,12 @@ const TRANSFORMS = [
     dependencies: [QuoteNode],
   },
   {
+    labelKey: 'markdownEditor.callout',
+    icon: Info,
+    key: 'callout',
+    dependencies: [CalloutNode],
+  },
+  {
     labelKey: 'markdownEditor.code',
     icon: CodeBlock,
     key: 'code',
@@ -150,6 +162,12 @@ const TRANSFORMS = [
     icon: ListChecks,
     key: 'list-check',
     dependencies: [ListNode],
+  },
+  {
+    labelKey: 'markdownEditor.toggle',
+    icon: CaretRight,
+    key: 'toggle',
+    dependencies: [DetailsNode],
   },
 ] as const;
 

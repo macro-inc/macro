@@ -1,10 +1,14 @@
 import { $findMatchingParent } from '@lexical/utils';
 import {
   $closedDetailsAncestors,
+  $createDetailsNode,
+  $createDetailsSummaryNode,
   $isDetailsNode,
   $isDetailsSummaryNode,
+  type DetailsNode,
 } from '@macro-inc/lexical-core';
 import {
+  $createTextNode,
   $isElementNode,
   $isRootNode,
   type ElementNode,
@@ -14,6 +18,38 @@ import {
 
 export function $isPageBlock(node: LexicalNode): boolean {
   return $isRootNode(node.getParent());
+}
+
+/**
+ * Wraps page-level blocks in one open toggle placed where the first was. The
+ * first block's text becomes the title and the rest the body; a first block
+ * with structure (a list, a table) keeps it in the body under a text title.
+ * Puts the caret at the end of the title.
+ */
+export function $wrapInToggle(blocks: LexicalNode[]): DetailsNode | null {
+  if (!blocks.every($isPageBlock)) return null;
+  const [first, ...rest] = blocks;
+  if (!first || ($isDetailsNode(first) && rest.length === 0)) return null;
+
+  const details = $createDetailsNode(true);
+  const summary = $createDetailsSummaryNode();
+  first.insertBefore(details);
+  details.append(summary);
+  if (
+    $isElementNode(first) &&
+    first.getChildren().every((child) => child.isInline())
+  ) {
+    summary.append(...first.getChildren());
+    first.remove();
+  } else {
+    // Keep structures such as lists, tables and media intact in the body.
+    const title = first.getTextContent().replace(/\s*\n\s*/g, ' ');
+    if (title) summary.append($createTextNode(title));
+    details.append(first);
+  }
+  details.append(...rest);
+  summary.selectEnd();
+  return details;
 }
 
 export function $selectionIsAtPageLevel(selection: RangeSelection): boolean {
