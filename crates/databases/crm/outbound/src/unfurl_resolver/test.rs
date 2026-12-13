@@ -373,6 +373,196 @@ async fn successful_empty_or_boilerplate_pages_do_not_turn_into_company_names() 
     }
 }
 
+#[tokio::test]
+async fn site_names_that_name_something_else_fall_back_like_a_missing_site_name() {
+    for site_name in [
+        "Default",
+        "null",
+        "My WordPress",
+        "mysite",
+        "My Blog",
+        "My Blog My Blog",
+        "Accueil",
+        "Startseite",
+        "Behance",
+        "Carrd",
+        "Squarespace",
+        "Namecheap",
+        "Sedo.com",
+        "Wix.com",
+        "Porkbun",
+        "Dynadot.com",
+        "index.html",
+        "cPanel 110.0.17",
+        "slider next arrow",
+        "Scroll down",
+        "Close icon",
+        "cookiemanager",
+        "arrows_shape",
+        "search box svg icon",
+        "Reset button",
+        "Back to top",
+        "Skip to content",
+        "Toggle menu",
+        "Cookie Consent",
+        "DirectAdmin v1.65",
+        "Follow us on LinkedIn",
+        "Find us on Facebook",
+    ] {
+        assert_eq!(
+            resolve_name(
+                "northwind.example",
+                "https://northwind.example",
+                &[
+                    ("property:og:site_name", site_name),
+                    ("title", "Northwind Dental | Family dentistry"),
+                ],
+            )
+            .await,
+            Some("Northwind Dental".into()),
+            "site name {site_name:?}",
+        );
+    }
+
+    assert_eq!(
+        resolve_name(
+            "nwd.example",
+            "https://nwd.example",
+            &[(
+                "property:og:site_name",
+                "Northwind Dental - Find us on Facebook"
+            )],
+        )
+        .await,
+        Some("Northwind Dental".into()),
+    );
+
+    assert_eq!(
+        resolve_name(
+            "northwind.squarespace.com",
+            "https://northwind.squarespace.com",
+            &[
+                ("property:og:site_name", "Squarespace"),
+                ("title", "Northwind Workspace | Desks and offices"),
+            ],
+        )
+        .await,
+        Some("Northwind Workspace".into()),
+    );
+}
+
+#[tokio::test]
+async fn parked_default_and_spam_pages_resolve_no_name() {
+    for title in [
+        "Index of /",
+        "Account Suspended",
+        "Domain Default page",
+        "Placeholder - Examplehost",
+        "Site ready",
+        "Update your browser",
+        "Domain registered at Examplereg",
+        "HugeDomains.com - Claim your brand!",
+        "This domain has expired",
+        "Top Non GamStop Casinos 2026",
+        "non gamstop casnios",
+        "Best Non-GamStop Casinos UK",
+        "Casinos not on GamStop | Top picks",
+        "Casino Sites Without GamStop",
+        "NonGamstopSlots.net",
+        "Welcome to nginx!",
+        "Apache2 Ubuntu Default Page: It works",
+        "Suspended Domain",
+    ] {
+        assert_eq!(
+            resolve_name(
+                "example.com",
+                "https://example.com",
+                &[("property:og:site_name", title)],
+            )
+            .await,
+            None,
+            "site name {title:?}",
+        );
+    }
+}
+
+#[tokio::test]
+async fn real_names_that_resemble_refused_ones_keep_their_names() {
+    for (domain, site_name) in [
+        ("dltd.example", "Default Ltd"),
+        ("default.example", "Default"),
+        ("hem.example", "Hem"),
+        ("wordpress.example", "WordPress"),
+        ("cl.example", "Cargo Logistics"),
+        ("tahiti-tours.example", "Bora Bora"),
+        ("newyorknewyork.example", "New York New York"),
+        ("oneone.example", "One : One"),
+        ("fabrikamcasino.example", "Fabrikam Casino"),
+        ("nonstop.example", "Nonstop Casino"),
+        ("cookiecraft.example", "Cookie Craft Bakery"),
+        ("nwfreight.example", "Black Arrow"),
+        ("joinus.example", "Join Us"),
+        ("nwgames.example", "Non GameStop Games"),
+        ("cookieyes.example", "CookieYes"),
+        ("nwvet.example", "Contoso.com"),
+        ("nwvet.example", "contoso.com"),
+    ] {
+        let url = format!("https://{domain}");
+        let resolver = UnfurlCompanyMetadataResolver::new(Arc::new(WebsiteMetadata::new(
+            url.leak(),
+            &[("property:og:site_name", site_name)],
+        )));
+        let DomainResolution::Resolved(metadata) = resolver.resolve(domain).await else {
+            panic!("website metadata should resolve the company");
+        };
+        assert_eq!(metadata.name.as_deref(), Some(site_name), "{domain}");
+    }
+
+    for (domain, site_name, expected) in [
+        (
+            "placeholder.example",
+            "Placeholder | Venture Capital",
+            "Placeholder",
+        ),
+        (
+            "newyorknewyork.example",
+            "New York New York Home",
+            "New York New York",
+        ),
+    ] {
+        let url = format!("https://{domain}");
+        let resolver = UnfurlCompanyMetadataResolver::new(Arc::new(WebsiteMetadata::new(
+            url.leak(),
+            &[("property:og:site_name", site_name)],
+        )));
+        let DomainResolution::Resolved(metadata) = resolver.resolve(domain).await else {
+            panic!("website metadata should resolve the company");
+        };
+        assert_eq!(metadata.name.as_deref(), Some(expected), "{domain}");
+    }
+}
+
+#[tokio::test]
+async fn a_name_said_twice_is_said_once() {
+    for site_name in [
+        "Harbor Tours - Harbor Tours",
+        "Harbor Tours: Harbor Tours",
+        "Harbor Tours Harbor Tours",
+        "Harbor Tours Harbor Tours Home",
+    ] {
+        assert_eq!(
+            resolve_name(
+                "harbortours.example",
+                "https://harbortours.example",
+                &[("property:og:site_name", site_name)],
+            )
+            .await,
+            Some("Harbor Tours".into()),
+            "site name {site_name:?}",
+        );
+    }
+}
+
 struct UnavailableWebsite;
 
 impl UnfurlService for UnavailableWebsite {

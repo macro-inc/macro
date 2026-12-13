@@ -15,6 +15,10 @@
 //! `og:title` / `<title>`, stripping page-title separators, boilerplate labels
 //! (`Welcome`, `Home`, `Official Website`, …), URLs, and error interstitials
 //! without changing the shared unfurl title behaviour other features use.
+//! Text that names something other than the company (a placeholder, a
+//! platform or registrar, a parked or default page, page furniture, a call to
+//! action, spam) is refused like a missing site name, and a name said twice is
+//! said once.
 //!
 //! Failures (network errors, SSRF-blocked redirects, parse errors,
 //! non-HTML responses) are logged and surfaced as
@@ -31,8 +35,13 @@ use unfurl_core::{
     models::GetUnfurlResponse, ports::UnfurlService, url_parsers::parse_custom_title,
 };
 
+mod not_company_names;
 #[cfg(test)]
 mod test;
+
+use not_company_names::{
+    collapse_repeated_phrase, is_gambling_spam, is_hosting_placeholder_page, names_something_else,
+};
 
 const SITE_NAME_TAGS: &[&str] = &[
     "property:og:site_name",
@@ -61,6 +70,27 @@ const INTERSTITIAL_PREFIXES: &[&str] = &[
     "domain parked",
     "parked domain",
     "this domain is for sale",
+    "this domain has expired",
+    "this domain is registered at",
+    "domain registered at",
+    "claim your brand",
+    "index of /",
+    "account suspended",
+    "this account has been suspended",
+    "domain default page",
+    "domain expired",
+    "suspended domain",
+    "this domain name has expired",
+    "welcome to nginx",
+    "apache2 ubuntu default page",
+    "apache2 debian default page",
+    "iis windows server",
+    "update your browser",
+    "please update your browser",
+    "upgrade your browser",
+    "your browser is out of date",
+    "your browser is not supported",
+    "unsupported browser",
 ];
 
 const INTERSTITIAL_SUFFIXES: &[&str] = &[" is for sale", " domain for sale", " domain is for sale"];
@@ -119,6 +149,7 @@ const BOILERPLATE_LABELS: &[&str] = &[
     "untitled",
     "loading",
     "redirecting",
+    "site ready",
 ];
 
 const LEGAL_SUFFIXES: &[&str] = &[
@@ -291,6 +322,8 @@ fn extract_brand_from_text(
     if is_http_url(&normalized, url)
         || is_lowercase_bare_domain(&normalized, domain)
         || is_interstitial_text(&normalized)
+        || is_gambling_spam(&normalized)
+        || is_hosting_placeholder_page(&normalized, stem)
     {
         return None;
     }
@@ -389,6 +422,16 @@ fn split_weak_separators(
             return (Vec::new(), saw_lowercase_domain);
         }
 
+        if let Some(first) = cleaned_parts.first()
+            && cleaned_parts.len() > 1
+            && first.split_whitespace().nth(1).is_some()
+            && cleaned_parts
+                .iter()
+                .all(|part| part.to_lowercase() == first.to_lowercase())
+        {
+            return (vec![first.clone()], saw_lowercase_domain);
+        }
+
         if dropped_non_brand {
             if cleaned_parts.len() == 1
                 && sep == " - "
@@ -435,6 +478,7 @@ fn clean_segment(segment: &str, domain: &str, url: &str) -> Result<String, Clean
         || is_boilerplate_label(text)
         || is_http_url(text, url)
         || is_interstitial_text(text)
+        || names_something_else(text, domain)
     {
         return Err(CleanedPart::Dropped);
     }
@@ -469,10 +513,13 @@ fn clean_segment(segment: &str, domain: &str, url: &str) -> Result<String, Clean
     }
 
     text = strip_trailing_ellipsis(text);
+    let collapsed = collapse_repeated_phrase(text, &domain_stem(domain));
+    let text = collapsed.as_deref().unwrap_or(text);
     if text.is_empty()
         || is_boilerplate_label(text)
         || is_http_url(text, url)
         || is_interstitial_text(text)
+        || names_something_else(text, domain)
     {
         return Err(CleanedPart::Dropped);
     }
@@ -497,13 +544,16 @@ fn strip_trailing_ellipsis(text: &str) -> &str {
 }
 
 fn is_boilerplate_label(text: &str) -> bool {
-    let trimmed = text
-        .trim_matches(|ch: char| {
-            ch.is_whitespace() || matches!(ch, '!' | '.' | '?' | '…' | '-' | ':')
-        })
-        .to_lowercase();
+    let trimmed = label_key(text);
 
     trimmed.is_empty() || BOILERPLATE_LABELS.contains(&trimmed.as_str())
+}
+
+fn label_key(text: &str) -> String {
+    text.trim_matches(|ch: char| {
+        ch.is_whitespace() || matches!(ch, '!' | '.' | '?' | '…' | '-' | ':')
+    })
+    .to_lowercase()
 }
 
 fn is_http_url(text: &str, url: &str) -> bool {
