@@ -634,9 +634,7 @@ services:
     <<: *common-env
     build:
       context: .
-      dockerfile: docker/lexical-service.Dockerfile
-      args:
-        GITHUB_PACKAGES_TOKEN: ${GITHUB_PACKAGES_TOKEN}
+      dockerfile: docker/lexical-service.local.Dockerfile
     ports:
       - "8096:8096"
     depends_on:

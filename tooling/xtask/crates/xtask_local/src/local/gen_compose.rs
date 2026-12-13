@@ -1112,13 +1112,13 @@ fn sync_service_inputs() -> Result<Vec<String>> {
     Ok(inputs)
 }
 
-/// The lexical service installs the root JavaScript workspace and bundles its
+/// The local lexical image installs its workspace dependencies and bundles its
 /// server, which imports `packages/lexical-core`: the workspace's manifests,
 /// lockfile and patches, the shared packages, and the service itself.
 fn lexical_service_inputs() -> Result<Vec<String>> {
     let mut inputs: Vec<String> = [
-        "docker/lexical-service.Dockerfile",
-        "docker/lexical-service.Dockerfile.dockerignore",
+        "docker/lexical-service.local.Dockerfile",
+        "docker/lexical-service.local.Dockerfile.dockerignore",
         "package.json",
         "bun.lock",
         "bunfig.toml",

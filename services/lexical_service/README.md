@@ -10,6 +10,12 @@ It runs on ECS behind the gateway at [https://dev-gateway.macro.com/lexical](htt
 and [https://gateway.macro.com/lexical](https://gateway.macro.com/lexical) (`infra/stacks/lexical-service`,
 `docker/lexical-service.Dockerfile`) and must be called internally with an 'x-internal-auth-key' header set.
 
+Local Compose uses `docker/lexical-service.local.Dockerfile` with the same
+`bun run bundle` command as the deployment image. When adding a workspace
+outside the included directories, list its manifest in
+`docker/lexical-service.local.Dockerfile.dockerignore` so the filtered install
+can resolve the workspace lockfile. `just checks` verifies these includes.
+
 # Endpoints
 ## /plaintext/<document-id>
 Returns the plaintext version of the document.

@@ -1,0 +1,50 @@
+# Match lexical_service_inputs in xtask_local. Keep the workspace paths
+# explicit. Negated globs make BuildKit walk container-owned volumes.
+*
+!package.json
+!bun.lock
+!bunfig.toml
+!apps/marketing/package.json
+!apps/web/package.json
+!apps/web/patches
+!services/ai_editing_service/package.json
+!services/mcp_chatgpt_service/package.json
+!services/bots_service/anthropic-status-bot/package.json
+!services/bots_service/goalert-bot/package.json
+!services/bots_service/stripe-payment-bot/package.json
+!services/lexical_service
+!packages
+!vendor/ironcalc/pkg
+
+# Keep BuildKit from traversing generated volumes owned by containers.
+/infra/local/generated
+
+# Secrets and local configuration
+.env
+.env.*
+**/.env
+**/.env.*
+**/*.env
+**/*.env.*
+**/.dev.vars*
+
+# Dependency and generated output
+**/node_modules
+**/target
+**/dist
+**/build
+**/.wrangler
+**/test-results
+**/playwright-report
+**/coverage
+**/.cache
+**/.vite
+**/*.tsbuildinfo
+**/*.log
+
+# Editor and operating-system noise
+**/.DS_Store
+**/.idea
+**/.vscode
+**/*.swp
+**/*.swo
