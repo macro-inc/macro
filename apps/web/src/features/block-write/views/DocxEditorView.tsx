@@ -1,3 +1,4 @@
+import { PageJumpButton } from '@app/components/discussion/page-jump-button';
 import { t } from '@app/lib/i18n';
 import { createOfficeImageDrop } from '@core/component/OfficeImageDrop/create-office-image-drop';
 import { OfficeImageDropOverlay } from '@core/component/OfficeImageDrop/OfficeImageDropOverlay';
@@ -104,6 +105,7 @@ export type DocxEditorViewProps = {
 export function DocxEditorView(props: DocxEditorViewProps) {
   const download = () => props.onDownload();
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
+  const [pageColumn, setPageColumn] = createSignal<HTMLDivElement>();
   let editorRoot: HTMLDivElement | undefined;
   let input: HTMLTextAreaElement | undefined;
   let selectionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -586,7 +588,7 @@ export function DocxEditorView(props: DocxEditorViewProps) {
               'grid-template-columns': `minmax(${SIDE_PADDING}px, 1fr) ${geometry().width}px minmax(${gutter()}px, 1fr)`,
             }}
           >
-            <div class="relative col-start-2 min-w-0">
+            <div ref={setPageColumn} class="relative col-start-2 min-w-0">
               <DocxPages
                 editor={editor}
                 scroller={scroller()}
@@ -651,6 +653,11 @@ export function DocxEditorView(props: DocxEditorViewProps) {
             )}
           </Show>
         </div>
+        {/* The footer holds the discussion: only then is there an end to jump
+            to. */}
+        <Show when={props.footer}>
+          <PageJumpButton scroller={scroller} column={pageColumn} />
+        </Show>
         <Show when={find.open()}>
           <div class="absolute top-2 right-4 z-10">
             <DocxFindBar

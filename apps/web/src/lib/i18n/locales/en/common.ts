@@ -15,6 +15,8 @@ export default {
   discussionViewOnly: 'You have view-only access.',
   discussionUnavailable: 'Discussion is unavailable for this item.',
   discussionLoadError: 'Could not load discussion.',
+  scrollToBottom: 'Scroll to bottom',
+  scrollToTop: 'Scroll to top',
   loadEarlierMessages: 'Load earlier messages',
   loadNewerMessages: 'Load newer messages',
   addTasks: { one: 'Add {{count}} task', other: 'Add {{count}} tasks' },

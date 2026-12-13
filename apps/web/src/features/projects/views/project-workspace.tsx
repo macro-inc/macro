@@ -1,6 +1,7 @@
+import { PageJumpButton } from '@app/components/discussion/page-jump-button';
 import { ProjectTimeTab } from '@app/features/time-tracking/project-time';
 import { t } from '@app/lib/i18n';
-import { Match, Show, Switch } from 'solid-js';
+import { createSignal, Match, Show, Switch } from 'solid-js';
 import type { ProjectWorkspaceProps } from '../context/project-workspace';
 import { canEditProject } from '../core/project';
 import { ProjectFilesTab } from './project-files-tab';
@@ -9,6 +10,8 @@ import { ProjectSummary } from './shared/project-summary';
 import { ProjectWorkspaceLayout } from './shared/project-workspace-layout';
 
 export function ProjectWorkspace(props: ProjectWorkspaceProps) {
+  const [overview, setOverview] = createSignal<HTMLDivElement>();
+  const [overviewColumn, setOverviewColumn] = createSignal<HTMLDivElement>();
   return (
     <ProjectWorkspaceLayout {...props}>
       <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
@@ -20,15 +23,21 @@ export function ProjectWorkspace(props: ProjectWorkspaceProps) {
         <div class="min-h-0 flex-1">
           <Switch>
             <Match when={props.section === 'overview'}>
-              <div class="h-full overflow-y-auto px-6 pb-8 pt-12 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1.5rem)]">
-                <div class="mx-auto max-w-3xl">
-                  <ProjectSummary {...props}>
-                    <div aria-label={t('tasksView.projectDescription')}>
-                      {props.description}
-                    </div>
-                    {props.discussion}
-                  </ProjectSummary>
+              <div class="relative h-full">
+                <div
+                  ref={setOverview}
+                  class="h-full overflow-y-auto px-6 pb-8 pt-12 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1.5rem)]"
+                >
+                  <div ref={setOverviewColumn} class="mx-auto max-w-3xl">
+                    <ProjectSummary {...props}>
+                      <div aria-label={t('tasksView.projectDescription')}>
+                        {props.description}
+                      </div>
+                      {props.discussion}
+                    </ProjectSummary>
+                  </div>
                 </div>
+                <PageJumpButton scroller={overview} column={overviewColumn} />
               </div>
             </Match>
             <Match when={props.section === 'tasks'}>

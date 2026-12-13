@@ -2146,6 +2146,9 @@ title's actions menu does the same. Tasks show Project even before it's set,
 and the `Add property` picker doesn't list it.
 
 Desktop Discussion at the bottom of Overview uses the shared conversations system.
+The Overview pane has the same jump-to-either-end button as documents (see
+`documents.md`), left of the content column; the phone Overview, where
+Discussion is an entry above Tasks, does not.
 Messages appear oldest to newest, with the message input below them. The heading
 collapses the section, and Load earlier messages adds older messages at the top.
 View-only readers see “You have view-only access.” in place of the composer,

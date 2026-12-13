@@ -402,6 +402,27 @@ same with wide mode on or off. Toggling keeps the reader's place in the
 document. Version history keeps the standard column. The menu item then reads
 **Turn off wide mode**.
 
+Markdown documents, tasks and Word documents end in their Discussion, so a
+round arrow button jumps to either end of the page. It sits 8px above the
+pane's bottom, 16px left of the text column (of the Word page), on the
+floating-toolbar surface (`menu-surface`); a pane with no room there holds it
+16px inside its left edge. Its tooltip names the action. It exists only when
+the page scrolls. It appears while the reader scrolls (wheel, touch, scroll
+keys outside the editor, or the scrollbar; not the caret following typing or a
+jump to a linked comment) or rests the mouse within 48px of it, up to the
+column's edge (only while it sits beside the column, never over the text), and fades out 3 s after the last
+of those; it stays while the pointer is over it or it has keyboard focus. The
+arrow follows the way the reader scrolls: scrolling down shows a down arrow
+("Scroll to bottom") that smooth-scrolls to the latest message and the
+composer; scrolling up shows an up arrow ("Scroll to top"). A move back of
+12px or less doesn't turn it, and at the very top it points down and at the
+very bottom up, so it never offers a jump that does nothing. A jump down keeps
+aiming at the bottom while content above it grows, until the reader scrolls or
+types. Clicking it leaves focus where it was. Each split has its own. On phones
+it is the same round button with the chrome island finish, at the left, 8px
+above the floating composer and the bottom chrome. While faded it stays in the
+Tab order, and focusing it with the keyboard shows it.
+
 On a local HTTPS stack, document and image downloads use `/local-storage/`
 on the app's HTTPS origin. A request to HTTP localhost indicates a stale
 storage URL or stack configuration; hard-refresh after updating the stack.

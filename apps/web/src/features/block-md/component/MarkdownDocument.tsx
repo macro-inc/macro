@@ -1,3 +1,4 @@
+import { PageJumpButton } from '@app/components/discussion/page-jump-button';
 import { TraceFlow, useFlow } from '@app/observability/flow';
 import { ScrollArea } from '@core/component/ScrollArea';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -307,12 +308,14 @@ export function MarkdownDocumentContent(props: MarkdownDocumentContentProps) {
   });
 
   useMarkdownSnapshotIngest(loroManager, props);
+  const [scroller, setScroller] = createSignal<HTMLDivElement>();
 
   return (
     <div class="w-full grow overflow-hidden relative" data-block-content>
       <ScrollArea.Root class="h-full w-full relative">
         <ScrollArea.Viewport
           ref={(element) => {
+            setScroller(element);
             state.editor.setMd({
               scrollContainer: element,
             });
@@ -336,6 +339,10 @@ export function MarkdownDocumentContent(props: MarkdownDocumentContentProps) {
         </ScrollArea.Viewport>
         <ScrollArea.Scrollbar />
       </ScrollArea.Root>
+      <PageJumpButton
+        scroller={scroller}
+        column={() => state.editor.md.contentRef}
+      />
     </div>
   );
 }

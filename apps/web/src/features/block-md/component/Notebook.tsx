@@ -211,7 +211,11 @@ export function Notebook(props: {
       contentRef: contentRef,
     });
     onCleanup(() => {
-      setMd({ notebook: undefined, commentMargin: undefined });
+      setMd({
+        notebook: undefined,
+        commentMargin: undefined,
+        contentRef: undefined,
+      });
     });
 
     const observeCallback = () => {

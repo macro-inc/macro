@@ -2,7 +2,8 @@
 
 The phone Discussion entry and sheet shared by projects, tasks, and company
 records. The owning surface supplies `EntityConversation` presentation and
-permissions; desktop discussion stays inline and never uses this.
+permissions; desktop discussion stays inline and never uses this. Also the
+page jump button for long pages that end in a discussion.
 
 ## Start here
 
@@ -10,6 +11,8 @@ permissions; desktop discussion stays inline and never uses this.
 - `discussion-entry.tsx`: the card and the empty entry.
 - `mobile-discussion.tsx`: drawer, keyboard focus, local draft, and opening a
   linked comment.
+- `page-jump-button.tsx`: jumps to either end of a long page; one per scroll
+  area, inside a positioned box around it.
 
 ## Gotchas
 
@@ -35,6 +38,8 @@ permissions; desktop discussion stays inline and never uses this.
   without a linked target; never on resize or paging.
 - Land on a linked message only once the sheet rests open
   (`LandOnLinkedMessage`): while it opens, rows have heights they will not keep.
+- The page jump button sits left of the content column the host passes as
+  `column`, in every view; its arrow follows the scroll direction.
 
 ## Checks
 
