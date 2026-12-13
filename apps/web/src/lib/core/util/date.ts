@@ -124,6 +124,31 @@ export const formatMessageTime = (
   });
 };
 
+/**
+ * A message time for a narrow card: '2:33 PM' today, 'Nov 6' earlier this year
+ * and 'Nov 6, 2025' before that. Pair it with `formatFullDateTime` on hover.
+ * @param date - Date object or RFC3339 string
+ * @param today - Any moment of the local day the message is read on
+ */
+export const formatCompactMessageTime = (
+  date: DateValue,
+  today: Date = new Date()
+): string => {
+  const d = toDate(date);
+  // A message from just after midnight can arrive before our clock gets there.
+  if (differenceInCalendarDays(today, d) <= 0)
+    return d.toLocaleTimeString(undefined, { timeStyle: 'short' });
+  return d.toLocaleDateString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: localYear(d) === localYear(today) ? undefined : 'numeric',
+  });
+};
+
+/** The year in the reader's own calendar, which may not be Gregorian. */
+const localYear = (date: Date): string =>
+  date.toLocaleDateString(undefined, { year: 'numeric' });
+
 /** The whole date, e.g. 'Friday, November 6, 2026 at 2:33 PM'. */
 export const formatFullDateTime = (date: DateValue): string =>
   toDate(date).toLocaleString(undefined, {

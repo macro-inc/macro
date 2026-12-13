@@ -4,6 +4,7 @@ import {
   useAuthorName,
 } from '@block-md/history/author';
 import { UserIcon } from '@core/component/UserIcon';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
   getDisplayName,
   getDisplayNameParts,
@@ -11,21 +12,31 @@ import {
   tryMacroId,
 } from '@core/user';
 import { formatRelativeTimestamp } from '@entity';
-import { useNodeBlameQuery } from '@queries/blame';
+import { useLatestNodeBlame } from '@queries/blame';
 import { createScheduled, debounce } from '@solid-primitives/scheduled';
+import { Surface, tooltipClasses } from '@ui';
+import { tooltipsEnabled } from '@ui/signals/signals';
 import {
   createEffect,
   createMemo,
   createSignal,
   onCleanup,
   Show,
-  untrack,
 } from 'solid-js';
 import type { Store } from 'solid-js/store';
-import type { BlameTooltipState } from './blameTooltipPlugin';
+import type { BlameTooltipState } from './blameTooltipState';
 
 const FETCH_DELAY_MS = 400;
 const SHOW_DELAY_MS = 500;
+/** Space between the label and the drag handle it belongs to. */
+const HANDLE_GAP_PX = 4;
+/** The least space kept between the label and the viewport's left edge. */
+const VIEWPORT_GAP_PX = 8;
+/**
+ * Less room than this left of the handle hides the label: the avatar, the
+ * longest time ('12:59PM yesterday') and a few letters of the name.
+ */
+const MIN_LABEL_WIDTH_PX = 184;
 
 function UserLine(props: { authorId: string; editedAt: Date }) {
   const name = useAuthorName(
@@ -40,33 +51,45 @@ function UserLine(props: { authorId: string; editedAt: Date }) {
   );
 
   return (
-    <span class="inline-flex items-center gap-1">
+    <span class="flex min-w-0 items-center gap-1">
       <UserIcon
         id={authorPrincipalId(props.authorId)}
         size="sm"
         suppressClick
         showTooltip={false}
       />
-      {name()}, {formatRelativeTimestamp(props.editedAt)}
+      {/* Only the name gives way when room is short; the time stays whole. */}
+      <span class="min-w-0 truncate">{name()},</span>
+      <span class="shrink-0">{formatRelativeTimestamp(props.editedAt)}</span>
     </span>
   );
 }
 
+/**
+ * Who last edited a block, shown as the tooltip of its drag handle. It sits to
+ * the left of the handle, past the start of the text, so it never covers
+ * document text; it may lie over the gutter and the app chrome beside it, as
+ * other tooltips do. Too little room before the viewport's edge hides it.
+ */
 export function BlameTooltip(props: {
   state: Store<BlameTooltipState>;
   documentId: string;
 }) {
   const [visible, setVisible] = createSignal(false);
-  let shownAtX = 0;
-  let shownAtY = 0;
+  const right = () => props.state.handleLeft - HANDLE_GAP_PX;
+  const room = () => right() - VIEWPORT_GAP_PX;
+  // Like every tooltip: off on touch screens and when turned off in settings.
+  const fits = () =>
+    room() >= MIN_LABEL_WIDTH_PX && !isTouchDevice() && tooltipsEnabled();
   let showTimer: ReturnType<typeof setTimeout> | null = null;
 
-  // Only commits to a new nodeId after FETCH_DELAY_MS of hover stillness.
+  // Only commits to a new block after FETCH_DELAY_MS on the same handle.
   const scheduled = createScheduled((fn) => debounce(fn, FETCH_DELAY_MS));
-  const queriedNodeId = createMemo<string | null>((prev) => {
-    const active = props.state.hovering ? props.state.nodeId : null;
+  const queriedNodeIds = createMemo<string>((prev) => {
+    // No room for the label: don't ask who edited the block.
+    const active = props.state.hovering && fits() ? props.state.nodeIds : '';
     return scheduled() ? active : prev;
-  }, null);
+  }, '');
 
   const hide = () => {
     if (showTimer) clearTimeout(showTimer);
@@ -74,33 +97,24 @@ export function BlameTooltip(props: {
     setVisible(false);
   };
 
-  const query = useNodeBlameQuery(props.documentId, queriedNodeId);
+  const latest = useLatestNodeBlame(props.documentId, () =>
+    queriedNodeIds() ? queriedNodeIds().split(' ') : []
+  );
 
-  // Drive visibility based on cursor stillness (x/y).
+  // Show after the pointer rests on a handle; a new handle starts over.
   createEffect(() => {
-    const { hovering, x, y } = props.state;
-
-    if (!hovering) return hide();
-
-    // After shown: any pointer move dismisses.
-    if (untrack(visible)) {
-      if (x !== shownAtX || y !== shownAtY) hide();
-      return;
-    }
-
-    // Pre-show: each move restarts the show timer.
-    if (showTimer) clearTimeout(showTimer);
-    showTimer = setTimeout(() => {
-      shownAtX = x;
-      shownAtY = y;
-      setVisible(true);
-    }, SHOW_DELAY_MS);
+    const { hovering, nodeIds } = props.state;
+    hide();
+    if (!hovering || !nodeIds) return;
+    showTimer = setTimeout(() => setVisible(true), SHOW_DELAY_MS);
   });
 
   onCleanup(hide);
 
   const blame = () => {
-    const data = visible() ? query.data : undefined;
+    if (!visible() || !fits() || queriedNodeIds() !== props.state.nodeIds)
+      return undefined;
+    const data = latest();
     if (!data?.userId) return undefined;
     return {
       authorId: peerAuthorId(data.peerId, {
@@ -115,13 +129,22 @@ export function BlameTooltip(props: {
     <Show when={blame()}>
       {(b) => (
         <div
-          class="fixed z-tool-tip rounded-md bg-surface px-2 py-1 text-xs text-ink-muted/70 pointer-events-none"
+          class="pointer-events-none fixed z-tool-tip w-max -translate-x-full -translate-y-1/2 select-none"
           style={{
-            left: `${props.state.x + 12}px`,
-            top: `${props.state.y + 12}px`,
+            left: `${right()}px`,
+            top: `${(props.state.handleTop + props.state.handleBottom) / 2}px`,
+            // A long name truncates instead of leaving the viewport.
+            'max-width': `${room()}px`,
           }}
         >
-          <UserLine authorId={b().authorId} editedAt={b().editedAt} />
+          <Surface
+            class={tooltipClasses({
+              class: 'h-auto w-fit max-w-full px-2 py-1',
+            })}
+            depth={3}
+          >
+            <UserLine authorId={b().authorId} editedAt={b().editedAt} />
+          </Surface>
         </div>
       )}
     </Show>

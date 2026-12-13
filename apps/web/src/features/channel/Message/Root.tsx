@@ -79,6 +79,7 @@ export function Root(props: RootProps) {
     'onPointerLeave',
     'onFocusIn',
     'onFocusOut',
+    'onKeyDown',
   ]);
 
   const [actionMenuVisibilityFlags, setActionMenuVisibilityFlags] =
@@ -121,8 +122,26 @@ export function Root(props: RootProps) {
         callEventHandler(event, local.onPointerLeave);
       }}
       onFocusIn={(event) => {
-        setActionMenuVisibilityFlag(ACTION_MENU_FOCUS_VISIBLE, true);
+        // Keyboard focus, or focus inside the toolbar itself (a menu handing
+        // it back), shows the actions. A click on the row only focuses it, so
+        // it leaves them to the pointer; otherwise a clicked row kept its
+        // toolbar while another row's opened on hover.
+        const target = event.target;
+        setActionMenuVisibilityFlag(
+          ACTION_MENU_FOCUS_VISIBLE,
+          target instanceof Element &&
+            (target.matches(':focus-visible') ||
+              !!target.closest('[data-message-hover-actions]'))
+        );
         callEventHandler(event, local.onFocusIn);
+      }}
+      onKeyDown={(event) => {
+        // A row focused by a click hides its actions; Tab from there means the
+        // reader switched to the keyboard, so mount them before focus moves
+        // and they stay in the tab order.
+        if (event.key === 'Tab')
+          setActionMenuVisibilityFlag(ACTION_MENU_FOCUS_VISIBLE, true);
+        callEventHandler(event, local.onKeyDown);
       }}
       onFocusOut={(event) => {
         const nextTarget = event.relatedTarget;

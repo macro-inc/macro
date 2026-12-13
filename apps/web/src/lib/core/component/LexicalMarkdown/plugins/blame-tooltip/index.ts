@@ -1,2 +1,2 @@
 export * from './BlameTooltip';
-export * from './blameTooltipPlugin';
+export * from './blameTooltipState';

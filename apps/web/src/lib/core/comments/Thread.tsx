@@ -255,6 +255,14 @@ export function Thread(props: {
   isActive: boolean;
   theme?: EditorThemeClasses;
   handleMouseDown?: (e: MouseEvent) => void;
+  /** Ties the card to its anchored text; see `ThreadCard`. */
+  highlight?: ThreadCardHighlight;
+  /**
+   * Nudge the active card toward its text (default). Turn it off where the
+   * gap between text and margin is narrower than the nudge, or the active
+   * card would cover the text beside it.
+   */
+  shiftWhenActive?: boolean;
 }) {
   let measureContainerRef!: HTMLDivElement;
 
@@ -281,11 +289,18 @@ export function Thread(props: {
         comment={props.comment}
         isActive={props.isActive}
         theme={props.theme}
-        shifted={props.isActive}
+        shifted={props.isActive && props.shiftWhenActive !== false}
+        highlight={props.highlight}
       />
     </MeasureContainer>
   );
 }
+
+/**
+ * How a card shows its tie to the anchored text: `active` draws the comment
+ * color, `hovered` a neutral edge one step stronger than rest.
+ */
+export type ThreadCardHighlight = 'active' | 'hovered';
 
 /** The floating card around a thread, placed by the margin or by a popover. */
 export function ThreadCard(props: {
@@ -295,18 +310,25 @@ export function ThreadCard(props: {
   width?: number;
   /** Nudge the active card toward the text it annotates. */
   shifted?: boolean;
+  highlight?: ThreadCardHighlight;
 }) {
   const context = useContext(CommentsContext);
   return (
     <Layer depth={2}>
       <div
         data-comment-thread={String(props.comment.threadId)}
+        data-highlight={props.highlight}
         // note: pdf-pointer-event-reset is a strange one-off class that mostly normalizes
         // pointer-events: none vs. all inside the .pdfOverlayInner div.
-        class="shrink-0 border border-edge bg-surface p-2 shadow-md rounded-xl shadow-drop-shadow portal-scope pointer-events-auto pdf-pointer-event-reset"
+        class="shrink-0 border bg-surface p-2 shadow-md rounded-xl shadow-drop-shadow portal-scope pointer-events-auto pdf-pointer-event-reset"
         classList={{
-          'transition-transform duration-100': true,
+          'transition-[translate,border-color] duration-100': true,
           '-translate-x-8': props.shifted,
+          'border-edge': !props.highlight,
+          'border-comment/50': props.highlight === 'active',
+          // On white the dark theme's 15% edge is barely a step past rest.
+          'border-ink/15 light-mode:border-ink/30':
+            props.highlight === 'hovered',
         }}
         style={{
           width: props.width ? `${props.width}px` : 'auto',

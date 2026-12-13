@@ -66,6 +66,7 @@ fn suites_run_over_the_changes_since_the_last_pass() {
         "should_run",
         "i18n_changed",
         "database_grid_changed",
+        "comments_changed",
         "local_runtime_changed",
         "pptx_changed",
     ] {
@@ -205,6 +206,7 @@ fn browser_suites_build_the_wasm_they_load_first() {
         "just test-signup-browser",
         "just test-i18n-browser",
         "just test-database-browser",
+        "just test-comments-browser",
         "just test-local-runtime-browser",
     ] {
         let at = browser

@@ -3282,6 +3282,17 @@ sidebar, the document header or empty page) returns a selected card and its
 highlighted text to their resting state; menus and dialogs opened from the card
 do not, and an unsent new comment keeps its composer. Clicking the commented
 text again selects the card again.
+Hovering highlighted text or its card raises both one step between rest and
+selected (a deeper highlight, a visible card edge in light and dark) without
+selecting them. Only one row in a card shows its actions at a time; after a
+click into a row, Tab reaches its actions. A card's header shows the time for
+today's comments and the day for older ones (`Dec 8`, with the year when it is
+not this one); the full date is its tooltip. Resting the pointer on a block's
+drag handle (editors only) shows who last edited the block in a label to the
+left of the handle, never over the text; a long name truncates, and the label
+hides when there is no room left of the handle or an edit moves the block away
+from it. In a block of more than 32 nodes (a large table) it weighs only the
+block and its first nodes. Hovering the text itself shows no edit label.
 The pinned reply keeps at least 16px of
 bottom clearance above the drawer's curve, including while the keyboard is open,
 and accounts for the home-indicator safe area when the keyboard is closed.

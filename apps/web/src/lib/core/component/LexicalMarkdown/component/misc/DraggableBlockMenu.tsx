@@ -3,7 +3,13 @@ import { getScrollParentElement } from '@core/util/scrollParent';
 import Dots from '@icon/system/regular/dots-six-vertical.svg';
 import { $isListItemNode, $isListNode, type ListItemNode } from '@lexical/list';
 import { $getNearestNodeFromDOMNode } from 'lexical';
-import { Show, useContext } from 'solid-js';
+import {
+  createEffect,
+  createSignal,
+  onCleanup,
+  Show,
+  useContext,
+} from 'solid-js';
 import type { SetStoreFunction, Store } from 'solid-js/store';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import {
@@ -16,13 +22,23 @@ import { FOLDABLE_HEADING_ATTRIBUTE } from '../../plugins/heading-folds';
 const HANDLE_SIZE = 20;
 const HANDLE_GAP = 4;
 
+/** The pointer rests on the drag handle of `block`. */
+export type BlockHandleHover = {
+  block: HTMLElement;
+  /** The handle's box, in viewport pixels. */
+  handle: DOMRect;
+};
+
 export function DraggableBlockMenu(props: {
   state: Store<DraggableBlockState>;
   setState: SetStoreFunction<DraggableBlockState>;
   active: boolean;
+  /** Called with the hovered handle, and with null when the hover ends. */
+  onHandleHover?: (hover: BlockHandleHover | null) => void;
 }) {
   const lexicalWrapper = useContext(LexicalWrapperContext);
   const editor = () => lexicalWrapper?.editor;
+  const [handleHovered, setHandleHovered] = createSignal(false);
 
   const handlePosition = () => {
     const elem = props.state.hoveredElement;
@@ -66,6 +82,59 @@ export function DraggableBlockMenu(props: {
       width: rootRect.width,
     };
   };
+
+  // Edits move blocks under a still pointer; each one re-checks the hover.
+  const [docVersion, setDocVersion] = createSignal(0);
+  createEffect(() => {
+    const ed = editor();
+    if (!ed || !props.onHandleHover) return;
+    // Lexical calls an update listener's return value as its cleanup, so
+    // the listener must return nothing.
+    onCleanup(
+      ed.registerUpdateListener(() => {
+        setDocVersion((v) => v + 1);
+      })
+    );
+  });
+
+  let reported: { block: HTMLElement; top: number } | null = null;
+  createEffect(() => {
+    docVersion();
+    const block = props.state.hoveredElement;
+    const position = handlePosition();
+    if (
+      !props.onHandleHover ||
+      !props.active ||
+      !handleHovered() ||
+      props.state.isDragging ||
+      !block ||
+      !position
+    ) {
+      reported = null;
+      props.onHandleHover?.(null);
+      return;
+    }
+    // A block that an edit removed or moved has left its handle: end the
+    // hover rather than name the block now beside it.
+    if (
+      reported &&
+      reported.block === block &&
+      (!block.isConnected || Math.abs(reported.top - position.top) > 0.5)
+    ) {
+      setHandleHovered(false);
+      return;
+    }
+    reported = { block, top: position.top };
+    props.onHandleHover({
+      block,
+      handle: new DOMRect(
+        position.left,
+        position.top,
+        HANDLE_SIZE,
+        HANDLE_SIZE
+      ),
+    });
+  });
 
   function onDragStart(event: DragEvent) {
     const elem = props.state.hoveredElement;
@@ -172,6 +241,9 @@ export function DraggableBlockMenu(props: {
           draggable={!!handlePosition()}
           onDragStart={onDragStart}
           onDragEnd={onDragEnd}
+          onPointerEnter={() => setHandleHovered(true)}
+          onPointerLeave={() => setHandleHovered(false)}
+          onPointerDown={() => setHandleHovered(false)}
         >
           <Dots
             class="size-5 text-ink-extra-muted opacity-50 pointer-events-none bg-

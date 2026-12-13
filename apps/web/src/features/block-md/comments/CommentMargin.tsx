@@ -19,9 +19,11 @@ import {
   For,
   onCleanup,
   Show,
+  untrack,
 } from 'solid-js';
 import { useMarkdownDocument } from '../context/markdown-document-context';
 import { CommentThreadDrawer } from './CommentThreadDrawer';
+import { createCommentHover } from './commentHover';
 import { createCommentLayout } from './commentLayout';
 import { useCreateMessageComment } from './messageCommentOperations';
 
@@ -96,6 +98,24 @@ export const CommentMargin = (props: { wideEnough: boolean }) => {
 
   const commentsContext = useCommentsContext(setThreadHeights);
 
+  // Pointing at a card marks its text and the reverse; touch has no hover.
+  const hover = createCommentHover({
+    editor: () => state.editor.md.editor,
+    marks: () => commentState.marks,
+    // A card renders for a loaded thread with a layout, not a layout alone.
+    hasCard: (markId) =>
+      !!threadPositions[markId]?.layout &&
+      Object.values(commentState.threads).some(
+        (thread) => thread?.anchorId === markId
+      ),
+    enabled: () => !isTouchDevice(),
+  });
+  const cardHighlight = (thread: Root) => {
+    if (isThreadActive(thread)) return 'active';
+    if (hover.hoveredMarkId() === thread.anchorId) return 'hovered';
+    return undefined;
+  };
+
   let marginRef!: HTMLDivElement;
   const hasOpenThread = createMemo(() =>
     [...activeThreads()].some((id) => !isDraftThreadId(id))
@@ -132,10 +152,19 @@ export const CommentMargin = (props: { wideEnough: boolean }) => {
             <Show when={thread}>
               {(thread) => {
                 const layout = () => threadPositions[thread().anchorId]?.layout;
+                // A card replaced under a still pointer (a draft becoming a
+                // comment) never gets its pointerleave.
+                const anchorId = untrack(() => thread().anchorId);
+                onCleanup(() => hover.release(anchorId));
                 return (
                   <Show when={layout()}>
                     {(layout) => (
-                      <div>
+                      <div
+                        onPointerEnter={() =>
+                          hover.setHoveredMarkId(thread().anchorId)
+                        }
+                        onPointerLeave={() => hover.setHoveredMarkId(null)}
+                      >
                         <Show
                           when={!isMinimized()}
                           fallback={
@@ -151,6 +180,10 @@ export const CommentMargin = (props: { wideEnough: boolean }) => {
                             comment={thread()}
                             layout={layout()}
                             isActive={isThreadActive(thread())}
+                            highlight={cardHighlight(thread())}
+                            // The margin sits 24px from the text, less than
+                            // the nudge: the colored edge marks it instead.
+                            shiftWhenActive={false}
                           />
                         </Show>
                       </div>

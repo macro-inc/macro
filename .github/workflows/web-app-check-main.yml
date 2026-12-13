@@ -118,6 +118,13 @@ jobs:
               - 'apps/web/tests/ui/database/**'
               - 'apps/web/src/features/database/**'
               - 'apps/web/src/components/gantt/**'
+            comments_changed:
+              - 'apps/web/tests/ui/comments/**'
+              - 'apps/web/src/features/block-md/comments/**'
+              - 'apps/web/src/lib/core/comments/**'
+              - 'apps/web/src/features/channel/Message/**'
+              - 'apps/web/src/lib/core/component/LexicalMarkdown/plugins/comments/**'
+              - 'apps/web/src/components/ui/components/Dropdown.tsx'
             local_runtime_changed:
               - 'apps/web/tests/ui/local-runtime/**'
               - 'apps/web/src/features/local-runtime/**'

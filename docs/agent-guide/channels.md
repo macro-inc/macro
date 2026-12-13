@@ -506,7 +506,9 @@ alone is always today's. The date order and the 12- or 24-hour clock follow the
 browser's locale, hovering shows the whole date, and labels change on their own
 when the day does. The same goes for a message without a header, whose time
 shows in its hover toolbar. The first message of a day always has a header, even
-from the same sender minutes later.
+from the same sender minutes later. Comment cards in a document's margin are the
+exception: their headers are narrow, so they show `2:33 PM` today and `Dec 8`
+otherwise (with the year when it is not this one).
 
 Date dividers stand between top-level messages of different days: `Today`,
 `Yesterday`, the weekday up to six days back, then the date. Replies have none.

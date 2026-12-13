@@ -1992,6 +1992,13 @@ html:not([data-touch-device="true"]) [data-message]:not([data-selected]):hover {
   @apply bg-active rounded-md;
 }
 
+/* A margin comment card answers hover with its own border (`data-highlight`);
+   a row tint inside it reads as a box in a box. Cards without that border
+   (minimized popovers, DOCX comments) keep the row tint. */
+html:not([data-touch-device="true"]) [data-comment-thread][data-highlight] [data-message]:not([data-selected], [data-targeted]):hover {
+  background-color: transparent;
+}
+
 [data-message][data-targeted] {
   @apply bg-accent/30 rounded-md;
 }

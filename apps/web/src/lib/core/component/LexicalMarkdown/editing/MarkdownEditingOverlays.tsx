@@ -12,7 +12,10 @@ import { FloatingLinkMenu } from '../component/menu/FloatingLinkMenu';
 import { FloatingTableMenu } from '../component/menu/FloatingTableMenu';
 import { MentionsMenu } from '../component/menu/MentionsMenu/MentionsMenu';
 import { SnippetsMenu } from '../component/menu/SnippetsMenu';
-import { DraggableBlockMenu } from '../component/misc/DraggableBlockMenu';
+import {
+  type BlockHandleHover,
+  DraggableBlockMenu,
+} from '../component/misc/DraggableBlockMenu';
 import { DragInsertIndicator } from '../component/misc/DragInsertIndicator';
 import { TableCellResizer } from '../component/misc/TableCellResizer';
 import { TableDeleteButtons } from '../component/misc/TableDeleteButtons';
@@ -42,6 +45,8 @@ export function MarkdownEditingOverlays(props: {
   showOpenTabs?: boolean;
   /** More floating menus sharing the group, e.g. a document's popups. */
   floatingMenus?: JSX.Element;
+  /** Follows the pointer onto and off a block's drag handle. */
+  onBlockHandleHover?: (hover: BlockHandleHover | null) => void;
 }) {
   const [dragInsertStore] = props.editing.dragInsert;
   const [draggableBlockStore, setDraggableBlockStore] =
@@ -62,6 +67,7 @@ export function MarkdownEditingOverlays(props: {
         state={draggableBlockStore}
         setState={setDraggableBlockStore}
         active={props.canEdit()}
+        onHandleHover={props.onBlockHandleHover}
       />
 
       <EmojiMenu

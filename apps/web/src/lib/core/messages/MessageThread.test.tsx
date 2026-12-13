@@ -384,6 +384,99 @@ describe('document discussion controls', () => {
     expect(enter?.keyDownHandler?.()).toBe(true);
     expect(view.getByRole('textbox', { name: 'Reply composer' })).toBeTruthy();
   });
+
+  it('takes focus when it becomes the active comment bubble', () => {
+    const [active, setActive] = createSignal(false);
+    const view = render(() => (
+      <MessageThread data={message} canWrite keyboardActive={active()} />
+    ));
+    setActive(true);
+    const thread = view.container.querySelector('[data-message-thread]');
+    expect(document.activeElement).toBe(thread);
+  });
+
+  // Placing the caret in commented text activates its bubble; moving focus
+  // there would end a selection that is still being made in the document.
+  it('leaves focus and a selection in a document editor', () => {
+    const editorRoot = document.createElement('div');
+    editorRoot.setAttribute('contenteditable', 'true');
+    editorRoot.textContent = 'Alpha paragraph';
+    document.body.append(editorRoot);
+    editorRoot.focus();
+    const text = editorRoot.firstChild as Text;
+    document.getSelection()?.setBaseAndExtent(text, 0, text, 5);
+    const [active, setActive] = createSignal(false);
+    render(() => (
+      <MessageThread data={message} canWrite keyboardActive={active()} />
+    ));
+    setActive(true);
+    expect(document.activeElement).toBe(editorRoot);
+    expect(String(document.getSelection())).toBe('Alpha');
+    editorRoot.remove();
+  });
+
+  it('takes focus once the editor that activated it loses focus', async () => {
+    const editorRoot = document.createElement('div');
+    editorRoot.setAttribute('contenteditable', 'true');
+    document.body.append(editorRoot);
+    editorRoot.focus();
+    const view = render(() => (
+      <MessageThread data={message} canWrite keyboardActive />
+    ));
+    const thread = view.container.querySelector('[data-message-thread]');
+    expect(document.activeElement).toBe(editorRoot);
+    editorRoot.blur();
+    await waitFor(() => expect(document.activeElement).toBe(thread));
+    editorRoot.remove();
+  });
+
+  it('takes focus when the editor hands it to the pane around the card', async () => {
+    const pane = document.createElement('div');
+    pane.tabIndex = -1;
+    const editorRoot = document.createElement('div');
+    editorRoot.setAttribute('contenteditable', 'true');
+    pane.append(editorRoot);
+    document.body.append(pane);
+    editorRoot.focus();
+    const view = render(
+      () => <MessageThread data={message} canWrite keyboardActive />,
+      { container: pane.appendChild(document.createElement('div')) }
+    );
+    const thread = view.container.querySelector('[data-message-thread]');
+    expect(document.activeElement).toBe(editorRoot);
+    pane.focus();
+    await waitFor(() => expect(document.activeElement).toBe(thread));
+    // A later click on the focused card's padding hands focus back again.
+    pane.focus();
+    await waitFor(() => expect(document.activeElement).toBe(thread));
+    pane.remove();
+  });
+
+  // Chromium reports no focused element between a Tab's focusout and the
+  // next control's focusin; the event's relatedTarget names that control.
+  it('leaves focus on the control it moves to from the editor', async () => {
+    const editorRoot = document.createElement('div');
+    editorRoot.setAttribute('contenteditable', 'true');
+    const next = document.createElement('button');
+    document.body.append(editorRoot, next);
+    editorRoot.focus();
+    const view = render(() => (
+      <MessageThread data={message} canWrite keyboardActive />
+    ));
+    const thread = view.container.querySelector<HTMLElement>(
+      '[data-message-thread]'
+    );
+    const focus = vi.spyOn(thread as HTMLElement, 'focus');
+    vi.spyOn(document, 'activeElement', 'get').mockReturnValue(document.body);
+    editorRoot.dispatchEvent(
+      new FocusEvent('focusout', { bubbles: true, relatedTarget: next })
+    );
+    await Promise.resolve();
+    expect(focus).not.toHaveBeenCalled();
+    vi.restoreAllMocks();
+    editorRoot.remove();
+    next.remove();
+  });
 });
 
 it('offers a durable copy link without write actions for saved call chat', () => {

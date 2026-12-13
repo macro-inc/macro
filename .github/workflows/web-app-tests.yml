@@ -21,6 +21,7 @@ jobs:
       should_run: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.should_run == 'true') && 'true' || 'false' }}
       i18n_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.i18n_changed == 'true') && 'true' || 'false' }}
       database_grid_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.database_grid_changed == 'true') && 'true' || 'false' }}
+      comments_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.comments_changed == 'true') && 'true' || 'false' }}
       local_runtime_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.local_runtime_changed == 'true') && 'true' || 'false' }}
       pptx_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.pptx_changed == 'true') && 'true' || 'false' }}
     timeout-minutes: 10
@@ -130,6 +131,13 @@ jobs:
               - 'apps/web/tests/ui/database/**'
               - 'apps/web/src/features/database/**'
               - 'apps/web/src/components/gantt/**'
+            comments_changed:
+              - 'apps/web/tests/ui/comments/**'
+              - 'apps/web/src/features/block-md/comments/**'
+              - 'apps/web/src/lib/core/comments/**'
+              - 'apps/web/src/features/channel/Message/**'
+              - 'apps/web/src/lib/core/component/LexicalMarkdown/plugins/comments/**'
+              - 'apps/web/src/components/ui/components/Dropdown.tsx'
             local_runtime_changed:
               - 'apps/web/tests/ui/local-runtime/**'
               - 'apps/web/src/features/local-runtime/**'
@@ -459,6 +467,12 @@ jobs:
         run: |-
           bunx playwright install-deps chromium
           just test-database-browser
+        working-directory: apps/web
+      - name: Comment Browser Tests
+        if: '!cancelled() && steps.browser_setup.outcome == ''success'' && needs.path-check.outputs.comments_changed == ''true'''
+        run: |-
+          bunx playwright install-deps chromium
+          just test-comments-browser
         working-directory: apps/web
       - name: Local Runtime Setup Browser Tests
         if: '!cancelled() && steps.browser_setup.outcome == ''success'' && needs.path-check.outputs.local_runtime_changed == ''true'''

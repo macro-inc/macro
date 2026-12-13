@@ -10,6 +10,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isEditableInput } from '@core/util/isEditableInput';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { MessageNotificationIndexProvider } from '@notifications/components/MessageNotificationIndexProvider';
 import {
@@ -27,7 +28,7 @@ import type {
   MessageParent,
   MessageThread as ThreadData,
 } from '@service-storage/messages';
-import { createEffect, createSignal, Show } from 'solid-js';
+import { createEffect, createSignal, onCleanup, Show } from 'solid-js';
 import { MessageLoadError } from './MessageLoadError';
 import {
   useMessageTransport,
@@ -224,14 +225,39 @@ export function MessageThread(
       return true;
     },
   });
-  // Keep the bubble in the hotkey DOM scope while it is the active comment.
+  // Keep the bubble in the hotkey DOM scope while it is the active comment,
+  // but not while focus is in an editor outside it: the caret entering
+  // commented text activates the bubble, and taking focus then would end a
+  // selection still being made there.
   createEffect(() => {
     if (!props.keyboardActive) return;
     if (replying() || editor.state()) return;
     const el = scopeElement;
     if (!el) return;
-    if (el.contains(document.activeElement)) return;
-    el.focus({ preventScroll: true });
+    const claimFocus = () => {
+      const active = document.activeElement;
+      if (active && el.contains(active)) return;
+      if (active && isEditableInput(active)) return;
+      el.focus({ preventScroll: true });
+    };
+    claimFocus();
+    let disposed = false;
+    // Focus that falls back to a container around the bubble (a click on the
+    // card's padding focuses the pane) comes to the bubble; focus moving to
+    // another control (Tab, a button) stays there.
+    const fellBack = (target: EventTarget | Element | null) =>
+      !target || (target instanceof Node && target.contains(el));
+    const onFocusOut = (event: FocusEvent) => {
+      if (!fellBack(event.relatedTarget)) return;
+      queueMicrotask(() => {
+        if (!disposed && fellBack(document.activeElement)) claimFocus();
+      });
+    };
+    document.addEventListener('focusout', onFocusOut);
+    onCleanup(() => {
+      disposed = true;
+      document.removeEventListener('focusout', onFocusOut);
+    });
   });
   return (
     <MaybeMessageActionDrawerManager>

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { formatMessageTime } from '../util/date';
+import { formatCompactMessageTime, formatMessageTime } from '../util/date';
 import { formatConversationDay, formatRelativeDate } from '../util/time';
 
 // Wednesday.
@@ -12,6 +12,7 @@ const plainSpaces = (text: string) => text.replace(/\s/g, ' ');
 function stubBrowserLocale(locale: string) {
   const formatDateTime = Date.prototype.toLocaleString;
   const formatTime = Date.prototype.toLocaleTimeString;
+  const formatDay = Date.prototype.toLocaleDateString;
   vi.spyOn(Date.prototype, 'toLocaleString').mockImplementation(function (
     this: Date,
     locales?: Intl.LocalesArgument,
@@ -25,6 +26,13 @@ function stubBrowserLocale(locale: string) {
     options?: Intl.DateTimeFormatOptions
   ) {
     return formatTime.call(this, locales ?? locale, options);
+  });
+  vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (
+    this: Date,
+    locales?: Intl.LocalesArgument,
+    options?: Intl.DateTimeFormatOptions
+  ) {
+    return formatDay.call(this, locales ?? locale, options);
   });
 }
 
@@ -96,6 +104,39 @@ describe('formatMessageTime', () => {
       expect(formatMessageTime(new Date(2026, 10, 6, 14, 33), NOW)).toBe(older);
     }
   );
+});
+
+describe('formatCompactMessageTime', () => {
+  beforeEach(() => {
+    stubBrowserLocale('en-US');
+  });
+
+  it.each([
+    ['now', new Date(2026, 10, 25, 14, 33), '2:33 PM'],
+    ['the first minute of today', new Date(2026, 10, 25, 0, 0), '12:00 AM'],
+    ['yesterday', new Date(2026, 10, 24, 23, 59), 'Nov 24'],
+    ['earlier this year', new Date(2026, 0, 8, 9, 5), 'Jan 8'],
+    ['another year', new Date(2025, 11, 31, 9, 5), 'Dec 31, 2025'],
+    [
+      'just after midnight, before our clock gets there',
+      new Date(2026, 10, 26, 0, 0),
+      '12:00 AM',
+    ],
+  ])('shows %s', (_, sentAt, expected) => {
+    expect(plainSpaces(formatCompactMessageTime(sentAt, NOW))).toBe(expected);
+  });
+
+  it('follows the 24-hour clock and day order of the locale', () => {
+    vi.restoreAllMocks();
+    stubBrowserLocale('en-GB');
+
+    expect(formatCompactMessageTime(new Date(2026, 10, 25, 14, 5), NOW)).toBe(
+      '14:05'
+    );
+    expect(formatCompactMessageTime(new Date(2026, 10, 6, 14, 33), NOW)).toBe(
+      '6 Nov'
+    );
+  });
 });
 
 describe('formatConversationDay', () => {

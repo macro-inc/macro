@@ -42,7 +42,7 @@ import {
 } from '@core/component/LexicalMarkdown/plugins';
 import {
   BlameTooltip,
-  blameTooltipPlugin,
+  blameStateForHandle,
   createBlameTooltipStore,
 } from '@core/component/LexicalMarkdown/plugins/blame-tooltip';
 import { emptyLineHintPlugin } from '@core/component/LexicalMarkdown/plugins/empty-line-hint/emptyLineHintPlugin';
@@ -662,7 +662,6 @@ export function MarkdownEditor(props: {
   });
 
   const [blameTooltipStore, setBlameTooltipStore] = createBlameTooltipStore();
-  plugins.use(blameTooltipPlugin({ setState: (s) => setBlameTooltipStore(s) }));
 
   const [wordcountStats, setWordcountStats] = createWordcountStatsStore();
   plugins.use(
@@ -782,6 +781,9 @@ export function MarkdownEditor(props: {
           canEdit={() => canEdit() ?? false}
           useBlockBoundary={true}
           showOpenTabs
+          onBlockHandleHover={(hover) =>
+            setBlameTooltipStore(blameStateForHandle(editor, hover))
+          }
           floatingMenus={
             <MarkdownPopup
               highlightLayerRef={highlightLayerRef() ?? editorContainerRef}

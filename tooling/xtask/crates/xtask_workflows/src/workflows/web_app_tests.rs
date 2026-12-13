@@ -86,6 +86,13 @@ fn tests_path_check() -> Job {
         .add_output(
             web_app_check_main::PATH_CHECK
                 .outputs
+                .comments_changed
+                .name(),
+            flag(web_app_check_main::FILTER.outputs.comments_changed),
+        )
+        .add_output(
+            web_app_check_main::PATH_CHECK
+                .outputs
                 .local_runtime_changed
                 .name(),
             flag(web_app_check_main::FILTER.outputs.local_runtime_changed),

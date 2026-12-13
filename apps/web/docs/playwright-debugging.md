@@ -51,7 +51,7 @@ use the shared app setup and explicit dependencies. Avoid `resolve.alias` and
 `resolveId` module substitutions.
 
 The presentation engine suite lives in `tests/engines/pptx/`. The onboarding,
-auth, database, and i18n suites live in `tests/ui/`. From `apps/web`, run the
+auth, database, i18n, and comments suites live in `tests/ui/`. From `apps/web`, run the
 corresponding `just test-*-browser` recipe or pass the suite's
 `playwright.config.ts` to `bunx playwright test --config`.
 
