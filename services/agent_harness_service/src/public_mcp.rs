@@ -1,6 +1,7 @@
 //! Public workspace MCP and OAuth, hosted on the harness's public listener.
 mod agent_keys;
 mod analytics;
+mod events;
 mod macro_api_tokens;
 mod markdown_images;
 #[cfg(test)]
@@ -35,6 +36,7 @@ use rmcp::transport::streamable_http_server::{
 use secretsmanager_client::LocalOrRemoteSecret;
 use std::sync::Arc;
 use tool_service::{AuthenticatedToolService, CodeModeSurface};
+use webhook_core::mcp::ports::McpEventsAccess;
 
 /// User-scoped code execution.
 pub struct PublicCodeMode {
@@ -68,8 +70,20 @@ pub async fn router(
     code_mode: Option<PublicCodeMode>,
     microsoft_sign_in: MicrosoftSignIn,
     rollout: crate::anthropic_gateway::brain::BrainRollout,
+    models: EventFilterModels,
+    redis: redis::Client,
+    feature_flags: Option<feature_flags_outbound::FeatureFlagsClient>,
+    flag_refresh: feature_flags_core::FlagRefresh,
 ) -> anyhow::Result<axum::Router> {
     let public_url = service_urls::McpPublicUrl::new()?;
+    let events = Arc::new(build_events(
+        config,
+        kms.clone(),
+        models,
+        redis,
+        feature_flags,
+        flag_refresh,
+    )?);
     let (auth_proxy, backfill) = build_auth_proxy(
         config,
         secrets,
@@ -121,6 +135,7 @@ pub async fn router(
                 static_file_base_url.clone(),
                 analytics.clone(),
             );
+            let service = service.with_events(Arc::clone(&events));
             Ok(match &code_mode {
                 Some(code_mode) => service.with_code_mode(code_mode.clone()),
                 None => service,
@@ -285,6 +300,59 @@ async fn build_auth_proxy(
         microsoft_sign_in,
     })?;
     Ok((auth_proxy, backfill))
+}
+
+/// What compiling a subscription's words into a filter is admitted and
+/// metered by: the subscriber's automation usage.
+pub struct EventFilterModels {
+    pub admission: Arc<dyn ai_billing_core::AiAdmissionService>,
+    pub recorder: Arc<dyn ai_usage_core::UsageRecorder>,
+}
+
+/// MCP Events: filters compiled on the router's fast model, subscriptions
+/// through the document storage service, event streams through the event
+/// stream service, and signing secrets encrypted with the MCP OAuth KMS key,
+/// which the document storage service may decrypt, after per-user subscribe
+/// and compile allowances kept in Redis.
+/// Offered to the users `enable-mcp-events` is on for (flagPig on a local
+/// stack, as for the document storage service); off without a flag source.
+fn build_events(
+    config: &Config,
+    kms: Arc<dyn macro_kms::Kms>,
+    models: EventFilterModels,
+    redis: redis::Client,
+    feature_flags: Option<feature_flags_outbound::FeatureFlagsClient>,
+    flag_refresh: feature_flags_core::FlagRefresh,
+) -> anyhow::Result<events::McpEvents> {
+    let rollout: Arc<dyn events::EventsRollout> = match feature_flags {
+        Some(flags) => Arc::new(events::Rollout(
+            webhook_outbound::FlaggedMcpEvents::new(flags).with_refresh(flag_refresh),
+        )),
+        None => Arc::new(events::FixedRollout(McpEventsAccess::OFF)),
+    };
+    let limiter = rate_limit_core::RateLimitServiceImpl {
+        repo: rate_limit_outbound::redis::RedisRateLimitAdapter { redis },
+    };
+    let dss = Arc::new(events::DssEvents::new(
+        url::Url::parse(service_urls::DocumentStorageServiceUrl::new()?.as_ref())?,
+        url::Url::parse(service_urls::EventStreamServiceUrl::new()?.as_ref())?,
+        config.document_storage_service_auth_key.clone(),
+    )?);
+    Ok(events::McpEvents::new(
+        Arc::new(events::ModelFilterCompiler {
+            admission: models.admission,
+            recorder: models.recorder,
+        }),
+        dss.clone(),
+        dss,
+        Arc::new(webhook_outbound::KmsMcpSecretCipher::writer(
+            kms,
+            config.mcp_oauth_kms_key_id.as_ref().parse()?,
+        )),
+        Arc::new(events::RateLimited::subscribes(limiter.clone())),
+        Arc::new(events::RateLimited::compiles(limiter)),
+        rollout,
+    ))
 }
 
 /// PostHog MCP analytics.

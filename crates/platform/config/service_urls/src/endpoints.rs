@@ -256,6 +256,17 @@ service_url! {
 }
 
 service_url! {
+    /// Event stream service API URL: the live event streams. Deployed, the
+    /// gateway routes `/dss/events/*` here, so it shares the document storage
+    /// service's gateway path.
+    pub struct EventStreamServiceUrl {
+        local: "http://localhost:8113",
+        dev: "https://dev-gateway.macro.com/dss",
+        prod: "https://gateway.macro.com/dss",
+    }
+}
+
+service_url! {
     /// The document storage service's internal gRPC API
     /// (`document_storage_rpc`): mTLS, reached inside the VPC through an
     /// internal load balancer that passes TLS through.

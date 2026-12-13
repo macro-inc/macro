@@ -529,7 +529,8 @@ encrypts the secret before calling it.
   names, optional parent ids (the webhook `ids` semantics) and an AND of
   conditions on whitelisted message fields (`parent_type`, `parent_id`,
   `actor`, `mentioned_type`, `mentioned_id`), where a value is literal text or
-  `me` (the subscriber). The MCP server compiles it from words, shows it to the
+  `me` (the subscriber). The MCP server compiles it from words (each new
+  wording one model call, within a per-user hourly allowance), shows it to the
   caller and stores only the filter the caller confirms, which delivery
   evaluates deterministically; a request that does not fit is refused,
   never approximated. `stream_groups` splits it for the live stream, which
@@ -552,7 +553,9 @@ encrypts the secret before calling it.
   concurrent asks sharing it, each bounded by the caller's PostHog timeout),
   so a flag change takes effect within 30 s. A local stack reads it from
   flagPig, on by default (`feature-flags.json`), and remembers answers for
-  its flag refresh (`FEATURE_FLAGS_REFRESH_SECS`, 2 s) instead.
+  its flag refresh (`FEATURE_FLAGS_REFRESH_SECS`, 2 s) instead. The public
+  MCP server reads the same flag the same way to decide whether to offer MCP
+  Events at all.
 - **Verification.** A new endpoint must echo a signed
   `{"type":"verification","challenge"}` within the call; a user's live
   subscription to the same URL counts as already verified. Failures map to
@@ -595,6 +598,17 @@ encrypts the secret before calling it.
 - **Secret.** The client supplies the `whsec_` secret. The MCP server
   encrypts it with its KMS key (purpose `mcp-event-subscription-secret`,
   bound to the user); this service only decrypts it, per delivery.
+- **Stream mode.** `events/stream` stores nothing here: the MCP server reads
+  the live event stream (`event_stream`'s `POST /events/stream`, scope
+  `user`, the filter in the body so its ids stay out of access logs) as the
+  subscriber, with the internal key and the user as acting user (only the
+  `POST` admits an internal credential), one connection per `stream_groups`
+  entry, and
+  matches each event against the filter itself, so access is the stream's
+  per-event check. Because it reads with the internal key, every 30 s it
+  checks again the credential the request came with and ends once that no
+  longer authenticates the user (a revoked API key; a token past its expiry
+  and the 60 s leeway every request gets), at its next 30 s check.
 - **Internal calls.** `inbound/src/mcp_router.rs`, nested under `/internal` in
   `document_storage_service`: `PUT /mcp/event_subscriptions` and
   `POST /mcp/event_subscriptions/unsubscribe`, internal key plus acting user.

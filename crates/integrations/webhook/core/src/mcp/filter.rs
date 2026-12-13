@@ -34,6 +34,7 @@ const MESSAGE_POSTED: &str = "message.posted";
 /// A compiled subscription filter: an event matches when any clause does.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct McpEventFilter {
     /// Alternatives; at least one, at most [`MAX_CLAUSES`].
     pub any_of: Vec<McpFilterClause>,
@@ -42,6 +43,7 @@ pub struct McpEventFilter {
 /// One alternative: every part must hold.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct McpFilterClause {
     /// Exact Macro event names, as the webhooks name them.
     pub events: Vec<String>,
@@ -58,6 +60,7 @@ pub struct McpFilterClause {
 /// A payload field that must equal one of `one_of`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub struct McpFieldCondition {
     /// The field compared.
     pub field: McpFilterField,
@@ -72,6 +75,7 @@ pub struct McpFieldCondition {
 )]
 #[serde(rename_all = "snake_case")]
 #[strum(serialize_all = "snake_case")]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub enum McpFilterField {
     /// Where the message lives: `channel`, `document`, `initiative`,
     /// `crm_company`, `crm_contact` or `call`.
@@ -120,6 +124,7 @@ impl McpFilterField {
 /// A value a condition accepts.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "json-schema", derive(schemars::JsonSchema))]
 pub enum McpFilterValue {
     /// Exactly this text.
     Literal {

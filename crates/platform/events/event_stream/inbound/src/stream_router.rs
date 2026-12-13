@@ -27,6 +27,14 @@
 //! A bot listens as the user it acts for: a credential with no acting user
 //! is refused (401), as are internal credentials (403). A harness runtime
 //! streams as the user it acts for.
+//!
+//! `POST /events/stream` is the same stream with its scope and filters in a
+//! JSON body instead of the URL, so filter ids (a user id is an email) stay
+//! out of access logs, which record URLs. It is the one route that admits an
+//! internal credential, streaming as the acting user its
+//! `x-internal-macro-user-id` header names (403 without one): the MCP server
+//! reads a subscriber's events through it. It is left out of the OpenAPI spec while
+//! that server is its one client.
 
 #[cfg(test)]
 mod test;
@@ -50,9 +58,11 @@ use macro_authorization_core::models::CredentialOrigin;
 use macro_authorization_core::models::MacroAuthorization;
 use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_authorization_inbound::ActingUser;
+use macro_authorization_inbound::INTERNAL_MACRO_USER_ID_HEADER;
 use macro_authorization_inbound::MacroAuthorizationExtractor;
 use macro_authorization_inbound::MacroAuthorizationState;
 use macro_authorization_inbound::USER_API_KEY_HEADER;
+use macro_user_id::user_id::MacroUserIdStr;
 use model_error_response::ErrorResponse;
 use sha2::{Digest as _, Sha256};
 use std::convert::Infallible;
@@ -128,7 +138,10 @@ where
     T: Send + Sync + 'static,
 {
     Router::new()
-        .route("/events/stream", get(stream_events::<St, B, Auth>))
+        .route(
+            "/events/stream",
+            get(stream_events::<St, B, Auth>).post(stream_events_from_body::<St, B, Auth>),
+        )
         .route("/webhook/events/stream", get(stream_events::<St, B, Auth>))
         .route("/events/catalog", get(event_catalog::<St, B, Auth>))
         .with_state(state)
@@ -143,6 +156,22 @@ pub struct StreamEventsQuery {
     /// URL-encoded JSON array of filters, identical to the persisted webhook
     /// `filters` field.
     pub filters: Option<String>,
+}
+
+/// The selection of [`StreamEventsQuery`] as a `POST` body.
+#[derive(Debug, serde::Deserialize)]
+pub struct StreamEventsBody {
+    /// Personal or team workspace whose webhook lifecycle events are delivered.
+    pub scope: WebhookScope,
+    /// Filters, identical to the persisted webhook `filters` field.
+    pub filters: WebhookFilters,
+}
+
+/// Whether an internal credential may hold the stream, as its acting user.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum InternalCallers {
+    Refused,
+    Admitted,
 }
 
 /// Asks for the retained events after `Last-Event-ID` before live ones, on
@@ -176,6 +205,7 @@ async fn principal<B: BotOwners>(
     acting_user: &macro_authorization_core::models::MacroUserAuthentication,
     headers: &HeaderMap,
     bot_owners: &B,
+    internal: InternalCallers,
 ) -> Result<StreamPrincipal, StreamHandlerError> {
     let user = acting_user.macro_user_id.clone();
     match authorization {
@@ -224,6 +254,26 @@ async fn principal<B: BotOwners>(
             },
             credential_id: format!("harness_token:{}", harness.token_id),
         }),
+        // A Macro service reading a user's events as that user; the user's
+        // own access applies, and their flag decides the limits as on any of
+        // their streams. Its standard user header must name the user it
+        // authenticated as: a configured default identity never streams.
+        MacroAuthorization::Internal(_) if internal == InternalCallers::Admitted => {
+            let named = headers
+                .get(INTERNAL_MACRO_USER_ID_HEADER)
+                .and_then(|value| value.to_str().ok())
+                .and_then(|value| MacroUserIdStr::parse_from_str(value).ok());
+            if named.as_ref() != Some(&user) {
+                return Err(StreamHandlerError(StreamError::Forbidden));
+            }
+            Ok(StreamPrincipal {
+                kind: PrincipalKind::User {
+                    user,
+                    api_key: false,
+                },
+                credential_id: "internal".to_owned(),
+            })
+        }
         MacroAuthorization::Internal(_) => Err(StreamHandlerError(StreamError::Forbidden)),
     }
 }
@@ -349,12 +399,82 @@ where
     Auth: MacroAuthorizationService,
 {
     let filters = parse_filters(query.filters)?;
+    open_events(
+        state,
+        authorization,
+        headers,
+        uri,
+        query.scope,
+        filters,
+        resume,
+        InternalCallers::Refused,
+    )
+    .await
+}
+
+/// The same stream as [`stream_events`], selected by a JSON body.
+pub async fn stream_events_from_body<St, B, Auth>(
+    State(state): State<EventStreamRouterState<St, B, Auth>>,
+    authorization: MacroAuthorizationExtractor<Auth, ActingUser>,
+    headers: HeaderMap,
+    uri: Uri,
+    Query(resume): Query<ResumeQuery>,
+    Json(body): Json<StreamEventsBody>,
+) -> Result<
+    (
+        [(&'static str, String); 1],
+        Sse<impl Stream<Item = Result<Event, Infallible>> + Send + 'static>,
+    ),
+    StreamHandlerError,
+>
+where
+    St: EventStreamService,
+    B: BotOwners,
+    Auth: MacroAuthorizationService,
+{
+    open_events(
+        state,
+        authorization,
+        headers,
+        uri,
+        body.scope,
+        body.filters,
+        resume,
+        InternalCallers::Admitted,
+    )
+    .await
+}
+
+/// Open the caller's stream as Server-Sent Events.
+#[expect(clippy::too_many_arguments, reason = "one call per route, each named")]
+async fn open_events<St, B, Auth>(
+    state: EventStreamRouterState<St, B, Auth>,
+    authorization: MacroAuthorizationExtractor<Auth, ActingUser>,
+    headers: HeaderMap,
+    uri: Uri,
+    scope: WebhookScope,
+    filters: WebhookFilters,
+    resume: ResumeQuery,
+    internal: InternalCallers,
+) -> Result<
+    (
+        [(&'static str, String); 1],
+        Sse<impl Stream<Item = Result<Event, Infallible>> + Send + 'static>,
+    ),
+    StreamHandlerError,
+>
+where
+    St: EventStreamService,
+    B: BotOwners,
+    Auth: MacroAuthorizationService,
+{
     let acting_user = &authorization.authorization.user;
     let principal = principal(
         &authorization.authorization.principal,
         acting_user,
         &headers,
         &state.bot_owners,
+        internal,
     )
     .await?;
     let resume = requested_resume(&headers, &resume);
@@ -369,7 +489,7 @@ where
         .streams
         .open_stream(OpenStream {
             principal,
-            scope: query.scope,
+            scope,
             filters,
             resume,
             credential,
@@ -449,6 +569,7 @@ where
         &authorization.authorization.user,
         &headers,
         &state.bot_owners,
+        InternalCallers::Refused,
     )
     .await?;
     Ok(Json(EventCatalog {

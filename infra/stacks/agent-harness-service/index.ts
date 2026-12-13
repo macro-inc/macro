@@ -223,6 +223,9 @@ const service = new AgentHarnessService(
       sessionChangesBucket.arn,
       githubPullRequestPatchBucketArn,
     ],
+    mcpEventSecretDecryptorRoleArn: cloudStorageServiceStack.requireOutput(
+      'cloudStorageServiceRoleArn'
+    ),
     teammateRuntimeBucket: TEAMMATE_RUNTIME_BUCKET,
     operatorExec: config.getBoolean('operator_exec') ?? false,
     connectorClientJwksKmsKeyArns:

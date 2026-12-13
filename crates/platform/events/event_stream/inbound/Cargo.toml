@@ -15,6 +15,7 @@ macro_authorization_core = { workspace = true }
 macro_authorization_inbound = { workspace = true }
 macro_event_broker_core = { workspace = true }
 macro_event_broker_inbound = { workspace = true }
+macro_user_id = { workspace = true }
 model_error_response = { workspace = true }
 rdkafka = { workspace = true }
 rootcause = { workspace = true }
@@ -31,7 +32,6 @@ workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 bot_id = { workspace = true }
 harness_id = { workspace = true }
 http-body-util = { workspace = true }
-macro_user_id = { workspace = true }
 model_user = { workspace = true }
 tokio = { workspace = true, features = ["test-util"] }
 tower = { workspace = true }

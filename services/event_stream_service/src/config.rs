@@ -29,8 +29,9 @@ pub struct Config {
     pub redis_uri: RedisUri,
     /// Kafka bootstrap servers.
     pub kafka_brokers: KafkaBrokers,
-    /// Key internal callers authenticate with. Internal credentials may not
-    /// open a stream; the authorizer needs one all the same.
+    /// Key internal callers authenticate with. An internal credential opens
+    /// only `POST /events/stream`, as the user it names (the MCP server's
+    /// MCP Events push mode).
     pub internal_api_key: InternalApiKey,
     /// PostHog project key.
     pub posthog_api_key: PosthogApiKey,

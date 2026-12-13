@@ -65,6 +65,11 @@ fn document_storage_service_url_parses() {
 }
 
 #[test]
+fn event_stream_service_url_parses() {
+    assert_parses_for_all_environments(EventStreamServiceUrl::default_for_environment);
+}
+
+#[test]
 fn document_storage_service_rpc_url_parses() {
     assert_parses_for_all_environments(DocumentStorageServiceRpcUrl::default_for_environment);
     assert_eq!(

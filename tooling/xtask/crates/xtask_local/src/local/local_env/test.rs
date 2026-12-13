@@ -317,6 +317,10 @@ fn emits_in_network_service_url_overrides() {
             "http://document-storage-service:8080",
         ),
         (
+            "OVERRIDE_EVENT_STREAM_SERVICE_URL",
+            "http://event-stream-service:8080",
+        ),
+        (
             "OVERRIDE_DOCUMENT_STORAGE_SERVICE_RPC_URL",
             "https://document-storage-service:8447",
         ),

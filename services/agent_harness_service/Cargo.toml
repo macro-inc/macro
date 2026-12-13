@@ -155,7 +155,7 @@ serde_json = { workspace = true }
 share_permission_db_utils = { workspace = true }
 sqlx = { workspace = true }
 sqs_client = { workspace = true, features = ["chat", "document_text_extractor", "email", "gmail", "search"] }
-sse-core = { workspace = true }
+sse-core = { workspace = true, features = ["stream"] }
 static_file_service_client = { workspace = true }
 strum = { workspace = true }
 sync_service_client = { workspace = true }
@@ -165,7 +165,7 @@ teammates_control_inbound = { workspace = true }
 teammates_control_outbound = { workspace = true }
 tempfile = { workspace = true }
 thiserror = { workspace = true }
-tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "time"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "signal", "sync", "time"] }
 tokio-stream = { workspace = true }
 tokio-retry = { workspace = true }
 tokio-tungstenite = { workspace = true }
@@ -345,6 +345,9 @@ team_agents_outbound = {workspace = true, default-features = false, features = [
 web_search_core = {workspace = true, default-features = false}
 web_search_inbound = {workspace = true,  default-features = false}
 web_search_outbound = {workspace = true, default-features = false}
+webhook_core = {workspace = true, default-features = false, features = ["json-schema"]}
+webhook_outbound = {workspace = true, default-features = false, features = ["flags", "kms"]}
+webhook_signature = {workspace = true}
 agent_code_mode_core = {workspace = true, default-features = false}
 agent_code_mode_inbound = {workspace = true, default-features = false}
 agent_code_mode_outbound = {workspace = true, default-features = false}

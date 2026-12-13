@@ -342,6 +342,13 @@ impl InfraEnv {
             "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL".into(),
             "http://document-storage-service:8080".into(),
         );
+        // The live event streams moved out of document storage; their callers
+        // (the MCP server's push mode) reach the event stream service the
+        // same way.
+        env.insert(
+            "OVERRIDE_EVENT_STREAM_SERVICE_URL".into(),
+            "http://event-stream-service:8080".into(),
+        );
         // The authentication service (cleanup) and agent harness (search) reach
         // document storage's internal gRPC listener over mTLS.
         env.insert(

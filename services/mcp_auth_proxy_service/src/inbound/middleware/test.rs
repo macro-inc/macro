@@ -196,3 +196,111 @@ async fn an_api_token_carries_the_callers_opaque_ids() {
         })
     );
 }
+
+/// User API keys that authenticate one key until it is revoked.
+struct RevocableKey(std::sync::atomic::AtomicBool);
+
+impl crate::domain::user_api_keys::McpUserApiKeys for RevocableKey {
+    fn user<'a>(
+        &'a self,
+        key: &'a str,
+    ) -> std::pin::Pin<
+        Box<
+            dyn Future<Output = Option<macro_user_id::user_id::MacroUserIdStr<'static>>>
+                + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async move {
+            (key == "mk_live" && !self.0.load(std::sync::atomic::Ordering::SeqCst)).then(|| {
+                macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|owner@example.com")
+                    .unwrap()
+            })
+        })
+    }
+}
+
+/// Each authenticated request carries its credential to check again: a user
+/// API key stops checking out once revoked, and a token while it is valid.
+#[tokio::test]
+async fn a_request_carries_its_credential_to_check_again() {
+    use crate::{
+        domain::{
+            access_token_clients::AccessTokenClients,
+            ports::{ClientRegistrationStore, RefreshTokenBindingStore},
+        },
+        test_support::FakeClientRegistry,
+    };
+    use std::sync::{Arc, Mutex};
+    use tower::ServiceExt;
+
+    let registry = Arc::new(FakeClientRegistry::default());
+    let keys = Arc::new(RevocableKey(std::sync::atomic::AtomicBool::new(false)));
+    let auth = super::BearerAuth {
+        jwt_args: macro_auth::middleware::decode_jwt::JwtValidationArgs::testing_macro_token(
+            "fixture", PUBLIC,
+        ),
+        clients: AccessTokenClients::new(
+            Arc::clone(&registry) as Arc<dyn RefreshTokenBindingStore>,
+            registry as Arc<dyn ClientRegistrationStore>,
+        ),
+        user_api_keys: Some(Arc::clone(&keys) as _),
+    };
+    let seen = Arc::new(Mutex::new(None));
+    let recorded = Arc::clone(&seen);
+    let app = axum::Router::new()
+        .route(
+            "/mcp",
+            axum::routing::post(move |request: Request<Body>| async move {
+                *recorded.lock().unwrap() = request
+                    .extensions()
+                    .get::<super::CredentialRecheck>()
+                    .cloned();
+            }),
+        )
+        .layer(axum::middleware::from_fn_with_state(
+            auth,
+            super::validate_bearer,
+        ));
+    let send = |request: axum::http::request::Builder| {
+        let app = app.clone();
+        async move {
+            let response = app
+                .oneshot(
+                    request
+                        .method("POST")
+                        .uri("/mcp")
+                        .body(Body::empty())
+                        .unwrap(),
+                )
+                .await
+                .unwrap();
+            assert_eq!(response.status(), axum::http::StatusCode::OK);
+        }
+    };
+
+    send(Request::builder().header("x-macro-user-api-key", "mk_live")).await;
+    let key = seen
+        .lock()
+        .unwrap()
+        .take()
+        .expect("a key request carries its credential");
+    assert!(key.0.still_valid().await);
+    keys.0.store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(
+        !key.0.still_valid().await,
+        "a revoked key no longer checks out"
+    );
+
+    send(Request::builder().header(
+        axum::http::header::AUTHORIZATION,
+        format!("Bearer {}", agent_token(None, None)),
+    ))
+    .await;
+    let token = seen
+        .lock()
+        .unwrap()
+        .take()
+        .expect("a token request carries its credential");
+    assert!(token.0.still_valid().await);
+}

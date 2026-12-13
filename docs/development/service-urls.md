@@ -58,6 +58,14 @@ same base as `DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_DISTRIBUTION_URL`, which
 document storage still reads to sign its links. Only Rust reads it, so it is
 not in the hand-copied table.
 
+## Event stream service
+
+`EventStreamServiceUrl` is the live event streams' service. Deployed it is the
+document storage service's gateway path (`/dss`), because the gateway routes
+`/dss/events/*` to it; locally `xtask_local` points it at the service itself.
+Browsers and the SDK reach the streams on the document storage paths, so only
+Rust reads it and it is not in the hand-copied table.
+
 ## Internal gRPC addresses
 
 Internal gRPC services use `https` mTLS addresses inside the VPC behind

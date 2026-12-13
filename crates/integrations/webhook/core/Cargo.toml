@@ -6,6 +6,7 @@ version = "0.1.0"
 
 [features]
 ingestion = ["dep:tokio", "dep:agent_session_core", "dep:agent_trigger_core", "dep:channels_core", "dep:call_core", "dep:documents_core", "dep:entity_access_core", "dep:user_events"]
+json-schema = ["dep:schemars"]
 schema = ["dep:channels_core", "dep:documents_core", "dep:utoipa", "agent_session_core/schema", "channels_core/schema", "documents_core/schema", "messages_core/schema", "user_events/schema"]
 
 [dependencies]
@@ -27,6 +28,7 @@ macro_event_broker_core = { workspace = true, default-features = false }
 macro_user_id = { workspace = true }
 messages_core = { workspace = true, default-features = false, features = ["broker"] }
 rootcause = { workspace = true }
+schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = {workspace = true}
 sha2 = { workspace = true }

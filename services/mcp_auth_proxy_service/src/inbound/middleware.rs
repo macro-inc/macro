@@ -16,6 +16,7 @@ use macro_auth::middleware::decode_jwt::{JwtToken, JwtValidationArgs, handler};
 
 use crate::domain::access_token_clients::AccessTokenClients;
 use macro_user_id::user_id::MacroUserIdStr;
+use std::{future::Future, pin::Pin, sync::Arc};
 
 /// Validated Macro JWT from the `Authorization: Bearer` header.
 #[derive(Clone)]
@@ -34,6 +35,61 @@ pub struct BearerAuth {
     pub clients: AccessTokenClients,
     /// Optional standard revocable user-key authorizer.
     pub user_api_keys: Option<std::sync::Arc<dyn crate::domain::user_api_keys::McpUserApiKeys>>,
+}
+
+/// Asks again whether the credential a request authenticated with still
+/// holds.
+pub trait CredentialCheck: Send + Sync {
+    /// False once the credential no longer authenticates its user: a revoked
+    /// API key, or an expired token.
+    fn still_valid(&self) -> Pin<Box<dyn Future<Output = bool> + Send + '_>>;
+}
+
+/// The credential a request authenticated with, to check again later. Work
+/// that outlives its request, such as a held MCP Events stream, asks before
+/// going on, so revoking the API key or the token expiring ends it.
+#[derive(Clone)]
+pub struct CredentialRecheck(pub Arc<dyn CredentialCheck>);
+
+/// What [`validate_bearer`] authenticated a request with.
+enum Credential {
+    UserApiKey(String),
+    Bearer(String),
+}
+
+/// [`CredentialCheck`] repeating [`validate_bearer`]'s own check.
+struct BearerCheck {
+    auth: BearerAuth,
+    credential: Credential,
+    user: MacroUserIdStr<'static>,
+}
+
+impl CredentialCheck for BearerCheck {
+    fn still_valid(&self) -> Pin<Box<dyn Future<Output = bool> + Send + '_>> {
+        Box::pin(async move {
+            match &self.credential {
+                Credential::UserApiKey(key) => match &self.auth.user_api_keys {
+                    Some(keys) => keys.user(key).await.is_some_and(|user| user == self.user),
+                    None => false,
+                },
+                // Signature, audience, issuer and expiry; the user is in the
+                // signed claims, so it cannot have changed.
+                Credential::Bearer(token) => handler(&self.auth.jwt_args, token).is_ok(),
+            }
+        })
+    }
+}
+
+fn recheck(
+    auth: &BearerAuth,
+    credential: Credential,
+    user: &MacroUserIdStr<'static>,
+) -> CredentialRecheck {
+    CredentialRecheck(Arc::new(BearerCheck {
+        auth: auth.clone(),
+        credential,
+        user: user.clone(),
+    }))
 }
 
 /// Opaque ids for the caller of an MCP request, for traces: enough to tie a
@@ -165,6 +221,8 @@ pub async fn validate_bearer(
         && let Some(user_id) = keys.user(key).await
     {
         tracing::Span::current().record("caller", tracing::field::debug(&ToolCaller::ApiKey));
+        let credential = recheck(&auth, Credential::UserApiKey(key.to_owned()), &user_id);
+        request.extensions_mut().insert(credential);
         request.extensions_mut().insert(user_id);
         request.extensions_mut().insert(McpAuthMethod::ApiKey);
         request.extensions_mut().insert(ToolCaller::ApiKey);
@@ -264,6 +322,9 @@ pub async fn validate_bearer(
         }
     };
 
+    request
+        .extensions_mut()
+        .insert(recheck(&auth, Credential::Bearer(token.clone()), &user_id));
     request.extensions_mut().insert(user_id);
     request.extensions_mut().insert(auth_method);
     request.extensions_mut().insert(caller);

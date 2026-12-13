@@ -1,5 +1,6 @@
 //! Macro Internal MCP: session tools served by the harness, separate from workspace MCP.
 
+use crate::mcp_response_errors::{McpMethod, log_error_response};
 use agent_code_mode_core::permission_settings::PermissionSettings;
 use agent_code_mode_core::{CodeModeKind, claimed_turn_code_mode_kind, session_code_mode_kind};
 use agent_code_mode_inbound::permission_tools::{PermissionToolContext, permission_toolset};
@@ -253,6 +254,7 @@ impl ServerHandler for InternalTools {
             self.run_tool(request, context).instrument(span),
         )
         .await
+        .inspect_err(|error| log_error_response(McpMethod::CallTool, error))
     }
 }
 

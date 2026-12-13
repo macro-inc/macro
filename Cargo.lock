@@ -1543,6 +1543,9 @@ dependencies = [
  "web_search_core",
  "web_search_inbound",
  "web_search_outbound",
+ "webhook_core",
+ "webhook_outbound",
+ "webhook_signature",
  "wiremock",
  "workspace-hack",
  "zeroize",
@@ -28303,7 +28306,9 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "28f4c044039e70ba5724b7e9dacf9fb610394773d15df2bb629170ca30391c88"
 dependencies = [
  "bytes",
+ "futures-core",
  "memchr",
+ "pin-project-lite",
  "thiserror 2.0.18",
 ]
 
@@ -32448,6 +32453,7 @@ dependencies = [
  "model_owner",
  "password_events",
  "rootcause",
+ "schemars 1.2.1",
  "serde",
  "serde_json",
  "sha2 0.10.9",
@@ -33808,6 +33814,7 @@ dependencies = [
  "spin 0.9.9",
  "sqlx-core",
  "sqlx-postgres",
+ "sse-core",
  "stable_deref_trait",
  "subtle",
  "syn 1.0.109",
