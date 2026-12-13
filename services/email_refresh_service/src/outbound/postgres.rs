@@ -72,12 +72,20 @@ impl LinkRepository for PostgresLinkRepository {
         .await
     }
 
-    async fn fetch_unused_link_ids(&self, days: i32) -> Result<Vec<uuid::Uuid>, Self::Error> {
-        fetch_unused_link_ids(&self.db, days).await
+    async fn fetch_unused_link_ids(
+        &self,
+        days: i32,
+        limit: i64,
+    ) -> Result<Vec<uuid::Uuid>, Self::Error> {
+        fetch_unused_link_ids(&self.db, days, limit).await
     }
 
-    async fn fetch_inactive_link_ids(&self, days: i32) -> Result<Vec<uuid::Uuid>, Self::Error> {
-        fetch_inactive_link_ids(&self.db, days).await
+    async fn fetch_inactive_link_ids(
+        &self,
+        days: i32,
+        limit: i64,
+    ) -> Result<Vec<uuid::Uuid>, Self::Error> {
+        fetch_inactive_link_ids(&self.db, days, limit).await
     }
 
     async fn fetch_ownerless_link_ids(&self, limit: i64) -> Result<Vec<uuid::Uuid>, Self::Error> {
@@ -113,10 +121,14 @@ pub(crate) async fn fetch_ownerless_link_ids(
     .await
 }
 
-/// Fetch link IDs that were created > X days ago and have never viewed a thread
+/// Fetch at most `limit` link IDs, in id order, that were created > X days ago and have
+/// never viewed a thread. A link whose removal started within the last day is skipped, so
+/// an hourly run does not queue a purge that is still running; one started earlier is
+/// returned again, so a stalled purge is retried once a day.
 pub(crate) async fn fetch_unused_link_ids(
     pool: &Pool<Postgres>,
     delete_unused_after_days: i32,
+    limit: i64,
 ) -> Result<Vec<uuid::Uuid>, sqlx::Error> {
     sqlx::query_scalar!(
         r#"
@@ -130,21 +142,29 @@ pub(crate) async fn fetch_unused_link_ids(
                 l.macro_id NOT LIKE '%@macro.com'
                 AND l.created_at < NOW() - (make_interval(days => $1))
                 AND l.provider IN ('GMAIL', 'OUTLOOK', 'IMAP')
+                AND (l.deleting_at IS NULL OR l.deleting_at < NOW() - INTERVAL '1 day')
             GROUP BY
                 l.id
             HAVING
                 COUNT(h.link_id) = 0
+            ORDER BY
+                l.id
+            LIMIT $2
             "#,
-        delete_unused_after_days
+        delete_unused_after_days,
+        limit
     )
     .fetch_all(pool)
     .await
 }
 
-/// Fetch link IDs where the latest thread viewed was > Y days ago
+/// Fetch at most `limit` link IDs, in id order, where the latest thread viewed was > Y days
+/// ago. Skips a link whose removal started within the last day, as
+/// [`fetch_unused_link_ids`] does.
 pub(crate) async fn fetch_inactive_link_ids(
     pool: &Pool<Postgres>,
     delete_inactive_after_days: i32,
+    limit: i64,
 ) -> Result<Vec<uuid::Uuid>, sqlx::Error> {
     sqlx::query_scalar!(
         r#"
@@ -157,12 +177,17 @@ pub(crate) async fn fetch_inactive_link_ids(
             WHERE
                 l.macro_id NOT LIKE '%@macro.com'
                 AND l.provider IN ('GMAIL', 'OUTLOOK', 'IMAP')
+                AND (l.deleting_at IS NULL OR l.deleting_at < NOW() - INTERVAL '1 day')
             GROUP BY
                 l.id
             HAVING
                 MAX(h.updated_at) < NOW() - (make_interval(days => $1))
+            ORDER BY
+                l.id
+            LIMIT $2
             "#,
-        delete_inactive_after_days
+        delete_inactive_after_days,
+        limit
     )
     .fetch_all(pool)
     .await

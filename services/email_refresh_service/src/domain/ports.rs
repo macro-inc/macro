@@ -16,13 +16,17 @@ pub(crate) trait LinkRepository: Send + Sync {
         interval_hours: i32,
         bucket: i32,
     ) -> impl Future<Output = Result<Vec<Uuid>, Self::Error>> + Send;
+    /// Unused links not already being removed, at most `limit`.
     fn fetch_unused_link_ids(
         &self,
         days: i32,
+        limit: i64,
     ) -> impl Future<Output = Result<Vec<Uuid>, Self::Error>> + Send;
+    /// Inactive links not already being removed, at most `limit`.
     fn fetch_inactive_link_ids(
         &self,
         days: i32,
+        limit: i64,
     ) -> impl Future<Output = Result<Vec<Uuid>, Self::Error>> + Send;
     /// Links whose owner's account no longer exists and whose removal has not
     /// started, at most `limit`.

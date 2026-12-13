@@ -14,7 +14,7 @@ async fn fetch_inactive_link_ids_returns_unused_links(pool: Pool<Postgres>) -> R
     const _: &sqlx::migrate::Migrator = &MACRO_DB_MIGRATIONS;
 
     // Link created 40 days ago with no history should be returned (threshold: 30 days)
-    let result = fetch_unused_link_ids(&pool, 30).await?;
+    let result = fetch_unused_link_ids(&pool, 30, 100).await?;
 
     let unused_link_id = Uuid::parse_str("00000000-0000-0000-0000-000000000001")?;
     assert!(
@@ -31,7 +31,7 @@ async fn fetch_inactive_link_ids_returns_unused_links(pool: Pool<Postgres>) -> R
 )]
 async fn fetch_inactive_link_ids_returns_stale_history_links(pool: Pool<Postgres>) -> Result<()> {
     // Link with history last updated 90 days ago should be returned (threshold: 60 days)
-    let result = fetch_inactive_link_ids(&pool, 60).await?;
+    let result = fetch_inactive_link_ids(&pool, 60, 100).await?;
 
     let stale_link_id = Uuid::parse_str("00000000-0000-0000-0000-000000000002")?;
     assert!(
@@ -47,8 +47,8 @@ async fn fetch_inactive_link_ids_returns_stale_history_links(pool: Pool<Postgres
     fixtures(path = "../fixtures", scripts("fetch_inactive_links"))
 )]
 async fn fetch_inactive_link_ids_excludes_active_links(pool: Pool<Postgres>) -> Result<()> {
-    let unused_result = fetch_unused_link_ids(&pool, 30).await?;
-    let inactive_result = fetch_inactive_link_ids(&pool, 60).await?;
+    let unused_result = fetch_unused_link_ids(&pool, 30, 100).await?;
+    let inactive_result = fetch_inactive_link_ids(&pool, 60, 100).await?;
 
     // Link with recent history should NOT be returned
     let active_link_id = Uuid::parse_str("00000000-0000-0000-0000-000000000003")?;
@@ -72,8 +72,8 @@ async fn fetch_inactive_link_ids_excludes_active_links(pool: Pool<Postgres>) -> 
     fixtures(path = "../fixtures", scripts("fetch_inactive_links"))
 )]
 async fn fetch_inactive_link_ids_excludes_macro_internal_links(pool: Pool<Postgres>) -> Result<()> {
-    let unused_result = fetch_unused_link_ids(&pool, 30).await?;
-    let inactive_result = fetch_inactive_link_ids(&pool, 60).await?;
+    let unused_result = fetch_unused_link_ids(&pool, 30, 100).await?;
+    let inactive_result = fetch_inactive_link_ids(&pool, 60, 100).await?;
 
     // Links with @macro.com in macro_id should never be deleted
     let internal_link_id = Uuid::parse_str("00000000-0000-0000-0000-000000000005")?;
@@ -91,19 +91,78 @@ async fn fetch_inactive_link_ids_excludes_macro_internal_links(pool: Pool<Postgr
 )]
 async fn fetch_inactive_link_ids_respects_threshold_parameters(pool: Pool<Postgres>) -> Result<()> {
     // With very high thresholds, nothing should be returned
-    let unused_result = fetch_unused_link_ids(&pool, 365).await?;
-    let inactive_result = fetch_inactive_link_ids(&pool, 365).await?;
+    let unused_result = fetch_unused_link_ids(&pool, 365, 100).await?;
+    let inactive_result = fetch_inactive_link_ids(&pool, 365, 100).await?;
     assert!(
         unused_result.is_empty() && inactive_result.is_empty(),
         "High thresholds should return no links"
     );
 
     // With very low thresholds, more links should be returned
-    let unused_result = fetch_unused_link_ids(&pool, 1).await?;
-    let inactive_result = fetch_inactive_link_ids(&pool, 1).await?;
+    let unused_result = fetch_unused_link_ids(&pool, 1, 100).await?;
+    let inactive_result = fetch_inactive_link_ids(&pool, 1, 100).await?;
     assert!(
         !unused_result.is_empty() || !inactive_result.is_empty(),
         "Low thresholds should return some links"
+    );
+
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../fixtures", scripts("fetch_inactive_links"))
+)]
+async fn stale_link_reads_skip_removals_started_today_and_stop_at_the_limit(
+    pool: Pool<Postgres>,
+) -> Result<()> {
+    let unused = Uuid::parse_str("00000000-0000-0000-0000-000000000001")?;
+    let inactive = Uuid::parse_str("00000000-0000-0000-0000-000000000002")?;
+
+    // A removal started an hour ago is still running: neither group queues it again.
+    sqlx::query!(
+        "UPDATE email_links SET deleting_at = NOW() - INTERVAL '1 hour' WHERE id = ANY($1)",
+        &[unused, inactive][..]
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        !fetch_unused_link_ids(&pool, 30, 100)
+            .await?
+            .contains(&unused)
+    );
+    assert!(
+        !fetch_inactive_link_ids(&pool, 60, 100)
+            .await?
+            .contains(&inactive)
+    );
+
+    // One started two days ago has stalled: it is queued again.
+    sqlx::query!(
+        "UPDATE email_links SET deleting_at = NOW() - INTERVAL '2 days' WHERE id = ANY($1)",
+        &[unused, inactive][..]
+    )
+    .execute(&pool)
+    .await?;
+    assert!(
+        fetch_unused_link_ids(&pool, 30, 100)
+            .await?
+            .contains(&unused)
+    );
+    assert!(
+        fetch_inactive_link_ids(&pool, 60, 100)
+            .await?
+            .contains(&inactive)
+    );
+
+    // Each read returns at most `limit` links, lowest id first.
+    let all_unused = fetch_unused_link_ids(&pool, 1, 100).await?;
+    let all_inactive = fetch_inactive_link_ids(&pool, 1, 100).await?;
+    assert!(!all_unused.is_empty() && !all_inactive.is_empty());
+    assert_eq!(fetch_unused_link_ids(&pool, 1, 1).await?, all_unused[..1]);
+    assert_eq!(
+        fetch_inactive_link_ids(&pool, 1, 1).await?,
+        all_inactive[..1]
     );
 
     Ok(())
@@ -228,7 +287,7 @@ async fn the_removal_sweeps_skip_links_of_a_provider_this_binary_does_not_know(
     }
 
     assert_eq!(fetch_ownerless_link_ids(&pool, 100).await?, vec![gmail]);
-    assert_eq!(fetch_unused_link_ids(&pool, 30).await?, vec![gmail]);
+    assert_eq!(fetch_unused_link_ids(&pool, 30, 100).await?, vec![gmail]);
 
     Ok(())
 }

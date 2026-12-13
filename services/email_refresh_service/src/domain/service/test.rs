@@ -6,8 +6,8 @@ use super::*;
 
 #[derive(Debug, PartialEq, Eq)]
 enum Call {
-    Unused(i32),
-    Inactive(i32),
+    Unused(i32, i64),
+    Inactive(i32, i64),
     DeleteUnused(Uuid),
     DeleteInactive(Uuid),
     Ownerless(i64),
@@ -38,13 +38,17 @@ impl LinkRepository for Repository {
         panic!("unexpected health query");
     }
 
-    async fn fetch_unused_link_ids(&self, days: i32) -> Result<Vec<Uuid>, Self::Error> {
-        self.calls.lock().unwrap().push(Call::Unused(days));
+    async fn fetch_unused_link_ids(&self, days: i32, limit: i64) -> Result<Vec<Uuid>, Self::Error> {
+        self.calls.lock().unwrap().push(Call::Unused(days, limit));
         self.unused.clone()
     }
 
-    async fn fetch_inactive_link_ids(&self, days: i32) -> Result<Vec<Uuid>, Self::Error> {
-        self.calls.lock().unwrap().push(Call::Inactive(days));
+    async fn fetch_inactive_link_ids(
+        &self,
+        days: i32,
+        limit: i64,
+    ) -> Result<Vec<Uuid>, Self::Error> {
+        self.calls.lock().unwrap().push(Call::Inactive(days, limit));
         self.inactive.clone()
     }
 
@@ -138,8 +142,8 @@ async fn deletion_reads_both_groups_before_sending_unused_then_inactive_in_resul
     assert_eq!(
         *calls.lock().unwrap(),
         [
-            Call::Unused(30),
-            Call::Inactive(60),
+            Call::Unused(30, 10),
+            Call::Inactive(60, 10),
             Call::DeleteUnused(first),
             Call::DeleteUnused(second),
             Call::DeleteInactive(third)
@@ -153,7 +157,7 @@ async fn empty_deletion_lists_still_read_both_groups() {
     service.send_delete_messages().await.unwrap();
     assert_eq!(
         *calls.lock().unwrap(),
-        [Call::Unused(30), Call::Inactive(60)]
+        [Call::Unused(30, 10), Call::Inactive(60, 10)]
     );
 }
 
@@ -165,8 +169,8 @@ async fn unused_query_failure_still_reads_and_sends_inactive() {
     assert_eq!(
         *calls.lock().unwrap(),
         [
-            Call::Unused(30),
-            Call::Inactive(60),
+            Call::Unused(30, 10),
+            Call::Inactive(60, 10),
             Call::DeleteInactive(id)
         ]
     );
@@ -179,7 +183,11 @@ async fn inactive_query_failure_keeps_unused_sends() {
     service.send_delete_messages().await.unwrap();
     assert_eq!(
         *calls.lock().unwrap(),
-        [Call::Unused(30), Call::Inactive(60), Call::DeleteUnused(id)]
+        [
+            Call::Unused(30, 10),
+            Call::Inactive(60, 10),
+            Call::DeleteUnused(id)
+        ]
     );
 }
 
@@ -189,7 +197,7 @@ async fn both_deletion_query_failures_finish_successfully() {
     service.send_delete_messages().await.unwrap();
     assert_eq!(
         *calls.lock().unwrap(),
-        [Call::Unused(30), Call::Inactive(60)]
+        [Call::Unused(30, 10), Call::Inactive(60, 10)]
     );
 }
 
@@ -208,8 +216,8 @@ async fn failed_delete_sends_do_not_stop_remaining_ids_or_the_other_group() {
         assert_eq!(
             *calls.lock().unwrap(),
             [
-                Call::Unused(30),
-                Call::Inactive(60),
+                Call::Unused(30, 10),
+                Call::Inactive(60, 10),
                 Call::DeleteUnused(unused),
                 Call::DeleteUnused(unused),
                 Call::DeleteInactive(inactive),
@@ -231,7 +239,10 @@ async fn deletion_days_keep_the_unchecked_signed_cast() {
         service.send_delete_messages().await.unwrap();
         assert_eq!(
             *calls.lock().unwrap(),
-            [Call::Unused(days as i32), Call::Inactive(days as i32)]
+            [
+                Call::Unused(days as i32, 10),
+                Call::Inactive(days as i32, 10)
+            ]
         );
     }
 }
@@ -258,11 +269,11 @@ async fn repeated_deletion_runs_repeat_queries_and_sends() {
     assert_eq!(
         *calls.lock().unwrap(),
         [
-            Call::Unused(30),
-            Call::Inactive(60),
+            Call::Unused(30, 10),
+            Call::Inactive(60, 10),
             Call::DeleteUnused(id),
-            Call::Unused(30),
-            Call::Inactive(60),
+            Call::Unused(30, 10),
+            Call::Inactive(60, 10),
             Call::DeleteUnused(id)
         ]
     );

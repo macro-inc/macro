@@ -9,6 +9,12 @@ use super::{
 /// Ownerless links queued for removal per hourly run.
 const OWNERLESS_LINKS_PER_RUN: i64 = 100;
 
+/// Unused links, and separately inactive links, queued for removal per hourly run in
+/// production. Each removal purges a whole mailbox. Queuing a day's worth at once (about
+/// 130 unused and 40 inactive) held MacroDB above its 12,000 provisioned IOPS for about
+/// two and a half hours every night; ten an hour clears 240 of each a day.
+const STALE_LINKS_PER_RUN: i64 = 10;
+
 pub(crate) struct LinkMaintenance<R, Q> {
     repository: R,
     queue: Q,
@@ -33,8 +39,8 @@ impl<R: LinkRepository, Q: LinkManagerQueue> RefreshService for LinkMaintenance<
             self.send_ownerless_delete_messages()
         )?;
 
-        // only send delete messages once daily, during the night
-        if self.config.is_production && chrono::Utc::now().hour() == 5 {
+        // A few each hour, so mailbox purges never run all at once.
+        if self.config.is_production {
             self.send_delete_messages().await?;
         }
 
@@ -156,11 +162,14 @@ impl<R: LinkRepository, Q: LinkManagerQueue> LinkMaintenance<R, Q> {
         Ok(())
     }
 
-    /// Queue deletion of unused and inactive links.
+    /// Queue deletion of at most [`STALE_LINKS_PER_RUN`] unused and as many inactive links.
     async fn send_delete_messages(&self) -> anyhow::Result<()> {
         let unused_links = self
             .repository
-            .fetch_unused_link_ids(self.config.delete_unused_after_days as i32)
+            .fetch_unused_link_ids(
+                self.config.delete_unused_after_days as i32,
+                STALE_LINKS_PER_RUN,
+            )
             .await
             .unwrap_or_else(|e| {
                 tracing::error!(error=?e, "Error fetching unused links for deletion");
@@ -169,7 +178,10 @@ impl<R: LinkRepository, Q: LinkManagerQueue> LinkMaintenance<R, Q> {
 
         let inactive_links = self
             .repository
-            .fetch_inactive_link_ids(self.config.delete_inactive_after_days as i32)
+            .fetch_inactive_link_ids(
+                self.config.delete_inactive_after_days as i32,
+                STALE_LINKS_PER_RUN,
+            )
             .await
             .unwrap_or_else(|e| {
                 tracing::error!(error=?e, "Error fetching inactive links for deletion");
