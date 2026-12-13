@@ -690,6 +690,7 @@ fn map_session_error(error: AgentSessionError) -> SessionActionError {
     match error {
         AgentSessionError::Forbidden
         | AgentSessionError::NoRuntimeAccess(_)
+        | AgentSessionError::SharingRefused
         | AgentSessionError::QueuedControlNotFound => SessionActionError::Forbidden,
         AgentSessionError::TeamSharing(error) => match error {
             TeamSharePolicyError::MissingActor | TeamSharePolicyError::NotOwner => {

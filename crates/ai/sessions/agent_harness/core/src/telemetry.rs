@@ -548,6 +548,7 @@ impl ErrorCategory {
             AgentSessionError::NotFound(_) => Self::NotFound,
             AgentSessionError::Forbidden
             | AgentSessionError::NoRuntimeAccess(_)
+            | AgentSessionError::SharingRefused
             | AgentSessionError::TeamAgentComputer => Self::Forbidden,
             AgentSessionError::Admission(_) => Self::Admission,
             AgentSessionError::Disconnected(_) => Self::Disconnected,

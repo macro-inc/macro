@@ -393,6 +393,39 @@ fn a_session_slug_resolves_its_runtime_and_a_blank_one_is_an_error() {
     );
 }
 
+/// Session sharing decides "runs on a machine" without this crate; it must
+/// agree with the harness on every bot and slug.
+#[test]
+fn session_sharing_agrees_on_which_sessions_run_on_a_machine() {
+    let persona = BotId::new_from_uuid(Uuid::from_u128(0xa6e17));
+    let bots = [
+        persona,
+        bot_id::MACRO_CODER_BOT_ID,
+        CURSOR_BOT_ID,
+        CODEX_BOT_ID,
+        bot_id::MACRO_NEW_BOT_ID,
+    ];
+    let slugs = [
+        "cursor",
+        "codex-cloud",
+        "in-memory",
+        "macro-inmem",
+        "macrod",
+        "opencode",
+        "",
+    ];
+    for bot in bots {
+        for slug in slugs {
+            let harness = AgentKind::for_session(bot, slug).unwrap_or(AgentKind::External);
+            assert_eq!(
+                agent_session_core::sharing::runs_on_machine(bot, slug),
+                harness == AgentKind::External,
+                "{bot} {slug:?}"
+            );
+        }
+    }
+}
+
 /// A sandbox holds the session token and no provider key: opencode's one
 /// provider is pointed at the egress's Anthropic gateway with the token as
 /// its API key, whatever image the sandbox was built from.

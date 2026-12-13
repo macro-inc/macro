@@ -22,6 +22,7 @@ test-utils = ["dep:mockall", "agent_fold_core/test-utils"]
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 activity_core = { workspace = true, default-features = false }
 agent-client-protocol = { workspace = true }
+agent_attribution = { workspace = true }
 agent_fold_core = { workspace = true, default-features = false }
 agent_runtime_protocol_core = { workspace = true, default-features = true }
 agent_session_id = { workspace = true }

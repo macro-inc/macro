@@ -2187,6 +2187,7 @@ version = "0.1.0"
 dependencies = [
  "activity_core",
  "agent-client-protocol",
+ "agent_attribution",
  "agent_fold_core",
  "agent_runtime_protocol_core",
  "agent_session_id",

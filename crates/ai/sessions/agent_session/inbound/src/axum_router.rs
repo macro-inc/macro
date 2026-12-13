@@ -417,6 +417,9 @@ impl IntoResponse for AgentSessionApiError {
                 | AgentSessionError::InvalidActivityQuery(message)
                 | AgentSessionError::InvalidAgentDefaults(message),
             ) => (StatusCode::BAD_REQUEST, message).into_response(),
+            Self::Domain(error @ AgentSessionError::SharingRefused) => {
+                (StatusCode::FORBIDDEN, error.to_string()).into_response()
+            }
             Self::Domain(AgentSessionError::SharingChanged) => (
                 StatusCode::CONFLICT,
                 "sharing changed; reload and try again",

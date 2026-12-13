@@ -1,10 +1,12 @@
 //! Sharing policy for persisted agent sessions.
 
+use bot_id::BotId;
 use entity_access_core::models::{
     EntityAccessReceipt, EntityType, OwnerAccessLevel, RequiredPermission, ViewAccessLevel,
 };
+use harness_id::HarnessSlug;
 use permissions_types::share_permission::{
-    SharePermissionV2, UpdateSharePermissionRequestV2,
+    LinkShare, LinkShareState, SharePermissionV2, UpdateSharePermissionRequestV2,
     access_level::AccessLevel,
     channel_share_permission::UpdateOperation,
     team_share::{
@@ -43,8 +45,70 @@ pub fn originating_channel_access(bot: SessionBotOwnership) -> AccessLevel {
     }
 }
 
+/// Why a session whose agent runs on a machine refuses a public link above
+/// View: on such a session, edit access steers an agent on someone's machine.
+pub const MACHINE_PUBLIC_LINK_MESSAGE: &str = "sessions that run on a machine can only be shared publicly as view-only; share it with your team or a channel to let others edit";
+
+/// Whether a session with `bot` and the stored `harness` slug runs on a
+/// machine its operator hosts (a paired `macrod` machine or another runtime
+/// that dials in): the sessions `agent_harness_core::model::AgentKind::for_session`
+/// resolves to `External`. Fixed system bots never do, whatever their slug;
+/// a slug that names no runtime counts as a machine, so the check fails closed.
+pub fn runs_on_machine(bot: BotId, harness: &str) -> bool {
+    const FIXED_RUNTIME_BOTS: [BotId; 4] = [
+        bot_id::MACRO_CODER_BOT_ID,
+        bot_id::CURSOR_BOT_ID,
+        bot_id::CODEX_BOT_ID,
+        bot_id::MACRO_NEW_BOT_ID,
+    ];
+    if FIXED_RUNTIME_BOTS.contains(&bot) {
+        return false;
+    }
+    !matches!(
+        HarnessSlug::parse(harness),
+        Ok(HarnessSlug::Cursor
+            | HarnessSlug::CodexCloud
+            | HarnessSlug::InMemory
+            | HarnessSlug::MacroInMemory)
+    )
+}
+
+/// The link a session carries after `request` is applied to `current`, as
+/// the repository writes it: a new scope without a level, or a level reset to
+/// `null`, is View; a level change without a link leaves the link off.
+pub fn link_after(
+    current: LinkShareState,
+    request: &UpdateSharePermissionRequestV2,
+) -> LinkShareState {
+    let level = || {
+        request
+            .link_share_access_level
+            .flatten()
+            .unwrap_or(AccessLevel::View)
+    };
+    match (request.link_share, current) {
+        (Some(None), _) => LinkShareState::Off,
+        (Some(Some(scope)), _) => LinkShareState::On {
+            scope,
+            level: level(),
+        },
+        (None, LinkShareState::Off) => LinkShareState::Off,
+        (None, LinkShareState::On { scope, level: kept }) => LinkShareState::On {
+            scope,
+            level: if request.link_share_access_level.is_some() {
+                level()
+            } else {
+                kept
+            },
+        },
+    }
+}
+
 /// Persistence capability for session sharing, independent of transport.
 pub trait SessionSharingRepo: Send + Sync + 'static {
+    /// Whether the session's agent runs on a machine its operator hosts
+    /// (see [`runs_on_machine`]), read from the session row.
+    fn runs_on_machine(&self, id: AgentSessionId) -> impl Future<Output = Result<bool>> + Send;
     /// Whether the session belongs to a private user-persona conversation.
     fn is_private_conversation(
         &self,
@@ -155,6 +219,26 @@ impl<R: SessionSharingRepo> SessionSharing for SessionSharingService<R> {
         let permissions = self.repo.permissions(id).await?;
         if access.acting_user_id().map(|user| user.as_ref()) != Some(permissions.owner.as_str()) {
             return Err(AgentSessionError::Forbidden);
+        }
+        let current_link = permissions.link_share_state();
+        let next_link = link_after(current_link, &request);
+        let changes_team = request
+            .team_share_access_level
+            .is_some_and(|level| level != permissions.team_share_access_level);
+        // Channel grants are refused in storage, grant by grant; the link
+        // and team share are refused here, before anything is written.
+        agent_attribution::context::refuse_sharing(next_link != current_link || changes_team)
+            .map_err(|_| AgentSessionError::SharingRefused)?;
+        if next_link != current_link
+            && matches!(
+                next_link,
+                LinkShareState::On { scope: LinkShare::Public, level } if level > AccessLevel::View
+            )
+            && self.repo.runs_on_machine(id).await?
+        {
+            return Err(AgentSessionError::InvalidSharing(
+                MACHINE_PUBLIC_LINK_MESSAGE,
+            ));
         }
         let team_share = if request.team_share_access_level.is_some() {
             let facts = self.repo.team_share_facts(id).await?;

@@ -42,6 +42,10 @@ pub enum AgentSessionError {
     /// Explicit owner-team sharing was rejected by the shared policy.
     #[error(transparent)]
     TeamSharing(permissions_types::share_permission::team_share::TeamSharePolicyError),
+    /// The request runs under an agent scope that may not change who can see
+    /// an item.
+    #[error("{}", agent_attribution::context::SharingRefused::MESSAGE)]
+    SharingRefused,
     /// Sharing facts changed while an owner update was in flight.
     #[error("sharing changed; reload and try again")]
     SharingChanged,

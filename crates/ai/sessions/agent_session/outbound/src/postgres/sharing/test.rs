@@ -158,3 +158,24 @@ async fn link_scopes_levels_and_resets_persist(pool: PgPool) {
     assert_eq!(reset.link_share, Some(LinkShare::Team));
     assert_eq!(reset.link_share_access_level, Some(AccessLevel::View));
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_session_runs_on_a_machine_by_its_stored_harness(pool: PgPool) {
+    let repo = test_repo(&pool);
+    let bot = create_test_bot(&pool).await;
+    for (harness, on_machine) in [("macrod", true), ("opencode", true), ("cursor", false)] {
+        let session = create_session(
+            &repo,
+            agent_session_core::model::CreateAgentSessionParams {
+                harness: harness.to_string(),
+                ..new_session(bot, None, None)
+            },
+        )
+        .await;
+        assert_eq!(
+            repo.runs_on_machine(session.id).await.unwrap(),
+            on_machine,
+            "{harness}"
+        );
+    }
+}

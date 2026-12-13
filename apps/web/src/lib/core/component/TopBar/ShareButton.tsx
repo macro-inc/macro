@@ -141,6 +141,7 @@ import {
   buildLinkSharePayload,
   buildLinkShareScopePayload,
   buildTeamSharePayload,
+  capPublicLinkLevel,
   getLinkShareScope,
   getLinkShareScopeCopy,
   getShareItemNoun,
@@ -151,6 +152,7 @@ import {
   LINK_SHARE_SCOPE_OPTIONS,
   type LinkSharePayload,
   type LinkShareScope,
+  linkShareLevelsForScope,
   type ShareItemType,
   type TeamSharePayload,
   type TeamShareScope,
@@ -359,6 +361,11 @@ interface ShareModalProps extends ManagedDialogProps {
   initialRecipients?: WithCustomUserInput<'user' | 'contact' | 'channel'>[];
   /** The people a send reached by direct message. */
   onDelivered?: (userIds: readonly string[], span: Span) => void;
+  /**
+   * Why a public link may only grant view, when it may: the public link then
+   * offers only "Can view" and says this.
+   */
+  publicLinkViewOnlyReason?: string;
 }
 
 function DmRecipientIcon(props: { channelId: string }) {
@@ -443,6 +450,8 @@ interface LinkSharingControlsProps {
   allowedAccessLevels?: readonly AccessLevel[];
   /** Whether anyone with the link may be offered; artifacts allow team links only. */
   allowPublicLink?: boolean;
+  /** Why a public link may only grant view, when it may. */
+  publicLinkViewOnlyReason?: string;
   linkShare: LinkShare | null | undefined;
   linkShareAccessLevel: AccessLevel | null | undefined;
   hasExplicitShares: boolean;
@@ -597,13 +606,20 @@ function LinkSharingControls(props: LinkSharingControlsProps) {
             />
           </div>
           <p class="text-sm text-ink-muted">{scopeCopy().description}</p>
+          <Show when={scope() === 'PUBLIC' && props.publicLinkViewOnlyReason}>
+            {(reason) => <p class="text-sm text-ink-muted">{reason()}</p>}
+          </Show>
           <Show when={scope() !== 'NONE'}>
             <div class="flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-2 text-ink-muted">
                 <span>Access level</span>
                 <ShareOptions
                   editPermissionEnabled={props.editPermissionEnabled}
-                  allowedAccessLevels={props.allowedAccessLevels}
+                  allowedAccessLevels={linkShareLevelsForScope(
+                    scope(),
+                    props.allowedAccessLevels,
+                    Boolean(props.publicLinkViewOnlyReason)
+                  )}
                   permissions={props.linkShareAccessLevel ?? 'view'}
                   hideNoAccess={true}
                   setPermissions={props.setLinkShareAccessLevel}
@@ -739,6 +755,7 @@ interface MobileShareDrawerProps {
   setChannelPermissions: ChannelPermissionSetter;
   setLinkShareScope: (scope: LinkShareScope) => void;
   setLinkShareAccessLevel: (accessLevel: AccessLevel | null) => void;
+  publicLinkViewOnlyReason?: string;
   copyLink: CopyLinkHandler;
   initialRecipients?: WithCustomUserInput<'user' | 'contact' | 'channel'>[];
   onDelivered?: (userIds: readonly string[], span: Span) => void;
@@ -1043,6 +1060,7 @@ function MobileShareDrawer(props: MobileShareDrawerProps) {
                     props.blockAlias
                   )}
                   allowPublicLink={props.blockAlias !== 'artifact'}
+                  publicLinkViewOnlyReason={props.publicLinkViewOnlyReason}
                   loading={props.permissionsLoading}
                   unavailable={props.permissionsUnavailable}
                   error={props.permissionsError}
@@ -1607,10 +1625,13 @@ export function ShareModal(props: ShareModalProps) {
   );
 
   const setLinkShareScope = createCallback((scope: LinkShareScope) => {
-    const sharePermission = buildLinkShareScopePayload(
-      getLinkShareScope(linkShare()),
-      scope,
-      linkShareAccessLevel()
+    const sharePermission = capPublicLinkLevel(
+      buildLinkShareScopePayload(
+        getLinkShareScope(linkShare()),
+        scope,
+        linkShareAccessLevel()
+      ),
+      Boolean(props.publicLinkViewOnlyReason)
     );
     return updateLinkSharePermissions(sharePermission);
   });
@@ -1668,6 +1689,7 @@ export function ShareModal(props: ShareModalProps) {
           setChannelPermissions={setChannelPermissions}
           setLinkShareScope={setLinkShareScope}
           setLinkShareAccessLevel={setLinkShareAccessLevel}
+          publicLinkViewOnlyReason={props.publicLinkViewOnlyReason}
           copyLink={copyLink}
         />
       }
@@ -1990,6 +2012,7 @@ export function ShareModal(props: ShareModalProps) {
                     }
                     setLinkShareScope={setLinkShareScope}
                     setLinkShareAccessLevel={setLinkShareAccessLevel}
+                    publicLinkViewOnlyReason={props.publicLinkViewOnlyReason}
                     copyLink={copyLink}
                     teamShare={teamShareControls()}
                   />

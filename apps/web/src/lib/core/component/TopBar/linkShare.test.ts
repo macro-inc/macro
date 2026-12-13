@@ -3,6 +3,7 @@ import {
   buildLinkSharePayload,
   buildLinkShareScopePayload,
   buildTeamSharePayload,
+  capPublicLinkLevel,
   getLinkShareScope,
   getLinkShareScopeCopy,
   getShareItemNoun,
@@ -10,6 +11,7 @@ import {
   getTeamShareScope,
   isTeamShareSupportedForItem,
   LINK_SHARE_SCOPE_OPTIONS,
+  linkShareLevelsForScope,
   TEAM_SHARE_SCOPE_OPTIONS,
   teamShareScopeOptionsForItem,
 } from './linkShare';
@@ -207,4 +209,41 @@ it('reports default team sharing instead of claiming the project is private', ()
     tooltip: "Shared directly with the owner's team.",
   });
   expect(getShareStatus('PUBLIC', false, 'view').label).toBe('Public');
+});
+
+describe('linkShareLevelsForScope', () => {
+  const allowed = ['view', 'comment', 'edit'] as const;
+
+  it('offers only view on a public link that must stay view-only', () => {
+    expect(linkShareLevelsForScope('PUBLIC', allowed, true)).toEqual(['view']);
+  });
+
+  it.each(['TEAM', 'NONE'] as const)(
+    'keeps every level on a %s link',
+    (scope) => {
+      expect(linkShareLevelsForScope(scope, allowed, true)).toBe(allowed);
+    }
+  );
+
+  it('keeps every level on a public link otherwise', () => {
+    expect(linkShareLevelsForScope('PUBLIC', allowed, false)).toBe(allowed);
+  });
+});
+
+describe('capPublicLinkLevel', () => {
+  it('holds a public link to view when it must stay view-only', () => {
+    expect(
+      capPublicLinkLevel(
+        { linkShare: 'PUBLIC', linkShareAccessLevel: 'edit' },
+        true
+      )
+    ).toEqual({ linkShare: 'PUBLIC', linkShareAccessLevel: 'view' });
+  });
+
+  it('leaves team links and other items alone', () => {
+    const team = { linkShare: 'TEAM', linkShareAccessLevel: 'edit' } as const;
+    const open = { linkShare: 'PUBLIC', linkShareAccessLevel: 'edit' } as const;
+    expect(capPublicLinkLevel(team, true)).toBe(team);
+    expect(capPublicLinkLevel(open, false)).toBe(open);
+  });
 });

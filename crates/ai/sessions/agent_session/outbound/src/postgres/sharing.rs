@@ -4,9 +4,10 @@ use super::PgAgentSessionRepo;
 use agent_session_core::{
     error::{AgentSessionError, Result},
     model::AgentSessionId,
-    sharing::SessionSharingRepo,
+    sharing::{SessionSharingRepo, runs_on_machine},
 };
 use anyhow::Context;
+use bot_id::BotId;
 use entity_access_db_utils::update_entity_access_channel_share_permissions;
 use entity_kind::EntityType;
 use entity_registry_core::BotFacts;
@@ -31,6 +32,20 @@ fn team_error(error: rootcause::Report<TeamShareError>) -> AgentSessionError {
 }
 
 impl<B: BotFacts + 'static> SessionSharingRepo for PgAgentSessionRepo<B> {
+    #[tracing::instrument(skip(self), err)]
+    async fn runs_on_machine(&self, id: AgentSessionId) -> Result<bool> {
+        let row = sqlx::query!(
+            "SELECT bot_id, harness FROM agent_session WHERE id = $1",
+            id.as_uuid()
+        )
+        .fetch_one(&self.pool)
+        .await
+        .context("read agent session runtime")?;
+        Ok(runs_on_machine(
+            BotId::new_from_uuid(row.bot_id),
+            &row.harness,
+        ))
+    }
     async fn is_private_conversation(&self, id: AgentSessionId) -> Result<bool> {
         Ok(sqlx::query_scalar!(
             "SELECT EXISTS(SELECT 1 FROM agent_conversation_sessions session JOIN comms_channel_agents agent ON agent.channel_id = session.channel_id AND agent.bot_id = session.bot_id WHERE session.session_id = $1 AND agent.kind = 'direct') AS \"exists!\"",

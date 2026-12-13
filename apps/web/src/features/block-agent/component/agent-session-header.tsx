@@ -12,6 +12,10 @@ import type { AgentSessionResponse } from '@service-agent-harness/generated/sche
 import { isSessionArchived } from '@service-agent-harness/session-archive';
 import type { Accessor } from 'solid-js';
 import { useAgentSession } from '../context/AgentSessionContext';
+import {
+  MACHINE_SESSION_PUBLIC_LINK_REASON,
+  sessionRunsOnMachine,
+} from '../core/session-runtime';
 import { changeSessionArchiveState } from '../queries/change-session-archive-state';
 import { useAutoArchiveFileOperations } from './auto-archive-file-operations';
 import {
@@ -117,7 +121,8 @@ export function useAgentSessionHeader(props: {
   };
   const openShare = useShareModal(() => {
     const session = entity();
-    if (!session) return;
+    const response = props.session();
+    if (!session || !response) return;
     return {
       id: session.id,
       name: title(),
@@ -125,6 +130,9 @@ export function useAgentSessionHeader(props: {
       itemType: 'agent_session',
       blockAlias: 'agent',
       userPermissions: permissions(),
+      publicLinkViewOnlyReason: sessionRunsOnMachine(response)
+        ? MACHINE_SESSION_PUBLIC_LINK_REASON
+        : undefined,
     };
   });
 
