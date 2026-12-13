@@ -5,6 +5,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { TOKENS } from '@core/hotkey/tokens';
 import { trackMention } from '@core/signal/mention';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
+import CaretRight from '@icon/system/regular/caret-right.svg';
 import CheckSquare from '@icon/system/regular/check-square.svg';
 import CodeBlock from '@icon/system/regular/code-block.svg';
 import DatabaseIcon from '@icon/system/regular/database.svg';
@@ -13,6 +14,7 @@ import VideoIcon from '@icon/system/regular/file-video.svg';
 import MathIcon from '@icon/system/regular/function.svg';
 import TableIcon from '@icon/system/regular/grid-four.svg';
 import ImageIcon from '@icon/system/regular/image.svg';
+import Info from '@icon/system/regular/info.svg';
 import LightningIcon from '@icon/system/regular/lightning.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import ListBullets from '@icon/system/regular/list-bullets.svg';
@@ -36,9 +38,11 @@ import {
   $createDocumentMentionNode,
   $isAwaitNode,
   AwaitNode,
+  CalloutNode,
   CustomCodeNode,
   DatabaseQueryNode,
   DateMentionNode,
+  DetailsNode,
   DocumentCardNode,
   DocumentMentionNode,
   EquationNode,
@@ -236,6 +240,19 @@ export const ACTIONS: Action[] = [
     dependencies: [QuoteNode],
   },
   {
+    id: 'callout',
+    get name() {
+      return t('slashMenu.callout');
+    },
+    keywords: ['callout', 'note', 'info', 'warning', 'tip', 'alert'],
+    category: ActionCategory.TEXT,
+    icon: Info,
+    action: (editor: LexicalEditor) => {
+      editor.dispatchCommand(NODE_TRANSFORM, 'callout');
+    },
+    dependencies: [CalloutNode],
+  },
+  {
     id: 'code',
     hotkey: TOKENS.md.codeBlock,
     get name() {
@@ -325,6 +342,20 @@ export const ACTIONS: Action[] = [
       editor.dispatchCommand(NODE_TRANSFORM, 'list-check');
     },
     dependencies: [ListNode],
+  },
+  {
+    id: 'toggle',
+    get name() {
+      return t('slashMenu.toggle');
+    },
+    keywords: ['toggle', 'collapse', 'details', 'expand', 'fold'],
+    category: ActionCategory.LISTS,
+    icon: CaretRight,
+    shortcut: '>>',
+    action: (editor: LexicalEditor) => {
+      editor.dispatchCommand(NODE_TRANSFORM, 'toggle');
+    },
+    dependencies: [DetailsNode],
   },
   {
     id: 'image',

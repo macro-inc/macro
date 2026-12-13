@@ -232,7 +232,16 @@ export const MarkdownShell: Component<MarkdownShellProps> = (props) => {
           'relative h-full overflow-y-auto min-h-8 scrollbar-hidden text-base',
           props.class
         )}
-        on:keydown={(e) => e.stopPropagation()}
+        on:keydown={(e) => {
+          // Block controls (a callout's style menu) open from the keyboard
+          // through Solid's delegated handlers.
+          if (
+            e.target instanceof Element &&
+            e.target.closest('[data-block-control]')
+          )
+            return;
+          e.stopPropagation();
+        }}
         on:click={(e) => {
           // Embedded controls own focus and need Solid's delegated clicks.
           if (

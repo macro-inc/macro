@@ -154,6 +154,9 @@ export function togglePlugin(props: TogglePluginProps) {
                 size="icon-xs"
                 aria-label={label()}
                 aria-expanded={open()}
+                // Composer shells pass events only to marked controls.
+                data-lexical-interactive
+                data-block-control
                 tooltip={{ content: label(), shortcut: 'cmd+enter' }}
                 on:keydown={stopLexicalPropagation}
                 on:keyup={stopLexicalPropagation}

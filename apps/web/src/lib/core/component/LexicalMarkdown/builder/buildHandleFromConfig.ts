@@ -31,9 +31,11 @@ import {
   textPastePlugin,
   trailingParagraphPlugin,
 } from '../plugins';
+import { calloutPlugin } from '../plugins/callout/calloutPlugin';
 import { checkboxToTaskPlugin } from '../plugins/checkbox-to-task';
 import { normalizeEnterPlugin } from '../plugins/normalize-enter';
 import { restoreFocusPlugin } from '../plugins/restore-focus';
+import { togglePlugin } from '../plugins/toggle/togglePlugin';
 import { createMenuOperations } from '../shared/inlineMenu';
 import {
   getSaveState,
@@ -112,7 +114,9 @@ export function buildHandleFromConfig(config: EditorConfig): EditorHandle {
       ? createMenuOperations()
       : undefined;
 
-  const accessoryStoreResult = config.code ? createAccessoryStore() : undefined;
+  // Code blocks, callouts and toggles render their controls in this layer.
+  const accessoryStoreResult =
+    config.type !== 'plain-text' ? createAccessoryStore() : undefined;
   const accessoryStore = accessoryStoreResult?.[0];
   const setAccessoryStore = accessoryStoreResult?.[1];
 
@@ -313,6 +317,17 @@ export function buildHandleFromConfig(config: EditorConfig): EditorHandle {
         promptBlocks: config.code.promptBlocks,
       })
     );
+  }
+
+  // Each plugin does nothing in an editor without its nodes (chat, calendar).
+  if (accessoryStore && setAccessoryStore) {
+    const blockControls = {
+      accessories: accessoryStore,
+      setAccessories: setAccessoryStore,
+      isEditable: isInteractable,
+    };
+    plugins.use(calloutPlugin(blockControls));
+    plugins.use(togglePlugin(blockControls));
   }
 
   // Checkbox to task conversion
