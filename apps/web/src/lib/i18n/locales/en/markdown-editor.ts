@@ -2,6 +2,11 @@ export default {
   // Fold control beside a document heading.
   collapseSection: 'Collapse section',
   expandSection: 'Expand section',
+  // Callout block: its tone menu, opened from the callout's icon.
+  calloutToneLabel: 'Callout style: {{tone}}',
+  calloutToneInfo: 'Info',
+  calloutToneWarning: 'Warning',
+  calloutToneSuccess: 'Success',
   // The link button on the formatting bar over selected text.
   insertLink: 'Insert Link',
   removeLink: 'Remove Link',

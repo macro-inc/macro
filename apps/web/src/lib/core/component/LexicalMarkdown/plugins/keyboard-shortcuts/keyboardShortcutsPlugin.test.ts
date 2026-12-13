@@ -14,8 +14,8 @@ import {
 } from 'lexical';
 import { describe, expect, test } from 'vitest';
 import {
+  type BlockTransformType,
   NODE_TRANSFORM,
-  type NodeTransformType,
 } from '../node-transform/nodeTransformPlugin';
 import {
   keyboardShortcutsPlugin,
@@ -221,7 +221,7 @@ describe('ListAndQuoteShortcuts', () => {
   ] as const)('mod+shift+%s formats the block as %s', (code, transform) => {
     const editor = createTestEditor();
     keyboardShortcutsPlugin({ shortcuts: ListAndQuoteShortcuts })(editor);
-    const dispatched: NodeTransformType[] = [];
+    const dispatched: BlockTransformType[] = [];
     editor.registerCommand(
       NODE_TRANSFORM,
       (payload) => {
