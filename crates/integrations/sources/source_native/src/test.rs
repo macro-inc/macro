@@ -409,13 +409,57 @@ async fn a_managed_account_is_refused() {
     assert_eq!(refusal(&error), Some(&SourceRefusal::SignedInAccountOnly));
 }
 
-/// Coming back from the link page answers the new link; a redirect for a
-/// flow this source never started is not its own.
+/// Counts the ERROR events emitted while it is the default subscriber;
+/// spans are accepted and otherwise ignored.
+#[derive(Default)]
+struct ErrorCounter {
+    errors: std::sync::atomic::AtomicUsize,
+    spans: std::sync::atomic::AtomicU64,
+}
+
+impl tracing::Subscriber for ErrorCounter {
+    fn enabled(&self, _: &tracing::Metadata<'_>) -> bool {
+        true
+    }
+    fn new_span(&self, _: &tracing::span::Attributes<'_>) -> tracing::span::Id {
+        let next = self
+            .spans
+            .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        tracing::span::Id::from_u64(next + 1)
+    }
+    fn record(&self, _: &tracing::span::Id, _: &tracing::span::Record<'_>) {}
+    fn record_follows_from(&self, _: &tracing::span::Id, _: &tracing::span::Id) {}
+    fn event(&self, event: &tracing::Event<'_>) {
+        if *event.metadata().level() == tracing::Level::ERROR {
+            self.errors
+                .fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+    fn enter(&self, _: &tracing::span::Id) {}
+    fn exit(&self, _: &tracing::span::Id) {}
+}
+
+/// The web polls the return from the GitHub link page while it is open;
+/// every "not linked yet" used to log ERROR. It is an answer (`None`), and
+/// logs none.
+#[tokio::test]
+async fn returning_before_the_link_is_made_is_pending_without_an_error() {
+    let fixture = linked(LinkToken::NotLinked, Vec::new());
+    let counter = Arc::new(ErrorCounter::default());
+    let _default = tracing::subscriber::set_default(Arc::clone(&counter));
+
+    let returned = fixture.returned().await;
+
+    assert!(matches!(returned, Ok(None)), "{returned:?}");
+    assert_eq!(counter.errors.load(std::sync::atomic::Ordering::Relaxed), 0);
+}
+
+/// Coming back from the link page answers the new link (nothing before it
+/// is made); a redirect for a flow this source never started is not its own.
 #[tokio::test]
 async fn returning_reads_the_new_link() {
     let fixture = linked(LinkToken::NotLinked, Vec::new());
-    let error = fixture.returned().await.unwrap_err();
-    assert_eq!(refusal(&error), Some(&SourceRefusal::NotFound(github())));
+    assert_eq!(fixture.returned().await.unwrap(), None);
 
     *fixture.link.state.lock().unwrap() = LinkToken::Working {
         link_id: LINK,

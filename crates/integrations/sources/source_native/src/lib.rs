@@ -328,16 +328,17 @@ where
             .map_err(|error| anyhow::Error::from(error).into_rootcause())
     }
 
-    /// Coming back from the link page answers the new link.
+    /// Coming back from the link page answers the new link, or `None`
+    /// while there is none yet: the web polls this while the page is open,
+    /// so not yet is an answer, not an error.
     async fn returned_from_link(&self, user: &UserId) -> Result<Option<Finished>, Report> {
-        let connection = self
+        Ok(self
             .link_connection(user)
             .await?
-            .ok_or_else(|| Report::new(SourceRefusal::NotFound(github_key())).into_dynamic())?;
-        Ok(Some(Finished {
-            user: user.clone(),
-            key: connection.key,
-        }))
+            .map(|connection| Finished {
+                user: user.clone(),
+                key: connection.key,
+            }))
     }
 }
 
