@@ -26,6 +26,8 @@ type Setting = {
   calendarTeamSharing?: true;
   /** Listed only with `enable-conversation-defaults` on. */
   conversationDefaults?: true;
+  /** Listed only with `enable-custom-task-statuses` on. */
+  customTaskStatuses?: true;
 };
 export type SettingsSearchResult = Setting & {
   id: string;
@@ -338,6 +340,13 @@ const SETTINGS: Setting[] = [
   },
   {
     tab: 'Tasks',
+    title: 'Task statuses',
+    target: 'Task statuses',
+    keywords: 'task workflow category status backlog completed canceled',
+    customTaskStatuses: true,
+  },
+  {
+    tab: 'Tasks',
     title: 'Prevent completing blocked tasks',
     target: 'Prevent completing blocked tasks',
     keywords: 'task depends blocking status completed',
@@ -525,6 +534,16 @@ function tokenScore(query: string, candidate: string): number {
   return 0;
 }
 
+/** Settings listed only when the option of the same name is not false. */
+const GATED_SETTINGS = [
+  'macroComputers',
+  'whatsappLinked',
+  'calendarTimeZone',
+  'calendarTeamSharing',
+  'conversationDefaults',
+  'customTaskStatuses',
+] as const;
+
 export function searchSettings(
   groups: readonly SettingsTabGroup[],
   query: string,
@@ -545,6 +564,8 @@ export function searchSettings(
     calendarTeamSharing?: boolean;
     /** Whether Settings › Agents shows Defaults. */
     conversationDefaults?: boolean;
+    /** Whether Settings › Tasks shows task statuses. */
+    customTaskStatuses?: boolean;
   } = {}
 ): SettingsSearchResult[] {
   const tokens = words(query);
@@ -567,17 +588,13 @@ export function searchSettings(
         (options.emailRowStyle !== false ||
           setting.title !== 'Email row style') &&
         (options.outlook !== false || setting.title !== 'Outlook') &&
-        (options.macroComputers !== false || !setting.macroComputers) &&
         (options.desktopDownload !== false ||
           setting.title !== 'Download the desktop app') &&
         (options.agentNotifications !== false ||
           setting.eventType !== AGENT_PINGS_EVENT_TYPE) &&
-        (options.whatsappLinked !== false || !setting.whatsappLinked) &&
-        (options.calendarTimeZone !== false || !setting.calendarTimeZone) &&
-        (options.calendarTeamSharing !== false ||
-          !setting.calendarTeamSharing) &&
-        (options.conversationDefaults !== false ||
-          !setting.conversationDefaults)
+        GATED_SETTINGS.every(
+          (gate) => options[gate] !== false || !setting[gate]
+        )
     ).map((setting) => ({
       ...setting,
       target: settingsTarget(setting.target),

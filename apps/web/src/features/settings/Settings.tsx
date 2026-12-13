@@ -19,6 +19,7 @@ import { SplitPanel } from '@components/app/split-panel';
 import {
   enableAgentNotifications,
   enableConversationDefaults,
+  enableCustomTaskStatuses,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
 import {
@@ -138,6 +139,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const agentNotifications = useFeatureFlag(enableAgentNotifications);
   const whatsappLinked = useFeatureFlag(enableWhatsappLinked);
   const conversationDefaults = useFeatureFlag(enableConversationDefaults);
+  const customTaskStatuses = useFeatureFlag(enableCustomTaskStatuses);
   const calendarTimeZone = useCalendarTimeZoneSettingFlag();
   const calendarTeamSharing = useCalendarTeamSharingFlag();
   const outlook = useOutlookAvailable();
@@ -158,6 +160,7 @@ export function SettingsPanel(props: SettingsPanelProps) {
       calendarTimeZone: calendarTimeZone(),
       calendarTeamSharing: calendarTeamSharing(),
       conversationDefaults: conversationDefaults().enabled,
+      customTaskStatuses: customTaskStatuses().enabled,
     })
   );
 

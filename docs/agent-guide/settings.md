@@ -249,25 +249,45 @@ a call.
 
 ### Task statuses
 
-`/app/settings/tasks`, below the completion switches, behind the
-`enable-custom-task-statuses` flag. The team's card comes first, then
-**Yours**; a member who isn't a team owner or admin sees the team card
-read-only under "Only team admins can edit these statuses". Each card lists
-Backlog, Unstarted, Started, Completed and Canceled. Until a catalog's first
-saved edit of a built-in status, its card shows the built-ins themselves; that
-save gives the catalog its own copies, which the card shows from then on, and
-other catalogs keep the built-ins. The plus beside a
-category adds a status named in place (off, with a tooltip, at 50 custom
-statuses); clicking a name renames it; the glyph opens a color menu (category
-color plus twelve); the trash archives it, and is disabled for the last
-Unstarted or Completed status ("This category needs a status"). Drag a row's
-handle, or press the up or down arrow on it, to reorder within its category;
-only an unsaved status changes category. Changed rows carry a dot, and the
-card's Cancel and Save footer appears once it has changes. Leaving Settings or
-switching tabs with unsaved changes asks "Save task status changes?" with Keep
-editing, Discard and Save. Archived statuses stay on the tasks that hold them
-and leave every picker. Phones show the same cards with handles and delete
-always visible.
+`/app/settings/tasks`, above the completion switches, behind the
+`enable-custom-task-statuses` flag; with it on, Settings search also finds
+**Task statuses**. With a team, the team's card comes first under the team's
+name, then **Yours**; a teamless account has one card and no labels. A
+member who isn't a team owner or admin sees the team card read-only under
+"Only team admins can edit these statuses". Each card lists Backlog,
+Unstarted, Started, Completed and Canceled. Until a catalog's first saved edit
+of a built-in status, its card shows the built-ins themselves; that save gives
+the catalog its own copies, which the card shows from then on, and other
+catalogs keep the built-ins.
+
+Click a name to rename it in place (Enter or blur keeps, Escape restores);
+the glyph opens a color menu (category color plus twelve); the trash archives
+it on save, and is disabled for the last Unstarted or Completed status ("This
+category needs a status"). The plus beside a category adds a row with its name
+field open (off, with a tooltip, at 50 custom statuses); a row left blank goes
+away and never counts as a change. Drag a row's handle, or press the up or
+down arrow on it, to reorder; only an unsaved status changes category, and
+the arrow keys carry it into the next category past its category's end.
+Archived statuses stay on the tasks that hold them and leave every picker.
+
+Each card keeps its own draft. New, renamed, recolored and moved rows carry a
+dot. Once a card differs from what is saved, a **Cancel / Save** footer
+appears at its end and sticks to the pane's bottom while that end is below the
+fold; it shows why Save is off for a blank or repeated name. Save shows a
+spinner and disables the card; a failed save keeps the draft and shows the
+error in the footer. Leaving Settings, switching tab, or (on phones) the
+sheet's back, close, drag down or opening another page with unsaved changes
+asks "Save task status changes?" with **Keep editing**, **Discard** and
+**Save**; a failed Save there keeps the dialog open with the error. Save
+there saves each changed card in turn. Closing the browser tab uses the
+browser's own prompt.
+
+In the phone settings sheet the cards show handles and pluses always. Tapping
+a row opens its page: name, color grid, category (only for an unsaved status)
+and **Delete status**, disabled with its reason beneath it when unavailable.
+Tapping a category that cannot change adds its reason there too: "A saved
+status keeps its category", or "This category needs a status".
+Back returns to the card; a new status left without a name is not kept.
 
 ### Team membership
 

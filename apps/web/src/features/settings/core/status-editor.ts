@@ -90,13 +90,45 @@ export function categoryRows(draft: StatusDraft, category: StatusCategory) {
   return draft.filter((status) => status.category === category);
 }
 
+/** Unstarted holds new-task defaults and Reopen, Completed holds Complete. */
+function isRequiredCategory(category: StatusCategory) {
+  return category === 'unstarted' || category === 'completed';
+}
+
+/** Whether a required category keeps a named status once `id` leaves it. */
+function keepsRequiredStatus(draft: StatusDraft, status: EditableStatus) {
+  if (!isRequiredCategory(status.category)) return true;
+  return categoryRows(withoutBlankNewStatuses(draft), status.category).some(
+    (row) => row.id !== status.id
+  );
+}
+
 /** Unstarted and Completed always keep a status: tasks fall back to them. */
 export function canDeleteStatus(draft: StatusDraft, id: string) {
   const status = draft.find((candidate) => candidate.id === id);
-  if (!status) return false;
-  if (status.category !== 'unstarted' && status.category !== 'completed')
-    return true;
-  return categoryRows(draft, status.category).length > 1;
+  return !!status && keepsRequiredStatus(draft, status);
+}
+
+/**
+ * Only an unsaved status moves to another category: a saved status's
+ * category cannot be updated. The last status of a required category stays.
+ */
+/**
+ * Why a status cannot change category: a saved status keeps its category, and
+ * an unsaved one stays while its category needs it. Undefined when it can.
+ */
+export function categoryChangeBlock(
+  draft: StatusDraft,
+  id: string
+): 'saved' | 'required' | undefined {
+  const status = draft.find((candidate) => candidate.id === id);
+  if (!status?.isNew) return 'saved';
+  if (!keepsRequiredStatus(draft, status)) return 'required';
+  return undefined;
+}
+
+export function canChangeCategory(draft: StatusDraft, id: string) {
+  return categoryChangeBlock(draft, id) === undefined;
 }
 
 export function canAddStatus(draft: StatusDraft) {
@@ -137,7 +169,10 @@ export function deleteStatus(draft: StatusDraft, id: string): StatusDraft {
   return draft.filter((status) => status.id !== id);
 }
 
-/** Move a status one place within its category. */
+/**
+ * Move a status one place. Past its category's end, a status that may change
+ * category joins the next one: at its start going down, at its end going up.
+ */
 export function moveStatus(
   draft: StatusDraft,
   id: string,
@@ -147,8 +182,15 @@ export function moveStatus(
   if (!status) return draft;
   const rows = categoryRows(draft, status.category);
   const to = rows.indexOf(status) + direction;
-  if (to < 0 || to >= rows.length) return draft;
-  return placeStatus(draft, id, status.category, to);
+  if (to >= 0 && to < rows.length)
+    return placeStatus(draft, id, status.category, to);
+
+  if (!canChangeCategory(draft, id)) return draft;
+  const next =
+    STATUS_CATEGORIES[STATUS_CATEGORIES.indexOf(status.category) + direction];
+  if (!next) return draft;
+  const index = direction === 1 ? 0 : categoryRows(draft, next).length;
+  return placeStatus(draft, id, next, index);
 }
 
 /**
@@ -178,8 +220,12 @@ function placeIn(
   });
 }
 
-/** Names are required, unique in the catalog and at most 100 characters. */
-export function isStatusDraftValid(draft: StatusDraft) {
+/**
+ * Names are required, unique in the catalog and at most 100 characters. Blank
+ * new rows are not saved, so they do not count.
+ */
+export function isStatusDraftValid(edited: StatusDraft) {
+  const draft = withoutBlankNewStatuses(edited);
   const names = new Set<string>();
   for (const status of draft) {
     const name = status.label.trim().toLowerCase();
@@ -188,28 +234,101 @@ export function isStatusDraftValid(draft: StatusDraft) {
   }
   return STATUS_CATEGORIES.every(
     (category) =>
-      (category !== 'unstarted' && category !== 'completed') ||
-      categoryRows(draft, category).length > 0
+      !isRequiredCategory(category) || categoryRows(draft, category).length > 0
   );
 }
 
+/** A new row has an empty name until typed; until then it is not a change. */
+function isBlankNewStatus(status: EditableStatus) {
+  return status.isNew && !status.label.trim();
+}
+
+/** What a save sends: blank new rows are dropped, never sent. */
+function withoutBlankNewStatuses(draft: StatusDraft): StatusDraft {
+  return draft.filter((status) => !isBlankNewStatus(status));
+}
+
+/**
+ * Rows that carry the unsaved dot: new, renamed, recoloured or moved. A row
+ * moved when its place among the rows both lists hold changed, so deleting
+ * or adding a row does not mark its neighbours.
+ */
 export function changedStatusIds(saved: StatusDraft, draft: StatusDraft) {
   const before = new Map(saved.map((status) => [status.id, status]));
+  const kept = withoutBlankNewStatuses(draft);
+  const keptIds = new Set(kept.map((status) => status.id));
+  const position = (rows: StatusDraft, status: EditableStatus) =>
+    categoryRows(rows, status.category)
+      .filter((row) => keptIds.has(row.id) && before.has(row.id))
+      .findIndex((row) => row.id === status.id);
   return new Set(
-    draft
+    kept
       .filter((status) => {
         const old = before.get(status.id);
-        return !old || old.label !== status.label || old.color !== status.color;
+        return (
+          !old ||
+          old.label !== status.label.trim() ||
+          old.color !== status.color ||
+          position(saved, old) !== position(kept, status)
+        );
       })
       .map((status) => status.id)
   );
 }
 
-/** The writes that turn `saved` into `draft`. */
+/**
+ * A draft begun over `base`, laid over the catalog as saved now. A built-in
+ * the catalog has since copied stands for its copy, a status saved since
+ * editing began joins the draft instead of being archived by it, a status
+ * archived elsewhere leaves it, and a new status that has been saved is no
+ * longer new.
+ */
+export function rebaseStatusDraft(
+  base: StatusDraft,
+  edited: StatusDraft,
+  saved: StatusDraft
+): StatusDraft {
+  const byId = new Map(saved.map((status) => [status.id, status]));
+  const copies = new Map(
+    saved.flatMap((status) =>
+      status.sourceOptionId ? [[status.sourceOptionId, status] as const] : []
+    )
+  );
+  const savedFor = (status: EditableStatus) =>
+    byId.get(status.id) ??
+    (status.sourceOptionId ? copies.get(status.sourceOptionId) : undefined);
+
+  const rows = edited.flatMap((status): EditableStatus[] => {
+    if (status.isNew && !byId.has(status.id)) return [status];
+    const current = savedFor(status);
+    if (!current) return [];
+    return [
+      {
+        ...status,
+        id: current.id,
+        sourceOptionId: current.sourceOptionId,
+        category: current.category,
+        isNew: false,
+      },
+    ];
+  });
+
+  const known = new Set([
+    ...rows.map((status) => status.id),
+    ...base.flatMap((status) => savedFor(status)?.id ?? []),
+  ]);
+  const joined = [...rows, ...saved.filter((status) => !known.has(status.id))];
+  return STATUS_CATEGORIES.flatMap((category) =>
+    joined.filter((status) => status.category === category)
+  );
+}
+
+/** The writes that turn `saved` into `draft`, leaving blank new rows out. */
 export function statusChanges(
   saved: StatusDraft,
-  draft: StatusDraft
+  edited: StatusDraft
 ): StatusChanges {
+  const draft = withoutBlankNewStatuses(edited);
   const before = new Map(saved.map((status) => [status.id, status]));
   const kept = new Set(draft.map((status) => status.id));
   const ids = draft.map((status) => status.id);

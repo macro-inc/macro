@@ -58,6 +58,8 @@ export function UnsavedDot() {
 export function StatusColorChoices(props: {
   status: EditableStatus;
   onChange: (color: string | null) => void;
+  /** Phone pages show the grid inline instead of in a menu. */
+  inline?: boolean;
 }) {
   const value = () => props.status.color ?? 'category';
   const swatch = (color: string | null) =>
@@ -75,23 +77,49 @@ export function StatusColorChoices(props: {
     })),
   ];
   return (
-    <Dropdown.RadioGroup
-      value={value()}
-      onChange={(next) => props.onChange(next === 'category' ? null : next)}
-      class="grid grid-cols-7 gap-1 p-1.5"
+    <Show
+      when={props.inline}
+      fallback={
+        <Dropdown.RadioGroup
+          value={value()}
+          onChange={(next) => props.onChange(next === 'category' ? null : next)}
+          class="grid grid-cols-7 gap-1 p-1.5"
+        >
+          <For each={choices()}>
+            {(choice) => (
+              <Dropdown.RadioItem
+                value={choice.value}
+                aria-label={choice.name}
+                class="size-9 justify-center p-0 data-checked:bg-accent-bg data-checked:ring-1 data-checked:ring-accent"
+              >
+                {swatch(choice.color)}
+              </Dropdown.RadioItem>
+            )}
+          </For>
+        </Dropdown.RadioGroup>
+      }
     >
-      <For each={choices()}>
-        {(choice) => (
-          <Dropdown.RadioItem
-            value={choice.value}
-            aria-label={choice.name}
-            class="size-9 justify-center p-0 data-checked:bg-accent-bg data-checked:ring-1 data-checked:ring-accent"
-          >
-            {swatch(choice.color)}
-          </Dropdown.RadioItem>
-        )}
-      </For>
-    </Dropdown.RadioGroup>
+      <div
+        role="radiogroup"
+        aria-label={t('settingsTasks.color', { name: props.status.label })}
+        class="grid grid-cols-7 gap-1"
+      >
+        <For each={choices()}>
+          {(choice) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={value() === choice.value}
+              aria-label={choice.name}
+              class="flex aspect-square items-center justify-center rounded-xl aria-checked:bg-accent-bg aria-checked:ring-1 aria-checked:ring-accent"
+              onClick={() => props.onChange(choice.color)}
+            >
+              {swatch(choice.color)}
+            </button>
+          )}
+        </For>
+      </div>
+    </Show>
   );
 }
 

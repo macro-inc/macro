@@ -10,6 +10,7 @@ import { UserIcon } from '@core/component/UserIcon';
 import {
   enableAgentNotifications,
   enableConversationDefaults,
+  enableCustomTaskStatuses,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
 import { useSettingsTabs } from '@core/constant/settingsTabsConfig';
@@ -30,6 +31,7 @@ export function MobileSettings() {
   const agentNotifications = useFeatureFlag(enableAgentNotifications);
   const whatsappLinked = useFeatureFlag(enableWhatsappLinked);
   const conversationDefaults = useFeatureFlag(enableConversationDefaults);
+  const customTaskStatuses = useFeatureFlag(enableCustomTaskStatuses);
   const calendarTimeZone = useCalendarTimeZoneSettingFlag();
   const calendarTeamSharing = useCalendarTeamSharingFlag();
   // Always mounted on phones; read the providers only once settings open.
@@ -63,6 +65,7 @@ export function MobileSettings() {
       calendarTimeZone={calendarTimeZone()}
       calendarTeamSharing={calendarTeamSharing()}
       conversationDefaults={conversationDefaults().enabled}
+      customTaskStatuses={customTaskStatuses().enabled}
       name={displayName()}
       email={email() ?? ''}
       avatar={

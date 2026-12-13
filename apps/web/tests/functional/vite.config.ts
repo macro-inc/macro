@@ -135,6 +135,10 @@ export default defineConfig(async (environment) => {
             directory,
             'settings-narrow-layout/index.html'
           ),
+          taskStatusSettings: resolve(
+            directory,
+            'task-status-settings/index.html'
+          ),
           taskTree: resolve(directory, 'task-tree/index.html'),
         },
       },

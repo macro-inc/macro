@@ -50,6 +50,8 @@ type MobileSettingsSheetProps = {
   calendarTeamSharing?: boolean;
   /** Whether search lists Agents › Defaults; see `searchSettings`. */
   conversationDefaults?: boolean;
+  /** Whether search lists task statuses; see `searchSettings`. */
+  customTaskStatuses?: boolean;
   name: string;
   email: string;
   avatar: JSX.Element;
@@ -75,6 +77,7 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
       calendarTimeZone: props.calendarTimeZone,
       calendarTeamSharing: props.calendarTeamSharing,
       conversationDefaults: props.conversationDefaults,
+      customTaskStatuses: props.customTaskStatuses,
     })
   );
   let mainScrollTop = 0;
