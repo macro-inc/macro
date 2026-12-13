@@ -62,6 +62,8 @@ import { createAccessoryStore } from '../plugins/node-accessory';
 import { normalizeEnterPlugin } from '../plugins/normalize-enter/';
 import { restoreFocusPlugin } from '../plugins/restore-focus';
 import { snippetsPlugin } from '../plugins/snippets';
+import { tableFocusedCellPlugin } from '../plugins/tables/tableFocusedCellPlugin';
+import { tableHeaderRowPlugin } from '../plugins/tables/tableHeaderRowPlugin';
 import type { MentionLinkResolver } from '../plugins/text-paste/textPastePlugin';
 import { createMenuOperations } from '../shared/inlineMenu';
 import {
@@ -172,6 +174,8 @@ export function registerMarkdownEditing(options: MarkdownEditingOptions) {
         hasHorizontalScroll: true,
       })
     )
+    .use(tableHeaderRowPlugin())
+    .use(tableFocusedCellPlugin())
     .use(tableCellResizerPlugin())
     .use(tableTouchSelectionPlugin())
     .use(

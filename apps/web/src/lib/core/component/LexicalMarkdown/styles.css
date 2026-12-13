@@ -377,9 +377,19 @@ sup > .md-superscript {
 
 .md-table-scrollable-wrapper {
   overflow-x: auto;
-  margin: 1.5rem 0rem;
-  padding-bottom: 0.5rem;
+  margin: 1rem 0;
   width: 100%;
+  /* The frame of an inline database table: one rounded line, which also clips
+   * a header fill or a selection at its corners. The table inside draws only
+   * the lines between cells. */
+  border: 1px solid oklab(from var(--color-ink) l a b / 12%);
+  border-radius: var(--radius-lg);
+}
+
+/* Hidden outer borders win over every cell's, merged cells included, so the
+ * frame is the only line at the table's edge. */
+.md-table-scrollable-wrapper > .md-table {
+  border-style: hidden;
 }
 
 .md-table-alignment-center {
@@ -395,7 +405,6 @@ sup > .md-superscript {
   border-collapse: collapse;
   border-spacing: 0;
   table-layout: fixed;
-  background-color: rgb(from var(--color-failure-bg) l c h / 0.5);
   width: 100%;
   word-break: break-word;
   margin: 0;
@@ -410,7 +419,7 @@ sup > .md-superscript {
 
 .md-table-frozen-row tr:nth-of-type(1) > th {
   overflow: clip;
-  background-color: #f2f3f5;
+  background-color: var(--color-surface-2);
   position: sticky;
   z-index: 2;
   top: 44px;
@@ -446,10 +455,6 @@ sup > .md-superscript {
   height: 100%;
 }
 
-.md-table tr:nth-child(even) {
-  background-color: oklch(from var(--color-edge) l c h / 0.15);
-}
-
 .md-table-selection *::selection {
   background-color: transparent;
 }
@@ -459,13 +464,12 @@ sup > .md-superscript {
 }
 
 .md-table-cell {
-  border: 1px solid var(--color-edge);
+  /* The same line and header fill as an inline database table. */
+  border: 1px solid oklab(from var(--color-ink) l a b / 12%);
   width: fit-content;
   vertical-align: top;
   text-align: start;
-  /* Roomy enough that the floating insert/delete buttons on cell edges don't
-     cover text. */
-  padding: 0.75rem;
+  padding: 0.5rem 0.625rem;
   position: relative;
   outline: none;
   overflow: auto;
@@ -477,6 +481,18 @@ ref: https://bugzilla.mozilla.org/show_bug.cgi?id=1904159
 */
 .md-table-cell > * {
   overflow: inherit;
+}
+
+.md-table-cell > .md-p {
+  line-height: 1.4;
+}
+
+.md-table-cell > .md-p:first-child {
+  margin-block-start: 0;
+}
+
+.md-table-cell > .md-p:last-child {
+  margin-block-end: 0;
 }
 
 /*
@@ -507,6 +523,12 @@ in a cell — move the indent inside the box so markers stay visible.
 
 .md-table-cell-header {
   text-align: start;
+  font-weight: 600;
+  background-color: oklab(from var(--color-ink) l a b / 5%);
+}
+
+.md-table-cell-focused {
+  box-shadow: inset 0 0 0 2px var(--color-accent);
 }
 
 .md-table-cell-selected {
@@ -519,9 +541,19 @@ in a cell — move the indent inside the box so markers stay visible.
   right: 0;
   bottom: 0;
   top: 0;
-  background-color: highlight;
+  /* The text selection tint, not the opaque system highlight over the text. */
+  background-color: oklab(from var(--color-ink) l a b / 10%);
   content: "";
   pointer-events: none;
+}
+
+/* Forced colors drop the tint; outline selected cells in the system
+ * highlight instead, at full contrast and clear of the text. */
+@media (forced-colors: active) {
+  .md-table-cell-selected::after {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
 }
 
 .md-table-add-columns {

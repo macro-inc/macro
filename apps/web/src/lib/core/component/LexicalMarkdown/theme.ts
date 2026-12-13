@@ -96,7 +96,7 @@ export const theme: EditorThemeClasses = {
   tableFrozenColumn: 'md-table-frozen-column',
   tableFrozenRow: 'md-table-frozen-row',
   tableRowStriping: 'md-table-row-striping',
-  tableScrollableWrapper: 'md-table-scrollable-wrapper first:mt-1.5',
+  tableScrollableWrapper: 'md-table-scrollable-wrapper',
   tableSelected: 'md-table-selected',
   tableSelection: 'md-table-selection',
   mark: 'md-mark',
