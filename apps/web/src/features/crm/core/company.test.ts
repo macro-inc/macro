@@ -3,6 +3,7 @@ import {
   companyDomainOf,
   companyDomainProblem,
   companyDomainTyped,
+  companyRowDetail,
 } from './company';
 
 describe('companyDomainOf', () => {
@@ -78,5 +79,32 @@ describe('companyDomainTyped', () => {
     'acme_corp.com',
   ])('keeps %j as typed', (typed) => {
     expect(companyDomainTyped(typed)).toBe(typed);
+  });
+});
+
+describe('companyRowDetail', () => {
+  it('shows the primary domain under a name', () => {
+    expect(
+      companyRowDetail({
+        name: 'Acme',
+        domains: [
+          { domain: 'acme.example.com' },
+          { domain: 'acme.example.org' },
+        ],
+      })
+    ).toBe('acme.example.com');
+  });
+
+  it('leaves out a domain the name already is', () => {
+    expect(
+      companyRowDetail({
+        name: 'Acme.example.com',
+        domains: [{ domain: 'acme.example.com' }],
+      })
+    ).toBeUndefined();
+  });
+
+  it('shows nothing for a company without a domain', () => {
+    expect(companyRowDetail({ name: 'Acme', domains: [] })).toBeUndefined();
   });
 });

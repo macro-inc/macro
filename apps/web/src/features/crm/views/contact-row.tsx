@@ -13,6 +13,7 @@ import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
 import { contactGridTemplate } from '../components/contact-grid-template';
 import { ArchivedRecordBadge } from '../components/record-archived-status';
+import { contactRowDetail } from '../core/contact';
 import { CrmListRow } from './record-row';
 
 /** People row: name and email, role, company, and last interaction. */
@@ -106,5 +107,15 @@ function ContactGridLayout(props: LayoutProps) {
 
 /** People-list row for a CRM contact. */
 export function ContactListEntity(props: BaseListEntityProps) {
-  return <CrmListRow {...props} layout={ContactGridLayout} />;
+  return (
+    <CrmListRow
+      {...props}
+      layout={ContactGridLayout}
+      narrowDetail={
+        isCrmContactEntity(props.entity)
+          ? contactRowDetail(props.entity)
+          : undefined
+      }
+    />
+  );
 }

@@ -5,6 +5,7 @@ import {
   contactCompanySummary,
   contactEmails,
   contactRoleText,
+  contactRowDetail,
   LINKEDIN_URL_MAX_CHARS,
   linkedinProfileUrl,
   orderPrimaryFirst,
@@ -213,5 +214,77 @@ describe('linkedinProfileUrl', () => {
     ]) {
       expect(linkedinProfileUrl(typed), typed).toBeUndefined();
     }
+  });
+});
+
+describe('contactRowDetail', () => {
+  it('shows the company that tells namesakes apart', () => {
+    expect(
+      contactRowDetail({
+        name: 'Pat Lee',
+        email: 'pat@acme.example.com',
+        companyName: 'Acme',
+      })
+    ).toBe('Acme');
+  });
+
+  it('shows the address when the person has no company', () => {
+    expect(
+      contactRowDetail({
+        name: 'Pat Lee',
+        email: 'pat@acme.example.com',
+        companyName: '  ',
+      })
+    ).toBe('pat@acme.example.com');
+  });
+
+  it('leaves out an address the name already shows', () => {
+    expect(
+      contactRowDetail({ name: '', email: 'pat@acme.example.com' })
+    ).toBeUndefined();
+    expect(
+      contactRowDetail({
+        name: 'Pat@Acme.example.com',
+        email: 'pat@acme.example.com',
+      })
+    ).toBeUndefined();
+  });
+
+  it('leaves out a company named by the domain of the address in the title', () => {
+    expect(
+      contactRowDetail({
+        name: '',
+        email: 'pat@acme.example.com',
+        companyName: 'Acme.example.com',
+      })
+    ).toBeUndefined();
+    expect(
+      contactRowDetail({
+        name: '',
+        email: 'pat@acme.example.com',
+        companyName: 'Acme',
+      })
+    ).toBe('Acme');
+    expect(
+      contactRowDetail({
+        name: 'Pat Lee',
+        email: 'pat@acme.example.com',
+        companyName: 'acme.example.com',
+      })
+    ).toBe('acme.example.com');
+  });
+
+  it('shows the address when the company is the name', () => {
+    expect(
+      contactRowDetail({
+        name: 'Acme',
+        email: 'hello@acme.example.com',
+        companyName: 'acme',
+      })
+    ).toBe('hello@acme.example.com');
+  });
+
+  it('shows nothing for a person with neither', () => {
+    expect(contactRowDetail({ name: 'Pat Lee' })).toBeUndefined();
   });
 });

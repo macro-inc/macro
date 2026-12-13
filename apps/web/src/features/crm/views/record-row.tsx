@@ -55,7 +55,12 @@ function MaybeEntityRow(props: {
  * grid layout whose columns line up across rows, mirroring `TaskListEntity`.
  */
 export function CrmListRow(
-  props: BaseListEntityProps & { layout: Component<LayoutProps> }
+  props: BaseListEntityProps & {
+    layout: Component<LayoutProps>;
+    /** The narrow row's line under the name, which the wide layout's own
+     * columns carry. */
+    narrowDetail?: string;
+  }
 ) {
   const unread = () => unreadFilterFn(props.entity);
 
@@ -139,7 +144,20 @@ export function CrmListRow(
             entityId={props.entity.id}
             config={props.entityRowConfig}
           >
-            <NarrowLayout {...layoutProps()} />
+            <div class="flex w-full min-w-0 flex-col">
+              <NarrowLayout {...layoutProps()} />
+              <Show when={props.narrowDetail}>
+                {(detail) => (
+                  // The name's 1.25rem line sits centred in the narrow row's
+                  // fixed 44px track, so this line starts at its bottom edge
+                  // (22px + 0.625rem) at any text size. The left padding lines
+                  // it up with the name past its icon.
+                  <div class="ph-no-capture mt-[calc(0.625rem-22px)] truncate pr-2 pb-2.5 pl-[calc(var(--soup-row-padding-l)+var(--soup-row-indicator-width)+var(--soup-row-column-gap)+1.5rem)] text-xs text-ink-muted">
+                    {detail()}
+                  </div>
+                )}
+              </Show>
+            </div>
           </MaybeEntityRow>
         </Match>
       </Switch>

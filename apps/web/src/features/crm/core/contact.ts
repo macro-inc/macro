@@ -83,6 +83,31 @@ export function contactCompanySummary(
   return company;
 }
 
+/**
+ * The line under a person's name in a narrow list row, which tells people with
+ * the same name apart: their company, else an address the name doesn't
+ * already show. A person titled by their address doesn't get their company
+ * when it is only named by that address's domain.
+ */
+export function contactRowDetail(contact: {
+  name?: string | null;
+  email?: string | null;
+  companyName?: string | null;
+}): string | undefined {
+  const title = (contact.name || contact.email || '').trim().toLowerCase();
+  const email = contact.email?.trim();
+  const titleDomain =
+    email && email.toLowerCase() === title
+      ? title.slice(title.lastIndexOf('@') + 1)
+      : undefined;
+  const company = contact.companyName?.trim();
+  const companyKey = company?.toLowerCase();
+  if (company && companyKey !== title && companyKey !== titleDomain)
+    return company;
+  if (email && email.toLowerCase() !== title) return email;
+  return undefined;
+}
+
 /** Whether the contact is archived, by itself or with its company. */
 export function contactArchived(
   contact: Pick<CrmContact, 'hidden' | 'companyId' | 'company'>

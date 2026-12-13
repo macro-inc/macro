@@ -63,6 +63,21 @@ export function companyWebsiteUrl(domain: string): string {
   return `https://${domain}`;
 }
 
+/**
+ * The line under a company's name in a narrow list row: its primary domain,
+ * unless the name already is that domain.
+ */
+export function companyRowDetail(company: {
+  name?: string | null;
+  domains: readonly { domain: string }[];
+}): string | undefined {
+  const domain = company.domains[0]?.domain.trim();
+  if (!domain) return undefined;
+  return domain.toLowerCase() === company.name?.trim().toLowerCase()
+    ? undefined
+    : domain;
+}
+
 /** Values consumed by company detail surfaces. */
 export type CrmCompany = {
   type: 'crm_company';
