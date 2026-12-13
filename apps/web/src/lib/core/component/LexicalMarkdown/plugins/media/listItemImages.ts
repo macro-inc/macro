@@ -1,13 +1,31 @@
 import { $isListItemNode, type ListItemNode } from '@lexical/list';
+import { mergeRegister } from '@lexical/utils';
 import { $isImageNode, type ImageNode } from '@macro-inc/lexical-core';
 import {
+  $createNodeSelection,
   $findMatchingParent,
+  $getAdjacentNode,
   $getSelection,
+  $isNodeSelection,
   $isRangeSelection,
+  $setSelection,
+  COMMAND_PRIORITY_HIGH,
   COMMAND_PRIORITY_NORMAL,
   INSERT_PARAGRAPH_COMMAND,
+  KEY_ARROW_DOWN_COMMAND,
+  KEY_BACKSPACE_COMMAND,
   type LexicalEditor,
+  type LexicalNode,
 } from 'lexical';
+
+function $isSelectableListImage(node: LexicalNode | null): node is ImageNode {
+  return (
+    node !== null &&
+    $isImageNode(node) &&
+    $isListItemNode(node.getParent()) &&
+    node.isKeyboardSelectable()
+  );
+}
 
 function $selectedListItem(): ListItemNode | null {
   const selection = $getSelection();
@@ -73,9 +91,51 @@ function $insertParagraphAboveImages(): boolean {
 }
 
 export function registerListItemImages(editor: LexicalEditor) {
-  return editor.registerCommand(
-    INSERT_PARAGRAPH_COMMAND,
-    $insertParagraphAboveImages,
-    COMMAND_PRIORITY_NORMAL
+  return mergeRegister(
+    editor.registerCommand(
+      INSERT_PARAGRAPH_COMMAND,
+      $insertParagraphAboveImages,
+      COMMAND_PRIORITY_NORMAL
+    ),
+    editor.registerCommand(
+      KEY_ARROW_DOWN_COMMAND,
+      (event) => {
+        if (
+          event?.shiftKey ||
+          event?.altKey ||
+          event?.ctrlKey ||
+          event?.metaKey
+        )
+          return false;
+        const selection = $getSelection();
+        if (!$isRangeSelection(selection) || !selection.isCollapsed())
+          return false;
+        const image = $getAdjacentNode(selection.focus, false);
+        if (!$isSelectableListImage(image)) return false;
+
+        const imageSelection = $createNodeSelection();
+        imageSelection.add(image.getKey());
+        $setSelection(imageSelection);
+        event?.preventDefault();
+        return true;
+      },
+      COMMAND_PRIORITY_NORMAL
+    ),
+    editor.registerCommand(
+      KEY_BACKSPACE_COMMAND,
+      (event) => {
+        const selection = $getSelection();
+        if (
+          $isNodeSelection(selection) &&
+          selection.getNodes().some($isSelectableListImage)
+        ) {
+          // Let the media handler remove the image and cancel native deletion
+          // so the browser cannot also delete text at the caret.
+          event?.preventDefault();
+        }
+        return false;
+      },
+      COMMAND_PRIORITY_HIGH
+    )
   );
 }
