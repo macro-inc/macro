@@ -731,6 +731,24 @@ mark {
   padding-bottom: 2px;
 }
 
+/* A block whose whole-block discussion is selected: a soft comment tint,
+   spread past the text, edged with the active card's 1px comment border. */
+/* The tint is a layer over the block's own background, so a code block keeps
+   its surface, and blocks with their own corners keep them. */
+.md-comment-block-selected {
+  background-image: linear-gradient(
+    oklch(from var(--color-yellow) l c h / 0.1),
+    oklch(from var(--color-yellow) l c h / 0.1)
+  );
+  box-shadow: 0 0 0 4px oklch(from var(--color-yellow) l c h / 0.1);
+  outline: 1px solid oklch(from var(--color-yellow) l c h / 0.5);
+  outline-offset: 4px;
+}
+
+.md-comment-block-selected:not(.md-code-box) {
+  border-radius: 2px;
+}
+
 .md-no-comments {
   .md-mark.comment {
     background: unset !important;

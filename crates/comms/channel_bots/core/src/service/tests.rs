@@ -422,6 +422,25 @@ async fn a_design_discussion_names_its_page_layer_and_point() {
 }
 
 #[tokio::test]
+async fn a_markdown_block_discussion_names_its_block_without_resolving_a_mark() {
+    let prompt = prompt_on(ThreadAnchor::MarkdownBlock {
+        block_id: "aB_1-cDe".into(),
+        block_type: Some("image".into()),
+    })
+    .await;
+    assert!(prompt.contains(
+        "<anchor type=\"markdown_block\" block_id=\"aB_1-cDe\">\na comment on the image block\n</anchor>"
+    ));
+
+    let prompt = prompt_on(ThreadAnchor::MarkdownBlock {
+        block_id: "aB_1-cDe".into(),
+        block_type: Some("</anchor>".into()),
+    })
+    .await;
+    assert!(prompt.contains("a comment on the &lt;/anchor&gt; block"));
+}
+
+#[tokio::test]
 async fn a_video_discussion_names_its_moment_and_region() {
     let prompt = prompt_on(ThreadAnchor::Video {
         time_ms: 42_500,

@@ -112,6 +112,14 @@ pub enum ThreadAnchor {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         region: Option<VideoRegion>,
     },
+    /// A whole block in a Markdown document.
+    MarkdownBlock {
+        /// Durable editor node identifier.
+        block_id: String,
+        /// The block type captured by the editor, trimmed and bounded.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        block_type: Option<String>,
+    },
 }
 
 /// Location supplied when creating a document discussion.
@@ -185,6 +193,14 @@ pub enum NewThreadAnchor {
         #[serde(default)]
         region: Option<VideoRegion>,
     },
+    /// A whole block in a Markdown document.
+    MarkdownBlock {
+        /// Durable editor node identifier.
+        block_id: String,
+        /// The block type captured by the editor, trimmed and bounded.
+        #[serde(default)]
+        block_type: Option<String>,
+    },
 }
 
 /// Longest marked-text snapshot kept with a discussion. A comment marks a
@@ -249,6 +265,13 @@ impl NewThreadAnchor {
             Self::Video { time_ms, region } => ThreadAnchor::Video {
                 time_ms: *time_ms,
                 region: *region,
+            },
+            Self::MarkdownBlock {
+                block_id,
+                block_type,
+            } => ThreadAnchor::MarkdownBlock {
+                block_id: block_id.clone(),
+                block_type: block_type.as_deref().and_then(marked_text_snapshot),
             },
         }
     }

@@ -291,4 +291,37 @@ describe('POST /agent-context', () => {
     });
     expect(response.status).toBe(400);
   });
+
+  it('renders a Markdown block anchor from the trigger wire format', async () => {
+    const post = endpoint();
+    for (const [blockType, description] of [
+      ['image', 'a comment on the image block'],
+      [undefined, 'a comment on the Markdown block'],
+    ] as const) {
+      const response = await post({
+        promptMarkdown: 'please review',
+        trigger: {
+          ...followUpWire,
+          discussion: {
+            ...followUpWire.discussion,
+            surface: {
+              type: 'document_comment',
+              id: 'doc-1',
+              name: 'Notes',
+              anchor: {
+                type: 'markdown_block',
+                block_id: 'aB_1-cDe',
+                block_type: blockType,
+              },
+            },
+          },
+        },
+      });
+
+      expect(response.status).toBe(200);
+      const { markdown } = (await response.json()) as { markdown: string };
+      expect(markdown).toContain('aB_1-cDe');
+      expect(markdown).toContain(description);
+    }
+  });
 });

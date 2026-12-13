@@ -323,6 +323,14 @@ pub enum CommentAnchor {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         current: Option<MarkedPassage>,
     },
+    /// A whole block in a Markdown document.
+    MarkdownBlock {
+        /// Durable editor node identifier.
+        block_id: String,
+        /// The block type captured by the editor, when supplied.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        block_type: Option<String>,
+    },
     /// A highlight on a PDF.
     PdfHighlight {
         /// Highlight annotation the thread is attached to.

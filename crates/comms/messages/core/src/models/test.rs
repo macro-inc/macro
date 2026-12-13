@@ -88,6 +88,33 @@ fn a_stored_anchor_without_a_snapshot_still_reads() {
 }
 
 #[test]
+fn a_markdown_block_anchor_stores_only_a_bounded_block_type() {
+    let block_type = "é".repeat(MARKED_TEXT_LIMIT + 1);
+    let input: NewThreadAnchor = serde_json::from_value(serde_json::json!({
+        "type": "markdown_block",
+        "block_id": "aB_1-cDe",
+        "block_type": format!("  {block_type}  "),
+    }))
+    .unwrap();
+    assert_eq!(
+        serde_json::to_value(input.reference()).unwrap(),
+        serde_json::json!({
+            "type": "markdown_block",
+            "block_id": "aB_1-cDe",
+            "block_type": format!("{}…", "é".repeat(MARKED_TEXT_LIMIT)),
+        })
+    );
+    let stored = serde_json::json!({ "type": "markdown_block", "block_id": "aB_1-cDe" });
+    for block_type in [None, Some("  \n  ")] {
+        let input = NewThreadAnchor::MarkdownBlock {
+            block_id: "aB_1-cDe".into(),
+            block_type: block_type.map(str::to_owned),
+        };
+        assert_eq!(serde_json::to_value(input.reference()).unwrap(), stored);
+    }
+}
+
+#[test]
 fn spreadsheet_anchor_round_trips_without_legacy_metadata() {
     let value = serde_json::json!({"type": "spreadsheet", "sheetId": "sheet-1", "sheetName": "Budget", "range": "B4:C9"});
     let input: NewThreadAnchor = serde_json::from_value(value.clone()).unwrap();

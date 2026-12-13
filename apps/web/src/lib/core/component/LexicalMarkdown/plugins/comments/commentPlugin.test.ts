@@ -8,7 +8,11 @@ import {
   createEditor,
 } from 'lexical';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { commentPlugin, MARK_SELECTED_COMMENT_COMMAND } from './commentPlugin';
+import {
+  commentPlugin,
+  MARK_SELECTED_COMMENT_COMMAND,
+  SELECT_BLOCK_COMMENT_COMMAND,
+} from './commentPlugin';
 
 const disposers: (() => void)[] = [];
 afterEach(() => {
@@ -68,5 +72,38 @@ describe('commentPlugin', () => {
 
     root.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     expect(setActiveIds).toHaveBeenLastCalledWith(['mark']);
+  });
+
+  // Opening a text discussion after a block discussion must not let a later
+  // editor update select the block again.
+  it('forgets a selected block comment once a text comment is selected', () => {
+    const { editor, setActiveIds } = setup();
+    editor.update(
+      () => {
+        $getRoot().append(
+          $createParagraphNode().append(
+            $createCommentNode({ ids: ['text'] }).append(
+              $createTextNode('remark')
+            )
+          )
+        );
+      },
+      { discrete: true }
+    );
+    editor.dispatchCommand(SELECT_BLOCK_COMMENT_COMMAND, 'block');
+    expect(setActiveIds).toHaveBeenLastCalledWith(['block']);
+
+    editor.dispatchCommand(MARK_SELECTED_COMMENT_COMMAND, ['text']);
+    expect(setActiveIds).toHaveBeenLastCalledWith(['text']);
+
+    editor.update(
+      () => {
+        $getRoot().append(
+          $createParagraphNode().append($createTextNode('more'))
+        );
+      },
+      { discrete: true }
+    );
+    expect(setActiveIds).not.toHaveBeenLastCalledWith(['block']);
   });
 });

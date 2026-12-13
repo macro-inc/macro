@@ -1,4 +1,6 @@
+import { useUserId } from '@core/context/user';
 import { useMessageActions } from '@queries/messages/document-messages';
+import { useSendMessageMutation } from '@queries/messages/mutations';
 import type { PostMessage } from '@service-storage/messages';
 import { useMarkdownDocument } from '../context/markdown-document-context';
 
@@ -26,6 +28,40 @@ export function useCreateMarkedMessageResource() {
       mentions,
       attachments,
     });
+}
+
+/**
+ * Posts the root of a discussion on a whole block. `rootId` is the id the
+ * draft was keyed by, so the posted discussion replaces the draft in place.
+ */
+export function useCreateBlockMessageResource() {
+  const { documentId } = useMarkdownDocument();
+  const userId = useUserId();
+  const send = useSendMessageMutation();
+  return (
+    block: { blockId: string; blockType?: string; rootId: string },
+    content: string,
+    mentions?: PostMessage['mentions'],
+    attachments?: PostMessage['attachments']
+  ) => {
+    const senderId = userId();
+    if (!senderId) throw new Error('Sign in to comment');
+    return send.mutateAsync({
+      parent: { type: 'document', id: documentId() },
+      message: {
+        content,
+        anchor: {
+          type: 'markdown_block',
+          block_id: block.blockId,
+          block_type: block.blockType,
+        },
+        mentions,
+        attachments,
+      },
+      senderId,
+      optimisticId: block.rootId,
+    });
+  };
 }
 
 export function useCreateMessageReplyResource() {

@@ -87,6 +87,10 @@ enum DiscussionAnchor {
         range: String,
     },
     Mark(MarkAnchor),
+    MarkdownBlock {
+        block_id: String,
+        block_type: Option<String>,
+    },
     /// A PDF highlight and the text it covers, read from the highlight.
     PdfHighlight {
         anchor_id: Uuid,
@@ -177,12 +181,27 @@ fn append_anchor(prompt: &mut String, anchor: &MarkAnchor, current: Option<&Mark
     }
 }
 
-/// Write the block naming what a non-Markdown discussion is attached to. A highlight
+/// Write the block naming what a discussion without a text mark is attached to. A highlight
 /// carries its own text; a pin or a highlight without text says so, so the
 /// agent is not left to infer the words from the page.
 fn append_document_anchor(prompt: &mut String, anchor: &DiscussionAnchor) {
     let _ = match anchor {
         DiscussionAnchor::Mark(_) => return,
+        DiscussionAnchor::MarkdownBlock {
+            block_id,
+            block_type,
+        } => {
+            let block_type = block_type
+                .as_deref()
+                .unwrap_or("Markdown")
+                .replace('&', "&amp;")
+                .replace('<', "&lt;")
+                .replace('>', "&gt;");
+            write!(
+                prompt,
+                "\n<anchor type=\"markdown_block\" block_id=\"{block_id}\">\na comment on the {block_type} block\n</anchor>\n"
+            )
+        }
         DiscussionAnchor::Spreadsheet {
             sheet_id,
             sheet_name,
@@ -392,6 +411,13 @@ where
                 mark_id,
                 snapshot: marked_text,
             }),
+            ThreadAnchor::MarkdownBlock {
+                block_id,
+                block_type,
+            } => DiscussionAnchor::MarkdownBlock {
+                block_id,
+                block_type,
+            },
             ThreadAnchor::PdfHighlight {
                 anchor_id,
                 marked_text,

@@ -7040,6 +7040,20 @@ export const GuestCallChatReadThreadResponse = zod
                           .describe(
                             'A moment in a video, and optionally a region of the frame shown then.'
                           ),
+                        zod
+                          .object({
+                            block_id: zod
+                              .string()
+                              .describe('Durable editor node identifier.'),
+                            block_type: zod
+                              .string()
+                              .nullish()
+                              .describe(
+                                'The block type captured by the editor, trimmed and bounded.'
+                              ),
+                            type: zod.enum(['markdown_block']),
+                          })
+                          .describe('A whole block in a Markdown document.'),
                       ])
                       .describe(
                         'No anchor means a discussion on the entire parent. Deleted Markdown\nthreads retain their mark identity so closed documents can reconcile it.'
@@ -91853,6 +91867,20 @@ export const MessageTimelineResponse = zod
                             .describe(
                               'A moment in a video, and optionally a region of the frame shown then.'
                             ),
+                          zod
+                            .object({
+                              block_id: zod
+                                .string()
+                                .describe('Durable editor node identifier.'),
+                              block_type: zod
+                                .string()
+                                .nullish()
+                                .describe(
+                                  'The block type captured by the editor, trimmed and bounded.'
+                                ),
+                              type: zod.enum(['markdown_block']),
+                            })
+                            .describe('A whole block in a Markdown document.'),
                         ])
                         .describe(
                           'No anchor means a discussion on the entire parent. Deleted Markdown\nthreads retain their mark identity so closed documents can reconcile it.'
@@ -92320,6 +92348,20 @@ export const EntityMessageCreateBody = zod
               .describe(
                 'A moment in a video, and optionally a region of the frame shown then.'
               ),
+            zod
+              .object({
+                block_id: zod
+                  .string()
+                  .describe('Durable editor node identifier.'),
+                block_type: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'The block type captured by the editor, trimmed and bounded.'
+                  ),
+                type: zod.enum(['markdown_block']),
+              })
+              .describe('A whole block in a Markdown document.'),
           ])
           .describe('Optional document location for a new discussion.'),
       ])
@@ -94049,6 +94091,20 @@ export const EntityMessageGetThreadResponse = zod
                   .describe(
                     'A moment in a video, and optionally a region of the frame shown then.'
                   ),
+                zod
+                  .object({
+                    block_id: zod
+                      .string()
+                      .describe('Durable editor node identifier.'),
+                    block_type: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The block type captured by the editor, trimmed and bounded.'
+                      ),
+                    type: zod.enum(['markdown_block']),
+                  })
+                  .describe('A whole block in a Markdown document.'),
               ])
               .describe(
                 'No anchor means a discussion on the entire parent. Deleted Markdown\nthreads retain their mark identity so closed documents can reconcile it.'
@@ -94219,6 +94275,20 @@ export const EntityMessageDeleteThreadResponse = zod
               .describe(
                 'A moment in a video, and optionally a region of the frame shown then.'
               ),
+            zod
+              .object({
+                block_id: zod
+                  .string()
+                  .describe('Durable editor node identifier.'),
+                block_type: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'The block type captured by the editor, trimmed and bounded.'
+                  ),
+                type: zod.enum(['markdown_block']),
+              })
+              .describe('A whole block in a Markdown document.'),
           ])
           .describe(
             'No anchor means a discussion on the entire parent. Deleted Markdown\nthreads retain their mark identity so closed documents can reconcile it.'
@@ -94404,6 +94474,20 @@ export const EntityMessagePatchThreadResponse = zod
               .describe(
                 'A moment in a video, and optionally a region of the frame shown then.'
               ),
+            zod
+              .object({
+                block_id: zod
+                  .string()
+                  .describe('Durable editor node identifier.'),
+                block_type: zod
+                  .string()
+                  .nullish()
+                  .describe(
+                    'The block type captured by the editor, trimmed and bounded.'
+                  ),
+                type: zod.enum(['markdown_block']),
+              })
+              .describe('A whole block in a Markdown document.'),
           ])
           .describe(
             'No anchor means a discussion on the entire parent. Deleted Markdown\nthreads retain their mark identity so closed documents can reconcile it.'
@@ -94822,6 +94906,24 @@ export const MessageTimelineEntriesResponse = zod
                                     })
                                     .describe(
                                       'A moment in a video, and optionally a region of the frame shown then.'
+                                    ),
+                                  zod
+                                    .object({
+                                      block_id: zod
+                                        .string()
+                                        .describe(
+                                          'Durable editor node identifier.'
+                                        ),
+                                      block_type: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          'The block type captured by the editor, trimmed and bounded.'
+                                        ),
+                                      type: zod.enum(['markdown_block']),
+                                    })
+                                    .describe(
+                                      'A whole block in a Markdown document.'
                                     ),
                                 ])
                                 .describe(
@@ -95518,6 +95620,24 @@ export const MessageTimelineEntriesResponse = zod
                                     })
                                     .describe(
                                       'A moment in a video, and optionally a region of the frame shown then.'
+                                    ),
+                                  zod
+                                    .object({
+                                      block_id: zod
+                                        .string()
+                                        .describe(
+                                          'Durable editor node identifier.'
+                                        ),
+                                      block_type: zod
+                                        .string()
+                                        .nullish()
+                                        .describe(
+                                          'The block type captured by the editor, trimmed and bounded.'
+                                        ),
+                                      type: zod.enum(['markdown_block']),
+                                    })
+                                    .describe(
+                                      'A whole block in a Markdown document.'
                                     ),
                                 ])
                                 .describe(

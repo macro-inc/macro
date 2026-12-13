@@ -661,6 +661,38 @@ async fn design_pins_are_inline_and_name_their_layer_and_point() {
 }
 
 #[tokio::test]
+async fn markdown_blocks_are_inline_without_resolving_a_text_mark() {
+    let mut messages = MockMessageReader::new();
+    messages.expect_timeline().returning(|_, _| {
+        Ok(page(
+            vec![item(
+                message(1, None, "Image comment"),
+                Some(ThreadAnchor::MarkdownBlock {
+                    block_id: "aB_1-cDe".into(),
+                    block_type: Some("image".into()),
+                }),
+                vec![],
+            )],
+            None,
+        ))
+    });
+    let discussions = reader(messages, no_marks())
+        .discussions(receipt())
+        .await
+        .unwrap();
+    assert_eq!(discussions.len(), 1);
+    assert_eq!(discussions[0].kind, CommentThreadKind::Inline);
+    assert_eq!(
+        serde_json::to_value(&discussions[0].anchor).unwrap(),
+        serde_json::json!({
+            "type": "markdownBlock",
+            "blockId": "aB_1-cDe",
+            "blockType": "image",
+        })
+    );
+}
+
+#[tokio::test]
 async fn video_moments_are_inline_and_name_their_time_and_region() {
     let mut messages = MockMessageReader::new();
     messages.expect_timeline().returning(|_, _| {

@@ -459,7 +459,8 @@ impl PgMessageRepository {
                 NewThreadAnchor::Markdown { .. }
                 | NewThreadAnchor::Spreadsheet { .. }
                 | NewThreadAnchor::Fig { .. }
-                | NewThreadAnchor::Video { .. },
+                | NewThreadAnchor::Video { .. }
+                | NewThreadAnchor::MarkdownBlock { .. },
             )
             | None => {}
         }
