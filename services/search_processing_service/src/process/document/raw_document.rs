@@ -541,7 +541,7 @@ async fn index_stored_document(
 
     // A Word document edited in Macro is indexed from its live copy, whatever
     // the message: a late conversion must not put the upload's pages back.
-    // DSS answers only while the owner's `docx-live-export` flag is on.
+    // DSS answers via `office_runtime` whenever the document has a live room.
     if search_extractor_message.file_type == FileType::Docx
         && let Some(blocks) = live_word
             .blocks(&search_extractor_message.document_id)

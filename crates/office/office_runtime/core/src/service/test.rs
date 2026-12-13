@@ -26,7 +26,9 @@ use crate::models::{
     AppliedOfficeEdit, ExportedOfficeFile, OfficeEditOp, OfficeProjection, SyncedOfficeExport,
     UpgradeOutcome,
 };
-use crate::ports::{LegacyArchiveBytes, OfficeDocumentRecord, RoomSnapshot, SignedRoomState};
+use crate::ports::{
+    LegacyArchiveBytes, OfficeDocumentRecord, OfficeSyncRoomPort, RoomSnapshot, SignedRoomState,
+};
 use crate::test_support::{
     FakeAssetStore, FakeDocumentRepo, FakeLegacyArchiveStore, FakeSyncRoom,
     build_sheets_xlsx_with_media, build_slides_pptx_with_media, build_word_docx_with_media,
@@ -183,13 +185,15 @@ fn upgrade_is_idempotent_across_already_synced_reconciled_and_concurrent_race() 
         let legacy = FakeLegacyArchiveStore::default();
         let sync = FakeSyncRoom::default();
         let seed_doc = LoroDoc::new();
-        let word_meta = seed_doc.get_map("wordMeta");
-        word_meta
-            .insert("schema_version", 1i64)
-            .expect("insert schema_version");
-        word_meta
-            .insert("main_part", "/word/document.xml")
-            .expect("insert main_part");
+        seed_doc
+            .get_map("docxMeta")
+            .insert("formatVersion", 3.0_f64)
+            .expect("insert formatVersion");
+        seed_doc
+            .get_map("wordParts")
+            .insert("/word/document.xml", "<!--docx-blocks-->")
+            .expect("insert wordParts");
+        seed_doc.commit();
         sync.seed_room(
             "doc-synced",
             &seed_doc.export(ExportMode::Snapshot).expect("snap"),
@@ -971,6 +975,155 @@ fn supports_xlsm_public_link_open_unified_export_routing_and_document_scoped_ass
                 .await,
             Err(OfficeRuntimeError::InvalidAsset(_))
         ));
+    });
+}
+
+#[test]
+fn legacy_v2_and_v1_docx_rooms_migrate_in_place_to_v3_preserving_edits_and_marks() {
+    block_on(async {
+        let actor = test_actor();
+        let v0_docx = build_word_docx_with_media();
+
+        // 1. Seed a legacy v2 room with inline `b64:` binary media, a user edit, and a `docxMarks` entry.
+        let v2_state = docx_engine::Document::open(v0_docx.clone())
+            .expect("open v0")
+            .collab_state()
+            .expect("legacy v2 collab_state");
+        assert!(
+            v2_state.parts.values().any(|v| v.starts_with("b64:")),
+            "legacy v2 state should contain inline b64: media"
+        );
+        let v2_doc = LoroDoc::new();
+        docx_engine::collab::loro::write_state(&v2_doc, &v2_state).expect("write");
+        // Downgrade formatVersion to 2.0 and add a comment mark to simulate an existing dev room.
+        v2_doc
+            .get_map("docxMeta")
+            .insert("formatVersion", 2.0_f64)
+            .expect("v2");
+        v2_doc
+            .get_map("docxMarks")
+            .insert("thread-1", r#"{"block":"b1","from":0,"to":5}"#)
+            .expect("mark");
+        v2_doc.commit();
+
+        let repo = FakeDocumentRepo::default();
+        repo.insert(OfficeDocumentRecord {
+            document_id: "doc-v2-migrate".to_owned(),
+            owner: Owner::User(actor.clone()),
+            file_type: Some("docx".to_owned()),
+            content: DocumentContent::ready(DocumentContentLocation::ConvertedPdf),
+        });
+        let legacy = FakeLegacyArchiveStore::default();
+        let sync = FakeSyncRoom::default();
+        sync.seed_room(
+            "doc-v2-migrate",
+            &v2_doc.export(ExportMode::Snapshot).expect("snap"),
+        );
+        let assets = FakeAssetStore::default();
+        let runtime = OfficeDocumentRuntime::new(
+            repo.clone(),
+            legacy.clone(),
+            sync.clone(),
+            OfficeAssetOrchestrator::new(assets.clone()),
+        );
+
+        let opened = runtime
+            .open_office_document(&view_receipt(EntityType::Document, "doc-v2-migrate"))
+            .await
+            .expect("v2 in-place migration succeeds");
+        assert_eq!(opened.outcome, UpgradeOutcome::MetadataReconciled);
+        assert_eq!(legacy.read_calls(), 0, "must never clobber from v0 S3");
+        assert_eq!(assets.put_calls(), 1, "b64 image staged to private S3");
+
+        // Verify migrated room is v3, has zero b64:, kept docxMarks, and exports cleanly!
+        let snap = sync
+            .read_current_state("doc-v2-migrate")
+            .await
+            .expect("read")
+            .expect("present")
+            .snapshot;
+        let migrated = LoroDoc::new();
+        migrated.import(&snap).expect("import");
+        assert!(crate::format::has_unified_office_schema(
+            OfficeFormat::Word,
+            &migrated
+        ));
+        assert!(!docx_engine::collab::loro::has_legacy_b64_parts(&migrated));
+        assert!(migrated.get_map("docxMarks").get("thread-1").is_some());
+        assert!(!migrated.get_map("opcAssets").is_empty());
+
+        let exported = runtime
+            .export_office_file(&view_receipt(EntityType::Document, "doc-v2-migrate"))
+            .await
+            .expect("export migrated v3 room");
+        let _ = check_package_invariants(&exported.bytes, "migrated_v2_export").expect("valid");
+
+        // 2. Seed a legacy v1 room (`docxBlocks`/`docxOrder`/`docxParts`) and verify in-place v1->v3 migration.
+        let v1_doc = LoroDoc::new();
+        v1_doc
+            .get_map("docxMeta")
+            .insert("formatVersion", 1.0_f64)
+            .expect("v1");
+        let ns = r#"xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main""#;
+        v1_doc
+            .get_map("docxParts")
+            .insert(
+                "[Content_Types].xml",
+                r#"<?xml version="1.0"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/></Types>"#,
+            )
+            .expect("ct");
+        v1_doc
+            .get_map("docxParts")
+            .insert(
+                "_rels/.rels",
+                r#"<?xml version="1.0"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/></Relationships>"#,
+            )
+            .expect("rels");
+        v1_doc
+            .get_map("docxParts")
+            .insert(
+                "word/document.xml",
+                format!(r#"<?xml version="1.0"?><w:document {ns}><w:body><!--macro-docx-blocks--><w:sectPr/></w:body></w:document>"#),
+            )
+            .expect("doc");
+        v1_doc
+            .get_map("docxBlocks")
+            .insert(
+                "legacy-p1",
+                format!(r#"<w:p {ns}><w:r><w:t>Preserved V1 Edit</w:t></w:r></w:p>"#),
+            )
+            .expect("blk");
+        v1_doc
+            .get_map("docxOrder")
+            .insert("legacy-p1", "a0")
+            .expect("ord");
+        v1_doc.commit();
+
+        repo.insert(OfficeDocumentRecord {
+            document_id: "doc-v1-migrate".to_owned(),
+            owner: Owner::User(actor),
+            file_type: Some("docx".to_owned()),
+            content: DocumentContent::ready(DocumentContentLocation::ConvertedPdf),
+        });
+        sync.seed_room(
+            "doc-v1-migrate",
+            &v1_doc.export(ExportMode::Snapshot).expect("snap"),
+        );
+
+        let opened_v1 = runtime
+            .open_office_document(&view_receipt(EntityType::Document, "doc-v1-migrate"))
+            .await
+            .expect("v1 in-place migration succeeds");
+        assert_eq!(opened_v1.outcome, UpgradeOutcome::MetadataReconciled);
+
+        let proj_v1 = runtime
+            .project_office_document(&view_receipt(EntityType::Document, "doc-v1-migrate"))
+            .await
+            .expect("project migrated v1 room");
+        let OfficeProjection::Word(word_proj) = proj_v1.projection else {
+            panic!("expected word projection");
+        };
+        assert!(word_proj.plain_text().contains("Preserved V1 Edit"));
     });
 }
 

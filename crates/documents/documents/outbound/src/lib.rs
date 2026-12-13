@@ -13,7 +13,6 @@ pub mod document_sync;
 
 #[cfg(feature = "document_create_adapters")]
 pub mod document_bytes_upload;
-pub mod docx_live_flag;
 pub mod editing_activity;
 #[cfg(feature = "ai_tools")]
 pub mod editing_worker_client;

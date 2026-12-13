@@ -86,10 +86,6 @@ use super::response::{
 };
 use super::skill_description::SkillDescription;
 
-/// Word rooms read at once by one process (text, PDF): each read holds the
-/// room's whole state, images included, while it is read.
-static LIVE_WORD_READS: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(4);
-
 /// The concrete document service implementation.
 pub struct DocumentServiceImpl<
     R: DocumentRepo,
@@ -122,9 +118,9 @@ pub struct DocumentServiceImpl<
     /// Who can see a document, read around a sharing change to name the users
     /// it left out; without it, `updated` events name no one.
     pub audience: Option<std::sync::Arc<dyn crate::ports::DocumentAudience>>,
-    /// Whether Word documents are read from their rooms; without it, from
-    /// their uploads.
-    pub docx_live: Option<std::sync::Arc<dyn crate::ports::DocxLiveFlag>>,
+    /// Reads live Word documents via `office_runtime` (text projection and full-parity `.docx`
+    /// export with `opcAssets`); without it, falls back to stored text/PDF.
+    pub live_word: Option<std::sync::Arc<dyn crate::ports::LiveWordReader>>,
     /// Renders live Word documents to PDF; without it, their stored PDF
     /// rendering (of the upload) is the PDF.
     pub word_pdf: Option<std::sync::Arc<dyn crate::ports::WordPdfConverter>>,
@@ -432,30 +428,34 @@ impl<
             foreign_entity_service,
             macro_event_broker,
             audience: None,
-            docx_live: None,
+            live_word: None,
             word_pdf: None,
         }
     }
 
-    /// Read Word documents' rooms where [`crate::ports::DocxLiveFlag`] says so: copies
-    /// copy the room and text is the room's.
+    /// Read live Word documents (plain text and full-parity `.docx` export) through
+    /// `office_runtime`.
     #[must_use]
-    pub fn with_docx_live(mut self, flag: std::sync::Arc<dyn crate::ports::DocxLiveFlag>) -> Self {
-        self.docx_live = Some(flag);
+    pub fn with_live_word(
+        mut self,
+        reader: std::sync::Arc<dyn crate::ports::LiveWordReader>,
+    ) -> Self {
+        self.live_word = Some(reader);
         self
     }
 
-    /// A Word document's text as edited in Macro, or `None` when its upload
-    /// is the document.
-    #[tracing::instrument(name = "docx.live_text", skip(self), fields(chars), err)]
-    async fn live_word_text(&self, document_id: &str) -> Result<Option<String>, DocumentError> {
-        // Held until the text is read: each read holds the room's state.
-        let Some((snapshot, _read)) = self.live_word_state(document_id).await? else {
+    /// A Word document's text as edited in Macro, or `None` when it has no live room.
+    #[tracing::instrument(name = "docx.live_text", skip_all, fields(document_id = %access.entity().entity_id, chars), err)]
+    async fn live_word_text(
+        &self,
+        access: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<Option<String>, DocumentError> {
+        let Some(reader) = &self.live_word else {
             return Ok(None);
         };
-        let text = tokio::task::spawn_blocking(move || crate::docx_live::room_text(&snapshot))
+        let text = reader
+            .plain_text(access)
             .await
-            .map_err(|e| DocumentError::Internal(e.into()))?
             .map_err(DocumentError::Internal)?;
         if let Some(text) = &text {
             tracing::Span::current().record("chars", text.chars().count());
@@ -471,69 +471,6 @@ impl<
     ) -> Self {
         self.word_pdf = Some(converter);
         self
-    }
-
-    /// The room's state of a Word document read from its room, or `None`
-    /// when its upload is the document: not a Word document, the flag is off
-    /// for its owner, or nobody has opened it.
-    /// Holds one of the process's live reads while the state is read.
-    async fn live_word_state(
-        &self,
-        document_id: &str,
-    ) -> Result<Option<(Vec<u8>, tokio::sync::SemaphorePermit<'static>)>, DocumentError> {
-        if self.docx_live.is_none() {
-            return Ok(None);
-        }
-        let document = self
-            .repo
-            .get_basic_document(document_id)
-            .await
-            .map_err(|e| DocumentError::Internal(e.into()))?;
-        if document.file_type.as_deref() != Some(FileType::Docx.as_str())
-            || !self.reads_live_word(&document.owner).await
-        {
-            return Ok(None);
-        }
-        // Only reads that will fetch a room wait for a slot.
-        let read = LIVE_WORD_READS
-            .acquire()
-            .await
-            .map_err(|e| DocumentError::Internal(e.into()))?;
-        let snapshot = self
-            .sync_service_client
-            .current_state(document_id)
-            .await
-            .map_err(DocumentError::Internal)?;
-        Ok(snapshot.map(|snapshot| (snapshot, read)))
-    }
-
-    /// A Word document's live paragraphs with their block ids, or `None` when
-    /// its upload is the document (not a Word document, the flag is off for
-    /// its owner, or nobody has opened it). Search indexes these.
-    #[tracing::instrument(name = "docx.live_blocks", skip(self), fields(blocks), err)]
-    pub async fn live_word_blocks(
-        &self,
-        document_id: &str,
-    ) -> Result<Option<crate::word_blocks::LiveWordBlocks>, DocumentError> {
-        let Some((snapshot, _read)) = self.live_word_state(document_id).await? else {
-            return Ok(None);
-        };
-        let blocks = tokio::task::spawn_blocking(move || crate::docx_live::room_blocks(&snapshot))
-            .await
-            .map_err(|e| DocumentError::Internal(e.into()))?
-            .map_err(DocumentError::Internal)?;
-        if let Some(blocks) = &blocks {
-            tracing::Span::current().record("blocks", blocks.blocks.len());
-        }
-        Ok(blocks)
-    }
-
-    /// Whether Word documents `owner` owns are read from their rooms.
-    async fn reads_live_word(&self, owner: &Owner) -> bool {
-        match &self.docx_live {
-            Some(flag) => flag.enabled(owner).await,
-            None => false,
-        }
     }
 
     /// Read who can see a document around sharing changes, so `updated`
@@ -1869,24 +1806,21 @@ impl<
         &self,
         entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<Option<Vec<u8>>, DocumentError> {
-        let Some(converter) = &self.word_pdf else {
+        let (Some(converter), Some(reader)) = (&self.word_pdf, &self.live_word) else {
             return Ok(None);
         };
         let document_id = &entity_access_receipt.entity().entity_id;
-        let Some((snapshot, _read)) = self.live_word_state(document_id).await? else {
-            return Ok(None);
-        };
-        let built = tokio::task::spawn_blocking(move || crate::docx_live::room_docx(&snapshot))
+        let Some(docx) = reader
+            .export_docx(&entity_access_receipt)
             .await
-            .map_err(|e| DocumentError::Internal(e.into()))?
-            .map_err(DocumentError::Internal)?;
-        let Some(built) = built else {
+            .map_err(DocumentError::Internal)?
+        else {
             return Ok(None);
         };
         let span = tracing::Span::current();
-        span.record("docx_bytes", built.docx.len());
+        span.record("docx_bytes", docx.len());
         let pdf = converter
-            .convert(document_id, built.docx)
+            .convert(document_id, docx)
             .await
             .map_err(DocumentError::Internal)?;
         span.record("pdf_bytes", pdf.len());
@@ -1897,10 +1831,10 @@ impl<
         &self,
         entity_access_receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<String, DocumentError> {
-        let document_id = &entity_access_receipt.entity().entity_id;
-        if let Some(text) = self.live_word_text(document_id).await? {
+        if let Some(text) = self.live_word_text(&entity_access_receipt).await? {
             return Ok(text);
         }
+        let document_id = &entity_access_receipt.entity().entity_id;
         self.repo
             .get_document_text(document_id)
             .await
@@ -2650,10 +2584,7 @@ impl<
                     .await;
                 // A copy of an earlier version copies that version's parts;
                 // the room holds only the latest document.
-                if copied_pdf.is_err()
-                    || query_version_id.is_some()
-                    || !self.reads_live_word(&original_metadata.owner).await
-                {
+                if copied_pdf.is_err() || query_version_id.is_some() {
                     copied_pdf
                 } else {
                     // Edits made in Macro live only in the room. Without it
@@ -2668,13 +2599,26 @@ impl<
                             // A failed response can follow a committed room
                             // copy; clean up the destination either way.
                             canvas_room = true;
-                            self.sync_service_client
+                            match self
+                                .sync_service_client
                                 .copy_document(
                                     &original_metadata.document_id,
                                     &new_document_id,
                                     sync_version_id,
                                 )
                                 .await
+                            {
+                                Ok(()) => {
+                                    copied_office_assets = true;
+                                    self.upload_url_service
+                                        .copy_office_assets(
+                                            &original_metadata.document_id,
+                                            &new_document_id,
+                                        )
+                                        .await
+                                }
+                                Err(error) => Err(error),
+                            }
                         }
                         Ok(false) => Ok(()),
                         Err(error) => Err(error),

@@ -28,8 +28,8 @@ indexing fence, rollout, backfills): read it before changing this.
 - Freshness metric names and closed tag sets (never ids) are the Search
   dashboard's contract; the scaling metric is the infra stack's.
 - Cached Kafka watermarks survive reassignment; confirm unset positions with fresh fetch progress.
-- A Word document with a live copy (DSS `live-word-blocks`, owner flag
-  `docx-live-export`) is indexed from its paragraphs, `node_id`
+- A Word document with a live copy (DSS `live-word-blocks` via
+  `office_runtime`) is indexed from its paragraphs, `node_id`
   `block:<id>` (`DocxNodeId`); without one, from its converted PDF by page.
   The web reads both through `decodeDocxSearchNode`; change them together.
 - Index channel messages and agent prompts through

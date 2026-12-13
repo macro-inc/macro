@@ -1,44 +1,50 @@
 use super::*;
-use documents_core::word_document::{NoWordDocumentFiles, WordDocumentService};
+use documents_core::word_document::{WordDocumentService, WordDocumentUpgrader};
 use documents_outbound::editing_worker_client::ReqwestEditingWorkerClient;
+use entity_access_core::models::ViewAccessLevel;
 
 const WORD_ID: &str = "019fd3b9-3c6c-7c05-89c2-a27f01218141";
 const SECRET: &str = "word-route-secret";
 
-/// The sync service and editing worker in one: every Word document already
-/// has a live copy, reads describe two blocks, and edits naming block
+struct ReadyWordUpgrader;
+
+impl WordDocumentUpgrader for ReadyWordUpgrader {
+    fn ensure_upgraded<'a>(
+        &'a self,
+        _access: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + Send + 'a>> {
+        Box::pin(std::future::ready(Ok(())))
+    }
+}
+
+/// The editing worker: reads describe two blocks, and edits naming block
 /// `missing` are refused as the worker refuses them.
 async fn upstream() -> (String, Arc<Mutex<Vec<Value>>>) {
     let received = Arc::new(Mutex::new(Vec::new()));
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let url = format!("http://{}", listener.local_addr().unwrap());
     let sink = received.clone();
-    let app = Router::new()
-        .route(
-            "/document/{document_id}/exists",
-            axum::routing::head(|| async { StatusCode::OK }),
-        )
-        .route(
-            "/docx",
-            axum::routing::post(move |axum::Json(body): axum::Json<Value>| {
-                let sink = sink.clone();
-                async move {
-                    let refused = body["request"]["operations"][0]["id"] == "missing";
-                    sink.lock().unwrap().push(body);
-                    if refused {
-                        (
-                            StatusCode::UNPROCESSABLE_ENTITY,
-                            axum::Json(json!({ "error": "No paragraph or block has id missing." })),
-                        )
-                    } else {
-                        (
-                            StatusCode::OK,
-                            axum::Json(json!({ "content": "Word document with 2 blocks." })),
-                        )
-                    }
+    let app = Router::new().route(
+        "/docx",
+        axum::routing::post(move |axum::Json(body): axum::Json<Value>| {
+            let sink = sink.clone();
+            async move {
+                let refused = body["request"]["operations"][0]["id"] == "missing";
+                sink.lock().unwrap().push(body);
+                if refused {
+                    (
+                        StatusCode::UNPROCESSABLE_ENTITY,
+                        axum::Json(json!({ "error": "No paragraph or block has id missing." })),
+                    )
+                } else {
+                    (
+                        StatusCode::OK,
+                        axum::Json(json!({ "content": "Word document with 2 blocks." })),
+                    )
                 }
-            }),
-        );
+            }
+        }),
+    );
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (url, received)
 }
@@ -54,11 +60,8 @@ async fn word_router(
         Some(Owner::from_principal_str("macro|file-owner@example.com").unwrap());
     state.word_documents = Arc::new(WordDocumentService::new(
         documents,
-        Arc::new(ReqwestEditingWorkerClient::from_url(url.clone())),
-        Arc::new(documents_outbound::clients::SyncServiceDocuments::new(
-            Arc::new(SyncServiceClient::new("internal-key".to_string(), url)),
-        )),
-        Arc::new(NoWordDocumentFiles),
+        Arc::new(ReqwestEditingWorkerClient::from_url(url)),
+        Arc::new(ReadyWordUpgrader),
         SECRET.to_string(),
     ));
     (router_for(state), received, access)

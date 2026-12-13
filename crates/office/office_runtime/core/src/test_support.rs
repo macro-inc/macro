@@ -546,6 +546,23 @@ impl OfficeSyncRoomPort for FakeSyncRoom {
             revision: entry.doc.oplog_vv().encode(),
         })
     }
+
+    async fn read_migration_state(
+        &self,
+        document_id: &str,
+    ) -> Result<SignedRoomState, OfficeRuntimeError> {
+        self.read_signed_state(document_id, &test_token()).await
+    }
+
+    async fn apply_migration_update(
+        &self,
+        document_id: &str,
+        expected_revision: Vec<u8>,
+        update: Vec<u8>,
+    ) -> Result<RoomUpdateOutcome, OfficeRuntimeError> {
+        self.apply_signed_update(document_id, &test_token(), expected_revision, update)
+            .await
+    }
 }
 
 #[derive(Clone, Default)]

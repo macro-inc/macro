@@ -98,6 +98,10 @@ import_asana = { workspace = true }
 jsonwebtoken = { workspace = true }
 kafka_util = { workspace = true }
 lexical_client = { workspace = true }
+office_assets_core = { workspace = true }
+office_assets_outbound = { workspace = true }
+office_runtime_core = { workspace = true }
+office_runtime_outbound = { workspace = true }
 lexical_mention_extractor = { workspace = true }
 log = { workspace = true }
 lru = { workspace = true }

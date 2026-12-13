@@ -124,13 +124,15 @@ impl fmt::Display for OfficeFormat {
     }
 }
 
-/// Returns `true` when `doc` contains the unified `office_runtime` schema root
-/// (`wordMeta`, `slidesMeta`, or `sheetsMeta` with a positive `schema_version` and non-empty
-/// `main_part`) for `format`.
+/// Returns `true` when `doc` contains the canonical unified `office_runtime` schema for `format`:
 ///
-/// Legacy collaborative rooms (`docxMeta` / `pptxMeta`) return `false` so export callers can
-/// route them safely without breaking pre-existing rooms.
+/// - `Word`: `docxMeta.formatVersion == 3`, non-empty `wordParts`, and zero legacy `b64:` entries.
+/// - `Slides` / `Sheets`: `slidesMeta` / `sheetsMeta` with a positive `schema_version` and
+///   non-empty `main_part`.
 pub fn has_unified_office_schema(format: OfficeFormat, doc: &LoroDoc) -> bool {
+    if format == OfficeFormat::Word {
+        return word_core::schema::is_unified_v3_word_doc(doc);
+    }
     let meta = doc.get_map(format.unified_meta_container());
     let has_version = matches!(
         meta.get("schema_version"),

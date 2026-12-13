@@ -146,7 +146,7 @@ fn reads_back_what_it_writes() {
         write_state(&doc, &state).unwrap();
         let stored = import(&doc.export(ExportMode::Snapshot).unwrap());
 
-        assert_eq!(format_version(&stored), Some(2.0));
+        assert_eq!(format_version(&stored), Some(f64::from(FORMAT_VERSION)));
         assert_eq!(by_id(read_state(&stored)), by_id(state));
     }
 }
@@ -166,7 +166,7 @@ fn the_seed_holds_the_engine_state_the_editor_seeds() {
             .unwrap()
             .into_value()
             .unwrap(),
-        LoroValue::Double(2.0)
+        LoroValue::Double(f64::from(FORMAT_VERSION))
     );
     assert_eq!(doc.get_map(container::PARTS).len(), state.parts.len());
     assert_eq!(doc.get_map(container::RELS).len(), state.rels.len());
@@ -305,4 +305,74 @@ fn deeply_nested_blocks_still_come_after_their_parents() {
         );
         seen.insert(block.id.as_str().to_owned());
     }
+}
+
+struct TestAssetStore {
+    blobs: HashMap<opc_core::BlobRef, Vec<u8>>,
+}
+
+impl opc_core::AssetStore for TestAssetStore {
+    fn put_asset(
+        &mut self,
+        bytes: &[u8],
+        content_type: &opc_core::ContentType,
+    ) -> std::result::Result<opc_core::AssetDescriptor, opc_core::AssetError> {
+        let sha256 = opc_core::Sha256Hex::digest(bytes);
+        let blob_ref = opc_core::BlobRef::parse(&format!("doc:{sha256}")).unwrap();
+        self.blobs.insert(blob_ref.clone(), bytes.to_vec());
+        Ok(opc_core::AssetDescriptor {
+            blob_ref,
+            sha256,
+            content_type: content_type.clone(),
+            byte_len: bytes.len() as u64,
+        })
+    }
+
+    fn get_asset(
+        &self,
+        blob_ref: &opc_core::BlobRef,
+        expected_sha256: &opc_core::Sha256Hex,
+    ) -> std::result::Result<Vec<u8>, opc_core::AssetError> {
+        let bytes = self
+            .blobs
+            .get(blob_ref)
+            .ok_or_else(|| opc_core::AssetError::NotFound(blob_ref.clone()))?;
+        let actual = opc_core::Sha256Hex::digest(bytes);
+        if actual != *expected_sha256 {
+            return Err(opc_core::AssetError::HashMismatch {
+                blob_ref: blob_ref.clone(),
+                expected: expected_sha256.clone(),
+                actual,
+            });
+        }
+        Ok(bytes.clone())
+    }
+}
+
+#[test]
+fn v3_state_offloads_binaries_into_opc_assets_without_b64() {
+    let mut store = TestAssetStore {
+        blobs: HashMap::new(),
+    };
+    let doc = Document::open(NDA.to_vec()).unwrap();
+    let state = doc.collab_state_with_assets(&mut store).unwrap();
+    assert!(
+        state.parts.values().all(|v| !v.starts_with("b64:")),
+        "wordParts must never contain b64: entries in v3"
+    );
+
+    let loro = LoroDoc::new();
+    write_state_with_assets(&loro, &state).unwrap();
+    assert_eq!(format_version(&loro), Some(f64::from(FORMAT_VERSION)));
+    assert!(!has_legacy_b64_parts(&loro));
+
+    let read = read_state_with_assets(&loro).unwrap();
+    assert_eq!(read.assets, state.assets);
+    let reopened = Document::from_collab_state_with_assets(&read, 0, &store).unwrap();
+    let saved = reopened.save().unwrap();
+    let reparsed = Document::open(saved).unwrap();
+    assert_eq!(
+        reparsed.collab_state().unwrap().paragraph_texts(),
+        state.paragraph_texts()
+    );
 }

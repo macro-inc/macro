@@ -2,20 +2,16 @@
 //!
 //! A DOCX has a live collaborative copy in the sync service; the editing
 //! worker reads and edits that copy, so people with the document open see an
-//! agent's edits as they land. The first editor to open an upload seeds the
-//! copy; when an agent gets there first, this service seeds it the same way.
+//! agent's edits as they land. Before invoking the editing worker, this service
+//! delegates lazy upgrade/migration to `office_runtime` through [`WordDocumentUpgrader`].
 
 mod models;
-mod seed;
 pub use models::*;
-pub use seed::seed_snapshot;
 
 use super::{
-    markdown_backfill::SyncServiceProbe,
     permission_token::encode_permission_token,
-    ports::{DocumentService, editing::EditingWorkerService, markdown::SyncInitializeSnapshotPort},
+    ports::{DocumentService, editing::EditingWorkerService},
 };
-use anyhow::Context;
 use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, ViewAccessLevel};
 use macro_user_id::user_id::MacroUserIdStr;
 use permissions_types::share_permission::access_level::AccessLevel;
@@ -56,61 +52,46 @@ impl<D: DocumentService> WordDocumentLookup for D {
     }
 }
 
-/// Reads uploaded Word files. Object-safe so hosts can wire a store into an
-/// already-built tool context.
-#[async_trait::async_trait]
-pub trait WordDocumentFiles: Send + Sync + 'static {
-    /// The DOCX as uploaded, or `None` while the upload is still being
-    /// extracted.
-    async fn original(&self, document_id: &str) -> anyhow::Result<Option<Vec<u8>>>;
-}
+pub use crate::ports::{WordDocumentRejected, WordDocumentUpgrader};
 
-/// A Word document request the caller can fix: the wrong file type, a bad
-/// batch, an upload still being extracted, or operations the editor refused.
-/// Nothing changed.
-#[derive(Debug, thiserror::Error)]
-#[error("{0}")]
-pub struct WordDocumentRejected(pub String);
+/// Used where no `office_runtime` upgrader is wired: upgrading fails with a clear message.
+pub struct NoWordDocumentUpgrader;
 
-/// Used where no file store is wired: seeding fails with a clear message.
-pub struct NoWordDocumentFiles;
-
-#[async_trait::async_trait]
-impl WordDocumentFiles for NoWordDocumentFiles {
-    async fn original(&self, _document_id: &str) -> anyhow::Result<Option<Vec<u8>>> {
-        anyhow::bail!("Word documents nobody has opened yet cannot be prepared from this host")
+impl WordDocumentUpgrader for NoWordDocumentUpgrader {
+    fn ensure_upgraded<'a>(
+        &'a self,
+        _access: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + Send + 'a>> {
+        Box::pin(async {
+            anyhow::bail!("Word documents nobody has opened yet cannot be prepared from this host")
+        })
     }
 }
 
 /// Runs Word document workflows after the caller obtains the required receipt.
-pub struct WordDocumentService<D, W, S> {
+pub struct WordDocumentService<D, W> {
     documents: Arc<D>,
     worker: Arc<W>,
-    sync: Arc<S>,
-    files: Arc<dyn WordDocumentFiles>,
+    upgrader: Arc<dyn WordDocumentUpgrader>,
     token_secret: String,
 }
 
-impl<D, W, S> WordDocumentService<D, W, S>
+impl<D, W> WordDocumentService<D, W>
 where
     D: WordDocumentLookup,
     W: EditingWorkerService,
-    S: SyncServiceProbe + SyncInitializeSnapshotPort,
 {
-    /// Compose the domain service from document, execution, sync and file
-    /// ports.
+    /// Compose the domain service from document, execution, and `office_runtime` upgrader ports.
     pub fn new(
         documents: Arc<D>,
         worker: Arc<W>,
-        sync: Arc<S>,
-        files: Arc<dyn WordDocumentFiles>,
+        upgrader: Arc<dyn WordDocumentUpgrader>,
         token_secret: String,
     ) -> Self {
         Self {
             documents,
             worker,
-            sync,
-            files,
+            upgrader,
             token_secret,
         }
     }
@@ -125,7 +106,7 @@ where
         count: Option<u32>,
     ) -> anyhow::Result<WordDocumentResponse> {
         self.run(
-            &receipt.entity().entity_id,
+            receipt,
             user,
             actor,
             AccessLevel::View,
@@ -163,8 +144,11 @@ where
             }
             _ => self.user_name(user).await,
         };
+        let view_receipt = receipt
+            .try_into_requirement::<ViewAccessLevel>()
+            .map_err(|e| anyhow::anyhow!("edit receipt must satisfy view access: {e}"))?;
         self.run(
-            &receipt.entity().entity_id,
+            view_receipt,
             user,
             actor,
             AccessLevel::Edit,
@@ -192,13 +176,14 @@ where
 
     async fn run(
         &self,
-        document_id: &str,
+        view_receipt: EntityAccessReceipt<ViewAccessLevel>,
         user: &MacroUserIdStr<'_>,
         actor: Option<&str>,
         access: AccessLevel,
         request: WordDocumentRequest,
     ) -> anyhow::Result<WordDocumentResponse> {
-        let file_type = self.documents.file_type(document_id).await?;
+        let document_id = view_receipt.entity().entity_id.clone();
+        let file_type = self.documents.file_type(&document_id).await?;
         if file_type.as_deref() != Some("docx") {
             return Err(WordDocumentRejected(
                 "This works on uploaded Word (.docx) documents only. Use EditDocument for Macro markdown documents and ReadContent for other files.".to_owned(),
@@ -207,53 +192,29 @@ where
         }
         let token = encode_permission_token(
             Some(user.to_string()),
-            document_id.to_owned(),
+            document_id.clone(),
             access,
             &self.token_secret,
             actor.map(str::to_owned),
         )?;
-        self.ensure_live_copy(document_id).await?;
+        self.ensure_live_copy(&view_receipt).await?;
         self.worker
-            .word_document(document_id, &token, &request)
+            .word_document(&document_id, &token, &request)
             .await
     }
 
-    /// Seed the live copy from the uploaded file unless someone already has.
+    /// Delegate lazy upgrade/migration to `office_runtime` through [`WordDocumentUpgrader`].
     #[tracing::instrument(
         name = "word_document.ensure_live_copy",
-        skip(self),
-        fields(seeded, docx_bytes, snapshot_bytes),
+        skip_all,
+        fields(document_id = %access.entity().entity_id),
         err
     )]
-    async fn ensure_live_copy(&self, document_id: &str) -> anyhow::Result<()> {
-        let exists = self.sync.exists(document_id).await?;
-        tracing::Span::current().record("seeded", !exists);
-        if exists {
-            return Ok(());
-        }
-        let Some(original) = self.files.original(document_id).await? else {
-            return Err(WordDocumentRejected(
-                "This Word document is still being processed after upload. Try again in a few seconds.".to_owned(),
-            )
-            .into());
-        };
-        tracing::Span::current().record("docx_bytes", original.len());
-        let snapshot = tokio::task::spawn_blocking(move || seed_snapshot(original))
-            .await?
-            .context("This Word document could not be opened for editing")?;
-        tracing::Span::current().record("snapshot_bytes", snapshot.len());
-        if let Err(error) = self
-            .sync
-            .initialize_from_snapshot(document_id, &snapshot)
-            .await
-        {
-            // Someone opening the document may have seeded it first; both
-            // seeds are the same document with the same ids.
-            if !self.sync.exists(document_id).await? {
-                return Err(error);
-            }
-        }
-        Ok(())
+    async fn ensure_live_copy(
+        &self,
+        access: &EntityAccessReceipt<ViewAccessLevel>,
+    ) -> anyhow::Result<()> {
+        self.upgrader.ensure_upgraded(access).await
     }
 }
 

@@ -113,12 +113,53 @@ fn detects_unified_office_schema_and_distinguishes_legacy_rooms() {
     assert!(!has_unified_office_schema(OfficeFormat::Slides, &empty));
     assert!(!has_unified_office_schema(OfficeFormat::Sheets, &empty));
 
-    // Legacy docxMeta room must NOT be mistaken for a unified wordMeta room.
+    // Legacy docxMeta v2 room (or v3 room with residual b64: entries) must NOT report unified v3.
     let legacy_docx = LoroDoc::new();
     let docx_meta = legacy_docx.get_map("docxMeta");
-    docx_meta.insert("formatVersion", 2_i64).expect("insert");
+    docx_meta.insert("formatVersion", 2.0_f64).expect("insert");
+    legacy_docx
+        .get_map("wordParts")
+        .insert("/word/document.xml", "<!--docx-blocks-->")
+        .expect("insert");
     legacy_docx.commit();
     assert!(!has_unified_office_schema(OfficeFormat::Word, &legacy_docx));
+
+    let v3_with_b64 = LoroDoc::new();
+    v3_with_b64
+        .get_map("docxMeta")
+        .insert("formatVersion", 3.0_f64)
+        .expect("insert");
+    v3_with_b64
+        .get_map("wordParts")
+        .insert("/word/document.xml", "<!--docx-blocks-->")
+        .expect("insert");
+    v3_with_b64
+        .get_map("wordParts")
+        .insert("/word/media/image1.png", "b64:AAAA")
+        .expect("insert");
+    v3_with_b64.commit();
+    assert!(!has_unified_office_schema(OfficeFormat::Word, &v3_with_b64));
+
+    // Canonical v3 docxMeta room returns true only for Word.
+    let unified_docx = LoroDoc::new();
+    unified_docx
+        .get_map("docxMeta")
+        .insert("formatVersion", 3.0_f64)
+        .expect("insert");
+    unified_docx
+        .get_map("wordParts")
+        .insert("/word/document.xml", "<!--docx-blocks-->")
+        .expect("insert");
+    unified_docx.commit();
+    assert!(has_unified_office_schema(OfficeFormat::Word, &unified_docx));
+    assert!(!has_unified_office_schema(
+        OfficeFormat::Slides,
+        &unified_docx
+    ));
+    assert!(!has_unified_office_schema(
+        OfficeFormat::Sheets,
+        &unified_docx
+    ));
 
     // Legacy pptxMeta room must NOT be mistaken for a unified slidesMeta room.
     let legacy_pptx = LoroDoc::new();
@@ -130,9 +171,8 @@ fn detects_unified_office_schema_and_distinguishes_legacy_rooms() {
         &legacy_pptx
     ));
 
-    // Unified wordMeta / slidesMeta / sheetsMeta rooms return true only for their matching format.
+    // Unified slidesMeta / sheetsMeta rooms return true only for their matching format.
     for (format, meta_key, main_part) in [
-        (OfficeFormat::Word, "wordMeta", "/word/document.xml"),
         (OfficeFormat::Slides, "slidesMeta", "/ppt/presentation.xml"),
         (OfficeFormat::Sheets, "sheetsMeta", "/xl/workbook.xml"),
     ] {

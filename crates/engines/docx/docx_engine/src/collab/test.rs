@@ -54,6 +54,7 @@ impl Shared {
             types: self.types.clone(),
             rels: self.rels.clone(),
             blocks,
+            assets: BTreeMap::new(),
         }
     }
 

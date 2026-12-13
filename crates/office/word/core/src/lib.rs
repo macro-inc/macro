@@ -1,17 +1,19 @@
 //! Pure-Rust, zero-I/O, wasm32-safe WordprocessingML (`.docx`) and Markdown format engine
-//! unified on Lexical's document model, built on [`opc_core`] and [`loro::LoroDoc`].
+//! delegating canonical `.docx` ↔ `LoroDoc` state to [`docx_engine::collab`] v3 + `opcAssets`.
 //!
 //! `word_core` implements [`opc_core::OfficeEngine`] with:
 //!
+//! - Canonical `docx_engine::collab` v3 Loro schema (`docxMeta` `formatVersion = 3`,
+//!   `wordParts`, `wordTypes`, `wordRels`, `wordBlocks`, `opcAssets`) shared across backend
+//!   `office_runtime`, browser `block-write`, and AI Word editing tools.
 //! - Unified Word + Markdown [`LexicalDocument`] model (`from_markdown`, `to_markdown`,
 //!   `to_lexical_json`, and [`WordEngine::from_markdown`]) using Lexical's exact inline
 //!   [`TextFormatMask`] bitflags.
-//! - Lossless `.docx` ↔ `LoroDoc` import/export using document-level, per-block, and
-//!   `.rels`-level [`opc_core::RawGuard`] passthrough.
+//! - Lossless `.docx` ↔ `LoroDoc` import/export using [`opc_core::RawGuard`] passthrough.
 //! - Binary media, embedded font, and OLE offloading through [`opc_core::AssetStore`]
 //!   with SHA-256 + byte-length verification and zero binary/base64 payloads in Loro.
 //! - Character-level collaborative editing via per-block [`loro::LoroText`] containers
-//!   with rich-text formatting marks and [`loro::LoroMovableList`] block ordering.
+//!   in `wordBlocks` with fractional block ordering.
 //! - Typed [`WordEditOp`] mutations and deterministic [`WordProjection`] read views.
 
 #![deny(missing_docs)]
@@ -24,7 +26,6 @@ pub mod lexical;
 pub mod project;
 pub mod schema;
 pub mod types;
-pub mod xml_ops;
 
 use loro::LoroDoc;
 use opc_core::{AssetStore, EditSummary, OfficeEngine};
@@ -42,7 +43,8 @@ pub use types::{
     WP_NS_STRICT, is_word_content_type,
 };
 
-/// Pure, zero-I/O WordprocessingML (`.docx`) + unified Lexical [`OfficeEngine`] implementation.
+/// Pure, zero-I/O WordprocessingML (`.docx`) + unified Lexical [`OfficeEngine`] implementation
+/// delegating canonical `.docx` storage and serialization to `docx_engine::collab` v3.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct WordEngine;
 

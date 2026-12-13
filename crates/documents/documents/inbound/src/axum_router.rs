@@ -285,13 +285,8 @@ pub struct DocumentRouterState<T, Svc, Auth, Adapters: DocumentAdapters> {
     pub presentations: Arc<documents_core::presentation::PresentationService>,
     /// The Word document tools' live-copy read and edit use cases.
     #[cfg(feature = "ai_tools")]
-    pub word_documents: Arc<
-        documents_core::word_document::WordDocumentService<
-            T,
-            Adapters::EditingWorker,
-            Adapters::SyncDocuments,
-        >,
-    >,
+    pub word_documents:
+        Arc<documents_core::word_document::WordDocumentService<T, Adapters::EditingWorker>>,
     /// The design tool's Figma reader.
     #[cfg(feature = "ai_tools")]
     pub designs: Arc<documents_core::design::DesignService>,

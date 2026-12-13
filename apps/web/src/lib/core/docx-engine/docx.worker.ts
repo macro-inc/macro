@@ -37,6 +37,8 @@ const scope = self as unknown as DedicatedWorkerGlobalScope;
 type LogEntry =
   | { kind: 'apply'; ops: string; group?: string }
   | { kind: 'applyRemote'; changes: string }
+  | { kind: 'putAsset'; partPath: string; bytes: Uint8Array }
+  | { kind: 'deleteAsset'; partPath: string }
   | { kind: 'undo' }
   | { kind: 'redo' }
   | { kind: 'breakGroup' }
@@ -48,7 +50,12 @@ type LogEntry =
 type Source =
   | { kind: 'bytes'; bytes: Uint8Array }
   | { kind: 'collab'; state: string; seed: number }
-  | { kind: 'v1'; state: string };
+  | {
+      kind: 'collabWithAssets';
+      state: string;
+      seed: number;
+      assets: Record<string, Uint8Array>;
+    };
 
 interface OpenDocument {
   doc: WasmDocxDocument;
@@ -91,7 +98,9 @@ function openSource(wasm: WasmModule, source: Source): WasmDocxDocument {
     .with({ kind: 'collab' }, ({ state, seed }) =>
       wasm.DocxDocument.fromCollab(state, seed)
     )
-    .with({ kind: 'v1' }, ({ state }) => wasm.DocxDocument.fromV1(state))
+    .with({ kind: 'collabWithAssets' }, ({ state, seed, assets }) =>
+      wasm.DocxDocument.fromCollabWithAssets(state, seed, assets)
+    )
     .exhaustive(() => {
       throw new Error('Unknown document source');
     });
@@ -114,6 +123,12 @@ async function recover() {
           .with({ kind: 'apply' }, ({ ops, group }) => doc.apply(ops, group))
           .with({ kind: 'applyRemote' }, ({ changes }) =>
             doc.applyRemote(changes)
+          )
+          .with({ kind: 'putAsset' }, ({ partPath, bytes }) =>
+            doc.putAsset(partPath, bytes)
+          )
+          .with({ kind: 'deleteAsset' }, ({ partPath }) =>
+            doc.deleteAsset(partPath)
           )
           .with({ kind: 'undo' }, () => doc.undo())
           .with({ kind: 'redo' }, () => doc.redo())
@@ -196,11 +211,36 @@ async function serve(request: DocxRequest): Promise<Served> {
       install(docKey, doc, source);
       return opened(id, doc);
     })
-    .with({ kind: 'openV1' }, ({ docKey, state }): Served => {
-      const source: Source = { kind: 'v1', state };
-      const doc = openSource(wasm, source);
-      install(docKey, doc, source);
-      return opened(id, doc);
+    .with(
+      { kind: 'openCollabWithAssets' },
+      ({ docKey, state, seed, assets }): Served => {
+        const assetBytes: Record<string, Uint8Array> = {};
+        for (const [partPath, buffer] of Object.entries(assets)) {
+          assetBytes[partPath] = new Uint8Array(buffer);
+        }
+        const source: Source = {
+          kind: 'collabWithAssets',
+          state,
+          seed,
+          assets: assetBytes,
+        };
+        const doc = openSource(wasm, source);
+        install(docKey, doc, source);
+        return opened(id, doc);
+      }
+    )
+    .with({ kind: 'putAsset' }, ({ docKey, partPath, bytes }): Served => {
+      const copy = new Uint8Array(bytes);
+      record(docKey, { kind: 'putAsset', partPath, bytes: copy }, (doc) =>
+        doc.putAsset(partPath, copy)
+      );
+      return [{ id, ok: true, kind: 'done' }, []];
+    })
+    .with({ kind: 'deleteAsset' }, ({ docKey, partPath }): Served => {
+      record(docKey, { kind: 'deleteAsset', partPath }, (doc) =>
+        doc.deleteAsset(partPath)
+      );
+      return [{ id, ok: true, kind: 'done' }, []];
     })
     .with(
       { kind: 'collabState' },

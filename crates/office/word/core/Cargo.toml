@@ -5,6 +5,7 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+docx_engine = { workspace = true, features = ["loro"] }
 loro = { workspace = true }
 opc_core = { workspace = true }
 quick-xml = { workspace = true }

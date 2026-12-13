@@ -17,6 +17,7 @@ pub mod compute_executor;
 pub mod document_repo;
 pub mod legacy_s3;
 pub mod sync_room;
+pub mod word_adapter;
 
 #[cfg(test)]
 mod test_support;
@@ -29,3 +30,4 @@ pub use legacy_s3::{
     DEFAULT_MAX_LEGACY_ARCHIVE_BYTES, PART_DOWNLOADS, S3LegacyOfficeArchive, assemble_bom_zip,
 };
 pub use sync_room::SyncServiceOfficeRoom;
+pub use word_adapter::OfficeRuntimeWordAdapter;

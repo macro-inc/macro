@@ -190,6 +190,22 @@ pub trait OfficeSyncRoomPort: Send + Sync {
         expected_revision: Vec<u8>,
         update: Vec<u8>,
     ) -> impl Future<Output = Result<RoomUpdateOutcome, OfficeRuntimeError>> + Send;
+
+    /// Reads editable Loro state and its CAS `revision` for a server-side in-place schema
+    /// migration (for example migrating legacy `.docx` v1/v2 `b64:` rooms to v3 + `opcAssets`).
+    fn read_migration_state(
+        &self,
+        document_id: &str,
+    ) -> impl Future<Output = Result<SignedRoomState, OfficeRuntimeError>> + Send;
+
+    /// Applies an idempotent server-side in-place migration Loro `update` guarded by
+    /// `expected_revision`.
+    fn apply_migration_update(
+        &self,
+        document_id: &str,
+        expected_revision: Vec<u8>,
+        update: Vec<u8>,
+    ) -> impl Future<Output = Result<RoomUpdateOutcome, OfficeRuntimeError>> + Send;
 }
 
 /// Execution port for running CPU-intensive synchronous Office engine operations (`import`,

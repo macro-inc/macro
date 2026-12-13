@@ -560,14 +560,27 @@ where
 
         let document_id = &record.document_id;
         if self.sync.room_exists(document_id).await? {
+            if format == OfficeFormat::Word {
+                // Migrate legacy v1 (`docxBlocks`) or v2 (`b64:` in `wordParts`) rooms in-place
+                // via CAS update so existing edits and `docxMarks` are preserved without ever
+                // clobbering from S3 v0.
+                self.ensure_word_room_migrated_to_v3(document_id).await?;
+                if record.content.location == Some(DocumentContentLocation::SyncService)
+                    && record.content.state == DocumentContentState::Ready
+                {
+                    return Ok(UpgradeOutcome::AlreadySynced);
+                }
+                self.repo.mark_synced(document_id).await?;
+                return Ok(UpgradeOutcome::MetadataReconciled);
+            }
             if record.content.location == Some(DocumentContentLocation::SyncService)
                 && record.content.state == DocumentContentState::Ready
             {
                 return Ok(UpgradeOutcome::AlreadySynced);
             }
-            // Guard against reconciling pre-existing legacy `docxMeta`/`pptxMeta` rooms whose
-            // Postgres metadata still points to `ConvertedPdf`/`ObjectStorage`: only reconcile
-            // rooms that carry the unified `office_runtime` Loro schema.
+            // Guard against reconciling pre-existing legacy `pptxMeta` rooms whose Postgres
+            // metadata still points to `ObjectStorage`: only reconcile rooms that carry the
+            // unified `office_runtime` Loro schema.
             self.verify_room_uses_unified_schema(document_id, format)
                 .await?;
             self.repo.mark_synced(document_id).await?;
@@ -630,12 +643,121 @@ where
                 })
             }
             InitRoomOutcome::AlreadyExists => {
-                self.verify_room_uses_unified_schema(document_id, format)
-                    .await?;
+                if format == OfficeFormat::Word {
+                    self.ensure_word_room_migrated_to_v3(document_id).await?;
+                } else {
+                    self.verify_room_uses_unified_schema(document_id, format)
+                        .await?;
+                }
                 self.repo.mark_synced(document_id).await?;
                 Ok(UpgradeOutcome::AlreadySynced)
             }
         }
+    }
+
+    async fn ensure_word_room_migrated_to_v3(
+        &self,
+        document_id: &str,
+    ) -> Result<(), OfficeRuntimeError> {
+        let room = self
+            .sync
+            .read_current_state(document_id)
+            .await?
+            .ok_or_else(|| {
+                OfficeRuntimeError::InvalidRoomState(
+                    "sync room reported present but state snapshot was not found".to_owned(),
+                )
+            })?;
+        let snapshot = room.snapshot;
+        let policy = self.assets.policy();
+        let initial_plan = self
+            .executor
+            .run_blocking(move || {
+                let doc = import_loro_snapshot(&snapshot)?;
+                crate::word_migration::inspect_word_room(&doc, policy)
+            })
+            .await?;
+
+        match initial_plan {
+            crate::word_migration::WordMigrationPlan::AlreadyV3 => return Ok(()),
+            crate::word_migration::WordMigrationPlan::Unrecognized => {
+                return Err(OfficeRuntimeError::LegacyRoomSchema);
+            }
+            crate::word_migration::WordMigrationPlan::V2InPlace { .. }
+            | crate::word_migration::WordMigrationPlan::V1InPlace { .. } => {}
+        }
+
+        let scope = parse_document_scope(document_id)?;
+        for _attempt in 0..MAX_EDIT_ATTEMPTS {
+            let signed = self.sync.read_migration_state(document_id).await?;
+            let snap_for_inspect = signed.snapshot.clone();
+            let plan = self
+                .executor
+                .run_blocking(move || {
+                    let doc = import_loro_snapshot(&snap_for_inspect)?;
+                    crate::word_migration::inspect_word_room(&doc, policy)
+                })
+                .await?;
+
+            let delta = match plan {
+                crate::word_migration::WordMigrationPlan::AlreadyV3 => return Ok(()),
+                crate::word_migration::WordMigrationPlan::Unrecognized => {
+                    return Err(OfficeRuntimeError::LegacyRoomSchema);
+                }
+                crate::word_migration::WordMigrationPlan::V2InPlace { b64_parts } => {
+                    let stage_items: Vec<(Option<String>, ContentType, Vec<u8>)> = b64_parts
+                        .iter()
+                        .map(|(k, ct, b)| (Some(k.clone()), ct.clone(), b.clone()))
+                        .collect();
+                    let staged = if stage_items.is_empty() {
+                        StagedAssetStore::new(policy)
+                    } else {
+                        self.assets.stage_blobs(&scope, stage_items).await?
+                    };
+                    let snap = signed.snapshot;
+                    self.executor
+                        .run_blocking(move || {
+                            let mut staged_local = staged;
+                            let doc = import_loro_snapshot(&snap)?;
+                            crate::word_migration::build_v2_migration_update(
+                                &doc,
+                                &b64_parts,
+                                &mut staged_local,
+                            )
+                        })
+                        .await?
+                }
+                crate::word_migration::WordMigrationPlan::V1InPlace { binary_parts } => {
+                    let staged = if binary_parts.is_empty() {
+                        StagedAssetStore::new(policy)
+                    } else {
+                        self.assets.stage_blobs(&scope, binary_parts).await?
+                    };
+                    let snap = signed.snapshot;
+                    self.executor
+                        .run_blocking(move || {
+                            let mut staged_local = staged;
+                            let doc = import_loro_snapshot(&snap)?;
+                            crate::word_migration::build_v1_migration_update(
+                                &doc,
+                                &mut staged_local,
+                            )
+                        })
+                        .await?
+                }
+            };
+
+            match self
+                .sync
+                .apply_migration_update(document_id, signed.revision, delta)
+                .await?
+            {
+                RoomUpdateOutcome::Applied { .. } => return Ok(()),
+                RoomUpdateOutcome::Conflict => continue,
+            }
+        }
+
+        Err(OfficeRuntimeError::ConflictBusy)
     }
 
     async fn verify_room_uses_unified_schema(

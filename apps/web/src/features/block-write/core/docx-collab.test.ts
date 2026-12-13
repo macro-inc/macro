@@ -388,4 +388,377 @@ describe('DocxCollab', () => {
     );
     collab.dispose();
   });
+
+  it('offloads inserted image b64 parts to uploadAsset and opcAssets with zero b64 in Loro', async () => {
+    const doc = new LoroDoc();
+    writeCollabState(doc, STATE);
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4]);
+    const pngB64 = btoa(String.fromCharCode(...pngBytes));
+    const uploaded: Array<{ bytes: Uint8Array; contentType: string }> = [];
+    const descriptor = {
+      blob_ref: `doc:${'a'.repeat(64)}`,
+      sha256: 'a'.repeat(64),
+      content_type: 'image/png',
+      byte_len: pngBytes.byteLength,
+    };
+
+    const imageEngine: DocxEngine = {
+      async apply() {
+        return {
+          ...RESULT_BASE,
+          changed: true,
+          changes: [
+            {
+              t: 'entry',
+              container: DOCX_LORO_CONTAINERS.types,
+              key: 'default|png',
+              value: 'image/png',
+            },
+            {
+              t: 'entry',
+              container: DOCX_LORO_CONTAINERS.parts,
+              key: '/word/media/image1.png',
+              value: `b64:${pngB64}`,
+            },
+          ],
+        };
+      },
+      async applyRemote() {
+        return { ...RESULT_BASE, changed: false, changes: [] };
+      },
+    };
+
+    const collab = new DocxCollab(doc, imageEngine, {
+      uploadAsset: async (bytes, contentType) => {
+        uploaded.push({ bytes, contentType });
+        return descriptor;
+      },
+    });
+
+    await collab.apply([
+      {
+        op: 'insertImage',
+        data: `data:image/png;base64,${pngB64}`,
+        description: 'diagram',
+      },
+    ]);
+
+    expect(uploaded).toHaveLength(1);
+    expect(uploaded[0].contentType).toBe('image/png');
+    expect(uploaded[0].bytes).toEqual(pngBytes);
+    // ZERO b64: in wordParts!
+    expect(
+      doc.getMap(DOCX_LORO_CONTAINERS.parts).get('/word/media/image1.png')
+    ).toBeUndefined();
+    const rawAsset = doc
+      .getMap(DOCX_LORO_CONTAINERS.assets)
+      .get('/word/media/image1.png');
+    expect(typeof rawAsset).toBe('string');
+    expect(JSON.parse(rawAsset as string)).toEqual(descriptor);
+    collab.dispose();
+  });
+
+  it('hydrates remote opcAssets entries via putAsset before applyRemote and handles deletions', async () => {
+    const a = new LoroDoc();
+    writeCollabState(a, STATE);
+    const b = new LoroDoc();
+    b.import(a.export({ mode: 'snapshot' }));
+
+    const events: string[] = [];
+    const hydratedBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 9, 9]);
+    const descriptor = {
+      blob_ref: `doc:${'b'.repeat(64)}`,
+      sha256: 'b'.repeat(64),
+      content_type: 'image/png',
+      byte_len: hydratedBytes.byteLength,
+    };
+
+    const engineB: DocxEngine = {
+      async apply() {
+        return null;
+      },
+      async putAsset(partPath, bytes) {
+        events.push(`put:${partPath}:${bytes.byteLength}`);
+      },
+      async deleteAsset(partPath) {
+        events.push(`delete:${partPath}`);
+      },
+      async applyRemote() {
+        events.push('applyRemote');
+        return { ...RESULT_BASE, changed: false, changes: [] };
+      },
+    };
+
+    const collabB = new DocxCollab(b, engineB, {
+      fetchAsset: async (desc) => {
+        events.push(`fetch:${desc.sha256.slice(0, 4)}`);
+        return hydratedBytes;
+      },
+    });
+
+    const versionBefore = a.version();
+    a.getMap(DOCX_LORO_CONTAINERS.assets).set(
+      '/word/media/remote.png',
+      JSON.stringify(descriptor)
+    );
+    a.commit({ origin: 'remote-peer' });
+    b.import(a.export({ mode: 'update', from: versionBefore }));
+    await settle();
+    await collabB.idle();
+
+    expect(events).toEqual([
+      'fetch:bbbb',
+      'put:/word/media/remote.png:6',
+      'applyRemote',
+    ]);
+
+    events.length = 0;
+    const versionBeforeDelete = a.version();
+    a.getMap(DOCX_LORO_CONTAINERS.assets).delete('/word/media/remote.png');
+    a.commit({ origin: 'remote-peer' });
+    b.import(a.export({ mode: 'update', from: versionBeforeDelete }));
+    await settle();
+    await collabB.idle();
+
+    expect(events).toEqual(['delete:/word/media/remote.png', 'applyRemote']);
+    collabB.dispose();
+  });
+
+  it('prefers override| over default| in wordTypes when resolving binary offload Content-Type (H2)', async () => {
+    const doc = new LoroDoc();
+    writeCollabState(doc, {
+      ...STATE,
+      types: {
+        'default|bin': 'application/x-default-bin',
+        'override|/word/embeddings/object1.bin': 'application/vnd.custom-ole',
+      },
+    });
+    const rawBytes = new Uint8Array([0x01, 0x02, 0x03, 0x04]);
+    const rawB64 = btoa(String.fromCharCode(...rawBytes));
+    const seenTypes: string[] = [];
+
+    const engine: DocxEngine = {
+      async apply() {
+        return {
+          ...RESULT_BASE,
+          changed: true,
+          changes: [
+            {
+              t: 'entry',
+              container: DOCX_LORO_CONTAINERS.parts,
+              key: '/word/embeddings/object1.bin',
+              value: `b64:${rawB64}`,
+            },
+            {
+              t: 'entry',
+              container: DOCX_LORO_CONTAINERS.parts,
+              key: '/word/embeddings/object2.bin',
+              value: `b64:${rawB64}`,
+            },
+          ],
+        };
+      },
+      async applyRemote() {
+        return { ...RESULT_BASE, changed: false, changes: [] };
+      },
+    };
+
+    const collab = new DocxCollab(doc, engine, {
+      uploadAsset: async (bytes, contentType) => {
+        seenTypes.push(contentType);
+        return {
+          blob_ref: `doc:${'c'.repeat(64)}`,
+          sha256: 'c'.repeat(64),
+          content_type: contentType,
+          byte_len: bytes.byteLength,
+        };
+      },
+    });
+
+    await collab.apply([{ op: 'insertText', text: '' }]);
+    expect(seenTypes).toEqual([
+      'application/vnd.custom-ole',
+      'application/x-default-bin',
+    ]);
+    collab.dispose();
+  });
+
+  it('rolls back local WASM engine state when uploadAsset fails (H1)', async () => {
+    const doc = new LoroDoc();
+    writeCollabState(doc, STATE);
+    const pngBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 5, 6]);
+    const pngB64 = btoa(String.fromCharCode(...pngBytes));
+    const deletedAssets: string[] = [];
+    const revertedChanges: RemoteChange[][] = [];
+
+    const engine: DocxEngine = {
+      async apply() {
+        return {
+          ...RESULT_BASE,
+          changed: true,
+          changes: [
+            {
+              t: 'text',
+              id: 'p1',
+              delta: [{ insert: '\uFFFC' }],
+            },
+            {
+              t: 'entry',
+              container: DOCX_LORO_CONTAINERS.rels,
+              key: '/word/_rels/document.xml.rels|rId99',
+              value: '<Relationship Id="rId99"/>',
+            },
+            {
+              t: 'entry',
+              container: DOCX_LORO_CONTAINERS.parts,
+              key: '/word/media/failed.png',
+              value: `b64:${pngB64}`,
+            },
+          ],
+        };
+      },
+      async deleteAsset(partPath) {
+        deletedAssets.push(partPath);
+      },
+      async applyRemote(changes) {
+        revertedChanges.push(changes);
+        return { ...RESULT_BASE, changed: false, changes: [] };
+      },
+    };
+
+    const collab = new DocxCollab(doc, engine, {
+      uploadAsset: async () => {
+        throw new Error('413 Payload Too Large');
+      },
+    });
+
+    await expect(
+      collab.apply([
+        {
+          op: 'insertImage',
+          data: `data:image/png;base64,${pngB64}`,
+        },
+      ])
+    ).rejects.toThrow('413 Payload Too Large');
+
+    // Loro stays untouched (no b64, no rel, original paragraph text)
+    expect(paragraph(doc, 'p1')).toBe('Hello world');
+    expect(
+      doc.getMap(DOCX_LORO_CONTAINERS.parts).get('/word/media/failed.png')
+    ).toBeUndefined();
+    expect(
+      doc.getMap(DOCX_LORO_CONTAINERS.assets).get('/word/media/failed.png')
+    ).toBeUndefined();
+
+    // Local engine was resynced back to Loro's authoritative state
+    expect(deletedAssets).toEqual(['/word/media/failed.png']);
+    expect(revertedChanges).toHaveLength(1);
+    expect(revertedChanges[0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          t: 'block',
+          block: expect.objectContaining({
+            id: 'p1',
+            t: [{ insert: 'Hello world' }],
+          }),
+        }),
+        {
+          t: 'entry',
+          container: DOCX_LORO_CONTAINERS.rels,
+          key: '/word/_rels/document.xml.rels|rId99',
+          value: null,
+        },
+      ])
+    );
+    collab.dispose();
+  });
+
+  it('delivers remote text edits even when a remote opcAssets fetch fails, and replays early buffered events (H4)', async () => {
+    const a = new LoroDoc();
+    writeCollabState(a, STATE);
+    const b = new LoroDoc();
+    b.import(a.export({ mode: 'snapshot' }));
+
+    const errors: unknown[] = [];
+    const appliedRemote: RemoteChange[][] = [];
+    const engineB: DocxEngine = {
+      async apply() {
+        return null;
+      },
+      async putAsset() {},
+      async applyRemote(changes) {
+        appliedRemote.push(changes);
+        return { ...RESULT_BASE, changed: false, changes: [] };
+      },
+    };
+
+    // Simulate an event arriving during async open before DocxCollab subscribes.
+    const buffered: Parameters<
+      DocxCollab['replayBufferedEvents']
+    >[0][number][] = [];
+    const stopEarly = b.subscribe((batch) => buffered.push(batch));
+    const v0 = a.version();
+    const p1a = a.getMap(DOCX_LORO_CONTAINERS.blocks).get('p1');
+    const t1a = (p1a as ReturnType<LoroDoc['getMap']>).get('t') as LoroText;
+    t1a.insert(0, 'Early ');
+    a.commit({ origin: 'remote-peer' });
+    b.import(a.export({ mode: 'update', from: v0 }));
+    stopEarly();
+
+    const collabB = new DocxCollab(b, engineB, {
+      fetchAsset: async () => {
+        throw new Error('404 asset missing');
+      },
+      onError: (err) => errors.push(err),
+    });
+    collabB.replayBufferedEvents(buffered);
+    await settle();
+    await collabB.idle();
+
+    expect(appliedRemote).toHaveLength(1);
+    expect(appliedRemote[0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          t: 'block',
+          block: expect.objectContaining({
+            id: 'p1',
+            t: [{ insert: 'Early Hello world' }],
+          }),
+        }),
+      ])
+    );
+
+    // Now send a batch with both a broken asset and a text edit in the same commit.
+    appliedRemote.length = 0;
+    const v1 = a.version();
+    a.getMap(DOCX_LORO_CONTAINERS.assets).set(
+      '/word/media/missing.png',
+      JSON.stringify({
+        blob_ref: `doc:${'d'.repeat(64)}`,
+        sha256: 'd'.repeat(64),
+        content_type: 'image/png',
+        byte_len: 10,
+      })
+    );
+    t1a.insert(t1a.length, '!');
+    a.commit({ origin: 'remote-peer' });
+    b.import(a.export({ mode: 'update', from: v1 }));
+    await settle();
+    await collabB.idle();
+
+    expect(errors).toHaveLength(1);
+    expect(appliedRemote).toHaveLength(1);
+    expect(appliedRemote[0]).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          t: 'block',
+          block: expect.objectContaining({
+            id: 'p1',
+            t: [{ insert: 'Early Hello world!' }],
+          }),
+        }),
+      ])
+    );
+    collabB.dispose();
+  });
 });

@@ -92,7 +92,7 @@ export type DocxEditorViewProps = {
   /** Content below the page (discussion, detached comments). */
   footer?: (comments: DocxComments) => JSX.Element;
   actions?: (download: () => void) => JSX.Element;
-  onDownload: (bytes: Uint8Array) => void;
+  onDownload: () => void;
   onError?: (error: unknown) => void;
   /** A search hit to open at; each new value moves to it. */
   searchHit?: Accessor<WordSearchHit | undefined>;
@@ -102,13 +102,7 @@ export type DocxEditorViewProps = {
 
 /** The collaborative DOCX editor: toolbar, pages, collaborators and comments. */
 export function DocxEditorView(props: DocxEditorViewProps) {
-  const download = () => {
-    editor
-      .idle()
-      .then(() => editor.save())
-      .then(props.onDownload)
-      .catch((error: unknown) => props.onError?.(error));
-  };
+  const download = () => props.onDownload();
   const [scroller, setScroller] = createSignal<HTMLDivElement>();
   let editorRoot: HTMLDivElement | undefined;
   let input: HTMLTextAreaElement | undefined;
@@ -116,6 +110,7 @@ export function DocxEditorView(props: DocxEditorViewProps) {
 
   const editor = createDocxEditor({
     doc: props.doc,
+    documentId: props.documentId,
     original: props.original,
     editable: props.canEdit,
     author: props.author,

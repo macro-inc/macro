@@ -5,7 +5,9 @@ publish = false
 version = "0.1.0"
 
 [dependencies]
+base64 = { workspace = true }
 documents_core = { workspace = true, default-features = false }
+docx_engine = { workspace = true, features = ["loro"] }
 entity_access_core = { workspace = true, default-features = false }
 loro = { workspace = true }
 macro_sync_service_jwt = { workspace = true }
@@ -14,6 +16,7 @@ model_owner = { workspace = true }
 office_assets_core = { workspace = true }
 opc_core = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 sheets_core = { workspace = true }
 slides_core = { workspace = true }
 thiserror = { workspace = true }

@@ -22,6 +22,7 @@ pub mod format;
 pub mod models;
 pub mod ports;
 pub mod service;
+mod word_migration;
 
 #[cfg(test)]
 pub(crate) mod test_support;

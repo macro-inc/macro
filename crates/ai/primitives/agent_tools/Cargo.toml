@@ -64,6 +64,10 @@ sqlx.workspace = true
 strum.workspace = true
 static_file_service_client = { workspace = true }
 sync_service_client = { workspace = true }
+office_assets_core = { workspace = true }
+office_assets_outbound = { workspace = true }
+office_runtime_core = { workspace = true }
+office_runtime_outbound = { workspace = true }
 thiserror.workspace = true
 tokio.workspace = true
 tokio-util = { workspace = true, features = ["rt"] }

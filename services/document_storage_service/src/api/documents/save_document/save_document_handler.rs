@@ -28,7 +28,6 @@ use {
 };
 
 use super::save::save_document;
-use documents_core::ports::DocxLiveFlag;
 
 #[derive(serde::Deserialize)]
 pub struct Params {
@@ -177,9 +176,7 @@ pub(in crate::api) async fn refuse_new_parts(
     document_id: &str,
     document: &DocumentBasic,
 ) -> Option<axum::response::Response> {
-    if document.file_type.as_deref() != Some(FileType::Docx.as_str())
-        || !ctx.docx_live.flag.enabled(&document.owner).await
-    {
+    if document.file_type.as_deref() != Some(FileType::Docx.as_str()) {
         return None;
     }
     match ctx.sync_service_client.exists(document_id).await {

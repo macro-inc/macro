@@ -1,14 +1,24 @@
 import { ThrownResultError } from '@core/util/result';
 import { noopChatter } from '@macro-inc/collaboration/collab/chatter';
 import type { SnapshotStore } from '@macro-inc/collaboration/collab/snapshot-store';
+import {
+  SyncError,
+  SyncSourceStatus,
+} from '@macro-inc/collaboration/collab/source';
 import { InMemoryWALStore } from '@macro-inc/collaboration/collab/wal';
-import { zipSync } from 'fflate';
+import { LoroDoc } from 'loro-crdt';
+import { errAsync, okAsync } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createDocxSession, type DocxSessionState } from './docx-session';
+import { DOCX_LORO_CONTAINERS } from '../core/docx-loro';
+import {
+  createDocxSession,
+  type DocxConnection,
+  type DocxSessionState,
+} from './docx-session';
 
 class MemorySnapshots implements SnapshotStore<Uint8Array> {
-  private value: Uint8Array | null = null;
+  constructor(private value: Uint8Array | null = null) {}
   async save(snapshot: Uint8Array) {
     this.value = snapshot;
   }
@@ -20,13 +30,31 @@ class MemorySnapshots implements SnapshotStore<Uint8Array> {
   }
 }
 
-const encode = (text: string) => new TextEncoder().encode(text);
-const officePackage = (part: string) =>
-  zipSync({
-    '[Content_Types].xml': encode('<Types/>'),
-    [part]: encode('<document/>'),
-  });
-const WORD_PACKAGE = officePackage('word/document.xml');
+function makeSnapshot(formatVersion: number): Uint8Array {
+  const doc = new LoroDoc();
+  doc.getMap(DOCX_LORO_CONTAINERS.meta).set('formatVersion', formatVersion);
+  doc.commit();
+  return doc.export({ mode: 'snapshot' });
+}
+
+function fakeConnection(snapshot: Uint8Array): DocxConnection {
+  return {
+    source: {
+      documentId: 'doc-1',
+      status: () => SyncSourceStatus.Connected,
+      listen: () => () => {},
+      pushUpdate: async () => true,
+      pushAwareness: () => {},
+      registerPeerId: () => {},
+      requestUpdatesSince: () => errAsync(SyncError.connectionFailed()),
+      requestSnapshot: () => errAsync(SyncError.connectionFailed()),
+      reconnect: () => {},
+      cleanup: () => {},
+    },
+    doInitialSync: () =>
+      okAsync({ snapshot, awareness: new Uint8Array(), peerId: 1n }),
+  };
+}
 
 let dispose: (() => void) | undefined;
 afterEach(() => {
@@ -34,24 +62,27 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(fetchOriginal: () => Promise<Uint8Array>, canEdit = true) {
-  const buildSeed = vi.fn(async () => new Uint8Array());
-  const connect = vi.fn(() => {
-    throw new Error('not connected in this test');
-  });
+function open(options: {
+  openDocument?: () => Promise<unknown>;
+  connect?: () => DocxConnection;
+  cachedSnapshot?: Uint8Array | null;
+  canEdit?: boolean;
+}) {
+  const openDocument = vi.fn(options.openDocument ?? (async () => ({})));
+  const connect = vi.fn(
+    options.connect ?? (() => fakeConnection(makeSnapshot(3)))
+  );
+  const canEdit = options.canEdit ?? true;
   const session = createRoot((disposeRoot) => {
     dispose = disposeRoot;
     return createDocxSession({
       documentId: 'doc-1',
       canEdit: () => canEdit,
       canComment: () => canEdit,
-      exists: async () => false,
-      fetchOriginal,
-      buildSeed,
-      initialize: async () => {},
+      openDocument,
       connect,
       persistence: {
-        snapshots: new MemorySnapshots(),
+        snapshots: new MemorySnapshots(options.cachedSnapshot ?? null),
         wal: new InMemoryWALStore<Uint8Array>(),
         makeChatter: () => noopChatter(),
       },
@@ -63,29 +94,60 @@ function open(fetchOriginal: () => Promise<Uint8Array>, canEdit = true) {
       if (state.t === 'loading') throw new Error('still loading');
       return state;
     });
-  return { settled, buildSeed, connect };
+  return { settled, openDocument, connect };
 }
 
 describe('createDocxSession', () => {
-  it.each([
-    ['a legacy .doc', new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1])],
-    ['a PDF', encode('%PDF-1.7\n')],
-    ['a spreadsheet', officePackage('xl/workbook.xml')],
-  ])(
-    'leaves %s named .docx to its preview without seeding it',
-    async (_name, original) => {
-      const { settled, buildSeed, connect } = open(async () => original);
+  it('calls server openDocument before connecting when no v3 cache exists', async () => {
+    const order: string[] = [];
+    const { settled, openDocument, connect } = open({
+      openDocument: async () => {
+        order.push('open');
+      },
+      connect: () => {
+        order.push('connect');
+        return fakeConnection(makeSnapshot(3));
+      },
+    });
 
-      expect(await settled()).toEqual({ t: 'not-word' });
-      expect(buildSeed).not.toHaveBeenCalled();
-      expect(connect).not.toHaveBeenCalled();
-    }
-  );
+    const state = await settled();
+    expect(state.t).toBe('ready');
+    expect(openDocument).toHaveBeenCalledTimes(1);
+    expect(connect).toHaveBeenCalledTimes(1);
+    expect(order).toEqual(['open', 'connect']);
+  });
 
-  it('still shows a Word package to someone who can only read it', async () => {
-    const { settled } = open(async () => WORD_PACKAGE, false);
+  it('starts immediately from a cached v3 snapshot without calling openDocument', async () => {
+    const { settled, openDocument } = open({
+      cachedSnapshot: makeSnapshot(3),
+    });
 
-    expect(await settled()).toEqual({ t: 'original', bytes: WORD_PACKAGE });
+    const state = await settled();
+    expect(state.t).toBe('ready');
+    expect(openDocument).not.toHaveBeenCalled();
+  });
+
+  it('calls server openDocument when cached snapshot is pre-v3 so server migrates in-place', async () => {
+    const { settled, openDocument } = open({
+      cachedSnapshot: makeSnapshot(2),
+    });
+
+    const state = await settled();
+    expect(state.t).toBe('ready');
+    expect(openDocument).toHaveBeenCalledTimes(1);
+  });
+
+  it('falls back to PDF preview when office_runtime reports unsupported file type (BAD_REQUEST)', async () => {
+    const { settled, connect } = open({
+      openDocument: async () => {
+        throw new ThrownResultError([
+          { code: 'BAD_REQUEST', message: 'unsupported office file type' },
+        ]);
+      },
+    });
+
+    expect(await settled()).toEqual({ t: 'not-word' });
+    expect(connect).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -94,17 +156,20 @@ describe('createDocxSession', () => {
       'CONFLICT',
       'This document is still processing. Try opening it again shortly.',
     ],
+    [
+      'PAYLOAD_TOO_LARGE',
+      'This document is too large to open in the live editor. You can still download it from the file menu.',
+    ],
     ['SERVER_ERROR', 'Unable to open this document.'],
-  ])(
-    'says why the original couldn’t be downloaded (%s)',
-    async (code, message) => {
-      vi.spyOn(console, 'error').mockImplementation(() => {});
-      const { settled, buildSeed } = open(async () => {
+  ])('surfaces openDocument failure (%s)', async (code, message) => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const { settled, connect } = open({
+      openDocument: async () => {
         throw new ThrownResultError([{ code, message: 'refused' }]);
-      });
+      },
+    });
 
-      expect(await settled()).toEqual({ t: 'error', message });
-      expect(buildSeed).not.toHaveBeenCalled();
-    }
-  );
+    expect(await settled()).toEqual({ t: 'error', message });
+    expect(connect).not.toHaveBeenCalled();
+  });
 });

@@ -22,6 +22,7 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 tracing = { workspace = true }
 utoipa = { workspace = true }
+word_core = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 
 [dev-dependencies]
@@ -35,4 +36,3 @@ sheets_core = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
 tower = { workspace = true, features = ["util"] }
 uuid = { workspace = true }
-word_core = { workspace = true }

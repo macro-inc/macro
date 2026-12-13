@@ -843,7 +843,32 @@ async fn run_server() -> anyhow::Result<()> {
         macro_event_broker.clone(),
     ));
 
-    let docx_live = crate::outbound::docx_export::DocxLiveExports::new(flags.clone());
+    let office_s3_client = macro_aws_config::s3_client().await;
+    let office_runtime = Arc::new(office_runtime_core::OfficeDocumentRuntime::with_executor(
+        office_runtime_outbound::DocumentsCoreOfficeRepo::new(PgDocumentRepo::new(
+            db.clone(),
+            owned_entity_registrar.clone(),
+        )),
+        office_runtime_outbound::S3LegacyOfficeArchive::new(
+            db.clone(),
+            office_s3_client.clone(),
+            config.document_storage_bucket.to_string(),
+        ),
+        office_runtime_outbound::SyncServiceOfficeRoom::with_migration_jwt_secret(
+            sync_service_client.as_ref().clone(),
+            config.document_permission_jwt.as_ref().to_string(),
+        ),
+        office_assets_core::OfficeAssetOrchestrator::new(
+            office_assets_outbound::DocumentS3AssetBlobStore::new(
+                office_s3_client.clone(),
+                config.document_storage_bucket.to_string(),
+            ),
+        ),
+        office_runtime_outbound::TokioBlockingComputeExecutor::default(),
+    ));
+    let office_word_adapter = Arc::new(office_runtime_outbound::OfficeRuntimeWordAdapter::new(
+        Arc::clone(&office_runtime),
+    ));
     let document_service = Arc::new(
         DocumentServiceImpl::new(
             document_repo,
@@ -865,9 +890,9 @@ async fn run_server() -> anyhow::Result<()> {
         // Sharing changes name the viewers they left out, for Soup to remove the
         // document from their lists.
         .with_audience(entity_access_service.clone())
-        // Word documents' copies and text come from their rooms where the
-        // rollout flag is on.
-        .with_docx_live(docx_live.flag.clone()),
+        // Live Word documents' text and PDF export read from their unified rooms
+        // via `office_runtime`.
+        .with_live_word(office_word_adapter.clone()),
     );
 
     let foreign_entity_service = Arc::new(ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(
@@ -2067,10 +2092,7 @@ async fn run_server() -> anyhow::Result<()> {
     let word_documents = Arc::new(documents_core::word_document::WordDocumentService::new(
         document_service.clone(),
         editing_worker.clone(),
-        std::sync::Arc::new(documents_outbound::clients::SyncServiceDocuments::new(
-            sync_service_client.clone(),
-        )),
-        document_files.clone(),
+        office_word_adapter,
         config.document_permission_jwt.as_ref().to_string(),
     ));
     let bot_trigger_router = channel_bots_inbound::BotTriggerRouter::new_with_admission(
@@ -2196,26 +2218,6 @@ async fn run_server() -> anyhow::Result<()> {
         document_creator.clone(),
         document_service.clone(),
     );
-    let office_s3_client = macro_aws_config::s3_client().await;
-    let office_runtime = Arc::new(office_runtime_core::OfficeDocumentRuntime::with_executor(
-        office_runtime_outbound::DocumentsCoreOfficeRepo::new(PgDocumentRepo::new(
-            db.clone(),
-            owned_entity_registrar.clone(),
-        )),
-        office_runtime_outbound::S3LegacyOfficeArchive::new(
-            db.clone(),
-            office_s3_client.clone(),
-            config.document_storage_bucket.to_string(),
-        ),
-        office_runtime_outbound::SyncServiceOfficeRoom::new(sync_service_client.as_ref().clone()),
-        office_assets_core::OfficeAssetOrchestrator::new(
-            office_assets_outbound::DocumentS3AssetBlobStore::new(
-                office_s3_client.clone(),
-                config.document_storage_bucket.to_string(),
-            ),
-        ),
-        office_runtime_outbound::TokioBlockingComputeExecutor::default(),
-    ));
     let office_runtime_state = office_runtime_inbound::OfficeRuntimeRouterState {
         runtime: Arc::clone(&office_runtime),
         documents: Arc::new(office_runtime_inbound::DocumentServiceLookup(
@@ -3598,7 +3600,6 @@ async fn run_server() -> anyhow::Result<()> {
         call_public_rate_limiter,
         sync_stream_budget,
         sync_stream_switch,
-        docx_live,
         webhook_state,
         call_internal_state,
         cal_webhook_state,

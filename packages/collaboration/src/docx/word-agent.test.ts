@@ -5,6 +5,7 @@ import {
   describeWord,
   editWord,
   isWordFormat,
+  WORD_CONTAINERS,
   WordDocument,
 } from './word-agent';
 
@@ -99,6 +100,19 @@ const texts = (doc: LoroDoc) => {
 };
 
 describe('Word documents in the shared format', () => {
+  it('recognizes canonical v3 and transitional v2 format versions only', () => {
+    for (const [version, expected] of [
+      [1, false],
+      [2, true],
+      [3, true],
+      [4, false],
+    ] as const) {
+      const doc = new LoroDoc();
+      doc.getMap(WORD_CONTAINERS.meta).set('formatVersion', version);
+      expect(isWordFormat(doc)).toBe(expected);
+    }
+  });
+
   it('reads blocks with ids, styles, visible text and formatting', () => {
     const doc = sample();
     expect(isWordFormat(doc)).toBe(true);

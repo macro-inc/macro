@@ -1,10 +1,12 @@
 //! [`OfficeSyncRoomPort`] adapter backed by [`SyncServiceClient`].
 
+use documents_core::permission_token::encode_permission_token;
 use macro_sync_service_jwt::DocumentPermissionToken;
 use office_runtime_core::{
     InitRoomOutcome, OfficeRuntimeError, OfficeSyncRoomPort, RoomSnapshot, RoomUpdateOutcome,
     SignedRoomState,
 };
+use permissions_types::share_permission::access_level::AccessLevel;
 use sync_service_client::SyncServiceClient;
 use sync_service_client::document_state::{DocumentStateError, DocumentUpdate};
 use sync_service_client::initialize::SnapshotAlreadyExists;
@@ -14,17 +16,54 @@ use sync_service_client::initialize::SnapshotAlreadyExists;
 #[derive(Clone)]
 pub struct SyncServiceOfficeRoom {
     client: SyncServiceClient,
+    migration_jwt_secret: Option<String>,
 }
 
 impl SyncServiceOfficeRoom {
-    /// Wraps `client` as an [`OfficeSyncRoomPort`].
+    /// Wraps `client` as an [`OfficeSyncRoomPort`] without internal migration token minting.
     pub fn new(client: SyncServiceClient) -> Self {
-        Self { client }
+        Self {
+            client,
+            migration_jwt_secret: None,
+        }
+    }
+
+    /// Wraps `client` as an [`OfficeSyncRoomPort`] with `migration_jwt_secret` enabled for
+    /// server-side in-place legacy room schema migrations.
+    pub fn with_migration_jwt_secret(
+        client: SyncServiceClient,
+        migration_jwt_secret: String,
+    ) -> Self {
+        Self {
+            client,
+            migration_jwt_secret: Some(migration_jwt_secret),
+        }
     }
 
     /// Returns a reference to the underlying [`SyncServiceClient`].
     pub fn client(&self) -> &SyncServiceClient {
         &self.client
+    }
+
+    fn mint_migration_token(
+        &self,
+        document_id: &str,
+    ) -> Result<DocumentPermissionToken, OfficeRuntimeError> {
+        let Some(secret) = self.migration_jwt_secret.as_deref() else {
+            return Err(OfficeRuntimeError::Backend(
+                "migration JWT secret is not configured on SyncServiceOfficeRoom".to_owned(),
+            ));
+        };
+        encode_permission_token(
+            None,
+            document_id.to_owned(),
+            AccessLevel::Edit,
+            secret,
+            None,
+        )
+        .map_err(|err| {
+            OfficeRuntimeError::Backend(format!("failed to mint migration permission token: {err}"))
+        })
     }
 }
 
@@ -174,6 +213,25 @@ impl OfficeSyncRoomPort for SyncServiceOfficeRoom {
             DocumentUpdate::Applied { revision } => RoomUpdateOutcome::Applied { revision },
             DocumentUpdate::Conflict => RoomUpdateOutcome::Conflict,
         })
+    }
+
+    async fn read_migration_state(
+        &self,
+        document_id: &str,
+    ) -> Result<SignedRoomState, OfficeRuntimeError> {
+        let token = self.mint_migration_token(document_id)?;
+        self.read_signed_state(document_id, &token).await
+    }
+
+    async fn apply_migration_update(
+        &self,
+        document_id: &str,
+        expected_revision: Vec<u8>,
+        update: Vec<u8>,
+    ) -> Result<RoomUpdateOutcome, OfficeRuntimeError> {
+        let token = self.mint_migration_token(document_id)?;
+        self.apply_signed_update(document_id, &token, expected_revision, update)
+            .await
     }
 }
 

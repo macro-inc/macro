@@ -4,7 +4,8 @@ use documents_core::content::DocumentContentFailure;
 use http_body_util::BodyExt;
 use office_assets_core::OfficeAssetError;
 use office_runtime_core::OfficeRuntimeError;
-use opc_core::{BlobRef, Sha256Hex, ValidationError};
+use opc_core::{BlobRef, OpcError, PartPath, Sha256Hex, ValidationError};
+use word_core::WordError;
 
 use super::OfficeRuntimeRejection;
 
@@ -32,6 +33,37 @@ async fn maps_every_office_runtime_error_to_expected_http_status_and_headers() {
         ),
         (
             OfficeRuntimeError::UnsupportedFileType,
+            StatusCode::BAD_REQUEST,
+            false,
+        ),
+        (
+            OfficeRuntimeError::Word(WordError::NotWordDocument {
+                part: PartPath::parse("/xl/workbook.xml").expect("part"),
+                content_type: Some(
+                    "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet".to_owned(),
+                ),
+            }),
+            StatusCode::BAD_REQUEST,
+            false,
+        ),
+        (
+            OfficeRuntimeError::Word(WordError::Opc(OpcError::Zip(
+                "invalid zip header".to_owned(),
+            ))),
+            StatusCode::BAD_REQUEST,
+            false,
+        ),
+        (
+            OfficeRuntimeError::Word(WordError::Opc(OpcError::MissingPart(
+                "/word/document.xml".to_owned(),
+            ))),
+            StatusCode::BAD_REQUEST,
+            false,
+        ),
+        (
+            OfficeRuntimeError::Asset(OfficeAssetError::Opc(OpcError::Zip(
+                "not a zip archive".to_owned(),
+            ))),
             StatusCode::BAD_REQUEST,
             false,
         ),

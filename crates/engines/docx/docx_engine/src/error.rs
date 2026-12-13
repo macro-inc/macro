@@ -29,6 +29,10 @@ pub enum Error {
     /// Shared collaborative state could not be read.
     #[error("invalid collaborative state: {0}")]
     Collab(String),
+    /// Offloaded binary asset storage or integrity failure.
+    #[cfg(feature = "loro")]
+    #[error(transparent)]
+    Asset(#[from] opc_core::AssetError),
 }
 
 /// Convenience alias for engine results.

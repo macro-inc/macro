@@ -22,6 +22,10 @@ export interface WasmDocxDocument {
   apply: (ops: string, group?: string) => string;
   /** Applies `RemoteChange[]` JSON; returns `EditResult` JSON. */
   applyRemote: (changes: string) => string;
+  /** Hydrates or replaces an offloaded binary OPC part (e.g. `/word/media/image1.png`). */
+  putAsset: (partPath: string, bytes: Uint8Array) => void;
+  /** Removes an offloaded binary OPC part from the package. */
+  deleteAsset: (partPath: string) => void;
   /** `EditResult` JSON for the current state. */
   state: () => string;
   /** `PageInfo[]` JSON. */
@@ -71,8 +75,12 @@ interface DocxEngineWasmModule {
     new (bytes: Uint8Array): WasmDocxDocument;
     /** Opens the document a `CollabState` JSON describes. */
     fromCollab: (state: string, seed: number) => WasmDocxDocument;
-    /** Opens a document stored in the first shared format (`V1State` JSON). */
-    fromV1: (state: string) => WasmDocxDocument;
+    /** Opens a v3 `CollabState` JSON together with hydrated `opcAssets` bytes. */
+    fromCollabWithAssets: (
+      state: string,
+      seed: number,
+      assets: Record<string, Uint8Array>
+    ) => WasmDocxDocument;
   };
   registerFont: (bytes: Uint8Array) => number;
 }

@@ -3,25 +3,21 @@ import type {
   EditOp,
   EditResult,
   FindOptions,
+  OpcAssetDescriptor,
   PageInfo,
   Pos,
   Selection,
   StyleInfo,
 } from '@core/docx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import type { LoroDoc } from 'loro-crdt';
+import {
+  fetchOfficeAssetBlob,
+  uploadOfficeAsset,
+} from '@queries/storage/office-runtime';
+import type { LoroDoc, LoroEventBatch } from 'loro-crdt';
 import { createSignal, onCleanup } from 'solid-js';
 import { DocxCollab } from '../core/docx-collab';
-import {
-  clearV1,
-  configureDocxText,
-  DOCX_FORMAT_VERSION,
-  DOCX_ORIGINS,
-  docxFormatVersion,
-  readCollabState,
-  readV1State,
-  writeCollabState,
-} from '../core/docx-loro';
+import { configureDocxText, readCollabState } from '../core/docx-loro';
 import { createPageRenderer } from './create-page-renderer';
 
 let instances = 0;
@@ -30,9 +26,11 @@ let instances = 0;
 export const PX_PER_PT = 96 / 72;
 
 export type DocxEditorOptions = {
-  /** Collaborative document, or null for a read-only original. */
+  /** Collaborative document, or null for a standalone raw `.docx`. */
   doc: LoroDoc | null;
-  /** The uploaded file, shown read-only when there is no shared document. */
+  /** Document ID for private `office_assets` fetch/upload. */
+  documentId?: string;
+  /** Standalone raw `.docx` bytes when there is no shared document. */
   original?: Uint8Array;
   /** Whether this user may change the document. */
   editable: boolean;
@@ -57,7 +55,10 @@ export function createDocxEditor(options: DocxEditorOptions) {
   const [zoom, setZoom] = createSignal(1);
   const [styles, setStyles] = createSignal<StyleInfo[]>([]);
   const [markup, setMarkupSignal] = createSignal(true);
+  const assetAbort = new AbortController();
+  const assetCache = new Map<string, Promise<Uint8Array>>();
   let collab: DocxCollab | undefined;
+  let stopEarlyBuffer: (() => void) | undefined;
   let disposed = false;
 
   const renderer = createPageRenderer({
@@ -77,33 +78,105 @@ export function createDocxEditor(options: DocxEditorOptions) {
     options.onSelection?.(result.selection);
   }
 
-  /** Opens the shared document, migrating the first format if needed. */
+  function fetchAsset(desc: OpcAssetDescriptor): Promise<Uint8Array> {
+    const cached = assetCache.get(desc.sha256);
+    if (cached) return cached;
+    if (!options.documentId) {
+      return Promise.reject(
+        new Error('Cannot fetch office asset without documentId.')
+      );
+    }
+    const documentId = options.documentId;
+    const pending = fetchOfficeAssetBlob(documentId, desc.blob_ref, {
+      contentType: desc.content_type,
+      signal: assetAbort.signal,
+    })
+      .then((blob) => blob.arrayBuffer())
+      .then((buffer) => new Uint8Array(buffer))
+      .catch((error: unknown) => {
+        assetCache.delete(desc.sha256);
+        throw error;
+      });
+    assetCache.set(desc.sha256, pending);
+    return pending;
+  }
+
+  async function uploadAsset(
+    bytes: Uint8Array,
+    contentType: string
+  ): Promise<OpcAssetDescriptor> {
+    if (!options.documentId) {
+      throw new Error('Cannot upload office asset without documentId.');
+    }
+    const uploaded = await uploadOfficeAsset(
+      options.documentId,
+      bytes,
+      contentType,
+      { signal: assetAbort.signal }
+    );
+    assetCache.set(uploaded.sha256, Promise.resolve(bytes));
+    return {
+      blob_ref: uploaded.blobRef,
+      sha256: uploaded.sha256,
+      content_type: uploaded.contentType,
+      byte_len: uploaded.byteLen,
+    };
+  }
+
+  /**
+   * Opens the shared v3 document and hydrates its offloaded `opcAssets`.
+   * Subscribes before reading state so remote edits/assets arriving during
+   * async asset fetches are buffered and replayed once the engine is ready.
+   */
   async function openShared(doc: LoroDoc) {
     configureDocxText(doc);
-    const version = docxFormatVersion(doc);
-    if (version !== undefined && version < DOCX_FORMAT_VERSION) {
-      if (!options.editable) {
-        return engine.openV1Document(docKey, readV1State(doc));
+    const buffered: LoroEventBatch[] = [];
+    const unsubscribeEarly = doc.subscribe((batch) => {
+      buffered.push(batch);
+    });
+    stopEarlyBuffer = unsubscribeEarly;
+
+    const collabState = readCollabState(doc);
+    const hydrated: Record<string, Uint8Array> = {};
+    const entries = Object.entries(collabState.assets ?? {});
+    if (entries.length > 0) {
+      const settled = await Promise.allSettled(
+        entries.map(async ([partPath, desc]) => ({
+          partPath,
+          bytes: await fetchAsset(desc),
+        }))
+      );
+      for (const result of settled) {
+        if (result.status === 'fulfilled') {
+          hydrated[result.value.partPath] = result.value.bytes;
+        } else if (!disposed) {
+          options.onError?.(result.reason);
+        }
       }
-      // Rewrite the first format once; every editor derives the same
-      // blocks from it, so concurrent migrations agree.
-      await engine.openV1Document(docKey, readV1State(doc));
-      const migrated = await engine.collabState(docKey);
-      clearV1(doc);
-      writeCollabState(doc, migrated, DOCX_ORIGINS.migrate);
     }
-    return engine.openCollabDocument(
+    if (disposed) {
+      unsubscribeEarly();
+      stopEarlyBuffer = undefined;
+      return { opened: undefined, buffered: [] as LoroEventBatch[] };
+    }
+    const opened = await engine.openCollabDocumentWithAssets(
       docKey,
-      readCollabState(doc),
-      Math.floor(Math.random() * 2 ** 48)
+      collabState,
+      Math.floor(Math.random() * 2 ** 48),
+      hydrated
     );
+    return { opened, buffered };
   }
 
   /** Keeps the engine in step with the shared document from now on. */
-  function follow(doc: LoroDoc) {
+  function follow(doc: LoroDoc, buffered: readonly LoroEventBatch[] = []) {
+    stopEarlyBuffer?.();
+    stopEarlyBuffer = undefined;
     collab = new DocxCollab(doc, adapter, {
       undo: options.editable,
       selection: () => state()?.selection,
+      uploadAsset: options.documentId ? uploadAsset : undefined,
+      fetchAsset: options.documentId ? fetchAsset : undefined,
       onRemote: (result, restored) => {
         take(result);
         if (restored)
@@ -117,36 +190,9 @@ export function createDocxEditor(options: DocxEditorOptions) {
       },
       onError: options.onError,
     });
-  }
-
-  let stopMigrationWatch: (() => void) | undefined;
-
-  /**
-   * A viewer of a first-format document shows it as it is until an editor
-   * migrates it, then reopens from the shared blocks and follows along.
-   */
-  function awaitMigration(doc: LoroDoc) {
-    if (disposed) return;
-    const unsubscribe = doc.subscribe(() => {
-      if (docxFormatVersion(doc) !== DOCX_FORMAT_VERSION) return;
-      unsubscribe();
-      stopMigrationWatch = undefined;
-      void (async () => {
-        if (disposed) return;
-        const reopened = await engine.openCollabDocument(
-          docKey,
-          readCollabState(doc),
-          Math.floor(Math.random() * 2 ** 48)
-        );
-        if (disposed) return;
-        follow(doc);
-        show(reopened);
-        renderer.invalidate();
-      })().catch((error: unknown) => options.onError?.(error));
-    });
-    // Runs after an await, outside the owner: the editor's own cleanup
-    // stops it.
-    stopMigrationWatch = unsubscribe;
+    if (buffered.length > 0) {
+      collab.replayBufferedEvents(buffered);
+    }
   }
 
   function show(opened: { pages: PageInfo[]; state: EditResult }) {
@@ -157,18 +203,23 @@ export function createDocxEditor(options: DocxEditorOptions) {
 
   async function open() {
     const doc = options.doc;
-    const opened = doc
-      ? await openShared(doc)
-      : await engine.openDocument(
-          docKey,
-          (options.original ?? new Uint8Array()).slice().buffer
-        );
-    if (disposed) return;
+    let opened: { pages: PageInfo[]; state: EditResult } | undefined;
+    let buffered: LoroEventBatch[] = [];
+    if (doc) {
+      const shared = await openShared(doc);
+      opened = shared.opened;
+      buffered = shared.buffered;
+    } else {
+      opened = await engine.openDocument(
+        docKey,
+        (options.original ?? new Uint8Array()).slice().buffer
+      );
+    }
+    if (disposed || !opened) return;
     if (options.author) await engine.setAuthor(docKey, options.author);
     if (doc) {
       if (options.editable) await engine.setExternalUndo(docKey, true);
-      if (docxFormatVersion(doc) === DOCX_FORMAT_VERSION) follow(doc);
-      else awaitMigration(doc);
+      follow(doc, buffered);
     }
     show(opened);
     setStyles(await engine.styles(docKey));
@@ -180,6 +231,9 @@ export function createDocxEditor(options: DocxEditorOptions) {
       engine.applyOps(docKey, ops, group),
     applyRemote: (changes: Parameters<typeof engine.applyRemote>[1]) =>
       engine.applyRemote(docKey, changes),
+    putAsset: (partPath: string, bytes: Uint8Array) =>
+      engine.putAsset(docKey, partPath, bytes),
+    deleteAsset: (partPath: string) => engine.deleteAsset(docKey, partPath),
   };
 
   // Operations queue up while one is in flight; queued typing merges.
@@ -273,7 +327,10 @@ export function createDocxEditor(options: DocxEditorOptions) {
 
   onCleanup(() => {
     disposed = true;
-    stopMigrationWatch?.();
+    stopEarlyBuffer?.();
+    stopEarlyBuffer = undefined;
+    assetAbort.abort();
+    assetCache.clear();
     collab?.dispose();
     renderer.dispose();
     void engine.closeDocument(docKey).catch(() => {});

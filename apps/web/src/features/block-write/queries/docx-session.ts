@@ -36,7 +36,6 @@ import {
   isDocxSeeded,
 } from '../core/docx-loro';
 import { DOCX_LORO_SCHEMA } from '../core/docx-loro-schema';
-import { isWordPackage } from '../core/word-package';
 
 /** Where a collaborator's caret is: a paragraph and an offset in its text. */
 export type DocxSelection = { block: string; offset: number };
@@ -51,8 +50,6 @@ export type DocxPeer = {
 export type DocxSessionState =
   | { t: 'loading' }
   | { t: 'ready'; doc: LoroDoc }
-  /** The uploaded file, read-only, before anyone with edit access opened it. */
-  | { t: 'original'; bytes: Uint8Array }
   /**
    * The uploaded file isn't a Word package, such as a legacy .doc or a PDF
    * named .docx: the editor can't read it, but its PDF preview shows it.
@@ -70,15 +67,12 @@ export type DocxSessionOptions = {
   userId?: string;
   canEdit: Accessor<boolean>;
   canComment: Accessor<boolean>;
-  /** Whether the sync service already holds this document. */
-  exists: () => Promise<boolean>;
-  /** The uploaded DOCX, used to seed and as a read-only fallback. */
-  fetchOriginal: () => Promise<Uint8Array>;
-  /** The first collaborative snapshot for the original. */
-  buildSeed: (original: Uint8Array) => Promise<Uint8Array>;
-  /** Store the first snapshot. Rejects when it could not be stored. */
-  initialize: (snapshot: Uint8Array) => Promise<void>;
-  /** Open the live transport. Called once, after the document exists. */
+  /**
+   * Lazily upgrades/migrates the document server-side into its canonical v3
+   * Loro room via `POST /documents/{id}/office/open`.
+   */
+  openDocument: () => Promise<unknown>;
+  /** Open the live transport. Called once the room is ready. */
   connect: () => DocxConnection;
   persistence?: {
     snapshots: SnapshotStore<Uint8Array>;
@@ -107,18 +101,45 @@ function isSelection(value: unknown): value is DocxSelection {
   );
 }
 
+function isPayloadTooLarge(cause: unknown): boolean {
+  if (thrownResultErrorHasCode(cause, 'PAYLOAD_TOO_LARGE')) return true;
+  if (
+    cause &&
+    typeof cause === 'object' &&
+    'errors' in cause &&
+    Array.isArray((cause as { errors: unknown[] }).errors)
+  ) {
+    return (
+      cause as { errors: Array<{ code?: string; message?: string }> }
+    ).errors.some(
+      (error) =>
+        error.code === 'PAYLOAD_TOO_LARGE' ||
+        (error.code === 'HTTP_ERROR' &&
+          typeof error.message === 'string' &&
+          error.message.includes('413'))
+    );
+  }
+  return false;
+}
+
 function openFailureMessage(cause: unknown) {
   if (thrownResultErrorHasCode(cause, 'CONFLICT'))
     return 'This document is still processing. Try opening it again shortly.';
   if (thrownResultErrorHasCode(cause, 'NOT_FOUND'))
     return 'The original file is no longer available. Upload it again.';
+  // Legacy v2 rooms carrying >4 MiB of inline `b64:` media hit `sync_service`'s
+  // `/state` MAX_BINARY_BYTES (4 MiB) cap during server-side migration; surface
+  // an actionable message instead of a generic failure.
+  if (isPayloadTooLarge(cause))
+    return 'This document is too large to open in the live editor. You can still download it from the file menu.';
   return 'Unable to open this document.';
 }
 
 /**
  * The collaborative DOCX on the shared sync stack: a Loro document with a
- * local snapshot, write-ahead log, live transport and presence, seeded from
- * the uploaded file the first time someone with edit access opens it.
+ * local snapshot, write-ahead log, live transport and presence. Legacy v0
+ * uploads and v1/v2 rooms are upgraded/migrated server-side through
+ * `office_runtime` (`openOfficeDocument`).
  */
 export function createDocxSession(options: DocxSessionOptions): DocxSession {
   const manager = new LoroManager(DOCX_LORO_SCHEMA, {
@@ -269,35 +290,30 @@ export function createDocxSession(options: DocxSessionOptions): DocxSession {
     else await start();
   }
 
-  async function seed(): Promise<boolean> {
-    const original = await options.fetchOriginal();
-    if (disposed) return false;
-    if (!isWordPackage(original)) {
-      setState({ t: 'not-word' });
-      return false;
-    }
-    if (!options.canEdit()) {
-      setState({ t: 'original', bytes: original });
-      return false;
-    }
-    const snapshot = await options.buildSeed(original);
-    try {
-      await options.initialize(snapshot);
-    } catch (cause) {
-      // Another editor may have initialized it first.
-      if (!(await options.exists())) throw cause;
-    }
-    return true;
-  }
-
   async function hydrate() {
     await wal.ready();
     const cached = await loadCachedState(manager, snapshots, walStore).catch(
       () => false
     );
     if (disposed) return;
-    if (cached && isDocxSeeded(manager.doc)) await start();
-    else if (!(await options.exists()) && !(await seed())) return;
+    const hasCanonicalCache =
+      cached && docxFormatVersion(manager.doc) === DOCX_FORMAT_VERSION;
+    if (hasCanonicalCache) {
+      await start();
+    } else {
+      // Ensure the server-side v0 upgrade or v1/v2 -> v3 migration has
+      // completed before connecting the live room transport.
+      try {
+        await options.openDocument();
+      } catch (cause) {
+        if (disposed) return;
+        if (thrownResultErrorHasCode(cause, 'BAD_REQUEST')) {
+          setState({ t: 'not-word' });
+          return;
+        }
+        throw cause;
+      }
+    }
     if (disposed) return;
     const opened = options.connect();
     setConnection(opened);

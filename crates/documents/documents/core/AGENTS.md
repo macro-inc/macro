@@ -12,7 +12,6 @@ Document models, receipts-based access policy, lifecycle services, content workf
 - `canvas`: Permission-scoped live Canvas reading and AI editing.
 - `comments`: A document's comment threads, read through the shared message service.
 - `content`: Document content lifecycle API shapes and domain policy.
-- `docx_export`: Export an uploaded Word document only after its extracted parts are ready.
 - `entity_mutation`: Unified entity-mutation capability impls.
 - `events`: Kafka event models for the `macro.documents` topic.
 - `markdown_backfill`: Domain service for backfilling markdown content lifecycle from sync-service state.

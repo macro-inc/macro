@@ -389,12 +389,37 @@ pub async fn build_tool_service_context_from_env(
         env.internal_api_key.to_string(),
     )?;
     let s3_upload_adapter = S3UploadUrlAdapter::new(
-        s3_client,
+        s3_client.clone(),
         env.document_storage_bucket.to_string(),
         env.docx_document_upload_bucket.to_string(),
     );
     let owned_entity_registrar =
         OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(pool.clone())));
+    let office_runtime = Arc::new(office_runtime_core::OfficeDocumentRuntime::with_executor(
+        office_runtime_outbound::DocumentsCoreOfficeRepo::new(PgDocumentRepo::new(
+            pool.clone(),
+            owned_entity_registrar.clone(),
+        )),
+        office_runtime_outbound::S3LegacyOfficeArchive::new(
+            pool.clone(),
+            s3_client.clone(),
+            env.document_storage_bucket.to_string(),
+        ),
+        office_runtime_outbound::SyncServiceOfficeRoom::with_migration_jwt_secret(
+            sync_client.as_ref().clone(),
+            env.document_permission_jwt.to_string(),
+        ),
+        office_assets_core::OfficeAssetOrchestrator::new(
+            office_assets_outbound::DocumentS3AssetBlobStore::new(
+                s3_client,
+                env.document_storage_bucket.to_string(),
+            ),
+        ),
+        office_runtime_outbound::TokioBlockingComputeExecutor::default(),
+    ));
+    let office_word_adapter = Arc::new(office_runtime_outbound::OfficeRuntimeWordAdapter::new(
+        office_runtime,
+    ));
     let document_repo = PgDocumentRepo::new(pool.clone(), owned_entity_registrar.clone());
     let cloudfront_config = CloudFrontConfig {
         signing_mode: std::sync::Arc::new(documents_outbound::signing_mode::CloudFrontSigningMode),
@@ -481,12 +506,9 @@ pub async fn build_tool_service_context_from_env(
         macro_event_broker: macro_event_broker.clone(),
         // The sharing tool's changes name the viewers they left out.
         audience: Some(entity_access_service.clone()),
-        // Word documents' text (ReadContent, attachments) comes from their
-        // rooms where the rollout flag is on.
-        docx_live: side_effect_clients.feature_flags.clone().map(|flags| {
-            Arc::new(documents_outbound::docx_live_flag::FlaggedDocxLive(flags))
-                as Arc<dyn documents_core::ports::DocxLiveFlag>
-        }),
+        // Word documents' text (ReadContent, attachments) and PDF rendering read
+        // from their unified live rooms via `office_runtime`.
+        live_word: Some(office_word_adapter.clone()),
         // Email attachments of live Word documents are rendered to PDF.
         word_pdf: Some(Arc::new(word_pdf)),
     };
@@ -519,7 +541,7 @@ pub async fn build_tool_service_context_from_env(
             ),
         ),
     )
-    .with_word_document_files(Arc::new(document_files.clone()))
+    .with_word_document_upgrader(office_word_adapter)
     .with_design_files(Arc::new(document_files.clone()))
     .with_photoshop_files(Arc::new(document_files.clone()))
     .with_illustrator_files(Arc::new(document_files));

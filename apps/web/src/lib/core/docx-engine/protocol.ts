@@ -29,8 +29,15 @@ export type DocxRequest =
   | (Base & { kind: 'open'; bytes: ArrayBuffer })
   /** Opens shared state (`CollabState` JSON); `seed` is unique per peer. */
   | (Base & { kind: 'openCollab'; state: string; seed: number })
-  /** Opens a document in the first shared format (`V1State` JSON). */
-  | (Base & { kind: 'openV1'; state: string })
+  /** Opens v3 shared state together with hydrated `opcAssets` raw bytes. */
+  | (Base & {
+      kind: 'openCollabWithAssets';
+      state: string;
+      seed: number;
+      assets: Record<string, ArrayBuffer>;
+    })
+  | (Base & { kind: 'putAsset'; partPath: string; bytes: ArrayBuffer })
+  | (Base & { kind: 'deleteAsset'; partPath: string })
   | (Base & { kind: 'collabState' })
   | (Base & { kind: 'close' })
   | (Base & { kind: 'apply'; ops: string; group?: string })

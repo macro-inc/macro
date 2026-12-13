@@ -17,7 +17,7 @@ cli = ["dep:clap", "embedded-fonts"]
 # Reading and writing the collaborative containers as a Loro document, for
 # the server (seeding rooms, exporting the live document). The browser
 # build never enables it: the web editor has its own Loro bindings.
-loro = ["dep:loro"]
+loro = ["dep:loro", "dep:opc_core"]
 
 [[bin]]
 name = "docx_corpus"
@@ -27,6 +27,7 @@ required-features = ["cli"]
 base64 = { workspace = true }
 clap = { workspace = true, optional = true }
 loro = { workspace = true, optional = true }
+opc_core = { workspace = true, optional = true }
 # The PPTX engine supplies the shared Office foundation: the ZIP container,
 # OPC packaging, DrawingML colors/fills/geometry/charts, the font database,
 # image and metafile decoding, and the tiny-skia rasterizer.

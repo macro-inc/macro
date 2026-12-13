@@ -328,12 +328,37 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
         config.document_storage_bucket.to_string(),
     );
     let s3_upload_adapter = S3UploadUrlAdapter::new(
-        s3_client,
+        s3_client.clone(),
         config.document_storage_bucket.to_string(),
         config.docx_document_upload_bucket.to_string(),
     );
     let owned_entity_registrar =
         OwnedEntityRegistrar::new(OwnerGrantPolicy::new(PgBotsRepo::new(db.clone())));
+    let office_runtime = Arc::new(office_runtime_core::OfficeDocumentRuntime::with_executor(
+        office_runtime_outbound::DocumentsCoreOfficeRepo::new(PgDocumentRepo::new(
+            db.clone(),
+            owned_entity_registrar.clone(),
+        )),
+        office_runtime_outbound::S3LegacyOfficeArchive::new(
+            db.clone(),
+            s3_client.clone(),
+            config.document_storage_bucket.to_string(),
+        ),
+        office_runtime_outbound::SyncServiceOfficeRoom::with_migration_jwt_secret(
+            sync_service_client.clone(),
+            config.document_permission_jwt.as_ref().to_string(),
+        ),
+        office_assets_core::OfficeAssetOrchestrator::new(
+            office_assets_outbound::DocumentS3AssetBlobStore::new(
+                s3_client,
+                config.document_storage_bucket.to_string(),
+            ),
+        ),
+        office_runtime_outbound::TokioBlockingComputeExecutor::default(),
+    ));
+    let office_word_adapter = Arc::new(office_runtime_outbound::OfficeRuntimeWordAdapter::new(
+        office_runtime,
+    ));
     let document_repo = PgDocumentRepo::new(db.clone(), owned_entity_registrar.clone());
 
     let cloudfront_config = CloudFrontConfig {
@@ -390,7 +415,8 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
     )
     // Sharing changes name the viewers they left out, for Soup to remove the
     // document from their lists.
-    .with_audience(entity_access_service.clone());
+    .with_audience(entity_access_service.clone())
+    .with_live_word(office_word_adapter.clone());
     // Messages sent by AI tools (chat, agents) dispatch the same side effects
     // as the document-storage message API, so mentions, replies and document
     // comments notify recipients and stream to connected clients.
@@ -443,7 +469,7 @@ pub async fn build(config: Config, deps: CognitionDeps<'_>) -> anyhow::Result<Co
             ),
         ),
     )
-    .with_word_document_files(Arc::new(document_files.clone()))
+    .with_word_document_upgrader(office_word_adapter)
     .with_design_files(Arc::new(document_files.clone()))
     .with_photoshop_files(Arc::new(document_files.clone()))
     .with_illustrator_files(Arc::new(document_files));

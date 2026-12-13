@@ -27,22 +27,35 @@ use crate::model::content::DeltaOp;
 use crate::xml::XmlTree;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
+#[cfg(feature = "loro")]
+use opc_core::{AssetDescriptor, AssetStore, ContentType, PartPath};
 use pptx_engine::opc::{CONTENT_TYPES_PART, ContentTypes, Package, TargetMode};
 use pptx_engine::zip::{WriteData, Writer};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 /// Version of the container layout (`docxMeta.formatVersion`).
-pub const FORMAT_VERSION: u32 = 2;
+///
+/// - Version 1: legacy `docxBlocks`/`docxOrder`/`docxParts`.
+/// - Version 2: `wordParts`/`wordTypes`/`wordRels`/`wordBlocks` with inline `b64:` binaries.
+/// - Version 3: canonical unified schema with binary media/fonts/embeddings offloaded to
+///   root `opcAssets` (`PartPath -> AssetDescriptor` JSON) and zero `b64:` in `wordParts`.
+pub const FORMAT_VERSION: u32 = 3;
 
 /// Separates a part name from the item it scopes in composite keys.
 pub const KEY_SEPARATOR: char = '|';
+
+/// Generates a fractional ordering key strictly between `before` and `after` using the engine's
+/// canonical block ordering scheme.
+pub fn order_between(before: Option<&str>, after: Option<&str>) -> String {
+    pptx_engine::collab::order::key_between(before, after)
+}
 
 /// Names of the containers.
 pub mod container {
     /// Format metadata (shared with the first format).
     pub const META: &str = "docxMeta";
-    /// Parts by name.
+    /// XML/text parts by name.
     pub const PARTS: &str = "wordParts";
     /// Content types.
     pub const TYPES: &str = "wordTypes";
@@ -50,6 +63,82 @@ pub mod container {
     pub const RELS: &str = "wordRels";
     /// Blocks by id.
     pub const BLOCKS: &str = "wordBlocks";
+    /// Offloaded binary asset descriptors (`PartPath -> AssetDescriptor` JSON).
+    pub const OPC_ASSETS: &str = "opcAssets";
+}
+
+/// Anchored lowercase OPC directory prefixes whose parts are always offloaded as binary assets
+/// (matches `office_assets_core::is_binary_part`).
+#[cfg(feature = "loro")]
+const BINARY_DIR_PREFIXES: &[&str] = &[
+    "/ppt/media/",
+    "/ppt/fonts/",
+    "/ppt/embeddings/",
+    "/word/media/",
+    "/word/fonts/",
+    "/word/embeddings/",
+    "/word/activex/",
+    "/xl/media/",
+    "/xl/fonts/",
+    "/xl/embeddings/",
+    "/xl/printersettings/",
+];
+
+/// Classifies whether an OPC part should be offloaded through [`AssetStore`] into `opcAssets`
+/// rather than stored inline as UTF-8 XML in `wordParts`.
+///
+/// Mirrors `office_assets_core::is_binary_part` so pre-staging and synchronous import agree on
+/// the exact set of offloaded parts.
+#[cfg(feature = "loro")]
+pub fn is_binary_part(path: &PartPath, content_type: &ContentType, bytes: &[u8]) -> bool {
+    if path.is_content_types() {
+        return false;
+    }
+
+    if path.is_rels_part() && path.rels_source().is_some() && std::str::from_utf8(bytes).is_ok() {
+        return false;
+    }
+
+    let lower_path = path.opc_key();
+    if BINARY_DIR_PREFIXES
+        .iter()
+        .any(|prefix| lower_path.starts_with(prefix))
+    {
+        return true;
+    }
+
+    if path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("bin"))
+    {
+        return true;
+    }
+
+    let media = content_type.media_type().to_ascii_lowercase();
+    if media.starts_with("image/")
+        || media.starts_with("audio/")
+        || media.starts_with("video/")
+        || media.starts_with("font/")
+        || media.contains("font")
+        || media.contains("vbaproject")
+        || media.contains("printersettings")
+        || media.contains("oleobject")
+    {
+        return true;
+    }
+
+    let looks_like_xml = path
+        .extension()
+        .is_some_and(|ext| ext.eq_ignore_ascii_case("xml") || ext.eq_ignore_ascii_case("vml"))
+        || media.ends_with("+xml")
+        || media == "application/xml"
+        || media == "text/xml";
+
+    if !looks_like_xml {
+        return true;
+    }
+
+    std::str::from_utf8(bytes).is_err()
 }
 
 const RELATIONSHIPS_NS: &str = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -58,7 +147,7 @@ const CONTENT_TYPES_NS: &str = "http://schemas.openxmlformats.org/package/2006/c
 /// The whole shared state of a document.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct CollabState {
-    /// `wordParts`.
+    /// `wordParts` (XML/text parts only in v3; read-side accepts legacy `b64:` entries).
     pub parts: BTreeMap<String, String>,
     /// `wordTypes`.
     pub types: BTreeMap<String, String>,
@@ -66,6 +155,10 @@ pub struct CollabState {
     pub rels: BTreeMap<String, String>,
     /// `wordBlocks`, parents before children.
     pub blocks: Vec<BlockRecord>,
+    /// `opcAssets` (`PartPath -> AssetDescriptor`).
+    #[cfg(feature = "loro")]
+    #[serde(default)]
+    pub assets: BTreeMap<String, AssetDescriptor>,
 }
 
 /// A body paragraph's id and plain text.
@@ -341,8 +434,97 @@ impl Document {
         self.shell.to_template()
     }
 
-    /// The shared state of this document.
+    /// The shared state of this document (legacy in-memory helper; prefers inline `b64:` when no
+    /// external asset store is supplied).
     pub fn collab_state(&self) -> Result<CollabState> {
+        #[cfg(feature = "loro")]
+        {
+            self.build_collab_state(None)
+        }
+        #[cfg(not(feature = "loro"))]
+        {
+            self.build_collab_state()
+        }
+    }
+
+    /// The canonical v3 shared state of this document, offloading all binary media, embedded
+    /// fonts, OLE objects, ActiveX payloads, and non-UTF-8 parts through `assets` into
+    /// [`CollabState::assets`] (`opcAssets`) with zero `b64:` entries in `wordParts`.
+    #[cfg(feature = "loro")]
+    pub fn collab_state_with_assets(&self, assets: &mut dyn AssetStore) -> Result<CollabState> {
+        self.build_collab_state(Some(assets))
+    }
+
+    #[cfg(feature = "loro")]
+    fn build_collab_state(&self, mut assets: Option<&mut dyn AssetStore>) -> Result<CollabState> {
+        let mut state = CollabState::default();
+        let pkg = &self.pkg;
+        let names: Vec<String> = pkg.part_names().map(str::to_owned).collect();
+        for name in &names {
+            if name.eq_ignore_ascii_case(CONTENT_TYPES_PART) {
+                continue;
+            }
+            if is_rels_part(name) {
+                let source = rels_source(name);
+                let rels = pkg.rels(&source)?;
+                for r in rels.iter() {
+                    state.rels.insert(scoped(name, &r.id), relationship_xml(r));
+                }
+                continue;
+            }
+            if *name == self.main {
+                state.parts.insert(name.clone(), self.shell.to_template());
+                continue;
+            }
+            let bytes = pkg.read(name)?;
+            if self.is_notes_part(name)
+                && let Some((skeleton, notes)) = split_notes(name, &bytes)
+            {
+                state.parts.insert(name.clone(), skeleton);
+                for (id, xml) in notes {
+                    state.parts.insert(scoped(name, &id.to_string()), xml);
+                }
+                continue;
+            }
+            if let Some(store) = assets.as_deref_mut() {
+                let part_path = PartPath::parse(name)
+                    .map_err(|err| Error::Collab(format!("invalid part path `{name}`: {err}")))?;
+                let content_type = pkg
+                    .content_type(name)
+                    .and_then(|ct| ContentType::parse(ct).ok())
+                    .unwrap_or_else(|| {
+                        ContentType::parse("application/octet-stream")
+                            .expect("octet-stream is a valid ContentType")
+                    });
+                if is_binary_part(&part_path, &content_type, &bytes)
+                    || bytes.starts_with(b"b64:")
+                    || std::str::from_utf8(&bytes).is_err()
+                {
+                    let descriptor = store.put_asset(&bytes, &content_type)?;
+                    state
+                        .assets
+                        .insert(part_path.as_str().to_owned(), descriptor);
+                    continue;
+                }
+                let text = std::str::from_utf8(&bytes).map_err(|err| {
+                    Error::Collab(format!("part `{name}` is not valid UTF-8: {err}"))
+                })?;
+                state
+                    .parts
+                    .insert(part_path.as_str().to_owned(), text.to_owned());
+                continue;
+            }
+            state
+                .parts
+                .insert(name.clone(), encode_part(pkg, name, &bytes));
+        }
+        state.types = type_entries(pkg.content_types());
+        state.blocks = story_records(&self.body);
+        Ok(state)
+    }
+
+    #[cfg(not(feature = "loro"))]
+    fn build_collab_state(&self) -> Result<CollabState> {
         let mut state = CollabState::default();
         let pkg = &self.pkg;
         let names: Vec<String> = pkg.part_names().map(str::to_owned).collect();
@@ -381,13 +563,49 @@ impl Document {
         Ok(state)
     }
 
-    /// Opens the document a shared state describes. `seed` makes this
-    /// peer's new block ids unique.
+    /// Opens the document a shared state describes (with no external asset store).
+    /// `seed` makes this peer's new block ids unique.
     pub fn from_collab_state(state: &CollabState, seed: u64) -> Result<Document> {
+        #[cfg(feature = "loro")]
+        let bytes = assemble(state, None, None)?;
+        #[cfg(not(feature = "loro"))]
+        let bytes = assemble(state, None)?;
+        Self::open_from_collab_assembled(state, seed, bytes)
+    }
+
+    /// Opens the document a v3 shared state describes, materializing every [`CollabState::assets`]
+    /// entry through `assets` with SHA-256 and byte-length verification.
+    #[cfg(feature = "loro")]
+    pub fn from_collab_state_with_assets(
+        state: &CollabState,
+        seed: u64,
+        assets: &dyn AssetStore,
+    ) -> Result<Document> {
+        Self::open_from_collab_assembled(state, seed, assemble(state, Some(assets), None)?)
+    }
+
+    /// Opens the document a v3 shared state describes using pre-fetched raw asset bytes
+    /// (`partPath -> bytes`), used by browser WASM sessions after authenticated asset fetches.
+    pub fn from_collab_state_with_raw_assets(
+        state: &CollabState,
+        seed: u64,
+        raw_assets: &BTreeMap<String, Vec<u8>>,
+    ) -> Result<Document> {
+        #[cfg(feature = "loro")]
+        let bytes = assemble(state, None, Some(raw_assets))?;
+        #[cfg(not(feature = "loro"))]
+        let bytes = assemble(state, Some(raw_assets))?;
+        Self::open_from_collab_assembled(state, seed, bytes)
+    }
+
+    fn open_from_collab_assembled(
+        state: &CollabState,
+        seed: u64,
+        bytes: Vec<u8>,
+    ) -> Result<Document> {
         if state.parts.is_empty() {
             return Err(Error::Collab("the shared document is empty".into()));
         }
-        let bytes = assemble(state)?;
         let mut doc = Document::open_with_ids(bytes, IdGen::random(seed))?;
         let mut story = Story::new();
         for record in &state.blocks {
@@ -398,6 +616,35 @@ impl Document {
         doc.body = story;
         doc.body_dirty = true;
         Ok(doc)
+    }
+
+    /// Inserts or replaces a binary asset part in the open package (used by browser WASM
+    /// sessions when hydrating remote `opcAssets` entries).
+    pub fn put_asset(&mut self, part_path: &str, bytes: Vec<u8>) -> Result<()> {
+        let normalized = if part_path.starts_with('/') {
+            part_path.to_owned()
+        } else {
+            format!("/{part_path}")
+        };
+        self.pkg.write(&normalized, bytes, None);
+        if normalized != self.main {
+            self.load_parts()?;
+        }
+        Ok(())
+    }
+
+    /// Removes a binary asset part from the open package.
+    pub fn delete_asset(&mut self, part_path: &str) -> Result<()> {
+        let normalized = if part_path.starts_with('/') {
+            part_path.to_owned()
+        } else {
+            format!("/{part_path}")
+        };
+        self.pkg.delete(&normalized);
+        if normalized != self.main {
+            self.load_parts()?;
+        }
+        Ok(())
     }
 
     /// Whether a part holds the footnotes or endnotes.
@@ -732,8 +979,16 @@ fn rels_source(rels_part: &str) -> String {
 
 /// Builds a package from shared state, with an empty body (the blocks are
 /// read from their records directly).
-fn assemble(state: &CollabState) -> Result<Vec<u8>> {
+fn assemble(
+    state: &CollabState,
+    #[cfg(feature = "loro")] assets: Option<&dyn AssetStore>,
+    raw_assets: Option<&BTreeMap<String, Vec<u8>>>,
+) -> Result<Vec<u8>> {
+    if state.parts.is_empty() {
+        return Err(Error::Collab("the shared document is empty".into()));
+    }
     let mut files: Vec<(String, Vec<u8>)> = Vec::new();
+    let mut written_paths: BTreeSet<String> = BTreeSet::new();
     files.push((
         CONTENT_TYPES_PART.trim_start_matches('/').to_owned(),
         content_types_xml(&state.types).into_bytes(),
@@ -746,7 +1001,35 @@ fn assemble(state: &CollabState) -> Result<Vec<u8>> {
     }
     for part in &rels_parts {
         if let Some(xml) = relationships_xml(&state.rels, part) {
-            files.push((part.trim_start_matches('/').to_owned(), xml.into_bytes()));
+            let entry = part.trim_start_matches('/').to_owned();
+            written_paths.insert(entry.to_ascii_lowercase());
+            files.push((entry, xml.into_bytes()));
+        }
+    }
+    // Materialize offloaded binary assets from `opcAssets` (or pre-fetched raw bytes) first so
+    // any stale `wordParts` shadow key can never override an authenticated `opcAssets` blob.
+    #[cfg(feature = "loro")]
+    if let Some(store) = assets {
+        for (name, descriptor) in &state.assets {
+            let bytes = store.get_asset(&descriptor.blob_ref, &descriptor.sha256)?;
+            if bytes.len() as u64 != descriptor.byte_len {
+                return Err(Error::Asset(opc_core::AssetError::LengthMismatch {
+                    blob_ref: descriptor.blob_ref.clone(),
+                    expected: descriptor.byte_len,
+                    actual: bytes.len() as u64,
+                }));
+            }
+            let entry = name.trim_start_matches('/').to_owned();
+            written_paths.insert(entry.to_ascii_lowercase());
+            files.push((entry, bytes));
+        }
+    }
+    if let Some(raw_map) = raw_assets {
+        for (name, bytes) in raw_map {
+            let entry = name.trim_start_matches('/').to_owned();
+            if written_paths.insert(entry.to_ascii_lowercase()) {
+                files.push((entry, bytes.clone()));
+            }
         }
     }
     // Notes by part, in id order.
@@ -760,6 +1043,10 @@ fn assemble(state: &CollabState) -> Result<Vec<u8>> {
         if note_key(name).is_some() {
             continue;
         }
+        let entry = name.trim_start_matches('/').to_owned();
+        if !written_paths.insert(entry.to_ascii_lowercase()) {
+            continue;
+        }
         let bytes = match value.split_once(Shell::BLOCKS) {
             // The main part's shell: an empty body for now.
             Some((head, tail)) if !value.starts_with("b64:") => {
@@ -770,7 +1057,7 @@ fn assemble(state: &CollabState) -> Result<Vec<u8>> {
                 None => decode_part(value),
             },
         };
-        files.push((name.trim_start_matches('/').to_owned(), bytes));
+        files.push((entry, bytes));
     }
     let mut w = Writer::new();
     for (name, data) in &files {

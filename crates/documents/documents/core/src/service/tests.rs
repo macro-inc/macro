@@ -4737,26 +4737,39 @@ async fn strict_task_properties_report_failed_blank_pins_and_invalid_ids() {
     assert!(matches!(result, Err(DocumentError::BadRequest(_))));
 }
 
-/// The live Word rollout flag, on or off for every owner.
-struct DocxLiveFake(bool);
+/// Fake `LiveWordReader` returning canned text and `.docx` bytes when a live room exists.
+struct LiveWordFake {
+    text: Option<String>,
+    docx: Option<Vec<u8>>,
+}
 
-impl crate::ports::DocxLiveFlag for DocxLiveFake {
-    fn enabled<'a>(
+impl crate::ports::LiveWordReader for LiveWordFake {
+    fn plain_text<'a>(
         &'a self,
-        _owner: &'a Owner,
-    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = bool> + Send + 'a>> {
-        Box::pin(std::future::ready(self.0))
+        access: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = anyhow::Result<Option<String>>> + Send + 'a>,
+    > {
+        assert_eq!(access.entity().entity_id, "doc-1");
+        let text = self.text.clone();
+        Box::pin(std::future::ready(Ok(text)))
+    }
+
+    fn export_docx<'a>(
+        &'a self,
+        access: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = anyhow::Result<Option<Vec<u8>>>> + Send + 'a>,
+    > {
+        assert_eq!(access.entity().entity_id, "doc-1");
+        let docx = self.docx.clone();
+        Box::pin(std::future::ready(Ok(docx)))
     }
 }
 
-/// A Word document edited in Macro: the web editor's room of the NDA after a
-/// second peer typed into it (`crates/engines/docx/docx_engine/scripts/loro_fixtures.ts`).
-const EDITED_WORD_ROOM: &[u8] =
-    include_bytes!("../../../../../engines/docx/docx_engine/tests/fixtures/loro/nda.loro");
-
 #[tokio::test]
 async fn a_word_copy_copies_the_room_its_edits_live_in() {
-    for (flag, room) in [(true, true), (true, false), (false, true)] {
+    for room in [true, false] {
         let mut repo = make_mock_repo();
         let mut original = make_test_metadata();
         original.project_id = None;
@@ -4781,7 +4794,7 @@ async fn a_word_copy_copies_the_room_its_edits_live_in() {
         let mut sync = crate::ports::sync::MockDocumentSyncPort::new();
         sync.expect_exists()
             .withf(|id| id == "doc-1")
-            .times(usize::from(flag))
+            .times(1)
             .returning(move |_| Box::pin(std::future::ready(Ok(room))));
         sync.expect_copy_document()
             .withf(|from, to, version| {
@@ -4791,10 +4804,9 @@ async fn a_word_copy_copies_the_room_its_edits_live_in() {
                         .as_ref()
                         .is_some_and(|version| version.counter == 41)
             })
-            .times(usize::from(flag && room))
+            .times(usize::from(room))
             .returning(|_, _, _| Box::pin(std::future::ready(Ok(()))));
-        let service =
-            spreadsheet_test_service(repo, sync).with_docx_live(Arc::new(DocxLiveFake(flag)));
+        let service = spreadsheet_test_service(repo, sync);
         let mut context = task_document_context("doc-1");
         context.file_type = Some("docx".to_string());
         context.sub_type = None;
@@ -4817,7 +4829,7 @@ async fn a_word_copy_copies_the_room_its_edits_live_in() {
 
 #[tokio::test]
 async fn word_text_is_the_rooms_where_it_has_one() {
-    for (flag, room) in [(true, true), (true, false), (false, true)] {
+    for room in [true, false] {
         let mut repo = make_mock_repo();
         repo.expect_get_basic_document().returning(|_| {
             let mut document = task_document_context("doc-1");
@@ -4826,24 +4838,18 @@ async fn word_text_is_the_rooms_where_it_has_one() {
         });
         repo.expect_get_document_text()
             .returning(|_| Box::pin(std::future::ready(Ok("text of the upload".to_string()))));
-        let mut sync = crate::ports::sync::MockDocumentSyncPort::new();
-        sync.expect_current_state()
-            .withf(|id| id == "doc-1")
-            .times(usize::from(flag))
-            .returning(move |_| {
-                Box::pin(std::future::ready(Ok(
-                    room.then(|| EDITED_WORD_ROOM.to_vec())
-                )))
-            });
-        let service =
-            spreadsheet_test_service(repo, sync).with_docx_live(Arc::new(DocxLiveFake(flag)));
+        let sync = crate::ports::sync::MockDocumentSyncPort::new();
+        let service = spreadsheet_test_service(repo, sync).with_live_word(Arc::new(LiveWordFake {
+            text: room.then(|| "Edited in Macro: \n\nA paragraph added in Macro.".to_string()),
+            docx: None,
+        }));
 
         let text = service
             .get_document_text(authenticated_receipt("doc-1"))
             .await
             .unwrap();
 
-        if flag && room {
+        if room {
             assert!(text.contains("Edited in Macro: "), "{text}");
             assert!(text.contains("A paragraph added in Macro."), "{text}");
         } else {
@@ -4873,24 +4879,20 @@ impl crate::ports::WordPdfConverter for WordPdfFake {
 
 #[tokio::test]
 async fn a_word_pdf_is_rendered_from_the_room_its_edits_live_in() {
-    for (flag, room) in [(true, true), (true, false), (false, true)] {
+    for room in [true, false] {
         let mut repo = make_mock_repo();
         repo.expect_get_basic_document().returning(|_| {
             let mut document = task_document_context("doc-1");
             document.file_type = Some("docx".to_string());
             Box::pin(std::future::ready(Ok(document)))
         });
-        let mut sync = crate::ports::sync::MockDocumentSyncPort::new();
-        sync.expect_current_state()
-            .times(usize::from(flag))
-            .returning(move |_| {
-                Box::pin(std::future::ready(Ok(
-                    room.then(|| EDITED_WORD_ROOM.to_vec())
-                )))
-            });
+        let sync = crate::ports::sync::MockDocumentSyncPort::new();
         let converter = Arc::new(WordPdfFake::default());
         let service = spreadsheet_test_service(repo, sync)
-            .with_docx_live(Arc::new(DocxLiveFake(flag)))
+            .with_live_word(Arc::new(LiveWordFake {
+                text: None,
+                docx: room.then(|| b"PK\x03\x04fake-live-docx".to_vec()),
+            }))
             .with_word_pdf(converter.clone());
 
         let pdf = service
@@ -4899,53 +4901,12 @@ async fn a_word_pdf_is_rendered_from_the_room_its_edits_live_in() {
             .unwrap();
 
         let converted = converter.converted.lock().unwrap();
-        if flag && room {
+        if room {
             assert_eq!(pdf.as_deref(), Some(b"%PDF-live".as_slice()));
-            let text = docx_engine::Document::open(converted[0].clone())
-                .unwrap()
-                .collab_state()
-                .unwrap()
-                .paragraph_texts()
-                .join("\n");
-            assert!(text.contains("Edited in Macro: "), "{text}");
+            assert_eq!(converted[0], b"PK\x03\x04fake-live-docx");
         } else {
             assert_eq!(pdf, None);
             assert!(converted.is_empty());
-        }
-    }
-}
-
-#[tokio::test]
-async fn live_word_blocks_are_the_rooms_paragraphs_with_their_ids() {
-    for (flag, room) in [(true, true), (true, false), (false, true)] {
-        let mut repo = make_mock_repo();
-        repo.expect_get_basic_document().returning(|_| {
-            let mut document = task_document_context("doc-1");
-            document.file_type = Some("docx".to_string());
-            Box::pin(std::future::ready(Ok(document)))
-        });
-        let mut sync = crate::ports::sync::MockDocumentSyncPort::new();
-        sync.expect_current_state()
-            .times(usize::from(flag))
-            .returning(move |_| {
-                Box::pin(std::future::ready(Ok(
-                    room.then(|| EDITED_WORD_ROOM.to_vec())
-                )))
-            });
-        let service =
-            spreadsheet_test_service(repo, sync).with_docx_live(Arc::new(DocxLiveFake(flag)));
-
-        let blocks = service.live_word_blocks("doc-1").await.unwrap();
-
-        if flag && room {
-            let blocks = blocks.unwrap().blocks;
-            let added = blocks
-                .iter()
-                .find(|block| block.id == "fixture-added")
-                .expect("the second peer's paragraph");
-            assert_eq!(added.text, "A paragraph added in Macro.");
-        } else {
-            assert_eq!(blocks, None);
         }
     }
 }

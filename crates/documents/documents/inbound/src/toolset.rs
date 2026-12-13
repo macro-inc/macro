@@ -53,7 +53,7 @@ use documents_core::{
     ports::editing::{EditingWorkerService, EditorName},
     ports::mentions::NoOpDocumentMentionTracker,
     presentation::{NoPresentationFiles, PresentationFiles, PresentationService},
-    word_document::WordDocumentFiles,
+    word_document::WordDocumentUpgrader,
 };
 use lexical_client::LexicalClient;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -114,12 +114,9 @@ pub struct DocumentToolContext<
     pub spreadsheet: Arc<documents_core::spreadsheet::SpreadsheetService<DSvc, EDSvc>>,
 
     /// Reading and editing uploaded Word documents through their live copy.
-    /// Hosts without a file store keep the default, which cannot seed a
-    /// document nobody has opened yet; wire one with
-    /// [`Self::with_word_document_files`].
-    pub word_documents: Arc<
-        documents_core::word_document::WordDocumentService<DSvc, EDSvc, Adapters::SyncDocuments>,
-    >,
+    /// Hosts without an `office_runtime` upgrader keep the default; wire one with
+    /// [`Self::with_word_document_upgrader`].
+    pub word_documents: Arc<documents_core::word_document::WordDocumentService<DSvc, EDSvc>>,
 
     /// Reading and editing PowerPoint presentations. Hosts without a file
     /// store keep the default, whose calls fail with a clear message; wire
@@ -257,8 +254,7 @@ impl<
         let word_documents = Arc::new(documents_core::word_document::WordDocumentService::new(
             service.clone(),
             editing.clone(),
-            std::sync::Arc::new(adapters.sync_documents()),
-            Arc::new(documents_core::word_document::NoWordDocumentFiles),
+            Arc::new(documents_core::word_document::NoWordDocumentUpgrader),
             document_permission_jwt_secret.clone(),
         ));
 
@@ -316,14 +312,12 @@ impl<
         self
     }
 
-    /// Read uploaded Word files through `files`, so the Word tools can seed a
-    /// document nobody has opened yet.
-    pub fn with_word_document_files(mut self, files: Arc<dyn WordDocumentFiles>) -> Self {
+    /// Upgrade/migrate uploaded Word documents through `upgrader` (`office_runtime.ensure_upgraded`).
+    pub fn with_word_document_upgrader(mut self, upgrader: Arc<dyn WordDocumentUpgrader>) -> Self {
         self.word_documents = Arc::new(documents_core::word_document::WordDocumentService::new(
             self.service.clone(),
             self.editing.clone(),
-            std::sync::Arc::new(self.adapters.sync_documents()),
-            files,
+            upgrader,
             self.document_permission_jwt_secret.clone(),
         ));
         self

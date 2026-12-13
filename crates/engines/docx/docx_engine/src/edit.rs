@@ -707,6 +707,8 @@ pub struct Session {
     line_hashes: LineHashes,
     keys: PageKeys,
     fingerprints: Vec<u64>,
+    /// Incremented whenever binary asset bytes are put or deleted so page fingerprints change.
+    asset_epoch: u64,
     /// The story being edited.
     active: StoryTarget,
     /// The page whose header or footer is being edited.
@@ -899,10 +901,16 @@ fn page_keys(layout: &Layout, lines: &mut LineHashes) -> PageKeys {
         .collect()
 }
 
-/// A page's fingerprint from its item keys.
-fn fingerprint(page: &Page, keys: &[(u64, f32, f32)]) -> u64 {
+/// A page's fingerprint from its item keys and asset epoch.
+fn fingerprint(page: &Page, keys: &[(u64, f32, f32)], asset_epoch: u64) -> u64 {
     let mut h = crate::hash::FxHasher::default();
-    (page.width.to_bits(), page.height.to_bits(), page.number).hash(&mut h);
+    (
+        page.width.to_bits(),
+        page.height.to_bits(),
+        page.number,
+        asset_epoch,
+    )
+        .hash(&mut h);
     for k in keys {
         k.0.hash(&mut h);
     }
@@ -1096,6 +1104,7 @@ impl Session {
             line_hashes: LineHashes::default(),
             keys: Vec::new(),
             fingerprints: Vec::new(),
+            asset_epoch: 0,
             active: StoryTarget::Body,
             story_page: 0,
             body_index: Arc::new(ViewIndex::default()),
@@ -1224,11 +1233,12 @@ impl Session {
         let keys = page_keys(&layout, &mut self.line_hashes);
         let bands = dirty_bands(&self.layout, &self.keys, &layout, &keys);
         self.bands.extend(bands);
+        let asset_epoch = self.asset_epoch;
         self.fingerprints = layout
             .pages
             .iter()
             .zip(&keys)
-            .map(|(p, k)| fingerprint(p, k))
+            .map(|(p, k)| fingerprint(p, k, asset_epoch))
             .collect();
         self.keys = keys;
         self.layout = Arc::new(layout);
@@ -1743,6 +1753,35 @@ impl Session {
         let mut s = Self::new(doc);
         s.external_undo = true;
         Ok(s)
+    }
+
+    /// Opens a session over a v3 shared document with pre-fetched binary assets
+    /// (`partPath -> bytes`); undo history stays with the caller.
+    pub fn from_collab_with_raw_assets(
+        state: &crate::collab::CollabState,
+        seed: u64,
+        raw_assets: &std::collections::BTreeMap<String, Vec<u8>>,
+    ) -> crate::Result<Self> {
+        let doc = Document::from_collab_state_with_raw_assets(state, seed, raw_assets)?;
+        let mut s = Self::new(doc);
+        s.external_undo = true;
+        Ok(s)
+    }
+
+    /// Inserts or replaces a binary asset part in the open session's package.
+    pub fn put_asset(&mut self, part_path: &str, bytes: Vec<u8>) -> crate::Result<()> {
+        self.doc.put_asset(part_path, bytes)?;
+        self.asset_epoch = self.asset_epoch.wrapping_add(1);
+        self.stale = true;
+        Ok(())
+    }
+
+    /// Removes a binary asset part from the open session's package.
+    pub fn delete_asset(&mut self, part_path: &str) -> crate::Result<()> {
+        self.doc.delete_asset(part_path)?;
+        self.asset_epoch = self.asset_epoch.wrapping_add(1);
+        self.stale = true;
+        Ok(())
     }
 
     /// The shared state of the document.

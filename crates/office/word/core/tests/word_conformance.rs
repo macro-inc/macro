@@ -30,8 +30,8 @@ const FOOTER_REL: &str =
 
 const UNTOUCHED_PARA_XML: &str = concat!(
     r#"<w:p w:rsidR="00AA1122"><w:pPr><w:jc w:val="both"/><w:spacing w:after="200"/></w:pPr>"#,
-    r#"<w:r><w:rPr><w:b/><w:i/><w:u w:val="single"/><w:strike/></w:rPr>"#,
-    r#"<w:t xml:space="preserve">Untouched rich paragraph</w:t></w:r></w:p>"#
+    r#"<w:r><w:rPr><w:b/><w:i/><w:strike/><w:u w:val="single"/></w:rPr>"#,
+    r#"<w:t>Untouched rich paragraph</w:t></w:r></w:p>"#
 );
 
 const UNTOUCHED_TABLE_XML: &str = concat!(

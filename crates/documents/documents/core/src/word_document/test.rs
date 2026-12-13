@@ -1,8 +1,7 @@
 use super::*;
 use crate::ports::editing::MockEditingWorkerService;
 use entity_access_core::models::{Entity, EntityPermission, EntityType, RequiredPermission};
-use std::collections::VecDeque;
-use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 const DOCUMENT: &str = "019fd3b9-3c6c-7c05-89c2-a27f0121813c";
 const SECRET: &str = "local-word-document-test-secret";
@@ -37,75 +36,63 @@ fn lookup(file_type: &str) -> MockWordDocumentLookup {
     lookup
 }
 
-/// The sync service: answers `exists` in turn (repeating the last answer)
-/// and records the snapshots it was asked to store.
-struct FakeSync {
-    exists: Mutex<VecDeque<bool>>,
-    accept: bool,
-    initialized: Mutex<Vec<Vec<u8>>>,
+/// Fake `office_runtime` upgrader: records calls and returns the configured outcome.
+struct FakeUpgrader {
+    calls: AtomicUsize,
+    outcome: FakeUpgradeOutcome,
 }
 
-impl FakeSync {
-    fn new(exists: &[bool], accept: bool) -> Self {
+enum FakeUpgradeOutcome {
+    Ok,
+    Rejected(&'static str),
+    Internal(&'static str),
+}
+
+impl FakeUpgrader {
+    fn ok() -> Self {
         Self {
-            exists: Mutex::new(exists.iter().copied().collect()),
-            accept,
-            initialized: Mutex::default(),
+            calls: AtomicUsize::new(0),
+            outcome: FakeUpgradeOutcome::Ok,
+        }
+    }
+
+    fn rejected(message: &'static str) -> Self {
+        Self {
+            calls: AtomicUsize::new(0),
+            outcome: FakeUpgradeOutcome::Rejected(message),
+        }
+    }
+
+    fn internal(message: &'static str) -> Self {
+        Self {
+            calls: AtomicUsize::new(0),
+            outcome: FakeUpgradeOutcome::Internal(message),
         }
     }
 }
 
-impl SyncServiceProbe for FakeSync {
-    async fn exists(&self, document_id: &str) -> anyhow::Result<bool> {
-        assert_eq!(document_id, DOCUMENT);
-        let mut answers = self.exists.lock().unwrap();
-        Ok(if answers.len() > 1 {
-            answers.pop_front().unwrap()
-        } else {
-            answers[0]
-        })
+impl WordDocumentUpgrader for FakeUpgrader {
+    fn ensure_upgraded<'a>(
+        &'a self,
+        access: &'a EntityAccessReceipt<ViewAccessLevel>,
+    ) -> std::pin::Pin<Box<dyn std::future::Future<Output = anyhow::Result<()>> + Send + 'a>> {
+        assert_eq!(access.entity().entity_id, DOCUMENT);
+        self.calls.fetch_add(1, Ordering::SeqCst);
+        let result = match self.outcome {
+            FakeUpgradeOutcome::Ok => Ok(()),
+            FakeUpgradeOutcome::Rejected(msg) => Err(WordDocumentRejected(msg.to_owned()).into()),
+            FakeUpgradeOutcome::Internal(msg) => Err(anyhow::anyhow!("{msg}")),
+        };
+        Box::pin(std::future::ready(result))
     }
 }
 
-impl SyncInitializeSnapshotPort for FakeSync {
-    async fn initialize_from_snapshot(
-        &self,
-        document_id: &str,
-        snapshot: &[u8],
-    ) -> anyhow::Result<()> {
-        assert_eq!(document_id, DOCUMENT);
-        self.initialized.lock().unwrap().push(snapshot.to_vec());
-        anyhow::ensure!(self.accept, "snapshot already exists");
-        Ok(())
-    }
-}
-
-/// The uploaded file, or `None` while it is still being extracted.
-struct FakeFiles(Option<&'static [u8]>);
-
-#[async_trait::async_trait]
-impl WordDocumentFiles for FakeFiles {
-    async fn original(&self, document_id: &str) -> anyhow::Result<Option<Vec<u8>>> {
-        assert_eq!(document_id, DOCUMENT);
-        Ok(self.0.map(<[u8]>::to_vec))
-    }
-}
-
-const NDA: &[u8] =
-    include_bytes!("../../../../../engines/docx/docx_engine/tests/fixtures/mutual-nda.docx");
-
-/// A service over a document whose live copy already exists.
+/// A service wired with a succeeding upgrader.
 fn word_service(
     lookup: Arc<MockWordDocumentLookup>,
     worker: Arc<MockEditingWorkerService>,
-) -> WordDocumentService<MockWordDocumentLookup, MockEditingWorkerService, FakeSync> {
-    WordDocumentService::new(
-        lookup,
-        worker,
-        Arc::new(FakeSync::new(&[true], true)),
-        Arc::new(NoWordDocumentFiles),
-        SECRET.into(),
-    )
+) -> WordDocumentService<MockWordDocumentLookup, MockEditingWorkerService> {
+    WordDocumentService::new(lookup, worker, Arc::new(FakeUpgrader::ok()), SECRET.into())
 }
 
 fn reading_worker(times: usize) -> MockEditingWorkerService {
@@ -118,15 +105,13 @@ fn reading_worker(times: usize) -> MockEditingWorkerService {
 }
 
 async fn read_through(
-    sync: Arc<FakeSync>,
-    files: FakeFiles,
+    upgrader: Arc<FakeUpgrader>,
     worker: MockEditingWorkerService,
 ) -> anyhow::Result<WordDocumentResponse> {
     WordDocumentService::new(
         Arc::new(lookup("docx")),
         Arc::new(worker),
-        sync,
-        Arc::new(files),
+        upgrader,
         SECRET.into(),
     )
     .read(
@@ -140,60 +125,35 @@ async fn read_through(
 }
 
 #[tokio::test]
-async fn a_document_nobody_opened_is_seeded_before_the_worker_reads_it() {
-    let sync = Arc::new(FakeSync::new(&[false], true));
-    read_through(sync.clone(), FakeFiles(Some(NDA)), reading_worker(1))
+async fn a_word_document_is_upgraded_before_the_worker_reads_it() {
+    let upgrader = Arc::new(FakeUpgrader::ok());
+    read_through(upgrader.clone(), reading_worker(1))
         .await
         .unwrap();
-    let initialized = sync.initialized.lock().unwrap();
-    assert_eq!(initialized.len(), 1);
-    let live = loro::LoroDoc::new();
-    live.import(&initialized[0]).unwrap();
-    assert_eq!(
-        live.get_map("docxMeta")
-            .get("formatVersion")
-            .unwrap()
-            .into_value()
-            .unwrap(),
-        loro::LoroValue::Double(2.0)
-    );
+    assert_eq!(upgrader.calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
-async fn an_existing_live_copy_is_never_seeded_again() {
-    let sync = Arc::new(FakeSync::new(&[true], false));
-    read_through(sync.clone(), FakeFiles(None), reading_worker(1))
-        .await
-        .unwrap();
-    assert!(sync.initialized.lock().unwrap().is_empty());
-}
-
-#[tokio::test]
-async fn losing_the_seeding_race_to_an_editor_still_reaches_the_worker() {
-    let sync = Arc::new(FakeSync::new(&[false, true], false));
-    read_through(sync.clone(), FakeFiles(Some(NDA)), reading_worker(1))
-        .await
-        .unwrap();
-    assert_eq!(sync.initialized.lock().unwrap().len(), 1);
-}
-
-#[tokio::test]
-async fn a_failed_seed_never_reaches_the_worker() {
-    let sync = Arc::new(FakeSync::new(&[false], false));
-    let error = read_through(sync, FakeFiles(Some(NDA)), reading_worker(0))
+async fn a_failed_upgrade_never_reaches_the_worker() {
+    let upgrader = Arc::new(FakeUpgrader::internal("sync service unavailable"));
+    let error = read_through(upgrader.clone(), reading_worker(0))
         .await
         .unwrap_err();
-    assert_eq!(error.to_string(), "snapshot already exists");
+    assert_eq!(error.to_string(), "sync service unavailable");
+    assert_eq!(upgrader.calls.load(Ordering::SeqCst), 1);
 }
 
 #[tokio::test]
 async fn an_upload_still_being_extracted_asks_to_retry() {
-    let sync = Arc::new(FakeSync::new(&[false], true));
-    let error = read_through(sync.clone(), FakeFiles(None), reading_worker(0))
+    let upgrader = Arc::new(FakeUpgrader::rejected(
+        "this Word document is still being processed — try again in a moment",
+    ));
+    let error = read_through(upgrader.clone(), reading_worker(0))
         .await
         .unwrap_err();
+    assert!(error.downcast_ref::<WordDocumentRejected>().is_some());
     assert!(error.to_string().contains("still being processed"));
-    assert!(sync.initialized.lock().unwrap().is_empty());
+    assert_eq!(upgrader.calls.load(Ordering::SeqCst), 1);
 }
 
 fn response(content: &str) -> WordDocumentResponse {
@@ -477,47 +437,4 @@ fn operations_reject_unknown_types_and_fields() {
         }))
         .is_err()
     );
-}
-
-use crate::docx_live::{room_docx, room_text};
-
-/// A room the web editor wrote: the NDA seeded, then a second peer typed
-/// into its first paragraph and added one after it
-/// (`crates/engines/docx/docx_engine/scripts/loro_fixtures.ts`).
-const EDITED_ROOM: &[u8] =
-    include_bytes!("../../../../../engines/docx/docx_engine/tests/fixtures/loro/nda.loro");
-
-#[test]
-fn the_room_saves_to_a_docx_with_the_edits_made_in_macro() {
-    let saved = room_docx(EDITED_ROOM).unwrap().unwrap();
-
-    let text = docx_engine::Document::open(saved.docx)
-        .unwrap()
-        .collab_state()
-        .unwrap()
-        .paragraph_texts()
-        .join("\n\n");
-    assert!(text.contains("Edited in Macro: "), "{text}");
-    assert!(text.contains("A paragraph added in Macro."), "{text}");
-}
-
-#[test]
-fn the_room_text_is_its_paragraphs_in_order() {
-    let text = room_text(EDITED_ROOM).unwrap().unwrap();
-    let paragraphs: Vec<&str> = text.split("\n\n").collect();
-
-    let edited = paragraphs
-        .iter()
-        .position(|paragraph| paragraph.starts_with("Edited in Macro: "))
-        .unwrap();
-    assert_eq!(paragraphs[edited + 1], "A paragraph added in Macro.");
-}
-
-#[test]
-fn an_unseeded_room_has_no_live_document() {
-    let empty = loro::LoroDoc::new()
-        .export(loro::ExportMode::Snapshot)
-        .unwrap();
-    assert_eq!(room_docx(&empty).unwrap(), None);
-    assert_eq!(room_text(&empty).unwrap(), None);
 }

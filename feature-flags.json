@@ -16,7 +16,6 @@
   "disable-memory-refresh": {"description": "Kill switch: while on, scheduled memory generation claims nobody.", "local": false},
   "disable-old-home": {"description": "Hides the old Home view and its sidebar item so only New Home shows (with enable-new-home).", "local": false},
   "disable-soup-sync-stream": {"description": "The PostHog flag that turns the streamed sync off.", "local": false},
-  "docx-live-export": {"description": "Word documents' live export, per document owner: off, server readers of a Word document read the upload, as before.", "local": false},
   "enable-activity-feed": {"description": "The Activity view: the user's own activity feed from the GraphQL activity log, replacing the retired soup/notification-derived timeline.", "local": true, "dev": true},
   "enable-agent-dashboards": {"description": "Agent dashboards: dashboard items, grid/tabs layouts and data panes in dynamic views.", "local": true},
   "enable-agent-navigation": {"description": "Agent navigation: the agent opens and moves between views in the user's client.", "local": true},

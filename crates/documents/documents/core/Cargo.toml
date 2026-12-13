@@ -5,19 +5,16 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["docx_live", "schema", "dep:ai_billing_core", "dep:illustrator_engine", "dep:ai_usage_core", "dep:docx_engine", "dep:fig_engine", "dep:async-trait", "dep:loro", "dep:messages_core", "dep:pptx_engine", "dep:psd_engine", "dep:schemars", "dep:sha2", "document_create_adapters", "messages_core/json-schema"]
+ai_tools = ["schema", "dep:ai_billing_core", "dep:illustrator_engine", "dep:ai_usage_core", "dep:fig_engine", "dep:async-trait", "dep:messages_core", "dep:pptx_engine", "dep:psd_engine", "dep:schemars", "dep:sha2", "document_create_adapters", "messages_core/json-schema"]
 default = ["ai_tools", "schema", "document_create_adapters", "service"]
 document_create = ["dep:sha2"]
-# Reading a Word document's collaborative room: its live .docx and text.
-docx_live = ["dep:docx_engine", "dep:loro"]
 document_create_adapters = ["document_create"]
 schema = ["macro_user_id/schema", "pptx_engine?/openapi"]
 # The in-memory rendered-image store, for documents_inbound's route tests.
 test-utils = []
-service = ["docx_live", "dep:entity_access_management_core", "dep:foreign_entity_core", "dep:github_pull_requests_core"]
+service = ["dep:entity_access_management_core", "dep:foreign_entity_core", "dep:github_pull_requests_core"]
 
 [dependencies]
-feature_flags_core = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 activity_core = { workspace = true, default-features = false }
 agent_attribution = { workspace = true }
@@ -31,7 +28,6 @@ chrono = { workspace = true }
 cloudfront_sign = { workspace = true }
 connection_core = { workspace = true, default-features = false  }
 document_sub_type = { workspace = true, default-features = true }
-docx_engine = { workspace = true, optional = true, features = ["loro"] }
 entity_access_core = { workspace = true, default-features = false }
 entity_access_management_core = { workspace = true, default-features = false,  optional = true }
 entity_kind = { workspace = true }
@@ -42,7 +38,6 @@ futures = { workspace = true }
 github_pull_requests_core = { workspace = true, default-features = false, optional = true }
 illustrator_engine = { workspace = true, optional = true }
 jsonwebtoken = {workspace = true}
-loro = { workspace = true, optional = true }
 macro_event_broker_core = { workspace = true, default-features = false }
 macro_event_topics = { workspace = true }
 macro_sync_service_jwt = { workspace = true }

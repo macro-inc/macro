@@ -1015,7 +1015,10 @@ async fn full_office_runtime_lifecycle_over_real_postgres_fake_sync_and_fake_s3(
     let office_runtime = Arc::new(OfficeDocumentRuntime::with_executor(
         DocumentsCoreOfficeRepo::new(pg_doc_repo.clone()),
         S3LegacyOfficeArchive::new(pool.clone(), s3_client.clone(), TEST_BUCKET),
-        SyncServiceOfficeRoom::new(sync_client.clone()),
+        SyncServiceOfficeRoom::with_migration_jwt_secret(
+            sync_client.clone(),
+            JWT_SECRET.to_owned(),
+        ),
         OfficeAssetOrchestrator::new(DocumentS3AssetBlobStore::new(
             s3_client.clone(),
             TEST_BUCKET,

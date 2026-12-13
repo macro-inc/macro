@@ -48,9 +48,11 @@ export const WORD_CONTAINERS = {
   meta: 'docxMeta',
   parts: 'wordParts',
   blocks: 'wordBlocks',
+  assets: 'opcAssets',
 } as const;
 
-export const WORD_FORMAT_VERSION = 2;
+export const WORD_FORMAT_VERSION = 3;
+const MIN_WORD_FORMAT_VERSION = 2;
 
 /** Stands in for objects (pictures, fields, note references) in the text. */
 const OBJECT = '￼';
@@ -294,11 +296,13 @@ function newBlockId(): string {
   return `g${n.toString(36)}`;
 }
 
-/** Whether the document is in the engine's shared format. */
+/** Whether the document is in the engine's shared format (v3 canonical or v2 transitional). */
 export function isWordFormat(doc: LoroDoc): boolean {
+  const version = doc.getMap(WORD_CONTAINERS.meta).get('formatVersion');
   return (
-    doc.getMap(WORD_CONTAINERS.meta).get('formatVersion') ===
-    WORD_FORMAT_VERSION
+    typeof version === 'number' &&
+    version >= MIN_WORD_FORMAT_VERSION &&
+    version <= WORD_FORMAT_VERSION
   );
 }
 

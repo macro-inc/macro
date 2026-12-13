@@ -1363,13 +1363,7 @@ fn test_state(
                     "http://localhost/unused-editing-worker".to_string(),
                 ),
             ),
-            Arc::new(documents_outbound::clients::SyncServiceDocuments::new(
-                Arc::new(SyncServiceClient::new(
-                    "unused-internal-key".to_string(),
-                    "http://localhost/sync".to_string(),
-                )),
-            )),
-            Arc::new(documents_core::word_document::NoWordDocumentFiles),
+            Arc::new(documents_core::word_document::NoWordDocumentUpgrader),
             "unused-jwt-secret".to_string(),
         )),
         #[cfg(feature = "ai_tools")]

@@ -12,6 +12,7 @@ use crate::model::content::DeltaOp;
 use ::loro::{
     ExpandType, LoroDoc, LoroMap, LoroText, LoroValue, StyleConfig, TextDelta, ValueOrContainer,
 };
+use opc_core::{AssetDescriptor, PartPath};
 use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// Containers of the first format.
@@ -27,6 +28,11 @@ fn collab_error(error: impl std::fmt::Display) -> Error {
 
 /// Writes a document's whole state, as a seed, in one commit.
 pub fn write_state(doc: &LoroDoc, state: &CollabState) -> Result<()> {
+    write_state_with_assets(doc, state)
+}
+
+/// Writes a document's whole v3 state (including `opcAssets` descriptors) in one commit.
+pub fn write_state_with_assets(doc: &LoroDoc, state: &CollabState) -> Result<()> {
     // A mark never grows over text typed next to it: the engine states the
     // full formatting of every insertion.
     doc.config_default_text_style(Some(StyleConfig {
@@ -42,6 +48,14 @@ pub fn write_state(doc: &LoroDoc, state: &CollabState) -> Result<()> {
             map.insert(key, value.as_str()).map_err(collab_error)?;
         }
     }
+    let assets_map = doc.get_map(container::OPC_ASSETS);
+    for (part_path, descriptor) in &state.assets {
+        let canonical = PartPath::parse(part_path).map_err(collab_error)?;
+        let json = serde_json::to_string(descriptor).map_err(collab_error)?;
+        assets_map
+            .insert(canonical.as_str(), json.as_str())
+            .map_err(collab_error)?;
+    }
     let blocks = doc.get_map(container::BLOCKS);
     for record in &state.blocks {
         write_block(&blocks, record).map_err(collab_error)?;
@@ -52,6 +66,31 @@ pub fn write_state(doc: &LoroDoc, state: &CollabState) -> Result<()> {
         .map_err(collab_error)?;
     doc.commit();
     Ok(())
+}
+
+/// Removes all entries from the legacy v1 containers (`docxBlocks`, `docxOrder`, `docxParts`).
+pub fn clear_v1_containers(doc: &LoroDoc) -> Result<()> {
+    for name in [legacy::BLOCKS, legacy::ORDER, legacy::PARTS] {
+        let map = doc.get_map(name);
+        let keys: Vec<String> = map.keys().map(|k| k.to_string()).collect();
+        for key in keys {
+            map.delete(&key).map_err(collab_error)?;
+        }
+    }
+    Ok(())
+}
+
+/// Returns `true` when `wordParts` still holds any legacy inline `b64:` binary entries.
+pub fn has_legacy_b64_parts(doc: &LoroDoc) -> bool {
+    let mut found = false;
+    doc.get_map(container::PARTS).for_each(|_, value| {
+        if let ValueOrContainer::Value(LoroValue::String(text)) = value
+            && text.starts_with("b64:")
+        {
+            found = true;
+        }
+    });
+    found
 }
 
 fn write_block(blocks: &LoroMap, record: &BlockRecord) -> ::loro::LoroResult<()> {
@@ -210,6 +249,10 @@ fn read_block(id: &str, value: ValueOrContainer) -> Option<BlockRecord> {
 /// The whole shared state in the current format. Blocks come parents
 /// first, so a table's rows find it.
 pub fn read_state(doc: &LoroDoc) -> CollabState {
+    read_state_with_assets(doc).unwrap_or_else(|_| read_state_without_assets(doc))
+}
+
+fn read_state_without_assets(doc: &LoroDoc) -> CollabState {
     let mut blocks = Vec::new();
     doc.get_map(container::BLOCKS).for_each(|id, value| {
         if let Some(record) = read_block(id, value) {
@@ -240,7 +283,42 @@ pub fn read_state(doc: &LoroDoc) -> CollabState {
         types: string_entries(&doc.get_map(container::TYPES)),
         rels: string_entries(&doc.get_map(container::RELS)),
         blocks,
+        assets: BTreeMap::new(),
     }
+}
+
+/// Reads the full v3 shared state including validated `opcAssets` descriptors (failing closed on
+/// corrupt `opcAssets` keys or descriptor JSON).
+pub fn read_state_with_assets(doc: &LoroDoc) -> Result<CollabState> {
+    let mut state = read_state_without_assets(doc);
+    let assets_map = doc.get_map(container::OPC_ASSETS);
+    let mut keys: Vec<String> = assets_map.keys().map(|k| k.to_string()).collect();
+    keys.sort();
+    for key in keys {
+        let path = PartPath::parse(&key).map_err(|err| {
+            Error::Collab(format!(
+                "invalid OPC part path `{key}` in `{}`: {err}",
+                container::OPC_ASSETS
+            ))
+        })?;
+        let raw_json = match assets_map.get(&key) {
+            Some(ValueOrContainer::Value(LoroValue::String(text))) => text.to_string(),
+            _ => {
+                return Err(Error::Collab(format!(
+                    "expected JSON descriptor string for `{key}` in `{}`",
+                    container::OPC_ASSETS
+                )));
+            }
+        };
+        let descriptor: AssetDescriptor = serde_json::from_str(&raw_json).map_err(|err| {
+            Error::Collab(format!(
+                "invalid asset descriptor JSON for `{key}` in `{}`: {err}",
+                container::OPC_ASSETS
+            ))
+        })?;
+        state.assets.insert(path.as_str().to_owned(), descriptor);
+    }
+    Ok(state)
 }
 
 /// The first format's state, blocks in their shared order.
@@ -265,12 +343,12 @@ pub fn shared_state(doc: &LoroDoc) -> Result<Option<CollabState>> {
     let Some(version) = format_version(doc) else {
         return Ok(None);
     };
-    if version < f64::from(FORMAT_VERSION) {
+    if version < 2.0 {
         return Document::from_v1(&read_v1_state(doc))?
             .collab_state()
             .map(Some);
     }
-    Ok(Some(read_state(doc)))
+    read_state_with_assets(doc).map(Some)
 }
 
 #[cfg(test)]

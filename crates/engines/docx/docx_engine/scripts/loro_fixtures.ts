@@ -24,12 +24,41 @@ import { join, resolve } from 'node:path';
 import { LoroDoc, LoroMap, LoroText } from 'loro-crdt';
 import {
   DOCX_LORO_CONTAINERS,
-  LEGACY_CONTAINERS,
   readCollabState,
-  readV1State,
   sharedParagraphTexts,
   writeCollabState,
 } from '../../../../../apps/web/src/features/block-write/core/docx-loro';
+
+const LEGACY_CONTAINERS = {
+  blocks: 'docxBlocks',
+  order: 'docxOrder',
+  parts: 'docxParts',
+} as const;
+
+function stringEntries(map: LoroMap): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const key of map.keys()) {
+    const value = map.get(key);
+    if (typeof value === 'string') out[key] = value;
+  }
+  return out;
+}
+
+function readV1State(doc: LoroDoc) {
+  const blocks = stringEntries(doc.getMap(LEGACY_CONTAINERS.blocks));
+  const keys = stringEntries(doc.getMap(LEGACY_CONTAINERS.order));
+  const order = Object.entries(keys)
+    .filter(([id]) => id in blocks)
+    .sort(([ia, ka], [ib, kb]) =>
+      ka < kb ? -1 : ka > kb ? 1 : ia < ib ? -1 : ia > ib ? 1 : 0
+    )
+    .map(([id]) => id);
+  return {
+    order,
+    blocks,
+    parts: stringEntries(doc.getMap(LEGACY_CONTAINERS.parts)),
+  };
+}
 
 const wasmDir = process.argv[2];
 if (!wasmDir) throw new Error('usage: loro_fixtures.ts <wasm package dir>');

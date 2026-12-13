@@ -6,6 +6,8 @@ use axum::response::{IntoResponse, Response};
 use model_error_response::ErrorResponse;
 use office_assets_core::OfficeAssetError;
 use office_runtime_core::OfficeRuntimeError;
+use opc_core::OpcError;
+use word_core::WordError;
 
 /// Thin transport wrapper turning [`OfficeRuntimeError`] into a consistent HTTP response.
 #[derive(Debug)]
@@ -39,7 +41,14 @@ impl IntoResponse for OfficeRuntimeRejection {
                 }),
             )
                 .into_response(),
-            OfficeRuntimeError::UnsupportedFileType => (
+            OfficeRuntimeError::UnsupportedFileType
+            | OfficeRuntimeError::Word(
+                WordError::NotWordDocument { .. }
+                | WordError::Opc(OpcError::Zip(_) | OpcError::MissingPart(_)),
+            )
+            | OfficeRuntimeError::Asset(OfficeAssetError::Opc(
+                OpcError::Zip(_) | OpcError::MissingPart(_),
+            )) => (
                 StatusCode::BAD_REQUEST,
                 Json(ErrorResponse {
                     message: "unsupported office file type".into(),

@@ -1,33 +1,31 @@
-//! Pure, zero-I/O `.docx` → [`loro::LoroDoc`] and Markdown → [`loro::LoroDoc`] import pipelines.
+//! Pure, zero-I/O `.docx` → [`loro::LoroDoc`] and Markdown → [`loro::LoroDoc`] import pipelines
+//! delegating canonical `.docx` decomposition to [`docx_engine::collab`] v3 + `opcAssets`.
 
-use loro::{LoroDoc, LoroMap, LoroText};
+use std::collections::BTreeMap;
+
+use docx_engine::Document;
+use docx_engine::collab::KEY_SEPARATOR;
+use docx_engine::collab::loro::write_state_with_assets;
+use docx_engine::model::block::IdGen;
+use loro::{LoroDoc, LoroMap};
 use opc_core::{
-    AssetStore, ContentType, OpcError, OpcPackage, PartPath, RawGuard, RelSource, RelType,
-    Relationships, XmlFragment, extract_binary_part,
+    AssetDescriptor, AssetError, AssetStore, ContentType, OpcPackage, PartPath, RelSource, RelType,
+    Relationships, XmlFragment,
 };
 
 use crate::error::WordError;
 use crate::lexical::{LexicalBlock, LexicalDocument, LexicalTextRun};
 use crate::schema::{
-    BLOCK_ORDER_CONTAINER, BLOCKS_CONTAINER, BlockSnapshot, FIELD_BLOCK_ID, FIELD_BODY_PREFIX,
-    FIELD_BODY_SUFFIX, FIELD_CANONICAL_HASH, FIELD_CODE_LANGUAGE, FIELD_CONTENT_TYPE,
-    FIELD_DOCUMENT_CANONICAL_HASH, FIELD_DOCUMENT_CONTENT_TYPE, FIELD_DOCUMENT_RAW, FIELD_ENTRIES,
-    FIELD_HEADING_LEVEL, FIELD_IMAGE_ALT, FIELD_IMAGE_PART_PATH, FIELD_KIND, FIELD_LEADING_TRIVIA,
-    FIELD_LIST_INDENT, FIELD_LIST_MARKER, FIELD_LIST_ORDERED, FIELD_MAIN_PART, FIELD_OPAQUE_TAG,
-    FIELD_P_PR_TEMPLATE, FIELD_R_PR_TEMPLATE, FIELD_RAW, FIELD_RAW_XML, FIELD_REL_PREFIX,
-    FIELD_SCHEMA_VERSION, FIELD_STRICT_OOXML, FIELD_TABLE_ROWS, FIELD_TEXT, FIELD_WML_PREFIX,
-    KIND_CODE_BLOCK, KIND_HEADING, KIND_HORIZONTAL_RULE, KIND_LIST_ITEM, KIND_PARAGRAPH,
-    KIND_QUOTE, KIND_RAW_OPAQUE, KIND_TABLE, META_CONTAINER, OPC_ASSETS_CONTAINER,
-    OPC_PARTS_CONTAINER, OPC_RELS_CONTAINER, OPC_TYPES_CONTAINER, SCHEMA_VERSION,
-    canonical_document_bytes, canonical_rels_bytes, configure_text_styles, loro_err,
-    write_runs_to_loro_text,
+    FIELD_HASH, FIELD_RAW, GUARD_KEY_MAIN, GUARD_KEY_TYPES, GUARD_PREFIX_PART, GUARD_PREFIX_RELS,
+    GUARDS_CONTAINER, document_canonical_hash, loro_err, map_docx_error, part_canonical_hash,
+    rels_canonical_hash, types_canonical_hash,
 };
 use crate::types::{
-    BlockId, DOCUMENT_CONTENT_TYPE, NUMBERING_CONTENT_TYPE, NUMBERING_REL_TYPE,
-    NUMBERING_REL_TYPE_STRICT, STYLES_CONTENT_TYPE, STYLES_REL_TYPE, STYLES_REL_TYPE_STRICT,
-    is_word_content_type,
+    DOCUMENT_CONTENT_TYPE, HYPERLINK_REL_TYPE, NUMBERING_CONTENT_TYPE, NUMBERING_REL_TYPE,
+    STYLES_CONTENT_TYPE, STYLES_REL_TYPE, TextFormatMask, is_word_content_type,
 };
-use crate::xml_ops::{NumberingIndex, ParsedBodyBlock, StylesIndex, parse_document_body};
+
+const GUARD_PREFIX_CODE_LANG: &str = "codeLang|";
 
 const MARKDOWN_DOCUMENT_PREFIX: &str = concat!(
     r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"#,
@@ -88,8 +86,8 @@ const MARKDOWN_NUMBERING_XML: &str = concat!(
     r#"</w:numbering>"#
 );
 
-/// Imports a `.docx` OPC archive into a new [`LoroDoc`], offloading all binary media,
-/// embedded fonts, and non-UTF-8 parts through `assets`.
+/// Imports a `.docx` OPC archive into a canonical v3 [`LoroDoc`], offloading all binary media,
+/// embedded fonts, OLE objects, and non-UTF-8 parts through `assets` into `opcAssets`.
 pub fn import_docx(
     package_bytes: &[u8],
     assets: &mut dyn AssetStore,
@@ -103,167 +101,95 @@ pub fn import_docx(
             content_type: main_ct.map(|ct| ct.as_str().to_owned()),
         });
     }
-    let main_ct = main_ct.expect("checked WordprocessingML content type above");
+
+    let docx = Document::open_with_ids(package_bytes.to_vec(), IdGen::prefixed("b"))
+        .map_err(map_docx_error)?;
+    let state = docx
+        .collab_state_with_assets(assets)
+        .map_err(map_docx_error)?;
 
     let doc = LoroDoc::new();
-    configure_text_styles(&doc);
+    write_state_with_assets(&doc, &state).map_err(map_docx_error)?;
 
-    // 1. Store [Content_Types].xml raw UTF-8 string for lossless passthrough.
+    // Record lossless RawGuards for unmodified XML parts so no-op round-trips and untouched parts
+    // during surgical edits emit byte-for-byte identical OPC parts.
+    let guards = doc.get_map(GUARDS_CONTAINER);
+
     let ct_bytes = package.read_part(&PartPath::content_types())?.into_owned();
-    let ct_fragment = XmlFragment::from_utf8(ct_bytes)?;
-    let types_map = doc.get_map(OPC_TYPES_CONTAINER);
-    types_map
-        .insert(FIELD_RAW, ct_fragment.as_str())
-        .map_err(loro_err)?;
-
-    // 2. Parse optional styles.xml and numbering.xml referenced from document.xml.rels.
-    let doc_rels = package.rels_for(&RelSource::Part(main_part.clone())).ok();
-    let styles_index = load_styles_index(&package, doc_rels.as_ref())?;
-    let numbering_index = load_numbering_index(&package, doc_rels.as_ref())?;
-
-    // 3. Parse document.xml body into shell + per-block snapshots with RawGuards.
-    let doc_bytes = package.read_part(&main_part)?.into_owned();
-    let doc_fragment = XmlFragment::from_utf8(doc_bytes)?;
-    let parsed_body = parse_document_body(
-        doc_fragment.as_str(),
-        main_part.as_str(),
-        doc_rels.as_ref(),
-        styles_index.as_ref(),
-        numbering_index.as_ref(),
-    )?;
-
-    let block_order = doc.get_movable_list(BLOCK_ORDER_CONTAINER);
-    let blocks_map = doc.get_map(BLOCKS_CONTAINER);
-    let mut snapshots = Vec::with_capacity(parsed_body.blocks.len());
-
-    for block in &parsed_body.blocks {
-        let snapshot = write_parsed_block(&blocks_map, block)?;
-        block_order
-            .push(block.block_id.as_str())
-            .map_err(loro_err)?;
-        snapshots.push(snapshot);
+    if let Ok(ct_xml) = XmlFragment::from_utf8(ct_bytes) {
+        insert_guard(
+            &guards,
+            GUARD_KEY_TYPES,
+            ct_xml.as_str(),
+            types_canonical_hash(&state.types).as_str(),
+        )?;
     }
 
-    let doc_guard = RawGuard::new(doc_fragment, &canonical_document_bytes(&snapshots));
-    let meta_map = doc.get_map(META_CONTAINER);
-    meta_map
-        .insert(FIELD_SCHEMA_VERSION, SCHEMA_VERSION)
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_MAIN_PART, main_part.as_str())
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_DOCUMENT_CONTENT_TYPE, main_ct.as_str())
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_DOCUMENT_RAW, doc_guard.raw().as_str())
-        .map_err(loro_err)?;
-    meta_map
-        .insert(
-            FIELD_DOCUMENT_CANONICAL_HASH,
-            doc_guard.canonical_hash().as_str(),
-        )
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_BODY_PREFIX, parsed_body.body_prefix.as_str())
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_BODY_SUFFIX, parsed_body.body_suffix.as_str())
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_WML_PREFIX, parsed_body.wml_prefix.as_str())
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_REL_PREFIX, parsed_body.rel_prefix.as_str())
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_STRICT_OOXML, parsed_body.strict_ooxml)
-        .map_err(loro_err)?;
+    let doc_bytes = package.read_part(&main_part)?.into_owned();
+    if let Ok(doc_xml) = XmlFragment::from_utf8(doc_bytes) {
+        let shell = state
+            .parts
+            .get(main_part.as_str())
+            .map(String::as_str)
+            .unwrap_or_default();
+        insert_guard(
+            &guards,
+            GUARD_KEY_MAIN,
+            doc_xml.as_str(),
+            document_canonical_hash(shell, &state.blocks).as_str(),
+        )?;
+    }
 
-    // 4. Import remaining parts: .rels -> opcRels, non-media UTF-8 XML -> opcParts, binaries -> AssetStore.
-    let parts_map = doc.get_map(OPC_PARTS_CONTAINER);
-    let rels_map = doc.get_map(OPC_RELS_CONTAINER);
-    let assets_map = doc.get_map(OPC_ASSETS_CONTAINER);
-    let main_key = main_part.opc_key();
+    let mut split_parts = std::collections::BTreeSet::new();
+    for key in state.parts.keys() {
+        if let Some((part, _)) = key.rsplit_once(KEY_SEPARATOR) {
+            split_parts.insert(part.to_owned());
+        }
+    }
 
     for path in package.part_paths() {
-        let key = path.opc_key();
-        if path.is_content_types() || key == main_key {
-            continue;
-        }
-
         if path.is_rels_part() {
             let raw_bytes = package.read_part(path)?.into_owned();
-            if let Some(source) = path.rels_source()
-                && let Ok(fragment) = XmlFragment::from_utf8(raw_bytes.clone())
-            {
-                let parsed_rels = Relationships::parse(source, &raw_bytes)?;
-                let rel_vec: Vec<opc_core::Relationship> = parsed_rels.iter().cloned().collect();
-                let rels_guard = RawGuard::new(fragment, &canonical_rels_bytes(&rel_vec));
-
-                let entry = rels_map
-                    .insert_container(path.as_str(), LoroMap::new())
-                    .map_err(loro_err)?;
-                entry
-                    .insert(FIELD_RAW, rels_guard.raw().as_str())
-                    .map_err(loro_err)?;
-                entry
-                    .insert(FIELD_CANONICAL_HASH, rels_guard.canonical_hash().as_str())
-                    .map_err(loro_err)?;
-                let entries_map = entry
-                    .insert_container(FIELD_ENTRIES, LoroMap::new())
-                    .map_err(loro_err)?;
-                for rel in &rel_vec {
-                    let json = serde_json::to_string(rel)
-                        .map_err(|err| WordError::CorruptState(err.to_string()))?;
-                    entries_map
-                        .insert(rel.id.as_str(), json.as_str())
-                        .map_err(loro_err)?;
-                }
-                continue;
+            if let Ok(xml) = XmlFragment::from_utf8(raw_bytes) {
+                let guard_key = format!("{GUARD_PREFIX_RELS}{}", path.as_str());
+                insert_guard(
+                    &guards,
+                    &guard_key,
+                    xml.as_str(),
+                    rels_canonical_hash(&state.rels, path.as_str()).as_str(),
+                )?;
             }
-        }
-
-        let ct = package
-            .content_type_of(path)
-            .ok_or_else(|| OpcError::MissingContentType(path.clone()))?;
-
-        if is_inline_xml_part(path, ct) {
+        } else if split_parts.contains(path.as_str()) {
             let raw_bytes = package.read_part(path)?.into_owned();
-            if let Ok(fragment) = XmlFragment::from_utf8(raw_bytes) {
-                let entry = parts_map
-                    .insert_container(path.as_str(), LoroMap::new())
-                    .map_err(loro_err)?;
-                entry
-                    .insert(FIELD_RAW, fragment.as_str())
-                    .map_err(loro_err)?;
-                entry
-                    .insert(FIELD_CONTENT_TYPE, ct.as_str())
-                    .map_err(loro_err)?;
-                continue;
+            if let Ok(xml) = XmlFragment::from_utf8(raw_bytes) {
+                let guard_key = format!("{GUARD_PREFIX_PART}{}", path.as_str());
+                insert_guard(
+                    &guards,
+                    &guard_key,
+                    xml.as_str(),
+                    part_canonical_hash(&state.parts, path.as_str()).as_str(),
+                )?;
             }
         }
-
-        // Binary media, embedded fonts, OLE embeddings, or non-UTF-8 parts: offload to AssetStore.
-        let desc = extract_binary_part(&package, path, assets)?;
-        let desc_json =
-            serde_json::to_string(&desc).map_err(|err| WordError::CorruptState(err.to_string()))?;
-        assets_map
-            .insert(path.as_str(), desc_json.as_str())
-            .map_err(loro_err)?;
     }
 
     doc.commit();
     Ok(doc)
 }
 
-/// Creates a valid `.docx`-exportable [`LoroDoc`] directly from CommonMark / GFM Markdown
-/// through the unified [`LexicalDocument`] model.
+fn insert_guard(guards: &LoroMap, key: &str, raw: &str, hash: &str) -> Result<(), WordError> {
+    let entry = guards
+        .insert_container(key, LoroMap::new())
+        .map_err(loro_err)?;
+    entry.insert(FIELD_RAW, raw).map_err(loro_err)?;
+    entry.insert(FIELD_HASH, hash).map_err(loro_err)?;
+    Ok(())
+}
+
+/// Creates a valid `.docx`-exportable canonical v3 [`LoroDoc`] directly from CommonMark / GFM
+/// Markdown through the unified [`LexicalDocument`] model.
 pub fn import_markdown(md: &str) -> Result<LoroDoc, WordError> {
     let lexical = LexicalDocument::from_markdown(md);
-    let doc = LoroDoc::new();
-    configure_text_styles(&doc);
-
     let main_part = PartPath::parse("/word/document.xml")?;
     let styles_part = PartPath::parse("/word/styles.xml")?;
     let numbering_part = PartPath::parse("/word/numbering.xml")?;
@@ -271,374 +197,267 @@ pub fn import_markdown(md: &str) -> Result<LoroDoc, WordError> {
     let styles_ct = ContentType::parse(STYLES_CONTENT_TYPE)?;
     let numbering_ct = ContentType::parse(NUMBERING_CONTENT_TYPE)?;
 
-    // Build minimal valid [Content_Types].xml, /_rels/.rels, and /word/_rels/document.xml.rels.
-    let mut scaffold = OpcPackage::new();
-    scaffold.write_part(
-        main_part.clone(),
-        format!("{MARKDOWN_DOCUMENT_PREFIX}{MARKDOWN_DOCUMENT_SUFFIX}").into_bytes(),
-        Some(main_ct.clone()),
-    )?;
-    scaffold.write_part(
-        styles_part.clone(),
-        MARKDOWN_STYLES_XML.as_bytes().to_vec(),
-        Some(styles_ct.clone()),
-    )?;
-    scaffold.write_part(
-        numbering_part.clone(),
-        MARKDOWN_NUMBERING_XML.as_bytes().to_vec(),
-        Some(numbering_ct.clone()),
-    )?;
-
+    let mut pkg = OpcPackage::new();
     let mut pkg_rels = Relationships::empty(RelSource::Package);
     pkg_rels.add_internal(RelType::office_document(), &main_part, None);
-    scaffold.set_rels(&pkg_rels);
+    pkg.set_rels(&pkg_rels);
 
     let mut doc_rels = Relationships::empty(RelSource::Part(main_part.clone()));
     doc_rels.add_internal(RelType::parse(STYLES_REL_TYPE)?, &styles_part, None);
     doc_rels.add_internal(RelType::parse(NUMBERING_REL_TYPE)?, &numbering_part, None);
-    scaffold.set_rels(&doc_rels);
 
-    let ct_fragment = XmlFragment::from_utf8(scaffold.content_types().to_bytes())?;
-    let types_map = doc.get_map(OPC_TYPES_CONTAINER);
-    types_map
-        .insert(FIELD_RAW, ct_fragment.as_str())
-        .map_err(loro_err)?;
-
-    let meta_map = doc.get_map(META_CONTAINER);
-    meta_map
-        .insert(FIELD_SCHEMA_VERSION, SCHEMA_VERSION)
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_MAIN_PART, main_part.as_str())
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_DOCUMENT_CONTENT_TYPE, main_ct.as_str())
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_BODY_PREFIX, MARKDOWN_DOCUMENT_PREFIX)
-        .map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_BODY_SUFFIX, MARKDOWN_DOCUMENT_SUFFIX)
-        .map_err(loro_err)?;
-    meta_map.insert(FIELD_WML_PREFIX, "w").map_err(loro_err)?;
-    meta_map.insert(FIELD_REL_PREFIX, "r").map_err(loro_err)?;
-    meta_map
-        .insert(FIELD_STRICT_OOXML, false)
-        .map_err(loro_err)?;
-
-    let parts_map = doc.get_map(OPC_PARTS_CONTAINER);
-    for (part_path, xml, ct) in [
-        (&styles_part, MARKDOWN_STYLES_XML, &styles_ct),
-        (&numbering_part, MARKDOWN_NUMBERING_XML, &numbering_ct),
-    ] {
-        let entry = parts_map
-            .insert_container(part_path.as_str(), LoroMap::new())
-            .map_err(loro_err)?;
-        entry.insert(FIELD_RAW, xml).map_err(loro_err)?;
-        entry
-            .insert(FIELD_CONTENT_TYPE, ct.as_str())
-            .map_err(loro_err)?;
-    }
-
-    let rels_map = doc.get_map(OPC_RELS_CONTAINER);
-    for rels in [&pkg_rels, &doc_rels] {
-        let rels_path = rels.source().rels_part_path();
-        let rel_vec: Vec<opc_core::Relationship> = rels.iter().cloned().collect();
-        let entry = rels_map
-            .insert_container(rels_path.as_str(), LoroMap::new())
-            .map_err(loro_err)?;
-        let entries_map = entry
-            .insert_container(FIELD_ENTRIES, LoroMap::new())
-            .map_err(loro_err)?;
-        for rel in &rel_vec {
-            let json = serde_json::to_string(rel)
-                .map_err(|err| WordError::CorruptState(err.to_string()))?;
-            entries_map
-                .insert(rel.id.as_str(), json.as_str())
-                .map_err(loro_err)?;
-        }
-    }
-
-    let block_order = doc.get_movable_list(BLOCK_ORDER_CONTAINER);
-    let blocks_map = doc.get_map(BLOCKS_CONTAINER);
-
+    let mut hyperlink_ids: BTreeMap<String, String> = BTreeMap::new();
+    let mut code_langs: Vec<(usize, String)> = Vec::new();
+    let mut body_xml = String::new();
     for (idx, block) in lexical.blocks.iter().enumerate() {
-        let block_id = BlockId::parse(&format!("b{}", idx + 1))?;
-        write_lexical_block(&blocks_map, &block_id, block)?;
-        block_order.push(block_id.as_str()).map_err(loro_err)?;
+        if let LexicalBlock::CodeBlock {
+            language: Some(lang),
+            ..
+        } = block
+        {
+            code_langs.push((idx, lang.clone()));
+        }
+        serialize_lexical_block(block, &mut doc_rels, &mut hyperlink_ids, &mut body_xml)?;
     }
 
-    doc.commit();
+    let full_doc_xml = format!("{MARKDOWN_DOCUMENT_PREFIX}{body_xml}{MARKDOWN_DOCUMENT_SUFFIX}");
+    pkg.write_part(main_part, full_doc_xml.into_bytes(), Some(main_ct))?;
+    pkg.write_part(
+        styles_part,
+        MARKDOWN_STYLES_XML.as_bytes().to_vec(),
+        Some(styles_ct),
+    )?;
+    pkg.write_part(
+        numbering_part,
+        MARKDOWN_NUMBERING_XML.as_bytes().to_vec(),
+        Some(numbering_ct),
+    )?;
+    pkg.set_rels(&doc_rels);
+
+    let bytes = pkg.save()?;
+    let mut no_assets = EmptyAssetStore;
+    let doc = import_docx(&bytes, &mut no_assets)?;
+
+    if !code_langs.is_empty() {
+        let state =
+            docx_engine::collab::loro::read_state_with_assets(&doc).map_err(map_docx_error)?;
+        let top = crate::schema::sorted_top_level_blocks(&state);
+        let guards = doc.get_map(GUARDS_CONTAINER);
+        for (idx, lang) in code_langs {
+            if let Some(block) = top.get(idx) {
+                guards
+                    .insert(
+                        &format!("{GUARD_PREFIX_CODE_LANG}{}", block.id.as_str()),
+                        lang.as_str(),
+                    )
+                    .map_err(loro_err)?;
+            }
+        }
+        doc.commit();
+    }
+
     Ok(doc)
 }
 
-fn write_parsed_block(
-    blocks_map: &LoroMap,
-    block: &ParsedBodyBlock,
-) -> Result<BlockSnapshot, WordError> {
-    let entry = blocks_map
-        .insert_container(block.block_id.as_str(), LoroMap::new())
-        .map_err(loro_err)?;
-    entry
-        .insert(FIELD_BLOCK_ID, block.block_id.as_str())
-        .map_err(loro_err)?;
-    entry
-        .insert(FIELD_KIND, block.kind.as_str())
-        .map_err(loro_err)?;
+struct EmptyAssetStore;
 
-    if let Some(level) = block.heading_level {
-        entry
-            .insert(FIELD_HEADING_LEVEL, i64::from(level.get()))
-            .map_err(loro_err)?;
-    }
-    if block.kind == KIND_LIST_ITEM {
-        entry
-            .insert(FIELD_LIST_ORDERED, block.list_ordered)
-            .map_err(loro_err)?;
-        entry
-            .insert(FIELD_LIST_INDENT, i64::from(block.list_indent))
-            .map_err(loro_err)?;
-        entry
-            .insert(FIELD_LIST_MARKER, block.list_marker.as_str())
-            .map_err(loro_err)?;
-    }
-    if let Some(ref lang) = block.code_language {
-        entry
-            .insert(FIELD_CODE_LANGUAGE, lang.as_str())
-            .map_err(loro_err)?;
-    }
-    if !block.table_rows.is_empty() || block.kind == KIND_TABLE {
-        let json = serde_json::to_string(&block.table_rows)
-            .map_err(|err| WordError::CorruptState(err.to_string()))?;
-        entry
-            .insert(FIELD_TABLE_ROWS, json.as_str())
-            .map_err(loro_err)?;
-    }
-    if let Some(ref img_path) = block.image_part_path {
-        entry
-            .insert(FIELD_IMAGE_PART_PATH, img_path.as_str())
-            .map_err(loro_err)?;
-    }
-    if !block.image_alt.is_empty() {
-        entry
-            .insert(FIELD_IMAGE_ALT, block.image_alt.as_str())
-            .map_err(loro_err)?;
-    }
-    if !block.opaque_tag.is_empty() {
-        entry
-            .insert(FIELD_OPAQUE_TAG, block.opaque_tag.as_str())
-            .map_err(loro_err)?;
-    }
-    if !block.leading_trivia.is_empty() {
-        entry
-            .insert(FIELD_LEADING_TRIVIA, block.leading_trivia.as_str())
-            .map_err(loro_err)?;
-    }
-    if let Some(ref p_pr) = block.p_pr_template {
-        entry
-            .insert(FIELD_P_PR_TEMPLATE, p_pr.as_str())
-            .map_err(loro_err)?;
-    }
-    if let Some(ref r_pr) = block.r_pr_template {
-        entry
-            .insert(FIELD_R_PR_TEMPLATE, r_pr.as_str())
-            .map_err(loro_err)?;
+impl AssetStore for EmptyAssetStore {
+    fn put_asset(
+        &mut self,
+        _bytes: &[u8],
+        _content_type: &ContentType,
+    ) -> Result<AssetDescriptor, AssetError> {
+        Err(AssetError::Storage(
+            "markdown import should not emit binary assets".to_owned(),
+        ))
     }
 
-    let text_container = entry
-        .insert_container(FIELD_TEXT, LoroText::new())
-        .map_err(loro_err)?;
-    write_runs_to_loro_text(&text_container, &block.runs)?;
-
-    // Read back normalized runs from LoroText so the RawGuard canonical hash matches export reads exactly.
-    let snapshot = crate::schema::read_block_snapshot(&block.block_id, &entry)?;
-    let guard = RawGuard::new(block.raw_xml.clone(), &snapshot.canonical_bytes());
-    entry
-        .insert(FIELD_RAW_XML, guard.raw().as_str())
-        .map_err(loro_err)?;
-    entry
-        .insert(FIELD_CANONICAL_HASH, guard.canonical_hash().as_str())
-        .map_err(loro_err)?;
-
-    Ok(snapshot)
+    fn get_asset(
+        &self,
+        blob_ref: &opc_core::BlobRef,
+        _expected_sha256: &opc_core::Sha256Hex,
+    ) -> Result<Vec<u8>, AssetError> {
+        Err(AssetError::NotFound(blob_ref.clone()))
+    }
 }
 
-fn write_lexical_block(
-    blocks_map: &LoroMap,
-    block_id: &BlockId,
+fn serialize_lexical_block(
     block: &LexicalBlock,
+    doc_rels: &mut Relationships,
+    hyperlink_ids: &mut BTreeMap<String, String>,
+    out: &mut String,
 ) -> Result<(), WordError> {
-    let entry = blocks_map
-        .insert_container(block_id.as_str(), LoroMap::new())
-        .map_err(loro_err)?;
-    entry
-        .insert(FIELD_BLOCK_ID, block_id.as_str())
-        .map_err(loro_err)?;
-    let text_container = entry
-        .insert_container(FIELD_TEXT, LoroText::new())
-        .map_err(loro_err)?;
-
     match block {
         LexicalBlock::Paragraph { runs } => {
-            entry.insert(FIELD_KIND, KIND_PARAGRAPH).map_err(loro_err)?;
-            write_runs_to_loro_text(&text_container, runs)?;
+            out.push_str("<w:p>");
+            serialize_runs(runs, doc_rels, hyperlink_ids, out)?;
+            out.push_str("</w:p>");
         }
         LexicalBlock::Heading { level, runs } => {
-            entry.insert(FIELD_KIND, KIND_HEADING).map_err(loro_err)?;
-            entry
-                .insert(FIELD_HEADING_LEVEL, i64::from(level.get()))
-                .map_err(loro_err)?;
-            write_runs_to_loro_text(&text_container, runs)?;
+            out.push_str(&format!(
+                r#"<w:p><w:pPr><w:pStyle w:val="{}"/></w:pPr>"#,
+                level.wml_style_id()
+            ));
+            serialize_runs(runs, doc_rels, hyperlink_ids, out)?;
+            out.push_str("</w:p>");
         }
         LexicalBlock::ListItem {
             ordered,
             indent,
-            marker,
             runs,
+            ..
         } => {
-            entry.insert(FIELD_KIND, KIND_LIST_ITEM).map_err(loro_err)?;
-            entry
-                .insert(FIELD_LIST_ORDERED, *ordered)
-                .map_err(loro_err)?;
-            entry
-                .insert(FIELD_LIST_INDENT, i64::from(*indent))
-                .map_err(loro_err)?;
-            entry
-                .insert(FIELD_LIST_MARKER, marker.as_str())
-                .map_err(loro_err)?;
-            write_runs_to_loro_text(&text_container, runs)?;
+            let num_id = if *ordered { 2 } else { 1 };
+            let ilvl = (*indent).min(8);
+            out.push_str(&format!(
+                r#"<w:p><w:pPr><w:numPr><w:ilvl w:val="{ilvl}"/><w:numId w:val="{num_id}"/></w:numPr></w:pPr>"#
+            ));
+            serialize_runs(runs, doc_rels, hyperlink_ids, out)?;
+            out.push_str("</w:p>");
         }
         LexicalBlock::Quote { runs } => {
-            entry.insert(FIELD_KIND, KIND_QUOTE).map_err(loro_err)?;
-            write_runs_to_loro_text(&text_container, runs)?;
+            out.push_str(r#"<w:p><w:pPr><w:pStyle w:val="Quote"/></w:pPr>"#);
+            serialize_runs(runs, doc_rels, hyperlink_ids, out)?;
+            out.push_str("</w:p>");
         }
-        LexicalBlock::CodeBlock { language, code } => {
-            entry
-                .insert(FIELD_KIND, KIND_CODE_BLOCK)
-                .map_err(loro_err)?;
-            if let Some(lang) = language {
-                entry
-                    .insert(FIELD_CODE_LANGUAGE, lang.as_str())
-                    .map_err(loro_err)?;
+        LexicalBlock::CodeBlock { code, .. } => {
+            out.push_str(r#"<w:p><w:pPr><w:pStyle w:val="Code"/></w:pPr>"#);
+            let lines: Vec<&str> = code.split('\n').collect();
+            for (idx, line) in lines.iter().enumerate() {
+                if idx > 0 {
+                    out.push_str("<w:r><w:br/></w:r>");
+                }
+                if !line.is_empty() {
+                    out.push_str(r#"<w:r><w:t xml:space="preserve">"#);
+                    escape_xml(line, out);
+                    out.push_str("</w:t></w:r>");
+                }
             }
-            if !code.is_empty() {
-                text_container.insert(0, code).map_err(loro_err)?;
-            }
+            out.push_str("</w:p>");
         }
         LexicalBlock::Table { rows } => {
-            entry.insert(FIELD_KIND, KIND_TABLE).map_err(loro_err)?;
-            let json = serde_json::to_string(rows)
-                .map_err(|err| WordError::CorruptState(err.to_string()))?;
-            entry
-                .insert(FIELD_TABLE_ROWS, json.as_str())
-                .map_err(loro_err)?;
+            out.push_str("<w:tbl>");
+            for row in rows {
+                out.push_str("<w:tr>");
+                for cell in row {
+                    out.push_str("<w:tc><w:p>");
+                    if !cell.is_empty() {
+                        out.push_str(r#"<w:r><w:t xml:space="preserve">"#);
+                        escape_xml(cell, out);
+                        out.push_str("</w:t></w:r>");
+                    }
+                    out.push_str("</w:p></w:tc>");
+                }
+                out.push_str("</w:tr>");
+            }
+            out.push_str("</w:tbl>");
         }
         LexicalBlock::HorizontalRule => {
-            entry
-                .insert(FIELD_KIND, KIND_HORIZONTAL_RULE)
-                .map_err(loro_err)?;
+            out.push_str(
+                r#"<w:p><w:pPr><w:pBdr><w:bottom w:val="single" w:sz="6" w:space="1" w:color="auto"/></w:pBdr></w:pPr></w:p>"#,
+            );
         }
         LexicalBlock::Image { alt, .. } => {
-            entry.insert(FIELD_KIND, KIND_PARAGRAPH).map_err(loro_err)?;
-            if !alt.is_empty() {
-                write_runs_to_loro_text(&text_container, &[LexicalTextRun::plain(alt.clone())])?;
-            }
+            out.push_str("<w:p><w:r><w:t>");
+            escape_xml(alt, out);
+            out.push_str("</w:t></w:r></w:p>");
         }
-        LexicalBlock::RawOpaque { tag, plain_text } => {
-            entry
-                .insert(FIELD_KIND, KIND_RAW_OPAQUE)
-                .map_err(loro_err)?;
-            entry
-                .insert(FIELD_OPAQUE_TAG, tag.as_str())
-                .map_err(loro_err)?;
+        LexicalBlock::RawOpaque { plain_text, .. } => {
+            out.push_str("<w:p>");
             if !plain_text.is_empty() {
-                text_container.insert(0, plain_text).map_err(loro_err)?;
+                out.push_str(r#"<w:r><w:t xml:space="preserve">"#);
+                escape_xml(plain_text, out);
+                out.push_str("</w:t></w:r>");
             }
+            out.push_str("</w:p>");
         }
     }
-
     Ok(())
 }
 
-fn load_styles_index(
-    package: &OpcPackage,
-    rels: Option<&Relationships>,
-) -> Result<Option<StylesIndex>, WordError> {
-    let target = rels.and_then(|r| {
-        r.iter()
-            .find(|rel| {
-                rel.rel_type.as_str() == STYLES_REL_TYPE
-                    || rel.rel_type.as_str() == STYLES_REL_TYPE_STRICT
-            })
-            .and_then(|rel| r.target_part(&rel.id).ok().flatten())
-    });
-    let Some(path) = target else {
-        return Ok(None);
-    };
-    let Ok(bytes) = package.read_part(&path) else {
-        return Ok(None);
-    };
-    let Ok(xml) = std::str::from_utf8(bytes.as_ref()) else {
-        return Ok(None);
-    };
-    Ok(Some(StylesIndex::parse(xml, path.as_str())?))
+fn serialize_runs(
+    runs: &[LexicalTextRun],
+    doc_rels: &mut Relationships,
+    hyperlink_ids: &mut BTreeMap<String, String>,
+    out: &mut String,
+) -> Result<(), WordError> {
+    for run in runs {
+        if run.text.is_empty() {
+            continue;
+        }
+        let link_rid = match &run.link_url {
+            Some(url) if !url.is_empty() => {
+                if let Some(existing) = hyperlink_ids.get(url) {
+                    Some(existing.clone())
+                } else {
+                    let rel_id = doc_rels.add_external(
+                        RelType::parse(HYPERLINK_REL_TYPE)?,
+                        url.clone(),
+                        None,
+                    );
+                    let id = rel_id.as_str().to_owned();
+                    hyperlink_ids.insert(url.clone(), id.clone());
+                    Some(id)
+                }
+            }
+            _ => None,
+        };
+        if let Some(ref rid) = link_rid {
+            out.push_str(&format!(r#"<w:hyperlink r:id="{rid}">"#));
+        }
+        out.push_str("<w:r>");
+        if !run.format.is_empty() {
+            out.push_str("<w:rPr>");
+            if run.format.contains(TextFormatMask::CODE) {
+                out.push_str(r#"<w:rFonts w:ascii="Courier New" w:hAnsi="Courier New"/>"#);
+            }
+            if run.format.contains(TextFormatMask::BOLD) {
+                out.push_str("<w:b/>");
+            }
+            if run.format.contains(TextFormatMask::ITALIC) {
+                out.push_str("<w:i/>");
+            }
+            if run.format.contains(TextFormatMask::STRIKETHROUGH) {
+                out.push_str("<w:strike/>");
+            }
+            if run.format.contains(TextFormatMask::UNDERLINE) {
+                out.push_str(r#"<w:u w:val="single"/>"#);
+            }
+            if run.format.contains(TextFormatMask::SUBSCRIPT) {
+                out.push_str(r#"<w:vertAlign w:val="subscript"/>"#);
+            } else if run.format.contains(TextFormatMask::SUPERSCRIPT) {
+                out.push_str(r#"<w:vertAlign w:val="superscript"/>"#);
+            }
+            out.push_str("</w:rPr>");
+        }
+        let lines: Vec<&str> = run.text.split('\n').collect();
+        for (idx, line) in lines.iter().enumerate() {
+            if idx > 0 {
+                out.push_str("<w:br/>");
+            }
+            if !line.is_empty() {
+                out.push_str(r#"<w:t xml:space="preserve">"#);
+                escape_xml(line, out);
+                out.push_str("</w:t>");
+            }
+        }
+        out.push_str("</w:r>");
+        if link_rid.is_some() {
+            out.push_str("</w:hyperlink>");
+        }
+    }
+    Ok(())
 }
 
-fn load_numbering_index(
-    package: &OpcPackage,
-    rels: Option<&Relationships>,
-) -> Result<Option<NumberingIndex>, WordError> {
-    let target = rels.and_then(|r| {
-        r.iter()
-            .find(|rel| {
-                rel.rel_type.as_str() == NUMBERING_REL_TYPE
-                    || rel.rel_type.as_str() == NUMBERING_REL_TYPE_STRICT
-            })
-            .and_then(|rel| r.target_part(&rel.id).ok().flatten())
-    });
-    let Some(path) = target else {
-        return Ok(None);
-    };
-    let Ok(bytes) = package.read_part(&path) else {
-        return Ok(None);
-    };
-    let Ok(xml) = std::str::from_utf8(bytes.as_ref()) else {
-        return Ok(None);
-    };
-    Ok(Some(NumberingIndex::parse(xml, path.as_str())?))
-}
-
-/// Returns `true` for non-media OOXML XML parts stored as UTF-8 text in Loro.
-///
-/// Media (`image/*`, `audio/*`, `video/*`, `font/*`, `/word/media/*`, `/word/fonts/*`,
-/// `/word/embeddings/*`, `/word/activeX/*`) always return `false` so even SVG images or
-/// embedded binaries are offloaded through [`AssetStore`] rather than inlined in Loro.
-fn is_inline_xml_part(path: &PartPath, ct: &ContentType) -> bool {
-    let lower_path = path.opc_key();
-    if lower_path.starts_with("/word/media/")
-        || lower_path.starts_with("/word/fonts/")
-        || lower_path.starts_with("/word/embeddings/")
-        || lower_path.starts_with("/word/activex/")
-    {
-        return false;
+fn escape_xml(input: &str, out: &mut String) {
+    for c in input.chars() {
+        match c {
+            '&' => out.push_str("&amp;"),
+            '<' => out.push_str("&lt;"),
+            '>' => out.push_str("&gt;"),
+            '"' => out.push_str("&quot;"),
+            '\'' => out.push_str("&apos;"),
+            _ => out.push(c),
+        }
     }
-
-    let media = ct.media_type().to_ascii_lowercase();
-    if media.starts_with("image/")
-        || media.starts_with("audio/")
-        || media.starts_with("video/")
-        || media.starts_with("font/")
-        || media.contains("font")
-    {
-        return false;
-    }
-
-    if path
-        .extension()
-        .is_some_and(|ext| ext.eq_ignore_ascii_case("xml") || ext.eq_ignore_ascii_case("vml"))
-    {
-        return true;
-    }
-
-    media.ends_with("+xml") || media == "application/xml" || media == "text/xml"
 }

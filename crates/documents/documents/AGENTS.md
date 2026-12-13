@@ -20,12 +20,11 @@ Photoshop). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`
   and commit only at that revision (409 otherwise).
 - Edit routes answer 502 when a worker edit may have partly applied; never
   spawn the AI-edit worker call, so a client disconnect drops it.
-- Word rooms share `docx_engine::collab::loro` and the web's `docx-loro.ts`.
-- With the owner's `docx-live-export` flag on, Word readers read the room
-  (`core/src/docx_live.rs`): `/export` through `DocxLiveCopy`, copies (not of an
-  earlier version), `get_document_text` and email PDFs (`live_word_pdf`, via
-  the convert service). Flag off, no room, or an unseeded room:
-  the upload. Search still indexes the upload's PDF.
+- Word rooms use `docx_engine::collab` v3 + `opcAssets` (delegated through
+  `word_core` and `office_runtime`); `/export`, `get_document_text`,
+  `live_word_pdf`, `word_document`, and `live-word-blocks` read/upgrade rooms
+  through `office_runtime`. Copies (not of an earlier version) copy the live
+  room when present.
 - `pg_released_attachments.rs` and `import_copies::trash_copy` mirror
   `soft_delete_document`; keep all three in step. New file-version writers take
   `save_document`'s row lock. Link attachments only via

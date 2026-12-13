@@ -1,5 +1,4 @@
-//! A Word document's live paragraphs, read from document storage, which owns
-//! room reads and the `docx-live-export` flag.
+//! A Word document's live paragraphs, read from document storage via `office_runtime`.
 
 use anyhow::Context;
 use documents_core::word_blocks::LiveWordBlocks;

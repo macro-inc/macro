@@ -3,16 +3,18 @@ import type {
   Change,
   CollabState,
   DeltaOp,
+  OpcAssetDescriptor,
   RemoteChange,
-  V1State,
 } from '@core/docx-engine/types';
 import { type LoroDoc, type LoroEvent, LoroMap, LoroText } from 'loro-crdt';
 
 /**
  * Root containers of a collaborative DOCX (see `crates/engines/docx/docx_engine` `collab`).
  *
- * Parts, relationships and content types are flat maps of strings. Each
- * block is a map (`k` kind, `p` parent, `o` position key, `a` attributes,
+ * XML parts, relationships and content types are flat maps of strings. Binary
+ * media parts live offloaded in `opcAssets` (`PartPath -> AssetDescriptor JSON`)
+ * backed by private document-scoped S3 storage — never base64 in `wordParts`.
+ * Each block is a map (`k` kind, `p` parent, `o` position key, `a` attributes,
  * `x` properties) and each paragraph's text is a rich-text container whose
  * marks are its formatting, so concurrent typing in one paragraph merges
  * character by character. Comment marks keep their own map.
@@ -24,23 +26,16 @@ export const DOCX_LORO_CONTAINERS = {
   types: 'wordTypes',
   rels: 'wordRels',
   blocks: 'wordBlocks',
+  assets: 'opcAssets',
 } as const;
 
-/** Containers of the first format, read once to migrate. */
-export const LEGACY_CONTAINERS = {
-  blocks: 'docxBlocks',
-  order: 'docxOrder',
-  parts: 'docxParts',
-} as const;
-
-export const DOCX_FORMAT_VERSION = 2;
+export const DOCX_FORMAT_VERSION = 3;
+export const MIN_DOCX_FORMAT_VERSION = 2;
 
 /** Commit origins of writes that do not come from the editing engine. */
 export const DOCX_ORIGINS = {
   /** Edits made by this peer's engine (already applied there). */
   local: 'docx-local',
-  seed: 'docx-seed',
-  migrate: 'docx-migrate',
   comment: 'docx-comment',
 } as const;
 
@@ -64,9 +59,55 @@ export function docxFormatVersion(doc: LoroDoc): number | undefined {
   return typeof value === 'number' ? value : undefined;
 }
 
-/** True once a peer has seeded the document. */
+/** True once the room holds a supported collaborative DOCX schema (v2/v3). */
 export function isDocxSeeded(doc: LoroDoc): boolean {
-  return docxFormatVersion(doc) !== undefined;
+  const version = docxFormatVersion(doc);
+  return (
+    version !== undefined &&
+    version >= MIN_DOCX_FORMAT_VERSION &&
+    version <= DOCX_FORMAT_VERSION
+  );
+}
+
+/** Parses and validates an `opcAssets` descriptor JSON string. */
+export function parseOpcAssetDescriptor(
+  raw: unknown
+): OpcAssetDescriptor | null {
+  if (typeof raw !== 'string') return null;
+  try {
+    const parsed = JSON.parse(raw) as Partial<OpcAssetDescriptor> | null;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      typeof parsed.blob_ref !== 'string' ||
+      typeof parsed.sha256 !== 'string' ||
+      typeof parsed.content_type !== 'string' ||
+      typeof parsed.byte_len !== 'number'
+    ) {
+      return null;
+    }
+    return {
+      blob_ref: parsed.blob_ref,
+      sha256: parsed.sha256,
+      content_type: parsed.content_type,
+      byte_len: parsed.byte_len,
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** Reads all valid offloaded binary asset descriptors from `opcAssets`. */
+export function readOpcAssets(
+  doc: LoroDoc
+): Record<string, OpcAssetDescriptor> {
+  const out: Record<string, OpcAssetDescriptor> = {};
+  const map = doc.getMap(DOCX_LORO_CONTAINERS.assets);
+  for (const key of map.keys()) {
+    const desc = parseOpcAssetDescriptor(map.get(key));
+    if (desc) out[key] = desc;
+  }
+  return out;
 }
 
 function stringEntries(map: LoroMap): Record<string, string> {
@@ -111,11 +152,13 @@ export function readCollabState(doc: LoroDoc): CollabState {
     const record = readBlock(doc, id);
     if (record) blocks.push(record);
   }
+  const assets = readOpcAssets(doc);
   return {
     parts: stringEntries(doc.getMap(DOCX_LORO_CONTAINERS.parts)),
     types: stringEntries(doc.getMap(DOCX_LORO_CONTAINERS.types)),
     rels: stringEntries(doc.getMap(DOCX_LORO_CONTAINERS.rels)),
     blocks,
+    ...(Object.keys(assets).length ? { assets } : {}),
   };
 }
 
@@ -135,14 +178,13 @@ function writeBlock(doc: LoroDoc, record: BlockRecord) {
 }
 
 /**
- * Writes a document's whole state (seeding or migrating) in one commit. The
- * backend seeds documents nobody has opened, and reads rooms back, the same
- * way (`crates/engines/docx/docx_engine/src/collab/loro.rs`); keep them in step.
+ * Writes a document's whole v3 state in one commit (used by unit tests).
+ * Production seeding/migration runs server-side through `office_runtime`.
  */
 export function writeCollabState(
   doc: LoroDoc,
   state: CollabState,
-  origin: string = DOCX_ORIGINS.seed
+  origin: string = DOCX_ORIGINS.local
 ) {
   configureDocxText(doc);
   for (const [container, entries] of [
@@ -153,36 +195,17 @@ export function writeCollabState(
     const map = doc.getMap(container);
     for (const [key, value] of Object.entries(entries)) map.set(key, value);
   }
+  if (state.assets) {
+    const assetsMap = doc.getMap(DOCX_LORO_CONTAINERS.assets);
+    for (const [key, desc] of Object.entries(state.assets)) {
+      assetsMap.set(key, JSON.stringify(desc));
+    }
+  }
   for (const record of state.blocks) writeBlock(doc, record);
   doc
     .getMap(DOCX_LORO_CONTAINERS.meta)
     .set('formatVersion', DOCX_FORMAT_VERSION);
   doc.commit({ origin });
-}
-
-/** The first format's state, for migrating it. */
-export function readV1State(doc: LoroDoc): V1State {
-  const blocks = stringEntries(doc.getMap(LEGACY_CONTAINERS.blocks));
-  const keys = stringEntries(doc.getMap(LEGACY_CONTAINERS.order));
-  const order = Object.entries(keys)
-    .filter(([id]) => id in blocks)
-    .sort(([ia, ka], [ib, kb]) =>
-      ka < kb ? -1 : ka > kb ? 1 : ia < ib ? -1 : ia > ib ? 1 : 0
-    )
-    .map(([id]) => id);
-  return {
-    order,
-    blocks,
-    parts: stringEntries(doc.getMap(LEGACY_CONTAINERS.parts)),
-  };
-}
-
-/** Empties the first format's containers once their content moved. */
-export function clearV1(doc: LoroDoc) {
-  for (const name of Object.values(LEGACY_CONTAINERS)) {
-    const map = doc.getMap(name);
-    for (const key of map.keys()) map.delete(key);
-  }
 }
 
 /**
@@ -235,12 +258,19 @@ export type Touched = {
   blocks: Set<string>;
   /** `container\u0000key` of flat-map entries. */
   entries: Set<string>;
+  /** Canonical OPC part paths updated or deleted in `opcAssets`. */
+  assets: Set<string>;
   /** Text deltas per block, in order. */
   text: Map<string, DeltaOp[][]>;
 };
 
 export function emptyTouched(): Touched {
-  return { blocks: new Set(), entries: new Set(), text: new Map() };
+  return {
+    blocks: new Set(),
+    entries: new Set(),
+    assets: new Set(),
+    text: new Map(),
+  };
 }
 
 const SEPARATOR = '\u0000';
@@ -266,6 +296,10 @@ export function collectTouched(
         list.push(diff.diff as DeltaOp[]);
         into.text.set(String(id), list);
       }
+      continue;
+    }
+    if (root === DOCX_LORO_CONTAINERS.assets && diff.type === 'map') {
+      for (const key of Object.keys(diff.updated)) into.assets.add(key);
       continue;
     }
     if (

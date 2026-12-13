@@ -5,7 +5,7 @@
 //! `ImageData`. Positions and sizes are in points.
 
 use crate::Document;
-use crate::collab::{CollabState, V1State};
+use crate::collab::CollabState;
 use crate::edit::{EditOp, FindOptions, Pos, RemoteChange, Session};
 use crate::render::ImageCache;
 use pptx_engine::font::FontDb;
@@ -93,13 +93,55 @@ impl DocxDocument {
         Ok(Self::wrap(session))
     }
 
-    /// Opens a document stored in the first shared format (`V1State` JSON).
-    #[wasm_bindgen(js_name = fromV1)]
-    pub fn from_v1(state: &str) -> Result<DocxDocument, JsError> {
+    /// Opens the document a v3 shared state describes (`CollabState` JSON) together with
+    /// authenticated binary assets (`Record<string, Uint8Array>` mapping `partPath -> bytes`).
+    #[wasm_bindgen(js_name = fromCollabWithAssets)]
+    pub fn from_collab_with_assets(
+        state: &str,
+        seed: f64,
+        assets: JsValue,
+    ) -> Result<DocxDocument, JsError> {
         console_error_panic_hook::set_once();
-        let state: V1State = serde_json::from_str(state).map_err(js_err)?;
-        let doc = Document::from_v1(&state).map_err(js_err)?;
-        Ok(Self::wrap(Session::new(doc)))
+        let state: CollabState = serde_json::from_str(state).map_err(js_err)?;
+        let mut raw_assets = std::collections::BTreeMap::new();
+        if !assets.is_null() && !assets.is_undefined() {
+            let obj: js_sys::Object = assets.dyn_into().map_err(|_| {
+                JsError::new("assets must be an object mapping partPath to Uint8Array")
+            })?;
+            let entries = js_sys::Object::entries(&obj);
+            for i in 0..entries.length() {
+                let pair: js_sys::Array = entries
+                    .get(i)
+                    .dyn_into()
+                    .map_err(|_| JsError::new("invalid assets entry"))?;
+                let key = pair
+                    .get(0)
+                    .as_string()
+                    .ok_or_else(|| JsError::new("asset key must be a string"))?;
+                let bytes = js_sys::Uint8Array::new(&pair.get(1)).to_vec();
+                raw_assets.insert(key, bytes);
+            }
+        }
+        let session = Session::from_collab_with_raw_assets(&state, seed as u64, &raw_assets)
+            .map_err(js_err)?;
+        Ok(Self::wrap(session))
+    }
+
+    /// Inserts or updates a hydrated binary asset part (`partPath`, raw bytes) and invalidates
+    /// cached decoded images so subsequent renders reflect the new media immediately.
+    #[wasm_bindgen(js_name = putAsset)]
+    pub fn put_asset(&mut self, part_path: &str, bytes: Vec<u8>) -> Result<(), JsError> {
+        self.session.put_asset(part_path, bytes).map_err(js_err)?;
+        self.images = ImageCache::new();
+        Ok(())
+    }
+
+    /// Removes a binary asset part and invalidates cached decoded images.
+    #[wasm_bindgen(js_name = deleteAsset)]
+    pub fn delete_asset(&mut self, part_path: &str) -> Result<(), JsError> {
+        self.session.delete_asset(part_path).map_err(js_err)?;
+        self.images = ImageCache::new();
+        Ok(())
     }
 
     /// The shared state of the document (`CollabState` JSON).
