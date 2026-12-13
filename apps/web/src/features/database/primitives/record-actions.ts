@@ -289,8 +289,12 @@ export function createRecordActions(options: {
     if (rowId && creation.open) editCreatedRow(rowId);
     return true;
   }
-  /** Start typing in the first record, or the blank row; a board or timeline opens its first record. */
-  function focusFirstCell(): Promise<void> {
+  /**
+   * Start typing in the first record, or the blank row; a board or timeline
+   * opens its first record. `canFocus` is asked again once rows have loaded,
+   * so a slow load never pulls focus from where the person went meanwhile.
+   */
+  function focusFirstCell(canFocus: () => boolean = () => true): Promise<void> {
     if (firstCellRequest) return firstCellRequest;
     firstCellRequest = (async () => {
       if (options.source.loading()) {
@@ -301,6 +305,7 @@ export function createRecordActions(options: {
       }
       if (
         disposed ||
+        !canFocus() ||
         !options.canEdit() ||
         options.source.error() ||
         !options.source.snapshot()

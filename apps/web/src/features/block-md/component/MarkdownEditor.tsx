@@ -689,7 +689,7 @@ export function MarkdownEditor(props: {
       </Show>
       {/* Note: the mt-1.5 here is to preserve markdown node margin tops. which means this div should avoid padding and border. */}
       <div
-        class="relative mt-1.5 text-base"
+        class="group/md-editor relative mt-1.5 text-base"
         ref={editorContainerRef}
         use:fileFolderDrop={{
           onDrop: (fileEntries, folderEntries, e) => {
@@ -746,7 +746,8 @@ export function MarkdownEditor(props: {
           </Skeleton.Root>
         </Show>
         <Show when={editorReady() && isBlankMarkdown()}>
-          <div class="pointer-events-none text-ink-placeholder absolute top-0">
+          {/* A pending embed's placeholder takes the blank line's place. */}
+          <div class="pointer-events-none text-ink-placeholder absolute top-0 group-has-[[data-pending-embed]]/md-editor:hidden">
             {getBlankMarkdownPlaceholder(canEdit())}
           </div>
         </Show>
