@@ -17,6 +17,9 @@ pub trait EventRecordStorage: Send + Sync + 'static {
     fn set_event(&self, record: EventRecord) -> impl Future<Output = Result<(), Self::Err>> + Send;
 }
 
+/// A batch of events one aggregation pass claimed.
+pub type ClaimedEvents<Id> = Vec<EventRecordWithId<'static, Id>>;
+
 /// trait for getting the events which have not yet been aggregated
 pub trait UnprocessedEventsRepo: Send + Sync + 'static {
     /// the error type that can occur
@@ -24,10 +27,13 @@ pub trait UnprocessedEventsRepo: Send + Sync + 'static {
     /// The type used to identify events
     type EventId: Send;
 
-    /// get the events which have not yet been aggregated
+    /// Claim the events which have not yet been aggregated, taking the
+    /// aggregation lock for the pass. `None` when another poller holds that
+    /// lock: with several replicas polling, that is the steady state, not a
+    /// failure, and this pass has nothing to do or release.
     fn get_unprocessed_events(
         &self,
-    ) -> impl Future<Output = Result<Vec<EventRecordWithId<'static, Self::EventId>>, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<Option<ClaimedEvents<Self::EventId>>, Self::Err>> + Send;
 
     /// mark the input event as processed such that it will not be retrieved as part of the [UnprocessedEventsRepo::get_unprocessed_events]
     fn mark_processed<'a>(

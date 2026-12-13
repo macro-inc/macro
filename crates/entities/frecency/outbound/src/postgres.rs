@@ -422,9 +422,6 @@ type ExistingEventRow = EventRow<'static, i64>;
 /// the types of errors that can occur with the poller
 #[derive(Debug, Error)]
 pub enum PollerErr {
-    /// another poller currently holds the aggregation lock
-    #[error("another poller currently holds the frecency aggregation lock")]
-    DbLockErr,
     /// failed to acquire the in-process mutex guarding the lock connection
     #[error(transparent)]
     MutexErr(#[from] tokio::sync::TryLockError),
@@ -488,7 +485,7 @@ impl UnprocessedEventsRepo for FrecencyPgProcessor {
     /// cannot silently widen this read.
     async fn get_unprocessed_events(
         &self,
-    ) -> Result<Vec<EventRecordWithId<'static, i64>>, Self::Err> {
+    ) -> Result<Option<Vec<EventRecordWithId<'static, i64>>>, Self::Err> {
         let mut guard = self.aggregate_lock.try_lock()?;
 
         // A pass that failed between the claim and mark_processed leaves its
@@ -514,8 +511,10 @@ impl UnprocessedEventsRepo for FrecencyPgProcessor {
         .unwrap_or(false);
 
         if !locked {
-            // Nothing was acquired, so returning the connection is enough.
-            return Err(PollerErr::DbLockErr);
+            // Another poller's pass is under way: not a failure, so no error
+            // on the span. Nothing was acquired, so returning the connection
+            // is enough.
+            return Ok(None);
         }
 
         // Stash before running anything that can fail, so a mid-pass error
@@ -555,6 +554,7 @@ impl UnprocessedEventsRepo for FrecencyPgProcessor {
             .into_iter()
             .map(|r| r.into_event_record())
             .collect::<Result<Vec<_>, _>>()
+            .map(Some)
             .map_err(PollerErr::from)
     }
 

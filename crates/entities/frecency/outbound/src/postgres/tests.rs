@@ -438,7 +438,11 @@ async fn test_processor_get_unprocessed_events(pool: PgPool) {
     .unwrap();
 
     // Get unprocessed events
-    let unprocessed = processor.get_unprocessed_events().await.unwrap();
+    let unprocessed = processor
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
 
     // Should have at least our 3 unprocessed events
     assert!(unprocessed.len() >= 3);
@@ -494,7 +498,11 @@ async fn test_processor_mark_processed(pool: PgPool) {
     }
 
     // Claims the batch and commits; the rows are already marked processed.
-    let unprocessed = processor.get_unprocessed_events().await.unwrap();
+    let unprocessed = processor
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
 
     // Filter to just our test events
     let to_mark: Vec<_> = unprocessed
@@ -557,7 +565,11 @@ async fn test_processor_get_aggregates_for_users_entities(pool: PgPool) {
     }
 
     // Start a transaction by getting unprocessed events
-    let _ = processor.get_unprocessed_events().await.unwrap();
+    let _ = processor
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
 
     // Create aggregate IDs to query
     let aggregate_ids = vec![
@@ -602,7 +614,11 @@ async fn test_processor_set_aggregates(pool: PgPool) {
     let test_user_id = MacroUserIdStr::parse_from_str("macro|test@example.com").unwrap();
 
     // Start a transaction
-    let _ = processor.get_unprocessed_events().await.unwrap();
+    let _ = processor
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
 
     // Create new aggregates to insert
     let mut recent_events = VecDeque::new();
@@ -695,7 +711,11 @@ async fn test_processor_set_aggregates_update_existing(pool: PgPool) {
     .unwrap();
 
     // Start a transaction
-    let _ = processor.get_unprocessed_events().await.unwrap();
+    let _ = processor
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
 
     // Create updated aggregate
     let mut recent_events = VecDeque::new();
@@ -741,7 +761,11 @@ async fn test_processor_set_aggregates_empty_list(pool: PgPool) {
     let processor = FrecencyPgProcessor::new(pool.clone());
 
     // Start a transaction
-    let _ = processor.get_unprocessed_events().await.unwrap();
+    let _ = processor
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
 
     // Set empty list of aggregates (should handle gracefully)
     let result = processor.set_aggregates(Vec::new()).await;
@@ -775,7 +799,11 @@ async fn test_processor_claim_aggregate_lifecycle(pool: PgPool) {
     .unwrap();
 
     // Claims the batch and commits.
-    let events = processor.get_unprocessed_events().await.unwrap();
+    let events = processor
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
     let test_event = events.into_iter().find(|e| e.id == event_id);
     assert!(test_event.is_some());
 
@@ -837,16 +865,24 @@ async fn an_empty_batch_still_releases_the_aggregation_lock(pool: PgPool) {
     let second = FrecencyPgProcessor::new(pool);
 
     // No events inserted: the claim finds nothing.
-    let events = first.get_unprocessed_events().await.unwrap();
+    let events = first
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
     assert!(events.is_empty());
 
     // The lock was taken regardless, so the second poller is still shut out.
-    let err = second.get_unprocessed_events().await.unwrap_err();
-    assert!(matches!(err, PollerErr::DbLockErr), "got {err:?}");
+    let res = second.get_unprocessed_events().await.unwrap();
+    assert!(res.is_none(), "got {res:?}");
 
     // Closing out the empty pass releases it.
     first.mark_processed(Vec::new()).await.unwrap();
-    let res = second.get_unprocessed_events().await.unwrap();
+    let res = second
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
     assert!(res.is_empty());
 }
 
@@ -897,16 +933,20 @@ async fn a_second_poller_is_locked_out_until_the_first_finishes(pool: PgPool) {
     let first = FrecencyPgProcessor::new(pool.clone());
     let second = FrecencyPgProcessor::new(pool);
 
-    let events = first.get_unprocessed_events().await.unwrap();
+    let events = first
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
     assert_eq!(events.len(), 1);
     assert_eq!(events.first().unwrap().id, event_id);
 
     // The first poller holds the aggregation lock across its whole pass, so
     // the second must not be allowed to read-modify-write concurrently.
-    let err = second.get_unprocessed_events().await.unwrap_err();
+    let res = second.get_unprocessed_events().await.unwrap();
     assert!(
-        matches!(err, PollerErr::DbLockErr),
-        "second poller should be locked out, got {err:?}"
+        res.is_none(),
+        "second poller should be locked out, got {res:?}"
     );
 
     // The claim itself already marked the row, independent of the lock.
@@ -922,7 +962,11 @@ async fn a_second_poller_is_locked_out_until_the_first_finishes(pool: PgPool) {
     // Ending the first pass releases the lock and lets the second in; there
     // is simply nothing left for it to claim.
     first.mark_processed(Vec::new()).await.unwrap();
-    let res = second.get_unprocessed_events().await.unwrap();
+    let res = second
+        .get_unprocessed_events()
+        .await
+        .unwrap()
+        .expect("this poller takes the lock");
     assert!(res.is_empty());
 }
 

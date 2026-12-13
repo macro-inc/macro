@@ -176,7 +176,10 @@ where
 {
     #[tracing::instrument(err(level = Level::WARN), skip(self))]
     async fn append_events_to_aggregate(&self) -> Result<EventAggregationStats, anyhow::Error> {
-        let events: Vec<_> = self.event_storage.get_unprocessed_events().await?;
+        let Some(events) = self.event_storage.get_unprocessed_events().await? else {
+            // Another replica is aggregating; this one tries again next tick.
+            return Ok(EventAggregationStats::default());
+        };
 
         // An idle queue is the steady state, not an edge case, and it has to
         // end the pass rather than fall through: `get_aggregates_for_users_entities`
@@ -294,6 +297,8 @@ mod pull_aggregator_tests {
     #[derive(Default)]
     struct IdleRepo {
         calls: Arc<Calls>,
+        /// Another poller holds the aggregation lock.
+        busy: bool,
     }
 
     impl UnprocessedEventsRepo for IdleRepo {
@@ -302,9 +307,12 @@ mod pull_aggregator_tests {
 
         async fn get_unprocessed_events(
             &self,
-        ) -> Result<Vec<EventRecordWithId<'static, i64>>, Self::Err> {
+        ) -> Result<Option<Vec<EventRecordWithId<'static, i64>>>, Self::Err> {
             self.calls.get_unprocessed.fetch_add(1, Ordering::SeqCst);
-            Ok(Vec::new())
+            if self.busy {
+                return Ok(None);
+            }
+            Ok(Some(Vec::new()))
         }
 
         async fn mark_processed<'a>(
@@ -336,6 +344,36 @@ mod pull_aggregator_tests {
         }
     }
 
+    /// Another replica holding the aggregation lock ends the pass quietly:
+    /// no error (which would mark the span failed every tick), and nothing to
+    /// look up, write or release.
+    #[tokio::test]
+    async fn a_lock_held_by_another_poller_is_not_an_error() {
+        let calls = Arc::new(Calls::default());
+        let service = PullAggregatorImpl::new(
+            IdleRepo {
+                calls: Arc::clone(&calls),
+                busy: true,
+            },
+            FixedTime,
+        );
+
+        let stats = service
+            .append_events_to_aggregate()
+            .await
+            .expect("another poller's pass is not an error");
+
+        assert_eq!(stats.event_count, 0);
+        assert_eq!(calls.get_unprocessed.load(Ordering::SeqCst), 1);
+        assert_eq!(calls.get_aggregates.load(Ordering::SeqCst), 0);
+        assert_eq!(calls.set_aggregates.load(Ordering::SeqCst), 0);
+        assert_eq!(
+            calls.mark_processed.load(Ordering::SeqCst),
+            0,
+            "a pass that took no lock has nothing to release"
+        );
+    }
+
     struct FixedTime;
     impl TimeGetter for FixedTime {
         fn now(&self) -> chrono::DateTime<chrono::Utc> {
@@ -352,6 +390,7 @@ mod pull_aggregator_tests {
         let service = PullAggregatorImpl::new(
             IdleRepo {
                 calls: Arc::clone(&calls),
+                busy: false,
             },
             FixedTime,
         );
