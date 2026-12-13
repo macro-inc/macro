@@ -3,6 +3,8 @@
 pub(crate) mod outbox;
 pub(crate) mod worker;
 
+use email_backfill_core::BackfillJobStore;
+use email_backfill_outbound::PgBackfillJobStore;
 use email_types::service::{
     backfill::{
         BackfillJob, BackfillJobStatus, BackfillOperation, BackfillPubsubMessage, InitPayload,
@@ -19,31 +21,54 @@ use super::persistence_error::InboxPersistenceError;
 
 pub struct PgBackfillJobs(pub sqlx::PgPool);
 
+impl PgBackfillJobs {
+    pub(crate) fn store(&self) -> PgBackfillJobStore {
+        PgBackfillJobStore::new(self.0.clone())
+    }
+}
+
+/// Keep a store failure's original error: a query failure stays the
+/// `sqlx::Error` it was, so readers of its SQLSTATE still find it.
+pub(crate) fn store_error(error: email_backfill_outbound::Error) -> anyhow::Error {
+    match error {
+        email_backfill_outbound::Error::Database(error) => error.into(),
+        error => error.into(),
+    }
+}
+
 impl BackfillJobRepository for PgBackfillJobs {
     type Err = InboxPersistenceError;
 
     async fn job(&self, id: Uuid) -> Result<Option<BackfillJob>, Self::Err> {
-        Ok(email_db_client::backfill::job::get::get_backfill_job(&self.0, id).await?)
+        Ok(self
+            .store()
+            .get_backfill_job(id)
+            .await
+            .map_err(store_error)?)
     }
 
     async fn job_in_inbox(&self, id: Uuid, link: Uuid) -> Result<Option<BackfillJob>, Self::Err> {
-        Ok(
-            email_db_client::backfill::job::get::get_backfill_job_with_link_id(&self.0, id, link)
-                .await?,
-        )
+        Ok(self
+            .store()
+            .get_backfill_job_with_link_id(id, link)
+            .await
+            .map_err(store_error)?)
     }
 
     async fn jobs_for_user(&self, fusion_id: &str) -> Result<Vec<BackfillJob>, Self::Err> {
-        Ok(
-            email_db_client::backfill::job::get::get_all_jobs_by_fusionauth_user_id(
-                &self.0, fusion_id,
-            )
-            .await?,
-        )
+        Ok(self
+            .store()
+            .get_all_jobs_by_fusionauth_user_id(fusion_id)
+            .await
+            .map_err(store_error)?)
     }
 
     async fn active_job(&self, link: Uuid) -> Result<Option<BackfillJob>, Self::Err> {
-        Ok(email_db_client::backfill::job::get::get_active_backfill_job(&self.0, link).await?)
+        Ok(self
+            .store()
+            .get_active_backfill_job(link)
+            .await
+            .map_err(store_error)?)
     }
 
     async fn inbox(&self, link: Uuid) -> Result<Option<Link>, Self::Err> {
@@ -57,25 +82,27 @@ impl BackfillJobRepository for PgBackfillJobs {
         thread_limit: Option<i32>,
         is_recovery: bool,
     ) -> Result<Option<BackfillJob>, Self::Err> {
-        Ok(email_db_client::backfill::job::insert::create_backfill_job(
-            &self.0,
-            link,
-            fusion_id,
-            thread_limit,
-            is_recovery,
-        )
-        .await?)
+        Ok(self
+            .store()
+            .create_backfill_job(link, fusion_id, thread_limit, is_recovery)
+            .await
+            .map_err(store_error)?)
     }
 
     async fn set_status(&self, id: Uuid, status: BackfillJobStatus) -> Result<(), Self::Err> {
-        Ok(
-            email_db_client::backfill::job::update::update_backfill_job_status(&self.0, id, status)
-                .await?,
-        )
+        Ok(self
+            .store()
+            .update_backfill_job_status(id, status)
+            .await
+            .map_err(store_error)?)
     }
 
     async fn fail_active(&self, id: Uuid) -> Result<bool, Self::Err> {
-        Ok(email_db_client::backfill::job::update::fail_backfill_job(&self.0, id).await?)
+        Ok(self
+            .store()
+            .fail_backfill_job(id)
+            .await
+            .map_err(store_error)?)
     }
 }
 

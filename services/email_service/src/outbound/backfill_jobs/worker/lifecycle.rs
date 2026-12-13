@@ -1,7 +1,8 @@
 use super::database_error::database_error;
 use super::*;
+use crate::outbound::backfill_jobs::store_error;
+use email_backfill_core::BackfillJobStore;
 use email_core::message_labels::state as label_state;
-use email_db_client::backfill::job::update as jobs;
 use email_outbound::label_state_pg::PgLabelCatalog;
 use email_types::service::{attachment::AttachmentUploadMetadata, label::Label};
 use {
@@ -57,33 +58,34 @@ impl LabelCatalogRepository for PgBackfillWorker {
 }
 impl BackfillInitRepository for PgBackfillWorker {
     async fn claim_init_lease(&self, job: Uuid) -> anyhow::Result<InitLeaseClaim> {
-        Ok(match jobs::claim_init_lease(&self.jobs.0, job).await? {
-            jobs::InitLeaseClaim::Claimed(token) => InitLeaseClaim::Claimed(token),
-            jobs::InitLeaseClaim::Complete => InitLeaseClaim::Complete,
-            jobs::InitLeaseClaim::Busy => InitLeaseClaim::Busy,
-            jobs::InitLeaseClaim::NotFound => InitLeaseClaim::NotFound,
-        })
+        let attempt = self.jobs.store().claim_init_lease(job).await;
+        Ok(attempt.map_err(store_error)?.into())
     }
     async fn renew_init_lease(&self, job: Uuid, token: Uuid) -> anyhow::Result<InitLeaseRenewal> {
-        Ok(
-            match jobs::renew_init_lease(&self.jobs.0, job, token).await? {
-                jobs::InitLeaseRenewal::Renewed => InitLeaseRenewal::Renewed,
-                jobs::InitLeaseRenewal::Complete => InitLeaseRenewal::Complete,
-                jobs::InitLeaseRenewal::Lost => InitLeaseRenewal::Lost,
-                jobs::InitLeaseRenewal::NotFound => InitLeaseRenewal::NotFound,
-            },
-        )
+        let attempt = self.jobs.store().renew_init_lease(job, token).await;
+        Ok(attempt.map_err(store_error)?.into())
     }
     async fn release_init_lease(&self, job: Uuid, token: Uuid) -> anyhow::Result<()> {
-        jobs::release_init_lease(&self.jobs.0, job, token)
+        self.jobs
+            .store()
+            .release_init_lease(job, token)
             .await
             .map(|_| ())
+            .map_err(store_error)
     }
     async fn update_total_threads(&self, job: Uuid, total: i32) -> anyhow::Result<()> {
-        jobs::update_job_total_threads(&self.jobs.0, job, total).await
+        self.jobs
+            .store()
+            .update_job_total_threads(job, total)
+            .await
+            .map_err(store_error)
     }
     async fn finalize_initialization(&self, job: Uuid, token: Uuid) -> anyhow::Result<bool> {
-        jobs::finalize_initialization(&self.jobs.0, job, token).await
+        self.jobs
+            .store()
+            .finalize_initialization(job, token)
+            .await
+            .map_err(store_error)
     }
 }
 
@@ -93,31 +95,44 @@ impl BackfillCompletionRepository for PgBackfillWorker {
         job: Uuid,
         token: Option<Uuid>,
     ) -> anyhow::Result<BackfillCompletion> {
-        Ok(
-            match jobs::complete_backfill_job(&self.jobs.0, job, token).await? {
-                jobs::BackfillCompletion::Completed => BackfillCompletion::Completed,
-                jobs::BackfillCompletion::AlreadyTerminal => BackfillCompletion::AlreadyTerminal,
-                jobs::BackfillCompletion::LeaseLost => BackfillCompletion::LeaseLost,
-                jobs::BackfillCompletion::NotFound => BackfillCompletion::NotFound,
-            },
-        )
+        let attempt = self.jobs.store().complete_backfill_job(job, token).await;
+        Ok(attempt.map_err(store_error)?.into())
     }
     async fn claim_completion(&self, job: Uuid) -> anyhow::Result<Option<Uuid>> {
-        jobs::claim_completion_effects(&self.jobs.0, job).await
+        self.jobs
+            .store()
+            .claim_completion_effects(job)
+            .await
+            .map_err(store_error)
     }
     async fn completion_pending(&self, job: Uuid) -> anyhow::Result<bool> {
-        jobs::completion_effects_pending(&self.jobs.0, job).await
+        self.jobs
+            .store()
+            .completion_effects_pending(job)
+            .await
+            .map_err(store_error)
     }
     async fn release_completion(&self, job: Uuid, token: Uuid) -> anyhow::Result<()> {
-        jobs::release_completion_effects(&self.jobs.0, job, token)
+        self.jobs
+            .store()
+            .release_completion_effects(job, token)
             .await
             .map(|_| ())
+            .map_err(store_error)
     }
     async fn renew_completion(&self, job: Uuid, token: Uuid) -> anyhow::Result<bool> {
-        jobs::renew_completion_effects(&self.jobs.0, job, token).await
+        self.jobs
+            .store()
+            .renew_completion_effects(job, token)
+            .await
+            .map_err(store_error)
     }
     async fn retire_completion(&self, job: Uuid, token: Uuid) -> anyhow::Result<()> {
-        jobs::mark_completion_effects_complete(&self.jobs.0, job, token).await
+        self.jobs
+            .store()
+            .mark_completion_effects_complete(job, token)
+            .await
+            .map_err(store_error)
     }
 }
 

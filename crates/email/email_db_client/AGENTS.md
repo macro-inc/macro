@@ -36,8 +36,8 @@ before treating a helper as a statement-only port.
   `backfill_shown_inline` CLI); NULL means not computed and counts as not inline.
 - Document auto-import (`attachments/provider/upload.rs`) skips drafts;
   `document_email` cascades when a draft row is replaced.
-- Route every new provider string column through `parse::service_to_db`
-  (`varchar` clamping and NUL removal).
+- Route new provider string columns through `email_types::parse::service_to_db`.
+- Backfill jobs, thread summaries, inbox state, SFS mappings: own families.
 - Quote and alias camelCase columns; check the migrations for real spelling.
 - Inbox membership rules live in both `recompute_thread_metadata` and
   `email`'s `thread_mail_projections_by_ids`; change them together.

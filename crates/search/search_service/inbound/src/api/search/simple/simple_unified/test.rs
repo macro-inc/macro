@@ -1,5 +1,5 @@
 use super::*;
-use crate::api::search::simple::test_support::UnreachableChannelNames;
+use crate::api::search::simple::test_support::{NoSummaries, UnreachableChannelNames};
 use chrono::{TimeZone, Utc};
 use entity_access_core::ports::NoOpEntityAccessService;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -683,6 +683,7 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<TestSearchAdapter
         ),
         calendar_search_enabled: false,
         calendar_event_labels: std::sync::Arc::new(NoLabels),
+        thread_summaries: std::sync::Arc::new(NoSummaries),
         term_matching_rollout: std::sync::Arc::new(
             search_service_outbound::term_matching::LocalTermMatching,
         ),

@@ -1,6 +1,7 @@
 use crate::api::context::SearchHandlerState;
 use crate::api::search::simple::SearchError;
 use email_db_client::contacts::get::ThreadContactsMap;
+use email_thread_summary_core::ThreadSummaryError;
 use email_types::service::message::{MessageSenderInfo, ThreadHistoryInfo};
 use indexmap::IndexMap;
 use macro_user_id::user_id::{MacroUserId, MacroUserIdStr};
@@ -15,6 +16,10 @@ use soup_types::SoupProperty;
 use sqlx::types::Uuid;
 use std::collections::HashMap;
 use system_properties_core::model::SystemPropertyKey;
+
+fn thread_summary_error(error: ThreadSummaryError) -> SearchError {
+    SearchError::InternalError(error.into())
+}
 
 /// Enriches email search results with metadata
 #[tracing::instrument(skip(ctx, user_id, results), err)]
@@ -43,10 +48,11 @@ pub(in crate::api::search) async fn enrich_emails<Adapters: SearchAdapters>(
     let thread_ids: Vec<Uuid> = results.iter().map(|r| r.entity_id).collect();
 
     // Fetch email thread metadata directly from DB
-    let mut thread_histories =
-        email_db_client::user_history::get_thread_summary_info(&ctx.db, &link_ids, &thread_ids)
-            .await
-            .map_err(SearchError::InternalError)?;
+    let mut thread_histories = ctx
+        .thread_summaries
+        .thread_summaries(&link_ids, &thread_ids)
+        .await
+        .map_err(thread_summary_error)?;
 
     // A shared thread lives in someone else's inbox: read it through that
     // inbox once a grant to the caller confirms it is shared with them.
@@ -72,13 +78,10 @@ pub(in crate::api::search) async fn enrich_emails<Adapters: SearchAdapters>(
         shared_link_ids.dedup();
         let shared_thread_ids: Vec<Uuid> = shared.iter().map(|thread| thread.thread_id).collect();
         thread_histories.extend(
-            email_db_client::user_history::get_thread_summary_info(
-                &ctx.db,
-                &shared_link_ids,
-                &shared_thread_ids,
-            )
-            .await
-            .map_err(SearchError::InternalError)?,
+            ctx.thread_summaries
+                .thread_summaries(&shared_link_ids, &shared_thread_ids)
+                .await
+                .map_err(thread_summary_error)?,
         );
         link_ids.extend(shared_link_ids);
     }

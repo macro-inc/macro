@@ -85,3 +85,31 @@ impl ChannelNames for RecordingChannelNames {
         Box::pin(async { Ok(Vec::new()) })
     }
 }
+
+/// A thread summary reader the tests never reach.
+pub(in crate::api::search) struct NoSummaries;
+
+impl email_thread_summary_core::ThreadSummaryReader for NoSummaries {
+    type Err = email_thread_summary_core::ThreadSummaryError;
+
+    fn thread_summaries<'a>(
+        &'a self,
+        _link_ids: &'a [Uuid],
+        _thread_ids: &'a [Uuid],
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<
+                        std::collections::HashMap<
+                            Uuid,
+                            email_types::service::message::ThreadHistoryInfo,
+                        >,
+                        Self::Err,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async { Ok(std::collections::HashMap::new()) })
+    }
+}

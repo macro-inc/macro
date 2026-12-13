@@ -463,7 +463,7 @@ pub async fn fetch_inbox_details_for_macro_id(
                 l.created_at DESC
         "#,
         macro_id,
-        crate::settings::MAX_ALIAS_SIGNATURES,
+        email_types::service::settings::MAX_ALIAS_SIGNATURES,
     )
     .fetch_all(pool)
     .await?;

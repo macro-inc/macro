@@ -1,7 +1,7 @@
-use crate::parse::db_to_service;
 use email_types::email::service::thread::{
     ThreadProviderMap, ThreadUserInfo, UserThreadIds, UserThreadsPage,
 };
+use email_types::parse::db_to_service;
 use email_types::{db, service};
 use sqlx::PgPool;
 use sqlx::types::Uuid;

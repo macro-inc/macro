@@ -32,7 +32,7 @@ use search_types::email::{
 use uuid::Uuid;
 
 use crate::api::context::SearchHandlerState;
-use crate::api::search::simple::test_support::RecordingChannelNames;
+use crate::api::search::simple::test_support::{NoSummaries, RecordingChannelNames};
 use crate::api::search::span_capture::SpanFields;
 
 const INTERNAL_KEY: &str = "test-internal-key";
@@ -276,6 +276,7 @@ fn build_state(correspondents: MemoryCorrespondentSource) -> SearchHandlerState<
             max_wait: std::time::Duration::from_secs(5),
         })),
         api_key_search_buckets: Arc::new(AllowBuckets),
+        thread_summaries: Arc::new(NoSummaries),
         adapters: TestAdapters {
             base: PgSearchAdapters {
                 authorization: std::marker::PhantomData,

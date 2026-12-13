@@ -11,6 +11,7 @@ chrono = { workspace = true }
 email_utils = { workspace = true }
 mailparse = { workspace = true }
 macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
 pagination_types = { workspace = true }
 schemars = { workspace = true }
 serde = { workspace = true }
@@ -19,6 +20,7 @@ serde_with = { workspace = true }
 sqlx = { workspace = true }
 strum = { workspace = true }
 thiserror.workspace = true
+tracing = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

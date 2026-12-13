@@ -46,8 +46,8 @@ async fn shares_only_copies_of_public_images(db: PgPool) {
     assert!(!rewritten.contains("images.example.com"), "{rewritten}");
     assert!(!rewritten.contains("mailbox.example.com"), "{rewritten}");
     assert_eq!(sfs.uploads.load(Ordering::SeqCst), 2);
-    let shared = email_db_client::sfs_mappings::fetch_sfs_mappings(
-        &db,
+    let shared = email_sfs_mappings_core::SfsMappingStore::fetch_sfs_mappings(
+        &email_sfs_mappings_outbound::PgSfsMappings::new(db.clone()),
         &HashSet::from([PUBLIC_SOURCE.to_string(), PRIVATE_SOURCE.to_string()]),
     )
     .await

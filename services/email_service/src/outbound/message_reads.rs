@@ -85,7 +85,11 @@ impl MessageReadRepository for PgMessageReads {
         inboxes: &[Uuid],
         ids: &[Uuid],
     ) -> Result<HashMap<Uuid, ThreadHistoryInfo>, Self::Err> {
-        Ok(email_db_client::user_history::get_thread_summary_info(&self.0, inboxes, ids).await?)
+        use email_thread_summary_core::ThreadSummaryReader;
+        email_thread_summary_outbound::PgThreadSummaries::new(self.0.clone())
+            .thread_summaries(inboxes, ids)
+            .await
+            .map_err(|error| anyhow::Error::from(error).into())
     }
 
     async fn thread_owner(&self, id: Uuid) -> Result<Option<String>, Self::Err> {

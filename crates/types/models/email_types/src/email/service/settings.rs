@@ -2,6 +2,10 @@ use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
 
+/// The most alias signatures an inbox lists. An inbox's send-as aliases are a
+/// short list; sending looks an alias up by its address, never through this.
+pub const MAX_ALIAS_SIGNATURES: i64 = 100;
+
 /// The signature of one send-as alias of an inbox. An alias without one sends
 /// the inbox's own signature.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]

@@ -1,0 +1,20 @@
+[package]
+edition = "2024"
+name = "email_thread_summary_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+email_thread_summary_core = { workspace = true }
+email_types = { workspace = true }
+futures = { workspace = true }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+anyhow = { workspace = true }
+chrono = { workspace = true }
+macro_db_migrator = { workspace = true }

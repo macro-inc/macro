@@ -2,8 +2,9 @@
 mod test;
 
 use crate::messages::replying_to_id::update_thread_messages_replying_to;
-use crate::parse::service_to_db::addresses_from_message;
-use crate::{contacts, messages, parse};
+use crate::{contacts, messages};
+use email_types::parse;
+use email_types::parse::service_to_db::addresses_from_message;
 
 use email_types::email::db::address::UpsertedRecipients;
 use email_types::email::service::{message, thread};

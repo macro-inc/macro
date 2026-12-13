@@ -1,9 +1,9 @@
 use std::collections::HashMap;
 
 use crate::labels::get;
-use crate::parse::db_to_service;
-use crate::parse::db_to_service::map_attachmentless_db_message_to_service;
 use crate::{attachments, contacts, labels, messages};
+use email_types::parse::db_to_service;
+use email_types::parse::db_to_service::map_attachmentless_db_message_to_service;
 
 use email_types::email::db;
 use email_types::email::service::message::Message;

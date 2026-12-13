@@ -3,8 +3,9 @@ pub(crate) mod test;
 
 use crate::attachments::provider;
 use crate::messages::replying_to_id;
-use crate::parse::service_to_db::addresses_from_message;
-use crate::{contacts, labels, messages, parse, threads};
+use crate::{contacts, labels, messages, threads};
+use email_types::parse;
+use email_types::parse::service_to_db::addresses_from_message;
 
 use email_types::email::db::address::UpsertedRecipients;
 use email_types::email::service::label::system_labels;

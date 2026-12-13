@@ -160,6 +160,8 @@ name_search = { workspace = true }
 search_types = { workspace = true }
 model_owner = { workspace = true }
 email_types = { workspace = true }
+email_thread_summary_core = { workspace = true }
+email_thread_summary_outbound = { workspace = true }
 databases_types = { workspace = true }
 dcs_types = { workspace = true }
 pagination_types = { workspace = true, features = [

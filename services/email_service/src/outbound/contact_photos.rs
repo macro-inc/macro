@@ -1,4 +1,6 @@
 use email_api_client_core::models::ContactPhoto;
+use email_sfs_mappings_core::SfsMappingStore;
+use email_sfs_mappings_outbound::PgSfsMappings;
 use static_file_service_client::StaticFileServiceClient;
 use {
     email_core::mailbox::MailboxError, email_core::mailbox::MailboxKey,
@@ -18,7 +20,9 @@ impl ContactPhotoStorage for ContactPhotoStore {
         photo: ContactPhoto,
     ) -> Result<String, MailboxError> {
         let key = format!("outlook-avatar/{}/{hash}", mailbox.link_id);
-        if let Some(url) = email_db_client::sfs_mappings::fetch_sfs_mapping(&self.db, &key)
+        let mappings = PgSfsMappings::new(self.db.clone());
+        if let Some(url) = mappings
+            .fetch_sfs_mapping(&key)
             .await
             .map_err(|_| MailboxError::Persistence)?
         {
@@ -31,12 +35,10 @@ impl ContactPhotoStorage for ContactPhotoStore {
             .await
             .map_err(|_| MailboxError::Persistence)?;
         let url = result.file_location;
-        email_db_client::sfs_mappings::insert_sfs_mappings(
-            &self.db,
-            &std::collections::HashMap::from([(key, url.clone())]),
-        )
-        .await
-        .map_err(|_| MailboxError::Persistence)?;
+        mappings
+            .insert_sfs_mappings(&std::collections::HashMap::from([(key, url.clone())]))
+            .await
+            .map_err(|_| MailboxError::Persistence)?;
         Ok(url)
     }
 }
