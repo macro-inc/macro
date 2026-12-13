@@ -15,10 +15,12 @@
 //! `og:title` / `<title>`, stripping page-title separators, boilerplate labels
 //! (`Welcome`, `Home`, `Official Website`, …), URLs, and error interstitials
 //! without changing the shared unfurl title behaviour other features use.
-//! Text that names something other than the company (a placeholder, a
-//! platform or registrar, a parked or default page, page furniture, a call to
-//! action, spam) is refused like a missing site name, and a name said twice is
-//! said once.
+//! Text that names something other than the company (a placeholder,
+//! WordPress's default name or tagline, a platform or registrar, a parked,
+//! for-sale or default page, page furniture, a call to action, spam) is
+//! refused like a missing site name, and a name said twice is said once. A
+//! platform's name stays when the fetch was redirected to the platform's own
+//! home page.
 //!
 //! Failures (network errors, SSRF-blocked redirects, parse errors,
 //! non-HTML responses) are logged and surfaced as
@@ -32,13 +34,17 @@ use crm_core::{
     model::DomainMetadata,
 };
 use unfurl_core::{
-    models::GetUnfurlResponse, ports::UnfurlService, url_parsers::parse_custom_title,
+    models::GetUnfurlResponse,
+    ports::{FINAL_URL_TAG, UnfurlService},
+    url_parsers::parse_custom_title,
 };
 
+mod for_sale_pages;
 mod not_company_names;
 #[cfg(test)]
 mod test;
 
+use for_sale_pages::is_domain_for_sale_page;
 use not_company_names::{
     collapse_repeated_phrase, is_gambling_spam, is_hosting_placeholder_page, is_subdomain,
     names_something_else,
@@ -270,19 +276,23 @@ fn decoded_text(raw: &str) -> Option<String> {
     (!normalized.is_empty()).then_some(normalized)
 }
 
+/// The company name of `domain` from the tags fetched at `url`. Name rules
+/// that depend on where the page came from read the URL the fetch ended on
+/// after redirects, which the tags carry under [`FINAL_URL_TAG`].
 fn resolve_company_name(domain: &str, url: &str, tags: &HashMap<String, String>) -> Option<String> {
     let stem = domain_stem(domain);
+    let served_from = tags.get(FINAL_URL_TAG).map_or(url, String::as_str);
 
     for tag in SITE_NAME_TAGS {
         if let Some(raw) = tag_value(tags, tag)
-            && let Some(name) = extract_brand_from_text(raw, domain, url, &stem, true)
+            && let Some(name) = extract_brand_from_text(raw, domain, served_from, &stem, true)
         {
             return Some(name);
         }
     }
 
     if let Some(custom_title) = parse_custom_title(url)
-        && let Some(name) = extract_brand_from_text(&custom_title, domain, url, &stem, true)
+        && let Some(name) = extract_brand_from_text(&custom_title, domain, served_from, &stem, true)
     {
         return Some(name);
     }
@@ -295,7 +305,7 @@ fn resolve_company_name(domain: &str, url: &str, tags: &HashMap<String, String>)
         .enumerate()
         .filter_map(|(priority, tag)| {
             let raw = tag_value(tags, tag)?;
-            let name = extract_brand_from_text(raw, domain, url, &stem, false)?;
+            let name = extract_brand_from_text(raw, domain, served_from, &stem, false)?;
             let tier = domain_match_tier(&name, &stem);
             let tagline = looks_like_tagline(&name);
             if tier == 0 && tagline {
@@ -336,6 +346,7 @@ fn extract_brand_from_text(
         || is_lowercase_bare_domain(&normalized, domain)
         || is_interstitial_text(&normalized)
         || is_gambling_spam(&normalized)
+        || is_domain_for_sale_page(&normalized, stem)
         || is_hosting_placeholder_page(&normalized, stem)
     {
         return None;
@@ -491,7 +502,7 @@ fn clean_segment(segment: &str, domain: &str, url: &str) -> Result<String, Clean
         || is_boilerplate_label(text)
         || is_http_url(text, url)
         || is_interstitial_text(text)
-        || names_something_else(text, domain)
+        || names_something_else(text, domain, url)
     {
         return Err(CleanedPart::Dropped);
     }
@@ -532,7 +543,7 @@ fn clean_segment(segment: &str, domain: &str, url: &str) -> Result<String, Clean
         || is_boilerplate_label(text)
         || is_http_url(text, url)
         || is_interstitial_text(text)
-        || names_something_else(text, domain)
+        || names_something_else(text, domain, url)
     {
         return Err(CleanedPart::Dropped);
     }

@@ -4,6 +4,11 @@ use std::collections::HashMap;
 
 use crate::models::{GetUnfurlResponse, UnfurlErr};
 
+/// Key under which [`UnfurlFetcher::fetch_meta_tags`] records the URL the page
+/// was served from, after redirects. No page tag uses it: those are prefixed
+/// `name:` or `property:`, or are `title` or `favicon`.
+pub const FINAL_URL_TAG: &str = "final_url";
+
 /// Outbound port: fetches and parses meta tags from a given URL.
 ///
 /// Implementations live in `outbound/` (e.g. the reqwest + scraper adapter).
@@ -18,7 +23,8 @@ pub trait UnfurlFetcher: Send + Sync + 'static {
     ///
     /// Keys follow the conventions used downstream by
     /// [`GetUnfurlResponse::get_title`] — `property:og:title`,
-    /// `property:og:description`, `property:og:image`, `title`, `favicon`.
+    /// `property:og:description`, `property:og:image`, `title`, `favicon` —
+    /// plus [`FINAL_URL_TAG`].
     fn fetch_meta_tags(
         &self,
         url: &str,

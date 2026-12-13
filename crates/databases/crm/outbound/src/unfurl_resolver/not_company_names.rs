@@ -1,6 +1,7 @@
 //! Site-name text that names something other than the company: a
-//! placeholder, a platform or registrar, a hosting default page, page
-//! furniture, a call to action or spam, and a name said twice.
+//! placeholder, WordPress's default name or tagline, a platform or registrar,
+//! a hosting default page, page furniture, a call to action or spam, and a
+//! name said twice.
 
 use super::{compact_alnum, domain_match_tier, domain_stem, is_boilerplate_label, label_key};
 
@@ -47,10 +48,9 @@ const PLACEHOLDER_NAMES: &[&str] = &[
     "página inicial",
 ];
 
-/// Platforms whose own name a site they host can carry, and registrars and
-/// domain marketplaces whose name a parked or for-sale domain shows. Compared
-/// as the whole name with punctuation and spacing ignored, with or without the
-/// platform's domain suffix ("Platform.com").
+/// Platforms whose own name a site they host can carry. Compared as the whole
+/// name with punctuation and spacing ignored, with or without the platform's
+/// domain suffix ("Platform.com"), like [`DOMAIN_SELLERS`].
 const PLATFORM_NAMES: &[&str] = &[
     "Adobe Portfolio",
     "Behance",
@@ -86,6 +86,11 @@ const PLATFORM_NAMES: &[&str] = &[
     "Wix",
     "WordPress",
     "YouTube",
+];
+
+/// Registrars and domain marketplaces whose name a parked, lapsed or for-sale
+/// domain shows.
+const DOMAIN_SELLERS: &[&str] = &[
     "Afternic",
     "BrandBucket",
     "DomainMarket",
@@ -102,6 +107,70 @@ const PLATFORM_NAMES: &[&str] = &[
     "Safenames",
     "Sedo",
     "Spaceship",
+];
+
+/// The other words of the names and taglines WordPress gives a new site ("My
+/// WordPress Blog", "Just another WordPress site", "Un site utilisant
+/// WordPress", "Eine weitere WordPress-Website") in English and the main
+/// European languages. A name made only of these and "WordPress" is
+/// WordPress's default.
+const WORDPRESS_DEFAULT_WORDS: &[&str] = &[
+    "a",
+    "an",
+    "my",
+    "just",
+    "another",
+    "site",
+    "website",
+    "blog",
+    "weblog",
+    "un",
+    "une",
+    "mon",
+    "utilisant",
+    "ein",
+    "eine",
+    "weiterer",
+    "weitere",
+    "mein",
+    "meine",
+    "otro",
+    "sitio",
+    "realizado",
+    "con",
+    "más",
+    "de",
+    "mi",
+    "altro",
+    "nuovo",
+    "sito",
+    "targato",
+    "solo",
+    "il",
+    "mio",
+    "zomaar",
+    "een",
+    "andere",
+    "nog",
+    "mijn",
+    "só",
+    "mais",
+    "um",
+    "apenas",
+    "meu",
+    "ännu",
+    "en",
+    "webbplats",
+    "blogg",
+    "endnu",
+    "et",
+    "websted",
+    "nok",
+    "nettsted",
+    "kolejna",
+    "witryna",
+    "oparta",
+    "na",
 ];
 
 /// Hosting control panels whose default page names the panel, often with its
@@ -217,11 +286,13 @@ const GAMBLING_SPAM_PHRASES: &[&str] = &[
 const HOSTING_PLACEHOLDER_PREFIXES: &[&str] = &["placeholder - ", "placeholder | "];
 
 /// `text` names something other than the company at `domain`, unless the
-/// domain carries it: a placeholder, a platform or registrar, a control panel's
-/// default page, page furniture or a call to action. A site on a platform's
-/// subdomain (`tenant.platform.example`) carries the platform's name without
-/// being the platform.
-pub(super) fn names_something_else(text: &str, domain: &str) -> bool {
+/// domain carries it: a placeholder, WordPress's default, a platform or
+/// registrar, a control panel's default page, page furniture or a call to
+/// action. A site on a platform's subdomain (`tenant.platform.example`)
+/// carries the platform's name without being the platform. A platform's name
+/// stays when `url`, the page a redirect from `domain` ended on, is the
+/// platform's own home page: the domain is the platform's.
+pub(super) fn names_something_else(text: &str, domain: &str, url: &str) -> bool {
     let label = label_key(text);
     let words = label_words(&label);
 
@@ -230,19 +301,25 @@ pub(super) fn names_something_else(text: &str, domain: &str) -> bool {
         .filter(|registrable| *registrable == label)
         .and_then(|registrable| registrable.split('.').next())
         .map(compact_alnum);
-    let names_a_platform = PLATFORM_NAMES.iter().any(|platform| {
-        let platform = compact_alnum(platform);
-        platform == compact || compact_without_suffix.as_ref() == Some(&platform)
-    });
-    let not_a_name = names_a_platform
+    let names_one_of = |names: &[&str]| {
+        names.iter().any(|name| {
+            let name = compact_alnum(name);
+            name == compact || compact_without_suffix.as_ref() == Some(&name)
+        })
+    };
+    let names_a_platform = names_one_of(PLATFORM_NAMES);
+    let names_a_host = names_a_platform || names_one_of(DOMAIN_SELLERS);
+    let not_a_name = names_a_host
         || PLACEHOLDER_NAMES.contains(&label.as_str())
+        || is_wordpress_default(&words)
         || is_control_panel_page(&words)
         || is_page_furniture(&words)
         || is_call_to_action(&words);
 
     not_a_name
         && (domain_match_tier(text, &domain_stem(domain)) == 0
-            || (names_a_platform && is_subdomain(domain)))
+            || (names_a_host && is_subdomain(domain)))
+        && !(names_a_platform && is_platform_home(text, domain, url))
 }
 
 pub(super) fn is_gambling_spam(text: &str) -> bool {
@@ -286,6 +363,50 @@ pub(super) fn collapse_repeated_phrase(text: &str, stem: &str) -> Option<String>
             Some(doubled)
         }
     })
+}
+
+/// Whether `url` is the home page of the platform `text` spells: the root of
+/// the platform's own registrable domain at its apex or `www`, with `domain`
+/// neither one of its subdomains nor a site under a hosting suffix
+/// (`tenant.platformsites.example`). A profile on the platform
+/// (`/company/acme`, `/acme`), a site it hosts, or a forward whose query names
+/// `domain` (a lapsed domain's) is not.
+fn is_platform_home(text: &str, domain: &str, url: &str) -> bool {
+    let Some((host, path)) = host_and_path(url) else {
+        return false;
+    };
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    let domain = domain.trim().trim_matches('.').to_lowercase();
+    let query = url.split_once('?').map(|(_, query)| query.to_lowercase());
+    psl::domain_str(host) == Some(host)
+        && path.trim_matches('/').is_empty()
+        && query.is_none_or(|query| !query.contains(domain.strip_prefix("www.").unwrap_or(&domain)))
+        && !domain.ends_with(&format!(".{host}"))
+        && psl::suffix(domain.as_bytes())
+            .is_none_or(|suffix| suffix.typ() != Some(psl::Type::Private))
+        && domain_match_tier(text, &domain_stem(host)) >= 3
+}
+
+fn host_and_path(url: &str) -> Option<(String, &str)> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    if !scheme.eq_ignore_ascii_case("https") && !scheme.eq_ignore_ascii_case("http") {
+        return None;
+    }
+    let rest = rest.split(['?', '#']).next().unwrap_or_default();
+    let (authority, path) = rest.split_once('/').unwrap_or((rest, ""));
+    let host = authority.rsplit('@').next().unwrap_or(authority);
+    let host = host.split(':').next().unwrap_or(host).trim_end_matches('.');
+    (!host.is_empty()).then(|| (host.to_lowercase(), path))
+}
+
+/// A name made only of the words WordPress puts in a new site's name or
+/// tagline, "WordPress" among them.
+fn is_wordpress_default(words: &[&str]) -> bool {
+    let is_wordpress = |word: &&str| matches!(*word, "wordpress" | "wordpressie");
+    words.iter().any(is_wordpress)
+        && words
+            .iter()
+            .all(|word| is_wordpress(word) || WORDPRESS_DEFAULT_WORDS.contains(word))
 }
 
 pub(super) fn is_subdomain(domain: &str) -> bool {

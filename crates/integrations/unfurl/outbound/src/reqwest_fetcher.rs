@@ -14,7 +14,7 @@ use super::http_safety::{
     redirect_target, send_request, validate_url,
 };
 use super::resolver::PrivateIpFilteringResolver;
-use unfurl_core::ports::UnfurlFetcher;
+use unfurl_core::ports::{FINAL_URL_TAG, UnfurlFetcher};
 
 /// 1 MB cap on HTML response size for meta-tag extraction.
 const MAX_HTML_SIZE: u64 = 1024 * 1024;
@@ -203,6 +203,7 @@ fn parse_document(html_content: &str, url: &Url) -> Result<HashMap<String, Strin
     if let Some(favicon) = find_favicon(&document, url) {
         meta_tags.insert("favicon".to_string(), favicon);
     }
+    meta_tags.insert(FINAL_URL_TAG.to_string(), url.to_string());
     Ok(meta_tags)
 }
 
@@ -265,6 +266,16 @@ mod tests {
         let url = Url::from_str("http://example.com").unwrap();
         let tags = parse_document(&document_content, &url).unwrap();
         assert_eq!(tags.get("title").map(String::as_str), Some("Website Title"));
+    }
+
+    #[test]
+    fn test_parse_document_records_the_url_the_page_was_served_from() {
+        let url = Url::from_str("https://www.platform.example/welcome").unwrap();
+        let tags = parse_document("<html><head></head></html>", &url).unwrap();
+        assert_eq!(
+            tags.get(FINAL_URL_TAG).map(String::as_str),
+            Some("https://www.platform.example/welcome")
+        );
     }
 
     #[test]
