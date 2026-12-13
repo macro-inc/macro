@@ -269,8 +269,8 @@ fn with_family_roots_expanded(graph: &PackageGraph, changed_files: &[PathBuf]) -
 /// workspace package whose own build compiles one of them. That is the set
 /// [`compute_packages`] returns when old and new graphs are identical, but
 /// determinator gets there by simulating none/default/all-feature builds of
-/// every member on both sides (~600 simulations, several seconds). Here only
-/// the reverse dependencies of the changed packages are simulated, once.
+/// every member on both sides. Here we only simulate reverse dependencies
+/// whose inclusion depends on the build configuration.
 fn select_by_paths(
     graph: &PackageGraph,
     changed_files: &[PathBuf],
@@ -294,20 +294,24 @@ fn select_by_paths(
         }
     }
 
-    // Every package that could build a changed one, following all edges. Cheap,
-    // and a superset of the answer.
-    let candidates = graph
+    // An unbroken chain of mandatory normal dependencies compiles on every
+    // platform with any feature set. A path through a dev, build, optional or
+    // target-specific dependency still needs Cargo's feature resolution.
+    let reverse = graph
         .query_reverse(changed.iter().copied())
-        .context("querying reverse dependencies")?
-        .resolve();
+        .context("querying reverse dependencies")?;
+    let required = reverse
+        .clone()
+        .resolve_with_fn(|_, link| link.normal().status().required_status().is_always());
+    let possible = reverse.resolve();
     let cargo_options = Determinator::default_cargo_options();
     let features_only = graph.feature_graph().resolve_none();
     let mut selected = BTreeSet::new();
-    for package in candidates
+    for package in possible
         .packages(DependencyDirection::Forward)
         .filter(|package| package.in_workspace())
     {
-        if changed.contains(package.id())
+        if required.contains(package.id())?
             || builds_any(package, &changed, &cargo_options, &features_only)?
         {
             selected.insert(package.name().to_owned());

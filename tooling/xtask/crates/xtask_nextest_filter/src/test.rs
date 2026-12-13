@@ -434,8 +434,8 @@ fn graph_diff_scopes_a_workspace_dependency_change_to_inheritors() {
 /// The fast path agrees with determinator on what a build contains: a
 /// dev-dependency reaches only its declarer's tests (`b` dev-depends on `a`,
 /// `c` uses `b`'s library), normal dependencies are transitive (`e` → `d` →
-/// `a`), and an optional dependency nobody enables builds nothing (`g` uses
-/// `h` without the feature that pulls in `a`).
+/// `a`), and neither an inactive platform (`f`) nor a disabled optional
+/// dependency (`g` uses `h` without the feature that pulls in `a`) builds `a`.
 #[test]
 fn fast_path_matches_determinator_on_build_edges() {
     let workspace = SyntheticWorkspace::with_members(
@@ -445,7 +445,10 @@ fn fast_path_matches_determinator_on_build_edges() {
             ("c", "[dependencies]\nb = { path = \"../b\" }\n"),
             ("d", "[dependencies]\na = { path = \"../a\" }\n"),
             ("e", "[dependencies]\nd = { path = \"../d\" }\n"),
-            ("f", ""),
+            (
+                "f",
+                "[target.'cfg(any())'.dependencies]\na = { path = \"../a\" }\n",
+            ),
             ("g", "[dependencies]\nh = { path = \"../h\" }\n"),
             (
                 "h",
