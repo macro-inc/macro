@@ -86,7 +86,11 @@ class EscapedAutoLinkRegExp extends RegExp {
 
 function $replaceWithLink(textNode: TextNode, url: string, label: string) {
   const link = $createLinkNode(url);
-  link.append($createTextNode(label).setFormat(textNode.getFormat()));
+  link.append(
+    $createTextNode(label)
+      .setFormat(textNode.getFormat())
+      .setStyle(textNode.getStyle())
+  );
   textNode.replace(link);
   // Do not return the label for further Markdown parsing: URL punctuation
   // is literal, even when it resembles emphasis or strikethrough.
@@ -105,7 +109,9 @@ export const ESCAPED_AUTO_LINK: ConversionOnlyTransformer<TextMatchTransformer> 
         return;
       }
       textNode.replace(
-        $createUnlinkedTextNode(match[1]).setFormat(textNode.getFormat())
+        $createUnlinkedTextNode(match[1])
+          .setFormat(textNode.getFormat())
+          .setStyle(textNode.getStyle())
       );
     },
     type: 'text-match',

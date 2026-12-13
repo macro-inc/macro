@@ -3,7 +3,7 @@
  */
 
 import { $isAutoLinkNode, $isLinkNode } from '@lexical/link';
-import type { ListNode } from '@lexical/list';
+import { $isListNode } from '@lexical/list';
 // import { mergeRegister } from '@lexical/utils';
 import type { HeadingNode } from '@lexical/rich-text';
 import {
@@ -128,10 +128,11 @@ function registerselectionDataPlugin(
 }
 
 export function nodeType(node: ElementNode): ElementName {
-  const t = node.getType();
-  if (t === 'list') {
-    return (t + '-' + (node as ListNode).getListType()) as ElementName;
+  // Documents register a ListNode subclass ('task-list'), so match by class.
+  if ($isListNode(node)) {
+    return `list-${node.getListType()}` as ElementName;
   }
+  const t = node.getType();
   if (t === 'heading') {
     // slice the number out of 'h1' or 'h2'
     return (t + (node as HeadingNode).getTag().slice(1)) as ElementName;

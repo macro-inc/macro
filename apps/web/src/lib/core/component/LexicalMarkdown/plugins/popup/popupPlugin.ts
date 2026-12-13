@@ -2,14 +2,16 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { $convertFromMarkdownString } from '@lexical/markdown';
 import {
   $isTableCellNode,
+  $isTableNode,
   $isTableSelection,
   type TableSelection,
 } from '@lexical/table';
-import { mergeRegister } from '@lexical/utils';
+import { $findMatchingParent, mergeRegister } from '@lexical/utils';
 import { ALL_TRANSFORMERS } from '@macro-inc/lexical-core';
 import {
   $createParagraphNode,
   $getEditor,
+  $getNearestNodeFromDOMNode,
   $getNodeByKey,
   $getRoot,
   $getSelection,
@@ -66,6 +68,33 @@ type PopupPluginProps = {
   $allowEmptySelection?: (selection: RangeSelection) => boolean;
 };
 
+/** The element of the table that `start` (a DOM node) sits in, if any. */
+function $tableElementAround(start: Node): HTMLElement | null {
+  const node = $getNearestNodeFromDOMNode(start);
+  const table = node && $findMatchingParent(node, $isTableNode);
+  return table ? $getEditor().getElementByKey(table.getKey()) : null;
+}
+
+/**
+ * Inside a table the toolbar must not cover the table's own cells, so the rect
+ * it floats above starts at the top edge of the table the selection starts in.
+ * The rect still ends at the selection, so with no room above the toolbar
+ * drops below the selection.
+ */
+function $extendToTableTop(rect: DOMRect, start: Node): DOMRect {
+  const table = $tableElementAround(start);
+  if (!table) return rect;
+  const top = table.getBoundingClientRect().top;
+  if (top >= rect.top) return rect;
+  return new DOMRect(rect.left, top, rect.width, rect.bottom - top);
+}
+
+/** The DOM selection's rect, extended to the top of a table it starts in. */
+function $rangeRect(domSelection: Selection): DOMRect {
+  const range = domSelection.getRangeAt(0);
+  return $extendToTableTop(range.getBoundingClientRect(), range.startContainer);
+}
+
 function $tableSelectionToRect(selection: TableSelection) {
   const nodes = selection.getNodes();
   const tableCells = nodes.filter($isTableCellNode);
@@ -81,11 +110,14 @@ function $tableSelectionToRect(selection: TableSelection) {
   const firstRect = firstCell.getBoundingClientRect();
   const lastRect = lastCell.getBoundingClientRect();
 
-  return new DOMRect(
-    firstRect.left,
-    firstRect.top,
-    lastRect.right - firstRect.left,
-    lastRect.bottom - firstRect.top
+  return $extendToTableTop(
+    new DOMRect(
+      firstRect.left,
+      firstRect.top,
+      lastRect.right - firstRect.left,
+      lastRect.bottom - firstRect.top
+    ),
+    firstCell
   );
 }
 
@@ -108,7 +140,7 @@ function $enhanceRangeSelection(
 ): EnhancedSelection | null {
   const domSelection = window.getSelection();
   if (!domSelection || domSelection.rangeCount === 0) return null;
-  const rect = domSelection.getRangeAt(0).getBoundingClientRect();
+  const rect = $rangeRect(domSelection);
 
   let selectedNodes = selection.getNodes().map((node) => {
     return node.getKey();
@@ -174,7 +206,7 @@ function $updateDomRectInSelction(
   }
   // iOS clears the DOM selection when focus leaves the editor.
   if (selection.type === 'range' && selection.domSelection.rangeCount > 0) {
-    newRect = selection.domSelection.getRangeAt(0).getBoundingClientRect();
+    newRect = $rangeRect(selection.domSelection);
   }
   if (newRect) {
     return { ...selection, rect: newRect };
