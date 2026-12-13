@@ -3,7 +3,8 @@ import './database.just'
 mod sqlx './sqlx.just'
 
 rust-check:
-    RUSTFLAGS=-Dwarnings RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true mj --name rust-check-workspace -- cargo check --workspace --all-features --exclude sync_service
+    # Keep dependency fingerprints compatible with the sync and Clippy passes.
+    RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true mj --name rust-check-workspace -- cargo check --workspace --all-features --exclude sync_service
     RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" RUSTDOCFLAGS=-Dwarnings CARGO_TERM_COLOR=always SQLX_OFFLINE=true mj --name rust-check-sync-service -- cargo check -p sync_service
 
 clippy:

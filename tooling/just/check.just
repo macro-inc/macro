@@ -8,7 +8,7 @@
 # (vitest/* test rules on *.test.ts(x)).
 #
 #   just check        fast: rustfmt + cargo shear + biome + oxlint + proto + ast-grep + checks/ + PII   (~seconds)
-#   just check full   also runs tsc + clippy                      (~minutes)
+#   just check full   also runs tsc + clippy in parallel with the fast checks
 #
 # Override the diff base with CHECK_BASE=<ref> (useful in shallow clones,
 # where no origin/main merge-base exists and the scope silently narrows to
@@ -43,16 +43,56 @@ check *ARGS:
     sg=$(grep -E '^(apps|crates|packages|services|tooling)/.*\.(rs|ts|tsx|plist)$' <<<"$changed" || true)
 
     fail=0
+    # Run the independent whole-repository checks alongside the per-file tools.
+    # Buffer each job's diagnostics and wait for every exit status, even on failure.
+    logs=$(mktemp -d) || exit 1
+    trap 'rm -rf "$logs"' EXIT
+    jobs=()
+    # Give each background job a process group so cancellation also stops
+    # its children. SIGKILL bypasses shell traps, so a hard timeout must
+    # target the whole process tree.
+    stop_checks() {
+      local job
+      for job in "${jobs[@]}"; do
+        kill -TERM -- "-${job%:*}" 2>/dev/null || true
+      done
+      exit "$1"
+    }
+    trap 'stop_checks 130' INT
+    trap 'stop_checks 143' TERM
+    trap 'stop_checks 129' HUP
+    set -m
     if [ -n "$rs" ]; then
       echo "── cargo fmt (root workspace)"
-      cargo fmt --check \
-        || { echo "   fix: cargo fmt"; fail=1; }
+      (cargo fmt --check || { echo "   fix: cargo fmt"; exit 1; }) >"$logs/fmt" 2>&1 &
+      jobs+=("$!:fmt")
     fi
     if [ -n "$rs$manifests" ]; then
       echo "── cargo shear (unused dependencies)"
-      cargo shear \
-        || { echo "   fix: cargo shear --fix, or list a side-effect dependency in [package.metadata.cargo-shear] ignored"; fail=1; }
+      (cargo shear || { echo "   fix: cargo shear --fix, or list a side-effect dependency in [package.metadata.cargo-shear] ignored"; exit 1; }) >"$logs/shear" 2>&1 &
+      jobs+=("$!:shear")
     fi
+    echo "── repository rules (checks/, whole repo)"
+    python3 checks/run.py >"$logs/rules" 2>&1 &
+    jobs+=("$!:rules")
+    if [ "{{ ARGS }}" = "full" ]; then
+      if [ -n "$js" ]; then
+        echo "── tsc (apps/web)"
+        mj --name check-tsc-web -- bun run check >"$logs/tsc" 2>&1 &
+        jobs+=("$!:tsc")
+      fi
+      if [ -n "$rs" ]; then
+        echo "── clippy (root workspace)"
+        (RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" \
+            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true mj --name check-clippy-workspace -- cargo clippy --workspace --all-features \
+            --exclude sync_service && \
+         RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" \
+            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true mj --name check-clippy-sync-service -- cargo clippy -p sync_service -- \
+            -A clippy::unnecessary_map_or -A clippy::collapsible_if) >"$logs/clippy" 2>&1 &
+        jobs+=("$!:clippy")
+      fi
+    fi
+    set +m
     if [ -n "$js" ]; then
       # The SDK has its own Biome config and version. Running its files from
       # apps/web applies web formatting rules that contradict the SDK's formatter.
@@ -124,29 +164,22 @@ check *ARGS:
       echo "── ast-grep code rules (rule ids map to docs/development/style-guide.md)"
       bunx --yes @ast-grep/cli@0.44.1 scan --report-style=short $sg || fail=1
     fi
-    echo "── repository rules (checks/, whole repo)"
-    python3 checks/run.py || fail=1
     echo "── PII scan (added lines vs merge-base)"
     python3 tooling/pii/scan.py --changed --skip-gitleaks || fail=1
     if grep -q '^tooling/pii/' <<<"$changed"; then
       echo "── PII scanner tests"
       ( \cd tooling/pii && python3 -m unittest test_scan.py ) || fail=1
     fi
-    if [ "{{ ARGS }}" = "full" ]; then
-      if [ -n "$js" ]; then
-        echo "── tsc (apps/web)"
-        mj --name check-tsc-web -- bun run check || fail=1
+    for index in "${!jobs[@]}"; do
+      job=${jobs[$index]}
+      echo "── collecting ${job#*:} results"
+      if ! wait "${job%:*}"; then
+        echo "   ${job#*:} failed"
+        fail=1
       fi
-      if [ -n "$rs" ]; then
-        echo "── clippy (root workspace)"
-        (RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" \
-            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true mj --name check-clippy-workspace -- cargo clippy --workspace --all-features \
-            --exclude sync_service && \
-         RUSTFLAGS="-Dwarnings -Dclippy::disallowed_methods" \
-            RUSTDOCFLAGS=-Dwarnings SQLX_OFFLINE=true mj --name check-clippy-sync-service -- cargo clippy -p sync_service -- \
-            -A clippy::unnecessary_map_or -A clippy::collapsible_if) || fail=1
-      fi
-    fi
+      unset 'jobs[index]'
+      cat "$logs/${job#*:}"
+    done
 
     echo
     if [ "$fail" -ne 0 ]; then echo "FAIL"; exit 1; fi

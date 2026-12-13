@@ -17,8 +17,8 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
 - Every `PR CI` run calls `run.py`, with no path filter, in the
   `repository checks` workflow (`code_check_repository.rs`), which `CI gate`
   waits for. Keep it fast: it is on every PR's critical path.
-- Checks run from the repository root; use relative paths. Tests change into a
-  temporary tree instead of reading the real one.
+- Checks run in parallel from the repository root. Keep the checkout read-only
+  and use relative paths. Run tests in a temporary tree.
 - `postmortem_for_fix.py` checks the pull request, not the tree: it reads
   `PR_TITLE`, `PR_NUMBER` and `PR_BASE`, which the repository checks workflow
   sets, and passes without `PR_TITLE`. Its docstring shows how to run it on a
